@@ -1387,6 +1387,73 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertEqual(timer.ownerID, loading.readerID, "The book heard has no timer")
     }
 
+    /// A timer set in a book just before the book asks for its password plays
+    /// it once it is unlocked, as on the Mac; until then the timer counts for
+    /// the book heard behind it. Back from the password panel gives up on the
+    /// book, and on the play, and returns to the one heard. The play once
+    /// ended as the panel came up.
+    func testATimersPlayWaitsForTheBooksPassword() throws {
+        preserveSleepTimers()
+        for isLeft in [false, true] {
+            let context = isLeft ? "Back from the panel" : "unlocked"
+            loadQueue = nil
+            let pair = try makePlayingPair("PhoneTimerLocked\(isLeft)")
+            let loads = holdLoads()
+            loadQueue = loads.queue
+            let locked = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+            let timer = startTimer(in: locked)
+            PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: locked)
+
+            // As `beginUnlocking()` puts the panel up: the load ends there.
+            locked.unlockPrompt = UnlockPromptState()
+            locked.isLoading = false
+            waitForMainQueueTurn()
+            XCTAssertTrue(pair.session.playWhenLoaded, "\(context): the play did not wait for the password")
+            assertTimer(timer, isOf: pair.first, "\(context), with the panel up")
+
+            if isLeft {
+                pair.session.leaveReader()
+                XCTAssertTrue(locked.hasClosed, "\(context): the locked book stayed")
+                XCTAssertTrue(pair.session.reader === pair.first, "\(context): the book heard did not come back")
+            } else {
+                // As the right password leaves it: the book loads.
+                locked.unlockPrompt = nil
+                locked.isLoading = true
+            }
+            loads.letRead()
+
+            let heard = isLeft ? pair.first : locked
+            XCTAssertEqual(eventually(within: isLeft ? 0.2 : 30) { pair.first.hasClosed }, !isLeft, context)
+            XCTAssertTrue(heard.isPlaybackActivelyAdvancing, "\(context): \(heard.book.title) does not play")
+            assertTimer(timer, isOf: heard, context)
+            pair.session.closeReader()
+        }
+    }
+
+    /// Back from the password panel of the only book open gives up on the play
+    /// that waited for it: unlocked later, the book opens and is silent.
+    func testBackFromThePasswordPanelOfTheOnlyBookGivesUpItsPlay() throws {
+        let world = try makeIntegrationWorld("PhoneLockedAlone")
+        let loads = holdLoads()
+        loadQueue = loads.queue
+        let session = makeSession(in: world)
+        let locked = try XCTUnwrap(session.open(try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])))
+        session.togglePlayPause()
+        locked.unlockPrompt = UnlockPromptState()
+        locked.isLoading = false
+        waitForMainQueueTurn()
+        XCTAssertTrue(session.playWhenLoaded, "The press did not wait for the password")
+
+        session.leaveReader()
+
+        XCTAssertFalse(session.playWhenLoaded, "The press outlived the panel")
+        locked.unlockPrompt = nil
+        locked.isLoading = true
+        loads.letRead()
+        waitForReaderToLoad(locked)
+        XCTAssertFalse(eventually(within: 0.2) { locked.isPlaybackUnderWay }, "The book played by itself")
+    }
+
     /// With no other book open, a timer set in a book that loads stands still
     /// until that book plays, as on the Mac: a load can take longer.
     func testATimerSetWhileTheOnlyBookLoadsStandsStillUntilItPlays() throws {

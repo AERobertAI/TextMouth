@@ -483,6 +483,8 @@ final class PhoneSession: ObservableObject {
     ///   would stop it without a word.
     func leaveReader() {
         guard let current, !current.hasPlayed, !isAboutToPlay(current) else { return }
+        // A press that waited for a password is given up with its panel.
+        waitingPlay = nil
         if let listening {
             close(current, leavingTimerTo: listening)
             setListening(nil)
@@ -497,9 +499,12 @@ final class PhoneSession: ObservableObject {
     /// Whether `opened`, the book on screen, is about to play though it has
     /// not played yet: a press of Play waits for its load (`playWhenLoaded`),
     /// or a request to play it waits for its reader to claim as the load
-    /// ends (`ReaderAutoplayRequests`), as after "Starting: Dune".
+    /// ends (`ReaderAutoplayRequests`), as after "Starting: Dune". A book that
+    /// asks for its password is not: nothing plays it until the listener
+    /// comes back to its panel.
     private func isAboutToPlay(_ opened: OpenReader) -> Bool {
-        playWhenLoaded || autoplayRequests.hasRequest(for: opened.bookID)
+        opened.reader.unlockPrompt == nil
+            && (playWhenLoaded || autoplayRequests.hasRequest(for: opened.bookID))
     }
 
     /// A move to another book began from the book on screen (Next or
@@ -896,10 +901,12 @@ final class PhoneSession: ObservableObject {
 
     /// `opened`'s load ended, loaded or not: it is no longer being opened, a
     /// hand-over's hold ends, and a press of Play that waited plays the book on
-    /// screen, if it loaded; one that failed has nothing to play.
+    /// screen, if it loaded; one that failed has nothing to play. For a book
+    /// that asks for its password, the press goes on waiting: it loads once it
+    /// is unlocked.
     private func loadEnded(_ opened: OpenReader) {
         endOpening(opened)
-        guard opened === current else { return }
+        guard opened === current, !opened.reader.isYetToLoad else { return }
         let isAwaited = playWhenLoaded
         waitingPlay = nil
         guard isAwaited, opened.reader.loadErrorMessage == nil else { return }

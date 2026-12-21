@@ -86,6 +86,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
         XCTAssertNil(reader.content)
         XCTAssertNil(reader.loadErrorMessage, "a locked book is asked about, not failed")
+        XCTAssertTrue(reader.isYetToLoad, "a press of Play would not wait for the password")
         XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL))
     }
 
@@ -130,6 +131,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         reader.submitUnlock(UnlockChoice(password: Secret("secret"), remember: true, removePassword: false))
         wait(for: reader, "the book") { $0.content != nil }
         XCTAssertNil(reader.unlockPrompt)
+        XCTAssertFalse(reader.isYetToLoad, "a press of Play would wait for a book already here")
         let text = reader.content?.chapters.map(\.text).joined() ?? ""
         XCTAssertTrue(text.contains("sluice gate"), text)
         XCTAssertEqual(store.password(forBook: book.md5Hash), Secret("secret"))
