@@ -91,7 +91,7 @@ extension LibraryViewModel {
         alert.alertStyle = .warning
         alert.messageText = ConflictCopyWording.alertTitle
         alert.informativeText = ConflictCopyWording.message(for: findings)
-        alert.addButton(withTitle: ConflictCopyWording.okTitle)
+        alert.addEscapeButton(withTitle: ConflictCopyWording.okTitle)
         alert.addButton(withTitle: ConflictCopyWording.showTitle)
         let show: (NSApplication.ModalResponse) -> Void = { response in
             if response == .alertSecondButtonReturn {

@@ -3,10 +3,9 @@ import SwiftUI
 
 /// A key that does what a button's key equivalent does, with no second
 /// button (FR03): `key`, pressed with no modifier anywhere in the window,
-/// runs `action`. A SwiftUI button carries one shortcut, so the Close of
-/// Show Description…, of the feed item's Book Info sheet, and of the
-/// speech refusal report, whose shortcut is Return, answers Escape
-/// through this. The view takes no space, draws nothing, and is no
+/// runs `action`. A SwiftUI button carries one shortcut, so a sheet's
+/// Close or Done that already has Return answers Escape through this.
+/// The view takes no space, draws nothing, and is no
 /// element to VoiceOver.
 struct SilentKeyEquivalent: NSViewRepresentable {
     /// The key.
@@ -53,5 +52,31 @@ final class SilentKeyEquivalentView: NSView {
         }
         action()
         return true
+    }
+}
+
+extension NSAlert {
+    /// Add the button that safely dismisses this alert. TextMouth can
+    /// translate Cancel differently from AppKit, so set Escape explicitly.
+    /// An acknowledgement such as OK comes first and must also keep Return.
+    @discardableResult
+    func addEscapeButton(withTitle title: String) -> NSButton {
+        let button = addButton(withTitle: title)
+        if buttons.count == 1 {
+            // Use the alert's accessory slot so the default button keeps
+            // its native key and VoiceOver still finds just one control.
+            let escape = SilentKeyEquivalentView(frame: .zero)
+            escape.setAccessibilityElement(false)
+            escape.action = { [weak button] in button?.performClick(nil) }
+            if let accessoryView {
+                accessoryView.addSubview(escape)
+            } else {
+                accessoryView = escape
+            }
+        } else {
+            button.keyEquivalent = String(KeyEquivalent.escape.character)
+            button.keyEquivalentModifierMask = []
+        }
+        return button
     }
 }

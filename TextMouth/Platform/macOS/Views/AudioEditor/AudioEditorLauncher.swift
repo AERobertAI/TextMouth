@@ -82,8 +82,7 @@ enum AudioEditorAlerts {
         popUp.setAccessibilityLabel(AudioEditorWording.trackLabel)
         alert.accessoryView = popUp
         alert.addButton(withTitle: AudioEditorWording.editButton)
-        // AppKit gives the button titled Cancel the Escape key.
-        alert.addButton(withTitle: AudioEditorWording.cancelButton)
+        alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
         alert.window.initialFirstResponder = popUp
         guard await run(alert, on: window) == .alertFirstButtonReturn else { return nil }
         let index = popUp.indexOfSelectedItem
@@ -97,7 +96,7 @@ enum AudioEditorAlerts {
         alert.messageText = AudioEditorWording.historyUnusableQuestion(book: book.title)
         alert.informativeText = AudioEditorWording.historyUnusableExplanation
         alert.addButton(withTitle: AudioEditorWording.startOverButton)
-        alert.addButton(withTitle: AudioEditorWording.cancelButton)
+        alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
         return await run(alert, on: window) == .alertFirstButtonReturn
     }
 
@@ -107,7 +106,7 @@ enum AudioEditorAlerts {
         alert.alertStyle = .warning
         alert.messageText = AudioEditorWording.openFailedTitle
         alert.informativeText = message
-        alert.addButton(withTitle: AudioEditorWording.okButton)
+        alert.addEscapeButton(withTitle: AudioEditorWording.okButton)
         Task { _ = await run(alert, on: window) }
     }
 

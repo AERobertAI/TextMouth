@@ -94,10 +94,7 @@ enum UnsavedChangesPrompt {
         alert.informativeText = message(for: unsaved)
         alert.addButton(withTitle: retryTitle)
         alert.addButton(withTitle: quitAnywayTitle)
-        // AppKit gives Escape to a button titled Cancel in the system's
-        // language only, so the key is set explicitly, whatever the title.
-        let cancelButton = alert.addButton(withTitle: cancelTitle)
-        cancelButton.keyEquivalent = "\u{1b}" // l10n: no (the Escape key)
+        alert.addEscapeButton(withTitle: cancelTitle)
         NSApp.activate()
         switch alert.runModal() {
         case .alertFirstButtonReturn: return .retry

@@ -77,9 +77,8 @@ final class ExportDeepChapterAlert {
             alert.addButton(withTitle: BookExportDeepChapterWording.exportEveryOneAsWrittenTitle)
                 .setAccessibilityHelp(BookExportDeepChapterWording.exportEveryOneAsWrittenHint)
         }
-        let cancel = alert.addButton(withTitle: BookExportDeepChapterWording.cancelTitle)
-        cancel.keyEquivalent = "\u{1b}"
-        cancel.setAccessibilityHelp(BookExportDeepChapterWording.cancelHint)
+        alert.addEscapeButton(withTitle: BookExportDeepChapterWording.cancelTitle)
+            .setAccessibilityHelp(BookExportDeepChapterWording.cancelHint)
         return alert
     }
 

@@ -448,7 +448,7 @@ final class PlaybackMemoryGuard {
             alert.messageText = InterfaceText.line("playbackMemoryGuard.quitProtectMac", "TextMouth Quit to Protect Your Mac")
             alert.informativeText = marker.announcement()
             // Translators: Button that dismisses an alert, here the one that tells TextMouth quit to protect the Mac.
-            alert.addButton(withTitle: InterfaceText.line("common.ok", "OK"))
+            alert.addEscapeButton(withTitle: InterfaceText.line("common.ok", "OK"))
             alert.runModal()
         }
 #else

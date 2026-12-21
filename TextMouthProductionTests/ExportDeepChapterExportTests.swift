@@ -703,6 +703,47 @@ final class ExportDeepChapterExportTests: XCTestCase {
         XCTAssertEqual(longer.buttons.last?.keyEquivalent, "\u{1b}")
     }
 
+    /// Cancel can be in a different language from macOS. Its position and
+    /// title must never put Escape on Save or Discard.
+    func testEscapeIsIndependentOfTheCancelButtonsLanguage() {
+        let alert = NSAlert()
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Discard")
+        let cancel = alert.addEscapeButton(withTitle: "Annuler")
+
+        XCTAssertEqual(cancel.keyEquivalent, "\u{1b}")
+        XCTAssertTrue(cancel.keyEquivalentModifierMask.isEmpty)
+        XCTAssertEqual(alert.buttons.filter { $0.keyEquivalent == "\u{1b}" }, [cancel])
+        XCTAssertNil(alert.accessoryView)
+    }
+
+    /// An alert whose safe answer is the default keeps Return too. Use
+    /// a test target instead of opening the alert or launching Finder.
+    func testEscapePressesOnlyTheDefaultAcknowledgement() throws {
+        let alert = NSAlert()
+        let ok = alert.addEscapeButton(withTitle: "OK")
+        alert.addButton(withTitle: "Show in Finder")
+        let pressed = Acknowledgement()
+        ok.target = pressed
+        ok.action = #selector(Acknowledgement.press)
+        let key = try XCTUnwrap(alert.accessoryView as? SilentKeyEquivalentView)
+        let event = try XCTUnwrap(keyDown(.escape, in: alert.window))
+
+        XCTAssertEqual(alert.buttons.count, 2)
+        XCTAssertEqual(ok.keyEquivalent, "\r")
+        XCTAssertFalse(key.isAccessibilityElement())
+        XCTAssertTrue(key.performKeyEquivalent(with: event))
+        XCTAssertEqual(pressed.count, 1)
+    }
+
+    /// Counts only the test alert's OK button.
+    @MainActor private final class Acknowledgement: NSObject {
+        private(set) var count = 0
+
+        /// AppKit calls this on a click or an equivalent key.
+        @objc func press() { count += 1 }
+    }
+
     /// Each button's response is its answer, by position, and anything else,
     /// such as the alert being taken down by Stop, is Cancel Export.
     func testTheAlertsResponsesAreAnswers() {

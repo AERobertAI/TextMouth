@@ -35,6 +35,8 @@ If the button already takes Return, put `SilentKeyEquivalent` in its background 
 Keep that second key with the button so it disappears when the sheet changes what it offers.
 Compare Libraries gives Escape to Stop while comparing, then to Done.
 Transcribe Audio and Clean Up Transcript give it to Cancel while available, then to OK or Close on an error.
+For an AppKit alert, `addEscapeButton(withTitle:)` gives Escape to the safe response even when the app and macOS use different languages.
+When that response is the first button, a silent key equivalent in the alert's accessory view lets the button keep Return.
 
 ### How the folder sheets take keys, and how they are tested
 <!-- id: folder-sheets-keys-tests; keys: Return key, Cancel New Folder, isMakingFolder, createTakesReturn, hosted tests, key helpers; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->

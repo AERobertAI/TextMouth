@@ -194,8 +194,7 @@ final class PackageFileEditing {
         alert.messageText = wording.explanationTitle(bookTitle)
         alert.informativeText = wording.explanation
         alert.addButton(withTitle: BookTextEditWording.continueTitle)
-        let cancel = alert.addButton(withTitle: BookTextEditWording.cancelTitle)
-        cancel.keyEquivalent = "\u{1b}"
+        alert.addEscapeButton(withTitle: BookTextEditWording.cancelTitle)
         guard let window else {
             return alert.runModal() == .alertFirstButtonReturn
         }
