@@ -191,7 +191,7 @@ extension EPUBParser {
             guard role != .resource else { continue }
             report.chapterCount += 1
 
-            let path = ParserUtilities.resolvedPackagePath(item.href, relativeTo: opfPath, preserveFragment: false)
+            let path = archivePath(of: item.href, opfPath: opfPath)
             guard role == .document else {
                 let type = item.mediaType.trimmingCharacters(in: .whitespaces)
                 report.omissions.append(
@@ -240,15 +240,27 @@ extension EPUBParser {
         return (chapters, report)
     }
 
-    /// The role of a spine item whose declared media type is `mediaType`.
-    /// Media types ignore case, and parameters after ";" (such as a charset)
-    /// do not change the role. HTML and XML types are documents, as they
-    /// always were; images, sound, video, fonts, stylesheets, and scripts
-    /// are resources; anything else is a document that cannot be read.
-    private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
-        let essence = (mediaType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+    /// The path, inside the archive, of the file that the package document
+    /// at `opfPath` names as `href`.
+    private static func archivePath(of href: String, opfPath: String) -> String {
+        ParserUtilities.resolvedPackagePath(href, relativeTo: opfPath, preserveFragment: false)
+    }
+
+    /// The type `mediaType` names, without its parameters (such as a
+    /// charset), which follow a ";", and in lower case, since media types
+    /// ignore it.
+    private static func essence(ofMediaType mediaType: String) -> String {
+        (mediaType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
             .trimmingCharacters(in: .whitespaces)
             .lowercased()
+    }
+
+    /// The role of a spine item whose declared media type is `mediaType`.
+    /// HTML and XML types are documents, as they always were; images, sound,
+    /// video, fonts, stylesheets, and scripts are resources; anything else
+    /// is a document that cannot be read.
+    private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
+        let essence = essence(ofMediaType: mediaType)
         if essence.contains("html") || essence.contains("xml") { return .document }
 
         let resourceFamilies = ["image/", "audio/", "video/", "font/", "application/font-", "application/x-font"]
@@ -418,13 +430,11 @@ extension EPUBParser {
         var result: [NavigationTarget] = []
         // A guide reference to a navigation document read here would only find
         // the same TOC again, next to that document's page list and landmarks.
-        var navigationDocumentPaths: Set<String> = []
-        let manifest = opfData.manifest.sortedStably { $0.key < $1.key }
-        for (_, item) in manifest where item.properties.split(whereSeparator: \.isWhitespace).contains("nav") {
-            let path = ParserUtilities.resolvedPackagePath(item.href, relativeTo: opfPath, preserveFragment: false)
+        var readPaths: Set<String> = []
+        for path in navigationDocumentPaths(opfPath: opfPath, opfData: opfData) {
             guard let html = try? extractString(archive: archive, path: path),
                   let doc = try? MarkupGuard.parse(html) else { continue }
-            navigationDocumentPaths.insert(path)
+            readPaths.insert(path)
             let readingFlow = PublicationSemantics.ReadingFlow(source: html)
             for toc in tableOfContentsNavigations(in: doc) {
                 result += tocTargets(in: toc, relativeTo: path, readingFlow: readingFlow)
@@ -440,8 +450,8 @@ extension EPUBParser {
         // reading order. Honor its fragment so unrelated page links stay out.
         // The EPUB 3 navigation document was already read above.
         for href in opfData.guideTOCHrefs {
-            let path = ParserUtilities.resolvedPackagePath(href, relativeTo: opfPath, preserveFragment: false)
-            guard !navigationDocumentPaths.contains(path),
+            let path = archivePath(of: href, opfPath: opfPath)
+            guard !readPaths.contains(path),
                   let html = try? extractString(archive: archive, path: path),
                   let doc = try? MarkupGuard.parse(html) else { continue }
             let fragment = ParserUtilities.splitFragment(href).fragment
@@ -453,22 +463,35 @@ extension EPUBParser {
         return result
     }
 
-    /// What `body` makes of the EPUB 2 NCX the package declares through the
-    /// spine's `toc` attribute, or else of its first manifest item of an NCX
-    /// media type, given its path inside the archive and its document, read
-    /// as every XML file of the book is (`readingXML(_:file:_:)`); nil when there
-    /// is none or it cannot be read.
+    /// The paths, inside the archive, of the EPUB 3 navigation documents the
+    /// package declares, in the order of their manifest IDs.
+    private static func navigationDocumentPaths(opfPath: String, opfData: OPFData) -> [String] {
+        opfData.manifest.sortedStably { $0.key < $1.key }
+            .filter { $0.value.properties.split(whereSeparator: \.isWhitespace).contains("nav") }
+            .map { archivePath(of: $0.value.href, opfPath: opfPath) }
+    }
+
+    /// The path, inside the archive, of the EPUB 2 NCX the package declares
+    /// through the spine's `toc` attribute, or else of its first manifest
+    /// item of an NCX media type; nil when there is none.
+    private static func ncxPath(opfPath: String, opfData: OPFData) -> String? {
+        let ncx = opfData.spineTOCID.flatMap { opfData.manifest[$0] }
+            ?? opfData.manifest.sortedStably { $0.key < $1.key }.first(where: { $0.value.mediaType.contains("ncx") })?.value
+        return ncx.map { archivePath(of: $0.href, opfPath: opfPath) }
+    }
+
+    /// What `body` makes of the book's NCX (`ncxPath(opfPath:opfData:)`),
+    /// given its path inside the archive and its document, read as every XML
+    /// file of the book is (`readingXML(_:file:_:)`); nil when there is none
+    /// or it cannot be read.
     private static func withNCX<Result>(
         archive: IndexedArchive,
         opfPath: String,
         opfData: OPFData,
         _ body: (_ path: String, _ document: XMLDocument) -> Result
     ) -> Result? {
-        let ncx = opfData.spineTOCID.flatMap { opfData.manifest[$0] }
-            ?? opfData.manifest.sortedStably { $0.key < $1.key }.first(where: { $0.value.mediaType.contains("ncx") })?.value
-        guard let ncx else { return nil }
-        let path = ParserUtilities.resolvedPackagePath(ncx.href, relativeTo: opfPath, preserveFragment: false)
-        guard let xml = try? extractString(archive: archive, path: path) else { return nil }
+        guard let path = ncxPath(opfPath: opfPath, opfData: opfData),
+              let xml = try? extractString(archive: archive, path: path) else { return nil }
         return try? readingXML(xml, file: path) { body(path, $0) }
     }
 
@@ -488,9 +511,7 @@ extension EPUBParser {
         var targets: [PageTarget] = []
         // The entries read so far, which numbers an entry that has no label.
         var entryCount = 0
-        let manifest = opfData.manifest.sortedStably { $0.key < $1.key }
-        for (_, item) in manifest where item.properties.split(whereSeparator: \.isWhitespace).contains("nav") {
-            let path = ParserUtilities.resolvedPackagePath(item.href, relativeTo: opfPath, preserveFragment: false)
+        for path in navigationDocumentPaths(opfPath: opfPath, opfData: opfData) {
             guard let html = try? extractString(archive: archive, path: path),
                   let doc = try? MarkupGuard.parse(html) else { continue }
             for list in pageListContainers(in: doc) {
