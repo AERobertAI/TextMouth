@@ -343,7 +343,8 @@ final class FictionBookReaderTests: XCTestCase {
         try assertDamaged(Data("Just some words, no markup.".utf8), "plain text")
         try assertDamaged(Data(contentsOf: formatSampleURL("fb2/harbour-utf8.fb2.zip")), "a ZIP archive")
         try assertDamaged(Data(" \n ".utf8), "white space", reason: "the file is empty")
-        for text in ["", fictionBook(), fictionBook("<body><section><image l:href=\"#a.png\"/></section></body>")] {
+        let pictures = "<body><section><image l:href=\"#a.png\"/></section></body>"
+        for text in ["", fictionBook(), fictionBook(pictures), fictionBook(titleInfo: "<sequence name=\"Deck\" number=\"3\"/>", pictures)] {
             XCTAssertThrowsError(try read(text)) { error in
                 guard case .noTextToRead? = error as? FileImportError else { return XCTFail("\(error)") }
             }

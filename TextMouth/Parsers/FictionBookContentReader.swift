@@ -41,8 +41,9 @@ package final class FictionBookContentReader: PackageSAXParser {
     var sections: [MOBIBook.Section] {
         pieces.enumerated().map { index, piece in
             // The library has no place for a series, so the opening chapter
-            // names it below the book's title, where a title page does.
-            let seriesLines = index == 0 ? series.map { "<p>\(XMLEscaping.markup($0))</p>" }.joined() : ""
+            // names it below the book's title, where a title page does. A
+            // book of pictures alone has no text, whatever its series.
+            let seriesLines = index == 0 && holdsWords ? series.map { "<p>\(XMLEscaping.markup($0))</p>" }.joined() : ""
             return MOBIBook.Section(
                 title: piece.label, html: piece.heading + seriesLines + piece.html, headingTargets: [:],
                 untitledTakesBookTitle: index == 0,
@@ -84,6 +85,8 @@ package final class FictionBookContentReader: PackageSAXParser {
     /// The text read so far. The first piece is the body's own title,
     /// epigraphs, and pictures, and a first section without a title.
     private var pieces: [Piece] = []
+    /// Whether the text holds any words.
+    private var holdsWords = false
     /// Whether a section of the first body has begun.
     private var hasSection = false
     /// Whether a section with a title that begins a chapter was read.
@@ -108,8 +111,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         var words = ""
         var holdsPicture = false
 
-        /// Whether nothing in it is worth keeping.
-        var isBlank: Bool { !holdsPicture && words.allSatisfy(\.isWhitespace) }
+        /// Whether it holds a word.
+        var holdsWords: Bool { !words.allSatisfy(\.isWhitespace) }
 
         /// Adds `text` to its words, as it is heard.
         mutating func write(_ text: String) {
@@ -395,7 +398,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         // open here. It ends with the paragraph, and no word is lost.
         openLinks = []
         while let tag = openStyles.popLast() { line.html += "</\(tag)>" }
-        if !line.isBlank { lines.append(line) }
+        if line.holdsWords { holdsWords = true }
+        if line.holdsWords || line.holdsPicture { lines.append(line) }
         line = Line()
         if openLineBlocks.isEmpty { writeLines() }
     }
