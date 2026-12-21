@@ -103,7 +103,7 @@ struct PlaybackPlaces: Equatable, Sendable {
         var aboveByFolderID: [UUID: [Entry]] = [:]
         // A folder's parent comes before it, so its own chain is ready.
         for folder in folders.sortedStably(by: { $0.depth < $1.depth }) {
-            let above = chain(ofFolderAt: folder.parentPath)
+            let above = chain(ofFolderAt: folder.parentPath) ?? []
             aboveByFolderID[folder.id] = above
             let around: [Entry]
             if let feedID = feedIDsByFolderID[folder.id], let feed = feeds[feedID] {
@@ -136,10 +136,11 @@ struct PlaybackPlaces: Equatable, Sendable {
     }
 
     /// The places around the books directly in the folder at `path`,
-    /// innermost first; none for the top of the library.
-    private func chain(ofFolderAt path: String) -> [Entry] {
+    /// innermost first: none for the top of the library, and nil for a path
+    /// that is no folder's, while any folder or feed has settings.
+    private func chain(ofFolderAt path: String) -> [Entry]? {
         guard !byFolder.isEmpty, !path.isEmpty else { return [] }
-        return byFolder[path] ?? byFolder[Self.comparisonKey(for: path)] ?? []
+        return byFolder[path] ?? byFolder[Self.comparisonKey(for: path)]
     }
 
     // MARK: - What Counts for a Book
@@ -155,15 +156,23 @@ struct PlaybackPlaces: Equatable, Sendable {
     func layers(around book: Book, fromReadingList: Bool = false) -> [PlaybackLayer] {
         guard !isEmpty else { return [] }
         // An item whose feed's record is gone lies in no place.
-        var chain = book.feedLink.map { byFeed[$0.feedID] ?? [] } ?? self.chain(ofFolderAt: book.folderPath)
+        var chain = book.feedLink.map { byFeed[$0.feedID] ?? [] } ?? self.chain(ofFolderAt: book.folderPath) ?? []
         if fromReadingList, let readingList { chain.insert(readingList, at: 0) }
         return Self.layers(of: chain, for: PlaybackKind(of: book))
+    }
+
+    /// Whether the folder `book` says it lies in is there to give it settings.
+    /// It isn't for a moment while a folder is renamed or moved, when a
+    /// reader's copy of its book still has the old path, and never for a
+    /// folder whose row this version can't read.
+    func hasFolder(of book: Book) -> Bool {
+        book.feedLink != nil || chain(ofFolderAt: book.folderPath) != nil
     }
 
     /// The places whose settings count in the folder at `path`, nearest
     /// first: what a folder or a feed in it follows where it chooses nothing.
     func layers(inFolderAt path: String, for kind: PlaybackKind) -> [PlaybackLayer] {
-        Self.layers(of: chain(ofFolderAt: path), for: kind)
+        Self.layers(of: chain(ofFolderAt: path) ?? [], for: kind)
     }
 
     /// The speed `book` plays at when it keeps none of its own, from the

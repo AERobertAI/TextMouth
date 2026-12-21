@@ -25,7 +25,15 @@ extension ReaderViewModel {
     /// where they did.
     func followPlaybackPlaces(_ places: PlaybackPlaces) {
         guard !hasClosed else { return }
-        let layers = places.layers(around: book, fromReadingList: isOpenedFromReadingList)
+        var layers = places.layers(around: book, fromReadingList: isOpenedFromReadingList)
+        if !places.hasFolder(of: book) {
+            // The library tells of a folder's new name before this copy of
+            // the book has the new path, which asks again
+            // (`applyLibraryUpdate(_:)`). What the folder gave counts until
+            // then: the global settings, put in for that moment, could stop
+            // a recording for as long as a new pitch takes to join it.
+            layers += playbackLayers.filter { $0.place != .readingList }
+        }
         guard layers != playbackLayers else { return }
         playbackLayers = layers
         applySpeechSettingsOfTheBook()

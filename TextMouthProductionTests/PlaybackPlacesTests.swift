@@ -28,6 +28,10 @@ final class PlaybackPlacesTests: XCTestCase {
         XCTAssertEqual(places.speed(around: Self.book(in: "Fiction")), 200)
         XCTAssertNil(places.speed(around: Self.book(in: "")), "the top of the library is in no folder")
         XCTAssertNil(places.speed(around: Self.book(in: "Gone")))
+        // A folder that isn't there is told apart from one with no settings.
+        XCTAssertFalse(places.hasFolder(of: Self.book(in: "Gone")))
+        XCTAssertTrue(places.hasFolder(of: Self.book(in: "Fiction/Series/Plain")))
+        XCTAssertTrue(places.hasFolder(of: Self.book(in: "")))
     }
 
     /// A recording follows the audio settings and a book read aloud the

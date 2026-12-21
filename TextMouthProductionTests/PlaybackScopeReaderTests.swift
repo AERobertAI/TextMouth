@@ -119,6 +119,47 @@ final class PlaybackScopeReaderTests: XCTestCase {
         XCTAssertEqual(reader.speechService.wordsPerMinute, 180, "the top of the library has only the global settings")
     }
 
+    /// A folder renamed while a recording in it is open changes nothing the
+    /// recording plays at, not even for a moment, and its new name is said
+    /// from then on.
+    func testAFoldersRenameChangesNothingThatPlays() throws {
+        let shelf = try Shelf(self, .audio, scope: PlaybackScope(audio: PlaybackChoices(speed: 1.5, pitch: 1)))
+        let reader = shelf.open()
+        var changes: [Double] = []
+        let listening = [reader.$audioSpeed, reader.$audioPitch].map { value in
+            value.dropFirst().sink { changes.append($0) }
+        }
+        defer { listening.forEach { $0.cancel() } }
+
+        // In one change, as the library makes it: the folder's row and its
+        // books' paths together.
+        var renamed = shelf.library.library
+        try renamed.renameFolderThrowing(id: renamed.folders[0].id, to: "Novels")
+        shelf.library.library = renamed
+
+        XCTAssertEqual(changes, [], "the global settings were in force for a moment")
+        XCTAssertEqual(reader.book.folderPath, "Novels")
+        XCTAssertEqual(ReaderView.spokenSpeed(of: reader), "1.5 times speed, set for the folder Novels")
+    }
+
+    /// A book whose folder has no row, as when a later TextMouth saved one
+    /// this version can't read, follows the Reading List it is read from.
+    func testABookInAFolderWithoutARowFollowsTheReadingList() throws {
+        let shelf = try Shelf(self, scope: PlaybackScope(speech: PlaybackChoices(speed: 250)))
+        let stray = shelf.add("Stray", in: "Elsewhere")
+        shelf.library.library.readingList = ReadingList(bookIDs: [stray.id])
+        shelf.library.setPlaybackScope(PlaybackScope(speech: PlaybackChoices(speed: 350)), of: .readingList)
+        let requests = ReadingListOpenRequests()
+        requests.request(for: stray.id)
+        let reader = shelf.open(stray, requests: requests)
+        XCTAssertEqual(reader.speechService.wordsPerMinute, 350)
+
+        shelf.library.setPlaybackScope(PlaybackScope(speech: PlaybackChoices(speed: 400)), of: .readingList)
+        XCTAssertEqual(reader.speechService.wordsPerMinute, 400)
+        shelf.library.setPlaybackScope(nil, of: .readingList)
+        XCTAssertEqual(reader.speechService.wordsPerMinute, 180)
+    }
+
     // MARK: - What the Listener Changes
 
     /// The speed keys and the pitch change the folder's settings, not the
