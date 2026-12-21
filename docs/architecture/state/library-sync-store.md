@@ -124,7 +124,7 @@ Backing up (`SyncCenter.scanBooksForBackup`):
   It drops the entry for a former `content.md.` file missing from that package.
   The row or record identifies the replacement even when its name and format both change.
   If a different revision arrives under the old name before the replacement is sent, or without the mark after that, it becomes a kept download and the row keeps naming the replacement.
-  A marked file is the book its writer holds, so it can take an ordinary file's place like any other replacement.
+  A marked file is the book its writer holds, so it takes an ordinary file's place, which becomes a kept download: the two can have been recorded at the same moment.
   After the first upload, the pointer can recover the replacement even if an older backup names only the previous file or omits a protected file altogether.
   When an older backup left a protected file out of the pointer, the file on disk tells the device to download the replacement.
   A device taking the replacement checks the new file before retiring the old one.
