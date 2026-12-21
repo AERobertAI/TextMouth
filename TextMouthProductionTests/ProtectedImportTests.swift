@@ -213,24 +213,74 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertEqual(heardAsTheImportWentOn, words.map { VoiceOverAnnouncement(message: $0, priority: .high) })
     }
 
-    /// The Mac asks about one selection at a time, as before the iPhone let a second wait for its own question (FR107):
-    /// one added meanwhile comes in locked at once, the books' question comes before an archive's, and the overlay's
-    /// Cancel leaves the question alone, whose sheet has a Cancel of its own.
+    /// The Mac asks about one selection at a time, as the iPhone does (FR107): one added while another question is up, a
+    /// selection's or an archive's, waits for a question of its own (Q30), and only its own answer carries it on. The
+    /// overlay's Cancel takes back those that wait, but leaves the question alone, whose sheet has a Cancel of its own.
     func testTheMacAsksAboutOneSelectionAtATime() throws {
         try prepare()
         let locked = try lockedPDF()
         let library = LibraryViewModel(initializeServices: false)
+        var carriedOn: [Int] = []
         library.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
-        XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
-        let asked = try XCTUnwrap(library.importPasswordRequest?.id, "the books' question waited for the archive's")
+        for selection in 1...3 {
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) { carriedOn.append(selection) }, "\(selection) came in unasked")
+        }
+        XCTAssertNil(library.importPasswordRequest, "the books' question took the sheet from the archive's")
 
-        XCTAssertFalse(library.askForPasswordsBeforeImporting([locked]) {}, "a second selection waited")
-        XCTAssertTrue(library.waitingProtectedImports.isEmpty)
-        library.cancelImports()
-        XCTAssertEqual(library.importPasswordRequest?.id, asked, "the overlay's Cancel took the question away")
         library.cancelImportSheet()
-        XCTAssertNil(library.importPasswordRequest)
-        XCTAssertNotNil(library.collectionQuestion, "the archive's question is next")
+        XCTAssertNil(library.collectionQuestion)
+        let first = try XCTUnwrap(library.importPasswordRequest?.id, "the first selection was never asked about")
+        library.importProtectedBooksLocked()
+        XCTAssertEqual(carriedOn, [1])
+        let second = try XCTUnwrap(library.importPasswordRequest?.id, "the second selection was never asked about")
+        XCTAssertNotEqual(first, second)
+
+        library.cancelImports()
+        XCTAssertEqual(library.importPasswordRequest?.id, second, "the overlay's Cancel took the question away")
+        library.cancelImportSheet()
+        XCTAssertNil(library.importPasswordRequest, "a selection still waited after the overlay's Cancel")
+        XCTAssertEqual(carriedOn, [1])
+    }
+
+    /// As one question gives way to another in the Mac's sheet, VoiceOver hears in one announcement how the last ended
+    /// and what the next asks (Q30), since the second of two would cut off the first. Nothing is said of a question
+    /// that joins those waiting, nor of one that was answered before its words came.
+    func testTheMacSaysWhichQuestionFollows() throws {
+        try prepare()
+        let notes = try lockedPDF()
+        let log = folder.appendingPathComponent("Weir Log.pdf")
+        try FileManager.default.copyItem(at: notes, to: log)
+        let library = LibraryViewModel(initializeServices: false)
+        var heard: [VoiceOverAnnouncement] = []
+        let previous = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement) }
+        defer { VoiceOverAnnouncer.poster = previous }
+        let archive = UUID()
+        let rightPassword = { UnlockChoice(password: Secret("secret"), remember: false, removePassword: false) }
+
+        for selection in [[notes], [log], [notes, log], [notes]] {
+            XCTAssertTrue(library.askForPasswordsBeforeImporting(selection) {})
+        }
+        library.askCollectionPassword(id: archive, name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        XCTAssertEqual(heard.map(\.message), ["Add “Sluice Notes”"], "a question that waits was told of")
+
+        // An archive's question goes before the selections that wait.
+        library.submitImportPassword(rightPassword())
+        XCTAssertTrue(eventually(within: 30) { heard.count == 2 }, "nothing was heard of the archive's question")
+        library.endCollectionQuestion(id: archive, unlocked: true)
+        XCTAssertTrue(eventually(within: 10) { heard.count == 3 }, "nothing was heard of the second selection's question")
+        library.importProtectedBooksLocked()
+        XCTAssertEqual(library.importPasswordRequest?.heading, "Add protected books")
+        library.cancelImportSheet()
+        XCTAssertTrue(eventually(within: 10) { heard.count == 4 }, "nothing was heard of the last selection's question")
+        // With nothing waiting, its end is told at once.
+        library.submitImportPassword(rightPassword())
+        wait(for: library, "the answer") { $0.importPasswordRequest == nil }
+
+        let words = [
+            "Add “Sluice Notes”", "Unlocked. Unlock “Locked.zip”", "Unlocked. Add “Weir Log”", "Add “Sluice Notes”", "Unlocked.",
+        ]
+        XCTAssertEqual(heard, words.map { VoiceOverAnnouncement(message: $0, priority: .high) })
     }
 
     // MARK: - Adding

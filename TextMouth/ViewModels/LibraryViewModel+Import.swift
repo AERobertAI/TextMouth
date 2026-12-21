@@ -655,10 +655,7 @@ extension LibraryViewModel {
     /// afterwards, and their questions, are not affected.
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
-        #if os(iOS)
-        // The Mac's question stays: its sheet has a Cancel of its own.
         withdrawProtectedImports()
-        #endif
         // On the phone Cancel also stops files still being copied, before
         // any import of theirs is queued. No import then ends to say so, or
         // to clear the progress, which would stay cancelling and keep the

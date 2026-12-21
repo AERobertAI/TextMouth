@@ -324,9 +324,9 @@ final class LibraryViewModel: ObservableObject {
     /// the question about its folder settles.
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
-    /// On the iPhone, later selections keep their own destinations and
-    /// continuations. The archive question already on screen finishes first.
-    /// Always empty on the Mac (`askForPasswords(of:proceed:)`).
+    /// The selections with protected books that were added while a question
+    /// of the password sheet was up, in order (`askForPasswords(of:proceed:)`).
+    /// Each keeps its own destination and continuation.
     var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
 
     /// The question about protected books being added, while one waits for

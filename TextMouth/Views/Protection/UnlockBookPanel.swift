@@ -78,6 +78,8 @@ struct UnlockBookPanel: View {
     @State private var removes = false
     /// Whether the field has focus.
     @FocusState private var fieldFocused: Bool
+    /// How long after the panel appears the field takes focus, in seconds.
+    static let focusDelay: TimeInterval = 0.15
 
     /// A long translation, large text and the keyboard must fit together.
     var body: some View {
@@ -168,7 +170,7 @@ struct UnlockBookPanel: View {
             // sheets do: focus asked for while the view is still being put in
             // place does not reach a Mac's text field, and the person would
             // have to find the field before typing.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.focusDelay) {
                 fieldFocused = true
             }
         }
