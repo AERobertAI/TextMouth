@@ -78,7 +78,7 @@ extension KeyboardShortcutManager {
 
 extension EnvironmentValues {
     /// The keys in force in this window, which its context menu items
-    /// (`View.menuKey(_:)`) and its VoiceOver actions (`VoiceOverAction`)
+    /// (`View.menuKey(_:in:)`) and its VoiceOver actions (`VoiceOverAction`)
     /// name (FR22). None unless the window gives them
     /// (`View.namesShortcutKeys(of:in:)`), or, on the iPhone, the screen,
     /// while a hardware keyboard is connected (`View.phoneShortcuts(_:)`).
