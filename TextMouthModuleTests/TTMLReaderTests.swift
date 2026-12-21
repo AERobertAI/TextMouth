@@ -167,17 +167,21 @@ final class TTMLReaderTests: XCTestCase {
 
     /// An element that gives no end is over with the last of its words, not
     /// with the element around it, and the next in a sequence begins then,
-    /// with or without a time of its own. An empty one takes no time.
+    /// with or without a time of its own, also when nothing but those words
+    /// is timed. An empty one takes no time, but can put off the next.
     func testAnElementInASequenceEndsWithItsWords() throws {
         let document = try TTMLReader.read(ttml("""
         <div timeContainer="seq" end="60s">
           <p/><p><span begin="1s" end="4s">One</span> <span begin="2s" end="3s">two</span></p>
           <p begin="1s"><span end="2s">Three</span></p>
-          <p>Four</p>
+          <p begin="1s"/><p>Four</p>
         </div>
+        <div timeContainer="seq"><p><span begin="70s" end="72s">Five</span></p><p>Six</p></div>
         """))
 
-        XCTAssertEqual(lines(of: document), ["1000-4000 One two", "5000-7000 Three", "7000-60000 Four"])
+        XCTAssertEqual(lines(of: document), [
+            "1000-4000 One two", "5000-7000 Three", "8000-60000 Four", "70000-72000 Five", "72000-77000 Six",
+        ])
         XCTAssertEqual(document.skippedCueCount, 0)
     }
 
