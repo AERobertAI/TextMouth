@@ -201,6 +201,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         #else
         let app = try launchIntoTheReader()
         #endif
+        var failures: [String] = []
 
         /// Wait for both transitions. A sheet that vanished as it opened
         /// would otherwise make a broken shortcut look as if it worked.
@@ -213,23 +214,30 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             try pressHardwareEscape()
             let closed = bar.waitForNonExistence(timeout: Self.patience)
             #if targetEnvironment(simulator)
-            // Print before the first assertion so a failure reports whether
-            // any handler ran, even when XCTest ends the case immediately.
+            // Count before any cleanup. A double answer is a failure even
+            // when the intended screen alone appears to have disappeared.
             let current = Set(try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
             let routes = try current.subtracting(previous).map { try String(contentsOf: $0, encoding: .utf8) }
             print("FU78 \(title) Escape via \(routes)")
             previous = current
+            if routes.count != 1 {
+                failures.append("A single Escape ran \(title)'s action \(routes.count) times instead of once")
+            }
             #endif
-            XCTAssertTrue(closed, "Escape left \(title) open:\n\(app.debugDescription)")
+            if !closed {
+                // Keep the failure and the tree before tapping. Only the
+                // next shortcut benefits from recovering the reader.
+                failures.append("Escape left \(title) open:\n\(app.debugDescription)")
+                bar.buttons[button].tap()
+                XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience), "Could not leave \(title) after Escape failed")
+            }
             XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "Leaving \(title) closed the reader")
-            #if targetEnvironment(simulator)
-            XCTAssertEqual(routes.count, 1, "A single Escape must run \(title)'s action once")
-            #endif
         }
 
         try openAndClose("Sleep Timer", key: "t", button: "Close")
         try openAndClose("Headings", key: "h", button: "Back to Book")
         try openAndClose("Bookmarks", key: "b", button: "Done")
+        XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
     /// Close and Escape both leave the shortcuts. Command-slash must work
