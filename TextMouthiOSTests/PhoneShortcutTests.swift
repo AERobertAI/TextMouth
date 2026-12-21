@@ -7,6 +7,26 @@ import XCTest
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
 final class PhoneShortcutTests: XCTestCase {
+    /// A phone call can interrupt a press without changing the scene's
+    /// key window. The next Escape and the next shortcut must both work.
+    func testInterruptedSceneDoesNotNeedTheMissingKeyUps() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let delegate = TextMouthSceneDelegate()
+        let window = MagicTapWindow(windowScene: scene)
+        delegate.window = window
+        // Keep this simulated interruption out of the host's announcement queue.
+        let results = VoiceOverAnnouncer.results
+        VoiceOverAnnouncer.results = AnnouncementResults()
+        defer { VoiceOverAnnouncer.results = results }
+
+        XCTAssertTrue(window.permits(.keyboardT, flags: [.command, .shift], at: 1))
+        XCTAssertTrue(window.permits(.keyboardEscape, flags: [], at: 2))
+        XCTAssertFalse(window.permits(.keyboardEscape, flags: [], at: 3))
+        delegate.sceneWillResignActive(scene)
+        XCTAssertTrue(window.permits(.keyboardEscape, flags: [], at: 4))
+        XCTAssertTrue(window.permits(.keyboardT, flags: [.command, .shift], at: 5))
+    }
+
     /// UIKit can omit the flags on a key even when the app saw the
     /// modifier go down. Wait for its release before treating Escape as bare.
     func testObservedModifiersBlockEscapeEvenWithEmptyFlags() {

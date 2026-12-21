@@ -87,7 +87,7 @@ final class MagicTapWindow: UIWindow {
             // Never dismiss the sheet underneath a question that just went
             // away, or send one press to both a child and its parent.
             guard let self, let sheet, sheet.window === self, sheet.belongsToFrontScreen,
-                  self.strokes.take(.keyboardEscape, flags: flags, at: time) else { return }
+                  self.permits(.keyboardEscape, flags: flags, at: time) else { return }
             self.answerEscape(in: sheet, flags: flags, afterDispatch: true)
         }
     }
@@ -106,7 +106,14 @@ final class MagicTapWindow: UIWindow {
     /// The same gate protects the recorder even if a sheet opens mid-press.
     func permits(_ press: UIPress, onProtected: () -> Void = {}) -> Bool {
         guard let key = press.key, press.phase == .began else { return false }
-        return strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp, onProtected: onProtected)
+        return permits(key.keyCode, flags: key.modifierFlags, at: press.timestamp, onProtected: onProtected)
+    }
+
+    /// The application fallback has only the values copied before dispatch.
+    /// Its press and a responder's press spend the very same key down.
+    func permits(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, at time: TimeInterval,
+                 onProtected: () -> Void = {}) -> Bool {
+        strokes.take(code, flags: flags, at: time, onProtected: onProtected)
     }
 
     /// No second UIKeyCommand selector can repeat a held key, lose the
@@ -160,10 +167,16 @@ final class MagicTapWindow: UIWindow {
         }
     }
 
-    /// A lost key-up must not disable that key on return from another app.
-    override func resignKey() {
+    /// An interrupted scene may keep its key window but lose the release.
+    /// No held key or opening shortcut belongs to the next active interval.
+    func resetHardwareKeys() {
         strokes = PhoneKeyPresses()
         shortcutPresenter = nil
+    }
+
+    /// Switching windows can also take a release away from this window.
+    override func resignKey() {
+        resetHardwareKeys()
         VoiceOverLanding.shared.listenerActed()
         super.resignKey()
     }

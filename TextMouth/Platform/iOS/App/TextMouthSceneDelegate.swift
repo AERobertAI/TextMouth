@@ -65,8 +65,10 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
         TextMouthAppDelegate.model.lifeCycle.sceneWillEnterForeground()
     }
 
-    /// Let an in-flight announcement finish, holding retries for return.
+    /// Key releases can go to the interrupting app. Let an in-flight
+    /// announcement finish, holding retries for return.
     func sceneWillResignActive(_ scene: UIScene) {
+        (window as? MagicTapWindow)?.resetHardwareKeys()
         VoiceOverAnnouncer.results.sceneResigned()
     }
 
