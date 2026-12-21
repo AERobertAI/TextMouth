@@ -413,6 +413,32 @@ final class WindowSleepTimerTests: XCTestCase {
         XCTAssertTrue(oldWindow.switchedTo.isEmpty, "The old window switched to a book open elsewhere")
     }
 
+    /// The next book playing already in its own window counts on at once with
+    /// a timer the old window's pause had halted: no Play of that book is to
+    /// come. The timer once stood still there, and the book played all night.
+    func testABookThatPlaysInItsWindowCountsOnWithTheHaltedTimerItTakes() throws {
+        let first = try makeBook(.audio, titled: "Halted A")
+        let second = try makeBook(.audio, titled: "Halted B")
+        let oldWindow = makeWindow()
+        let old = openReader(for: first, in: oldWindow)
+        old.startSleepTimer(duration: .minutes(30))
+        oldWindow.sleepTimer.remainingSeconds = 1000
+        old.pause(playingPauseSound: false)
+        let otherWindow = makeWindow()
+        let other = openReader(for: second, in: otherWindow)
+        other.play()
+        XCTAssertTrue(eventually { other.isPlaybackUnderWay }, "The next book never played")
+
+        old.goThroughFolder(.down)
+        XCTAssertTrue(eventually { otherWindow.sleepTimer.isActive }, "The book's open window never took the timer")
+
+        XCTAssertEqual(otherWindow.sleepTimer.ownerID, other.readerID)
+        XCTAssertTrue(other.isPlaybackUnderWay, "The move paused the book it went to")
+        let left = otherWindow.sleepTimer.remainingSeconds
+        tick(otherWindow, 1)
+        XCTAssertEqual(otherWindow.sleepTimer.remainingSeconds, left - 1, "The timer stands still while its book plays")
+    }
+
     // MARK: - A Timer on Its Way Here
 
     /// A timer started in the window of a book a timer is on its way to, from

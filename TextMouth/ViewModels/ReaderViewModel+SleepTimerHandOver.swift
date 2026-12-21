@@ -290,7 +290,7 @@ extension ReaderViewModel {
     /// in this book, and one for the end of the book for the end of this one.
     /// Its time left, its duration, and a countdown halted by the previous
     /// reader's pause are as they were; this reader's play resumes a halted
-    /// one.
+    /// one, at once when this book plays already.
     ///
     /// A timer that ran out, or began to fade out, before this reader took it
     /// has ended listening, so the request to start this book is dropped, and
@@ -328,6 +328,11 @@ extension ReaderViewModel {
             onFadeStep: handlers.onFadeStep,
             onFadeCancelled: handlers.onFadeCancelled
         ) else { return }
+        // No Play is to come of a book that plays already, or that Where Am I?
+        // will play on, so a halted countdown counts on from here.
+        if isPlaybackUnderWay || whereAmIWillPlayBook {
+            sleepTimerService.resumeCountdown(by: readerID)
+        }
         // A timer for the end of the heading waits for the end of the heading
         // the cursor is in now, in this book.
         refreshSleepTimerHeading()
