@@ -529,8 +529,11 @@ final class StoreBackupTests: XCTestCase {
     // MARK: - A replaced book (B142)
 
     /// Backs up a book whose file holds `old`, and puts a new package whose file holds `new` in its place with its
-    /// pointer, as Replace Existing does. The new file has the old one's name, size and date.
-    private func replace(_ old: String, with new: String, in sandbox: URL, backup: StoreBackup) throws -> (sent: StoreBackupResult, package: URL) {
+    /// pointer, as Replace Existing does. The new file has the old one's name, size and date. A `recovered` file is
+    /// one that another device's version left out, which the pointer marks for the next backup to put back (B141).
+    private func replace(
+        _ old: String, with new: String, recovered: Bool = false, in sandbox: URL, backup: StoreBackup
+    ) throws -> (sent: StoreBackupResult, package: URL) {
         /// A package in the folder `name`, whose book file holds `content` and has the date the two files share.
         func package(_ name: String, content: String) throws -> URL {
             let package = try makePackage(in: sandbox.appendingPathComponent(name, isDirectory: true), content: content)
@@ -540,9 +543,10 @@ final class StoreBackupTests: XCTestCase {
         }
         let first = try package("Old", content: old), second = try package("New", content: new)
         let sent = try backUp(first, with: backup)
-        let pointer = try XCTUnwrap(StoreFetch.pointer(in: first))
-        let known = try XCTUnwrap(pointer.files.first { $0.path == "book.epub" })
-        XCTAssertTrue(StoreBackup.isAsRecorded(second.appendingPathComponent("book.epub"), by: known), "the two files differ in more than their bytes")
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: first))
+        let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == "book.epub" })
+        XCTAssertTrue(StoreBackup.isAsRecorded(second.appendingPathComponent("book.epub"), by: pointer.files[index]), "the two files differ in more than their bytes")
+        if recovered { pointer.files[index].cacheNamedSource = false }
         try StoreFetch.carryPointer(pointer, to: second)
         return (sent, second)
     }
@@ -550,14 +554,16 @@ final class StoreBackupTests: XCTestCase {
     /// A book's new file with the old one's name, size and date passed for the old one, and never went up. The first
     /// look after a replacement finds the book changed, whatever its files' dates, and its backup reads them.
     func testAReplacedFileOfTheSameNameSizeAndDateGoesUp() throws {
-        let sandbox = try makeSandboxDirectory("store-backup-replaced")
-        let (backup, _) = makeBackup(sandbox)
-        let (sent, package) = try replace("Chapter four.", with: "Chapter five.", in: sandbox, backup: backup)
-        XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
-        let next = try backUp(package, with: backup)
-        let digest = try FileDigest.sha256(of: package.appendingPathComponent("book.epub"))
-        XCTAssertEqual(next.manifest.files.first { $0.path == "book.epub" }?.sha256, digest)
-        XCTAssertEqual(look(at: package, after: next, with: backup), .unchanged)
+        for recovered in [false, true] {
+            let sandbox = try makeSandboxDirectory("store-backup-replaced")
+            let (backup, _) = makeBackup(sandbox)
+            let (sent, package) = try replace("Chapter four.", with: "Chapter five.", recovered: recovered, in: sandbox, backup: backup)
+            XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
+            let next = try backUp(package, with: backup)
+            let digest = try FileDigest.sha256(of: package.appendingPathComponent("book.epub"))
+            XCTAssertEqual(next.manifest.files.first { $0.path == "book.epub" }?.sha256, digest, recovered ? "a recovered file" : "an ordinary one")
+            XCTAssertEqual(look(at: package, after: next, with: backup), .unchanged)
+        }
     }
 
     /// A book replaced by the very same file is read once: nothing goes up, and the next look tells the file by its

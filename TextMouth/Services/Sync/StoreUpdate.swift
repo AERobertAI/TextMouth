@@ -214,8 +214,8 @@ extension StoreFetch {
     /// pointer hands nothing on. A failed write must stop the replacement or the new copy would go untracked.
     ///
     /// The old files' times stay behind: a new file with an old one's name, size and time would pass for it, and
-    /// never go up. So the first backup reads each file of the new copy that travels, once (B142). That is about a
-    /// second for each gigabyte, less than half of what the import's own checksum has just taken (measured on an M3).
+    /// never go up. So the first backup reads every file of the new copy (B142): about a second for each gigabyte,
+    /// less than half of what the import's own checksum has just taken (measured on an M3).
     static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
         guard var carried = pointer else { return }
         let partial = carried.files.contains { !$0.onThisDevice }
@@ -241,11 +241,12 @@ extension StoreFetch {
                 entry.onThisDevice = true
             }
             guard entry.onThisDevice else { return nil }
-            // An entry that doesn't travel keeps its time. No backup compares
-            // it, and for a content.md.* source with no mark, no time (0)
-            // means that its file may be an older download, which an update
-            // sets aside (`StoreUpdatePlan.make`).
-            if entry.travels { entry.modified = 0 }
+            // Only a content.md.* source with no mark keeps its time: there
+            // no time (0) means that the file may be an older download, which
+            // an update sets aside (`StoreUpdatePlan.make`). It is read again
+            // too, by the update the next look asks for (`needsSourceCheck`).
+            let isUnmarked = entry.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(entry.path)
+            if !isUnmarked { entry.modified = 0 }
             return entry
         }
         if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
