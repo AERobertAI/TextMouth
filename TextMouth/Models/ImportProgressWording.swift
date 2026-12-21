@@ -17,14 +17,6 @@ enum ImportProgressWording {
         InterfaceText.line("importProgress.title", "Importing Books")
     }
 
-    /// What the overlay's count counts, after the books done of the total,
-    /// agreeing with the total: "3 of 10 books processed", "0 of 1 book
-    /// processed". A book skipped as a duplicate, or one that failed, is
-    /// processed too. English only: `ProgressOverlay` (ContentView.swift)
-    /// glues it into its own count with `CountWording.part` until the
-    /// library's views convert; this type's own line is `count(done:of:)`.
-    static let itemNoun = CountWording.Noun(singular: "book processed", plural: "books processed") // l10n: no (inside ProgressOverlay's English count until the library's views convert)
-
     /// What the overlay says as a ZIP import starts, before its archive is
     /// opened.
     static var startingArchive: String {
@@ -42,7 +34,8 @@ enum ImportProgressWording {
 
     /// The books done of the total, as the overlay's count says it:
     /// "3 of 10 books processed", and for one book "0 of 1 book processed"
-    /// (REV13; it said "0 of 1 books processed").
+    /// (REV13; it said "0 of 1 books processed"). A book skipped as a
+    /// duplicate, or one that failed, is processed too.
     static func count(done: Int, of total: Int) -> String {
         // Translators: The total of the import overlay's count: how many books are being imported, whether each is done, skipped as a duplicate, or failed. %lld is the number of books. Follows "3 of".
         part(done, of: InterfaceText.line("importProgress.count", "\(number: total) books processed"))
