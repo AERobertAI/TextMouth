@@ -17,7 +17,9 @@ Read only the unscoped windows; "Weekly (Fable)" does not apply to you.
 - Closing a screen asks before discarding text only for a multi-line editor, never for a one-line box (the user, December 21).
 - A new screen needs an interface test on GitHub that opens and leaves it.
 - The one GitHub lane is shared by everyone. Send no run by hand and never re-run a job there: ask for a train, once, for everything your change touches.
-- Type-checks take turns on this Mac. Give up after 40 minutes in line and request the train, which compiles both apps.
+- The user works on this Mac with VoiceOver, and twenty agents' own checks overloaded it on December 21. So run no `make typecheck-*`, no tools tests and no `l10n.py check` here.
+  Commit, run `make lint-tests`, and request your train as soon as your work is ready: it compiles both apps and all tests on GitHub. The orchestrator runs the other two at the merge.
+- Start everything else heavier than a grep (`swiftc`, a harness, a probe, `l10n.py todo` or `apply`) with `nice -n 15`, one at a time.
 - Name only the classes and areas your change can break; the orchestrator runs the full suite before a merge.
 - Another agent may work beside you. Claim your files on the board, and post a finding for a file you don't own.
 

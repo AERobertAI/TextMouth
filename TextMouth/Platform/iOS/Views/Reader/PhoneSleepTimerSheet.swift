@@ -84,6 +84,7 @@ struct PhoneSleepTimerSheet: View {
                 isActive = running
             }
         }
+        .phoneSheetEscape { dismiss() }
     }
 
     // MARK: The sections

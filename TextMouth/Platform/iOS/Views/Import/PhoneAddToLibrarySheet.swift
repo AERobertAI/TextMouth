@@ -75,6 +75,7 @@ struct PhoneAddToLibrarySheet: View {
                 }
             }
             .voiceOverLands(on: $isOpenBookFocused, enabled: request.shortcut == nil)
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(AddToLibraryWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

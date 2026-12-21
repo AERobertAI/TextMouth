@@ -94,6 +94,7 @@ struct PhoneHeadingsSheet: View {
                 choices(for: choosing)
             }
         }
+        .phoneSheetEscape { dismiss() }
     }
 
     /// Scrolls the list to `row`, if there is one, so that the list makes it.
