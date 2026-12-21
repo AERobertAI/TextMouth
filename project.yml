@@ -1748,6 +1748,7 @@ targets:
       - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/NarratedEPUBFixture.swift
+      - TextMouthProductionTests/NarrationTranscriptTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
       - TextMouthModuleTests/ODSReaderTests.swift
