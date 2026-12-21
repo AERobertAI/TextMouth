@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TextMouthBase
 
 // MARK: - One Page's Text
 
@@ -47,11 +48,6 @@ package enum PageImageText {
     /// (`VisionTextRecognition`): a menu's dish and its price.
     package static let sameRow: CGFloat = 0.01
 
-    /// The characters a line ends a sentence with, for the indent rule: a
-    /// period, an exclamation or question mark, a colon, or a closing quote
-    /// after one of those (only the quote itself is looked at).
-    private static let sentenceEnds: Set<Character> = [".", "!", "?", ":", "\u{201D}", "\u{2019}", "\"", "'"]
-
     /// The paragraphs of `lines`, given in reading order: each a run of
     /// lines, trimmed, with empty lines left out. A line begins a new
     /// paragraph when it stands below the line before it by more than
@@ -78,7 +74,7 @@ package enum PageImageText {
             let onSameRow = abs(above.midY - bounds.midY) <= sameRow
             let gap = above.minY - bounds.maxY
             let afterGap = !onSameRow && gap > paragraphGap * lineHeight
-            let indented = !onSameRow && bounds.minX - paragraphLeft > paragraphIndent && endsSentence(previous.text)
+            let indented = !onSameRow && bounds.minX - paragraphLeft > paragraphIndent && mayEndParagraph(previous.text)
             if afterGap || indented {
                 paragraphs.append([line.text])
                 paragraphLeft = bounds.minX
@@ -98,9 +94,13 @@ package enum PageImageText {
         return heights[heights.count / 2]
     }
 
-    /// Whether `line` ends with what ends a sentence (`sentenceEnds`).
-    private static func endsSentence(_ line: String) -> Bool {
-        line.last.map(sentenceEnds.contains) ?? false
+    /// Whether `line` ends as a paragraph may, for the indent rule: it ends a
+    /// sentence, or ends in a colon or a closing quotation mark, whatever
+    /// stands before that (Japanese puts no 。 before 」).
+    private static func mayEndParagraph(_ line: String) -> Bool {
+        guard let last = line.last else { return false }
+        let isClosingQuote = last.isClosingMark && last.unicodeScalars.first?.properties.isQuotationMark == true
+        return isClosingQuote || last == ":" || last == "：" || line.endsSentence
     }
 
     // MARK: - The Book's Markdown
