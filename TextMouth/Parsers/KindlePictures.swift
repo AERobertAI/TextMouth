@@ -39,23 +39,31 @@ package struct KindlePictures: Sendable {
         }
     }
 
-    /// The file's records.
+    /// Where the file's records lie.
     private let database: MOBIPalmDatabase
+    /// The file the pictures are read from. They are never read from
+    /// `database`, whose file is mapped into memory: an export may take
+    /// minutes, and to touch a page of a mapped file whose disk or server went
+    /// away meanwhile, or that was cut short, would end the app.
+    private let file: OwnAudioBytes
     /// The record that number 1 names; nil for a book without resources.
     private let firstRecord: Int?
 
-    /// The pictures of the Kindle book at `url`, whose file is mapped into
-    /// memory, so only the pictures that are read take any.
+    /// The pictures of the Kindle book at `url`, of which only those that are
+    /// read take any memory.
     /// - Throws: `MOBIError` for a file that is damaged or no Kindle book, or
     ///   is protected, which TextMouth never gets round; and the file system's
     ///   error for one that cannot be read.
     package init(url: URL) throws {
-        try self.init(data: MOBIParser.mappedContents(of: url))
+        let contents = try MOBIParser.mappedContents(of: url)
+        guard let file = OwnAudioBytes(path: url.path) else { throw CocoaError(.fileReadUnknown) }
+        try self.init(data: contents, file: file)
     }
 
-    /// The pictures of the Kindle book in `data`.
+    /// The pictures of the Kindle book in `data`, read from `file`, which holds the same bytes.
     /// - Throws: as `init(url:)` does.
-    package init(data: Data) throws {
+    package init(data: Data, file: OwnAudioBytes) throws {
+        self.file = file
         database = try MOBIPalmDatabase(data: data)
         let headers = try MOBIHeaders(record0: try database.record(0, "Record 0"), requiresMOBIHeader: true)
         try MOBIBook.refuseProtected(headers)
@@ -63,11 +71,12 @@ package struct KindlePictures: Sendable {
     }
 
     /// The bytes of the picture that `reference` names, or nil when the book
-    /// has no such record, or one too large.
+    /// has no such record, or one too large, or its file can't be read now.
     package func bytes(of reference: Reference) -> Data? {
         guard let firstRecord, let number = reference.number,
-              let record = try? database.record(firstRecord + number - 1, "A picture"),
-              record.count <= EPUBPictures.maximumPictureBytes else { return nil }
-        return record.data
+              let place = try? database.record(firstRecord + number - 1, "A picture").range,
+              place.count <= EPUBPictures.maximumPictureBytes,
+              let bytes = try? file.read(at: place.lowerBound, count: place.count) else { return nil }
+        return Data(bytes)
     }
 }

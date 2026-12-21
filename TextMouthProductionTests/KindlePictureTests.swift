@@ -11,7 +11,7 @@ final class KindlePictureTests: XCTestCase {
 
     /// The pictures of the book whose file is `bytes`.
     private func pictures(of bytes: [UInt8]) throws -> KindlePictures {
-        try KindlePictures(data: Data(bytes))
+        try KindlePictures(data: Data(bytes), file: OwnAudioBytes(bytes))
     }
 
     /// A number is in base 32 and counts from 1, and it makes a name for the picture, with its type when the markup says it.
@@ -57,6 +57,27 @@ final class KindlePictureTests: XCTestCase {
         let found = try pictures(of: KF8Fixture(body: "<p>Words.</p>").hybrid(mobi6: mobi6))
 
         XCTAssertEqual(found.bytes(of: try reference("kindle:embed:0001?mime=image/png")), Data("shared".utf8))
+    }
+
+    /// A book whose file is cut short once it is open, as one on a server or another disk may be, gives nothing for the
+    /// picture that went, and what is left of it still reads. Were the pictures read from the mapped file, one that went
+    /// would end the app. (Here the file still ends in the same page of memory, so that mistake would fail this test, not
+    /// end it.)
+    func testAFileCutShortWhileItIsOpenGivesNoPicture() throws {
+        var fixture = KF8Fixture(body: "<p>Words.</p>")
+        fixture.resources = [Array("first".utf8), Array("second".utf8)]
+        let bytes = Data(fixture.data())
+        let url = try makeSandboxDirectory("Kindle Cut Short").appendingPathComponent("book.azw3")
+        try bytes.write(to: url)
+        let found = try KindlePictures(url: url)
+        let second = try reference("kindle:embed:0002?mime=image/png")
+        XCTAssertEqual(found.bytes(of: second), Data("second".utf8))
+
+        let end = try XCTUnwrap(bytes.range(of: Data("second".utf8))).lowerBound + 1
+        try FileHandle(forWritingTo: url).truncate(atOffset: UInt64(end))
+
+        XCTAssertNil(found.bytes(of: second))
+        XCTAssertEqual(found.bytes(of: try reference("kindle:embed:0001?mime=image/png")), Data("first".utf8))
     }
 
     /// A protected book gives nothing, and neither does a file that is no Kindle book.
