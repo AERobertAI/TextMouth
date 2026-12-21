@@ -116,6 +116,7 @@ Backing up (`SyncCenter.scanBooksForBackup`):
   The row or record identifies the replacement even when its name and format both change.
   If a different revision arrives under the old name, it becomes a kept download and the row keeps naming the replacement.
   After the first upload, the pointer can recover the replacement even if an older backup names only the previous file or omits a protected file altogether.
+  When an older backup left a protected file out of the pointer, the file on disk tells the device to download the replacement.
   A device taking the replacement checks the new file before retiring the old one.
   It keeps the old file as a download only if its bytes match neither the checked earlier edition nor the replacement.
   Loose copies left beside a replacement by an older TextMouth stay out of later backups.
