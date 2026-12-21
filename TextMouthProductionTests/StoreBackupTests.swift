@@ -526,6 +526,51 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(next.manifest.files.map(\.path), ["book.epub", "bookInfo.json", "content.md"])
     }
 
+    // MARK: - A replaced book (B142)
+
+    /// Backs up a book whose file holds `old`, and puts a new package whose file holds `new` in its place with its
+    /// pointer, as Replace Existing does. The new file has the old one's name, size and date.
+    private func replace(_ old: String, with new: String, in sandbox: URL, backup: StoreBackup) throws -> (sent: StoreBackupResult, package: URL) {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let packages = try [("Old", old), ("New", new)].map { folder, content in
+            let package = try makePackage(in: sandbox.appendingPathComponent(folder, isDirectory: true), content: content)
+            let file = package.appendingPathComponent("book.epub")
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            return package
+        }
+        let sent = try backUp(packages[0], with: backup)
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: packages[0]))
+        let known = try XCTUnwrap(pointer.files.first { $0.path == "book.epub" })
+        XCTAssertTrue(StoreBackup.isAsRecorded(packages[1].appendingPathComponent("book.epub"), by: known), "the two files differ in more than their bytes")
+        try StoreFetch.carryPointer(pointer, to: packages[1])
+        return (sent, packages[1])
+    }
+
+    /// A book's new file with the old one's name, size and date passed for the old one, and never went up. The first
+    /// look after a replacement finds the book changed, whatever its files' dates, and its backup reads them.
+    func testAReplacedFileOfTheSameNameSizeAndDateGoesUp() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-replaced")
+        let (backup, _) = makeBackup(sandbox)
+        let (sent, package) = try replace("Chapter four.", with: "Chapter five.", in: sandbox, backup: backup)
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
+        let next = try backUp(package, with: backup)
+        let digest = try FileDigest.sha256(of: package.appendingPathComponent("book.epub"))
+        XCTAssertEqual(next.manifest.files.first { $0.path == "book.epub" }?.sha256, digest)
+        XCTAssertEqual(look(at: package, after: next, with: backup), .unchanged)
+    }
+
+    /// A book replaced by the very same file is read once: nothing goes up, and the next look tells the file by its
+    /// size and date again.
+    func testABookReplacedByTheSameFileIsReadOnceAndNotUploaded() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-replaced-same")
+        let (backup, drive) = makeBackup(sandbox)
+        let (sent, package) = try replace("Chapter four.", with: "Chapter four.", in: sandbox, backup: backup)
+        let copied = drive.copiedNames
+        XCTAssertEqual(try backup.back(up: package, bookID: bookID).manifestName, sent.manifestName)
+        XCTAssertEqual(drive.copiedNames, copied)
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+    }
+
     /// A bookInfo.json change alone makes no new manifest.
     func testARecordChangeAloneNeedsNoNewManifest() throws {
         let files = [

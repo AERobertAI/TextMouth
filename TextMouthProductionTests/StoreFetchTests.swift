@@ -491,6 +491,40 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: old), original)
     }
 
+    /// A pointer 0.6.10 wrote doesn't mark a content.md.* source, and a zero time in it says that the file may be an
+    /// older download, to set aside for the folder's. A new copy whose file has that very name is no such download,
+    /// also after Remove Download: another device's version leaves it in place, and it goes up (B142).
+    func testAReplacementUnderAnUnmarkedNameIsNotTakenForAnOlderDownload() async throws {
+        let name = "content.md.notes.txt"
+        for removed in [false, true] {
+            let world = try makeWorld(named: name, recorded: false)
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.original))
+            let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == name })
+            XCTAssertNil(pointer.files[index].cacheNamedSource)
+            pointer.files[index].onThisDevice = !removed
+
+            // The other device's version is a current TextMouth's: the same source, marked, and new descriptions.
+            let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+            let other = try makeSandboxDirectory("marks-the-source")
+            try FileManager.default.copyItem(at: world.original.appendingPathComponent(name), to: other.appendingPathComponent(name))
+            try Data("Descriptions".utf8).write(to: other.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+            let theirs = try backup.back(up: other, bookID: bookID, source: name)
+            XCTAssertEqual(theirs.manifest.files.first { $0.path == name }?.cacheNamedSource, true)
+
+            let package = try makeSandboxDirectory("replaced-unmarked")
+            let file = package.appendingPathComponent(name), edition = Data("The new edition of the notes.".utf8)
+            try edition.write(to: file)
+            let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
+                            md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
+            try book.makeBookInfo().saveRecord(to: package)
+            try StoreFetch.carryPointer(pointer, to: package)
+            _ = try await world.fetch.update(package: package, to: theirs.manifestName, takesDerivedText: false, source: name)
+            XCTAssertEqual(try Data(contentsOf: file), edition, removed ? "after Remove Download" : "a whole book")
+            let next = try backup.back(up: package, bookID: bookID, source: name)
+            XCTAssertEqual(next.manifest.files.first { $0.path == name }?.sha256, try FileDigest.sha256(of: file))
+        }
+    }
+
     /// A replacement that only changes the source name need not cost
     /// another copy. Check the installed file before retiring the old one.
     func testReplacingWithIdenticalBytesLeavesJustTheNewName() async throws {

@@ -212,6 +212,10 @@ extension StoreFetch {
     ///
     /// The new package is whole, so it lists no file away and always has its record. A package with no
     /// pointer hands nothing on. A failed write must stop the replacement or the new copy would go untracked.
+    ///
+    /// The old files' times stay behind: a new file with an old one's name, size and time would pass for it, and
+    /// never go up. So the first backup reads each file of the new copy that travels, once (B142). That is about a
+    /// second for each gigabyte, less than half of what the import's own checksum has just taken (measured on an M3).
     static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
         guard var carried = pointer else { return }
         let partial = carried.files.contains { !$0.onThisDevice }
@@ -223,20 +227,25 @@ extension StoreFetch {
                !Self.isSafePackagePath(file.path) || !FileManager.default.fileExists(atPath: new.appendingPathComponent(file.path).path) {
                 return nil
             }
-            guard partial, file.role == "content" else { return file.onThisDevice ? file : nil }
-            // A source with a reserved name goes (B135): once a version
-            // left it out, its entry would be kept as a kept copy's.
-            guard file.reservedContent != true else { return nil }
-            // After Remove Download, or a stopped fetch, the new copy stands
-            // in for the book's own files. Each keeps its entry, marked here
-            // at no time (0), so the first backup hashes all of the new
-            // copy's own files, even one whose name, size and date were here.
-            // Without the entry, another device's version taken before that
-            // backup would mark the old file away again, and the library row
-            // would name it as the book's file once more (FU76).
             var entry = file
-            entry.onThisDevice = true
-            entry.modified = 0
+            if partial, file.role == "content" {
+                // A source with a reserved name goes (B135): once a version
+                // left it out, its entry would be kept as a kept copy's.
+                guard file.reservedContent != true else { return nil }
+                // After Remove Download, or a stopped fetch, the new copy
+                // stands in for the book's own files, and each keeps its
+                // entry, here now. Without it, another device's version taken
+                // before the first backup would mark the old file away again,
+                // and the library row would name it as the book's file once
+                // more (FU76).
+                entry.onThisDevice = true
+            }
+            guard entry.onThisDevice else { return nil }
+            // An entry that doesn't travel keeps its time. No backup compares
+            // it, and for a content.md.* source with no mark, no time (0)
+            // means that its file may be an older download, which an update
+            // sets aside (`StoreUpdatePlan.make`).
+            if entry.travels { entry.modified = 0 }
             return entry
         }
         if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {

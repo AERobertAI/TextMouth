@@ -931,6 +931,39 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(text(of: Name.descriptions, in: world.second), described)
     }
 
+    /// Another device's version can come in before a replaced book's first backup. A new file with the old one's name,
+    /// size and date is still found after it, and goes up with the other device's change (B142).
+    func testAReplacedFileOfTheSameNameSizeAndDateOutlivesAnotherDevicesVersion() async throws {
+        let world = try await makeWorld()
+        let described = "{\"pictures\":2,\"described\":\"a ferry at noon\"}"
+        try write(described, as: Name.descriptions, in: world.second)
+        let theirs = try world.secondBackup.back(up: world.second, bookID: bookID)
+        try world.secondBackup.markUploaded(package: world.second, bookID: bookID, result: theirs)
+
+        let replacement = try makeSandboxDirectory("store-update-replaced-alike")
+        let old = world.first.appendingPathComponent(Name.book), new = replacement.appendingPathComponent(Name.book)
+        let edition = String(try XCTUnwrap(text(of: Name.book, in: world.first)).reversed())
+        try write(edition, as: Name.book, in: replacement)
+        try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
+        // The old file's date is changed too, to a whole second, and a backup takes it into the pointer.
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        for file in [old, new] { try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path) }
+        _ = try world.backup.back(up: world.first, bookID: bookID)
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: world.first))
+        XCTAssertTrue(StoreBackup.isAsRecorded(new, by: try XCTUnwrap(pointer.files.first { $0.path == Name.book })))
+        try StoreFetch.carryPointer(pointer, to: replacement)
+
+        let first = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: world.backup.staging)
+        _ = try await first.update(package: replacement, to: theirs.manifestName, takesDerivedText: false)
+        XCTAssertEqual(text(of: Name.descriptions, in: replacement), described)
+        XCTAssertEqual(text(of: Name.book, in: replacement), edition)
+        XCTAssertTrue(hasChange(replacement, world, recorded: theirs.manifestName, held: theirs.manifestName))
+        let next = try world.backup.back(up: replacement, bookID: bookID)
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(text(of: Name.book, in: world.second), edition)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.second), described)
+    }
+
     /// A package this store does not track is refused, untouched; so is a manifest that is not its name.
     func testWhatAnUpdateRefuses() async throws {
         let world = try await makeWorld()
