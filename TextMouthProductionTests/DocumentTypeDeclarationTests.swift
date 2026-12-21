@@ -29,8 +29,13 @@ final class DocumentTypeDeclarationTests: XCTestCase {
                     contentTypes: ["com.apple.rtfd"], isPackage: true),
         Declaration(name: "Word 97-2003 Document (DOC)", extensions: ["doc", "dot"],
                     contentTypes: ["com.microsoft.word.doc", "com.microsoft.word.dot"]),
-        Declaration(name: "OpenDocument Text (ODT)", extensions: ["odt", "ott"],
-                    contentTypes: ["org.oasis-open.opendocument.text", "org.oasis-open.opendocument.text-template"]),
+        // OpenDocument text, whose flat XML form (FMT59) the system declares no type for, so the app imports one.
+        Declaration(
+            name: "OpenDocument Text (ODT)", extensions: ["odt", "ott", "fodt"],
+            contentTypes: [
+                "org.oasis-open.opendocument.text", "org.oasis-open.opendocument.text-template", "com.textmouth.fodt",
+            ]
+        ),
         Declaration(name: "XML Document (DTBook, Word 2003 XML, or PEF)", extensions: ["xml"],
                     contentTypes: ["public.xml"]),
         Declaration(name: "Web Archive", extensions: ["webarchive"], contentTypes: ["com.apple.webarchive"]),

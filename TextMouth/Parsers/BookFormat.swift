@@ -224,8 +224,10 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .rtfd: return ["rtfd"]
         // A .dot is a .doc with its template bit set, read exactly as one.
         case .doc: return ["doc", "dot"]
-        // A template (.ott) differs from a document only by its mimetype entry.
-        case .odt: return ["odt", "ott"]
+        // A template (.ott) differs from a document only by its mimetype
+        // entry, and the flat form (.fodt) is the same markup in one XML
+        // file. The bytes decide in the end (`ODTDocumentReader`).
+        case .odt: return ["odt", "ott", "fodt"]
         // WordML is an .xml file, known by its root element through
         // `XMLDocumentSniffer` (see `detect(from:)`), never by an extension.
         case .wordml: return []

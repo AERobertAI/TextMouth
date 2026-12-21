@@ -921,11 +921,13 @@
 			<array>
 				<string>odt</string>
 				<string>ott</string>
+				<string>fodt</string>
 			</array>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.oasis-open.opendocument.text</string>
 				<string>org.oasis-open.opendocument.text-template</string>
+				<string>com.textmouth.fodt</string>
 			</array>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
@@ -1711,6 +1713,27 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>tzst</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.fodt</string>
+			<key>UTTypeDescription</key>
+			<string>Flat OpenDocument Text</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fodt</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.oasis.opendocument.text-flat-xml</string>
 				</array>
 			</dict>
 		</dict>

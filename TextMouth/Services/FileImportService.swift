@@ -3578,12 +3578,7 @@ enum FileImportService {
         // extension; the import tells them apart by their contents.
         types.append(UTType(importedAs: "com.textmouth.brf", conformingTo: .plainText))
         types.append(UTType(importedAs: "com.textmouth.brl", conformingTo: .plainText))
-        let pefType = UTType(importedAs: "org.daisy.pef", conformingTo: .xml)
-        types.append(pefType)
-        // Whatever type the system gives a .pef, so one can be chosen.
-        if let systemPEF = UTType(filenameExtension: "pef"), systemPEF != pefType {
-            types.append(systemPEF)
-        }
+        types += importedXMLTypes("org.daisy.pef", for: "pef")
         // eBraille books (FMT40): .ebrl, a ZIP package of Unicode braille, for
         // which macOS declares no type; the app imports one in Info.plist.
         types.append(UTType(importedAs: "org.daisy.ebraille", conformingTo: .zip))
@@ -3594,11 +3589,14 @@ enum FileImportService {
         types.append(.rtfd)
         // Word 97-2003 documents and templates, read by textutil.
         types.append(contentsOf: ["com.microsoft.word.doc", "com.microsoft.word.dot"].compactMap { UTType($0) })
-        // OpenDocument text documents and templates, read by textutil.
+        // OpenDocument text documents and templates, and the flat .fodt
+        // (FMT59), for which macOS declares no type; the app imports one in
+        // Info.plist.
         types.append(contentsOf: [
             "org.oasis-open.opendocument.text",
             "org.oasis-open.opendocument.text-template",
         ].compactMap { UTType($0) })
+        types += importedXMLTypes("com.textmouth.fodt", for: "fodt")
         // Slide decks, read by TextMouth's own readers (FMT33, FMT36):
         // PowerPoint's presentations, shows, and templates with their
         // macro-enabled kinds, OpenDocument's presentations and templates,
@@ -3635,13 +3633,7 @@ enum FileImportService {
             "org.oasis-open.opendocument.spreadsheet",
             "org.oasis-open.opendocument.spreadsheet-template",
         ].compactMap { UTType($0) })
-        let flatSpreadsheet = UTType(importedAs: "com.textmouth.fods", conformingTo: .xml)
-        types.append(flatSpreadsheet)
-        // Whatever type the system gives a .fods (an office suite installed
-        // here may declare its own), so one can be chosen.
-        if let systemType = UTType(filenameExtension: "fods"), systemType != flatSpreadsheet {
-            types.append(systemType)
-        }
+        types += importedXMLTypes("com.textmouth.fods", for: "fods")
         types.append(contentsOf: [.commaSeparatedText, .tabSeparatedText])
         // Excel 97-2003 workbooks and templates, read by TextMouth's own
         // reader of their compound files (FMT57).
@@ -3752,6 +3744,16 @@ enum FileImportService {
         // or not the system has registered it yet.
         types.append(UTType(importedAs: "com.textmouth.cue-sheet", conformingTo: .plainText))
         return types
+    }
+
+    /// The XML type the app imports in Info.plist as `identifier`, for files
+    /// whose names end in `fileExtension`, and beside it whatever other type
+    /// the system gives such a file (an office suite installed here may
+    /// declare its own), so that one can always be chosen.
+    private static func importedXMLTypes(_ identifier: String, for fileExtension: String) -> [UTType] {
+        let imported = UTType(importedAs: identifier, conformingTo: .xml)
+        guard let given = UTType(filenameExtension: fileExtension), given != imported else { return [imported] }
+        return [imported, given]
     }
 
     /// Rebuild the .TextMouth directory structure, keeping books removed with Remove

@@ -31,6 +31,7 @@ final class BookFormatTests: XCTestCase {
         XCTAssertEqual(BookFormat.format(forExtension: "rtf"), .rtf)
         XCTAssertEqual(BookFormat.format(forExtension: "dotx"), .docx)
         XCTAssertEqual(BookFormat.format(forExtension: "ott"), .odt)
+        XCTAssertEqual(BookFormat.format(forExtension: "fodt"), .odt)
         XCTAssertNil(BookFormat.format(forExtension: ""))
         XCTAssertNil(BookFormat.format(forExtension: "xyz"))
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Memo.rtf")), BookFormat.format(forExtension: "rtf"))
