@@ -391,10 +391,15 @@ struct StoreRemoval: Sendable {
     /// atomically, after the proof and before any file goes.
     private func writePointer(for manifest: StoreManifest, manifestName: String, in package: URL, previous: StorePointer) throws {
         let files = manifest.files.map { file -> StorePointer.File in
+            let known = previous.files.first { $0.path == file.path }
             let isOwn = file.isBookFile
             let here = !isOwn && FileManager.default.fileExists(atPath: package.appendingPathComponent(file.path).path)
-            let modified = previous.files.first { $0.path == file.path }?.modified ?? 0
-            return file.pointerEntry(here: here, modified: modified)
+            // An older TextMouth lists a source without the mark. The proof
+            // found the same bytes here, so one checked here stays checked,
+            // or that version's next omission would drop its digest (B141).
+            var file = file
+            if known?.isCacheNamedSource == true { file.cacheNamedSource = true }
+            return file.pointerEntry(here: here, modified: known?.modified ?? 0)
         }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,

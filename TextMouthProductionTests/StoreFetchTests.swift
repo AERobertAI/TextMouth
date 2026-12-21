@@ -760,6 +760,29 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// The store's version can be one an older TextMouth wrote without
+    /// the mark. Remove Download must not forget that the file was checked
+    /// here: the next version to leave it out would take away the one
+    /// digest that can bring the book back (B141).
+    func testRemoveDownloadRemembersASourceAnOlderVersionListed() async throws {
+        let name = "content.md.notes.txt"
+        let world = try makeWorld(named: name, recorded: false)
+        let package = world.placeholder, file = package.appendingPathComponent(name)
+        try await world.fetch.fetch(package: package)
+        try saveRecord(naming: file)
+        let bytes = try Data(contentsOf: file)
+        let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        _ = try await removal.removeDownload(of: package, bookID: bookID, mayDownload: true)
+        try letTheDriveDownloadAgain(world)
+
+        let omitted = try publishFromOlderVersion(1, named: name, in: world, role: nil)
+        _ = try await world.fetch.update(package: package, to: omitted, takesDerivedText: false)
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
+        let fetched = try await world.fetch.fetch(package: package)
+        XCTAssertEqual(fetched, name)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
+
     /// On a device someone went back to 0.6.9 on, that version lists the
     /// safety copies it finds as the book's own files. Their names sort
     /// before "zebra.txt", so a device taking that version of the book
