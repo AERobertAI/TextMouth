@@ -516,21 +516,26 @@ extension LibraryViewModel: SyncLibraryHost {
     /// nobody asks for, follows the unasked rule instead
     /// (`SyncActivity.allowsUnaskedDownloads`).
     ///
-    /// Each placeholder's state is recorded as In Cloud first, so the rows
+    /// Each book whose files are away is recorded as In Cloud first
+    /// (`SyncPlaceholder.filesAreAway`, as the storage answers), so the rows
     /// say so and the kept books' downloads find them: the cloud refresher
-    /// runs only while a Mac Library window is open, so a sync does this
-    /// itself (section 16).
+    /// reads no book of a library that is not in the cloud, so a sync does
+    /// this itself (section 16). One whose files are back with no download,
+    /// as a file put back from the Trash is, stops saying so.
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) {
         KeptBooks.shared.setSyncedBooks(keptBookIDs)
         let books = library.books
+        let states = BookCloudStates.shared
+        // The rows that say In Cloud before the look: a book that Remove Download frees during it isn't among them. The
+        // refresher answers for a library in a cloud folder.
+        let saidInCloud = Set(states.isCloudLibrary ? [] : books.map(\.id).filter { states.state(of: $0) == .inCloud })
         Task { @MainActor in
             // Looking for pointers is file work, so it is off the main thread.
-            let placeholders = await OffMainWork.run {
-                books.filter {
-                    SyncPlaceholder.isPlaceholder(package: $0.tmbDirectory, contentFile: $0.bookFileURL)
-                }.map(\.id)
+            let away = await OffMainWork.run {
+                books.filter { SyncPlaceholder.filesAreAway($0.tmbDirectory) }.map(\.id)
             }
-            Self.recordInCloud(placeholders)
+            Self.recordInCloud(away)
+            for id in saidInCloud.subtracting(away) where states.state(of: id) == .inCloud { states.record(.local, for: id) }
             if mayDownload {
                 cloudCommands.downloadEvictedKeptBooks(in: self, afterSync: true)
                 // Under "All books" every book this device lacks downloads, never removing one (FR45).
@@ -740,7 +745,7 @@ extension LibraryViewModel: SyncLibraryHost {
         !isBookBusyForSync(book.id) && !textEditSessions.isEditing(book.id) && textEncodingChangeRefusal(of: book) == nil
     }
 
-    /// Records the books `ids`, placeholders, as In Cloud in the shared
+    /// Records the books `ids`, whose files are away, as In Cloud in the shared
     /// states, but never over a download under way, which owns its book's state.
     static func recordInCloud(_ ids: [UUID], in states: BookCloudStates = .shared) {
         for id in ids {
