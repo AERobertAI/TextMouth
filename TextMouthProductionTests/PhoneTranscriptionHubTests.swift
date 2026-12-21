@@ -350,6 +350,28 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         sheet.close()
     }
 
+    // MARK: - Clean Up Transcript
+
+    /// Clean Up Transcript (Experimental)… opens the Mac's sheet for its book, for the root to show, and its closing
+    /// returns focus to where the command was chosen (FR96).
+    func testCleanUpTranscriptOpensItsSheetAndReturnsFocus() throws {
+        let scene = try makeScene("Phone Clean Up Transcript")
+        let book = try scene.world.makeSilentAudioBook(title: "Harbour Bells", trackDurations: [1])
+
+        scene.hub.perform(.cleanUpTranscript(book), in: scene.world.library, from: .reader)
+
+        let sheet = try XCTUnwrap(scene.hub.presenter.cleanup, "the command opened no sheet")
+        XCTAssertEqual(sheet.book.id, book.id)
+        scene.hub.presentationClosed()
+        XCTAssertEqual(scene.notes.closings, [], "focus was asked back while the sheet still showed")
+
+        sheet.close()
+        scene.hub.presentationClosed()
+
+        XCTAssertNil(scene.hub.presenter.cleanup)
+        XCTAssertEqual(scene.notes.closings, [PhoneTranscriptionClosing(bookID: book.id, origin: .reader)])
+    }
+
     // MARK: - Delete Transcript
 
     /// Delete Transcript… asks first, in the iPhone's one alert with the Mac's words, and deletes only once

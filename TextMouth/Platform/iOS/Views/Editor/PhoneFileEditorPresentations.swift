@@ -7,13 +7,17 @@ import UIKit
 /// closes it. The Mac opens the text in another app; the phone has one
 /// window, so the root shows the screen the hub publishes
 /// (`PhoneFileEditorHub`), as it shows the audio editor's, and a menu only
-/// hands its book to the hub.
+/// hands its book to the hub. The Clean Up sheet shows the editor of its
+/// rules over itself.
 struct PhoneFileEditorPresentations: ViewModifier {
+    /// Whether this is over the Clean Up sheet, and not the root.
+    private let overCleanUpSheet: Bool
     /// What is presented.
     @ObservedObject private var hub: PhoneFileEditorHub
 
-    /// The presentations of the app's hub.
-    init() {
+    /// The presentations of the app's hub, over the Clean Up sheet or the root.
+    init(overCleanUpSheet: Bool) {
+        self.overCleanUpSheet = overCleanUpSheet
         hub = PhoneFileEditorHub.shared
     }
 
@@ -28,14 +32,15 @@ struct PhoneFileEditorPresentations: ViewModifier {
 
     /// The editor's screen, to read: the hub alone opens and closes it.
     private var editorScreen: Binding<PhoneFileEditorModel?> {
-        Binding(get: { hub.screen }, set: { _ in })
+        Binding(get: { hub.screen(overCleanUpSheet: overCleanUpSheet) }, set: { _ in })
     }
 }
 
 extension View {
-    /// The editor's presentations, over this view.
-    func phoneFileEditorPresentations() -> some View {
-        modifier(PhoneFileEditorPresentations())
+    /// The editor's presentations, over this view: the root, or the Clean Up
+    /// sheet.
+    func phoneFileEditorPresentations(overCleanUpSheet: Bool = false) -> some View {
+        modifier(PhoneFileEditorPresentations(overCleanUpSheet: overCleanUpSheet))
     }
 }
 

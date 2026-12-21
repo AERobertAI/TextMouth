@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// What transcription presents over every iPhone screen (DR27): the Transcribe Audio sheet, and one alert for the
-/// question before Delete Transcript, the question before a file's transcript replaces the book's own, and the notice
-/// saying why a command did nothing. The Mac's windows show the same on themselves (`TranscriptionPresentation`); the
-/// phone has one window, so the root shows them for every screen, and the Library's rows and the reader's Book Actions
-/// only hand their commands to the hub (`PhoneTranscriptionHub`).
+/// What transcription presents over every iPhone screen (DR27): the Transcribe Audio sheet, the Clean Up sheet (FR96),
+/// and one alert for the question before Delete Transcript, the question before a file's transcript replaces the book's
+/// own, and the notice saying why a command did nothing. The Mac's windows show the same on themselves
+/// (`TranscriptionPresentation`); the phone has one window, so the root shows them for every screen, and the Library's
+/// rows and the reader's Book Actions only hand their commands to the hub (`PhoneTranscriptionHub`).
 ///
 /// One alert modifier serves the three, as the Library's own does (`PhoneLibraryAlert`), so the root holds as few
 /// presentations as it can. Attach Transcript…'s file picker is not among them: the reader, the one screen that offers
@@ -31,6 +31,9 @@ struct PhoneTranscriptionPresentations: ViewModifier {
             // sheet is gone, as after the Add to Library sheet.
             .sheet(item: $presenter.sheet, onDismiss: { sheetClosed() }, content: { sheet in
                 PhoneTranscribeSheet(model: sheet)
+            })
+            .sheet(item: $presenter.cleanup, onDismiss: { sheetClosed() }, content: { sheet in
+                PhoneTranscriptCleanupSheet(model: sheet)
             })
             .phoneAlert(alert?.title ?? "", isPresented: isShowingAlert, presenting: alert) { shown in
                 switch shown {
