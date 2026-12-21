@@ -132,6 +132,8 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     ///   DAISY 3:    "H:MM:SS.mmm" (e.g. "0:02:43.650")
     ///   SMIL timecounts, a number and a metric: "500ms", "38.228s", "2min",
     ///   "1h"; a number alone is in seconds.
+    /// Text that names no place in a recording is 0, as "soon", "-5", and the
+    /// "inf", "nan", and "1e999" that Swift reads as numbers do.
     /// Kept as a pure internal operation so timing syntax can be regression
     /// tested without constructing XML that obscures which value was parsed.
     package nonisolated static func parseTime(_ timeStr: String) -> Double {
@@ -148,7 +150,7 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
         let lowered = cleaned.lowercased()
         for (suffix, seconds) in timecountMetrics where lowered.hasSuffix(suffix) {
             let count = String(cleaned.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
-            if let value = Double(count) { return value * seconds }
+            if let value = Double(count) { return placeInRecording(value * seconds) }
             break
         }
         if lowered.hasSuffix("s") {
@@ -157,7 +159,7 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
 
         // Try parsing as plain seconds first (e.g. "38.228")
         if let seconds = Double(cleaned) {
-            return seconds
+            return placeInRecording(seconds)
         }
 
         // Parse H:MM:SS.mmm format
@@ -176,10 +178,16 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
                 seconds = Double(parts[1]) ?? 0
             }
 
-            return hours * 3600 + minutes * 60 + seconds
+            return placeInRecording(hours * 3600 + minutes * 60 + seconds)
         }
 
         return 0
+    }
+
+    /// `seconds`, or 0 when no recording has such a place: it is negative,
+    /// infinite, or no number, and a manifest could not hold the last two.
+    private nonisolated static func placeInRecording(_ seconds: Double) -> Double {
+        seconds.isFinite && seconds > 0 ? seconds : 0
     }
 }
 

@@ -91,6 +91,15 @@ final class DAISYAudioFixtureTests: XCTestCase {
         }
     }
 
+    /// A number that is no place in a recording is 0, as text that is no time
+    /// is. Swift reads "inf" and "nan" as numbers, and an import whose
+    /// manifest was to hold one of them failed.
+    func testNumbersThatAreNoPlaceInARecordingAreZero() {
+        for value in ["inf", "-inf", "nan", "infinitys", "1e999", "1e999h", "-5", "npt=-5s", "0:-1:30"] {
+            XCTAssertEqual(DAISYAudioSMILParser.parseTime(value), 0, value)
+        }
+    }
+
     /// A clip whose SMIL file gives its times in milliseconds starts and ends
     /// where they say.
     func testAClipGivenInMillisecondsStartsWhereItSays() throws {
