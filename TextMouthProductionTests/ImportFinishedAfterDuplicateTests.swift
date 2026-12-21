@@ -611,6 +611,61 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         return url
     }
 
+    /// Answer a real duplicate question with sync on so Replace Existing
+    /// carries the old package's pointer to the newly imported book.
+    private func replace(_ old: Book, with copy: Book) async throws -> Book {
+        XCTAssertFalse(model.addBookCheckingDuplicate(copy))
+        let question = try XCTUnwrap(model.importDecisions.current)
+        XCTAssertEqual(question.duplicate?.existing.id, old.id)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let answer = await model.answerImportDecisionOffMain(question.id, with: .replaceExisting)
+        XCTAssertTrue(answer.succeeded, answer.failureMessage ?? "")
+        return try XCTUnwrap(model.bookByID(old.id))
+    }
+
+    /// A file with another extension after content.md can be the whole
+    /// book. No other change can trigger the second backup here (B141).
+    func testReplacingContentMarkdownNamedSourceReachesAnotherDevice() async throws {
+        let sandbox = try makeSandboxDirectory("replace-content-md")
+        let source = sandbox.appendingPathComponent("content.md.edited.txt")
+        let first = Data("The meeting opens at ten.".utf8)
+        let revised = Data("The meeting opens at eleven in room four.".utf8)
+        try first.write(to: source)
+        let old = try FileImportService.importFile(from: source, toFolder: folderPath)
+        model.library = Library(books: [old])
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("Drive"))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let backup = StoreBackup(folder: folder, storeID: UUID(), staging: sandbox.appendingPathComponent("Staging"))
+        let prior = try backup.back(up: old.tmbDirectory, bookID: old.id, source: old.bookFileURL.lastPathComponent)
+        try backup.markUploaded(package: old.tmbDirectory, bookID: old.id, result: prior)
+        let other = sandbox.appendingPathComponent("Other.tmb")
+        try FileManager.default.copyItem(at: old.tmbDirectory, to: other)
+
+        // The path still matches even though the checksum has changed.
+        try revised.write(to: source)
+        let copy = try FileImportService.importFile(from: source, toFolder: folderPath)
+        XCTAssertNotEqual(copy.md5Hash, old.md5Hash)
+        let book = try await replace(old, with: copy)
+        let name = book.bookFileURL.lastPathComponent
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), revised)
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.manifest, prior.manifestName)
+        XCTAssertEqual(StoreBackup.look(at: book.tmbDirectory, bookID: book.id, storeID: backup.storeID,
+                                        recorded: prior.manifestName, held: prior.manifestName, source: name), .changed)
+
+        // Check the blob and the other device's copy, not just the scan.
+        let next = try backup.back(up: book.tmbDirectory, bookID: book.id, source: name)
+        XCTAssertNotEqual(next.manifestName, prior.manifestName)
+        let entry = try XCTUnwrap(next.manifest.files.first { $0.path == name })
+        XCTAssertEqual(try Data(contentsOf: folder.bookFolder(book.id).appendingPathComponent(entry.blob)), revised)
+        let fetch = StoreFetch(folder: folder, storeID: backup.storeID, staging: backup.staging)
+        let update = try await fetch.update(package: other, to: next.manifestName, takesDerivedText: false)
+        XCTAssertTrue(update.changedContent)
+        XCTAssertEqual(update.contentPath, name)
+        XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent(name)), revised)
+    }
+
     /// Remove Download leaves the originals here. Replace Existing can
     /// use them without fetching the old book, and the next backup must
     /// send the new bytes even at the same path, size and date (FU76).
@@ -653,14 +708,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try revised.write(to: source)
         let copy = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
         try manager.setAttributes([.modificationDate: date], ofItemAtPath: copy.filePath)
-        XCTAssertFalse(model.addBookCheckingDuplicate(copy))
-        let question = try XCTUnwrap(model.importDecisions.current)
-        let wasOn = SyncActivity.isOn
-        SyncActivity.set(true)
-        defer { SyncActivity.set(wasOn) }
-        let answer = await model.answerImportDecisionOffMain(question.id, with: .replaceExisting)
-        XCTAssertTrue(answer.succeeded, answer.failureMessage ?? "")
-        let book = try XCTUnwrap(model.bookByID(old.id))
+        let book = try await replace(old, with: copy)
         XCTAssertFalse(manager.fileExists(atPath: old.tmbDirectory.path))
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), revised)
         XCTAssertEqual(try Data(contentsOf: book.tmbDirectory.appendingPathComponent(kept)), Data("kept bytes".utf8))
