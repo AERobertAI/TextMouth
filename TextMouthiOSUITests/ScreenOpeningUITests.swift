@@ -89,6 +89,52 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(text.waitForNonExistence(timeout: Self.patience))
     }
 
+    /// Each address field takes focus on arrival. Escape should cancel
+    /// the sheet and return to the Library without starting a transfer.
+    func testEscapeCancelsTheTwoAddressSheets() throws {
+        try requireSound("Sending Escape to an address field")
+        let app = try launchWithTheStandInFeed()
+        for title in ["Add Feed", "Add from URL"] {
+            let row = app.buttons[title + "…"]
+            tap(app.buttons["Add to Library"], until: row, in: app, what: "Add to Library")
+            let sheet = app.navigationBars[title]
+            tap(row, until: sheet, in: app, what: title)
+            assertStaysOpen(sheet, in: app)
+            try pressHardwareEscape()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left \(title) open")
+            XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience))
+        }
+        XCTAssertFalse(button(beginning: StandInFeed.title, in: app).exists)
+    }
+
+    /// A full-screen editor still owns its draft when a choice closes.
+    /// Declining the discard question must keep the new value and the editor.
+    func testEscapeAsksBeforeDiscardingANewView() throws {
+        try requireSound("Sending Escape to New View")
+        let app = try launch(sendingTheBook: false)
+        openSettings(in: app)
+        let add = app.buttons["New View…"]
+        try pressInSettings("Views", until: add, in: app)
+        let editor = app.navigationBars["New View"]
+        tap(add, until: editor, in: app, what: "New View")
+        let match = app.buttons["Match"]
+        let choices = app.navigationBars["Match"]
+        tap(match, until: choices, in: app, what: "Match")
+        let any = app.buttons["Any Condition"]
+        XCTAssertTrue(any.appears(within: Self.patience))
+        any.tap()
+        XCTAssertTrue(choices.waitForNonExistence(timeout: Self.patience))
+        try waitUntilStill(app)
+        XCTAssertEqual(match.value as? String, "Any Condition")
+        try pressHardwareEscape()
+        let question = app.alerts["Discard your changes?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "Escape did not ask about the view:\n\(app.debugDescription)")
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(editor.exists)
+        XCTAssertEqual(match.value as? String, "Any Condition")
+    }
+
     /// A key on a nested list must leave the parent in place. The next
     /// Escape belongs to the parent after the list has finished closing.
     func testEscapeClosesOnlyTheFrontSheet() throws {
@@ -115,17 +161,14 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testEscapeClosesSoundsAndLeavesSettingsOpen() throws {
         try requireSound("Sending Escape to Sounds")
         let app = try launch(sendingTheBook: false)
-        let settings = app.navigationBars["Settings"]
-        tap(app.buttons["Settings"], until: settings, in: app, what: "Settings")
-        let row = app.buttons["Sounds"]
-        try scrollToTheRun(from: row, through: row, in: app)
+        openSettings(in: app)
         let sheet = app.navigationBars["Sounds"]
-        tap(row, until: sheet, in: app, what: "Sounds")
+        try pressInSettings("Sounds", until: sheet, in: app)
         assertStaysOpen(sheet, in: app)
         XCTAssertTrue(sheet.buttons["Done"].exists)
         try pressHardwareEscape()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left Sounds open:\n\(app.debugDescription)")
-        XCTAssertTrue(settings.appears(within: Self.patience), "Escape also left Settings")
+        XCTAssertTrue(app.navigationBars["Settings"].appears(within: Self.patience), "Escape also left Settings")
     }
 
     /// Three different panel buttons have the same key. The reader and its
