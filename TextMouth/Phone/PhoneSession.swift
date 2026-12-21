@@ -782,7 +782,8 @@ final class PhoneSession: ObservableObject {
 
     /// Publishes `latest`, `opened`'s snapshot. The first time its book plays,
     /// it counts as opened and played; and the book on screen playing closes
-    /// the book behind it, which the start itself has paused.
+    /// the book behind it, which the start itself has paused, and whose sleep
+    /// timer it has taken (`ReaderViewModel.claimPlayback()`).
     private func readerChanged(_ opened: OpenReader, to latest: PhoneReaderSnapshot) {
         opened.latest = latest
         if opened === current {

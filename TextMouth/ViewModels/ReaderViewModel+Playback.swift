@@ -81,7 +81,7 @@ extension ReaderViewModel {
         hasFinishedBook = false
         restartPlaybackBackendOnNextResume = false
         mediaControlsReleased = false
-        nowPlayingService.activateRemoteCommandsIfNeeded()
+        claimPlayback()
         soundEffectService?.play(for: .play)
         recordPlaybackStarted()
         readingStatsService.startSession(bookID: book.id)
@@ -237,7 +237,7 @@ extension ReaderViewModel {
         guard phoneHooks.audioMayStart() else { return }
         #endif
         mediaControlsReleased = false
-        nowPlayingService.activateRemoteCommandsIfNeeded()
+        claimPlayback()
         soundEffectService?.play(for: .play)
         recordPlaybackStarted()
         readingStatsService.startSession(bookID: book.id)
@@ -270,7 +270,7 @@ extension ReaderViewModel {
         guard phoneHooks.audioMayStart() else { return }
         #endif
         mediaControlsReleased = false
-        nowPlayingService.activateRemoteCommandsIfNeeded()
+        claimPlayback()
         soundEffectService?.play(for: .play)
         applyRewindOnResume()
         recordPlaybackStarted()

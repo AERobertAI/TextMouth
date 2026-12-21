@@ -1091,7 +1091,178 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertFalse(pair.preferences.bool(forKey: PhoneSession.reopenShowsReaderKey))
     }
 
+    // MARK: - The Sleep Timer and the Other Book (B68)
+
+    /// A sleep timer goes with the listening: the book on screen, played over
+    /// the one behind, takes the timer with the time it has left, counting,
+    /// whether the book behind was playing or paused, and nothing is said. As
+    /// it runs out it pauses the book heard. The book behind once closed with
+    /// the timer, without a word, and the other book played all night.
+    func testASleepTimerGoesWithTheOtherBookAsItPlays() throws {
+        preserveSleepTimers()
+        for isPaused in [false, true] {
+            let context = isPaused ? "from a paused book" : "from a playing book"
+            let pair = try makePlayingPair("PhoneTimerPlay\(isPaused)")
+            let timer = startTimer(in: pair.first)
+            if isPaused { pair.first.pause(playingPauseSound: false) }
+
+            let played = recordingAnnouncements {
+                pair.session.togglePlayPause()
+                XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed }, "\(context): the second never took over")
+            }
+
+            XCTAssertEqual(played.announcements.map(\.message), [], context)
+            assertTimer(timer, isOf: pair.second, context)
+            let ranOut = recordingAnnouncements { timer._expireForTesting() }
+            XCTAssertEqual(ranOut.announcements.map(\.message), [ReaderViewModel.sleepTimerExpiredAnnouncement], context)
+            XCTAssertFalse(pair.second.isPlaybackUnderWay, "\(context): the book heard played on past the timer's end")
+            pair.session.closeReader()
+        }
+    }
+
+    /// A book opened over the one that plays, and left without being played,
+    /// leaves the timer as it was: the first book's, counting, while the
+    /// other is on screen and once Back has closed it.
+    func testABookOpenedAndNeverPlayedLeavesTheSleepTimerAsItWas() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerUnplayed")
+        let timer = startTimer(in: pair.first)
+
+        let opened = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+        waitForReaderToLoad(opened)
+        assertTimer(timer, isOf: pair.first, "with another book opened over it")
+        pair.session.leaveReader()
+
+        XCTAssertTrue(opened.hasClosed)
+        assertTimer(timer, isOf: pair.first, "once Back has left that book")
+    }
+
+    /// The first book, opened again once the other has taken the timer from
+    /// it, takes it back as it plays, in a new reader, and not before.
+    func testTheFirstBookOpenedAgainTakesTheSleepTimerBackAsItPlays() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerBack")
+        let timer = startTimer(in: pair.first)
+        pair.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed }, "The second never took over")
+
+        let again = try XCTUnwrap(pair.session.open(pair.firstBook))
+        waitForReaderToLoad(again)
+        assertTimer(timer, isOf: pair.second, "before the first plays again")
+        pair.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { pair.second.hasClosed }, "The first never took over again")
+
+        assertTimer(timer, isOf: again, "once the first plays again")
+    }
+
+    /// A book that can't be opened leaves the timer with the book that plays
+    /// on: one refused, as it has left the library, and one whose file is
+    /// gone, though Play was pressed while it loaded.
+    func testABookThatCannotBeOpenedLeavesTheSleepTimerAsItWas() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerFailure")
+        let timer = startTimer(in: pair.first)
+        let missing = Book(
+            title: "Missing Volume",
+            format: .txt,
+            filePath: "/nonexistent/\(UUID().uuidString).txt",
+            md5Hash: UUID().uuidString
+        )
+
+        let recorder = try recordingAnnouncements {
+            XCTAssertNil(pair.session.open(missing), "A book not in the library opened")
+            assertTimer(timer, isOf: pair.first, "with a book refused")
+
+            pair.world.library.library.addBook(missing)
+            let failed = try XCTUnwrap(pair.session.open(missing))
+            pair.session.togglePlayPause()
+            waitForReaderToLoad(failed)
+            XCTAssertNotNil(failed.loadErrorMessage, "The book should have failed to load")
+            XCTAssertTrue(eventually { !pair.session.playWhenLoaded }, "The press still waits")
+            assertTimer(timer, isOf: pair.first, "with a book that failed to load")
+            pair.session.leaveReader()
+        }
+
+        assertTimer(timer, isOf: pair.first, "once Back has left that book")
+        XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing, "The first stopped")
+        XCTAssertFalse(recorder.announcements.map(\.message).contains(SleepTimerHandOverWording.noBook))
+    }
+
+    /// Another book played while the timer fades the first one out ends the
+    /// timer, as Next in Folder does, and says so once: the listener did not
+    /// ask to cancel it. A fade begun while the timer was held for the next
+    /// book of the first one, which that book's pause leaves alone, ends too.
+    func testAnotherBookPlayedDuringTheFadeEndsTheSleepTimerAndSaysSo() throws {
+        preserveSleepTimers()
+        for isHeld in [false, true] {
+            let context = isHeld ? "a timer held for a next book" : "a timer of the first book's"
+            let pair = try makePlayingPair("PhoneTimerFade\(isHeld)")
+            pair.world.settings.sleepFadeOutDuration = 10
+            let timer = startTimer(in: pair.first)
+            if isHeld { XCTAssertTrue(timer.hold(forBook: UUID(), from: pair.first.readerID), context) }
+            timer._expireForTesting()
+            XCTAssertTrue(timer.isFadingOut, "\(context): no fade began")
+
+            let recorder = recordingAnnouncements {
+                pair.session.togglePlayPause()
+                XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed }, "\(context): the second never took over")
+            }
+
+            XCTAssertEqual(recorder.announcements.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove], context)
+            XCTAssertFalse(timer.isActive, "\(context): the timer runs on")
+            XCTAssertTrue(pair.second.isPlaybackActivelyAdvancing, "\(context): the second does not play")
+            pair.session.closeReader()
+        }
+    }
+
     // MARK: - Support
+
+    /// The seconds left on a timer `startTimer(in:)` starts.
+    private static let secondsLeft = 1000
+
+    /// Starts a timer of 30 minutes in `reader`, `secondsLeft` to go, so a
+    /// timer started afresh would not pass for this one, and returns the
+    /// timer, which the session's readers share.
+    private func startTimer(in reader: ReaderViewModel) -> SleepTimerService {
+        reader.startSleepTimer(duration: .minutes(30))
+        reader.sleepTimerService.remainingSeconds = Self.secondsLeft
+        return reader.sleepTimerService
+    }
+
+    /// Checks that `timer`, started by `startTimer(in:)`, runs as `reader`'s,
+    /// with the time it had left, less what the test has played since, and
+    /// that it counts, or stands still where `counting` is false.
+    private func assertTimer(
+        _ timer: SleepTimerService,
+        isOf reader: ReaderViewModel,
+        counting: Bool = true,
+        _ context: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(timer.isActive, "\(context): the timer ended", file: file, line: line)
+        XCTAssertEqual(timer.ownerID, reader.readerID, "\(context): not the timer of \(reader.book.title)", file: file, line: line)
+        XCTAssertEqual(timer.duration, .minutes(30), context, file: file, line: line)
+        let left = timer.remainingSeconds
+        XCTAssertTrue(
+            left <= Self.secondsLeft && left > Self.secondsLeft - 120,
+            "\(context): \(left) seconds left, from \(Self.secondsLeft)",
+            file: file,
+            line: line
+        )
+        timer._advanceCountdownForTesting()
+        XCTAssertEqual(
+            timer.remainingSeconds, counting ? left - 1 : left,
+            "\(context): the timer \(counting ? "stands still" : "counts")",
+            file: file,
+            line: line
+        )
+    }
+
+    /// A third book in `pair`'s world.
+    private func makeThirdBook(in pair: PlayingPair) throws -> Book {
+        try pair.world.makeSilentAudioBook(title: "Third Volume", trackDurations: [5])
+    }
 
     /// A world with one book playing and a second opened over it, loaded.
     private struct PlayingPair {

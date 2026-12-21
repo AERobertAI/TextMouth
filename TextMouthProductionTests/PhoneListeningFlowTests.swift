@@ -580,6 +580,41 @@ final class PhoneListeningFlowTests: XCTestCase {
         }
     }
 
+    /// A timer for a place goes with another book played over the first (B68):
+    /// End of heading waits for the end of the heading Play begins in there,
+    /// here past a skipped section, since waiting for the heading Play is
+    /// about to say would stop the book at once; and End of book waits for
+    /// that book's end.
+    func testATimerForAPlaceWaitsForItInTheOtherBookPlayed() throws {
+        preserveSleepTimers()
+        for duration in [SleepTimerDuration.endOfHeading, .endOfBook] {
+            let context = duration.displayName
+            let flow = try makeFlow("PhoneTimerPlace\(duration == .endOfBook)")
+            let text = try importMarkdown(
+                "# Imprint\n\nPrinted at the quay.\n\n# Moorings\n\nThe moorings are noted.\n\n# Tides\n\nThe tides are noted.\n",
+                named: "Harbour Ledger.md",
+                into: flow.world
+            )
+            let reader = try openAndPlayFirst(in: flow, context)
+            reader.startSleepTimer(duration: duration)
+            let timer = reader.sleepTimerService
+            let other = try XCTUnwrap(flow.open(text, in: .allItems))
+            waitForReaderToLoad(other)
+            let imprint = try XCTUnwrap(other.headings.first { $0.text == "Imprint" }, "\(other.headings.map(\.text))")
+            _ = recordingAnnouncements { other.toggleHeadingSkip(imprint) }
+
+            flow.session.togglePlayPause()
+            XCTAssertTrue(eventually(within: 30) { reader.hasClosed }, "\(context): the text book never took over")
+
+            XCTAssertTrue(timer.isActive, "\(context): the timer ended")
+            XCTAssertEqual(timer.duration, duration, context)
+            XCTAssertEqual(timer.ownerID, other.readerID, "\(context): the book played never took the timer")
+            XCTAssertEqual(other.sleepTimerNextHeading?.text, duration == .endOfHeading ? "Tides" : nil, context)
+            XCTAssertTrue(other.isPlaybackUnderWay, "\(context): the timer stopped the book as it started")
+            flow.session.closeReader()
+        }
+    }
+
     /// Back while the book moved to still loads leaves it open: VoiceOver
     /// said "Starting: B Volume", and the book plays once it has loaded, as
     /// a press of Play that waits for a load does. Before, Back closed it as
@@ -911,6 +946,16 @@ final class PhoneListeningFlowTests: XCTestCase {
         )
         addTeardownBlock { session.closeReader() }
         return Flow(world: world, session: session, requests: requests, loads: loads, first: first, second: second, third: third)
+    }
+
+    /// Opens `flow`'s first book from its row and plays it, failing the test
+    /// when it never plays, and returns its reader.
+    private func openAndPlayFirst(in flow: Flow, _ context: String) throws -> ReaderViewModel {
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .allItems))
+        waitForReaderToLoad(reader)
+        flow.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "\(context): the first never played")
+        return reader
     }
 
     /// A phone's reader model over `session`, as the app's is

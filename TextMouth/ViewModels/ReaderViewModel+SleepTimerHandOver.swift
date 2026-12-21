@@ -236,6 +236,47 @@ extension ReaderViewModel {
         }
     }
 
+    /// Claims playback for this reader as its book starts: every other reader
+    /// that plays is paused (`NowPlayingService.activateRemoteCommandsIfNeeded()`),
+    /// and a sleep timer that is another reader's comes along (B68), as on the
+    /// iPhone, whose two readers share one; each Mac window has its own.
+    ///
+    /// The listener set the timer for their listening, not for one book, so
+    /// it goes on with the book they play now, as it does with Next in
+    /// Folder: a countdown keeps its time left, and End of heading or End of
+    /// book waits for this book's. The other reader closes once this book
+    /// plays, and the timer once ended with it, without a word, so this book
+    /// played all night.
+    ///
+    /// Each of the three starts calls this before anything sounds, then
+    /// resumes the countdown, which the other reader's pause halted. Taken
+    /// later, once speech had begun, a timer for the end of the heading would
+    /// miss the start's own choice of heading
+    /// (`retargetSleepTimerHeading(toPlayStartingAt:)`), and could stop the
+    /// book at once.
+    ///
+    /// A timer fading out ends instead, as it does with Next in Folder, and
+    /// the listener, who did not ask to cancel it, is told.
+    func claimPlayback() {
+        let timer = sleepTimerService
+        // Read first: the pause of the reader that owns the timer ends its fade.
+        let endsAnothersFade = timer.isFadingOut && !sleepTimerIsFadingOutHere
+        nowPlayingService.activateRemoteCommandsIfNeeded()
+        if endsAnothersFade {
+            // A fade begun while the timer was held for a next book outlasts
+            // that pause (`pause(playingPauseSound:)`).
+            if timer.isFadingOut {
+                timer.stop(reason: "another book started while it faded out") // l10n: no (debug-log reason)
+            }
+            announceToVoiceOverAfterCurrentSpeech(SleepTimerHandOverWording.fadeEndedByTheMove)
+        } else if let owner = timer.ownerID, owner != readerID,
+                  timer.hold(forBook: book.id, from: owner, isBookOpen: bookIsOpenCheck) {
+            // This reader hears the ask, and takes the timer there and then
+            // (`claimSleepTimerHandOver()`).
+            timer.markAsked(forBook: book.id)
+        }
+    }
+
     /// Takes over the sleep timer held for this book, once this reader has
     /// loaded (the headings a timer for the end of a heading waits for are
     /// known by then), and before anything plays.
