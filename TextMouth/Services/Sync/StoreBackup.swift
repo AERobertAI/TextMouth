@@ -214,10 +214,16 @@ struct StoreBackup: Sendable {
     }
 
     /// Every regular file of the package at `package` but the ones left out, found without reading any of
-    /// them. Throws `SyncProblem.damaged` when the package holds a symbolic link.
+    /// them. Throws `SyncProblem.damaged` when the package holds a symbolic link, and the file system's error when a
+    /// folder in it can't be read: its files would pass for deleted, and a version would go up without them.
     private static func listedFiles(of package: URL, source: String?) throws -> [PackageFile] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
-        guard let walker = FileManager.default.enumerator(at: package, includingPropertiesForKeys: keys) else { return [] }
+        var failure: Error?
+        guard let walker = FileManager.default.enumerator(at: package, includingPropertiesForKeys: keys, errorHandler: { folder, error in
+            // One deleted as the package is listed has no files left to miss.
+            if FileManager.default.fileExists(atPath: folder.path) { failure = error }
+            return failure == nil
+        }) else { return [] }
         let base = package.standardizedFileURL.path
         // The live scan supplies the row. Package-only callers read a
         // record at most once and only when a reserved name occurs.
@@ -240,6 +246,7 @@ struct StoreBackup: Sendable {
                 if candidate, isReplacedSource(path, by: bookFile) { loose.append(file) } else { found.append(file) }
             }
         }
+        if let failure { throw failure }
         // A loose predecessor must not go into every subsequent
         // download as "other". Never delete it during a scan. Beside
         // several book files (DAISY) it can be one of the book's own.
@@ -447,7 +454,8 @@ struct StoreBackup: Sendable {
 
     /// Whether the traveling files of the package at `package` look changed since `pointer` was written: one
     /// was added or removed, or has another size or modification time. No file is read. A package that
-    /// can't be listed (it holds a symbolic link) reads as unchanged, since it is never backed up.
+    /// can't be listed (it holds a symbolic link, or a folder that can't be read) reads as unchanged, since it is
+    /// not backed up.
     static func looksChanged(_ package: URL, since pointer: StorePointer, source: String? = nil) -> Bool {
         guard let listed = try? listedFiles(of: package, source: source) else { return false }
         let local = listed.filter { $0.travels }

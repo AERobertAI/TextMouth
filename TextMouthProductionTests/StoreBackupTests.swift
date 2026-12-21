@@ -592,6 +592,33 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
     }
 
+    /// A folder of the package that can't be read says nothing of the files in it. They aren't taken for deleted: no
+    /// version goes up without them, which would delete them on every device, and the book isn't taken for one whose
+    /// files are all gone. A folder that never goes up holds nothing back.
+    func testFilesInAFolderThatCannotBeReadAreNotTakenForDeleted() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-unreadable-folder")
+        let package = try makePackage(in: sandbox)
+        let discs = ["audio/disc 1", "audio/disc 2"].map { package.appendingPathComponent($0) }
+        for disc in discs {
+            try FileManager.default.createDirectory(at: disc, withIntermediateDirectories: true)
+            try Data(disc.path.utf8).write(to: disc.appendingPathComponent("01.mp3"))
+        }
+        let (backup, drive) = makeBackup(sandbox)
+        _ = try backUp(package, with: backup)
+        let copied = drive.copiedNames, pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+
+        for folder in [package.appendingPathComponent("cachedAudio"), discs[1]] {
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+            addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+            XCTAssertFalse(StoreBackup.looksChanged(package, since: pointer), folder.lastPathComponent)
+            guard folder == discs[1] else { continue }
+            XCTAssertThrowsError(try backup.back(up: package, bookID: bookID))
+            XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
+        }
+        for gone in [discs[0], package.appendingPathComponent("book.epub")] { try FileManager.default.removeItem(at: gone) }
+        XCTAssertFalse(StoreFetch.isMissingFiles(package), "the second disc may be whole")
+    }
+
     /// A file deleted after the backup looked at the package and before it copied that file: nothing goes up, nothing
     /// is left in staging, and the next backup takes the package as it is then.
     func testAFileDeletedAsTheBookIsCopiedIsLeftForTheNextBackup() throws {
