@@ -55,7 +55,7 @@ package enum XiphAudio {
     /// sound can't be told (`MPEG4SoundTracks.mustNotReachApple`). It reads a
     /// few box headers of an MPEG-4 file and a few dozen bytes of any other.
     package static func holds(_ file: OwnAudioBytes) -> Bool {
-        let head = file.readUpTo(at: 0, count: 32)
+        guard let head = head(of: file) else { return true }
         if FFmpegContainer.of(head) != nil { return true }
         switch AudioContentSniffer.kind(of: head) {
         case .caf:
@@ -71,5 +71,24 @@ package enum XiphAudio {
         default:
             return MPEG4SoundTracks(file)?.mustNotReachApple ?? false
         }
+    }
+
+    /// The most ID3v2 tags in a row that are looked past.
+    private static let mostLeadingTags = 100
+
+    /// The first bytes of the audio of `file`, past any ID3v2 tags before it,
+    /// where AVFoundation looks for it: measured on December 21, 2026 with
+    /// WAVE, AIFF, and FLAC files, it steps over every tag in a row and takes
+    /// no footer for a part of one, and opens no MPEG-4 or CAF file so. Nil
+    /// when there are more than `mostLeadingTags`.
+    private static func head(of file: OwnAudioBytes) -> [UInt8]? {
+        var start = 0
+        for _ in 0...mostLeadingTags {
+            let head = file.readUpTo(at: start, count: 32)
+            let tag = OwnAudioLeadingTag.id3v2Length(in: head, countsFooter: false)
+            guard tag > 0 else { return head }
+            start += tag
+        }
+        return nil
     }
 }

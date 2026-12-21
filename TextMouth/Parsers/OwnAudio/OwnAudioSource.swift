@@ -269,12 +269,13 @@ package enum OwnAudioCRC32 {
 package enum OwnAudioLeadingTag {
     /// The length in bytes of an ID3v2 tag that starts `head`, the first
     /// bytes of a file, or 0 when it starts with none: the ten-byte header,
-    /// the size its four 7-bit bytes give, and a footer when flagged.
-    package static func id3v2Length(in head: [UInt8]) -> Int {
+    /// the size its four 7-bit bytes give, and a footer when flagged, unless
+    /// `countsFooter` is false.
+    package static func id3v2Length(in head: [UInt8], countsFooter: Bool = true) -> Int {
         guard head.count >= 10, OwnAudioLittleEndian.holds(head, "ID3", at: 0) else { return 0 }
         var size = 0
         for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }
-        return size + 10 + (head[5] & 0x10 != 0 ? 10 : 0)
+        return size + 10 + (countsFooter && head[5] & 0x10 != 0 ? 10 : 0)
     }
 }
 

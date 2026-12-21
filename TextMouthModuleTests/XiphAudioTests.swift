@@ -20,6 +20,11 @@ final class XiphAudioTests: XCTestCase {
             + Array(codec.utf8) + [UInt8](repeating: 0, count: 20)
     }
 
+    /// An ID3v2 tag of `size` empty bytes with the flags `flags`.
+    private func tag(_ size: UInt8, flags: UInt8 = 0) -> [UInt8] {
+        Array("ID3".utf8) + [4, 0, flags, 0, 0, 0, size] + [UInt8](repeating: 0, count: Int(size))
+    }
+
     /// What a file holds decides, under any name: Ogg, a CAF file or a track
     /// of an MPEG-4 file in Opus or Vorbis, and WebM, which only FFmpeg
     /// reads. Other sound, text, and an empty file are none of it.
@@ -44,6 +49,21 @@ final class XiphAudioTests: XCTestCase {
                 XCTAssertEqual(XiphAudio.isIn(try write(file.bytes, named: "\(file.name).\(suffix)", in: folder)), file.holds, "\(file.name).\(suffix)")
             }
         }
+    }
+
+    /// Audio is looked for past every ID3v2 tag at the file's start, as
+    /// AVFoundation looks for it: a tag that says a footer follows has none
+    /// there. A file of nothing but tags for as far as is looked is not taken
+    /// for a harmless one.
+    func testAudioIsLookedForPastID3Tags() {
+        let ogg = Array("OggS".utf8) + [UInt8](repeating: 0, count: 60)
+        let mp3: [UInt8] = [0xFF, 0xFB, 0x90, 0x64] + [UInt8](repeating: 0, count: 60)
+        for tags in [tag(0), tag(100), tag(9) + tag(0) + tag(60), tag(20, flags: 0x10)] {
+            XCTAssertTrue(XiphAudio.holds(OwnAudioBytes(tags + ogg)), "\(tags.count) bytes of tags")
+            XCTAssertFalse(XiphAudio.holds(OwnAudioBytes(tags + mp3)), "\(tags.count) bytes of tags")
+        }
+        XCTAssertTrue(XiphAudio.holds(OwnAudioBytes(Array(Array(repeating: tag(0), count: 200).joined()) + mp3)))
+        XCTAssertFalse(XiphAudio.holds(OwnAudioBytes(Array(tag(100).prefix(40)))), "a tag that runs past the file's end")
     }
 
     /// A file is looked into once, whatever address it is asked about by, and
