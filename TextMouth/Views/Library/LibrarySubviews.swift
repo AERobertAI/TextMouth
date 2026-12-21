@@ -804,12 +804,20 @@ struct BookRow: View {
         // One list of each kind's actions, joined: a chain of `+` is more
         // than the type checker can take in reasonable time.
         let kinds: [[VoiceOverAction]] = [
-            (manualMoves?.offered ?? []).map { move in VoiceOverAction(move.title) { performManualMove(move) } },
+            (manualMoves?.offered ?? []).map { move in
+                VoiceOverAction(move.title, shortcut: move.shortcut) { performManualMove(move) }
+            },
             cloudCommands.map { command in VoiceOverAction(command.title) { performCloudCommand(command) } },
             audioCommands.map { command in VoiceOverAction(command.title) { performAudioCommand(command) } },
-            reloadFromWeb.map { reload in [VoiceOverAction(ShortcutAction.reloadFromWeb.title, perform: reload)] } ?? [],
-            feedActions.map { action in VoiceOverAction(action.title) { performFeedAction(action) } },
-            readingListCommands.map { command in VoiceOverAction(command.title) { performReadingListCommand(command) } },
+            reloadFromWeb.map { reload in
+                [VoiceOverAction(ShortcutAction.reloadFromWeb.title, shortcut: .reloadFromWeb, perform: reload)]
+            } ?? [],
+            feedActions.map { action in
+                VoiceOverAction(action.title, shortcut: action.shortcut(onBookRow: true)) { performFeedAction(action) }
+            },
+            readingListCommands.map { command in
+                VoiceOverAction(command.title, shortcut: command.shortcut) { performReadingListCommand(command) }
+            },
         ]
         return kinds.flatMap { $0 }
     }
@@ -930,6 +938,10 @@ struct LibraryManualMove: Identifiable, Equatable {
 
     /// A row offers each move at most once, so its step identifies it.
     var id: Int { direction }
+
+    /// The shortcut action that makes the same move for the selected book,
+    /// whose keys the move's menu item and VoiceOver action name (FR22).
+    var shortcut: ShortcutAction { direction < 0 ? .moveBookUp : .moveBookDown }
 }
 
 /// Whether a book can move up, and whether it can move down, in the manual
@@ -1183,9 +1195,11 @@ struct LibraryBookListRow: View, Equatable {
             Button(LibrarySubviewWording.open) {
                 actions.open(book)
             }
+            .menuKey(.openSelectedBook)
             Button(LibrarySubviewWording.bookInfo) {
                 actions.showInfo(book)
             }
+            .menuKey(.showBookInfo)
         }
         if !isEditMode {
             Button(LibrarySubviewWording.select) {
@@ -1198,6 +1212,7 @@ struct LibraryBookListRow: View, Equatable {
             Button(moveTitle) {
                 actions.moveToFolder(targets)
             }
+            .menuKey(.moveToFolder)
         }
         // Add to Reading List or Remove from Reading List, by membership,
         // also VoiceOver actions (FR09).
@@ -1205,6 +1220,7 @@ struct LibraryBookListRow: View, Equatable {
             Button(command.title) {
                 actions.performReadingListCommand(command)
             }
+            .menuKey(command.shortcut)
         }
         // The Export dialog for the row's book or the selection (FR05).
         Button(BookExportWording.commandTitle(count: targets.count)) {
@@ -1241,6 +1257,7 @@ struct LibraryBookListRow: View, Equatable {
         // the Book menu's command, by the same rule, also a VoiceOver action.
         if let webReload {
             Button(ShortcutAction.reloadFromWeb.title, action: webReload)
+                .menuKey(.reloadFromWeb)
         }
         // Move Up and Move Down: single book only, where the list shows an
         // order the user arranges, a folder's manual order (TODO A06) or
@@ -1251,6 +1268,7 @@ struct LibraryBookListRow: View, Equatable {
                 Button(move.title) {
                     actions.moveInManualOrder(book, move.direction)
                 }
+                .menuKey(move.shortcut)
             }
         }
         // Download Now and Remove Download in a cloud library, and Show in
@@ -1271,6 +1289,7 @@ struct LibraryBookListRow: View, Equatable {
                 Button(action.title, role: action.role) {
                     actions.performFeedAction(action)
                 }
+                .menuKey(action.shortcut(onBookRow: true))
             }
         }
         // Says what removal will do: ask first, or move the files to the
@@ -1288,6 +1307,7 @@ struct LibraryBookListRow: View, Equatable {
             ) {
                 actions.remove(targets)
             }
+            .menuKey(.removeFromLibrary)
         }
     }
 }

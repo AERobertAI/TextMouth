@@ -1305,7 +1305,7 @@ struct LibraryView: View {
                     currentFolderPath = folder.fullPath
                 }
                 .voiceOverActions(feedActions.map { action in
-                    VoiceOverAction(action.title) { performFeedAction(action) }
+                    VoiceOverAction(action.title, shortcut: action.shortcut) { performFeedAction(action) }
                 })
                 .contextMenu {
                     folderMenu(folder)
@@ -1313,6 +1313,7 @@ struct LibraryView: View {
                         Divider()
                         ForEach(feedActions) { action in
                             Button(action.title, role: action.role) { performFeedAction(action) }
+                                .menuKey(action.shortcut)
                         }
                     }
                 }

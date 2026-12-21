@@ -297,9 +297,7 @@ struct ReaderWhereAmIToolbarButton: View {
             Label(Self.title, systemImage: "location.circle")
         }
         .accessibilityLabel(isSpeaking ? Self.stopLabel : Self.spokenLabel)
-        .accessibilityAction(named: Text(Self.fullSummaryActionName)) {
-            speakFullSummary()
-        }
+        .voiceOverActions([VoiceOverAction(Self.fullSummaryActionName, shortcut: .whereAmIFull, perform: speakFullSummary)])
     }
 
     /// What the VoiceOver action does: asks for the full summary, which

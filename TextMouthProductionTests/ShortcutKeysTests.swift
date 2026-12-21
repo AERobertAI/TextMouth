@@ -208,6 +208,92 @@ final class ShortcutKeysTests: XCTestCase {
         }
     }
 
+    /// A book's row in the Library names the keys of its commands: its context
+    /// menu each command's that a key runs, one the user just gave Add to
+    /// Reading List included, and its VoiceOver actions the same keys after
+    /// their names.
+    func testABooksRowNamesTheKeysOfItsCommands() throws {
+        let manager = makeManager("book-row")
+        manager.updateBindings(for: .addToReadingList, to: [controlCommandR])
+        let book = Book(title: "The Tactile Atlas", format: .txt, filePath: "/Users/reader/atlas.txt", md5Hash: "atlas")
+        let size = NSSize(width: 440, height: 60)
+        let row = LibraryBookListRow(
+            book: book,
+            isOpenInWindow: false,
+            wpm: 200,
+            defaultAudioSpeed: AudioSpeed.normal,
+            isEditMode: false,
+            isEditSelected: false,
+            cloudState: nil,
+            isKeptOnThisMac: false,
+            targets: [book],
+            cloudCommands: [],
+            manualMoves: LibraryManualMoves(canMoveUp: true, canMoveDown: true),
+            removalPreferences: RemovalPreferences(confirmsFirst: true, movesToTrash: true),
+            livePosition: .inert,
+            readingListCommands: ReadingListCommand.commands(for: [book], isSelection: false, inList: []),
+            actions: LibraryBookRowActions(
+                open: { _ in }, showInfo: { _ in }, select: { _ in }, toggleSelection: { _ in },
+                moveToFolder: { _ in }, moveInManualOrder: { _, _ in }, performCloudCommand: { _ in }, remove: { _ in }
+            )
+        )
+        .frame(width: size.width, height: size.height)
+        .namesShortcutKeys(of: manager, in: .library)
+        let label = BookRow(book: book).rowAccessibilityLabel
+
+        try withHostedView(row, size: size, until: { hosting in
+            ShownMenuKeys.contextMenu(in: hosting) != nil && !self.accessibilityElements(labelled: label, in: hosting).isEmpty
+        }) { hosting in
+            let items = ShownMenuKeys.contextMenuItems(in: hosting)
+            XCTAssertEqual(items.filter { $0.hasSuffix("]") || $0.hasSuffix(")") }, [
+                "Open (Return)",
+                "Book Info [⌘I]",
+                "Move to Folder... [⇧⌘M]",
+                "Add to Reading List [⌃⌘R]",
+                "Move Up (Shift + Command + Up Arrow)",
+                "Move Down (Shift + Command + Down Arrow)",
+                "Remove from Library... (Command + Delete)",
+            ])
+            XCTAssertTrue(items.contains("Select"), "a command no key runs shows none: \(items)")
+            let element = try XCTUnwrap(accessibilityElements(labelled: label, in: hosting).first, "\(label) was not drawn")
+            XCTAssertEqual(element.accessibilityCustomActions().map(\.name), [
+                "Move Up, Shift + Command + Up Arrow",
+                "Move Down, Shift + Command + Down Arrow",
+                "Add to Reading List, Control + Command + R",
+            ])
+        }
+    }
+
+    // MARK: - Which Key Runs a Row's Command
+
+    /// Each of a row's commands is told the action whose keys run it on the
+    /// selected row: the two moves, the reading list's two commands, Feed
+    /// Info…, which Book Info's key opens on a feed, and a feed item's Open,
+    /// Move to Library…, and, on its book's row, Delete Download, which is
+    /// what Remove from Library does there. Every other command has none.
+    func testEachRowCommandKnowsTheActionThatRunsIt() {
+        XCTAssertEqual([LibraryManualMove.up, .down].map(\.shortcut), [.moveBookUp, .moveBookDown])
+
+        let books = ["Atlas", "Almanac"].map { Book(title: $0, format: .txt, filePath: "/Users/reader/\($0).txt", md5Hash: $0) }
+        let readingList = ReadingListCommand.commands(for: books, isSelection: true, inList: Set(books.suffix(1).map(\.id)))
+        XCTAssertEqual(readingList.map(\.shortcut), [.addToReadingList, .removeFromReadingList])
+
+        let feed = FeedAction.actions(for: UUID(), noun: .episode)
+        XCTAssertEqual(feed.map(\.shortcut), feed.map { $0.command == .feedInfo ? .showBookInfo : nil })
+        XCTAssertTrue(feed.contains { $0.command == .feedInfo })
+
+        /// The keyed commands of a downloaded item's row, or its book's.
+        func keyed(onBookRow: Bool) -> [FeedItemCommand: ShortcutAction] {
+            let actions = FeedItemAction.actions(
+                feedID: UUID(), itemID: "guid:1", itemTitle: "Item", state: .downloaded(bookID: UUID()),
+                isPlayed: false, isArticle: false, onBookRow: onBookRow, canMoveToLibrary: true
+            )
+            return actions.reduce(into: [:]) { $0[$1.command] = $1.shortcut(onBookRow: onBookRow) }
+        }
+        XCTAssertEqual(keyed(onBookRow: true), [.moveToLibrary: .moveToLibrary, .deleteDownload: .removeFromLibrary])
+        XCTAssertEqual(keyed(onBookRow: false), [.open: .openSelectedBook, .moveToLibrary: .moveToLibrary])
+    }
+
     // MARK: - The App's Windows
 
     /// The app gives the Library window and the reader window the keys that

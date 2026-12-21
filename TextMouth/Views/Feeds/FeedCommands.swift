@@ -47,6 +47,14 @@ struct FeedAction: Identifiable, Equatable, Sendable {
         deletes ? .destructive : nil
     }
 
+    /// The shortcut action that runs the command on the selected feed, whose
+    /// keys the command's menu item and VoiceOver action name (FR22): Book
+    /// Info's opens Feed Info on a feed's row. Nil for every other command,
+    /// which no key runs.
+    var shortcut: ShortcutAction? {
+        command == .feedInfo ? .showBookInfo : nil
+    }
+
     /// The commands for the feed `feedID`, whose items are called `noun`, in
     /// menu order, by whether the listener `isSubscribed` to it (FR11,
     /// branch D, the listener's "subscribe / resubscribe toggling action in
@@ -157,6 +165,23 @@ struct FeedItemAction: Identifiable, Equatable, Sendable {
     /// good, and says so.
     var role: ButtonRole? {
         command == .deleteItem ? .destructive : nil
+    }
+
+    /// The shortcut action that runs the command on the selected row, whose
+    /// keys the command's menu item and VoiceOver action name (FR22): Open
+    /// Selected Book's opens an item, and Move to Library…'s and Remove from
+    /// Library's act on the downloaded item of a book's row, the last as
+    /// Delete Download. Nil for a command no key runs.
+    /// - Parameter onBookRow: Whether the row is a book's: Remove from
+    ///   Library's key does nothing on an item's own row.
+    func shortcut(onBookRow: Bool) -> ShortcutAction? {
+        switch command {
+        case .open: return .openSelectedBook
+        case .moveToLibrary: return .moveToLibrary
+        case .deleteDownload: return onBookRow ? .removeFromLibrary : nil
+        case .download, .cancelDownload, .markPlayed, .markUnplayed, .showDescription, .showInFinder, .deleteItem:
+            return nil
+        }
     }
 
     /// The commands an item offers, in menu order, by where its download
