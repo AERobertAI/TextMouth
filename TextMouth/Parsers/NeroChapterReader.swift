@@ -5,12 +5,10 @@ import Foundation
 /// on its own, and some audiobook tools write only that atom, so such a book
 /// would show no headings. The atom lives at `moov` > `udta` > `chpl`.
 ///
-/// This reader opens no Apple audio API: it seeks through box headers on a
-/// `FileHandle` (never reading the media data) and reads the one small atom.
-/// Whatever the bytes are, nothing here may trap or loop without a bound:
-/// every size is checked against what remains of the box that holds it, the
-/// boxes looked at on each level are capped, and a malformed file simply has
-/// no chapters.
+/// This reader opens no Apple audio API: it steps over the file's boxes by
+/// their headers (`MPEG4Boxes`), never reading the media data, and reads the
+/// one small atom. Whatever the bytes are, nothing here may trap or loop
+/// without a bound, and a malformed file simply has no chapters.
 package enum NeroChapterReader {
     /// One chapter of a Nero list.
     package struct Chapter: Equatable, Sendable {
@@ -29,16 +27,10 @@ package enum NeroChapterReader {
 
     // MARK: - Limits
 
-    /// The most boxes looked at on each level of the walk.
-    package static let maxBoxesPerLevel = 10_000
     /// The largest `chpl` payload read; a larger atom is refused.
-    package static let maxPayloadLength: UInt64 = 1_048_576
+    package static let maxPayloadLength = 1_048_576
     /// One `chpl` start tick is 100 nanoseconds: ten million to the second.
     private static let ticksPerSecond = 10_000_000.0
-    /// The size of a plain box header: a 32-bit size and a four-byte type.
-    private static let plainHeaderLength: UInt64 = 8
-    /// The size of a box header with a 64-bit size after the type.
-    private static let largeHeaderLength: UInt64 = 16
 
     // MARK: - Reading a file
 
@@ -51,56 +43,20 @@ package enum NeroChapterReader {
     }
 
     /// The Nero chapters of the MPEG-4 file at `url`, in the atom's order;
-    /// empty when the file has no `chpl` atom, cannot be read, or is malformed.
+    /// empty when the file has no `chpl` atom, cannot be read, or is malformed
+    /// (a box on the way to the atom, or the atom, runs past what holds it).
     package static func read(at url: URL) -> [Chapter] {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
-        defer { try? handle.close() }
-        guard let fileEnd = try? handle.seekToEnd() else { return [] }
-
+        guard let bytes = OwnAudioBytes(path: url.path) else { return [] }
+        let boxes = MPEG4Boxes(bytes)
         // Walk down: the top level to `moov`, `moov` to `udta`, `udta` to `chpl`.
-        var range = 0..<fileEnd
+        var range = 0..<bytes.count
         for type in ["moov", "udta", "chpl"] {
-            guard let inner = findBox(type, in: range, handle: handle) else { return [] }
-            range = inner
+            guard let box = boxes.first([type], in: range), !box.isCut else { return [] }
+            range = box.content
         }
         // The payload is bounded before it is read.
-        let length = range.upperBound - range.lowerBound
-        guard length <= maxPayloadLength,
-              let bytes = handle.exactBytes(at: range.lowerBound, count: Int(length)) else { return [] }
-        return parse(chpl: bytes)
-    }
-
-    /// The payload range (after the header) of the first box of `type` found
-    /// among the boxes that lie wholly inside `parent`, or nil when there is
-    /// none or the walk meets a malformed box.
-    private static func findBox(_ type: String, in parent: Range<UInt64>, handle: FileHandle) -> Range<UInt64>? {
-        var position = parent.lowerBound
-        for _ in 0..<maxBoxesPerLevel {
-            // A header must fit in what remains of the parent.
-            guard parent.upperBound - position >= plainHeaderLength,
-                  let header = handle.exactBytes(at: position, count: Int(plainHeaderLength)) else { return nil }
-            var size = UInt64(BigEndianBytes.uint32(header, at: 0))
-            let boxType = String(decoding: header[4..<8], as: UTF8.self)
-            var headerLength = plainHeaderLength
-
-            if size == 1 {
-                // A 64-bit size follows the type.
-                guard parent.upperBound - position >= largeHeaderLength,
-                      let large = handle.exactBytes(at: position + plainHeaderLength, count: 8) else { return nil }
-                size = BigEndianBytes.uint64(large, at: 0)
-                headerLength = largeHeaderLength
-            } else if size == 0 {
-                // The box runs to the end of its parent.
-                size = parent.upperBound - position
-            }
-            // A size below its own header, or past the parent's end, stops the walk.
-            guard size >= headerLength, size <= parent.upperBound - position else { return nil }
-
-            if boxType == type { return (position + headerLength)..<(position + size) }
-            position += size
-            if position >= parent.upperBound { return nil }
-        }
-        return nil
+        guard range.count <= maxPayloadLength else { return [] }
+        return parse(chpl: bytes.readUpTo(at: range.lowerBound, count: range.count))
     }
 
     // MARK: - Reading the payload
