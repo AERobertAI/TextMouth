@@ -79,16 +79,6 @@ final class NewFromTextUITests: TextMouthUITestCase {
         )
     }
 
-    /// Drags the screen by its bar to the foot of the iPhone, as a finger closes a sheet.
-    private func swipeScreenAway(in app: XCUIApplication) {
-        app.navigationBars[Self.screenTitle].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-            forDuration: 0.05,
-            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
-            withVelocity: .fast,
-            thenHoldForDuration: 0
-        )
-    }
-
     /// The button whose label begins with `start`: a book's row says more than its title. Named apart from `FeedUITestSupport`'s `button(beginning:in:)`, which a branch merged beside this one puts on every UI test class.
     private func newBookButton(beginning start: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
@@ -152,14 +142,14 @@ final class NewFromTextUITests: TextMouthUITestCase {
         let textArea = app.textViews[Self.newBookTextArea]
 
         openNewFromText(in: app)
-        swipeScreenAway(in: app)
+        swipeScreenAway(by: app.navigationBars[Self.screenTitle], in: app)
         XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "The swipe doesn't close an empty screen:\n\(app.debugDescription)")
 
         openNewFromText(in: app)
         try type("Low water came forty minutes late.", intoFieldLabeled: Self.newBookTextArea, isTextArea: true, in: app)
         let typed = try XCTUnwrap(textArea.value as? String)
         XCTAssertFalse(typed.isEmpty)
-        swipeScreenAway(in: app)
+        swipeScreenAway(by: app.navigationBars[Self.screenTitle], in: app)
         XCTAssertFalse(textArea.waitForNonExistence(timeout: 2), "A swipe threw the text away")
         XCTAssertEqual(textArea.value as? String, typed)
         app.buttons["Cancel"].tap()

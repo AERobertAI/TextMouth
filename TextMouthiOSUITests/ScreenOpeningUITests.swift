@@ -108,12 +108,17 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testEscapeCancelsTheTwoAddressSheets() throws {
         try requireSound("Sending Escape to an address field")
         let app = try launchWithTheStandInFeed()
-        for title in ["Add Feed", "Add from URL"] {
+        let forms = [("Add Feed", StandInFeed.addressLabel, "Subscribe"), ("Add from URL", "Web address", "Add")]
+        for (title, field, confirm) in forms {
             let row = app.buttons[title + "…"]
             tap(app.buttons["Add to Library"], until: row, in: app, what: "Add to Library")
             let sheet = app.navigationBars[title]
             tap(row, until: sheet, in: app, what: title)
             assertStaysOpen(sheet, in: app)
+            // A disabled confirmation could hide an incorrect key binding.
+            try type(StandInFeed.address, intoFieldLabeled: field, in: app)
+            XCTAssertEqual(app.textFields[field].value as? String, StandInFeed.address)
+            XCTAssertTrue(app.buttons[confirm].isEnabled, "\(confirm) was never available")
             try pressHardwareEscape()
             XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left \(title) open")
             XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience))
@@ -291,8 +296,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     }
     #endif
 
-    /// Close and Escape both leave the shortcuts. Command-slash must work
-    /// again after its first release, even in the same launch.
+    /// Close, a swipe and Escape all leave the shortcuts. Neither a
+    /// missing sheet nor a stale press may block the next Command-slash.
     func testCommandSlashListsTheShortcuts() throws {
         try requireSound("Sending the Library's keyboard shortcuts")
         let app = try launch(sendingTheBook: false)
@@ -307,12 +312,29 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         app.typeKey("/", modifierFlags: .command)
         XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "A second Command-slash did nothing:\n\(app.debugDescription)")
+        try waitUntilStill(app)
+        swipeScreenAway(by: list, in: app)
+        XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "The swipe left the list open")
+        try waitUntilStill(app)
+        app.typeKey("/", modifierFlags: .command)
+        XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "Command-slash stopped working after a swipe")
+        try waitUntilStill(app)
         try pressHardwareEscape()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Escape left the list open:\n\(app.debugDescription)")
     }
 }
 
 extension TextMouthUITestCase {
+    /// Drag the bar to the foot of the iPhone, as a finger closes a sheet.
+    func swipeScreenAway(by bar: XCUIElement, in app: XCUIApplication) {
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.05,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+    }
+
     /// Fails unless the screen whose title bar is `bar` opens and is still there three seconds later.
     func assertStaysOpen(_ bar: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(bar.appears(within: Self.patience), "The screen never opened:\n\(app.debugDescription)", file: file, line: line)
