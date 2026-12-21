@@ -484,6 +484,16 @@ class TextMouthUITestCase: XCTestCase {
         XCTFail("Tapping \(what) three times did not bring up what it should:\n\(app.debugDescription)")
     }
 
+    /// Checks that the list showing starts on `current`, the choice in force, or marks none when that is nil (FR109).
+    /// TextMouth marks the choice it sends VoiceOver to, by the app's `voiceOverFocusID`. Without VoiceOver only the mark
+    /// shows; that VoiceOver follows it is `PhoneChoicesVoiceOverUITests`'s. `row` names the list in the failure.
+    func assertListStarts(
+        on current: String?, of row: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let start = app.buttons["vo-focus-target"]
+        XCTAssertEqual(start.exists ? start.label : nil, current, "The start of \(row)'s list", file: file, line: line)
+    }
+
     // MARK: - What VoiceOver Is Given, in Order
 
     /// One element of the screen as XCUITest reads it.

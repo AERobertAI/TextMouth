@@ -26,10 +26,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         let editor = app.navigationBars["New View"]
         tap(app.buttons["New View…"], until: editor, in: app, what: "New View…")
 
-        // The choice that TextMouth marks to send VoiceOver to, by the app's `voiceOverFocusID`. Without VoiceOver only the
-        // mark shows; that VoiceOver follows it is `PhoneChoicesVoiceOverUITests`'s.
-        let start = app.buttons["vo-focus-target"]
-
         /// A navigation bar with the row's title distinguishes the list
         /// from a pop-up. Wait for the presenter to finish dismissing it.
         /// The list starts on `current`, nil where no choice is in force.
@@ -38,7 +34,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             tap(app.buttons[row], until: bar, in: app, what: row)
             let option = app.buttons[value]
             XCTAssertTrue(option.appears(within: Self.patience))
-            XCTAssertEqual(start.exists ? start.label : nil, current, "The start of \(row)'s list")
+            assertListStarts(on: current, of: row, in: app)
             option.tap()
             XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
             XCTAssertTrue(editor.appears(within: Self.patience))
