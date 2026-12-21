@@ -1002,6 +1002,34 @@ class TheVoiceOverProbeRuleTests(unittest.TestCase):
         self.assertNotIn(uitests.SOUND_SKIP_MARKER, code)
 
 
+class TheKeyboardProbeRuleTests(unittest.TestCase):
+    """The keyboard probe (B145) may freeze the test host and takes minutes, so its variable reaches a run only for a request
+    sent by hand that asks for it: no other script names the key, so no train or suite can ask."""
+
+    # The probe's Swift tests.
+    PROBE = ROOT / "TextMouthiOSTests" / "KeyboardFreezeProbeTests.swift"
+    # The probe's variable without the prefix xcodebuild takes off.
+    VARIABLE = uitests.RUNNER_KEYBOARD_PROBE_VARIABLE.removeprefix("TEST_RUNNER_")
+
+    def test_the_test_run_gets_the_probes_variable_only_when_the_request_asks(self):
+        asked = uitests.test_environment({"keyboard_probe": True})
+        self.assertEqual(asked[uitests.RUNNER_KEYBOARD_PROBE_VARIABLE], "1")
+        self.assertEqual(asked[uitests.RUNNER_SOUND_VARIABLE], "1", "the sound variable is set beside it, as in every run")
+        for request in (None, {}, {"full": True}, {"keyboard_probe": "true"}, {"keyboard_probe": 1}, {"voiceover_probe": True}):
+            with self.subTest(request=request):
+                self.assertNotIn(uitests.RUNNER_KEYBOARD_PROBE_VARIABLE, uitests.test_environment(request))
+
+    def test_the_swift_probe_looks_for_the_same_variable(self):
+        self.assertIn(f'static let variable = "{self.VARIABLE}"', self.PROBE.read_text(encoding="utf-8"))
+
+    def test_only_the_runner_and_the_probe_name_the_key_or_the_variable(self):
+        named = tracked_texts(uitests.KEYBOARD_PROBE_KEY, self.VARIABLE)
+        code = sorted(name for name in named if name not in TheSoundRuleTests.DOCUMENT_FILES
+                      and not name.startswith(TheSoundRuleTests.DOCUMENT_PREFIXES))
+        self.assertEqual(code, ["Scripts/agents/run-ios-ui-tests.py", "Scripts/agents/tests/test_run_ios_ui_tests.py",
+                                "TextMouthiOSTests/KeyboardFreezeProbeTests.swift"])
+
+
 class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
     """The unit tests run in the same simulator as the interface tests, with no sound variable of their own: they must
     not play, speak, or record anything (the iPhone tests may make sound only where TEXTMOUTH_UI_SOUND allows it). The
