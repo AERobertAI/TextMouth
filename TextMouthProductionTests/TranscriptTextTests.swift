@@ -1009,7 +1009,7 @@ final class TranscriptTextTests: XCTestCase {
 
         XCTAssertEqual(reader.cursorInShownText, 39, "three seconds in, the second sentence is heard")
         XCTAssertEqual(
-            ReaderViewModel.cursorOffset(of: transcribed, chapterIndex: 0, textOffset: 45), 24,
+            ReaderViewModel.cursor(atTextOffset: 45, chapterIndex: 0, of: transcribed, in: transcribed), TextPlace(chapter: 0, offset: 24),
             "a place inside the second sentence is not the time it begins"
         )
         XCTAssertEqual(
@@ -1023,7 +1023,34 @@ final class TranscriptTextTests: XCTestCase {
 
         XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before, "Book content is not told that its text has gone")
         XCTAssertEqual(reader.cursorInShownText, 30)
-        XCTAssertEqual(ReaderViewModel.cursorOffset(of: try XCTUnwrap(reader.content), chapterIndex: 0, textOffset: 45), 45)
+        XCTAssertEqual(
+            ReaderViewModel.cursor(atTextOffset: 45, chapterIndex: 0, of: transcribed, in: try XCTUnwrap(reader.content)),
+            TextPlace(chapter: 0, offset: 24),
+            "a transcript VoiceOver is still in does not tell the time of its sentences"
+        )
+    }
+
+    /// The iPhone's Book content keeps a text that has been replaced while
+    /// VoiceOver is in it. A place there is found by its words in the text
+    /// that has come.
+    func testAPlaceInAReplacedTextIsFoundByItsWords() {
+        let lights = "The harbour lights came on one by one along the quay."
+        let content = { (last: String) in
+            DocumentContent(title: "Quay", author: "", chapters: [
+                Chapter(title: "", text: "Alpha beta gamma delta epsilon zeta."), Chapter(title: "", text: last)
+            ])
+        }
+        let place = "The harbour lights came on ".utf16.count
+        let added = "Night fell early. "
+
+        XCTAssertEqual(
+            ReaderViewModel.cursor(atTextOffset: place, chapterIndex: 1, of: content(lights), in: content(added + lights)),
+            TextPlace(chapter: 1, offset: place + added.utf16.count)
+        )
+        XCTAssertEqual(
+            ReaderViewModel.cursor(atTextOffset: place, chapterIndex: 1, of: content(lights), in: content(lights)),
+            TextPlace(chapter: 1, offset: place)
+        )
     }
 
     /// Where Am I on a transcribed audiobook quotes the sentence being

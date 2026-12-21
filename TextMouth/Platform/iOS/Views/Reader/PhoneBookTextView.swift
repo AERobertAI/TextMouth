@@ -25,7 +25,7 @@ import UIKit
 /// An audiobook with a transcript shows the transcript, as the Mac's reader
 /// does (`ReaderViewModel.shownText`). Its reading place counts time, so a
 /// place in the text is turned into the time its sentence was heard, and
-/// back (`cursorOffset(of:chapterIndex:textOffset:)`, `cursorInShownText`).
+/// back (`cursor(atTextOffset:chapterIndex:of:in:)`, `cursorInShownText`).
 ///
 /// Nothing here has run on iOS. Unverified, and on the hand-check list:
 /// whether a selectable text view's selection follows VoiceOver's cursor or a
@@ -80,6 +80,10 @@ final class PhoneBookTextView: UITextView {
 
     /// What the text shows now.
     private var shown: Shown?
+    /// The book's text the passage shown is from, which its places are counted
+    /// in: the reader's, or, while VoiceOver is in a passage whose text has
+    /// been replaced, the one from before.
+    private var shownContent: DocumentContent?
     /// Whether VoiceOver's focus is on the text.
     private(set) var hasFocus = false
     /// The snapshot last seen, to tell a load's end and a pause.
@@ -218,7 +222,7 @@ final class PhoneBookTextView: UITextView {
 
     /// Shows the passage at `reader`'s place.
     private func showPlace(of reader: ReaderViewModel) {
-        show(passageOf: reader, chapter: reader.currentChapterIndex, at: reader.cursorInShownText)
+        show(passageOf: reader, in: reader.content, chapter: reader.currentChapterIndex, at: reader.cursorInShownText)
     }
 
     /// The text shown of chapter `index` of `content`: its own, or, for an
@@ -227,14 +231,15 @@ final class PhoneBookTextView: UITextView {
         ReaderViewModel.shownText(of: content, chapterIndex: index, cursorOffset: 0).text
     }
 
-    /// Shows the passage of `reader`'s chapter `chapter` at `offset` in the
-    /// text shown of it, or the stand-in while there's no text to show.
-    /// Compared first, so the same passage is never assigned again.
-    private func show(passageOf reader: ReaderViewModel, chapter: Int, at offset: Int) {
+    /// Shows the passage of chapter `chapter` of `content`, the text of
+    /// `reader`'s book, at `offset` in the text shown of it, or the stand-in
+    /// while there's no text to show. Compared first, so the same passage is
+    /// never assigned again.
+    private func show(passageOf reader: ReaderViewModel, in content: DocumentContent?, chapter: Int, at offset: Int) {
         let next: Shown
         if let state = model?.state, let standIn = PhoneReaderControls.bookContentStandIn(in: state) {
             next = Shown(bookID: reader.book.id, chapter: nil, range: 0..<0, text: standIn)
-        } else if let content = reader.content,
+        } else if let content,
                   // A place in a chapter with no text (a cover that is only an
                   // image) shows the next chapter's first passage, as Play
                   // would read it, rather than an empty Book content.
@@ -257,6 +262,7 @@ final class PhoneBookTextView: UITextView {
         } else {
             return
         }
+        shownContent = content
         guard next != shown else { return }
         shown = next
         rotorSentence = nil
@@ -276,13 +282,15 @@ final class PhoneBookTextView: UITextView {
     /// `scrolls`, brings it into view. Only the text's background changes,
     /// never its characters, and nothing is posted to VoiceOver.
     private func moveHighlight(of reader: ReaderViewModel, scrolls: Bool) {
-        guard let shown, let chapter = shown.chapter else { return }
+        guard let shown, let content = shownContent, let chapter = shown.chapter else { return }
         highlightedPlace = Self.place(of: reader)
         let sentence = reader.currentChapterIndex == chapter
             ? SpokenSentencePolicy.spokenSentence(
                 inPassage: shown.text,
                 passageStart: shown.range.lowerBound,
-                place: reader.cursorInShownText
+                place: ReaderViewModel.shownText(
+                    of: content, chapterIndex: chapter, cursorOffset: reader.currentCharacterOffset
+                ).offset
             )
             : nil
         guard sentence != highlighted else { return }
@@ -438,18 +446,16 @@ final class PhoneBookTextView: UITextView {
             showPlace(of: reader)
             return true
         }
-        guard let content = reader.content, let shown, let chapter = shown.chapter else { return true }
+        guard let current = reader.content, let content = shownContent, let shown, let chapter = shown.chapter else { return true }
         let moved = selectedRange.location > 0 ? selectedRange.location : nil
-        let place = PhonePassagePolicy.listeningPlace(
+        let offset = PhonePassagePolicy.listeningPlace(
             passageStart: shown.range.lowerBound,
             movedSelection: moved,
             rotorSentence: rotorSentence,
             passageLength: shown.range.count
         )
-        model.listen(
-            fromChapter: chapter,
-            offset: ReaderViewModel.cursorOffset(of: content, chapterIndex: chapter, textOffset: place)
-        )
+        let place = ReaderViewModel.cursor(atTextOffset: offset, chapterIndex: chapter, of: content, in: current)
+        model.listen(fromChapter: place.chapter, offset: place.offset)
         return true
     }
 
@@ -460,7 +466,8 @@ final class PhoneBookTextView: UITextView {
     /// across chapters. While paused, a page moves the place; while playing,
     /// only the text. Each says the new place by the page-scrolled status,
     /// the Mac's page or percent words. Returns false at either end, which
-    /// is VoiceOver's boundary sound.
+    /// is VoiceOver's boundary sound. The pages are those of the text VoiceOver
+    /// is in, so reading on loses and repeats nothing when it is replaced.
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
         // VoiceOver can page without delivering any touches to the app.
         VoiceOverLanding.shared.listenerActed()
@@ -470,8 +477,8 @@ final class PhoneBookTextView: UITextView {
         case .up, .previous: forward = false
         default: return false
         }
-        guard let model, let reader = model.reader, let content = reader.content,
-              let shown, let chapter = shown.chapter,
+        guard let model, let reader = model.reader, let current = reader.content,
+              let content = shownContent, let shown, let chapter = shown.chapter,
               let target = PhonePassagePolicy.pageTarget(
                   chapters: content.chapters.indices.map { Self.text(of: content, chapter: $0) },
                   chapter: chapter,
@@ -480,13 +487,15 @@ final class PhoneBookTextView: UITextView {
                   maximumLength: ReaderViewModel.maxDisplayChars
               ) else { return false }
         // The new page's place, as the reader counts places.
-        let place = ReaderViewModel.cursorOffset(of: content, chapterIndex: target.chapter, textOffset: target.offset)
+        let place = ReaderViewModel.cursor(atTextOffset: target.offset, chapterIndex: target.chapter, of: content, in: current)
         // What the turn does is the policy's: paused, it moves the place too.
         if PhonePassagePolicy.turnEffect(isPlaying: reader.isPlaybackUnderWay) == .movesPlaceAndText {
-            model.turnPage(toChapter: target.chapter, offset: place)
+            model.turnPage(toChapter: place.chapter, offset: place.offset)
         }
-        show(passageOf: reader, chapter: target.chapter, at: target.offset)
-        UIAccessibility.post(notification: .pageScrolled, argument: pageStatus(of: reader, chapter: target.chapter, offset: place))
+        show(passageOf: reader, in: content, chapter: target.chapter, at: target.offset)
+        UIAccessibility.post(
+            notification: .pageScrolled, argument: pageStatus(of: reader, chapter: place.chapter, offset: place.offset)
+        )
         return true
     }
 

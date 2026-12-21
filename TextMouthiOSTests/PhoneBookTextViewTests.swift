@@ -95,6 +95,13 @@ final class PhoneBookTextViewTests: XCTestCase {
         view.snapshotChanged(to: PhoneReaderSnapshot(of: reader))
     }
 
+    /// Listens from here with VoiceOver's cursor inside the sentence heard `second` seconds in, in `view`.
+    private func listen(from second: Int, in view: PhoneBookTextView) throws {
+        let found = try XCTUnwrap(view.text.range(of: sentence(second)), "Book content does not hold the sentence")
+        view.selectedRange = NSRange(location: NSRange(found, in: view.text).location + 5, length: 0)
+        XCTAssertTrue(view.accessibilityActivate())
+    }
+
     /// Fails unless the text shown begins with `words`, and says how it begins.
     private func assertBegins(_ view: PhoneBookTextView, with words: String, line: UInt = #line) {
         XCTAssertTrue(view.text.hasPrefix(words), "Book content begins \"\(view.text.prefix(60))\"", line: line)
@@ -152,12 +159,33 @@ final class PhoneBookTextViewTests: XCTestCase {
     /// Listen from Here plays from the time the sentence under VoiceOver's cursor was heard.
     func testListenFromHerePlaysFromTheTimeOfTheSentence() throws {
         let (view, reader) = makeView()
-        let found = try XCTUnwrap(view.text.range(of: sentence(7)), "Book content does not hold the sentence")
-        view.selectedRange = NSRange(location: NSRange(found, in: view.text).location + 5, length: 0)
 
-        XCTAssertTrue(view.accessibilityActivate())
+        try listen(from: 7, in: view)
 
         XCTAssertEqual(reader.currentCharacterOffset, 7 * Self.unitsPerSecond)
         XCTAssertEqual(plays, 1)
+    }
+
+    /// While VoiceOver is in a transcript that has been replaced, by one whose sentences are a letter shorter, its places
+    /// are still that transcript's: Listen from Here plays the sentence VoiceOver is on, and the pages go on in the same
+    /// text. The new one shows, at the page's first sentence, once VoiceOver leaves.
+    func testPlacesAreCountedInTheTextVoiceOverIsIn() throws {
+        let (view, reader) = makeView()
+        view.accessibilityElementDidBecomeFocused()
+        replaceTranscript(of: reader, with: transcript(place: "marina", digest: "second"), in: view)
+
+        try listen(from: 107, in: view)
+
+        XCTAssertEqual(reader.currentCharacterOffset, 107 * Self.unitsPerSecond)
+
+        XCTAssertTrue(view.accessibilityScroll(.next), "there is no page to turn")
+
+        let second = reader.currentCharacterOffset / Self.unitsPerSecond
+        XCTAssertGreaterThan(second, 200, "the page turned moved the book by less than a page")
+        assertBegins(view, with: sentence(second))
+
+        view.accessibilityElementDidLoseFocus()
+
+        assertBegins(view, with: sentence(second, place: "marina"))
     }
 }

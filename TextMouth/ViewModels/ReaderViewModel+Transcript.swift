@@ -58,14 +58,28 @@ extension ReaderViewModel {
 
     /// The cursor for the place `textOffset` in the text shown of chapter
     /// `chapterIndex`, the other way round from `cursorInShownText`: the
-    /// same offset, or, in an audiobook's transcript, the time the sentence
+    /// same place, or, in an audiobook's transcript, the time the sentence
     /// there was heard, as the audio cursor counts it.
-    nonisolated static func cursorOffset(of content: DocumentContent, chapterIndex: Int, textOffset: Int) -> Int {
-        content.transcript?.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex) ?? textOffset
+    ///
+    /// `shown` is the book's text, `current`, or the one it had before, which
+    /// Book content keeps while VoiceOver is in it. A time is the same in
+    /// both; any other place is found again by its words, as the cursor is
+    /// when the text is replaced (`showEditedText(_:movedPlaces:)`).
+    nonisolated static func cursor(
+        atTextOffset textOffset: Int,
+        chapterIndex: Int,
+        of shown: DocumentContent,
+        in current: DocumentContent
+    ) -> TextPlace {
+        if let transcript = shown.transcript {
+            return TextPlace(chapter: chapterIndex, offset: transcript.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex))
+        }
+        let place = TextPlace(chapter: chapterIndex, offset: textOffset)
+        return showsSameText(shown, as: current) ? place : PlaceRelocator.relocate(place, from: shown, to: current)
     }
 
     /// Where the sentence at `textOffset` in chapter `chapterIndex` begins, the
-    /// one `cursorOffset(of:chapterIndex:textOffset:)` gives the time of, as
+    /// one `cursor(atTextOffset:chapterIndex:of:in:)` gives the time of, as
     /// the transcript shown there divides its text: captions may have no mark
     /// at a sentence's end. The chapter's heading goes with its first
     /// sentence. Nil in any text but a transcript's.
