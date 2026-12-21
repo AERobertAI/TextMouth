@@ -2,9 +2,10 @@ import Foundation
 import TextMouthBase
 
 /// What an iOS stand-in throws for work the iPhone app cannot do yet (phase 0
-/// of the iOS port): starting a helper program, or anything else only the
-/// Mac's version of a type does. The Mac never compiles this file. Each
-/// case's words are a full sentence, since a person may hear them as an error.
+/// of the iOS port): starting a helper program, opening a file in another
+/// app, or anything else only the Mac's version of a type does. The Mac never
+/// compiles this file. Each case's words are a full sentence, since a person
+/// may hear them as an error.
 ///
 /// The work the iPhone's own files name has a case of its own, whose sentence
 /// is whole and localized (FR34). `feature(_:)` is the English phrase that
