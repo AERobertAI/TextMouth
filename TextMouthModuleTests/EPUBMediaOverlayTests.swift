@@ -53,7 +53,7 @@ final class EPUBMediaOverlayTests: XCTestCase {
             "2.0-3.0: And this one to the third tone, 880 hertz.",
         ])
         XCTAssertEqual(narration.phrases.compactMap { $0.passages.first?.paragraph }, [1, 2, 3], "the heading is paragraph 0")
-        XCTAssertEqual(outline(of: narration), ["1 Chapter One, \(narration.phrases[0].clip.audioPath) 0.0-3.0"])
+        XCTAssertEqual(outline(of: narration), ["1 Chapter One, OEBPS/audio/tones.m4a 0.0-3.0"])
         XCTAssertEqual(narration.unnarratedLetters, "ChapterOne".count)
         XCTAssertTrue(narration.readsTheBook)
     }
@@ -247,7 +247,7 @@ final class EPUBMediaOverlayTests: XCTestCase {
             ]
         )
         XCTAssertEqual(lines(of: narration), ["0.0-1.0: Read"])
-        XCTAssertEqual(narration.phrases[0].clip.audioPath, "OEBPS/audio/voice.wav", "the archive's own spelling")
+        XCTAssertEqual(narration.phrases.map(\.clip.audioPath), ["OEBPS/audio/voice.wav"], "the archive's own spelling")
         XCTAssertEqual(narration.unnarratedLetters, "GoneWebStill".count)
     }
 
