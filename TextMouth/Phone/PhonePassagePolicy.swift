@@ -260,6 +260,8 @@ enum PhonePassagePolicy {
 
     /// The sentence before or after the one at `offset` in `passage`, for
     /// the Sentences rotor, as a range in the passage; nil at either end.
+    /// Backward from inside a sentence, it is that sentence, as Previous
+    /// Sentence goes (`ReaderViewModel.previousStart(in:before:by:)`).
     ///
     /// - Parameters:
     ///   - passage: The passage's text.
@@ -269,23 +271,10 @@ enum PhonePassagePolicy {
         let length = passage.utf16Length
         guard length > 0 else { return nil }
         let place = min(max(offset, 0), length)
-        let start: Int
-        if forward {
-            guard let next = ReaderViewModel.nextSentenceStart(in: passage, after: place) else { return nil }
-            start = next
-        } else {
-            let current = ReaderViewModel.sentenceStart(in: passage, before: place)
-            if current < place {
-                // Inside a sentence: back to its start.
-                start = current
-            } else {
-                // At a sentence's start: back to the one before, found from
-                // just before this one.
-                guard current > 0 else { return nil }
-                start = ReaderViewModel.sentenceStart(in: passage, before: current - 1)
-                guard start < current else { return nil }
-            }
-        }
+        let found = forward
+            ? ReaderViewModel.nextSentenceStart(in: passage, after: place)
+            : ReaderViewModel.previousStart(in: passage, before: place, by: ReaderViewModel.sentenceStart(in:before:))
+        guard let start = found else { return nil }
         let end = ReaderViewModel.nextSentenceStart(in: passage, after: start) ?? length
         return start..<max(start, end)
     }

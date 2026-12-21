@@ -148,6 +148,15 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(PhonePassagePolicy.sentence(in: passage, from: 12, forward: false), 9..<21)
     }
 
+    /// The rotor goes back from each sentence to the one before it, also from
+    /// the first of a paragraph, where it stopped, to the last of the
+    /// paragraph before (B154).
+    func testTheRotorGoesBackOverAParagraphBreak() {
+        let passage = "One. Two.\n\nThree. Four."
+        let back = [20, 18, 11, 5, 0].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: false) }
+        XCTAssertEqual(back, [18..<23, 11..<18, 5..<11, 0..<5, nil])
+    }
+
     // MARK: - The Place to Show
 
     /// Whether each of `chapters` has words, by playback's own rule.

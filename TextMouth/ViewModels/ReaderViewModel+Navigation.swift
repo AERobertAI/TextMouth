@@ -420,38 +420,10 @@ extension ReaderViewModel {
         }
     }
 
-    /// Jump backward to the start of the current or previous sentence.
-    /// Uses a grace zone: if we're near the start of a sentence, goes to the one before it.
-    /// Crosses chapter boundaries if at the start of the current chapter.
+    /// Jump backward to the start of the sentence being read, or from its
+    /// start to the sentence before (`moveBack(by:saying:)`).
     func previousSentence() {
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
-        let text = content.chapters[currentChapterIndex].text
-        let offset = currentCharacterOffset
-
-        // Use the existing findSentenceStart to find the start of the current sentence
-        let sentenceStart = findSentenceStart(in: text, before: offset)
-
-        if sentenceStart < offset {
-            navigateTo(chapterIndex: currentChapterIndex, characterOffset: sentenceStart)
-            announceToVoiceOver(Self.previousSentenceAnnouncement)
-            return
-        }
-
-        // Already at sentence start or start of chapter — go to previous chapter
-        if currentChapterIndex > 0 {
-            var prevChapter = currentChapterIndex - 1
-            while prevChapter > 0 &&
-                  content.chapters[prevChapter].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                prevChapter -= 1
-            }
-            let prevText = content.chapters[prevChapter].text
-            // Find the last sentence start in the previous chapter
-            let prevOffset = findSentenceStart(in: prevText, before: prevText.utf16Length)
-            navigateTo(chapterIndex: prevChapter, characterOffset: prevOffset)
-            announceSectionCrossing(forward: false)
-        }
+        moveBack(by: Self.sentenceStart(in:before:), saying: Self.previousSentenceAnnouncement)
     }
 
     // MARK: - Paragraph Navigation
@@ -482,37 +454,57 @@ extension ReaderViewModel {
         }
     }
 
-    /// Jump backward to the start of the current or previous paragraph.
-    /// Crosses chapter boundaries if at the start of the current chapter.
+    /// Jump backward to the start of the paragraph being read, or from its
+    /// start to the paragraph before (`moveBack(by:saying:)`).
     func previousParagraph() {
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
+        moveBack(by: Self.paragraphStart(in:before:), saying: Self.previousParagraphAnnouncement)
+    }
 
-        let text = content.chapters[currentChapterIndex].text
-        let offset = currentCharacterOffset
+    // MARK: - Moving Back
 
-        // Use the existing findParagraphStart to find the start of the current paragraph
-        let paragraphStart = findParagraphStart(in: text, before: offset)
-
-        if paragraphStart < offset {
-            navigateTo(chapterIndex: currentChapterIndex, characterOffset: paragraphStart)
-            announceToVoiceOver(Self.previousParagraphAnnouncement)
-            return
-        }
-
-        // Already at paragraph start or start of chapter — go to previous chapter
-        if currentChapterIndex > 0 {
-            var prevChapter = currentChapterIndex - 1
-            while prevChapter > 0 &&
-                  content.chapters[prevChapter].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                prevChapter -= 1
-            }
-            let prevText = content.chapters[prevChapter].text
-            // Find the last paragraph start in the previous chapter
-            let prevOffset = findParagraphStart(in: prevText, before: prevText.utf16Length)
-            navigateTo(chapterIndex: prevChapter, characterOffset: prevOffset)
+    /// Jump backward by sentence or paragraph, whose start `startOf` finds,
+    /// and say `announcement`, or the section when the jump leaves the
+    /// chapter. At the book's start it does nothing.
+    private func moveBack(by startOf: (String, Int) -> Int, saying announcement: String) {
+        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        guard let target = previousPlace(before: place, by: startOf) else { return }
+        navigateTo(chapterIndex: target.chapter, characterOffset: target.offset)
+        if target.chapter == place.chapter {
+            announceToVoiceOver(announcement)
+        } else {
             announceSectionCrossing(forward: false)
         }
+    }
+
+    /// Where a move back by sentence or paragraph goes from `place`: to the
+    /// one before in its chapter (`previousStart(in:before:by:)`) or, only
+    /// from the chapter's start, to the last one of the nearest chapter
+    /// before that has words. No chapter of an audiobook has any, so there it
+    /// is the chapter just before. Nil at the book's start.
+    private func previousPlace(before place: TextPlace, by startOf: (String, Int) -> Int) -> TextPlace? {
+        guard let chapters = content?.chapters, chapters.indices.contains(place.chapter) else { return nil }
+        if let start = Self.previousStart(in: chapters[place.chapter].text, before: place.offset, by: startOf) {
+            return TextPlace(chapter: place.chapter, offset: start)
+        }
+        guard place.chapter > 0 else { return nil }
+        let chapter = isAudioBook
+            ? place.chapter - 1
+            : chapters[..<place.chapter].lastIndex { $0.text.nonBlank != nil } ?? 0
+        let text = chapters[chapter].text
+        let last = Self.previousStart(in: text, before: text.utf16Length, by: startOf) ?? 0
+        return TextPlace(chapter: chapter, offset: last)
+    }
+
+    /// Where a move back by sentence or paragraph goes from `offset` in a
+    /// chapter's text: the start, as `startOf` finds it, of the one that
+    /// holds the last word before. From inside one that is its own start, and
+    /// from its start the start of the one before. With only white space
+    /// before, which is all an audiobook's chapter holds, it is the chapter's
+    /// start; from there, nil.
+    nonisolated static func previousStart(in text: String, before offset: Int, by startOf: (String, Int) -> Int) -> Int? {
+        guard offset > 0 else { return nil }
+        let lastWordEnd = text[..<text.index(atUTF16Offset: offset)].lastIndex { !$0.isWhitespace }
+        return lastWordEnd.map { startOf(text, text.utf16Offset(of: $0)) } ?? 0
     }
 
     // MARK: - Section Crossing Announcements
