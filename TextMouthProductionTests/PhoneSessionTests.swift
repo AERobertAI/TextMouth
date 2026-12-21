@@ -1302,21 +1302,36 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// With no other book open, a timer set in a book that loads stands still
+    /// until that book plays, as on the Mac: a load can take longer.
+    func testATimerSetWhileTheOnlyBookLoadsStandsStillUntilItPlays() throws {
+        preserveSleepTimers()
+        let world = try makeIntegrationWorld("PhoneTimerAlone")
+        let session = makeSession(in: world)
+        let loading = try XCTUnwrap(session.open(try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])))
+        let timer = startTimer(in: loading)
+
+        PhoneReaderModel(session: session).playScreenBookUnlessUnderWay(ifItIs: loading)
+
+        XCTAssertTrue(loading.isLoading, "The load should still be under way")
+        assertTimer(timer, isOf: loading, counting: false, "while the book loads")
+        waitForReaderToLoad(loading)
+        XCTAssertTrue(eventually(within: 30) { loading.isPlaybackActivelyAdvancing }, "The book never played")
+        assertTimer(timer, isOf: loading, "once it plays")
+    }
+
     /// A timer cancelled while the book it is to play still loads takes that
     /// play back, as on the Mac, and the first book plays on. A press of Play
-    /// is the listener's own, and is kept.
+    /// made before the timer was set is the listener's own, and is kept.
     func testCancellingTheTimerWhileABookLoadsTakesBackOnlyItsOwnPlay() throws {
         preserveSleepTimers()
         for isTheTimers in [true, false] {
             let context = isTheTimers ? "the timer's play" : "the listener's press"
             let pair = try makePlayingPair("PhoneTimerCancelled\(isTheTimers)")
             let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+            if !isTheTimers { pair.session.togglePlayPause() }
             _ = startTimer(in: loading)
-            if isTheTimers {
-                PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: loading)
-            } else {
-                pair.session.togglePlayPause()
-            }
+            PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: loading)
 
             loading.cancelSleepTimer()
 

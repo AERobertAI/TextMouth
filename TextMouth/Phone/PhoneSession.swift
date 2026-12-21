@@ -662,22 +662,29 @@ final class PhoneSession: ObservableObject {
     /// loaded, unless the timer is cancelled first; a book playing is left as
     /// it is.
     ///
-    /// A sleep timer set in a book that can't play yet, or couldn't load, is
-    /// meanwhile for the book behind, which plays on, and comes along as this
-    /// one plays (`ReaderViewModel.claimPlayback()`). Left here it paused only
-    /// this one as it ran out, and the other played all night (B148).
+    /// A sleep timer set in a book with nothing to play yet, which loads, asks
+    /// for its password, or couldn't load, is meanwhile for the book behind,
+    /// which plays on, and comes along as this one plays
+    /// (`ReaderViewModel.claimPlayback()`). Left here it paused only this one
+    /// as it ran out, and the other played all night (B148). With no book
+    /// behind, it stands still until this one plays, as on the Mac.
     func play() {
         guard let current else { return }
         let reader = current.reader
-        if reader.isLoading {
-            playOnceLoaded(goingWithTimer: reader.sleepTimerService.isActive)
-        } else {
+        if !reader.isLoading {
             reader.playOrResume()
+        } else if !playWhenLoaded {
+            // The listener's own press, which may wait already, is not the
+            // timer's to take back.
+            playOnceLoaded(goingWithTimer: reader.sleepTimerService.isActive)
         }
-        // A book still loading there takes no timer yet, and closing it, as
-        // this one plays, would end one on its way to it.
-        if reader.isLoading || reader.loadErrorMessage != nil, let listening, !listening.reader.isLoading {
-            leaveSleepTimer(of: current, to: listening)
+        guard reader.content == nil else { return }
+        if let listening {
+            // A book still loading there takes no timer yet, and closing it,
+            // as this one plays, would end one on its way to it.
+            if !listening.reader.isLoading { leaveSleepTimer(of: current, to: listening) }
+        } else {
+            reader.sleepTimerService.pauseCountdown(by: reader.readerID)
         }
     }
 

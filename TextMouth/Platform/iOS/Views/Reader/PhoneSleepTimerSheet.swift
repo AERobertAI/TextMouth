@@ -200,10 +200,11 @@ struct PhoneSleepTimerSheet: View {
     /// "Timer reset: 15:00 remaining."
     private func reset() {
         let said = VoiceOverAnnouncer.collectingAnnouncements {
-            // A book that still loads is the session's to play, which knows
-            // the book heard behind it.
-            reader.restartSleepTimer(startPlaybackIfNeeded: !reader.isLoading)
-            if reader.isLoading { playBook() }
+            // A book with nothing to play yet is the session's to play, which
+            // knows the book heard behind it.
+            let canPlay = reader.content != nil
+            reader.restartSleepTimer(startPlaybackIfNeeded: canPlay)
+            if !canPlay { playBook() }
         }
         let words = [SleepTimerView.resetAnnouncement(status: service.spokenStatus)] + said.map(\.message)
         if closesAfterSetting {
