@@ -88,7 +88,6 @@ struct PhoneLibraryView: View {
     /// What the search field holds.
     @State private var searchText = ""
     @State private var typing = PhoneTitleNavigation()
-    @State private var typedRow: PhoneRowID?
     @State private var pendingFocus: UUID?
     /// The sheet shown, if any.
     @State private var sheet: PhoneLibrarySheet?
@@ -160,6 +159,7 @@ struct PhoneLibraryView: View {
 
     var body: some View {
         let bar = rows.editBar
+        let typedRow = typing.reached
         // Format the count once, even with thousands of book rows.
         let selectionCount = bar?.count
         ScrollViewReader { proxy in
@@ -291,11 +291,8 @@ struct PhoneLibraryView: View {
         .onDisappear { endTyping() }
         .onChange(of: rows.buildCount) { _, _ in endTyping() }
         .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
-        .onChange(of: searchFieldFocused) { _, typingSearch in if typingSearch { endTyping() } }
-        .onChange(of: focus) { _, target in
-            // Scrolling may unmount the old row before the new one exists.
-            if target == nil && pendingFocus != nil { return }
-            if typing.missed || (typedRow != nil && target != typedRow.map(PhoneLibraryFocus.row)) { endTyping() }
+        .onChange(of: typingFocus) { old, new in
+            if typing.shouldEnd(from: old, to: new, scrolling: pendingFocus != nil) { endTyping() }
         }
         .onChange(of: searchText) { _, text in
             searched(text)
@@ -1104,19 +1101,27 @@ struct PhoneLibraryView: View {
            endTyping: endTyping, handler: libraryHandler)
     }
 
+    /// Keep both reads inside the closure so launch can lay out the
+    /// Library before any title navigation depends on its focus.
+    private var typingFocus: PhoneTitleNavigation.Focus? {
+        typing.observedFocus { .init(inSearchField: searchFieldFocused, target: focus) }
+    }
+
     /// Prefer a just-typed row while VoiceOver catches up to the scroll.
     private var keyboardRow: PhoneRowID? {
         guard !typing.missed else { return nil }
-        if let typedRow { return typedRow }
+        if let reached = typing.reached { return reached }
         if case .row(let id) = focus { return id }
         return nil
     }
 
     /// Cancel any delayed focus before another screen, field or list takes over.
     private func endTyping() {
+        // The first list build has no query. Replacing the empty state
+        // there would schedule another update during first appearance.
+        guard typing.hasQuery || pendingFocus != nil else { return }
         pendingFocus = nil
         typing = PhoneTitleNavigation()
-        typedRow = nil
     }
 
     /// Move only at the listener's request. A newer match supersedes any
@@ -1130,18 +1135,16 @@ struct PhoneLibraryView: View {
         }) else { return false }
         guard let id = typing.reached else {
             pendingFocus = nil
-            typedRow = nil
             if typing.shouldSayNoMatch { PhoneAnnouncer.say(PhoneRowWording.noMatches) }
             return true
         }
-        typedRow = id
         let revision = rows.buildCount
         scroller?.scrollTo(PhoneLibraryFocus.row(id))
         let request = UUID()
         pendingFocus = request
         PhoneListFocus.focus(choosing: {
             guard pendingFocus == request, libraryShortcuts.available(), revision == rows.buildCount,
-                  rows.contains(id), typedRow == id else { return nil }
+                  rows.contains(id), typing.reached == id else { return nil }
             return PhoneLibraryFocus.row(id)
         }, state: $focus, whenOver: {
             if pendingFocus == request { pendingFocus = nil }
