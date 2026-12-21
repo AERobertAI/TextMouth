@@ -66,11 +66,21 @@ final class MagicTapWindow: UIWindow {
     /// modifier presses. A connected keyboard can still tell us if the
     /// listener is holding a modifier. Query it only for a suspected
     /// carryover, never on the normal path for a key or a scrub.
-    private var hardwareModifierDown: Bool {
-        guard let input = GCKeyboard.coalesced?.keyboardInput else { return false }
+    private var hardwareModifierDown: Bool? {
+        let input = GCKeyboard.coalesced?.keyboardInput
+        return Self.modifierDown { input?.button(forKeyCode: $0)?.isPressed }
+    }
+
+    /// A missing keyboard or incomplete profile cannot contradict
+    /// UIKit's report that Command or Shift is down.
+    static func modifierDown(_ pressed: (GCKeyCode) -> Bool?) -> Bool? {
         let modifiers: [GCKeyCode] = [.leftGUI, .rightGUI, .leftShift, .rightShift,
                                       .leftControl, .rightControl, .leftAlt, .rightAlt, .capsLock]
-        return modifiers.contains { input.button(forKeyCode: $0)?.isPressed == true }
+        for modifier in modifiers {
+            guard let down = pressed(modifier) else { return nil }
+            if down { return true }
+        }
+        return false
     }
 
     /// Both the responder chain and the fallback use this decision.
@@ -348,12 +358,12 @@ struct PhoneKeyPresses {
     /// sheet, after the key came up and with no other key still held.
     /// Every accepted press still goes through the VoiceOver guard in take.
     func isSheetEscape(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags,
-                       onNewSheet: UUID? = nil, modifierDown: @autoclosure () -> Bool = false) -> Bool {
+                       onNewSheet: UUID? = nil, modifierDown: @autoclosure () -> Bool? = nil) -> Bool {
         guard code == .keyboardEscape else { return false }
         if flags.isEmpty { return held.isDisjoint(with: Self.modifiers) }
         guard let onNewSheet, let shortcut, shortcut.sheet == onNewSheet, shortcut.released, shortcut.flags == flags,
               held.isSubset(of: [.keyboardEscape]) else { return false }
-        return !modifierDown()
+        return modifierDown() == false
     }
 
     /// Recognize both VoiceOver modifiers even when UIKit reports no flags

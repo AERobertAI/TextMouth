@@ -127,6 +127,37 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet, modifierDown: false))
     }
 
+    /// If there is no keyboard report, the flags on Escape stand. Query
+    /// hardware only when all the other evidence points to stale flags.
+    func testMissingKeyboardReportCannotReleaseARealModifier() {
+        XCTAssertNil(MagicTapWindow.modifierDown { _ in nil })
+        XCTAssertNil(MagicTapWindow.modifierDown { $0 == .rightGUI ? nil : false })
+        XCTAssertEqual(MagicTapWindow.modifierDown { $0 == .rightShift }, true)
+        XCTAssertEqual(MagicTapWindow.modifierDown { _ in false }, false)
+
+        var keys = PhoneKeyPresses()
+        let sheet = UUID()
+        keys.observe(.keyboardF, phase: .began, flags: .command, at: 1)
+        keys.handledShortcut(.keyboardF, flags: .command, openingSheet: true)
+        keys.sheetAppeared(sheet)
+        keys.observe(.keyboardF, phase: .ended, flags: .command, at: 2)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet))
+
+        // Count the lazy reads without connecting to a keyboard.
+        var reads = 0
+        func released() -> Bool {
+            reads += 1
+            return false
+        }
+        XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: [], onNewSheet: sheet, modifierDown: released()))
+        XCTAssertFalse(keys.isSheetEscape(.keyboardT, flags: .command, onNewSheet: sheet, modifierDown: released()))
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .shift, onNewSheet: sheet, modifierDown: released()))
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: UUID(), modifierDown: released()))
+        XCTAssertEqual(reads, 0)
+        XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet, modifierDown: released()))
+        XCTAssertEqual(reads, 1)
+    }
+
     /// An actual modifier, an intervening press or a cancelled shortcut
     /// cannot turn a modified Escape into a dismissal. VoiceOver's flags
     /// are never candidates, even when the system reports no physical key.
