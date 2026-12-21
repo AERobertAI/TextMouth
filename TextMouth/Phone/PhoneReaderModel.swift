@@ -537,10 +537,12 @@ final class PhoneReaderModel {
         return PhoneAnnouncer.joined([ReaderViewModel.sleepTimerRestartedAnnouncement(last)] + said.map(\.message))
     }
 
-    /// Plays the screen's book unless it plays already or waits to: after a
-    /// shake's words have been said (`restartSleepTimerAfterShake(at:)`).
-    func playScreenBookUnlessUnderWay() {
-        guard let reader else { return }
+    /// Plays the screen's book, once it has loaded, unless it plays already or
+    /// waits to: after a shake's words have been said
+    /// (`restartSleepTimerAfterShake(at:)`), and after those of the Sleep Timer
+    /// sheet over `expected`, unless another book has taken the screen since.
+    func playScreenBookUnlessUnderWay(ifItIs expected: ReaderViewModel? = nil) {
+        guard let reader, expected == nil || reader === expected else { return }
         playUnlessUnderWay(reader)
     }
 

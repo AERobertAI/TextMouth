@@ -1230,6 +1230,10 @@ final class PhoneSessionTests: XCTestCase {
             XCTAssertNotNil(failed.loadErrorMessage, "The book should have failed to load")
             XCTAssertTrue(eventually { !pair.session.playWhenLoaded }, "The press still waits")
             assertTimer(timer, isOf: pair.first, "with a book that failed to load")
+            // Set in its sheet, which was open as the load failed (B148).
+            _ = startTimer(in: failed)
+            PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: failed)
+            assertTimer(timer, isOf: pair.first, "set in the book that failed to load")
             pair.session.leaveReader()
         }
 
@@ -1261,6 +1265,36 @@ final class PhoneSessionTests: XCTestCase {
             XCTAssertEqual(recorder.announcements.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove], context)
             XCTAssertFalse(timer.isActive, "\(context): the timer runs on")
             XCTAssertTrue(pair.second.isPlaybackActivelyAdvancing, "\(context): the second does not play")
+            pair.session.closeReader()
+        }
+    }
+
+    /// A timer set in a book that still loads, over one that plays, starts
+    /// that book once it has loaded, as the Sleep Timer sheet asks once its
+    /// words are said: the first book plays on with the timer until then, and
+    /// stops as the new one plays and takes it. With that play taken back, by
+    /// a press of Play as the book loads, the first keeps the timer. The new
+    /// book once never started, and the first played on past the timer's end
+    /// (B148).
+    func testATimerSetWhileABookLoadsStartsThatBookOnceItHasLoaded() throws {
+        preserveSleepTimers()
+        for isTakenBack in [false, true] {
+            let context = isTakenBack ? "its play taken back" : "its play awaited"
+            let pair = try makePlayingPair("PhoneTimerLoading\(isTakenBack)")
+            let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+            let timer = startTimer(in: loading)
+
+            PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: loading)
+            if isTakenBack { pair.session.togglePlayPause() }
+
+            XCTAssertTrue(loading.isLoading, "\(context): the load should still be under way")
+            assertTimer(timer, isOf: pair.first, "\(context), while the book loads")
+            XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing, "\(context): the first stopped before the book could play")
+            waitForReaderToLoad(loading)
+            XCTAssertEqual(eventually(within: isTakenBack ? 0.2 : 30) { pair.first.hasClosed }, !isTakenBack, context)
+            let heard = isTakenBack ? pair.first : loading
+            XCTAssertTrue(heard.isPlaybackActivelyAdvancing, "\(context): \(heard.book.title) does not play")
+            assertTimer(timer, isOf: heard, "\(context), once the book has loaded")
             pair.session.closeReader()
         }
     }

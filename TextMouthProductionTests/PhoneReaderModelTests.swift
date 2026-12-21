@@ -380,6 +380,19 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(plays, 1)
     }
 
+    /// The Sleep Timer sheet's play, which comes once its words have been
+    /// said, starts the book the sheet was over and no other: another book may
+    /// have taken the screen by then (B148).
+    func testTheSleepTimerSheetsPlayStartsOnlyTheBookItWasOver() {
+        let (_, left) = makeModel()
+        let (model, reader) = makeModel()
+
+        model.playScreenBookUnlessUnderWay(ifItIs: left)
+        XCTAssertEqual(plays, 0)
+        model.playScreenBookUnlessUnderWay(ifItIs: reader)
+        XCTAssertEqual(plays, 1)
+    }
+
     /// A shake more than a minute after the timer ended, or with Settings'
     /// switch off, does nothing.
     func testAShakeTooLateOrSwitchedOffDoesNothing() throws {
