@@ -106,13 +106,15 @@ package struct TableRowMarkdown {
     ///     holds anything but whitespace.
     ///   - standsApart: Whether the cell holds a block needing lines of its own.
     package mutating func append(_ cell: String, readsWords: Bool = true, standsApart: Bool, to row: inout String) {
+        // The space between two cells of the source comes here as nothing.
+        guard standsApart || !cell.isEmpty else { return }
         let (markers, words) = Self.leadingMarkers(of: cell)
+        waitingMarkers += markers
         guard standsApart || (readsWords && !words.isEmpty) else {
             // No cell: only its markers count, wherever they stand in it.
-            waitingMarkers += Self.markers(in: cell)
+            waitingMarkers += Self.markers(in: words)
             return
         }
-        waitingMarkers += markers
         // Whitespace a source puts between its cells is no word.
         while row.hasSuffix(" ") {
             row.removeLast()
@@ -167,7 +169,7 @@ package struct TableRowMarkdown {
         // label (`HTMLReadingText.label(of:)`).
         let scalars = rest.unicodeScalars
         guard let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return (markers, "") }
-        return (markers, String(String.UnicodeScalarView(scalars[..<scalars.index(after: last)])))
+        return (markers, String(rest[..<scalars.index(after: last)]))
     }
 
     /// Every marker of ours that `markdown` holds, in order and as written.
