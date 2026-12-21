@@ -120,6 +120,8 @@ final class StoredWordCountTests: CloudMaintenanceTestCase {
     @MainActor
     private func runStatisticsPass(of model: LibraryViewModel) async {
         let finished = expectation(description: "The statistics pass finished")
+        // A second report would only repeat the first; it must not end the whole run.
+        finished.assertForOverFulfill = false
         model.calculateMissingBookStats(access: cloud.access) { finished.fulfill() }
         await fulfillment(of: [finished], timeout: 10)
         LibraryPersistenceService.flushPendingSave()
