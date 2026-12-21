@@ -155,8 +155,10 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - while the existing copy is in use,
   - while its text is being read again in another encoding or with another braille code (see [The Library window](book-information.md)),
   - while something it would keep is only in the cloud, where nothing is downloaded for it,
-  - while the library syncs and any file of the existing copy is only in the sync folder, as after Remove Download,
+  - with sync on, while a file besides the book itself is only in the sync folder or TextMouth can't tell which files need downloading,
   - and while TextMouth moves books between folders or rebuilds its data directory.
+- After Remove Download, you can still use Replace Existing or Reload from Web if only the book's own file or tracks are away.
+  If a transcript, an edit or a saved original is away too, download the book first.
 - The question stays open, nothing has changed, and the reason appears above its buttons, which VoiceOver reads as "Error: " and the sentence, and speaks once as it appears.
 - Once the cause is gone, choose Replace Existing again.
 - With X the title of the existing copy, the sentences are:

@@ -165,21 +165,37 @@ struct StoreUpdatePlan: Equatable, Sendable {
 }
 
 extension StoreFetch {
-    /// Hands the pointer of a book's package at `old` to the package at `new` that takes its place under
+    /// Hands the pointer checked by the replacement to the package at `new` that takes its place under
     /// the same ID (Replace Existing, and a reload from an address, which is one). The new package then
     /// names the version the old one held, so the backup finds its files changed and uploads them as the
     /// book's next version; without a pointer the new copy would never travel.
     ///
-    /// Only the files that were on this device are listed, with the record, which always is: the new
-    /// package is whole, and must not read as a book with files away. A package with no pointer hands
-    /// nothing on. Nothing is thrown: a pointer that can't be written leaves the copy untracked, as before.
-    static func carryPointer(from old: URL, to new: URL) {
-        guard var carried = Self.pointer(in: old) else { return }
-        carried.files = carried.files.filter(\.onThisDevice)
+    /// The new package is whole, so it lists no file away and always has its record. A package with no
+    /// pointer hands nothing on. A failed write must stop the replacement or the new copy would go untracked.
+    static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
+        guard var carried = pointer else { return }
+        let partial = carried.files.contains { !$0.onThisDevice }
+        carried.files = carried.files.compactMap { file in
+            guard partial, file.role == "content" else { return file.onThisDevice ? file : nil }
+            // A source with a reserved name goes (B135): once a version
+            // left it out, its entry would be kept as a kept copy's.
+            guard file.reservedContent != true else { return nil }
+            // After Remove Download, or a stopped fetch, the new copy stands
+            // in for the book's own files. Each keeps its entry, marked here
+            // at no time (0), so the first backup hashes all of the new
+            // copy's own files, even one whose name, size and date were here.
+            // Without the entry, another device's version taken before that
+            // backup would mark the old file away again, and the library row
+            // would name it as the book's file once more (FU76).
+            var entry = file
+            entry.onThisDevice = true
+            entry.modified = 0
+            return entry
+        }
         if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
             carried.files.append(StorePointer.File(path: TextMouthPaths.bookInfoFileName, sha256: "", size: 0, modified: 0, onThisDevice: true))
         }
-        try? Self.write(carried, in: new)
+        try Self.write(carried, in: new)
     }
 
     /// The update was not made now, with the package as it was: there is no room, the network is one that

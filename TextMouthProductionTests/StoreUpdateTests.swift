@@ -804,7 +804,7 @@ final class StoreUpdateTests: XCTestCase {
         try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
         try write("The reading of the reloaded page.", as: Name.text, in: replacement)
         XCTAssertFalse(hasChange(replacement, world), "without a pointer the copy would never travel")
-        StoreFetch.carryPointer(from: world.first, to: replacement)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.first), to: replacement)
         XCTAssertFalse(StoreFetch.isMissingFiles(replacement))
         XCTAssertTrue(hasChange(replacement, world))
         let next = try world.backup.back(up: replacement, bookID: bookID)
@@ -825,14 +825,107 @@ final class StoreUpdateTests: XCTestCase {
         let placeholder = sandbox.appendingPathComponent("Placeholder.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: placeholder, withIntermediateDirectories: true)
         try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: world.manifest, manifest: next.manifest), in: placeholder)
-        StoreFetch.carryPointer(from: placeholder, to: other)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: placeholder), to: other)
         XCTAssertFalse(StoreFetch.isMissingFiles(other))
         XCTAssertTrue(hasChange(other, world))
         // A package with no pointer hands nothing on.
         let untracked = sandbox.appendingPathComponent("Untracked.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: untracked, withIntermediateDirectories: true)
-        StoreFetch.carryPointer(from: untracked, to: other.appendingPathComponent("nowhere", isDirectory: true))
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: untracked), to: other.appendingPathComponent("nowhere", isDirectory: true))
         XCTAssertNil(StoreFetch.pointer(in: untracked))
+    }
+
+    /// A partial download has just the first file of two. The replacement
+    /// also has just that file, with new bytes at the same size and date.
+    /// Both the change and the omission must travel (FU76).
+    func testReplacingAPartialDownloadRechecksTheContentThatWasHere() async throws {
+        let world = try await makeWorld()
+        let manager = FileManager.default
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let second = "second.txt"
+        let prior = try nextVersion(world) { package in
+            try self.write("four", as: Name.book, in: package)
+            try self.write("Second part.", as: second, in: package)
+            try manager.setAttributes([.modificationDate: date], ofItemAtPath: package.appendingPathComponent(Name.book).path)
+        }
+        _ = try await world.fetch.update(package: world.second, to: prior.manifestName, takesDerivedText: false)
+        XCTAssertEqual(text(of: second, in: world.second), "Second part.")
+
+        // The first device has downloaded everything except the second part.
+        var partial = try XCTUnwrap(StoreFetch.pointer(in: world.first))
+        let index = try XCTUnwrap(partial.files.firstIndex { $0.path == second })
+        partial.files[index].onThisDevice = false
+        try StoreFetch.write(partial, in: world.first)
+        try manager.removeItem(at: world.first.appendingPathComponent(second))
+        let replacement = try makeSandboxDirectory("replace-partial")
+        try write("five", as: Name.book, in: replacement)
+        let file = replacement.appendingPathComponent(Name.book)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        let known = try XCTUnwrap(partial.files.first { $0.path == Name.book })
+        XCTAssertTrue(StoreBackup.isAsRecorded(file, by: known))
+        for name in [Name.record, Name.descriptions] {
+            try manager.copyItem(at: world.first.appendingPathComponent(name), to: replacement.appendingPathComponent(name))
+        }
+
+        try StoreFetch.carryPointer(partial, to: replacement)
+        XCTAssertTrue(hasChange(replacement, world, recorded: prior.manifestName, held: prior.manifestName))
+        let next = try world.backup.back(up: replacement, bookID: bookID)
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(text(of: Name.book, in: world.second), "five")
+        XCTAssertNil(text(of: second, in: world.second))
+    }
+
+    /// After Remove Download the book's own file is away, and the new copy
+    /// that replaced it has its file under another name. The other device's
+    /// version, recorded before the new copy's backup, is taken first, as the
+    /// backup's scan does it; the old file must not become the book again,
+    /// as an entry away would make it, and the two changes go up together
+    /// (FU76).
+    func testAReplacedRemovedDownloadStaysTheBookThroughAnotherDevicesVersion() async throws {
+        let world = try await makeWorld()
+        let manager = FileManager.default
+        // The first device removes its download: the pointer marks the book's file away, and the file goes.
+        var removed = try XCTUnwrap(StoreFetch.pointer(in: world.first))
+        let index = try XCTUnwrap(removed.files.firstIndex { $0.path == Name.book })
+        removed.files[index].onThisDevice = false
+        try StoreFetch.write(removed, in: world.first)
+        try manager.removeItem(at: world.first.appendingPathComponent(Name.book))
+
+        // The second device describes the pictures again, and its version is recorded first.
+        let described = "{\"pictures\":2,\"described\":\"a ferry at noon\"}"
+        try write(described, as: Name.descriptions, in: world.second)
+        let theirs = try world.secondBackup.back(up: world.second, bookID: bookID)
+        try world.secondBackup.markUploaded(package: world.second, bookID: bookID, result: theirs)
+        XCTAssertNotEqual(theirs.manifestName, world.manifest)
+
+        // The first device's new copy: its file under another name, and its own record.
+        let sandbox = try makeSandboxDirectory("store-update-replaced-removed")
+        let replacement = sandbox.appendingPathComponent("Replacement.tmb", isDirectory: true)
+        try manager.createDirectory(at: replacement, withIntermediateDirectories: true)
+        let page = "The page, loaded again from its address."
+        try write(page, as: "page.html", in: replacement)
+        try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.first), to: replacement)
+
+        // The first device takes the second's version before its own backup.
+        let first = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: sandbox.appendingPathComponent("Staging"))
+        let outcome = try await first.update(package: replacement, to: theirs.manifestName, takesDerivedText: false)
+        XCTAssertFalse(outcome.changedContent, "the row would name the old file again")
+        XCTAssertFalse(StoreFetch.isMissingFiles(replacement), "the new copy is whole, never In Cloud")
+        XCTAssertEqual(text(of: "page.html", in: replacement), page)
+        XCTAssertEqual(text(of: Name.descriptions, in: replacement), described)
+
+        // Its backup then sends the new copy with the second device's descriptions as the next version.
+        XCTAssertTrue(hasChange(replacement, world, recorded: theirs.manifestName, held: theirs.manifestName))
+        let next = try world.backup.back(up: replacement, bookID: bookID)
+        XCTAssertEqual(next.manifest.files.filter { $0.role == "content" }.map(\.path), ["page.html"])
+        let descriptions = try XCTUnwrap(next.manifest.files.first { $0.path == Name.descriptions })
+        XCTAssertEqual(descriptions.sha256, try FileDigest.sha256(of: world.second.appendingPathComponent(Name.descriptions)))
+        let theirsAfter = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(theirsAfter.contentPath, "page.html")
+        XCTAssertEqual(text(of: "page.html", in: world.second), page)
+        XCTAssertNil(text(of: Name.book, in: world.second))
+        XCTAssertEqual(text(of: Name.descriptions, in: world.second), described)
     }
 
     /// A package this store does not track is refused, untouched; so is a manifest that is not its name.

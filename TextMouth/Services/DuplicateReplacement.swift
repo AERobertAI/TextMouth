@@ -543,6 +543,8 @@ enum DuplicateReplacement {
     /// What a replacement carries over from the old copy's package, read in
     /// full before anything is written.
     private struct Carried {
+        /// The exact sync version and list of files the replacement checked.
+        let pointer: StorePointer?
         /// The names of the copies kept in the old package of its text, its
         /// transcript, or its record (`PackageFileNames.isKeptCopy(_:)`).
         var keptCopyNames: [String] = []
@@ -658,10 +660,16 @@ enum DuplicateReplacement {
                     try FileManager.default.copyItem(at: source, to: destination)
                 }
             }
+            // Copying originals can take time. Never adopt a version whose
+            // missing files we didn't check, or proceed without its pointer
+            // if writing it fails. Do this before replacing any transcript.
+            if SyncActivity.isOn {
+                guard StoreFetch.pointer(in: existing.tmbDirectory) == carried.pointer else {
+                    throw Refusal.filesInCloud(title: existing.title)
+                }
+                try StoreFetch.carryPointer(carried.pointer, to: publishedAt)
+            }
             keptText = try write(carried, from: existing.tmbDirectory, into: publishedAt)
-            // The sync's pointer goes with the book (B37), so the new copy is uploaded as its next version;
-            // an undo removes it with the rest that was carried in. No pointer is read while sync is off (R1).
-            if SyncActivity.isOn { StoreFetch.carryPointer(from: existing.tmbDirectory, to: publishedAt) }
             if destination.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
                 try TextMouthPaths.ensureLibrarySubfolder(existing.folderPath)
                 try FileManager.default.moveItem(at: publishedAt, to: destination)
@@ -712,11 +720,8 @@ enum DuplicateReplacement {
     ) throws -> Carried {
         let old = OldPackage(book: existing, access: access)
         try old.requireOnThisMac(old.package)
-        // A sync placeholder can lack the entire originals folder. Its
-        // first backup after replacement must not drop those files.
-        if SyncActivity.isOn && StoreFetch.isMissingFiles(old.package) { throw old.refusal }
         let names = try old.read(old.package) { try FeedItemPackage.listedEntryNames(of: old.package) }
-        var carried = Carried()
+        var carried = Carried(pointer: try old.pointerForReplacement(in: names))
 
         // The copies kept beside a save, each of which may be the only copy of an edit.
         carried.keptCopyNames = names.filter {
@@ -839,6 +844,31 @@ enum DuplicateReplacement {
         /// Throws the refusal when the item at `url` is only in the cloud.
         func requireOnThisMac(_ url: URL) throws {
             if access.isInCloud(url) { throw refusal }
+        }
+
+        /// Remove Download leaves the book's own file or tracks away. The
+        /// new copy supplies those, but its first backup would drop any
+        /// other missing file from every device, even a whole originals
+        /// folder that the package listing cannot show (B125, FU76).
+        func pointerForReplacement(in names: [String]) throws -> StorePointer? {
+            // A listed pointer that won't read gives no more proof than
+            // a placeholder whose manifest hasn't supplied its files yet.
+            guard SyncActivity.isOn, names.contains(StorePointer.fileName) else { return nil }
+            let url = package.appendingPathComponent(StorePointer.fileName)
+            try requireOnThisMac(url)
+            let pointer = try read(url) { StoreFetch.pointer(in: package) }
+            guard let pointer, pointer.bookID == book.id, !pointer.manifest.isEmpty,
+                  !pointer.files.isEmpty else { throw refusal }
+            for file in pointer.files where !file.onThisDevice {
+                guard StoreFetch.isSafePackagePath(file.path), file.role == "content" else { throw refusal }
+                // Only a source named like a kept copy has this exception
+                // (B135). A bad flag must never turn a transcript or an
+                // actual dated safety copy into content.
+                if file.reservedContent == true {
+                    guard PackageFileNames.isKeptCopy(file.path), !StoreFetch.isNamedAsKeptHere(file.path) else { throw refusal }
+                }
+            }
+            return pointer
         }
 
         /// What `body` reads at `url`, with dataless files left in the cloud.
