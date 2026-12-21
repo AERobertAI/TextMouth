@@ -36,6 +36,9 @@ struct PhoneShortcuts {
     var typeTitle: ((String) -> Bool)? = nil
     var endTyping: Handler? = nil
     var secondarySkip: ((Bool) -> Void)? = nil
+    /// Read after dispatch. Most commands do not present a sheet, and
+    /// their flags must never be available to a later presentation.
+    var presentingSheet: () -> Bool = { false }
     let handler: (ShortcutAction) -> Handler?
 
     /// Finish any outstanding Library scroll before the sheet opens.
@@ -59,9 +62,10 @@ struct PhoneShortcuts {
     /// Holding Command belongs to the system, even during a long pause.
     static let help = KeyBinding(key: "/", command: true)
 
-    /// Never advertise a chord reserved here for VoiceOver or Search.
+    /// Leave Escape with the front sheet or UIKit. Even an unmatched
+    /// key can make the dispatcher fire a pending single press early.
     static func admits(_ key: KeyBinding) -> Bool {
-        key.stroke != help && (key.key.count == 1 || KeyBinding.phoneNames.values.contains(key.key))
+        key.key != "escape" && key.stroke != help && (key.key.count == 1 || KeyBinding.phoneNames.values.contains(key.key))
             && !(key.control && key.option)
             && !(key.command && ["space", "tab"].contains(key.key))
     }
@@ -88,7 +92,6 @@ struct PhoneShortcuts {
     /// recordings and double presses. Leave Tab and Escape to navigation.
     static func admits(_ key: KeyBinding, for action: ShortcutAction, scope: ShortcutScope) -> Bool {
         guard admits(key) else { return false }
-        if key.key == "escape" { return action == .editorClearSelection && key == KeyBinding(key: "escape") }
         if key.key == "tab" { return action == .moveBetweenContentAndControls && KeyBinding.contentAndControlsKeys.contains(key) }
         if key.isLetterAlone && (scope == .library || !reader.contains(action) && library.contains(action)) { return false }
         return key.command || key.control || !needsCommandOrControl(action)
@@ -103,7 +106,7 @@ struct PhoneShortcuts {
             return ShortcutsSettingsWording.labeled(ShortcutAction.moveBetweenContentAndControls.title,
                                                    key.stroke.accessibleDisplayString)
         }
-        if !admits(key) || key.key == "tab" || key.key == "escape" { return PhoneShortcutWording.reserved }
+        if !admits(key) || key.key == "tab" { return PhoneShortcutWording.reserved }
         if key.isLetterAlone && scope == .library { return ShortcutsSettingsWording.letterNavigationNote }
         return needsCommandOrControl(action) ? ShortcutsSettingsWording.recordingKeyEquivalentLabel
             : ShortcutsSettingsWording.letterNavigationNote
@@ -179,12 +182,12 @@ final class PhoneShortcutHost: UIView {
     /// Only the top presented controller's descendants can answer, never
     /// an underlying reader behind an alert, picker or recording sheet.
     var acceptsKeys: Bool {
-        guard let window = window as? MagicTapWindow, window.isKeyWindow,
-              window.windowScene?.activationState == .foregroundActive,
-              !showingList(), shortcuts?.available() == true, var top = window.rootViewController else { return false }
-        while let next = top.presentedViewController { top = next }
-        return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
-            && isDescendant(of: top.view) && !window.editingText
+        belongsToFrontScreen && !showingList() && shortcuts?.available() == true && window?.editingText == false
+    }
+
+    /// Help is presented by the shortcut bridge itself on every screen.
+    var openedSheet: Bool {
+        showingList() || shortcuts?.presentingSheet() == true
     }
 
     /// Build the index once per screen and edit, without installing a Mac
@@ -234,6 +237,33 @@ final class PhoneShortcutHost: UIView {
 }
 
 extension UIView {
+    /// Compact menus need not present a controller. Appearance alone
+    /// is too broad a veto (run 50848367391 missed even the editors).
+    /// UIKit calls this nonescaping block only for a visible menu.
+    /// Give that exact menu back without changing any of its commands.
+    var hasActiveContextMenu: Bool {
+        guard !isHidden, alpha > 0 else { return false }
+        for case let menu as UIContextMenuInteraction in interactions where menu.menuAppearance != .unknown {
+            var visible = false
+            menu.updateVisibleMenu { current in
+                visible = true
+                return current
+            }
+            if visible { return true }
+        }
+        return subviews.contains { $0.hasActiveContextMenu }
+    }
+
+    /// A pending modal presentation or dismissal takes the old screen
+    /// out of the responder chain before SwiftUI removes its views.
+    var belongsToFrontScreen: Bool {
+        guard let window = window as? MagicTapWindow, window.isKeyWindow,
+              window.windowScene?.activationState == .foregroundActive,
+              let top = window.frontController else { return false }
+        return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
+            && isDescendant(of: top.view)
+    }
+
     /// A hardware keyboard can leave the software keyboard entirely hidden.
     /// Look for the actual first responder, including SwiftUI's text fields.
     var editingText: Bool {
@@ -297,7 +327,7 @@ private struct PhoneShortcutList: View {
             .toolbar {
                 PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
             }
-            .accessibilityAction(.escape) { dismiss() }
+            .phoneSheetEscape { dismiss() }
         }
     }
 }

@@ -320,6 +320,10 @@ This is how the iPhone team builds and runs the app there.
     - In the sandbox, `TEXTMOUTH_UI_SPEECH_MODEL=missing` simulates a model awaiting download.
     - `TEXTMOUTH_UI_TEXT_DRAFT` supplies nonempty text for a sandbox draft.
     - `TEXTMOUTH_UI_DAMAGED_INDEX=1` gives the sandbox an unreadable index before library startup.
+    - In the simulator's test sandbox, `TEXTMOUTH_UI_SHEET_ESCAPES` names an empty temporary folder by its absolute path.
+      The three-sheet test counts one file for each Escape action.
+      Each file says which route answered, `window` or `application`.
+      It adds `after shortcut release` if UIKit still reported the opening shortcut's modifiers on Escape.
   - The placement probe's variable, `TEXTMOUTH_PROBE_SYSTEM_PLACEMENT`, is gone, with the probe test.
     Setting it now does nothing.
   - `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1` gives the launch a library of its own, in a sandbox.

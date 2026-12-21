@@ -88,7 +88,11 @@ struct AudioEditorExportSheet: View {
             HStack {
                 Spacer()
                 Button(AudioEditorWording.cancelButton) { model.sheet = nil }
+                    #if os(iOS)
+                    .keyboardShortcut(.phoneCancelButton)
+                    #else
                     .keyboardShortcut(.cancelAction)
+                    #endif
                 Button(AudioEditorWording.exportButton, action: chooseDestination)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityHint(AudioEditorWording.exportButtonHint)
@@ -243,7 +247,11 @@ struct AudioEditorInfoSheet: View {
             HStack {
                 Spacer()
                 Button(AudioEditorWording.closeButton) { model.sheet = nil }
+                    #if os(iOS)
+                    .keyboardShortcut(.phoneCancelButton)
+                    #else
                     .keyboardShortcut(.cancelAction)
+                    #endif
             }
         }
         .padding()

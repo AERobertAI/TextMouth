@@ -179,6 +179,7 @@ private struct PhoneUnbuiltSheet: View {
     var body: some View {
         NavigationStack {
             Text(title)
+                .phoneSheetEscape { dismiss() }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
