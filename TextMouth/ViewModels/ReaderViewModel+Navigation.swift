@@ -255,6 +255,8 @@ extension ReaderViewModel {
         case .bookmark:
             if forward { goToNextBookmark() } else { goToPreviousBookmark() }
         default:
+            // The next move back starts from here (`moveBack(by:saying:)`).
+            lastMoveBack = nil
             // Time-based skip: calculate character delta from the same formula used
             // for the time display so the displayed time change is always consistent.
             // Time display uses: timeRemaining = totalTime * (remainingChars / totalChars)
@@ -465,10 +467,19 @@ extension ReaderViewModel {
     /// Jump backward by sentence or paragraph, whose start `startOf` finds,
     /// and say `announcement`, or the section when the jump leaves the
     /// chapter. At the book's start it does nothing.
+    ///
+    /// A jump soon after the last goes on from where that one landed: a book
+    /// that plays has spoken a word or two from there by the second press,
+    /// which would otherwise only go back over them.
     private func moveBack(by startOf: (String, Int) -> Int, saying announcement: String) {
         let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        guard let target = previousPlace(before: place, by: startOf) else { return }
+        var target = previousPlace(before: place, by: startOf)
+        if let last = lastMoveBack, Date().timeIntervalSince(last.time) < Self.repeatedMoveBackWindow {
+            target = previousPlace(before: last.place, by: startOf) ?? target
+        }
+        guard let target else { return }
         navigateTo(chapterIndex: target.chapter, characterOffset: target.offset)
+        lastMoveBack = (target, Date())
         if target.chapter == place.chapter {
             announceToVoiceOver(announcement)
         } else {
@@ -936,6 +947,8 @@ extension ReaderViewModel {
         // listener who jumps to the end asked to hear it.
         hasFinishedBook = false
         replaysFinishedEnd = false
+        // The next move back starts from here (`moveBack(by:saying:)`).
+        lastMoveBack = nil
 
         let clampedPosition = Self.clampedNavigationPosition(
             in: content,

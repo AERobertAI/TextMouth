@@ -27,11 +27,10 @@ final class MoveBackTests: XCTestCase {
         return reader
     }
 
-    /// Put `reader` at `place`, written as `pagedPlace(of:)` writes one.
+    /// Jump `reader` to `place`, written as `pagedPlace(of:)` writes one.
     private func put(_ reader: ReaderViewModel, at place: String) {
         let numbers = place.split(separator: ":").compactMap { Int($0) }
-        reader.currentChapterIndex = numbers[0]
-        reader.currentCharacterOffset = numbers[1]
+        reader.navigateTo(chapterIndex: numbers[0], characterOffset: numbers[1])
     }
 
     /// Press the skip of `unit` once; where it leads, and what it says, if anything.
@@ -73,6 +72,45 @@ final class MoveBackTests: XCTestCase {
                 XCTAssertTrue(press(unit, in: reader).hasPrefix("\(start) Previous "), "\(unit) back to \(start)")
             }
         }
+    }
+
+    /// While a book plays, speech has moved on from where a press landed before the next one comes. One soon after goes
+    /// on from there all the same, so each press in a row goes one further back, over a sentence already spoken whole
+    /// too. A later one goes to the start of the sentence being read, as the first does.
+    func testPressesInARowGoOnBackWhileTheBookSpeaks() {
+        let reader = makeReader()
+        defer { reader.close() }
+        put(reader, at: "2:21")
+        XCTAssertEqual(press(.sentence, in: reader), "2:19 Previous sentence")
+        for (spoken, next) in [(2, "2:12"), (7, "2:6"), (3, "2:0"), (6, "0:18"), (1, "0:11")] {
+            reader.currentCharacterOffset += spoken
+            // Soon after, however slow the machine.
+            reader.lastMoveBack?.time = .distantFuture
+            XCTAssertTrue(press(.sentence, in: reader).hasPrefix("\(next) Previous "), "\(next), after \(spoken) more characters")
+        }
+
+        reader.currentCharacterOffset += 2
+        reader.lastMoveBack?.time = .distantPast
+        XCTAssertEqual(press(.sentence, in: reader), "0:11 Previous sentence", "a later press")
+
+        // Nothing comes before the book's first sentence, so a press soon after goes to its start again.
+        put(reader, at: "0:3")
+        for _ in 0..<2 {
+            XCTAssertEqual(press(.sentence, in: reader), "0:0 Previous sentence")
+            reader.currentCharacterOffset += 2
+            reader.lastMoveBack?.time = .distantFuture
+        }
+    }
+
+    /// A move of another kind between two presses is where the second goes on from.
+    func testAPressAfterAnotherMoveGoesOnFromThatMove() {
+        let reader = makeReader()
+        defer { reader.close() }
+        put(reader, at: "2:8")
+        XCTAssertEqual(press(.sentence, in: reader), "2:6 Previous sentence")
+        // A minute is longer than the book, so it reaches the last word.
+        XCTAssertEqual(press(.seconds60, forward: true, in: reader), "2:19")
+        XCTAssertEqual(press(.sentence, in: reader), "2:12 Previous sentence")
     }
 
     /// From the blank lines between two paragraphs, the one before them is the one gone back to.
