@@ -13,6 +13,10 @@ import Foundation
 /// WebVTT cue's is. A ruby annotation, which repeats a word in small print,
 /// is left out, as an OpenDocument file's is.
 ///
+/// A song's lyrics, as Apple's Video and Audio Asset Guide describes them,
+/// write their times otherwise than the W3C (`TTMLClock.countsFromStart`), and
+/// are read too.
+///
 /// The file is third-party data: it is never trusted, and the reader never
 /// logs (its callers do, without the file's words).
 package enum TTMLReader {
@@ -256,14 +260,15 @@ private final class TTMLDocument: OfficeXMLReader {
     private func element(_ attributes: [String: String]) -> Element {
         var element = open.last ?? Element()
         let given = attributes.filter { ["begin", "end", "dur"].contains($0.key) }
-        let times = given.compactMapValues(clock.milliseconds)
+        let times = given.compactMapValues { clock.milliseconds($0) }
         element.isTimed = element.isTimed || !given.isEmpty
         element.begin = nil
         if let origin = element.origin, times.count == given.count {
-            let begin = origin + (times["begin"] ?? 0)
+            let zero = clock.countsFromStart ? 0 : origin
+            let begin = times["begin"].map { zero + $0 } ?? origin
             let latest = TimedTextLimits.maximumCueMilliseconds
             // The soonest of the ends counts.
-            let ends = [times["end"].map { origin + $0 }, times["dur"].map { begin + $0 }].compactMap { $0 }
+            let ends = [times["end"].map { zero + $0 }, times["dur"].map { begin + $0 }].compactMap { $0 }
             element.end = ends.reduce(element.end) { min($0, $1, latest) }
             if begin <= min(element.end, latest) { element.begin = begin }
         }
@@ -326,6 +331,11 @@ private struct TTMLClock {
     /// Whether two labels are left out each minute but the tenth, to make up
     /// for that.
     private let dropsLabels: Bool
+    /// Whether every time counts from the start of the audio, wherever it
+    /// stands, as in Apple's lyric files. The first time of a form only those
+    /// have says so: minutes and seconds without hours (`01:02.5`), or
+    /// seconds without a unit (`62.5`).
+    private(set) var countsFromStart = false
 
     /// Reads the parameters among `attributes`, those of the document's root.
     /// One that is missing, or no number above 0, has the default TTML gives.
@@ -345,13 +355,17 @@ private struct TTMLClock {
     }
 
     /// The milliseconds the time `text` stands for: a clock time, `00:01:02.5`
-    /// or `00:01:02:12`, whose last field counts frames; or an offset, a number
-    /// and its unit: `62.5s`, `1500ms`, `48f`, `90000t`. Nil for anything
-    /// else, and for a time past the latest a cue may have.
-    func milliseconds(_ text: String) -> Int? {
+    /// or `00:01:02:12`, whose last field counts frames; an offset, a number
+    /// and its unit: `62.5s`, `1500ms`, `48f`, `90000t`; or a lyric file's,
+    /// `01:02.5` or `62.5`. Nil for anything else, and for a time past the
+    /// latest a cue may have.
+    mutating func milliseconds(_ text: String) -> Int? {
         let fields = text.split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
-        let seconds = fields.count == 1 ? offsetTime(text) : clockTime(fields)
-        guard let seconds, seconds * 1_000 <= Double(TimedTextLimits.maximumCueMilliseconds) else { return nil }
+        let lyricTime = fields.count == 2
+            ? TimedTextTimestamp.milliseconds(text[...]).map { Double($0) / 1_000 } : Self.number(text[...])
+        guard let seconds = lyricTime ?? (fields.count == 1 ? offsetTime(text) : clockTime(fields)),
+              seconds * 1_000 <= Double(TimedTextLimits.maximumCueMilliseconds) else { return nil }
+        if lyricTime != nil { countsFromStart = true }
         return Transcript.milliseconds(seconds)
     }
 

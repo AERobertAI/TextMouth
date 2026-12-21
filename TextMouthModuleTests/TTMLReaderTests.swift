@@ -92,12 +92,10 @@ final class TTMLReaderTests: XCTestCase {
     }
 
     /// A time of any other form is not guessed at: the paragraph is passed
-    /// over and counted, and with nothing else timed the file is refused. A
-    /// clock time without hours is one: lyric files write it, and count it
-    /// from the start of the audio wherever it stands.
+    /// over and counted, and with nothing else timed the file is refused.
     func testATimeOfNoKnownFormIsPassedOver() throws {
         let times = [
-            "", "5", "1:02.5", "-1s", "+1s", "1e3s", "1,5s", "inf", "infs", "0x1s", "1 s", "5x", ".s", "1.2.3s", "٣s",
+            "", ".", "1:75", "1:2:", "-1s", "+1s", "1e3s", "1,5s", "inf", "infs", "0x1s", "1 s", "5x", ".s", "1.2.3s", "٣s",
             "00:00:75", "00:00:01:", "00:00:01:a", "00:00:01:1.a", "1:2:3:4:5", "1001h", String(repeating: "9", count: 400) + "s",
         ]
         for time in times {
@@ -109,6 +107,26 @@ final class TTMLReaderTests: XCTestCase {
                 XCTAssertEqual(document.skippedCueCount, 1, "\(name)=\(time)")
             }
         }
+    }
+
+    /// Apple's guide for lyrics writes times without hours, and counts each
+    /// from the start of the song, wherever it stands; those past an hour in
+    /// the same file count so too, and so do seconds without a unit. Words
+    /// with no time of their own last as long as their line.
+    func testALyricFilesTimesCountFromTheStartOfItsAudio() throws {
+        let document = try TTMLReader.read(ttml("""
+        <div begin="00:09.327" end="00:44.651">
+          <p begin="00:09.327" end="00:12.109">Whole line</p>
+          <p begin="00:14.5" end="00:17"><span begin="00:14.5" end="00:15.25">Word</span> <span begin="15.25" end="16.75">by</span></p>
+          <p begin="00:44" end="00:46"><span>Cut off</span></p>
+        </div>
+        <div begin="59:58" end="1:00:05"><p begin="1:00:01.5" end="1:00:03">Past an hour</p></div>
+        """))
+
+        XCTAssertEqual(lines(of: document), [
+            "9327-12109 Whole line", "14500-16750 Word by", "44000-44651 Cut off", "3601500-3603000 Past an hour",
+        ])
+        XCTAssertEqual(document.skippedCueCount, 0)
     }
 
     /// Times count from the beginning of the element around them, the sooner
