@@ -1,4 +1,5 @@
 import CryptoKit
+import os
 import XCTest
 @testable import TextMouthParsers
 @testable import TextMouth
@@ -976,6 +977,46 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(last?.percent, 100)
         XCTAssertFalse(StoreFetch.isMissingFiles(world.placeholder))
         XCTAssertEqual(storage.state(of: package), .local)
+    }
+
+    /// A download fetches nothing once the book's files are here, though they were away as it was asked for and no
+    /// download before it is left to wait for: the one before can end between the two (B52). The book is whole then,
+    /// also after a download that failed. A fetch would read the store's manifest again, which can fail offline.
+    func testADownloadWhoseFilesCameAsItWasAskedForFetchesNothing() async throws {
+        for failsFirst in [false, true] {
+            let world = try makeWorld()
+            let package = BookPackage(bookID: bookID, url: world.placeholder, isPackage: true, isAudio: false)
+            let file = world.original.appendingPathComponent("book.txt"), destination = world.placeholder.appendingPathComponent("book.txt")
+            let whole = try XCTUnwrap(StoreFetch.pointer(in: world.original))
+            let arrive = OSAllocatedUnfairLock(initialState: false), fetches = OSAllocatedUnfairLock(initialState: 0)
+            let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }, filesAreAway: { url in
+                let away = SyncPlaceholder.filesAreAway(url)
+                // Another download brings the files right after this look.
+                if away, arrive.withLock({ $0 }) {
+                    do {
+                        try FileManager.default.copyItem(at: file, to: destination)
+                        try StoreFetch.write(whole, in: url)
+                    } catch { XCTFail("the files could not be put in place: \(error)") }
+                }
+                return away
+            }, fetcher: { _, _ in
+                fetches.withLock { $0 += 1 }
+                throw SyncProblem.offline
+            })
+            if failsFirst {
+                do {
+                    for try await _ in storage.download(package) {}
+                    XCTFail("the first download has no files to bring")
+                } catch { XCTAssertEqual(error as? BookCloudError, .offline) }
+            }
+            let before = fetches.withLock { $0 }
+            arrive.withLock { $0 = true }
+            do {
+                for try await _ in storage.download(package) {}
+            } catch { XCTFail("the download of a whole book failed: \(error)") }
+            XCTAssertEqual(fetches.withLock { $0 }, before, "a book whose files were here was fetched")
+            XCTAssertEqual(storage.state(of: package), .local)
+        }
     }
 
     /// A fetch stopped part way still reads as missing files, goes on from where it stopped, and fetches only the rest;
