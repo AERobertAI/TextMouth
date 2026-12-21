@@ -75,8 +75,12 @@ final class MediaOverlayImportTests: XCTestCase {
     /// The sample becomes an audiobook with the book's title, author,
     /// language, and heading, whose transcript is the three paragraphs, each
     /// timed as the overlay times it. The reader shows them, no
-    /// transcription is offered, and there is nothing to tell.
+    /// transcription is offered though the setting offers one, and there is
+    /// nothing to tell.
+    @MainActor
     func testANarratedEPUBImportsAsAnAudiobookOfItsText() throws {
+        preservePreferences([TranscriptionPreferences.offerAfterImport.key])
+        TranscriptionPreferences.offerAfterImport.write(true, to: TextMouthRuntime.current.preferences)
         let epub = try copyOfFormatSample(Self.sample)
 
         let imported = try importBook(epub)
