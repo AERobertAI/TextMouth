@@ -213,6 +213,11 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         XCTAssertEqual(row.value as? String, "On")
         let sheet = app.navigationBars["Sounds"]
         tap(row, until: sheet, in: app, what: "Sounds")
+        // The sheet's bar comes before its list has rows. Read the sheet once the volume is there: a swipe made
+        // before then could carry the top of the list out of the tree before it was read. A slider that never
+        // comes shows the whole tree, so the failure tells a missing slider from one with another name.
+        let volume = app.sliders["Sound effect volume"]
+        XCTAssertTrue(volume.appears(within: Self.patience), "Sounds has no Sound effect volume slider:\n\(app.debugDescription)")
         let elements = try elementsScrolling(in: app)
         let events = [
             ("Play", "Two notes up"), ("Pause", "Two notes down"),
@@ -220,7 +225,15 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             ("Where Am I (Start)", "High notes up"), ("Where Am I (End)", "High notes down"),
         ]
         var labels = ["Sounds", "Done", "Enable Sound Effects", "Sound effect volume"]
-        XCTAssertEqual(elements.first { $0.label == "Sound effect volume" }?.value, "50 percent")
+        // The slider itself, not the first element with its label: the row that holds it can carry the same
+        // label (a form row's own element comes before its content in the tree) and has no value of its own.
+        // What shares the label is named in the message, so a failure says which element it met.
+        let volumes = elements.filter { $0.label == "Sound effect volume" }
+        XCTAssertEqual(
+            volumes.first { $0.type == .slider }?.value, "50 percent",
+            "The volume slider does not say its value; elements labelled so: \(volumes.map { "\($0.type.rawValue): \($0.value ?? "no value")" }); "
+                + "all: \(Self.describe(elements))"
+        )
         for (event, value) in events {
             let label = "\(event) sound"
             labels += [label, "Preview " + label]

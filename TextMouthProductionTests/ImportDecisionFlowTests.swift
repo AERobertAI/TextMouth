@@ -183,6 +183,15 @@ final class ImportDecisionFlowTests: XCTestCase {
     /// and the import shows no error. Opening it alone makes a text book.
     func testATranscriptOpenedFromFinderWithItsAudioIsAttachedNotRefused() throws {
         let scene = try makeScene()
+        // What is opened from the Finder comes in at the library's top, outside the scene's folder, so the
+        // two packages made here would stay there for every later test's repair to adopt. Each book that
+        // is listed when the test ends has its package removed.
+        let model = scene.model
+        addTeardownBlock {
+            await MainActor.run {
+                for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+            }
+        }
         useAfterImportingBehavior(.keepOriginal)
         let audio = scene.sources.appendingPathComponent("Tide.wav")
         try AudioTestFixtures.writeSilence(to: audio, duration: 1)

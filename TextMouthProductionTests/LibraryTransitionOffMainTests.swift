@@ -538,6 +538,10 @@ final class LibraryTransitionOffMainTests: XCTestCase {
     /// A library folder can be a link to another disk. While that disk isn't
     /// connected its books are away, not gone, so an older copy elsewhere in
     /// the library never takes one over: nothing would give it back later.
+    ///
+    /// The repair walks the whole of the hosted tests' library folder, so it
+    /// adopts any package another test left at the top. The book is followed
+    /// by its ID, which no other package holds, so only its own row counts.
     @MainActor
     func testACopyNeverTakesOverABookOnADiskThatIsAway() throws {
         let (model, _) = try makeShelf(bookCount: 1)
@@ -548,14 +552,18 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: TextMouthPaths.libraryDir.appendingPathComponent(uniqueFolder("NotConnected")))
         defer { try? FileManager.default.removeItem(at: link) }
         var library = Library(books: [away])
+        /// The folder the library names for the book, in each row that holds it.
+        func foldersOfTheBook() -> [String] {
+            library.books.filter { $0.id == copy.id }.map(\.folderPath)
+        }
 
         FileImportService.adoptOrphanedTMBPackages(library: &library)
-        XCTAssertEqual(library.books.map(\.folderPath), [away.folderPath])
+        XCTAssertEqual(foldersOfTheBook(), [away.folderPath])
 
         // Without the link the book is gone from there, and the copy is it.
         try FileManager.default.removeItem(at: link)
         FileImportService.adoptOrphanedTMBPackages(library: &library)
-        XCTAssertEqual(library.books.map(\.folderPath), [copy.folderPath])
+        XCTAssertEqual(foldersOfTheBook(), [copy.folderPath])
     }
 
     /// Only a transition that moves many packages, and so can take a while,
