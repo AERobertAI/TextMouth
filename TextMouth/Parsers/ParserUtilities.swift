@@ -101,6 +101,59 @@ package enum ParserUtilities {
         return "\(normalizedPath)#\(split.fragment)"
     }
 
+    /// The path, inside its package, of the file that `reference`, made in
+    /// the package's file `file`, names: relative to that file's folder,
+    /// with "." and ".." applied and percent escapes decoded, and from the
+    /// package's top when it starts with "/". Nil when it names no file of
+    /// the package: it is empty, a fragment of `file` itself, the package's
+    /// own folder, or an address with a scheme of its own, such as a web
+    /// page's.
+    ///
+    /// `resolvedPackagePath(_:relativeTo:preserveFragment:)` holds a
+    /// reference that climbs too far at the package's top, so
+    /// "../../../audio.mp3" becomes another file, "audio.mp3". This is for a
+    /// reader that must refuse one instead.
+    /// - Throws: what `outside` makes of `reference` and `file` when the
+    ///   reference climbs above the package's folder, or names a file
+    ///   elsewhere on this device (`file:`).
+    package static func packagePath(
+        of reference: String, in file: String, outside: (_ reference: String, _ file: String) -> Error
+    ) throws -> String? {
+        let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let scheme = urlScheme(of: trimmed) {
+            guard scheme == "file" else { return nil }
+            throw outside(reference, file)
+        }
+        let path = splitFragment(trimmed).path
+        guard !path.isEmpty else { return nil }
+
+        var components = path.hasPrefix("/") ? [] : file.split(separator: "/").dropLast().map(String.init)
+        for component in path.split(separator: "/") {
+            switch component {
+            case ".":
+                continue
+            case "..":
+                guard components.popLast() != nil else { throw outside(reference, file) }
+            default:
+                components.append(String(component))
+            }
+        }
+        return components.isEmpty ? nil : components.joined(separator: "/")
+    }
+
+    /// The scheme `reference` starts with, lowercased ("http" for
+    /// "http://…"), or nil when it is a path. As in a URL, a scheme is a
+    /// letter followed by letters, digits, "+", "-", or ".", then ":".
+    private static func urlScheme(of reference: String) -> String? {
+        guard let colon = reference.firstIndex(of: ":") else { return nil }
+        let scheme = reference[..<colon]
+        guard let first = scheme.first, first.isASCII, first.isLetter,
+              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }) else {
+            return nil
+        }
+        return scheme.lowercased()
+    }
+
     /// Normalize whitespace in Markdown output:
     /// - Trim trailing whitespace from each line
     /// - Collapse 3+ consecutive blank lines down to 2
