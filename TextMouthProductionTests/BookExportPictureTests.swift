@@ -164,7 +164,8 @@ final class BookExportPictureTests: XCTestCase {
     }
 
     /// A Kindle book's pictures are records, found by their numbers from any chapter, however the source writes the type.
-    /// One of a kind reading apps can't show and one the file does not hold are named by their numbers.
+    /// One of a kind reading apps can't show, one the file does not hold, and an SVG picture, which is a part of the
+    /// book's text, are named by their numbers.
     func testAKindlePictureIsFoundByItsNumber() throws {
         var fixture = KF8Fixture(body: "<p>Words.</p>")
         fixture.resources = [Array(ExportPictureFixtures.jpeg), Array("BM, a bitmap".utf8)]
@@ -182,7 +183,8 @@ final class BookExportPictureTests: XCTestCase {
 
         XCTAssertNil(pictures.picture(at: place("kindle:embed:0002?mime=image/bmp")))
         XCTAssertNil(pictures.picture(at: place("kindle:embed:0009?mime=image/jpeg")))
-        XCTAssertEqual(names(in: pictures.missing), ["0002.bmp", "0009.jpeg"])
+        XCTAssertNil(pictures.picture(at: place("kindle:flow:0002?mime=image/svg+xml")))
+        XCTAssertEqual(names(in: pictures.missing), ["0002.bmp", "0009.jpeg", "0002.svg"])
     }
 
     // MARK: - What Is Left Out
@@ -205,7 +207,7 @@ final class BookExportPictureTests: XCTestCase {
 
         XCTAssertEqual(names(in: pictures.missing), ["gone.png", "torn.png", "plan.tif"])
         let log = try XCTUnwrap(pictures.missing).logDescription
-        XCTAssertTrue(log.hasPrefix("3 picture(s) left out: gone.png (the book's file does not hold it"), log)
+        XCTAssertTrue(log.hasPrefix("3 picture(s) left out: gone.png (the book's file holds no such picture file"), log)
     }
 
     /// A web address, a picture written into its own address, and no address at all name nothing in the book's file:

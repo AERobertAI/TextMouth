@@ -12,24 +12,29 @@ import Foundation
 /// text does not keep, so it has none here.
 package struct KindlePictures: Sendable {
     /// How a KF8 book's markup names one of its pictures:
-    /// `kindle:embed:000A?mime=image/png`.
+    /// `kindle:embed:000A?mime=image/png` for a resource of the book, or
+    /// `kindle:flow:0003?mime=image/svg+xml` for an SVG picture, which is a
+    /// part of the book's text and is not read here.
     package struct Reference: Equatable, Sendable {
-        /// The picture's number: 1 for the book's first resource.
-        package let number: Int
+        /// The picture's number among the book's resources, 1 for the first;
+        /// nil for an SVG picture, which is none of them.
+        package let number: Int?
         /// A name for the picture, whose record has none: its number as the
         /// markup writes it and its type, such as "000A.png".
         package let name: String
 
         /// The picture that `source` names; nil for a source that names none.
         package init?(_ source: String) {
-            let scheme = "kindle:embed:" // l10n: no (a link scheme of the format)
-            guard source.prefix(scheme.count).lowercased() == scheme else { return nil }
+            let resource = "kindle:embed:", flow = "kindle:flow:" // l10n: no (link schemes of the format)
+            guard let scheme = [resource, flow].first(where: { source.prefix($0.count).lowercased() == $0 }) else { return nil }
             let parts = source.dropFirst(scheme.count).split(separator: "?", maxSplits: 1)
             // The number is in base 32, in four digits; eight are far more than a book has records for.
             guard let digits = parts.first, digits.count <= 8, let number = Int(digits, radix: 32), number > 0 else { return nil }
-            self.number = number
             // "mime=image/png": the type is what follows the slash.
             let type = parts.dropFirst().first?.split(separator: "/").dropFirst().first?.prefix { $0.isASCII && $0.isLetter } ?? ""
+            // Any other flow is text or a style sheet.
+            guard scheme == resource || type == "svg" else { return nil }
+            self.number = scheme == resource ? number : nil
             name = type.isEmpty ? String(digits) : "\(digits).\(type)"
         }
     }
@@ -60,8 +65,8 @@ package struct KindlePictures: Sendable {
     /// The bytes of the picture that `reference` names, or nil when the book
     /// has no such record, or one too large.
     package func bytes(of reference: Reference) -> Data? {
-        guard let firstRecord,
-              let record = try? database.record(firstRecord + reference.number - 1, "A picture"),
+        guard let firstRecord, let number = reference.number,
+              let record = try? database.record(firstRecord + number - 1, "A picture"),
               record.count <= EPUBPictures.maximumPictureBytes else { return nil }
         return record.data
     }

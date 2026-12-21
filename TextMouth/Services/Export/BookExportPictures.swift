@@ -175,7 +175,7 @@ final class BookExportPictures {
         guard let path = pathNamed(by: place.source), let book else { return nil }
         guard let file = file(of: place, in: book) else {
             leaveOut(path, named: (path as NSString).lastPathComponent,
-                     because: "the book's file does not hold it, or holds several of that name") // l10n: no (debug log, stays English)
+                     because: "the book's file holds no such picture file, or several") // l10n: no (debug log, stays English)
             return nil
         }
         if let known = picturesByPath[file.path] { return known }
@@ -184,7 +184,7 @@ final class BookExportPictures {
         return picture
     }
 
-    /// What a picture whose source is `source` is known by when the book's file has no such picture: its address from the
+    /// What a picture whose source is `address` is known by when the book's file has no such picture: its address from the
     /// book's root, or the name a Kindle book's number makes. Nil for a source that names nothing in a book's file.
     private func pathNamed(by address: String) -> String? {
         switch source.kind {
@@ -243,8 +243,8 @@ final class BookExportPictures {
                 pictures.withLockUnchecked { $0.bytes(atPath: path) }
             }
         case .kindle(let pictures):
-            guard let reference = KindlePictures.Reference(place.source) else { return nil }
-            return PictureFile(path: String(reference.number), name: reference.name) { pictures.bytes(of: reference) }
+            guard let reference = KindlePictures.Reference(place.source), let number = reference.number else { return nil }
+            return PictureFile(path: String(number), name: reference.name) { pictures.bytes(of: reference) }
         }
     }
 

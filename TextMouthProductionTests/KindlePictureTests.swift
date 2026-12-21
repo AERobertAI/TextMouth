@@ -15,19 +15,21 @@ final class KindlePictureTests: XCTestCase {
     }
 
     /// A number is in base 32 and counts from 1, and it makes a name for the picture, with its type when the markup says it.
+    /// An SVG picture is a part of the book's text, so it has a name and no number among the resources.
     func testASourceNamesAPictureByItsNumber() throws {
         for (source, number, name) in [
             ("kindle:embed:0001?mime=image/jpeg", 1, "0001.jpeg"), ("kindle:embed:000A?mime=image/png", 10, "000A.png"),
             ("kindle:embed:0010", 32, "0010"), ("KINDLE:Embed:001v?mime=image/svg+xml", 63, "001v.svg"),
-            ("kindle:embed:0002?mime=", 2, "0002"),
-        ] {
+            ("kindle:embed:0002?mime=", 2, "0002"), ("kindle:flow:0003?mime=image/svg+xml", nil, "0003.svg"),
+        ] as [(String, Int?, String)] {
             let made = try reference(source)
             XCTAssertEqual(made.number, number, source)
             XCTAssertEqual(made.name, name, source)
         }
         for source in [
             "", "kindle:embed:", "kindle:embed:?mime=image/png", "kindle:embed:0000", "kindle:embed:00W1", "kindle:embed:-001",
-            "kindle:embed:0001000100010001", "kindle:flow:0001?mime=image/svg+xml", "images/0001.png", "https://example.org/1.png",
+            "kindle:embed:0001000100010001", "kindle:flow:0002?mime=text/css", "kindle:flow:0002", "kindle:pos:fid:0001:off:0",
+            "images/0001.png", "https://example.org/1.png",
         ] {
             XCTAssertNil(KindlePictures.Reference(source), source)
         }
@@ -45,6 +47,7 @@ final class KindlePictureTests: XCTestCase {
         XCTAssertEqual(found.bytes(of: try reference("kindle:embed:0003?mime=image/gif")), Data("third".utf8))
         XCTAssertNil(found.bytes(of: try reference("kindle:embed:0004?mime=image/gif")))
         XCTAssertNil(found.bytes(of: try reference("kindle:embed:VVVVVVVV")))
+        XCTAssertNil(found.bytes(of: try reference("kindle:flow:0001?mime=image/svg+xml")), "a part of the text, not a record")
     }
 
     /// A hybrid file's KF8 half names the pictures the MOBI 6 half holds.
