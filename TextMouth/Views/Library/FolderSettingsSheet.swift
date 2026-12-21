@@ -35,8 +35,9 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
     /// The speed an audiobook with none of its own plays at, which its time
     /// remaining is worked out at (FU33).
     let defaultAudioSpeed: Double
-    /// The preferences the global "When book ends" is read from.
-    private let defaults: UserDefaults
+    /// The preferences the global settings are read from: "When book ends",
+    /// and the voice, speed, and pitch (FR23).
+    let defaults: UserDefaults
     /// Publish changes for SwiftUI. Direct callers still read defaults
     /// synchronously, including before the main queue receives the change.
     @Published private var lastPublishedEnd: EndOfBookBehavior = .stop
@@ -135,7 +136,8 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
 }
 
 /// The Folder Settings sheet (FR19): the folder's name as its heading, its
-/// facts as read-only labelled values, the two listening options, and Done.
+/// facts as read-only labelled values, the two listening options, the voice,
+/// speed, and pitch its books can have of their own (FR23), and Done.
 ///
 /// Each fact is one element to VoiceOver ("Books, 12 books, 3 unopened")
 /// and plain text to a braille display. The pop-up button and the checkbox
@@ -180,6 +182,7 @@ struct FolderSettingsSheet: View {
                         }
                         Divider()
                         listeningOptions
+                        PlaybackScopeControls(place: .folder(folder.id), library: library, defaults: model.defaults)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

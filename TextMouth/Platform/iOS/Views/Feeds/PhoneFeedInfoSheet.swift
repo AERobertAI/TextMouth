@@ -25,6 +25,9 @@ import TextMouthParsers
 /// - "When an episode ends", four choices with one selected, then Skip
 ///   finished episodes and Download the next episode before this one ends.
 ///   The heading and rows follow the feed's own noun, as its counts do;
+/// - the switch that gives the feed a voice, speed, and pitch of its own
+///   (FR23), or an audio speed and pitch, by what its items are, and those
+///   settings while it is on (`PlaybackScopeControls`);
 /// - last, in a section of their own, the subscription button and Delete
 ///   Feed…. Each asks first where the Mac's does, in an alert of the sheet's
 ///   own, and what it did is said by the runner once the alert has closed.
@@ -102,6 +105,10 @@ struct PhoneFeedInfoSheet: View {
                         continuation: $model.episodeEnd,
                         skipsFinished: $model.skipsFinishedEpisodes,
                         download: ($model.predownloadsNextEpisode, model.continuesToAnotherEpisode)
+                    )
+                    PlaybackScopeControls(
+                        place: .feed(feed.id), library: model.library, defaults: model.defaults,
+                        offering: PlaybackKind.kinds(of: counts.noun)
                     )
                     commands
                 } else {
