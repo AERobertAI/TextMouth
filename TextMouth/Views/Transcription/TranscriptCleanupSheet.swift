@@ -36,9 +36,6 @@ struct TranscriptCleanupSheet: View {
         }
         .padding(20)
         .frame(width: 560, alignment: .leading)
-        #if os(macOS)
-        .onExitCommand { model.escape() }
-        #endif
         .task { await model.load() }
         .task(id: model.focusTarget) { await moveFocus() }
         .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didBecomeActiveNotification)) { _ in
@@ -205,6 +202,9 @@ struct TranscriptCleanupSheet: View {
             model.close()
         }
         .keyboardShortcut(.defaultAction)
+        // Keep the second key with OK or Close. In the other phases
+        // Escape follows Cancel, including when work has disabled it.
+        .background(SilentKeyEquivalent(key: .escape, action: model.escape))
         .focusing(target, first: model.focusTarget, $focused)
     }
 

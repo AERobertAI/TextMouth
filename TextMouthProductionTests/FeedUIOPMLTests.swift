@@ -465,8 +465,8 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), "\(folderName)/The Tactile Atlas")
     }
 
-    /// Once the import has ended, Return presses Done, with the new folder's
-    /// fields shown or not: they are unavailable then, with the picker.
+    /// Once the import has ended, Return and Escape press Done even with
+    /// the new folder's fields shown. The picker is disabled then.
     func testReturnPressesDoneOnceTheImportHasEnded() throws {
         let world = try FeedTestWorld(self, label: "FeedUIOPMLDone")
         world.server.serve("/atlas.xml", .feed(FeedXML.rss(title: "The Tactile Atlas", items: [Self.item])))
@@ -499,6 +499,8 @@ final class FeedUIOPMLTests: XCTestCase {
                 throw XCTSkip("This macOS hands an offscreen window no key equivalents")
             }
             XCTAssertEqual(closes, 1, "Return did not press Done")
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting), "nothing took Escape at the summary")
+            XCTAssertEqual(closes, 2, "Escape did not press Done exactly once")
         }
     }
 

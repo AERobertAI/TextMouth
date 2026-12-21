@@ -55,7 +55,9 @@ Library menu, Import OPML… subscribes to each feed in another feed reader's ex
 A feed it lists that is in your library, unsubscribed, stays unsubscribed and is named, as in "Finish It! is in your library, unsubscribed.
 Choose Resubscribe on its row, or in its Feed Info, to check it again."
 Cancel stops it after the feed under way.
-Return presses Import, and Escape presses Cancel; while the picker's New Folder fields are shown, Return presses their Create instead, and Escape closes them before it presses Cancel, and once the import has ended Return presses Done.
+On the Mac, Return presses Import and Escape presses Cancel.
+While the New Folder fields are open, Return presses Create and Escape closes the fields first.
+Once the import ends, either key presses Done.
 Export OPML… saves every feed you subscribe to as OPML 2.0, leaving out those you unsubscribed from and saying how many, as in "Exported 3 subscriptions to TextMouth Subscriptions.opml.
 1 feed you unsubscribed from was left out.", or says there is none to export.
 On the iPhone both commands are in Settings under Feeds ([Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions)).

@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 import os
 @testable import TextMouth
@@ -10,6 +12,28 @@ import os
 final class LibraryCopyReaderTests: XCTestCase {
 
     // MARK: - Read-Only, Proven
+
+    /// When the results replace Stop, Done still takes Return and now
+    /// takes Escape as a key equivalent from anywhere in the sheet.
+    @MainActor
+    func testFinishedComparisonTakesReturnAndEscape() async throws {
+        let (this, other) = try makeDivergedCopies()
+        let model = LibraryComparisonModel(
+            otherFolder: other,
+            thisFolder: this,
+            thisLibrary: try LibraryPersistenceService.decodeIndex(from: Data(contentsOf: this.appendingPathComponent("library.json"))),
+            reader: reader(),
+            announce: { _ in }
+        )
+        let sheet = CompareLibrariesSheet(model: model).frame(width: 620, height: 480)
+        await withHostedView(sheet, size: NSSize(width: 620, height: 480), awaiting: {
+            model.phase == .finished && !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty
+        }) { hosting in
+            XCTAssertEqual(model.phase, .finished)
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting), "the results lost Escape")
+            XCTAssertTrue(pressKeyEquivalent(.return, in: hosting), "Done lost Return")
+        }
+    }
 
     /// Comparing two local folders changes no byte, no modification date, and
     /// no name in either.

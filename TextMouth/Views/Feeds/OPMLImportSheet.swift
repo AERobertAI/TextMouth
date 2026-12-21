@@ -228,8 +228,8 @@ final class OPMLImportModel: ObservableObject, Identifiable {
 /// which Escape presses and which stops an import under way, except while
 /// those fields are shown, when Escape closes them first. While it
 /// runs, the sheet says which feed it is subscribing to; once it ends, it
-/// says how it went, which VoiceOver also hears, and Done, which Return
-/// presses, closes it.
+/// says how it went, which VoiceOver also hears. Return and Escape both
+/// press Done then, even if the disabled folder fields are still visible.
 struct OPMLImportSheet: View {
     /// The sheet's work.
     @ObservedObject var model: OPMLImportModel
@@ -322,6 +322,9 @@ struct OPMLImportSheet: View {
                     Spacer()
                     Button(FeedWording.doneTitle, action: onClose)
                         .keyboardShortcut(.defaultAction)
+                        // Only the summary has Done. Earlier Escape belongs
+                        // to Cancel New Folder or the import's Cancel.
+                        .background(SilentKeyEquivalent(key: .escape, action: onClose))
                 }
             }
         }

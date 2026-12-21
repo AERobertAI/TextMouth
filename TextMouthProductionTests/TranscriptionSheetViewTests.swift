@@ -105,7 +105,7 @@ final class TranscriptionSheetViewTests: XCTestCase {
     // MARK: - The Sheet, Saying Why
 
     /// On a system older than macOS 26 the sheet holds only OK, which takes
-    /// VoiceOver's focus and which Return presses, closing the sheet.
+    /// VoiceOver's focus and which both Return and Escape press.
     func testTheVersionMessageSheetClosesWithReturn() async throws {
         let model = TranscriptionSheetModel(
             request: .book(TranscriptionSheetTests.audiobook("Harbour Bells")),
@@ -122,6 +122,10 @@ final class TranscriptionSheetViewTests: XCTestCase {
                 throw XCTSkip("This macOS hands an offscreen window no key equivalents")
             }
             XCTAssertTrue(waitUntil { closed }, "Return did not press OK")
+            // The test keeps the same sheet in the host after each press.
+            closed = false
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hostingView))
+            XCTAssertTrue(closed, "Escape did not press OK")
         }
         XCTAssertEqual(model.phase, .unavailable("Transcription needs macOS 26 or later."))
     }

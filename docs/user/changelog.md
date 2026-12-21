@@ -97,6 +97,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 
 ### VoiceOver on the Mac and iPhone
 
+- On the Mac, Escape now closes the results of Import OPML and Compare Libraries and the messages in Transcribe Audio and Clean Up Transcript, even when Return also closes them.
 - When you open a window or sheet, VoiceOver should go just once to the control you need, such as Play when you open a book.
   If VoiceOver gets there on its own, TextMouth leaves it there.
 - On the Mac, a sheet that puts you in a field or a list, such as Search in Book or Bookmarks, now lets VoiceOver say where you are before the keyboard goes there.
