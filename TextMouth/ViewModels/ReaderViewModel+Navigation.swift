@@ -394,8 +394,8 @@ extension ReaderViewModel {
 
     // MARK: - Sentence Navigation
 
-    /// Jump forward to the start of the next sentence after the current position.
-    /// Scans for sentence-ending punctuation (. ! ?) followed by whitespace.
+    /// Jump forward to the start of the next sentence after the current position
+    /// (`nextSentenceStart(in:after:)`).
     /// Crosses chapter boundaries if no next sentence is found in the current chapter.
     func nextSentence() {
         guard let content = content,
@@ -539,40 +539,37 @@ extension ReaderViewModel {
     /// Find the next sentence start using the reader's persisted UTF-16 offsets.
     nonisolated static func nextSentenceStart(in text: String, after offset: Int) -> Int? {
         guard offset >= 0, offset < text.utf16Length else { return nil }
-        let sentenceEnders: Set<Character> = [".", "!", "?"]
-        var position = text.index(atUTF16Offset: offset)
-
+        var position = text.index(after: text.index(atUTF16Offset: offset))
         while position < text.endIndex {
-            if sentenceEnders.contains(text[position]) {
-                var start = text.index(after: position)
-                while start < text.endIndex && text[start].isWhitespace {
-                    start = text.index(after: start)
-                }
-                let result = text.utf16Offset(of: start)
-                if result > offset && start < text.endIndex { return result }
-            }
+            if let start = sentenceStart(in: text, afterOneEndingAt: position) { return text.utf16Offset(of: start) }
             position = text.index(after: position)
         }
         return nil
     }
 
-    /// Find the sentence containing the cursor, or the chapter start when none precedes it.
+    /// Find the start of the sentence containing the cursor, or the chapter
+    /// start when none precedes it. The white space after a sentence belongs
+    /// to it, and the chapter's end to its last sentence.
     nonisolated static func sentenceStart(in text: String, before offset: Int) -> Int {
         guard offset > 0, offset <= text.utf16Length else { return 0 }
-        let sentenceEnders: Set<Character> = [".", "!", "?"]
-        var position = text.index(atUTF16Offset: min(offset - 1, text.utf16Length - 1))
-
+        let cursor = text.index(atUTF16Offset: min(offset, text.utf16Length - 1))
+        var position = cursor
         while position > text.startIndex {
+            if let start = sentenceStart(in: text, afterOneEndingAt: position), start <= cursor { return text.utf16Offset(of: start) }
             position = text.index(before: position)
-            if sentenceEnders.contains(text[position]) {
-                var start = text.index(after: position)
-                while start < text.endIndex && text[start].isWhitespace {
-                    start = text.index(after: start)
-                }
-                return text.utf16Offset(of: start)
-            }
         }
         return 0
+    }
+
+    /// Where the sentence after one that is over at `position` begins, past
+    /// the white space there. Nil when none is over there, by the rule that
+    /// transcripts are divided with (`endsSentence(before:)`), or when nothing
+    /// follows. An ellipsis ends no sentence here: in a book it is as often a
+    /// pause inside one.
+    private nonisolated static func sentenceStart(in text: String, afterOneEndingAt position: String.Index) -> String.Index? {
+        let before = text[..<position]
+        guard before.endsSentence(before: text[position]), before.last(where: { !$0.isClosingMark }) != "…" else { return nil }
+        return text[position...].firstIndex { !$0.isWhitespace }
     }
 
     /// Find the next paragraph start after a double-newline boundary.

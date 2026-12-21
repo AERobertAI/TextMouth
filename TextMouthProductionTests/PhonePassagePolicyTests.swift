@@ -61,6 +61,10 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 15, maximumLength: 100), 9..<30)
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 9, maximumLength: 100), 9..<30)
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 100), 0..<30)
+        // Japanese puts no space between sentences. There it always began at
+        // the chapter's start, and the place in a long chapter was never
+        // shown (B96).
+        XCTAssertEqual(PhonePassagePolicy.passage(in: "一つ目。二つ目。三つ目。", at: 5, maximumLength: 100), 4..<12)
     }
 
     /// A place out of the text's bounds is held to them.
@@ -155,6 +159,14 @@ final class PhonePassagePolicyTests: XCTestCase {
         let passage = "One. Two.\n\nThree. Four."
         let back = [20, 18, 11, 5, 0].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: false) }
         XCTAssertEqual(back, [18..<23, 11..<18, 5..<11, 0..<5, nil])
+    }
+
+    /// The rotor steps both ways through sentences with no space between
+    /// them, each with the quotation marks that close it (B96).
+    func testTheRotorStepsThroughJapanese() {
+        let passage = "一つ。「二つ。」三つ。"
+        XCTAssertEqual([0, 3, 8].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: true) }, [3..<8, 8..<11, nil])
+        XCTAssertEqual([9, 8, 3, 0].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: false) }, [8..<11, 3..<8, 0..<3, nil])
     }
 
     // MARK: - The Place to Show
