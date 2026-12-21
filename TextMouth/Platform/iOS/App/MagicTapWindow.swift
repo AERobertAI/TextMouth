@@ -59,13 +59,16 @@ final class MagicTapWindow: UIWindow {
         return controller
     }
 
-    /// Look for a menu only on the screen that can actually answer.
-    /// A menu button in the Library under an editor must never keep
-    /// the editor from asking what to do with the listener's changes.
+    /// The registered sheet in the front controller. Remember it even
+    /// while its own menu takes the key, to prevent default dismissal.
     private var frontSheet: PhoneSheetEscapeHost? {
-        guard let sheet = escapeHosts.allObjects.first(where: { $0.window === self && $0.belongsToFrontScreen }),
-              frontController?.viewIfLoaded?.hasActiveContextMenu != true else { return nil }
-        return sheet
+        escapeHosts.allObjects.first { $0.window === self && $0.belongsToFrontScreen }
+    }
+
+    /// A menu in the Library under an editor must never keep the
+    /// editor from asking what to do with the listener's changes.
+    private var menuInFront: Bool {
+        frontController?.viewIfLoaded?.hasActiveContextMenu == true
     }
 
     /// UIKit may deliver the shortcut's letter without the separate
@@ -91,14 +94,13 @@ final class MagicTapWindow: UIWindow {
 
     /// Both the responder chain and the fallback use this decision.
     /// An alert, the opener itself and a second presentation are excluded.
-    private func sheetForEscape(_ key: UIKey) -> PhoneSheetEscapeHost? {
-        guard key.keyCode == .keyboardEscape else { return nil }
-        let sheet = frontSheet
+    private func sheetForEscape(_ key: UIKey, on sheet: PhoneSheetEscapeHost?) -> PhoneSheetEscapeHost? {
+        let available = sheet != nil && !menuInFront ? sheet : nil
         let presented = shortcutPresenter?.presentedViewController
-        guard strokes.routesEscape(to: sheet?.escapeID, flags: key.modifierFlags,
+        guard strokes.routesEscape(to: available?.escapeID, flags: key.modifierFlags,
                                    directlyPresented: presented === frontController ? presented : nil,
                                    modifierDown: hardwareModifierDown) else { return nil }
-        return sheet
+        return available
     }
 
     /// Remember the sheet before UIKit delivers a key. Some first responders
@@ -114,7 +116,7 @@ final class MagicTapWindow: UIWindow {
 
         // UIKit owns the press. Check the window it assigned during
         // delivery but never keep the press alive or reread the key.
-        let sheet = sheetForEscape(key)
+        let sheet = sheetForEscape(key, on: frontSheet)
         let time = press.timestamp
         let flags = key.modifierFlags
         return { [weak self, weak sheet, weak press] in
@@ -126,7 +128,7 @@ final class MagicTapWindow: UIWindow {
             }
             // Never dismiss the sheet underneath a question that just went
             // away, or send one press to both a child and its parent.
-            guard let sheet, self.frontSheet === sheet, self.strokes.targets(sheet.escapeID),
+            guard let sheet, self.frontSheet === sheet, !self.menuInFront, self.strokes.targets(sheet.escapeID),
                   self.permits(.keyboardEscape, flags: flags, at: time) else { return }
             self.answerEscape(in: sheet, flags: flags, afterDispatch: true)
         }
@@ -160,13 +162,20 @@ final class MagicTapWindow: UIWindow {
     /// original modifiers, or reinterpret a cached command on a new screen.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
-            guard let key = press.key, permits(press) else { return true }
-            // Offer a plain Escape to the front sheet alone. Even if its
-            // handler opens a question, this same press can go no further.
-            if let sheet = sheetForEscape(key) {
-                answerEscape(in: sheet, flags: key.modifierFlags, afterDispatch: false)
-                return false
+            guard let key = press.key else { return true }
+            if key.keyCode == .keyboardEscape {
+                guard press.phase == .began, press.window == nil || press.window === self else { return true }
+                let front = frontSheet
+                let target = sheetForEscape(key, on: front)
+                switch strokes.windowEscape(over: front?.escapeID, flags: key.modifierFlags, at: press.timestamp) {
+                case .answer:
+                    if let target { answerEscape(in: target, flags: key.modifierFlags, afterDispatch: false) }
+                    return false
+                case .ignore: return false
+                case .forward: return true
+                }
             }
+            guard permits(press) else { return true }
             guard let host = shortcutHost else { return true }
             // The shortcut can present a different controller synchronously.
             let presenter = frontController
@@ -404,6 +413,18 @@ struct PhoneKeyPresses {
     func targets(_ sheet: UUID?) -> Bool {
         guard case let .sheet(original) = escapeTarget else { return false }
         return original == sheet
+    }
+
+    /// A refused bare Escape is different from a key owed to UIKit.
+    enum WindowEscape { case answer, ignore, forward }
+
+    /// UIKit can dismiss an editor itself if the window forwards a bare
+    /// Escape. That would skip the editor's question on a protected down,
+    /// a repeat, or a press that started over a menu or another sheet.
+    mutating func windowEscape(over sheet: UUID?, flags: UIKeyModifierFlags, at time: TimeInterval) -> WindowEscape {
+        let permitted = take(.keyboardEscape, flags: flags, at: time)
+        if targets(sheet) { return permitted ? .answer : .ignore }
+        return sheet != nil && flags.isEmpty ? .ignore : .forward
     }
 
     /// Accept the previous flags only for the very next Escape on a new

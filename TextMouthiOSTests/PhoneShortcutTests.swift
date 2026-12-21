@@ -7,6 +7,38 @@ import XCTest
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
 final class PhoneShortcutTests: XCTestCase {
+    /// Returning an unclaimed bare Escape to UIKit can close a full-screen
+    /// editor without its question. Keep protected keys and repeats out
+    /// of that default dismissal, even after a question has gone away.
+    func testRefusedEscapeDoesNotFallThroughToSystemDismissal() {
+        var keys = PhoneKeyPresses()
+        let sheet = UUID()
+        keys.observe(.keyboardLeftControl, phase: .began, flags: .control, at: 1)
+        keys.observe(.keyboardLeftAlt, phase: .began, flags: [.control, .alternate], at: 1.1)
+        keys.observe(.keyboardLeftAlt, phase: .ended, flags: .control, at: 2)
+        keys.observe(.keyboardLeftControl, phase: .ended, flags: [], at: 2.01)
+        keys.observe(.keyboardEscape, phase: .began, flags: [], at: 2.02)
+        XCTAssertTrue(keys.routesEscape(to: sheet, flags: []))
+        XCTAssertEqual(keys.windowEscape(over: sheet, flags: [], at: 2.02), .ignore)
+        XCTAssertEqual(keys.windowEscape(over: sheet, flags: [], at: 3), .ignore)
+        keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 4)
+
+        keys.observe(.keyboardEscape, phase: .began, flags: [], at: 5)
+        XCTAssertFalse(keys.routesEscape(to: nil, flags: []))
+        XCTAssertEqual(keys.windowEscape(over: sheet, flags: [], at: 5), .ignore)
+        keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 6)
+        keys.observe(.keyboardEscape, phase: .began, flags: [], at: 7)
+        XCTAssertTrue(keys.routesEscape(to: sheet, flags: []))
+        XCTAssertEqual(keys.windowEscape(over: sheet, flags: [], at: 7), .answer)
+        XCTAssertEqual(keys.windowEscape(over: sheet, flags: [], at: 8), .ignore)
+        keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 9)
+
+        // UIKit still owns a front question, and its own modified keys.
+        XCTAssertEqual(keys.windowEscape(over: nil, flags: [], at: 10), .forward)
+        keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 11)
+        XCTAssertEqual(keys.windowEscape(over: sheet, flags: .control, at: 12), .forward)
+    }
+
     /// A button can have a compact menu without a menu on screen.
     /// Such a button must not deprive an editor of its discard question.
     func testMenuMustBeVisibleToKeepEscape() {
