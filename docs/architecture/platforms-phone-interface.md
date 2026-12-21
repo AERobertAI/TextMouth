@@ -84,7 +84,10 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   The same check protects the [screen's other keys](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone).
 - The import question turns it off (`interactiveDismissDisabled(true)`), so only an answer settles it.
   A scrub on the question must leave it open.
-- New from Text asks before a scrub discards nonblank text.
+- New from Text asks before Escape or a scrub discards nonblank text.
+  Record keeps its close question and waits for a take that is starting, ending or being saved.
+  The audio editor asks to close, and its markers sheet cancels an edit to a name before closing.
+  Export gives both inputs to `escape()`, which stops the work even when its Close button would let it run.
 - The Library handles Edit Mode first, then follows `PhoneEscapePolicy`.
   It returns one of three outcomes:
   - `clearSearch`, if the search field holds text, wherever the screen is.

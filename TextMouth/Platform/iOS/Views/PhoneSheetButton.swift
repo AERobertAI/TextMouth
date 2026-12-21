@@ -62,6 +62,14 @@ extension View {
     /// The title bar needs no extra button, and a field keeps its focus.
     func phoneSheetEscape(perform action: @escaping @MainActor () -> Void) -> some View {
         accessibilityAction(.escape) { action() }
+            // Preserve the key in focused content such as Sounds. SwiftUI
+            // takes a handled press out of the chain before it reaches the
+            // window. Without a focused view the window takes it instead.
+            .onKeyPress(.escape, phases: .down) { press in
+                guard press.modifiers.isEmpty else { return .ignored }
+                action()
+                return .handled
+            }
             .background(PhoneSheetEscape(action: action).frame(width: 0, height: 0))
     }
 }

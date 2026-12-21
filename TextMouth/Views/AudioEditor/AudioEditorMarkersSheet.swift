@@ -66,6 +66,17 @@ struct AudioEditorMarkersSheet: View {
         .padding()
         // The list scrolls by itself, so a phone's sheet adds no scrolling around it.
         .audioEditorSheetFrame(minWidth: 560, minHeight: 440, scrollsOnPhone: false)
+        #if os(iOS)
+        // The first Escape cancels a rename. A second closes the list.
+        .phoneSheetEscape {
+            if isRenaming {
+                renaming = nil
+                renamingChapter = nil
+            } else {
+                model.sheet = nil
+            }
+        }
+        #endif
     }
 
     /// Whether a marker's or a chapter marker's name is being typed.

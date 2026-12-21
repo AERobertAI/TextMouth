@@ -284,10 +284,9 @@ struct PhoneExportSheet: View {
                 returnFocus(to: model.lastExportWasShared ? .finished : .share)
             }
         }
-        // VoiceOver's escape gesture presses the bar's first button: Stop while an export runs, Close while the spoken audio
-        // file is made, and otherwise Cancel or Close, as Escape does on the Mac. It is on the whole sheet and not on its
-        // list, since focus stays in the bar once Export is pressed, and the bar is no part of the list.
-        .accessibilityAction(.escape) { escape() }
+        // Escape and the scrub both stop a running export, even while the bar
+        // offers Close to leave it running. Include the bar where focus stays after Export.
+        .phoneSheetEscape { escape() }
         // No swipe may close the sheet while an export runs, unless it is making the spoken audio file for a folder,
         // which goes on without it: Stop does.
         .interactiveDismissDisabled(model.isExporting && !model.goesOnWithoutItsSheet)

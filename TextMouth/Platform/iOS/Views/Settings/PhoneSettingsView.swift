@@ -640,11 +640,7 @@ struct PhoneSettingsView: View {
                         PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { openRow = nil }
                     }
             }
-            .accessibilityAction(.escape) { openRow = nil }
-            .onKeyPress(.escape) {
-                openRow = nil
-                return .handled
-            }
+            .phoneSheetEscape { openRow = nil }
         case .language:
             PhoneChoiceSheet(
                 title: row.title,

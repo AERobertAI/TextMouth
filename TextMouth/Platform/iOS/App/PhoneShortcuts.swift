@@ -88,7 +88,10 @@ struct PhoneShortcuts {
     /// recordings and double presses. Leave Tab and Escape to navigation.
     static func admits(_ key: KeyBinding, for action: ShortcutAction, scope: ShortcutScope) -> Bool {
         guard admits(key) else { return false }
-        if key.key == "escape" { return action == .editorClearSelection && key == KeyBinding(key: "escape") }
+        // The editor is a full-screen presentation on the phone.
+        // Its Escape requests Close. Keep Clear Selection in the list
+        // only if it has another binding that can actually run.
+        if key.key == "escape" { return false }
         if key.key == "tab" { return action == .moveBetweenContentAndControls && KeyBinding.contentAndControlsKeys.contains(key) }
         if key.isLetterAlone && (scope == .library || !reader.contains(action) && library.contains(action)) { return false }
         return key.command || key.control || !needsCommandOrControl(action)

@@ -98,7 +98,7 @@ struct PhoneRecordSheet: View {
                 }
                 // A take is never lost to a swipe: Close asks first.
                 .interactiveDismissDisabled(model.closeNeed != .nothing || model.isSettling)
-                .accessibilityAction(.escape) {
+                .phoneSheetEscape {
                     if !model.isSettling, !isAskingToClose { close() }
                 }
                 .sheet(isPresented: $isChoosingMicrophone, onDismiss: {

@@ -21,6 +21,14 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 4))
     }
 
+    /// The Mac's Clear Selection must not advertise or record the
+    /// iPhone editor's Close key. Other bindings remain available.
+    func testEscapeIsReservedEvenInTheAudioEditor() {
+        let action = ShortcutAction.editorClearSelection
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "escape"), for: action, scope: action.defaultScope))
+        XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "k", command: true), for: action, scope: action.defaultScope))
+    }
+
     /// Help has a dedicated chord that cannot be stolen by a recorded key.
     func testHelpRequiresExplicitCommand() {
         XCTAssertEqual(PhoneShortcuts.help, KeyBinding(key: "/", command: true))

@@ -15,7 +15,7 @@ import SwiftUI
 /// screen has opened.
 ///
 /// Typed text goes only by Cancel (B106). No swipe closes the screen over it,
-/// and VoiceOver's two-finger scrub asks first, as the text editor's does
+/// and Escape and VoiceOver's two-finger scrub ask first, as the text editor's does
 /// (`PhoneFileEditorView`).
 ///
 /// The Mac's Open in Editor and Reload from Editor are not here: they hand
@@ -104,7 +104,7 @@ struct PhoneNewFromTextSheet: View {
         }
         .interactiveDismissDisabled(model.canAdd)
         // On the whole sheet, since the bar is no part of the form.
-        .accessibilityAction(.escape) {
+        .phoneSheetEscape {
             if model.canAdd { isAskingToDiscard = true } else { onCancel() }
         }
     }

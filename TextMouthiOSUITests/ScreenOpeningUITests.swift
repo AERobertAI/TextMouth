@@ -69,6 +69,26 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(deselect.exists, "The book is no longer checked:\n\(app.debugDescription)")
     }
 
+    /// The text area has keyboard focus. A press here asks before
+    /// discarding, and declining must leave all the typed text intact.
+    func testEscapeKeepsTypedTextUntilDiscardIsConfirmed() throws {
+        try requireSound("Typing into New from Text")
+        let app = try launch(sendingTheBook: false)
+        openNewFromText(in: app)
+        let text = app.textViews[Self.newBookTextArea]
+        try type("The typesetter circled the missing comma.", intoFieldLabeled: Self.newBookTextArea, isTextArea: true, in: app)
+        let before = try XCTUnwrap(text.value as? String)
+        XCTAssertFalse(before.isEmpty)
+        try pressHardwareEscape()
+        let discard = app.alerts["Discard your changes?"]
+        XCTAssertTrue(discard.appears(within: Self.patience), "Escape did not ask about the draft:\n\(app.debugDescription)")
+        discard.buttons["Cancel"].tap()
+        XCTAssertTrue(discard.waitForNonExistence(timeout: Self.patience))
+        XCTAssertEqual(text.value as? String, before)
+        app.navigationBars["New Book from Text"].buttons["Cancel"].tap()
+        XCTAssertTrue(text.waitForNonExistence(timeout: Self.patience))
+    }
+
     /// Three different panel buttons have the same key. The reader and its
     /// shortcuts must be ready again after each presentation, including
     /// when Escape has already been pressed once in this launch.

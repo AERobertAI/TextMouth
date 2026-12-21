@@ -53,7 +53,7 @@ struct PhoneFileEditorView: View {
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             }
-            .accessibilityAction(.escape) { cancel() }
+            .phoneSheetEscape { cancel() }
         }
     }
 

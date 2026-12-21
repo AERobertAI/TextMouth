@@ -9,6 +9,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Keyboard and VoiceOver on the iPhone
 
 - On the iPhone, a hardware keyboard's Escape closes the list of shortcuts, Sleep Timer, Headings and Bookmarks.
+  Escape and VoiceOver's two-finger scrub ask before discarding a recording, edits or nonblank text in New Book from Text.
+  They stop a running export.
 
 ## 0.6.10 (date to come)
 

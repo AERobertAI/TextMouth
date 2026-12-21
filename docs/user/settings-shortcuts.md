@@ -187,6 +187,10 @@ Leave the field, with Tab, to use those keys as shortcuts.
   Holding Command alone does not open TextMouth's list.
   Close it with Escape or with its Close button.
   Escape also closes Sleep Timer, Headings and Bookmarks.
+- Escape and VoiceOver's two-finger scrub ask before discarding nonblank text in New Book from Text.
+  In Record and the audio editor they press Close, keeping your take or edits until you answer.
+  In Export they stop a running export, even when Close would leave it running.
+  An import question waits for you to choose an answer.
 - In Settings, under Navigation, "Shortcuts" opens the list, grouped as on the Mac, where each action is a row that opens its own form to record or reset keys.
   At the top are the notes on keys that are not free, the double-press time, and "Try a Double Press"; "Reset to Defaults" is last.
 - TextMouth reserves Command-Slash for help and refuses Control-Option, Command-Space and Command-Tab.

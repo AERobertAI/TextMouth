@@ -126,7 +126,7 @@ struct LibraryViewEditorSheet: View {
                 }
             }
             .onAppear { if initial == nil { initial = model.inputs } }
-            .accessibilityAction(.escape) { leave() }
+            .phoneSheetEscape { leave() }
             .alert(PhoneFileEditorWording.discardTitle, isPresented: $asksToDiscard) {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
                 Button(Wording.cancel, role: .cancel) {}

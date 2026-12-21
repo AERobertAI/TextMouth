@@ -218,7 +218,7 @@ struct LibraryIndexRecoverySheet: View {
                     PhoneListFocus.focus(Focus.lastAttempt, proxy: proxy, state: $focus)
                 }
         }
-        .accessibilityAction(.escape) { onContinue() }
+        .phoneSheetEscape { onContinue() }
         .alert(LibraryIndexRecoveryText.rebuildTitle, isPresented: $confirmingRebuild) {
             Button(PhoneAppWording.cancel, role: .cancel) {}
             Button(LibraryIndexRecoveryText.rebuildTitle, role: .destructive, action: onRebuild)

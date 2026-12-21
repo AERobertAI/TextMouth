@@ -27,6 +27,7 @@ final class PhoneEscapePolicyTests: XCTestCase {
         let sheet = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift")
         let source = try String(contentsOf: sheet, encoding: .utf8)
         XCTAssertTrue(source.contains(".interactiveDismissDisabled(model.canAdd)"))
+        XCTAssertTrue(source.contains(".phoneSheetEscape {"), "The key and the scrub must ask the same question")
         XCTAssertTrue(source.contains("if model.canAdd { isAskingToDiscard = true } else { onCancel() }"))
         let shared = AppSourceFile.folder.appendingPathComponent("Views/Library/TextInputView.swift")
         XCTAssertFalse(try String(contentsOf: shared, encoding: .utf8).contains(".accessibilityAction(.escape)"))
@@ -42,5 +43,6 @@ final class PhoneEscapePolicyTests: XCTestCase {
         let source = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(source.contains(".interactiveDismissDisabled(true)"))
         XCTAssertFalse(source.contains(".accessibilityAction(.escape)"), "A scrub answers the question")
+        XCTAssertFalse(source.contains(".phoneSheetEscape"), "A hardware Escape answers the question")
     }
 }
