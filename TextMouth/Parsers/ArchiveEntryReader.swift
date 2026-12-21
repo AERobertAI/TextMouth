@@ -184,11 +184,16 @@ package enum ArchiveListing {
     @TaskLocal package static var isEnforced = true
 
     /// Refuses `archive` when its listing left out an entry it holds
-    /// (`ZipCentralDirectory.shortfall(ofListing:of:)`). The caller counts
-    /// the entries as it reads them, so the archive is not listed again.
+    /// (`ZipCentralDirectory.shortfall(ofListing:of:lookingPastCount:)`). The
+    /// caller counts the entries as it reads them, so the archive is not
+    /// listed again.
     /// - Parameters:
     ///   - listed: How many entries the listing held, folders and links
     ///     among them.
+    ///   - lookingPastCount: Whether an entry that the archive's own count
+    ///     leaves out is looked for here. `UnlockedSources.refuseIfLocked`
+    ///     looks for one in every archive it scans for a password, so only
+    ///     an archive it is not asked about needs this (B114).
     ///   - damage: The caller's own error for a damaged file of its format,
     ///     given the path of the first entry the listing left out, as
     ///     TextMouth's own reading of the central directory names it, and
@@ -201,10 +206,11 @@ package enum ArchiveListing {
     package static func refuseShortListing(
         holding listed: Int,
         of archive: Archive,
+        lookingPastCount: Bool = false,
         damage: (_ file: String, _ reason: String) -> Error
     ) throws {
         guard isEnforced else { return }
-        switch ZipCentralDirectory.shortfall(ofListing: listed, of: archive) {
+        switch ZipCentralDirectory.shortfall(ofListing: listed, of: archive, lookingPastCount: lookingPastCount) {
         case nil:
             return
         case .leftOut(let entry):

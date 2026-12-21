@@ -57,7 +57,8 @@ package enum KFXPackage {
             case .zip, .other: break
             }
         }
-        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in
+        // A Kindle set has no password scan, which finds a file past the count.
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive, lookingPastCount: true) { _, _ in
             MOBIError.damaged("a file in the set's archive could not be read")
         }
         if isKindleCreate { return .kindleCreate }

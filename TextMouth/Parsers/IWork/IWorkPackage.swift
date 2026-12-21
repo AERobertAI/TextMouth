@@ -107,7 +107,10 @@ package enum IWorkPackage {
             }
             entries.append(entry)
         }
-        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in IWorkDamage.malformed }
+        // The archive inside a package has no password scan, which finds a file past the count.
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive, lookingPastCount: true) { _, _ in
+            IWorkDamage.malformed
+        }
         return entries
     }
 

@@ -51,7 +51,7 @@ package struct ZipDirectoryRecord: Equatable, Sendable {
 // MARK: - What a Listing Left Out
 
 /// What ZIPFoundation's listing of an archive (`for entry in archive`) left
-/// out of it (`ZipCentralDirectory.shortfall(ofListing:of:)`, B76).
+/// out of it (`ZipCentralDirectory.shortfall(ofListing:of:lookingPastCount:)`, B76).
 package enum ListingShortfall: Equatable, Sendable {
     /// The listing stopped at this entry, which the directory records.
     case leftOut(ZipDirectoryRecord)
@@ -132,14 +132,21 @@ package enum ZipCentralDirectory {
     /// directory is not read again. It is read, once, for a listing shorter
     /// than the count, and when the directory has room for 65,536 entries
     /// more than were listed, which a count of 16 bits cannot say.
-    package static func shortfall(ofListing listed: Int, of archive: Archive) -> ListingShortfall? {
+    /// - Parameter lookingPastCount: Whether the directory is read for a
+    ///   whole listing too, to find an entry the count leaves out. The
+    ///   password scan finds one as it reads the directory
+    ///   (`records(ofFileAt:checkingCancellation:onUncounted:)`), so this is
+    ///   for an archive that has had no such scan (B114).
+    package static func shortfall(
+        ofListing listed: Int, of archive: Archive, lookingPastCount: Bool = false
+    ) -> ListingShortfall? {
         guard let source = archive.data.map({ Source($0) }) ?? Source(fileAt: archive.url),
               let end = endRecord(in: source, anywhere: true, checkingCancellation: {}) else { return nil }
         // The directory lies between its start and the end record. The size
         // the record states can be wrong in an archive that reads soundly (B65).
         let reach = end.position >= end.directoryOffset ? end.position - end.directoryOffset : 0
         let isShort = UInt64(listed) < end.count
-        guard isShort || end.mayHaveWrapped else { return nil }
+        guard isShort || lookingPastCount || end.mayHaveWrapped else { return nil }
         // The four bytes after the directory say whether it ends there.
         guard reach <= largestDirectory, let directory = source.read(at: end.directoryOffset, count: Int(reach) + 4) else {
             return isShort ? .brokenDirectory : nil

@@ -216,6 +216,19 @@ final class ArchiveListingTests: XCTestCase {
         }
     }
 
+    /// Every reader refuses a book whose archive counts a file fewer than it
+    /// holds, which the listing never reaches. The password scan finds that
+    /// file for most of them; a Kindle set and the archive inside a zipped
+    /// Keynote package have no such scan (B114).
+    func testEveryReaderRefusesABookThatCountsAFileTooFew() throws {
+        for reader in try readers() {
+            let book = try copy(of: reader.book)
+            let files = try Archive(url: book, accessMode: .read).reduce(0) { count, _ in count + 1 }
+            try setRecordedEntryCount(UInt16(files - 1), in: book)
+            XCTAssertThrowsError(try reader.read(book), reader.book.lastPathComponent)
+        }
+    }
+
     /// An EPUB alone is still read from a damaged archive, as it always was:
     /// its report names each chapter that is missing, the one damaged and
     /// those lost after it.
@@ -258,6 +271,10 @@ final class ArchiveListingTests: XCTestCase {
         let kindleSet = try archive(of: [
             TestZIPEntry("book.kfx", Data(contentsOf: formatSampleURL("kfx/kfx-features.kfx"))), TestZIPEntry("note.txt", Data("note".utf8))
         ], pathExtension: "kfx-zip")
+        // The archive of a zipped Keynote package's objects, which is read inside a package.
+        let package = try Archive(url: formatSampleURL("keynote/tide-table-talk-package.key"), accessMode: .read)
+        let objects = try makeSandboxDirectory("ArchiveListing").appendingPathComponent("Index.zip")
+        _ = try package.extract(XCTUnwrap(package["Tide Table Talk.key/Index.zip"]), to: objects)
         let braille = try EBrailleFixtures.archive(
             EBrailleFixtures.files(body: "<p>\(EBrailleFixtures.cells("HELLO WORLD"))</p>", pageList: [("ebraille/vol0.html", "1")]), for: self
         )
@@ -271,6 +288,9 @@ final class ArchiveListingTests: XCTestCase {
             sample("pages/allotment-minutes.pages", iWork(.iworkPages)),
             sample("numbers/plant-sale.numbers", iWork(.iworkNumbers)),
             sample("keynote/tide-table-talk.key", iWork(.iworkKeynote)),
+            Reader(book: objects, namesTheFile: false, goesByFirstBytes: false) {
+                try iWork(.iworkKeynote)(self.archive(of: [TestZIPEntry("Talk.key/Index.zip", Data(contentsOf: $0))], pathExtension: "key"))
+            },
             sample("cbz/harbour-notices.cbz", namesTheFile: true) { url in
                 let comic = try PageImageArchive(url: url)
                 return (0..<comic.pageCount).map(comic.title(ofPage:)).joined(separator: "\n")
