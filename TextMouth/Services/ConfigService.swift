@@ -849,9 +849,8 @@ final class ConfigService: ObservableObject {
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
-                + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
+                + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key, SpreadsheetPreferences.progress.key]
                 + [FormattedTextFollowPolicy.movesVoiceOverPreference.key, AudioOriginalPolicy.olderBooksPreference.key]
-                + [SpreadsheetPreferences.progress.key]
                 + SyncPreferences.keys
 
             /// Pairs each key with the config.json field of the same name.

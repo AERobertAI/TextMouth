@@ -257,7 +257,7 @@ final class SheetRowsTests: XCTestCase {
     func testATableWithoutNamesToSayMovesNothing() throws {
         for rows in [[["Linen", "40"]], [["Linen"], ["Felt"], ["Cotton"]]] {
             let workbook = try Workbook { writer in
-                writer.beginSheet()
+                writer.beginSheet(named: nil)
                 for row in rows { try writer.addRow(row) }
             }
             let text = try workbook.text(.commas)
@@ -270,7 +270,7 @@ final class SheetRowsTests: XCTestCase {
     /// Markdown would read as its own is still the row's.
     func testMarksAndMarkdownInCells() throws {
         let workbook = try Workbook { writer in
-            writer.beginSheet()
+            writer.beginSheet(named: nil)
             try writer.addRow(["# Señal", "1. Größe", "*🧵*"])
             try writer.addRow(["- 🪡 e\u{301}", "<b>&amp;</b>", "[x](y)"])
             try writer.addRow(["> \u{feff}naïve", "| a | b |", "`c` \\"])
@@ -292,7 +292,7 @@ final class SheetRowsTests: XCTestCase {
     /// loses, keeps no map from being made.
     func testAnInvisibleSpaceAtTheEndOfTheText() throws {
         let workbook = try Workbook { writer in
-            writer.beginSheet()
+            writer.beginSheet(named: nil)
             for row in [["Item", "Count"], ["Pens\u{200b}", "12"], ["Ink", "3\u{200b}"]] { try writer.addRow(row) }
         }
         XCTAssertEqual(try workbook.former(of: .columnNames).chapters.map(\.text), [try workbook.text(.commas)])
