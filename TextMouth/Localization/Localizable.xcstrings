@@ -356,7 +356,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Cette adresse n’est pas privée (http) : d’autres personnes sur le réseau peuvent voir ce que vous récupérez."
+            "value" : "Cette adresse n’est pas privée (http) : d’autres personnes sur le réseau peuvent voir ce que vous récupérez."
           }
         },
         "he" : {
@@ -67172,7 +67172,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Cet iPhone est hors ligne ; le livre ne peut donc pas être téléchargé depuis %@."
+            "value" : "Cet iPhone est hors ligne ; le livre ne peut donc pas être téléchargé depuis %@."
           }
         },
         "he" : {
@@ -70484,7 +70484,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Écrire à %@ dans votre app de messagerie ?"
+            "value" : "Écrire à %@ dans votre app de messagerie ?"
           }
         },
         "he" : {
@@ -70796,7 +70796,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ouvrir %@ dans votre navigateur ?"
+            "value" : "Ouvrir %@ dans votre navigateur ?"
           }
         },
         "he" : {
@@ -74072,7 +74072,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Change la façon dont le texte du livre est affiché : mis en forme, brut ou masqué."
+            "value" : "Change la façon dont le texte du livre est affiché : mis en forme, brut ou masqué."
           }
         },
         "he" : {
@@ -74540,7 +74540,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » fonctionne dans le texte mis en forme."
+            "value" : "« %@ » fonctionne dans le texte mis en forme."
           }
         },
         "he" : {
@@ -78632,7 +78632,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Exportation terminée : %@, proposé dans la feuille de partage."
+            "value" : "Exportation terminée : %@, proposé dans la feuille de partage."
           }
         },
         "he" : {
@@ -81164,7 +81164,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« Partager » ouvre la feuille de partage après l’exportation. « Enregistrer dans un dossier » écrit les fichiers dans un dossier."
+            "value" : "« Partager » ouvre la feuille de partage après l’exportation. « Enregistrer dans un dossier » écrit les fichiers dans un dossier."
           }
         },
         "he" : {
@@ -119372,7 +119372,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ », l’une des tables braille propres à un Mac"
+            "value" : "« %@ », l’une des tables braille propres à un Mac"
           }
         },
         "he" : {
@@ -127556,7 +127556,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La table choisie écrit seulement du braille, elle n’est donc pas proposée pour lire des fichiers braille ; choisissez-en une autre."
+            "value" : "La table choisie écrit seulement du braille, elle n’est donc pas proposée pour lire des fichiers braille ; choisissez-en une autre."
           }
         },
         "he" : {
@@ -129116,7 +129116,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %1$@ » occupe %2$@ une fois décompressée. L’importer en livres séparés, ou ses pistes en un seul livre audio ?"
+            "value" : "« %1$@ » occupe %2$@ une fois décompressée. L’importer en livres séparés, ou ses pistes en un seul livre audio ?"
           }
         },
         "he" : {
@@ -192488,7 +192488,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Images restantes pour un autre passage : %@."
+            "value" : "Images restantes pour un autre passage : %@."
           }
         },
         "he" : {
@@ -192956,7 +192956,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Description des images : %1$@ sur %2$@."
+            "value" : "Description des images : %1$@ sur %2$@."
           }
         },
         "he" : {
@@ -197672,7 +197672,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vous avez sélectionné tous les livres du groupe « %@ » : aucun d’eux ne reste donc dans votre bibliothèque."
+            "value" : "Vous avez sélectionné tous les livres du groupe « %@ » : aucun d’eux ne reste donc dans votre bibliothèque."
           }
         },
         "he" : {
@@ -197933,19 +197933,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Vous avez sélectionné tous les livres de %lld de groupes : aucun d’eux ne reste donc dans votre bibliothèque."
+                  "value" : "Vous avez sélectionné tous les livres de %lld de groupes : aucun d’eux ne reste donc dans votre bibliothèque."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Vous avez sélectionné tous les livres de %lld groupe : aucun d’eux ne reste donc dans votre bibliothèque."
+                  "value" : "Vous avez sélectionné tous les livres de %lld groupe : aucun d’eux ne reste donc dans votre bibliothèque."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Vous avez sélectionné tous les livres de %lld groupes : aucun d’eux ne reste donc dans votre bibliothèque."
+                  "value" : "Vous avez sélectionné tous les livres de %lld groupes : aucun d’eux ne reste donc dans votre bibliothèque."
                 }
               }
             }
@@ -215552,7 +215552,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La table braille « %@ » de cet iPhone est liblouis %@, et non liblouis %@ comme à la lecture du livre ; TextMouth conserve donc le texte du livre tel qu’il était."
+            "value" : "La table braille « %@ » de cet iPhone est liblouis %@, et non liblouis %@ comme à la lecture du livre ; TextMouth conserve donc le texte du livre tel qu’il était."
           }
         },
         "he" : {
@@ -335960,7 +335960,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth relit « %@ ». Réessayez quand ce sera terminé."
+            "value" : "TextMouth relit « %@ ». Réessayez quand ce sera terminé."
           }
         },
         "he" : {
@@ -356984,7 +356984,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais « %@ » contient aussi d'autres fichiers, comme « %@ ». Pour ajouter le livre, placez ses fichiers dans un dossier à part, puis choisissez plutôt ce dossier avec %@."
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais « %@ » contient aussi d'autres fichiers, comme « %@ ». Pour ajouter le livre, placez ses fichiers dans un dossier à part, puis choisissez plutôt ce dossier avec %@."
           }
         },
         "he" : {
@@ -357140,7 +357140,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun des fichiers qu'il énumère n'y est, donc il n'y a rien à importer. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun des fichiers qu'il énumère n'y est, donc il n'y a rien à importer. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
           }
         },
         "he" : {
@@ -357296,7 +357296,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun livre n'y est : les autres fichiers du livre manquent ou ne sont pas à côté de lui. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun livre n'y est : les autres fichiers du livre manquent ou ne sont pas à côté de lui. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
           }
         },
         "he" : {
@@ -359324,7 +359324,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La version du fichier n’est pas une version que TextMouth connaît ; il a donc été laissé tel quel."
+            "value" : "La version du fichier n’est pas une version que TextMouth connaît ; il a donc été laissé tel quel."
           }
         },
         "he" : {
@@ -361892,7 +361892,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le nom du fichier désigne autre chose qu’un fichier ; les lignes utilisées sont donc conservées."
+            "value" : "Le nom du fichier désigne autre chose qu’un fichier ; les lignes utilisées sont donc conservées."
           }
         },
         "he" : {
@@ -362672,7 +362672,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le fichier n’a pas pu être lu ; les lignes utilisées sont donc conservées."
+            "value" : "Le fichier n’a pas pu être lu ; les lignes utilisées sont donc conservées."
           }
         },
         "he" : {
@@ -364388,7 +364388,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Une autre clé du fichier désigne la même langue et contient cette ligne ; c’est celle-là qui est utilisée."
+            "value" : "Une autre clé du fichier désigne la même langue et contient cette ligne ; c’est celle-là qui est utilisée."
           }
         },
         "he" : {
@@ -427640,7 +427640,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ouvre les réglages du flux : où vont ses téléchargements, et ce qu’il liste et télécharge."
+            "value" : "Ouvre les réglages du flux : où vont ses téléchargements, et ce qu’il liste et télécharge."
           }
         },
         "he" : {
@@ -448868,7 +448868,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dans %@ : %@"
+            "value" : "Dans %@ : %@"
           }
         },
         "he" : {
@@ -452408,7 +452408,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La Bibliothèque n’affiche aucun dossier ni aucune vue où rechercher ; toute la bibliothèque a donc été parcourue."
+            "value" : "La Bibliothèque n’affiche aucun dossier ni aucune vue où rechercher ; toute la bibliothèque a donc été parcourue."
           }
         },
         "he" : {
@@ -564716,7 +564716,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un chapitre trop imbriqué demandait une question, et la feuille était fermée : l’exportation s’est donc arrêtée."
+            "value" : "Un chapitre trop imbriqué demandait une question, et la feuille était fermée : l’exportation s’est donc arrêtée."
           }
         },
         "he" : {
@@ -565964,7 +565964,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ attend le Wi-Fi : « %2$@ » est désactivé dans les Réglages."
+            "value" : "%1$@ attend le Wi-Fi : « %2$@ » est désactivé dans les Réglages."
           }
         },
         "he" : {
@@ -566120,7 +566120,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Si l’option est activée, ce flux suit le réglage de la section %@ des Réglages ; désactivez-la pour lui donner son propre réglage."
+            "value" : "Si l’option est activée, ce flux suit le réglage de la section %@ des Réglages ; désactivez-la pour lui donner son propre réglage."
           }
         },
         "he" : {
@@ -566276,7 +566276,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abandonner vos modifications ?"
+            "value" : "Abandonner vos modifications ?"
           }
         },
         "he" : {
@@ -580460,7 +580460,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La synchronisation est activée : le livre est donc aussi retiré de la bibliothèque de votre Mac."
+            "value" : "La synchronisation est activée : le livre est donc aussi retiré de la bibliothèque de votre Mac."
           }
         },
         "he" : {
@@ -580616,7 +580616,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La synchronisation est activée : les livres sont donc aussi retirés de la bibliothèque de votre Mac."
+            "value" : "La synchronisation est activée : les livres sont donc aussi retirés de la bibliothèque de votre Mac."
           }
         },
         "he" : {
@@ -581396,7 +581396,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’actualisation en arrière-plan est désactivée pour TextMouth dans les Réglages de l’iPhone : les flux ne sont donc actualisés que lorsque TextMouth est ouvert."
+            "value" : "L’actualisation en arrière-plan est désactivée pour TextMouth dans les Réglages de l’iPhone : les flux ne sont donc actualisés que lorsque TextMouth est ouvert."
           }
         },
         "he" : {
@@ -583268,7 +583268,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le mode Économie d’énergie est activé : les flux ne sont donc actualisés que lorsque TextMouth est ouvert."
+            "value" : "Le mode Économie d’énergie est activé : les flux ne sont donc actualisés que lorsque TextMouth est ouvert."
           }
         },
         "he" : {
@@ -586232,7 +586232,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Définit la langue du modèle vocal. Une langue marquée « téléchargement requis » ne se télécharge que lorsque vous appuyez sur Télécharger."
+            "value" : "Définit la langue du modèle vocal. Une langue marquée « téléchargement requis » ne se télécharge que lorsque vous appuyez sur Télécharger."
           }
         },
         "he" : {
@@ -587324,7 +587324,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arrêter la synchronisation de cette bibliothèque ? Rien n’est supprimé, ni sur cet iPhone ni dans iCloud Drive."
+            "value" : "Arrêter la synchronisation de cette bibliothèque ? Rien n’est supprimé, ni sur cet iPhone ni dans iCloud Drive."
           }
         },
         "he" : {
@@ -588104,7 +588104,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ouvre Transcrire l’audio, qui démarre aussitôt si le modèle de la langue est sur cet iPhone ; sinon, téléchargez-le là, puis choisissez Transcrire."
+            "value" : "Ouvre Transcrire l’audio, qui démarre aussitôt si le modèle de la langue est sur cet iPhone ; sinon, téléchargez-le là, puis choisissez Transcrire."
           }
         },
         "he" : {
@@ -605864,7 +605864,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le fichier de ce livre est endommagé : impossible de le déverrouiller."
+            "value" : "Le fichier de ce livre est endommagé : impossible de le déverrouiller."
           }
         },
         "he" : {
@@ -606176,7 +606176,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Déverrouiller « %@ »"
+            "value" : "Déverrouiller « %@ »"
           }
         },
         "he" : {
@@ -672212,7 +672212,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La synchronisation est activée : ce que vous retirez ici est donc aussi supprimé sur vos autres appareils."
+            "value" : "La synchronisation est activée : ce que vous retirez ici est donc aussi supprimé sur vos autres appareils."
           }
         },
         "he" : {
@@ -729632,7 +729632,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Notes du présentateur :"
+            "value" : "Notes du présentateur :"
           }
         },
         "he" : {
@@ -737000,7 +737000,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chapitres conservés pendant une semaine : %1$@ sur %2$@. Ils restent jusqu’à ce qu’une autre exportation audio parlée démarre, ou que la voix, le texte, les substitutions ou les pauses du livre changent. Pour reprendre au chapitre %3$@, exportez la même plage à la même vitesse et à la même hauteur."
+            "value" : "Chapitres conservés pendant une semaine : %1$@ sur %2$@. Ils restent jusqu’à ce qu’une autre exportation audio parlée démarre, ou que la voix, le texte, les substitutions ou les pauses du livre changent. Pour reprendre au chapitre %3$@, exportez la même plage à la même vitesse et à la même hauteur."
           }
         },
         "he" : {
@@ -737660,7 +737660,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chapitres conservés pendant une semaine : tous, soit %@. Ils restent jusqu’à ce qu’une autre exportation audio parlée démarre, ou que la voix, le texte, les substitutions ou les pauses du livre changent. Pour créer le fichier audio à partir d’eux, exportez la même plage à la même vitesse et à la même hauteur."
+            "value" : "Chapitres conservés pendant une semaine : tous, soit %@. Ils restent jusqu’à ce qu’une autre exportation audio parlée démarre, ou que la voix, le texte, les substitutions ou les pauses du livre changent. Pour créer le fichier audio à partir d’eux, exportez la même plage à la même vitesse et à la même hauteur."
           }
         },
         "he" : {
@@ -742100,7 +742100,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %1$@ » est une Voix personnelle, que l’iPhone ne peut pas enregistrer dans un fichier. Choisissez une autre voix avec le bouton %2$@ du lecteur, puis exportez de nouveau."
+            "value" : "« %1$@ » est une Voix personnelle, que l’iPhone ne peut pas enregistrer dans un fichier. Choisissez une autre voix avec le bouton %2$@ du lecteur, puis exportez de nouveau."
           }
         },
         "he" : {
@@ -750044,7 +750044,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le moteur vocal de l’iPhone a refusé de lire une partie de « %@ », même avec ses chevrons rendus silencieux."
+            "value" : "Le moteur vocal de l’iPhone a refusé de lire une partie de « %@ », même avec ses chevrons rendus silencieux."
           }
         },
         "he" : {
@@ -787460,7 +787460,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Une modification faite sur un autre appareil a remplacé le texte de « %@ »."
+            "value" : "Une modification faite sur un autre appareil a remplacé le texte de « %@ »."
           }
         },
         "he" : {
@@ -787616,7 +787616,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth met à jour « %@ » avec du texte modifié sur un autre appareil. Réessayez quand ce sera terminé."
+            "value" : "TextMouth met à jour « %@ » avec du texte modifié sur un autre appareil. Réessayez quand ce sera terminé."
           }
         },
         "he" : {
@@ -790460,7 +790460,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ce livre a des modifications qu’iCloud Drive n’a pas encore ; son téléchargement reste donc."
+            "value" : "Ce livre a des modifications qu’iCloud Drive n’a pas encore ; son téléchargement reste donc."
           }
         },
         "he" : {
@@ -790928,7 +790928,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La copie dans iCloud Drive ne correspond pas à ce livre ; son téléchargement reste donc."
+            "value" : "La copie dans iCloud Drive ne correspond pas à ce livre ; son téléchargement reste donc."
           }
         },
         "he" : {
@@ -791240,7 +791240,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le livre est en cours d’utilisation ; son téléchargement ne peut donc pas être retiré."
+            "value" : "Le livre est en cours d’utilisation ; son téléchargement ne peut donc pas être retiré."
           }
         },
         "he" : {
@@ -791396,7 +791396,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le livre est conservé sur tous les appareils ; son téléchargement ne peut donc pas être retiré."
+            "value" : "Le livre est conservé sur tous les appareils ; son téléchargement ne peut donc pas être retiré."
           }
         },
         "he" : {
@@ -791708,7 +791708,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth n’a pas confirmé qu’iCloud Drive contient tous les fichiers de ce livre ; son téléchargement reste donc. Réessayez dans un instant."
+            "value" : "TextMouth n’a pas confirmé qu’iCloud Drive contient tous les fichiers de ce livre ; son téléchargement reste donc. Réessayez dans un instant."
           }
         },
         "he" : {
@@ -792020,7 +792020,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth ne peut pas vérifier la copie dans iCloud Drive tant que %@ est hors connexion ; le téléchargement reste donc."
+            "value" : "TextMouth ne peut pas vérifier la copie dans iCloud Drive tant que %@ est hors connexion ; le téléchargement reste donc."
           }
         },
         "he" : {
@@ -795020,7 +795020,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Restent sur %1$@ pour l’instant, jusqu’à la confirmation des copies d’iCloud Drive : %2$@."
+            "value" : "Restent sur %1$@ pour l’instant, jusqu’à la confirmation des copies d’iCloud Drive : %2$@."
           }
         },
         "he" : {
@@ -796964,7 +796964,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ : uniquement dans iCloud Drive. Conservez le dossier TextMouth Sync pour les ouvrir."
+            "value" : "%@ : uniquement dans iCloud Drive. Conservez le dossier TextMouth Sync pour les ouvrir."
           }
         },
         "he" : {
@@ -850148,7 +850148,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Réglages audio rétablis : %@, %@"
+            "value" : "Réglages audio rétablis : %@, %@"
           }
         },
         "he" : {
@@ -850304,7 +850304,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Réglages audio par défaut : %@, %@"
+            "value" : "Réglages audio par défaut : %@, %@"
           }
         },
         "he" : {
@@ -852248,7 +852248,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pour le remplacer quand même, utilisez « Recharger depuis le web » dans les Informations sur le livre."
+            "value" : "Pour le remplacer quand même, utilisez « Recharger depuis le web » dans les Informations sur le livre."
           }
         },
         "he" : {
@@ -852404,7 +852404,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » a changé pendant son rechargement. Réessayez."
+            "value" : "« %@ » a changé pendant son rechargement. Réessayez."
           }
         },
         "he" : {
@@ -852716,7 +852716,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Remplacer « %@ » par la page telle qu’elle est maintenant ?"
+            "value" : "Remplacer « %@ » par la page telle qu’elle est maintenant ?"
           }
         },
         "he" : {
@@ -853808,7 +853808,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« Recharger depuis le web » concerne un livre ajouté depuis une adresse web."
+            "value" : "« Recharger depuis le web » concerne un livre ajouté depuis une adresse web."
           }
         },
         "he" : {
@@ -854276,7 +854276,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » reste tel quel."
+            "value" : "« %@ » reste tel quel."
           }
         },
         "he" : {
@@ -855836,7 +855836,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » n’a pas changé."
+            "value" : "« %@ » n’a pas changé."
           }
         },
         "he" : {
@@ -856148,7 +856148,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » a été mis à jour depuis le web."
+            "value" : "« %@ » a été mis à jour depuis le web."
           }
         },
         "he" : {
