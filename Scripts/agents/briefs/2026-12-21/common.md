@@ -23,6 +23,12 @@ Read only the unscoped windows; "Weekly (Fable)" does not apply to you.
 - Name only the classes and areas your change can break; the orchestrator runs the full suite before a merge.
 - Another agent may work beside you. Claim your files on the board, and post a finding for a file you don't own.
 
+## Hand over at your train request
+
+The orchestrator's rule, so that every place holds an agent that works rather than waits: a builder doesn't wait for its train.
+When everything is committed, main is merged in, `make lint-tests` passes and the train is requested, read your own diff once more, stop your background waits, and send your report.
+A fresh Opus checker (`check.md`) takes over the branch, the train's result and every failure. `freeze` is the exception: it goes on with its own runs.
+
 ## Report
 
 At most 40 lines, as December 17's page says, with the documentation wording, the changelog sentence, and what the iPhone got or why not.
