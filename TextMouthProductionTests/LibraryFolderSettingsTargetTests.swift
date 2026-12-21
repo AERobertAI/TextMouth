@@ -147,8 +147,7 @@ final class FolderOrFeedSettingsShortcutTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("TextMouth/App/MenuCommands.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
-        XCTAssertTrue(text.contains("Button(ShortcutAction.folderOrFeedSettings.title)"))
-        XCTAssertTrue(text.contains("post(name: .showFolderOrFeedSettings"))
+        XCTAssertTrue(text.contains("ShortcutMenuItem(.folderOrFeedSettings, keys: keys)"))
     }
 }
 

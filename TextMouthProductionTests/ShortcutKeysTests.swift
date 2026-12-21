@@ -1,0 +1,236 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import TextMouth
+
+/// The keys a menu bar item, a context menu item, and a VoiceOver action name
+/// with their command (FR22): which keys a menu shows the Mac's way and which
+/// it says in the Shortcuts tab's words, the keys each kind of window has, and
+/// the menus and rows that name them, each following a changed or removed
+/// shortcut at once. `MenuKeyShortcutTests` reads the running app's menu bar,
+/// and `VoiceOverActionsTests` a view's actions. Every store is the test's own,
+/// and no menu opens.
+@MainActor
+final class ShortcutKeysTests: XCTestCase {
+
+    // MARK: - Keys Used Below
+
+    private let commandE = KeyBinding(key: "e", command: true)
+    private let optionCommandG = KeyBinding(key: "g", command: true, option: true)
+    private let controlCommandR = KeyBinding(key: "r", command: true, control: true)
+    private let shiftCommandUp = KeyBinding(key: "upArrow", command: true, shift: true)
+
+    // MARK: - How a Menu Shows a Key
+
+    /// A menu shows a key as a key equivalent, which it would act on, only
+    /// when the shortcut manager always takes that key first: an action's one
+    /// key, one press with Command or Control. It says every other in words,
+    /// which never act: a plain key, a double press, two keys, a key a text
+    /// field edits with, one a sheet's buttons answer, and the key of an
+    /// action that takes Shift along. The words are always the Shortcuts tab's.
+    func testAMenuShowsAsAKeyEquivalentOnlyAKeyTheManagerAlwaysTakes() {
+        let expected: [(action: ShortcutAction, keys: [KeyBinding], isKeyEquivalent: Bool, words: String)] = [
+            (.toggleEditMode, [commandE], true, "Command + E"),
+            (.goToPage, [optionCommandG], true, "Option + Command + G"),
+            (.goToPage, [KeyBinding(key: "g", control: true)], true, "Control + G"),
+            (.goBack, [KeyBinding(key: "[", command: true)], true, "Command + Left Bracket"),
+            (.whereAmI, [KeyBinding(key: "w")], false, "W"),
+            (.toggleEditMode, [commandE.asDoublePress(true)], false, "Command + E twice"),
+            (.togglePlayback, [KeyBinding(key: "space"), KeyBinding(key: "k")], false, "Space or K"),
+            (.toggleEditMode, [commandE, optionCommandG], false, "Command + E or Option + Command + G"),
+            (.moveBookUp, [shiftCommandUp], false, "Shift + Command + Up Arrow"),
+            (.removeFromLibrary, [KeyBinding(key: "delete", command: true)], false, "Command + Delete"),
+            (.goBack, [KeyBinding(key: ".", command: true)], false, "Command + Period"),
+            (.goBack, [KeyBinding(key: "tab", control: true)], false, "Control + Tab"),
+            (.increaseSpeed, [KeyBinding(key: "+", command: true)], false, "Command + Plus"),
+        ]
+        for (action, bindings, isKeyEquivalent, words) in expected {
+            let keys = ShortcutKeys([action: bindings])
+            XCTAssertEqual(keys.keyEquivalent(for: action) != nil, isKeyEquivalent, words)
+            XCTAssertEqual(keys.words(for: action), words)
+            XCTAssertEqual(KeyBinding.accessibleDisplayString(for: bindings), words, "the Shortcuts tab says it otherwise")
+        }
+    }
+
+    /// A menu command's key is its own item's to show and answer
+    /// (`View.menuCommandKey`), so a second item for the command, as the
+    /// Library menu's New Recording… is, says it in words.
+    func testAMenuCommandsKeyIsWordsOnAnyOtherItem() {
+        let keys = makeManager("menu-command").keys(in: .library)
+
+        XCTAssertNil(keys.keyEquivalent(for: .newRecording))
+        XCTAssertEqual(keys.words(for: .newRecording), "Option + Command + N")
+    }
+
+    /// A command with a name alone says its keys after it, and one that no key
+    /// runs, or that is no action, stays as it is. An action left without
+    /// keys is as one never given any.
+    func testANameSaysItsKeysOrStaysAsItIs() {
+        let keys = ShortcutKeys([.moveBookUp: [shiftCommandUp], .toggleEditMode: []])
+
+        XCTAssertEqual(keys.title("Move Up", naming: .moveBookUp), "Move Up, Shift + Command + Up Arrow")
+        for action in [nil, .toggleEditMode, .newFolder] as [ShortcutAction?] {
+            XCTAssertEqual(keys.title("Rename", naming: action), "Rename")
+            XCTAssertNil(keys.words(for: action))
+            XCTAssertNil(keys.keyEquivalent(for: action))
+        }
+        XCTAssertEqual(keys, ShortcutKeys([.moveBookUp: [shiftCommandUp]]))
+    }
+
+    // MARK: - The Keys of a Kind of Window
+
+    /// Each kind of window has the keys that act there: an action's where it
+    /// works, by default or as the user chose, none of the app's in an audio
+    /// editor's, none where no shortcut works, and no letter alone in a
+    /// Library window, whose list finds titles by letters.
+    func testEachKindOfWindowHasTheKeysThatActThere() {
+        let manager = makeManager("kinds-of-window")
+        XCTAssertEqual(manager.keys(in: .reader).words(for: .togglePlayback), "Space or K")
+        XCTAssertEqual(manager.keys(in: .library).words(for: .togglePlayback), "Space")
+        XCTAssertNil(manager.keys(in: .library).words(for: .whereAmI), "W finds a title")
+        XCTAssertEqual(manager.keys(in: .library).words(for: .goToView1), "Command + 1")
+        XCTAssertNil(manager.keys(in: .reader).words(for: .goToView1))
+        XCTAssertEqual(manager.keys(in: .reader).words(for: .showSleepTimer), "Shift + Command + T")
+        XCTAssertNil(manager.keys(in: .library).words(for: .showSleepTimer))
+        XCTAssertNil(manager.keys(in: .audioEditor).words(for: .showBookInfo))
+        XCTAssertEqual(manager.keys(in: nil), ShortcutKeys())
+
+        manager.setScope(.reader, for: .moveBookUp)
+
+        XCTAssertNil(manager.keys(in: .library).words(for: .moveBookUp))
+        XCTAssertEqual(manager.keys(in: .reader).words(for: .moveBookUp), "Shift + Command + Up Arrow")
+    }
+
+    /// A menu shown with one kind of window in front has its keys only then:
+    /// the items of a hidden menu still answer their key equivalents.
+    func testAHiddenMenuHasNoKeys() {
+        let manager = makeManager("hidden-menus")
+        for kind in [ShortcutWindowKind.library, .reader] {
+            XCTAssertEqual(manager.menuKeys(in: kind, front: kind), manager.keys(in: kind))
+            XCTAssertNotEqual(manager.keys(in: kind), ShortcutKeys())
+            for front in ShortcutWindowKind.allCases where front != kind {
+                XCTAssertEqual(manager.menuKeys(in: kind, front: front), ShortcutKeys(), "\(kind)'s menus with \(front) in front")
+            }
+            XCTAssertEqual(manager.menuKeys(in: kind, front: nil), ShortcutKeys())
+        }
+    }
+
+    /// Every key a Library's or a reader's menus show as a key equivalent is
+    /// the shortcut manager's before a menu could act on it, wherever the
+    /// keyboard is: on nothing, in a text field, or in a list, and in a sheet
+    /// as in the window itself. So no press acts twice, and none acts through
+    /// a menu where the manager leaves it to a field or a sheet. Restart
+    /// Sleep Timer is left out: its press writes the sleep timer's log.
+    func testTheManagerTakesEveryKeyAMenuCouldActOn() throws {
+        let manager = makeManager("taken-first")
+        for kind in [ShortcutWindowKind.library, .reader] {
+            let keys = manager.keys(in: kind)
+            let shown = ShortcutAction.allCases.filter { $0 != .restartSleepTimer && keys.keyEquivalent(for: $0) != nil }
+            XCTAssertGreaterThan(shown.count, 10, "\(kind): too few keys to have checked anything")
+            let window = makeShortcutWindow(kind)
+            let responders: [NSResponder?] = [nil, NSTextView(), NSTableView()]
+            for keyWindow in [window, makeShortcutSheet(on: window)] {
+                for action in shown {
+                    let press = try ShortcutKeyPresses.keyPress(of: try XCTUnwrap(manager.bindingsFor(action).first))
+                    for responder in responders {
+                        XCTAssertTrue(
+                            manager.handleKeyEvent(press, keyWindow: keyWindow, firstResponder: responder),
+                            "\(action.rawValue) in \(kind)\(keyWindow === window ? "" : "'s sheet"), the keyboard in \(String(describing: responder))"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Context Menus
+
+    /// A context menu's items show their window's keys, once each, and follow
+    /// a changed key, one pressed twice, a second key, and a removed one the
+    /// next time the menu opens, though the row is not drawn again.
+    func testAContextMenuShowsItsKeysAndFollowsEachChange() throws {
+        let manager = makeManager("context-menu")
+        let row = Text("A row")
+            .frame(width: 200, height: 40)
+            .contextMenu {
+                Button("Edit") {}.menuKey(.toggleEditMode)
+                Button("Up") {}.menuKey(.moveBookUp)
+                Button("Select") {}.menuKey(nil)
+            }
+            .namesShortcutKeys(of: manager, in: .library)
+        try withHostedView(row, size: NSSize(width: 200, height: 40), until: { ShownMenuKeys.contextMenu(in: $0) != nil }) { hosting in
+            let others = ["Up (Shift + Command + Up Arrow)", "Select"]
+            XCTAssertEqual(ShownMenuKeys.contextMenuItems(in: hosting), ["Edit [⌘E]"] + others)
+            // The key shown is the one that acts, on every keyboard and in a
+            // right-to-left language.
+            let edit = try XCTUnwrap(ShownMenuKeys.contextMenu(in: hosting)?.items.first)
+            XCTAssertFalse(edit.allowsAutomaticKeyEquivalentLocalization)
+            XCTAssertFalse(edit.allowsAutomaticKeyEquivalentMirroring)
+
+            let changes: [(keys: [KeyBinding], shown: String)] = [
+                ([controlCommandR], "Edit [⌃⌘R]"),
+                ([commandE.asDoublePress(true)], "Edit (Command + E twice)"),
+                ([commandE, controlCommandR], "Edit (Command + E or Control + Command + R)"),
+                ([], "Edit"),
+                ([commandE], "Edit [⌘E]"),
+            ]
+            for (keys, shown) in changes {
+                XCTAssertNil(manager.updateBindings(for: .toggleEditMode, to: keys))
+                XCTAssertTrue(
+                    waitUntil(timeout: 5) { ShownMenuKeys.contextMenuItems(in: hosting) == [shown] + others },
+                    "the menu shows \(ShownMenuKeys.contextMenuItems(in: hosting)) in place of \(shown)"
+                )
+            }
+        }
+    }
+
+    /// Choosing a menu's item does what its key does: it posts its command's
+    /// own notification, once, whatever the item is titled. The items are the
+    /// menu bar's, in a context menu, where a test can choose them.
+    func testChoosingAnItemPostsItsCommand() throws {
+        let keys = makeManager("choosing").keys(in: .library)
+        let size = NSSize(width: 200, height: 40)
+        let row = Text("A row")
+            .frame(width: size.width, height: size.height)
+            .contextMenu {
+                ShortcutMenuItem(.toggleEditMode, keys: keys)
+                ShortcutMenuItem(.moveBookUp, titled: "Up", keys: keys)
+            }
+        try withHostedView(row, size: size, until: { ShownMenuKeys.contextMenu(in: $0) != nil }) { hosting in
+            XCTAssertEqual(ShownMenuKeys.contextMenuItems(in: hosting), ["Edit Mode [⌘E]", "Up (Shift + Command + Up Arrow)"])
+            let menu = try XCTUnwrap(ShownMenuKeys.contextMenu(in: hosting))
+            let posted = PostedShortcutActions(on: .default)
+            for index in menu.items.indices {
+                menu.performActionForItem(at: index)
+            }
+            let expected = [ShortcutAction.toggleEditMode, .moveBookUp].map(\.notificationName.rawValue)
+            XCTAssertTrue(waitUntil(timeout: 5) { posted.names == expected }, "choosing them posted \(posted.names)")
+        }
+    }
+
+    // MARK: - The App's Windows
+
+    /// The app gives the Library window and the reader window the keys that
+    /// act in them, for their context menus and VoiceOver actions to name.
+    /// SwiftUI makes both windows where a test cannot host them, so this reads
+    /// the app's source.
+    func testTheAppGivesEachWindowItsKeys() throws {
+        let app = try XCTUnwrap(try AppSourceFile.all().first { $0.path == "Platform/macOS/App/TextMouthApp.swift" })
+        for kind in ["library", "reader"] {
+            XCTAssertTrue(app.text.contains(".namesShortcutKeys(of: shortcutManager, in: .\(kind))"), kind)
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// A shortcut manager with the default keys, from a preferences store of
+    /// the test's own, watching no key presses and posting where nothing
+    /// listens.
+    private func makeManager(_ label: String) -> KeyboardShortcutManager {
+        KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("shortcut-keys-\(label)"),
+            installsEventMonitor: false,
+            notificationCenter: NotificationCenter()
+        )
+    }
+}

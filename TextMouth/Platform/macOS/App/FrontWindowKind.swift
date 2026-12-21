@@ -16,12 +16,17 @@ final class FrontWindowKind: ObservableObject {
     /// The kind of window in front, or nil with none.
     @Published private(set) var kind: ShortcutWindowKind?
 
+    /// The window in front: AppKit's main window, or its key window while no
+    /// window is main. A test gives one of its own, never shown, and calls
+    /// `refresh()`, to read the menus as they are over that kind of window.
+    var frontWindow: @MainActor () -> NSWindow? = { NSApp.mainWindow ?? NSApp.keyWindow }
+
     /// The notification observers, kept for the app's life.
     private var observers: [NSObjectProtocol] = []
 
     /// Follows the window in front from now on.
     private init() {
-        kind = Self.kind(of: NSApp.mainWindow ?? NSApp.keyWindow)
+        kind = Self.kind(of: frontWindow())
         let center = NotificationCenter.default
         // A window that becomes main or key is in front at once; one that
         // resigns, or the app going away or coming back, leaves the next
@@ -44,8 +49,8 @@ final class FrontWindowKind: ObservableObject {
     }
 
     /// Takes the kind of the window now in front, published when it changed.
-    private func refresh() {
-        let current = Self.kind(of: NSApp.mainWindow ?? NSApp.keyWindow)
+    func refresh() {
+        let current = Self.kind(of: frontWindow())
         if current != kind {
             kind = current
         }
