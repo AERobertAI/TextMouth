@@ -1495,6 +1495,7 @@ targets:
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthProductionTests/MOBIFixture.swift
+      - TextMouthProductionTests/NarratedEPUBFixture.swift
       - TextMouthProductionTests/KF8Fixture.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/LegacyExcelTestSupport.swift
@@ -1637,6 +1638,7 @@ targets:
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
       - TextMouthProductionTests/EPUBLinkAddressTests.swift
+      - TextMouthModuleTests/EPUBMediaOverlayTests.swift
       - TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift
       - TextMouthProductionTests/EPUBPackageEditorTests.swift
       - TextMouthProductionTests/EPUBRoundTripSupport.swift
@@ -1745,6 +1747,7 @@ targets:
       - TextMouthProductionTests/LegacyPowerPointSlidesTests.swift
       - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
+      - TextMouthProductionTests/NarratedEPUBFixture.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
       - TextMouthModuleTests/ODSReaderTests.swift

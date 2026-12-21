@@ -1,0 +1,378 @@
+import TextMouthArchives
+import XCTest
+@testable import TextMouthParsers
+
+// MARK: - An EPUB's Narration
+
+/// Reading an EPUB 3's Media Overlays (FMT46): the phrases of the
+/// publisher's narration in the order they play, each with the words it
+/// reads, the headings the navigation gives them, and what the narration
+/// leaves out.
+final class EPUBMediaOverlayTests: XCTestCase {
+    private typealias Document = NarratedEPUBFixture.Document
+    private typealias Par = NarratedEPUBFixture.Par
+
+    /// The narration of the book `fixture` writes.
+    private func narration(of fixture: NarratedEPUBFixture) throws -> EPUBNarration {
+        try EPUBNarration(ofBookAt: fixture.write(in: self), title: fixture.title)
+    }
+
+    /// The narration of a book of one document, one.xhtml, whose body is
+    /// `body` and whose overlay reads `pars`.
+    private func narration(_ body: String, _ pars: [Par]) throws -> EPUBNarration {
+        try narration(of: NarratedEPUBFixture(documents: [Document("one", body, pars: pars)]))
+    }
+
+    /// Each phrase as "start-end: words", its passages apart at " / ".
+    private func lines(of narration: EPUBNarration) -> [String] {
+        narration.phrases.map { phrase in
+            "\(phrase.clip.startTime)-\(phrase.clip.endTime): " + phrase.passages.map(\.text).joined(separator: " / ")
+        }
+    }
+
+    /// Each section as its headings, each with its level, then its clips.
+    private func outline(of narration: EPUBNarration) -> [String] {
+        narration.sections.map { section in
+            let headings = section.headingsBefore.map { "\($0.level) \($0.title)" } + ["\(section.level) \(section.title)"]
+            let clips = section.clips.map { "\($0.file) \($0.startTime)-\($0.endTime)" }
+            return (headings + clips).joined(separator: ", ")
+        }
+    }
+
+    // MARK: The Sample
+
+    /// The sample book reads its three paragraphs in three stretches of one
+    /// file, each timed in another form of the SMIL clock, under the heading
+    /// its navigation gives the document. Its own heading is read by nobody.
+    func testTheSampleBookGivesItsPhrasesAndItsHeading() throws {
+        let sample = try copyOfFormatSample("epub3-media-overlays/three-tones-read-along.epub")
+        let narration = try EPUBNarration(ofBookAt: sample, title: "Three Tones, Read Along")
+        XCTAssertEqual(lines(of: narration), [
+            "0.0-1.0: This paragraph belongs to the first tone, 440 hertz.",
+            "1.0-2.0: This one belongs to the second tone, 660 hertz.",
+            "2.0-3.0: And this one to the third tone, 880 hertz.",
+        ])
+        XCTAssertEqual(narration.phrases.compactMap { $0.passages.first?.paragraph }, [1, 2, 3], "the heading is paragraph 0")
+        XCTAssertEqual(outline(of: narration), ["1 Chapter One, \(narration.phrases[0].clip.audioPath) 0.0-3.0"])
+        XCTAssertEqual(narration.unnarratedLetters, "ChapterOne".count)
+        XCTAssertTrue(narration.readsMostOfTheText)
+    }
+
+    /// The package document says whether any document of the book is read
+    /// aloud, which tells an import to look for a narration.
+    func testThePackageDocumentTellsOfItsOverlays() throws {
+        let cases: [(pars: [Par]?, narrated: Bool)] = [([Par("one.xhtml#a", 0, 1)], true), (nil, false)]
+        for (pars, narrated) in cases {
+            let book = try NarratedEPUBFixture(documents: [Document("one", "<p id=\"a\">A</p>", pars: pars)]).write(in: self)
+            XCTAssertEqual(try EPUBParser.readMetadata(url: book).hasMediaOverlays, narrated)
+        }
+    }
+
+    // MARK: Words
+
+    /// Words read one by one keep the marks and spaces between them, which
+    /// no narrated element holds, and the paragraphs they stand in.
+    func testWordsReadOneByOneKeepTheirMarksAndParagraphs() throws {
+        let narration = try narration("""
+            <p><span id="a">Hello</span>, <span id="b">big</span>
+            <span id="c">world</span>.</p><p><span id="d">Good</span>-<span id="e">bye</span>!</p>
+            """, ["a", "b", "c", "d", "e"].enumerated().map { Par("one.xhtml#\($1)", Double($0), Double($0) + 0.5) })
+        XCTAssertEqual(narration.phrases.flatMap(\.passages), [
+            .init(text: "Hello,", paragraph: 0), .init(text: " big", paragraph: 0), .init(text: " world.", paragraph: 0),
+            .init(text: "Good-", paragraph: 1), .init(text: "bye!", paragraph: 1),
+        ])
+        XCTAssertEqual(narration.unnarratedLetters, 0)
+    }
+
+    /// Words before a paragraph's first narrated element are read with it,
+    /// and a line break or a table cell keeps words apart.
+    func testWordsNobodyReadsJoinTheNarratedWordsBesideThem() throws {
+        let narration = try narration("""
+            <p>12. <span id="a">First<br/>line</span> <sup>3</sup></p>
+            <table><tr><td id="b">Left</td><td>right</td></tr></table>
+            """, [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 2)])
+        XCTAssertEqual(lines(of: narration), ["0.0-1.0: 12. First line 3", "1.0-2.0: Left right"])
+    }
+
+    /// A narrated element that holds others is read in its own words, and a
+    /// narrated document in all of its paragraphs.
+    func testAnElementOfSeveralParagraphsIsDividedAtThem() throws {
+        XCTAssertEqual(
+            lines(of: try narration("<div id=\"a\"><p>One.</p><p>Two <b id=\"b\">bold</b> words.</p></div>", [
+                Par("one.xhtml#a", 0, 2), Par("one.xhtml#b", 2, 3),
+            ])),
+            ["0.0-2.0: One. / Two words.", "2.0-3.0:  bold"]
+        )
+        XCTAssertEqual(
+            lines(of: try narration("<h1>One</h1><p>Two</p>", [Par("one.xhtml", 0, 2)])), ["0.0-2.0: One / Two"]
+        )
+    }
+
+    /// An element read in two stretches one after the other has its words
+    /// once; one read again later has them again.
+    func testAnElementReadTwiceInARowHasItsWordsOnce() throws {
+        let narration = try narration("<p id=\"a\">Refrain.</p><p id=\"b\">Verse.</p>", [
+            Par("one.xhtml#a", 0, 1), Par("one.xhtml#a", 9, 10), Par("one.xhtml#b", 1, 2), Par("one.xhtml#a", 2, 3),
+        ])
+        XCTAssertEqual(lines(of: narration), [
+            "0.0-1.0: Refrain.", "9.0-10.0: ", "1.0-2.0: Verse.", "2.0-3.0: Refrain.",
+        ])
+    }
+
+    /// Scripts, hidden text, and page numbers give no words, and an image
+    /// gives its alternative text only where it is read. What nobody reads
+    /// is counted, but for those and the book's contents.
+    func testWhatIsNoTextIsNeitherReadNorCounted() throws {
+        let narration = try narration("""
+            <nav epub:type="toc"><ol><li><a href="one.xhtml">Contents</a></li></ol></nav>
+            <p><img src="a.png" alt="An unread picture"/></p><p hidden="">Hidden</p><script>var x;</script>
+            <p>Nine more.</p>
+            <p id="a">Before <span id="page" epub:type="pagebreak" title="7">7</span>after <img src="b.png" alt="a cat"/>.</p>
+            """, [Par("one.xhtml#a", 0, 1), Par("one.xhtml#page", 1, 2)])
+        XCTAssertEqual(lines(of: narration), ["0.0-1.0: Before after a cat.", "1.0-2.0: "])
+        XCTAssertEqual(narration.unnarratedLetters, "Ninemore".count)
+        XCTAssertEqual(narration.narratedLetters, "Beforeafteracat".count)
+    }
+
+    /// The narration is an audiobook's only when it reads at least half of
+    /// the text.
+    func testANarrationOfASampleOfTheBookDoesNotReadMostOfIt() throws {
+        let sample = Document("one", "<p id=\"a\">Four</p>", pars: [Par("one.xhtml#a", 0, 1)])
+        for (rest, readsMost) in [("four", true), ("fives", false)] {
+            let narration = try narration(of: NarratedEPUBFixture(documents: [sample, Document("two", "<p>\(rest)</p>")]))
+            XCTAssertEqual(narration.readsMostOfTheText, readsMost, rest)
+        }
+    }
+
+    // MARK: Order and Headings
+
+    /// The overlays play in the order of the documents that name them, one
+    /// shared by two documents once, whatever the order of the text in them.
+    func testOverlaysPlayInReadingOrderEachOnce() throws {
+        let narration = try narration(of: NarratedEPUBFixture(documents: [
+            Document("two", "<p id=\"a\">Second in name.</p>", pars: [Par("two.xhtml#a", 5, 6), Par("three.xhtml#a", 6, 7)]),
+            Document("three", "<p id=\"a\">Shared.</p>", overlayOf: "two"),
+            Document("one", "<p id=\"a\">B</p><p id=\"b\">A</p>", pars: [Par("one.xhtml#b", 0, 1), Par("one.xhtml#a", 1, 2)]),
+        ]))
+        XCTAssertEqual(
+            lines(of: narration), ["5.0-6.0: Second in name.", "6.0-7.0: Shared.", "0.0-1.0: A", "1.0-2.0: B"]
+        )
+    }
+
+    /// Each heading of the navigation starts at the first words read from
+    /// its place on. A part's heading opens its first chapter's section; one
+    /// that leads to text nobody reads, before a chapter as high as itself
+    /// or after the last words read, is left out; and what is read before
+    /// the first heading is named after the book.
+    func testHeadingsStartWhereTheNarrationReachesThem() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("title", "<p id=\"a\">The book</p>", pars: [Par("title.xhtml#a", 0, 1)]),
+            Document("rights", "<p>All rights</p>"),
+            Document("one", """
+                <section id="part"><h1>Part</h1><section id="first"><h2 id="h"><a name="inside"/>First</h2><p id="a">One</p></section>
+                <section id="second"><p id="b">Two</p></section></section>
+                """, pars: [Par("one.xhtml#h", 10, 11), Par("one.xhtml#a", 11, 12), Par("one.xhtml#b", 12, 13)]),
+            Document("index", "<p>Index</p>"),
+        ])
+        fixture.contents = """
+            <li><a href="rights.xhtml">Rights</a></li>
+            <li><a href="one.xhtml#part">Part</a><ol><li><a href="one.xhtml#inside">First</a></li>
+            <li><a href="one.xhtml#second">Second</a></li></ol></li>
+            <li><a href="index.xhtml">Index</a></li>
+            """
+        XCTAssertEqual(outline(of: try narration(of: fixture)), [
+            "1 The Narrated Book, OEBPS/audio/voice.wav 0.0-1.0",
+            "1 Part, 2 First, OEBPS/audio/voice.wav 10.0-12.0",
+            "2 Second, OEBPS/audio/voice.wav 12.0-13.0",
+        ])
+    }
+
+    /// A heading whose element is missing starts with its document, one
+    /// whose document is missing is left out, and an NCX beside the
+    /// navigation document adds none.
+    func testHeadingsThatLeadNowhere() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">One</p>", pars: [Par("one.xhtml#a", 0, 1)]),
+            Document("two", "<p id=\"a\">Two</p><p id=\"b\">More</p>", pars: [Par("two.xhtml#a", 1, 2), Par("two.xhtml#b", 2, 3)]),
+        ])
+        fixture.contents = "<li><a href=\"gone.xhtml\">Gone</a></li><li><a href=\"two.xhtml#gone\">Two</a></li>"
+        fixture.items = "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>"
+        fixture.files["OEBPS/toc.ncx"] = Data("""
+            <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap><navPoint id="n">
+            <navLabel><text>More</text></navLabel><content src="two.xhtml#b"/></navPoint></navMap></ncx>
+            """.utf8)
+        XCTAssertEqual(outline(of: try narration(of: fixture)), [
+            "1 The Narrated Book, OEBPS/audio/voice.wav 0.0-1.0", "1 Two, OEBPS/audio/voice.wav 1.0-3.0",
+        ])
+    }
+
+    // MARK: Clips
+
+    /// A section plays on through the pauses overlays leave out between
+    /// phrases, and goes straight on over a longer break, backward, or into
+    /// another file. A missing end plays to the end of the file.
+    func testPausesBetweenPhrasesAreHeard() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">Words</p>", pars: [
+                Par("one.xhtml#a", 0, 1), Par("one.xhtml#a", 1.4, 2), Par("one.xhtml#a", 4, 5),
+                Par("one.xhtml#a", 8, 9), Par("one.xhtml#a", 3, 4), Par("one.xhtml#a", 4, 5, audio: "audio/two.wav"),
+                Par("one.xhtml#a", begin: nil, end: nil, audio: "audio/three.wav"),
+                Par("one.xhtml#a", begin: "500ms", end: "1min", audio: "audio/three.wav"),
+            ]),
+        ])
+        for name in ["two", "three"] { fixture.audio["audio/\(name).wav"] = Data("x".utf8) }
+        XCTAssertEqual(try narration(of: fixture).sections.map { $0.clips.map { "\($0.file.suffix(9)) \($0.startTime)-\($0.endTime)" } }, [[
+            "voice.wav 0.0-5.0", "voice.wav 8.0-9.0", "voice.wav 3.0-4.0", "o/two.wav 4.0-5.0",
+            "three.wav 0.0-0.0", "three.wav 0.5-60.0",
+        ]])
+    }
+
+    /// A clip that plays nothing, or audio the book doesn't hold, is passed
+    /// over, and the words it reads count as left out.
+    func testAudioTheBookLacksIsPassedOver() throws {
+        let narration = try narration(
+            "<p id=\"a\">Gone</p><p id=\"b\">Web</p><p id=\"c\">Still</p><p id=\"d\">Read</p>", [
+                Par("one.xhtml#a", 0, 1, audio: "audio/gone.wav"), Par("one.xhtml#b", 0, 1, audio: "https://example.org/a.wav"),
+                Par("one.xhtml#c", 2, 2), Par("one.xhtml#d", 0, 1, audio: "Audio/VOICE.wav"),
+            ]
+        )
+        XCTAssertEqual(lines(of: narration), ["0.0-1.0: Read"])
+        XCTAssertEqual(narration.phrases[0].clip.audioPath, "OEBPS/audio/voice.wav", "the archive's own spelling")
+        XCTAssertEqual(narration.unnarratedLetters, "GoneWebStill".count)
+    }
+
+    // MARK: Books That Are Refused
+
+    /// A reference that climbs out of the book, or names a file of this
+    /// device, is refused wherever the narration makes it.
+    func testReferencesOutOfTheBookAreRefused() throws {
+        let text = "<p id=\"a\">Words</p>"
+        for (audio, words) in [
+            ("../../secret.wav", "one.xhtml#a"), ("%2e%2e/%2e%2e/secret.wav", "one.xhtml#a"),
+            ("file:///etc/secret.wav", "one.xhtml#a"), (NarratedEPUBFixture.voice, "../../../one.xhtml#a"),
+        ] {
+            XCTAssertThrowsError(try narration(text, [Par(words, 0, 1, audio: audio)]), "\(audio) \(words)") { error in
+                let reference = audio == NarratedEPUBFixture.voice ? words : audio
+                XCTAssertEqual(
+                    error as? EPUBNarrationError, .referenceOutsideBook(reference: reference, file: "OEBPS/one.smil")
+                )
+            }
+        }
+
+        var fixture = NarratedEPUBFixture(documents: [Document("one", text, pars: [Par("one.xhtml#a", 0, 1)])])
+        fixture.files["OEBPS/content.opf"] = Data("""
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/><manifest>
+            <item id="one" href="one.xhtml" media-type="application/xhtml+xml" media-overlay="o"/>
+            <item id="o" href="../../one.smil" media-type="application/smil+xml"/>
+            </manifest><spine><itemref idref="one"/></spine></package>
+            """.utf8)
+        XCTAssertThrowsError(try narration(of: fixture)) { error in
+            XCTAssertEqual(
+                error as? EPUBNarrationError, .referenceOutsideBook(reference: "../../one.smil", file: "OEBPS/content.opf")
+            )
+        }
+    }
+
+    /// A damaged overlay, one that defines entities of its own, and a
+    /// narrated document that can't be read each stop the narration, named
+    /// as an EPUB's files are. A damaged document nobody reads doesn't.
+    func testDamageStopsTheNarrationOnlyWhereItReads() throws {
+        let documents = [
+            Document("one", "<p id=\"a\">Words</p>", pars: [Par("one.xhtml#a", 0, 1)]), Document("two", "<p>Unread</p>"),
+        ]
+        func assertStops(_ files: [String: Data], naming path: String, _ message: String) {
+            var fixture = NarratedEPUBFixture(documents: documents)
+            fixture.files = files
+            XCTAssertThrowsError(try narration(of: fixture), message) { error in
+                switch error {
+                case EPUBParserError.damagedFile(let file, _), EPUBParserError.unsafeFile(let file, _):
+                    XCTAssertEqual(file, path, message)
+                default:
+                    XCTFail("\(message): \(error)")
+                }
+            }
+        }
+        let overlay = NarratedEPUBFixture.smil("<par><text src=\"one.xhtml#a\"/><audio src=\"audio/voice.wav\"/></par>")
+        assertStops(["OEBPS/one.smil": Data(overlay.dropLast(9).utf8)], naming: "OEBPS/one.smil", "cut short")
+        let entity = overlay.replacingOccurrences(of: "<smil", with: "<!DOCTYPE smil [<!ENTITY a \"b\">]><smil")
+        assertStops(["OEBPS/one.smil": Data(entity.utf8)], naming: "OEBPS/one.smil", "entities of its own")
+        let deep = String(repeating: "<div>", count: 400)
+        assertStops(["OEBPS/one.xhtml": Data(deep.utf8)], naming: "OEBPS/one.xhtml", "nested too deeply")
+
+        let unread = try NarratedEPUBFixture(documents: documents).write(in: self)
+        try damageData(of: "OEBPS/two.xhtml", in: unread)
+        XCTAssertEqual(lines(of: try EPUBNarration(ofBookAt: unread, title: "")), ["0.0-1.0: Words"])
+        try damageData(of: "OEBPS/one.xhtml", in: unread)
+        XCTAssertThrowsError(try EPUBNarration(ofBookAt: unread, title: ""), "its words are damaged")
+    }
+
+    /// An encrypted document stops the narration even when nobody reads it,
+    /// as it stops the book's text (B28); encrypted audio is passed over.
+    func testEncryptedFiles() throws {
+        /// A book whose encryption list names `path`, which holds `data`.
+        func book(encrypting path: String, holding data: Data) -> NarratedEPUBFixture {
+            var fixture = NarratedEPUBFixture(documents: [
+                Document("one", "<p id=\"a\">Words</p>", pars: [Par("one.xhtml#a", 0, 1)]), Document("two", "<p>Unread</p>"),
+            ])
+            fixture.files[path] = data
+            fixture.files["META-INF/encryption.xml"] = Data("""
+                <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
+                <enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/>
+                <enc:CipherData><enc:CipherReference URI="\(path)"/></enc:CipherData></enc:EncryptedData></encryption>
+                """.utf8)
+            return fixture
+        }
+        let cipher = Data([0x8F, 0x01, 0x22, 0x9C])
+        XCTAssertThrowsError(try narration(of: book(encrypting: "OEBPS/two.xhtml", holding: cipher))) { error in
+            guard case EPUBParserError.copyProtected = error else { return XCTFail("\(error)") }
+        }
+        let silent = try narration(of: book(encrypting: "OEBPS/audio/voice.wav", holding: cipher))
+        XCTAssertEqual(silent.phrases, [])
+        XCTAssertEqual(silent.sections, [])
+        XCTAssertFalse(silent.readsMostOfTheText)
+    }
+
+    // MARK: Copying the Audio
+
+    /// Every file the narration plays is copied once, under a name of its
+    /// own: two files whose names differ only in capitals would be one file
+    /// on a disk that ignores them. Audio it doesn't play stays behind.
+    func testEachAudioFileIsCopiedUnderItsOwnName() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">Words</p>", pars: ["a/voice.wav", "b/voice.wav", "c/VOICE.wav", "a/voice.wav"].map {
+                Par("one.xhtml#a", 0, 1, audio: $0)
+            }),
+        ])
+        fixture.audio = Dictionary(uniqueKeysWithValues: ["a/voice.wav", "b/voice.wav", "c/VOICE.wav", "unheard.wav"].map {
+            ($0, Data("the sound of \($0)".utf8))
+        })
+        let book = try fixture.write(in: self)
+        let folder = try makeSandboxDirectory("NarrationAudio")
+        let names = try EPUBNarration(ofBookAt: book, title: "").copyAudio(ofBookAt: book, to: folder)
+
+        XCTAssertEqual(names.count, 3)
+        XCTAssertEqual(Set(names.values.map { $0.lowercased() }).count, 3, "\(names)")
+        XCTAssertEqual(namesOfFiles(in: folder).count, 3)
+        for (path, name) in names {
+            let copied = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertEqual("OEBPS/" + copied.dropFirst("the sound of ".count), path)
+        }
+    }
+
+    // MARK: SMIL
+
+    /// Every clip of a `par` is given the text the `par` names, wherever in
+    /// it the `text` stands, and a `par` inside another keeps its own.
+    func testEachClipKnowsTheTextItsParNames() throws {
+        let smil = NarratedEPUBFixture.smil("""
+            <par><audio src="1.wav"/><text src="a#1"/></par>
+            <par><text src="a#2"/><seq><audio src="2.wav"/><audio src="3.wav"/></seq></par>
+            <par><text src="a#4"/><par><text src="a#5"/><audio src="5.wav"/></par><audio src="4.wav"/></par>
+            <seq><audio src="6.wav"/></seq>
+            """)
+        let clips = try DAISYAudioSMILParser(data: Data(smil.utf8), file: "one.smil").parse()
+        XCTAssertEqual(clips.map { "\($0.file) \($0.textSource)" }, [
+            "1.wav a#1", "2.wav a#2", "3.wav a#2", "5.wav a#5", "4.wav a#4", "6.wav ",
+        ])
+    }
+}
