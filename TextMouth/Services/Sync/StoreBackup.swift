@@ -8,7 +8,8 @@ import TextMouthParsers
 struct StoreBackupResult: Equatable, Sendable {
     /// The manifest's file name in `Books/<id>/`.
     var manifestName: String
-    /// The manifest as written.
+    /// The manifest as written, for this device's pointer. It marks a
+    /// checked source even where the written one must not (B141).
     var manifest: StoreManifest
     /// How many bytes of blobs this run copied into the folder (blobs already there aren't copied again).
     var bytesCopied: Int64

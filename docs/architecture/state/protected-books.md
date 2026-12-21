@@ -86,8 +86,8 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
   The backstops are `generateReportedCacheContent`, `saveContentAnalysis`, `saveBookInfo(for:contentIndex:)`, and `updateContentIndex`.
 - The sync backup leaves out a protected book's `content.md`, content index and `.editedText.json`.
   Of the files whose names start with `content.md.`, only [the book's own file](library-sync-store.md#a-book-whose-own-file-has-such-a-name) can go into the backup.
-  If an older backup left the file out of the pointer, an upgrade can send the protected copy back after Remove Password.
-  Before installing it over the plain file, the receiving device saves the plain file as a [kept download](library-sync-store.md#a-local-edit-during-a-download).
+  If an older backup left that file out, the upgraded device can still send its protected copy after another one removed the password.
+  A device with the plain file keeps it and saves the protected one as a [kept download](library-sync-store.md#a-local-edit-during-a-download).
 - A duplicate is judged by the checksum of the file as it is, so the same book without its password is not a duplicate of it.
 
 ## Removing a password

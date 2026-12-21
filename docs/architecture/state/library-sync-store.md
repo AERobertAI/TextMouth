@@ -50,12 +50,21 @@ When the row or record names such a file as the book's own, a new backup marks i
 If an older writer sends different bytes and this device has checked its copy, `StoreFetch` saves the incoming file as a [kept download](#a-local-edit-during-a-download).
 The next backup restores the checked copy once it is here.
 If the writer leaves the file out, a device that removed its checked copy keeps the digest it needs to fetch the book again.
+Remove Download keeps a checked copy's mark even where the store's manifest came from an older writer and lacks it.
+The only book file a version lists is the book, unless this device knows its replacement.
+A device that never had the file takes it too: an older backup may have left it out while it had a password.
+An older TextMouth leaves a former file beside its replacement and lists both: `readManifest` takes the replacement alone, and later backups leave the former file out.
+A book of several files, such as a DAISY book, keeps a file with such a name.
 
-On upgrade the pointer can name the new manifest but still give the old digest, or give the new digest with a zero time for a file missing from an earlier protected backup.
+On upgrade the pointer can name the new manifest but still give the old digest, give the new digest with a zero time for a file missing from an earlier protected backup, or list no book file at all.
 Before uploading, `needsSourceCheck(in:source:)` sends that book through the usual update even when the manifest names agree.
-If the two versions disagree, the device takes the manifest's file and keeps the other bytes as a download.
-An older backup can also leave the source out of its pointer entirely.
-Then an upgrade can mark an earlier download as a new revision.
+If the two versions disagree, `StoreUpdatePlan.make` asks whether the local bytes can be an older download (`mayBeOlder`):
+- bytes the store doesn't hold were made here, since no blob is ever deleted, so they stay the book and the manifest's file becomes a kept download;
+- bytes it holds, and any protected file, give way to the manifest's file and become the kept download.
+
+An older backup can also leave a protected source out of its pointer entirely.
+That device can't tell whether another one has removed the password since, so `back(up:)` sends the file without the mark.
+A device with another edition keeps its own, saves the protected file as a kept download and sends its edition back.
 Before installing a change under the same name, both an update and a full fetch save the differing local file as a kept download.
 
 ## Blobs, backup, and fetch
@@ -114,12 +123,12 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
   It drops the entry for a former `content.md.` file missing from that package.
   The row or record identifies the replacement even when its name and format both change.
-  If a different revision arrives under the old name, it becomes a kept download and the row keeps naming the replacement.
+  If a different revision arrives under the old name before the replacement is sent, or without the mark after that, it becomes a kept download and the row keeps naming the replacement.
+  A marked file is the book its writer holds, so it can take an ordinary file's place like any other replacement.
   After the first upload, the pointer can recover the replacement even if an older backup names only the previous file or omits a protected file altogether.
   When an older backup left a protected file out of the pointer, the file on disk tells the device to download the replacement.
   A device taking the replacement checks the new file before retiring the old one.
   It keeps the old file as a download only if its bytes match neither the checked earlier edition nor the replacement.
-  Loose copies left beside a replacement by an older TextMouth stay out of later backups.
 
 The baseline and the registers part ways here.
 `SyncEngine.heldContents()` is the content from the baseline: the version this device uploaded or took.
