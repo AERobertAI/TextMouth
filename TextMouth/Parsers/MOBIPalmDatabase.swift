@@ -94,9 +94,6 @@ package struct MOBIView: Sendable {
     /// The window's bytes as an array.
     package var array: [UInt8] { Array(bytes[range]) }
 
-    /// The window's bytes, copied out of the file.
-    package var data: Data { bytes.subdata(in: range) }
-
     /// Whether the four bytes at `offset` are the ASCII `tag`, false when
     /// they are not there.
     package func hasTag(_ tag: String, at offset: Int) -> Bool {
