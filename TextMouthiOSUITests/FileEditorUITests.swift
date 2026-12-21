@@ -93,9 +93,8 @@ final class FileEditorUITests: TextMouthUITestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists, "Cancel asked about changes when there were none")
     }
 
-    /// Cancel with changes asks before it throws them away: its question's
-    /// Cancel keeps the editor open with the text typed, and Discard closes
-    /// it back to the reader.
+    /// Escape and Cancel both ask before discarding changes. Declining the
+    /// question leaves the edits intact. Discard returns to the reader.
     func testCancelWithChangesAsksBeforeItDiscardsThem() throws {
         try requireSound("Typing")
         let app = try launchIntoTheReader()
@@ -103,14 +102,21 @@ final class FileEditorUITests: TextMouthUITestCase {
         let area = textView(in: app)
         try type(Self.typed, into: area, named: "editor's text view", in: app)
 
-        app.buttons["Cancel"].tap()
-
         let question = app.alerts["Discard your changes?"]
-        XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing with a change typed:\n\(app.debugDescription)")
-        question.buttons["Cancel"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The question stayed up")
-        XCTAssertTrue(area.exists, "The question's Cancel closed the editor")
-        XCTAssertTrue((area.value as? String)?.contains(Self.typed) == true, "The text typed was lost")
+
+        /// Check the same safeguards from the focused field and the toolbar.
+        func keepChanges(after action: String) {
+            XCTAssertTrue(question.appears(within: Self.patience), "\(action) asked nothing with a change typed:\n\(app.debugDescription)")
+            question.buttons["Cancel"].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The question stayed up")
+            XCTAssertTrue(area.exists, "The question's Cancel closed the editor")
+            XCTAssertTrue((area.value as? String)?.contains(Self.typed) == true, "The text typed was lost")
+        }
+
+        try pressHardwareEscape()
+        keepChanges(after: "Escape")
+        app.buttons["Cancel"].tap()
+        keepChanges(after: "Cancel")
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")
