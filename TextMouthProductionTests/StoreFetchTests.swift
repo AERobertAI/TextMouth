@@ -20,7 +20,9 @@ final class StoreFetchTests: XCTestCase {
     }
 
     /// Backs up a book of three files and makes the other device's placeholder.
-    private func makeWorld(named source: String = "book.txt") throws -> World {
+    /// Without a recorded source the content.md.* entry has exactly the
+    /// old fields, as it did before B141.
+    private func makeWorld(named source: String = "book.txt", recorded: Bool = true) throws -> World {
         let sandbox = try makeSandboxDirectory("store-fetch")
         let original = sandbox.appendingPathComponent("A.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
@@ -30,7 +32,8 @@ final class StoreFetchTests: XCTestCase {
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
         let folder = SyncFolder(root: drive.root, access: drive)
         let storeID = UUID()
-        let backup = try StoreBackup(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingA")).back(up: original, bookID: bookID, source: source)
+        let writer = StoreBackup(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingA"))
+        let backup = try writer.back(up: original, bookID: bookID, source: recorded ? source : nil)
 
         // The other device: its own record, and a pointer naming the manifest, every file away.
         let placeholder = sandbox.appendingPathComponent("B.tmb", isDirectory: true)
@@ -42,13 +45,14 @@ final class StoreFetchTests: XCTestCase {
         return World(drive: drive, fetch: fetch, backup: backup, placeholder: placeholder, original: original)
     }
 
-    /// Downloads the book on the other device as 0.6.9 does one whose own
-    /// file has a reserved name: a loose file, which the pointer lists
-    /// without a mark, and which no record there names.
+    /// A 0.6.9 download writes just these five fields into each pointer
+    /// entry. Its record does not yet name the file.
     private func downloadWithOlderVersion(_ world: World) async throws {
         try await world.fetch.fetch(package: world.placeholder)
         var theirs = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
-        for index in theirs.files.indices { theirs.files[index].reservedContent = nil }
+        theirs.files = theirs.files.map {
+            StorePointer.File(path: $0.path, sha256: $0.sha256, size: $0.size, modified: $0.modified, onThisDevice: $0.onThisDevice)
+        }
         try StoreFetch.write(theirs, in: world.placeholder)
     }
 
@@ -181,6 +185,56 @@ final class StoreFetchTests: XCTestCase {
         try letTheDriveDownloadAgain(world)
         try await world.fetch.fetch(package: world.original)
         XCTAssertEqual(try Data(contentsOf: source), revised)
+    }
+
+    /// A replacement can already be on disk with its predecessor's pointer.
+    /// No fresh import should be needed to send the revised source (B141).
+    func testAnExistingSourceNamedLikeTheCacheSendsItsNewBytes() async throws {
+        let name = "content.md.notes.txt"
+        let world = try makeWorld(named: name, recorded: false)
+        let old = try XCTUnwrap(world.backup.manifest.files.first { $0.path == name })
+        XCTAssertEqual(old.role, "content")
+        XCTAssertNil(old.cacheNamedSource)
+        try await downloadWithOlderVersion(world)
+        let package = world.placeholder
+        let source = package.appendingPathComponent(name)
+        let book = Book(id: bookID, title: "Notes", format: .txt, filePath: source.path,
+                        md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: package)
+        let prior = try XCTUnwrap(StoreFetch.pointer(in: package))
+        let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+
+        // A re-read and the copy kept of an edit change no source bytes.
+        let kept = "content.md.edited-20261220T081530Z-2"
+        for path in ["content.md", "contentIndex.json", kept] {
+            try Data("local reading".utf8).write(to: package.appendingPathComponent(path))
+        }
+        XCTAssertFalse(StoreBackup.looksChanged(package, since: prior))
+        XCTAssertEqual(try backup.back(up: package, bookID: bookID).manifestName, prior.manifest)
+
+        let revised = Data("The revised minutes.".utf8)
+        try revised.write(to: source)
+        XCTAssertTrue(StoreBackup.looksChanged(package, since: prior))
+        XCTAssertTrue(StoreBackup.looksChanged(package, since: prior, source: name))
+        let next = try backup.back(up: package, bookID: bookID)
+        XCTAssertNotEqual(next.manifestName, prior.manifest)
+        XCTAssertTrue(StoreBackup.needsNewManifest(existing: world.backup.manifest, files: next.manifest.files))
+        XCTAssertEqual(next.manifest.contentPath, name)
+        XCTAssertFalse(next.manifest.files.contains { $0.path == kept })
+        try backup.markUploaded(package: package, bookID: bookID, result: next)
+        let update = try await world.fetch.update(package: world.original, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(update.changedPaths, [name])
+        XCTAssertTrue(update.changedContent)
+        XCTAssertEqual(try Data(contentsOf: world.original.appendingPathComponent(name)), revised)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: world.original.appendingPathComponent("content.md").path))
+        XCTAssertEqual(try Data(contentsOf: world.original.appendingPathComponent("contentIndex.json")), Data("an index".utf8))
+        XCTAssertFalse(StoreBackup.looksChanged(package, since: try XCTUnwrap(StoreFetch.pointer(in: package))))
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(kept)), Data("local reading".utf8))
+
+        // The receiver's row can still have its placeholder name after a
+        // stop. Its pointer must suffice until the row has been saved.
+        let pending = try backup.back(up: world.original, bookID: bookID, source: SyncPlaceholder.defaultContentName)
+        XCTAssertEqual(pending.manifestName, next.manifestName)
     }
 
     /// On a device someone went back to 0.6.9 on, that version lists the

@@ -105,11 +105,17 @@ struct StoreBackup: Sendable {
         return PackageFileNames.isPackageContentName(top, source: source) ? "content" : "other"
     }
 
-    /// Whether the file at `relativePath` is text TextMouth reads out of the book's own file: content.md, the
-    /// copies Edit Text keeps beside it, and the content index. Each device reads its own, so two devices'
-    /// copies of one book differ in these files and are still the same book.
+    /// The conservative rule without a book's record. A content.md.* file
+    /// may hold plain text from a protected book. Only the source the
+    /// record names can override this rule (B141).
     static func isDerivedText(_ relativePath: String) -> Bool {
-        derivedTextNames.contains(relativePath) || relativePath.hasPrefix(TextMouthPaths.contentMarkdownFileName + ".")
+        derivedTextNames.contains(relativePath) || PackageFileNames.hasTextCachePrefix(relativePath)
+    }
+
+    /// Only a possible book file needs the extra mark. The kept-copy
+    /// spellings already have their own rule (`reservedContent`, B135).
+    static func couldBeCacheNamedSource(_ path: String) -> Bool {
+        PackageFileNames.hasTextCachePrefix(path) && role(of: path) == "content"
     }
 
     /// Whether the file at `relativePath` is the text or the index a device reads from the book's own file,
@@ -164,11 +170,21 @@ struct StoreBackup: Sendable {
         var url: URL
         var role: String
 
+        /// Only the source confirmed by the row or record can be sent
+        /// under a name older devices mistake for derived text.
+        var cacheNamedSource: Bool
+
         /// The source was identified while listing the package.
-        var reservedContent: Bool { role == "content" && PackageFileNames.isKeptCopy(path) }
+        var confirmedSource: Bool { cacheNamedSource || (role == "content" && PackageFileNames.isKeptCopy(path)) }
 
         /// A reserved source is distinct from the text read out of it.
-        var travels: Bool { reservedContent || StoreBackup.travels(path) }
+        var travels: Bool { confirmedSource || StoreBackup.travels(path) }
+
+        /// Preserve the distinction whether the blob was reused or copied.
+        func entry(digest: String, blob: String, size: Int64) -> StoreManifest.File {
+            StoreManifest.File(path: path, sha256: digest, blob: blob, role: role, size: size,
+                               cacheNamedSource: cacheNamedSource ? true : nil)
+        }
     }
 
     /// Every file of the package at `package` that the manifest holds, by path. Throws
@@ -191,14 +207,29 @@ struct StoreBackup: Sendable {
             let values = try url.resourceValues(forKeys: Set(keys))
             let path = String(url.standardizedFileURL.path.dropFirst(base.count + 1))
             if values.isSymbolicLink == true { throw SyncProblem.damaged(file: path) }
-            let bookFile = PackageFileNames.isKeptCopy(path) ? original : nil
+            let candidate = couldBeCacheNamedSource(path)
+            let bookFile = candidate || PackageFileNames.isKeptCopy(path) ? original : nil
             if isLeftOut(path, source: bookFile) {
                 if values.isDirectory == true { walker.skipDescendants() }
                 continue
             }
-            if values.isRegularFile == true { found.append(PackageFile(path: path, url: url, role: role(of: path, source: bookFile))) }
+            if values.isRegularFile == true {
+                let named = candidate && PackageFileNames.isSource(PackageFileNames.topLevelName(path), of: bookFile)
+                found.append(PackageFile(path: path, url: url, role: role(of: path, source: bookFile), cacheNamedSource: named))
+            }
         }
         return found
+    }
+
+    /// A pointer written before B141 lacks the mark. Compare the source
+    /// already named in the package against its old digest and time too.
+    /// This avoids republishing an unchanged download after an upgrade.
+    private static func travelingEntries(in pointer: StorePointer, beside files: [PackageFile]) -> [StorePointer.File] {
+        lazy var sources = Set(files.lazy.filter(\.cacheNamedSource).map(\.path))
+        return pointer.files.filter { entry in
+            entry.travels || (entry.cacheNamedSource == nil && PackageFileNames.hasTextCachePrefix(entry.path)
+                && sources.contains(entry.path))
+        }
     }
 
     /// The names of a package's files that hold a book's words in plain text.
@@ -215,7 +246,7 @@ struct StoreBackup: Sendable {
         }
         guard isProtected else { return files }
         // The text a person edited is the book's words too (FU26).
-        return files.filter { ($0.reservedContent || !isDerivedText($0.path)) && $0.path != EditedTextTravel.fileName }
+        return files.filter { ($0.confirmedSource || !isDerivedText($0.path)) && $0.path != EditedTextTravel.fileName }
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.
@@ -249,8 +280,8 @@ struct StoreBackup: Sendable {
         let files = try Self.files(of: package, source: source)
         // Never publish an omission as a deletion on a 0.6.9 peer.
         // An unavailable legacy source must wait for a complete listing.
-        if let source, PackageFileNames.isKeptCopy(source),
-           !files.contains(where: { $0.reservedContent }) { throw FilesAreAway() }
+        if let source, PackageFileNames.isKeptCopy(source) || Self.couldBeCacheNamedSource(source),
+           !files.contains(where: { $0.confirmedSource }) { throw FilesAreAway() }
         let bookFolder = folder.bookFolder(bookID)
         let present = Set(((try? folder.access.list(bookFolder)) ?? []).map(\.name))
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -269,7 +300,7 @@ struct StoreBackup: Sendable {
             if let known = recorded[file.path], Self.isAsRecorded(file.url, by: known) {
                 let blob = SyncNames.blobName(sha256: known.sha256, pathExtension: pathExtension)
                 if present.contains(blob) {
-                    entries.append(StoreManifest.File(path: file.path, sha256: known.sha256, blob: blob, role: file.role, size: known.size))
+                    entries.append(file.entry(digest: known.sha256, blob: blob, size: known.size))
                     modified[file.path] = known.modified
                     continue
                 }
@@ -282,7 +313,7 @@ struct StoreBackup: Sendable {
             let digest = try FileDigest.sha256(of: copy)
             let size = (try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let blob = SyncNames.blobName(sha256: digest, pathExtension: pathExtension)
-            entries.append(StoreManifest.File(path: file.path, sha256: digest, blob: blob, role: file.role, size: size))
+            entries.append(file.entry(digest: digest, blob: blob, size: size))
             if present.contains(blob) || staged.contains(where: { $0.blob == blob }) {
                 try? FileManager.default.removeItem(at: copy)
             } else {
@@ -292,9 +323,9 @@ struct StoreBackup: Sendable {
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
         if let pointer, present.contains(pointer.manifest),
-           pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
+           Self.travelingEntries(in: pointer, beside: files).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
-            return try unchangedResult(for: pointer, in: package, times: modified)
+            return try unchangedResult(for: pointer, in: package, times: modified, files: files)
         }
 
         let needed = staged.reduce(Int64(0)) { $0 + $1.size }
@@ -329,22 +360,17 @@ struct StoreBackup: Sendable {
     /// its files as the store holds them, with nothing copied. The pointer takes the time each traveling file
     /// had before it was read (`times`), so the next look finds the book unchanged without reading it, and an
     /// edit made while it was read is still found; it is written only when a time differs.
-    private func unchangedResult(for pointer: StorePointer, in package: URL, times: [String: Int64]) throws -> StoreBackupResult {
+    private func unchangedResult(for pointer: StorePointer, in package: URL, times: [String: Int64], files: [PackageFile]) throws -> StoreBackupResult {
+        let traveling = Set(files.lazy.filter(\.travels).map(\.path))
         var refreshed = pointer
         refreshed.files = pointer.files.map { entry in
-            guard entry.travels, let time = times[entry.path] else { return entry }
+            guard traveling.contains(entry.path), let time = times[entry.path] else { return entry }
             var entry = entry
             entry.modified = time
             return entry
         }
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
-        let stored = pointer.files.map { entry in
-            StoreManifest.File(
-                path: entry.path, sha256: entry.sha256,
-                blob: SyncNames.blobName(sha256: entry.sha256, pathExtension: (entry.path as NSString).pathExtension),
-                role: entry.role, size: entry.size
-            )
-        }
+        let stored = pointer.files.map(\.manifestEntry)
         return StoreBackupResult(
             manifestName: pointer.manifest,
             manifest: StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: pointer.bookID, files: stored),
@@ -380,7 +406,8 @@ struct StoreBackup: Sendable {
         guard let listed = try? listedFiles(of: package, source: source) else { return false }
         let local = listed.filter { $0.travels }
         let recorded = Dictionary(
-            pointer.files.filter { $0.travels && $0.onThisDevice }.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first }
+            travelingEntries(in: pointer, beside: listed).filter(\.onThisDevice).map { ($0.path, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
         guard local.count == recorded.count else { return true }
         return local.contains { file in recorded[file.path].map { !isAsRecorded(file.url, by: $0) } ?? true }
@@ -454,7 +481,8 @@ struct StoreBackup: Sendable {
     /// Records that the book's copy has uploaded and is recorded: the pointer names its manifest, in `uploaded`
     /// too, with each file's time as it was copied (`StoreBackupResult.modified`), so an edit made since is found.
     func markUploaded(package: URL, bookID: UUID, result: StoreBackupResult) throws {
-        let original = result.manifest.files.first(where: \.reservedContent).map { PackageFileNames.topLevelName($0.path) }
+        let confirmed = result.manifest.files.first { $0.reservedContent || $0.cacheSourceMark == true }
+        let original = confirmed.map { PackageFileNames.topLevelName($0.path) }
         let files = try Self.files(of: package, source: original)
         try writePointer(
             in: package, bookID: bookID, manifest: result.manifestName, entries: result.manifest.files,

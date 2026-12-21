@@ -8,11 +8,20 @@ extension StoreManifest.File {
     /// Only the book's actual content can override a kept-copy name.
     var reservedContent: Bool { role == "content" && PackageFileNames.isKeptCopy(path) }
 
+    /// An earlier writer calls both a source and a loose file "content".
+    /// Record the distinction only where the writer could make it. A
+    /// mark alone must never make the cache, index or a kept copy travel.
+    var cacheSourceMark: Bool? {
+        guard StoreBackup.couldBeCacheNamedSource(path) else { return nil }
+        return role == "content" ? cacheNamedSource : nil
+    }
+
     /// Preserve that distinction across every checkpoint, including the
     /// previous digest of a download that has not yet landed.
     func pointerEntry(here: Bool, modified: Int64 = 0, digest: String? = nil) -> StorePointer.File {
         StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
-                          onThisDevice: here, reservedContent: reservedContent ? true : nil)
+                          onThisDevice: here, reservedContent: reservedContent ? true : nil,
+                          cacheNamedSource: cacheSourceMark)
     }
 
     /// Older manifests also called a Kindle page file content. Only
@@ -20,15 +29,32 @@ extension StoreManifest.File {
     var isBookFile: Bool { reservedContent || StoreBackup.role(of: path) == "content" }
 
     /// A real source travels even if its path starts with content.md.
-    var travels: Bool { reservedContent || StoreBackup.travels(path) }
+    var travels: Bool { reservedContent || cacheSourceMark == true || StoreBackup.travels(path) }
 }
 
 extension StorePointer.File {
+    /// The same narrow exception while a package has only a pointer.
+    var isCacheNamedSource: Bool {
+        cacheNamedSource == true && StoreBackup.couldBeCacheNamedSource(path)
+    }
+
     /// A manifest's content exception survives being marked away.
-    var travels: Bool { reservedContent == true || StoreBackup.travels(path) }
+    var travels: Bool { reservedContent == true || isCacheNamedSource || StoreBackup.travels(path) }
 
     /// Reconstruct the manifest role after a backup with no changes.
-    var role: String { reservedContent == true ? "content" : StoreBackup.role(of: path) }
+    var role: String {
+        return reservedContent == true ? "content" : StoreBackup.role(of: path)
+    }
+
+    /// The blob identified by the pointer, including when its download
+    /// was removed and only this digest can find its bytes again.
+    var manifestEntry: StoreManifest.File {
+        StoreManifest.File(
+            path: path, sha256: sha256,
+            blob: SyncNames.blobName(sha256: sha256, pathExtension: (path as NSString).pathExtension),
+            role: role, size: size, cacheNamedSource: isCacheNamedSource ? true : nil
+        )
+    }
 }
 
 extension StorePointer {
@@ -107,9 +133,10 @@ struct StoreFetch: Sendable {
     /// for an ordinary local row.
     static func sourceName(in package: URL, recorded: String?) -> String? {
         guard recorded == nil || recorded == SyncPlaceholder.defaultContentName else { return recorded }
-        guard let file = pointer(in: package)?.files.first(where: { $0.reservedContent == true }) else { return recorded }
+        let file = pointer(in: package)?.files.first { $0.reservedContent == true || $0.isCacheNamedSource }
+        guard let file else { return recorded }
         let name = PackageFileNames.topLevelName(file.path)
-        return PackageFileNames.isKeptCopy(name) ? name : recorded
+        return file.isCacheNamedSource || PackageFileNames.isKeptCopy(name) ? name : recorded
     }
 
     /// Writes `pointer` atomically in the package at `package`.

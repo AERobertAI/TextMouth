@@ -56,6 +56,29 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(other.manifest.files.map(\.path), ["book.epub", "bookInfo.json", "content.md", "contentIndex.json"])
     }
 
+    /// A protected book can already have a name beginning with content.md.
+    /// Only the encrypted source named in its record may take that exception
+    /// (B141). An extra copy of the plain text must still stay here.
+    func testProtectedBookKeepsOnlyItsRecordedSourceBesideTheRecord() throws {
+        let sandbox = try makeSandboxDirectory("protected-content-md")
+        let package = try makeProtectedPackage(in: sandbox)
+        let source = package.appendingPathComponent("content.md.original.epub")
+        try FileManager.default.moveItem(at: package.appendingPathComponent("book.epub"), to: source)
+        let book = Book(id: bookID, title: "Minutes", format: .epub, filePath: source.path,
+                        md5Hash: "minutes", tmbDirectoryName: package.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: package)
+        for name in ["content.md.backup.txt", EditedTextTravel.fileName] {
+            try Data("private text".utf8).write(to: package.appendingPathComponent(name))
+        }
+
+        let (backup, _) = makeBackup(sandbox)
+        let result = try backup.back(up: package, bookID: bookID)
+        XCTAssertEqual(result.manifest.files.map(\.path), ["bookInfo.json", source.lastPathComponent])
+        XCTAssertEqual(result.manifest.contentPath, source.lastPathComponent)
+        XCTAssertEqual(try StoreBackup.files(of: package, source: source.lastPathComponent).map(\.path),
+                       result.manifest.files.map(\.path))
+    }
+
     /// The copies a device keeps for itself never go into the manifest (question 53 of November 30): the
     /// descriptions a describing run replaced, and the copies kept of a transcript, of descriptions, and of an
     /// edit history it could not use. A new copy is no change to the book; the files beside them travel.
