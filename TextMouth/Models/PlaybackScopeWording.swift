@@ -104,18 +104,21 @@ enum PlaybackScopeWording {
 
     // MARK: Values From Further Out
 
-    /// `value`, a speed or pitch the place has not set, with where it is
-    /// set: "200 words per minute, the global setting".
+    /// `value`, a speed or pitch that a book or a place does not set itself,
+    /// with where it is set: "200 words per minute, the global setting".
     static func value(_ value: String, setBy layer: PlaybackLayer?) -> String {
         switch layer?.place {
-        case nil, .readingList:
+        case nil:
             // Translators: The value of a speed or pitch slider in Feed Info, Folder Settings, or the Reading List's settings, while the feed, the folder, or the list has not set one and the global setting counts. %@ is the value, such as "200 words per minute".
             return InterfaceText.line("playbackScope.value.global", "\(value), the global setting")
+        case .readingList:
+            // Translators: What VoiceOver says for the speed shown in a reader window's toolbar while the book is read at the Reading List's own speed. %@ is the speed, such as "1.5 times speed".
+            return InterfaceText.line("playbackScope.value.readingList", "\(value), set for the Reading List")
         case .feed:
-            // Translators: The value of a speed or pitch slider in Folder Settings while the folder has not set one and that of the feed around it counts. %1$@ is the value, such as "1.5 times speed"; %2$@ is the feed's title.
+            // Translators: What VoiceOver says for the speed shown in a reader window's toolbar while the item is read at its feed's own speed; also the value of a speed or pitch slider in Folder Settings while the folder has not set one and that of the feed around it counts. %1$@ is the value, such as "1.5 times speed"; %2$@ is the feed's title.
             return InterfaceText.line("playbackScope.value.feed", "\(value), set for the feed \(layer?.name ?? "")")
         case .folder:
-            // Translators: The value of a speed or pitch slider in Feed Info or Folder Settings while the feed or the folder has not set one and that of a folder around it counts. %1$@ is the value, such as "1.5 times speed"; %2$@ is the folder's name.
+            // Translators: What VoiceOver says for the speed shown in a reader window's toolbar while the book is read at its folder's own speed; also the value of a speed or pitch slider in Feed Info or Folder Settings while the feed or the folder has not set one and that of a folder around it counts. %1$@ is the value, such as "1.5 times speed"; %2$@ is the folder's name.
             return InterfaceText.line("playbackScope.value.folder", "\(value), set for the folder \(layer?.name ?? "")")
         }
     }

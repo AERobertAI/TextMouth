@@ -20,6 +20,7 @@ final class PlaybackScopeReaderTests: XCTestCase {
         let shelf = try Shelf(self, scope: PlaybackScope(speech: PlaybackChoices(speed: 300)))
         let reader = shelf.open()
         XCTAssertEqual(reader.speechService.wordsPerMinute, 300)
+        XCTAssertEqual(ReaderView.spokenSpeed(of: reader), "300 words per minute, set for the folder Fiction")
         XCTAssertEqual(reader.speechService.pitchMultiplier, 1.2, accuracy: 0.001, "the folder sets no pitch")
 
         shelf.library.setPlaybackScope(PlaybackScope(speech: PlaybackChoices(speed: 320, pitch: 0.8)), of: shelf.place)
@@ -28,6 +29,7 @@ final class PlaybackScopeReaderTests: XCTestCase {
 
         shelf.library.setPlaybackScope(nil, of: shelf.place)
         XCTAssertEqual(reader.speechService.wordsPerMinute, 180)
+        XCTAssertEqual(ReaderView.spokenSpeed(of: reader), "180 words per minute")
         XCTAssertEqual(reader.speechService.pitchMultiplier, 1.2, accuracy: 0.001)
         XCTAssertEqual(reader.book.localVoiceSettings, PlaybackChoices(), "following a folder gives the book nothing of its own")
     }
@@ -93,6 +95,7 @@ final class PlaybackScopeReaderTests: XCTestCase {
         let reader = shelf.open(requests: requests)
         XCTAssertTrue(reader.isOpenedFromReadingList)
         XCTAssertEqual(reader.speechService.wordsPerMinute, 350)
+        XCTAssertEqual(ReaderView.spokenSpeed(of: reader), "350 words per minute, set for the Reading List")
         let recorder = recordingAnnouncements { reader.stepSpeed(forward: true) }
         XCTAssertEqual(recorder.announcements.map(\.message), ["375 words per minute, for the Reading List"])
         XCTAssertEqual(library.playbackScope(of: .readingList)?.speech?.speed, 375)
@@ -205,6 +208,7 @@ final class PlaybackScopeReaderTests: XCTestCase {
         shelf.library.library.books[0].localWPM = 310
         let reader = shelf.open()
         XCTAssertEqual(reader.speechService.wordsPerMinute, 310)
+        XCTAssertEqual(ReaderView.spokenSpeed(of: reader), "310 words per minute, book-specific speed")
         XCTAssertEqual(reader.speechService.pitchMultiplier, 0.8, accuracy: 0.001)
 
         let recorder = recordingAnnouncements {

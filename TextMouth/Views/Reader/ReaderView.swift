@@ -192,28 +192,25 @@ struct ReaderView: View {
     }
 
     /// The speed in force, at the toolbar's end: an audiobook's speed, or a
-    /// text book's words per minute, in the accent color while the book has
-    /// a speed of its own.
-    @ViewBuilder
+    /// text book's words per minute, in the accent color while the book, or a
+    /// place around it, has a speed of its own.
     private var speedCaption: some View {
-        if viewModel.isAudioBook {
-            // Shared formatter: "1.25x" on screen, "1.25 times speed" spoken.
-            Text(AudioSpeed.visibleLabel(for: viewModel.audioSpeed))
-                .font(.caption)
-                .foregroundColor(speedCaptionColor)
-                .accessibilityLabel(AudioSpeed.spokenLabel(for: viewModel.audioSpeed))
-        } else {
-            Text(ReaderViewWording.wpmCaption(Int(viewModel.speechService.wordsPerMinute)))
-                .font(.caption)
-                .foregroundColor(speedCaptionColor)
-                .accessibilityLabel(ReaderViewWording.wpmSpoken(Int(viewModel.speechService.wordsPerMinute), bookSpecific: viewModel.book.localWPM != nil))
-        }
+        // Shared formatter: "1.25x" on screen, "1.25 times speed" spoken.
+        Text(viewModel.isAudioBook
+            ? AudioSpeed.visibleLabel(for: viewModel.audioSpeed)
+            : ReaderViewWording.wpmCaption(Int(viewModel.speechService.wordsPerMinute)))
+            .font(.caption)
+            .foregroundColor(viewModel.book.localWPM != nil || viewModel.speedPlace != nil ? .accentColor : .secondary)
+            .accessibilityLabel(Self.spokenSpeed(of: viewModel))
     }
 
-    /// The speed caption's color: the accent color while the book has a
-    /// speed of its own, and otherwise the secondary color.
-    private var speedCaptionColor: Color {
-        viewModel.book.localWPM != nil ? .accentColor : .secondary
+    /// What VoiceOver says for the speed in force, naming the feed, folder,
+    /// or list whose own speed it is (FR23).
+    static func spokenSpeed(of reader: ReaderViewModel) -> String {
+        let speed = reader.isAudioBook
+            ? AudioSpeed.spokenLabel(for: reader.audioSpeed)
+            : ReaderViewWording.wpmSpoken(Int(reader.speechService.wordsPerMinute), bookSpecific: reader.book.localWPM != nil)
+        return reader.speedPlace.map { PlaybackScopeWording.value(speed, setBy: $0) } ?? speed
     }
 
     /// SF Symbol for the toolbar button that opens per-book settings. An

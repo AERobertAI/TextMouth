@@ -43,6 +43,12 @@ extension ReaderViewModel {
         book.localVoiceSettings[keyPath: choice] ?? playbackLayers.nearest(choice)?.value
     }
 
+    /// The place whose own speed the book plays at; nil while the speed is
+    /// the book's own or the global one.
+    var speedPlace: PlaybackLayer? {
+        book.localVoiceSettings.speed == nil ? playbackLayers.nearest(\.speed)?.layer : nil
+    }
+
     /// The voice set for this book, by the book itself or by the nearest
     /// place around it: the first of them that is installed here, since a
     /// voice chosen on another device may not be. Nil where the global voice
