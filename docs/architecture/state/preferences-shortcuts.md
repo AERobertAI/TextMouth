@@ -158,6 +158,7 @@ Only the next Escape on a sheet directly over that controller can use the same f
 Another key, a touch or a scroll clears that record.
 The window also checks for held keys in the app and, when available, on the [connected keyboard](https://developer.apple.com/documentation/gamecontroller/gckeyboard/coalesced).
 If a modifier is still down, the sheet stays open.
+Without a report from the keyboard, as on the simulator, the other checks decide: refusing there would leave Escape doing nothing on a sheet a shortcut opened.
 Control, Option and Caps Lock never qualify.
 
 On iOS 27.2, XCTest's `typeKey(.escape)` sent no Escape to the app (run 50719219487), even in the Library.

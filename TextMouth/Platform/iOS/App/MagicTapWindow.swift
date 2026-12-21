@@ -80,16 +80,23 @@ final class MagicTapWindow: UIWindow {
         return Self.modifierDown { input?.button(forKeyCode: $0)?.isPressed }
     }
 
-    /// A missing keyboard or incomplete profile cannot contradict
-    /// UIKit's report that Command or Shift is down.
+    /// What the connected keyboard says of the modifiers: true when it
+    /// reports any of them down, even if it can't tell for another one;
+    /// false when it reports every one up; nil when it reports none down
+    /// but can't tell for some (no keyboard it sees, or a profile without
+    /// that key).
     static func modifierDown(_ pressed: (GCKeyCode) -> Bool?) -> Bool? {
         let modifiers: [GCKeyCode] = [.leftGUI, .rightGUI, .leftShift, .rightShift,
                                       .leftControl, .rightControl, .leftAlt, .rightAlt, .capsLock]
+        var unknown = false
         for modifier in modifiers {
-            guard let down = pressed(modifier) else { return nil }
-            if down { return true }
+            switch pressed(modifier) {
+            case true?: return true
+            case nil: unknown = true
+            case false?: continue
+            }
         }
-        return false
+        return unknown ? nil : false
     }
 
     /// Both the responder chain and the fallback use this decision.
@@ -436,7 +443,14 @@ struct PhoneKeyPresses {
         if flags.isEmpty { return held.isDisjoint(with: Self.modifiers) }
         guard let onNewSheet, let shortcut, shortcut.sheet === onNewSheet, shortcut.released, shortcut.flags == flags,
               held.isSubset(of: [.keyboardEscape]) else { return false }
-        return modifierDown() == false
+        // Only a keyboard that reports a modifier down keeps the flags.
+        // Without its report (the simulator, or a keyboard GameController
+        // doesn't see) the evidence above decides: this very shortcut came
+        // up, its flags match, its sheet is in front, and no other key is
+        // held. Refusing there would leave Escape doing nothing on a sheet
+        // a shortcut opened; a wrong yes only does what the sheet's own
+        // Cancel, Close or Done does, with its questions.
+        return modifierDown() != true
     }
 
     /// Recognize both VoiceOver modifiers even when UIKit reports no flags

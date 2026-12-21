@@ -265,12 +265,15 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet, modifierDown: false))
     }
 
-    /// If there is no keyboard report, the flags on Escape stand. Query
-    /// hardware only when all the other evidence points to stale flags.
-    func testMissingKeyboardReportCannotReleaseARealModifier() {
+    /// Only a modifier the keyboard reports down keeps the carried flags;
+    /// with no report, the other evidence decides. Query hardware only when
+    /// all the other evidence points to stale flags.
+    func testOnlyAReportedModifierKeepsTheCarriedFlags() {
         XCTAssertNil(MagicTapWindow.modifierDown { _ in nil })
         XCTAssertNil(MagicTapWindow.modifierDown { $0 == .rightGUI ? nil : false })
         XCTAssertEqual(MagicTapWindow.modifierDown { $0 == .rightShift }, true)
+        XCTAssertEqual(MagicTapWindow.modifierDown { $0 == .rightShift ? true : nil }, true,
+                       "A key reported down counts even when another one can't be read")
         XCTAssertEqual(MagicTapWindow.modifierDown { _ in false }, false)
 
         var keys = PhoneKeyPresses()
@@ -279,7 +282,10 @@ final class PhoneShortcutTests: XCTestCase {
         keys.handledShortcut(.keyboardF, flags: .command, openingSheet: true)
         keys.sheetAppeared(sheet)
         keys.observe(.keyboardF, phase: .ended, flags: .command, at: 2)
-        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet))
+        XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet),
+                      "With no keyboard report, the released shortcut's own sheet takes Escape")
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet, modifierDown: true),
+                       "A modifier the keyboard reports down keeps the flags")
 
         // Count the lazy reads without connecting to a keyboard.
         var reads = 0
