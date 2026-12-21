@@ -89,7 +89,7 @@ package final class FictionBookContentReader: PackageSAXParser {
     private var holdsWords = false
     /// Whether a section of the first body has begun.
     private var hasSection = false
-    /// Whether a section with a title that begins a chapter was read.
+    /// Whether the first body has a section with a title that begins a chapter.
     private var hasTitledSection = false
     /// How many bodies have begun.
     private var bodyCount = 0
@@ -436,7 +436,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         if element != "body" || bodyCount > 1 { containers[containers.count - 1].isTitled = true }
         let heading = Self.heading(title, level: level)
         if element == "section", level == 1 {
-            hasTitledSection = true
+            // A later body's titles say nothing of how the first is divided.
+            if bodyCount == 1 { hasTitledSection = true }
             pieces.append(Piece(heading: heading))
         } else if element == "body" {
             pieces[pieces.count - 1].heading = heading

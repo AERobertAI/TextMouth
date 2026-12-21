@@ -240,11 +240,14 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(headings(of: untitled).last, ["1: notes", "2: On knots"])
     }
 
-    /// A later body that is more of the book has chapters of its own.
+    /// A later body that is more of the book has chapters of its own, and its
+    /// titles do not join the untitled sections of the first into one.
     func testALaterBodyWithoutANameHasChapters() throws {
-        let book = try read(fictionBook(
-            "<body>\(section("One", "<p>First</p>"))</body>", "<body>\(section("Two", "<p>Second</p>"))</body>"))
-        XCTAssertEqual(titles(of: book), ["One", "Two"])
+        let later = "<body>\(section("Three", "<p>Third</p>"))</body>"
+        let titled = try read(fictionBook("<body>\(section("One", "<p>First</p>"))</body>", later))
+        XCTAssertEqual(titles(of: titled), ["One", "Three"])
+        let untitled = try read(fictionBook("<body>\(section(nil, "<p>First</p>"))\(section(nil, "<p>Second</p>"))</body>", later))
+        XCTAssertEqual(lines(of: untitled), [["First"], ["Second"], ["Three", "Third"]])
     }
 
     // MARK: - Blocks and Words
