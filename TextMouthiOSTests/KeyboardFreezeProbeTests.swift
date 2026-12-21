@@ -15,11 +15,11 @@ import XCTest
 /// starts the host again for the next test. So a freeze is a test that
 /// "crashed", and the round it came in is on the line that says FREEZE.
 ///
-/// Left to chance, the freeze is too rare to show a cure: it never came as the
-/// panel that can freeze brought the keyboard up 158 times. So the tests make
-/// its moment come at every opening (`FreezeMoment`). The panel, the keyboard,
-/// and all that the main thread does stay the app's and iOS's own; the test
-/// only decides when SwiftUI's drawing thread has which lock.
+/// Left to chance, the freeze is too rare to show a cure: it never came in 84
+/// openings of the panel that can freeze. So the tests make its moment come at
+/// every opening (`FreezeMoment`). The panel, the keyboard, and all that the
+/// main thread does stay the app's and iOS's own; the test only decides when
+/// SwiftUI's drawing thread has which lock.
 ///
 /// **Opt-in.** The tests run only for a request sent by hand that says how many
 /// seconds each goes on, as `"keyboard_probe": 200` (10 to 230). Then
