@@ -64,6 +64,36 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), Self.opus)
     }
 
+    /// The audio editor and a transcription ask before they open the audio
+    /// too, and give the reader's reason. The book is busy for a sync until
+    /// its conversion, held up here behind another, has ended; they may open
+    /// it then.
+    func testTheEditorAndATranscriptionHaveTheAudioConvertedFirst() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Editor")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        try Self.opus.write(to: file)
+        let (line, ahead) = AsyncStream<Void>.makeStream()
+        world.library.oggConversion.enqueue { for await _ in line {} }
+
+        do {
+            _ = try await AudioEditSession.open(bookID: book.id, in: world.library)
+            XCTFail("The editor opened a file of Opus")
+        } catch {
+            XCTAssertEqual(error as? AudioConversionNeeded, .begun)
+        }
+        let center = makeScriptedCenter(script: [:])
+        XCTAssertTrue(center.start(book, language: "en-US", library: world.library, window: nil))
+        let ended = await eventually(timeout: 10) { center.lastEnding != nil }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(center.lastEnding?.ending, .failed("Transcription stopped: " + ReaderOggWording.beingConverted))
+        XCTAssertTrue(world.library.isBookBusyForSync(book.id))
+
+        ahead.finish()
+        await waitForConversion(of: book, in: world)
+        XCTAssertFalse(world.library.isBookBusyForSync(book.id))
+        try await world.library.requireConvertedAudio(ofBook: book.id)
+    }
+
     // MARK: - The Commit
 
     /// In a book of tracks only the files that need it are converted: one
