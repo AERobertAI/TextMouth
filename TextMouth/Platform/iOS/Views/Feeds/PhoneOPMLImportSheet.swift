@@ -75,7 +75,6 @@ struct PhoneOPMLImportSheet: View {
                 }
             }
             // An import under way can't be swiped away: Cancel stops it.
-            .phoneSheetEscape(perform: leave)
             .interactiveDismissDisabled(model.isRunning)
             // The places are a list of the app's own, never a menu, which wouldn't return focus (the spec, "Choices").
             .sheet(isPresented: $isChoosingFolder, onDismiss: {
@@ -90,6 +89,7 @@ struct PhoneOPMLImportSheet: View {
                 }
             }
         }
+        .phoneSheetEscape(perform: leave)
     }
 
     // MARK: - The Folder

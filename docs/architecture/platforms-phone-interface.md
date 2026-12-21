@@ -78,6 +78,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The system already pops a pushed screen (the reader, a folder) through the navigation stack's Back.
   - It closes a sheet unless the sheet turned off its interactive dismissal.
 - `phoneSheetEscape` takes one action for the scrub and a hardware keyboard's Escape.
+  When leaving needs a question or stops work, put the modifier on the whole `NavigationStack` so a scrub on a toolbar button reaches it too.
   A view in the background, `PhoneSheetEscapeHost`, gives `MagicTapWindow` the action without taking keyboard or VoiceOver focus.
   The window holds these views weakly and asks only one in the front controller after its presentation has finished.
   A sheet or an alert above it keeps the key.

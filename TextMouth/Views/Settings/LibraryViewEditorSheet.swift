@@ -126,7 +126,6 @@ struct LibraryViewEditorSheet: View {
                 }
             }
             .onAppear { if initial == nil { initial = model.inputs } }
-            .phoneSheetEscape { leave() }
             .alert(PhoneFileEditorWording.discardTitle, isPresented: $asksToDiscard) {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
                 Button(Wording.cancel, role: .cancel) {}
@@ -136,6 +135,7 @@ struct LibraryViewEditorSheet: View {
                 set: { if !$0 { model.problem = nil } }
             )) {}
         }
+        .phoneSheetEscape(perform: leave)
         .interactiveDismissDisabled()
         #else
         VStack(spacing: 0) {

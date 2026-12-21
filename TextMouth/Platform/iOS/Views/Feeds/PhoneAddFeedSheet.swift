@@ -77,7 +77,6 @@ struct PhoneAddFeedSheet: View {
                     PhoneSheetButton(title: FeedWording.cancelTitle, action: leave)
                 }
                 // A subscription under way can't be swiped away: Cancel stops it.
-                .phoneSheetEscape(perform: leave)
                 .interactiveDismissDisabled(model.isWorking)
                 .clearingFailure($model.failureMessage, whenChanged: model.address)
                 .clearingFailure($model.searchFailure, whenChanged: model.searchTerm)
@@ -108,6 +107,7 @@ struct PhoneAddFeedSheet: View {
                 .background(VoiceOverArrivalRunner { addressHasKeyboard = true }.accessibilityHidden(true))
             }
         }
+        .phoneSheetEscape(perform: leave)
     }
 
     // MARK: - The Address

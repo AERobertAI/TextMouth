@@ -104,11 +104,11 @@ struct PhoneAddFromURLSheet: View {
                 PhoneSheetButton(title: AddFromURLWording.cancel, action: leave)
             }
             // A fetch under way can't be swiped away: Cancel stops it.
-            .phoneSheetEscape(perform: leave)
             .interactiveDismissDisabled(model.isWorking)
             .modifier(AddFromURLSheetBehaviour(model: model, onAdded: onClose))
             .background(VoiceOverArrivalRunner { addressHasKeyboard = true }.accessibilityHidden(true))
         }
+        .phoneSheetEscape(perform: leave)
     }
 }
 
