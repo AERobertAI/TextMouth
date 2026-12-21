@@ -278,6 +278,114 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
     }
 
+    /// Gives the file or folder at `old` in `package` the name `new`, which differs from it in capitals.
+    private func respell(_ old: String, as new: String, in package: URL) throws {
+        XCTAssertEqual(rename(package.appendingPathComponent(old).path, package.appendingPathComponent(new).path), 0)
+    }
+
+    /// The names of the files and folders in `folder` of `package`, as the volume spells them, but the ones every
+    /// package of these tests has.
+    private func spelledNames(in package: URL, folder: String = "") throws -> Set<String> {
+        let others: Set<String> = [Name.record, Name.text, Name.index, Name.descriptions, StorePointer.fileName]
+        return Set(try FileManager.default.contentsOfDirectory(atPath: package.appendingPathComponent(folder).path)).subtracting(others)
+    }
+
+    /// A version whose book file has another name only in its capitals. A Mac's volume has one file for both names, so
+    /// taking the old name for a dropped file deleted the book's only copy, and sent that on as a deletion. The file
+    /// stays, under the new name on disk too, and nothing is fetched for it or goes up.
+    func testANameThatChangesOnlyItsCapitalsKeepsTheFile() async throws {
+        let world = try await makeWorld()
+        let next = try nextVersion(world) { try self.respell(Name.book, as: "Book.TXT", in: $0) }
+        XCTAssertEqual(next.manifest.files.filter(\.isBookFile).map(\.path), ["Book.TXT"])
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(outcome.contentPath, "Book.TXT")
+        XCTAssertTrue(outcome.changedContent, "the row takes the new name")
+        XCTAssertFalse(outcome.keptLocalChanges)
+        XCTAssertEqual(text(of: "Book.TXT", in: world.second), "The book, as it was first imported.")
+        XCTAssertEqual(try spelledNames(in: world.second), ["Book.TXT"])
+        XCTAssertFalse(StoreFetch.isMissingFiles(world.second))
+        XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+        // Remove Download compares the names on disk with the version's.
+        let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.storeID, staging: world.fetch.staging)
+        _ = try await removal.removeDownload(of: world.second, bookID: bookID, mayDownload: true)
+        XCTAssertNil(text(of: "Book.TXT", in: world.second))
+    }
+
+    /// The same for tracks in a folder, replaced on the first device by files whose names and folder differ in capitals:
+    /// the changed track is fetched, the other stays, one deleted there goes, and one changed here is kept and goes up.
+    func testTracksWhoseNamesChangeOnlyTheirCapitalsAreTaken() async throws {
+        let world = try await makeWorld()
+        let added = try nextVersion(world) { package in
+            try FileManager.default.createDirectory(at: package.appendingPathComponent("disc", isDirectory: true), withIntermediateDirectories: true)
+            for track in 1...4 { try self.write("Track \(track).", as: "disc/0\(track).mp3", in: package) }
+        }
+        _ = try await world.fetch.update(package: world.second, to: added.manifestName, takesDerivedText: true)
+        let next = try nextVersion(world) { package in
+            try FileManager.default.removeItem(at: package.appendingPathComponent("disc/03.mp3"))
+            try self.write("Track 1, read again.", as: "disc/01.mp3", in: package)
+            try self.write("Track 4, read again by the first device.", as: "disc/04.mp3", in: package)
+            for track in ["01", "02", "04"] { try self.respell("disc/\(track).mp3", as: "disc/\(track).MP3", in: package) }
+            try self.respell("disc", as: "Disc", in: package)
+        }
+        try write("Track 4, trimmed on the second device.", as: "disc/04.mp3", in: world.second)
+
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
+        XCTAssertEqual(outcome.changedPaths, ["Disc/01.MP3", "disc/03.mp3"])
+        XCTAssertTrue(outcome.keptLocalChanges)
+        XCTAssertEqual(try spelledNames(in: world.second), [Name.book, "Disc"])
+        XCTAssertEqual(try spelledNames(in: world.second, folder: "Disc"), ["01.MP3", "02.MP3", "04.MP3"])
+        XCTAssertEqual(text(of: "Disc/01.MP3", in: world.second), "Track 1, read again.")
+        XCTAssertEqual(text(of: "Disc/02.MP3", in: world.second), "Track 2.")
+        XCTAssertEqual(text(of: "Disc/04.MP3", in: world.second), "Track 4, trimmed on the second device.")
+        // What goes up next is the track changed here, and no deletion.
+        XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+        let merged = try world.secondBackup.back(up: world.second, bookID: bookID)
+        XCTAssertEqual(merged.manifest.files.filter(\.isBookFile).map(\.path), ["Disc/01.MP3", "Disc/02.MP3", "Disc/04.MP3", Name.book])
+    }
+
+    /// A stop after the files took their new capitals and before the pointer did: the next update goes on from there.
+    func testAStopAfterTheCapitalsChangedGoesOn() async throws {
+        let world = try await makeWorld()
+        let reloaded = "The book, reloaded from its address with a new chapter."
+        let next = try nextVersion(world) { package in
+            try self.respell(Name.book, as: "Book.TXT", in: package)
+            try self.write(reloaded, as: "Book.TXT", in: package)
+        }
+        try respell(Name.book, as: "Book.TXT", in: world.second)
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertFalse(outcome.keptLocalChanges)
+        XCTAssertEqual(text(of: "Book.TXT", in: world.second), reloaded)
+        XCTAssertEqual(try spelledNames(in: world.second), ["Book.TXT"])
+        XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+    }
+
+    /// On a volume that tells capitals apart, as the iPhone's does, the two names are two files: one comes, one goes.
+    func testNamesThatLeadToTwoFilesAreTwoFiles() throws {
+        func file(_ path: String, _ digest: String) -> StoreManifest.File {
+            StoreManifest.File(path: path, sha256: digest, blob: digest + ".txt", role: "content", size: 1)
+        }
+        let before = StoreManifest(formatVersion: 1, bookID: bookID, files: [file("book.txt", "a")])
+        let after = StoreManifest(formatVersion: 1, bookID: bookID, files: [file("Book.txt", "b")])
+        let pointer = StorePointer(
+            formatVersion: 1, storeID: UUID(), bookID: bookID, manifest: "before", uploaded: "before",
+            files: before.files.map { $0.pointerEntry(here: true, modified: 1) }
+        )
+        /// The plan where each path leads to the file `numbers` gives it, all of them with the first version's bytes.
+        func plan(_ numbers: [String: UInt64]) throws -> StoreUpdatePlan {
+            try StoreUpdatePlan.make(from: pointer, to: after, takesDerivedText: false, fileNumber: { numbers[$0] }) { path in
+                numbers[path] == nil ? .missing : .holding(sha256: "a")
+            }
+        }
+        let apart = try plan(["book.txt": 1])
+        XCTAssertEqual(apart.fetch.map(\.path), ["Book.txt"])
+        XCTAssertEqual(apart.remove, ["book.txt"])
+        XCTAssertEqual(apart.respelled, [:])
+        let together = try plan(["book.txt": 1, "Book.txt": 1])
+        XCTAssertEqual(together.fetch.map(\.path), ["Book.txt"])
+        XCTAssertEqual(together.remove, [])
+        XCTAssertEqual(together.respelled, ["book.txt": "Book.txt"])
+    }
+
     /// An audiobook's index comes with its changed file.
     func testAnAudiobooksIndexComesWithItsFile() async throws {
         let world = try await makeWorld()

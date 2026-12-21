@@ -47,6 +47,8 @@ enum StoreLocalFile: Equatable, Sendable {
 ///   written over, and the backup uploads the result as the next version;
 /// - any other changed file is fetched, and a new file is fetched when its kind is on this device;
 /// - a traveling file the new manifest dropped is removed, unless this device changed it;
+/// - a file whose name changed only in capitals is one file on a volume that ignores them, as a Mac's does: it is
+///   renamed, and taken as a file of the new name from then on;
 /// - the device's own record is never touched;
 /// - what a device reads from the book's own files (content.md, the index) comes only with a change of
 ///   those files that this plan takes, and only where `takesDerivedText` says so: for an audiobook, whose
@@ -66,6 +68,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
     var keepIncoming: [StoreManifest.File] = []
     /// Paths to remove from the package.
     var remove: [String] = []
+    /// The new version's names, by the names here, of files to rename because only their capitals differ.
+    var respelled: [String: String] = [:]
     /// The old source to retire only after checking the new file.
     var replacedSource: String?
     /// Whether the plan takes another version of one of the book's own files, fetched, removed, or away.
@@ -82,13 +86,19 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///   - source: the row or record can identify a protected file an older backup omitted.
     ///   - mayBeOlder: whether the bytes a path holds here, by their SHA-256, can be an older download
     ///     rather than a change made here. Asked only where an older TextMouth's pointer can't tell.
+    ///   - fileNumber: which file of the volume a path leads to; nil when there is none.
     ///   - local: what the file at a path is on this device.
     static func make(
         from pointer: StorePointer, to manifest: StoreManifest, takesDerivedText: Bool, source: String? = nil,
         mayBeOlder: (_ path: String, _ sha256: String) throws -> Bool = { _, _ in true },
+        fileNumber: (_ path: String) -> UInt64? = { _ in nil },
         local: (String) throws -> StoreLocalFile
     ) rethrows -> StoreUpdatePlan {
         var plan = StoreUpdatePlan()
+        plan.respelled = respelled(from: pointer, to: manifest, fileNumber: fileNumber)
+        // Every rule below knows such a file by its new name, which leads to it as well.
+        let pointer = pointer.renaming(plan.respelled)
+        plan.changedContent = manifest.files.contains { $0.isBookFile && plan.respelled.values.contains($0.path) }
         let old = Dictionary(pointer.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let named = Set(manifest.files.map(\.path))
         // A missing entry for a protected source need not mean Remove
@@ -216,6 +226,32 @@ struct StoreUpdatePlan: Equatable, Sendable {
         }
         return plan
     }
+
+    /// The names of `manifest` that lead to a file `pointer` lists under another name, by that name. Only a volume that
+    /// ignores capitals has such a file. Taken for two, its old name would be a file the new version dropped, whose
+    /// removal deletes the one file there is, here and, by the next backup, on every device.
+    private static func respelled(
+        from pointer: StorePointer, to manifest: StoreManifest, fileNumber: (_ path: String) -> UInt64?
+    ) -> [String: String] {
+        let known = Set(pointer.files.map(\.path)), named = Set(manifest.files.map(\.path))
+        let dropped = known.subtracting(named), added = named.subtracting(known)
+        // Nearly every version keeps the names it had, and then no file is looked at.
+        guard !dropped.isEmpty, !added.isEmpty else { return [:] }
+        let new = Dictionary(added.compactMap { path in fileNumber(path).map { ($0, path) } }, uniquingKeysWith: min)
+        guard !new.isEmpty else { return [:] }
+        return Dictionary(uniqueKeysWithValues: dropped.compactMap { path in
+            fileNumber(path).flatMap { new[$0] }.map { (path, $0) }
+        })
+    }
+}
+
+extension StorePointer {
+    /// This pointer with each file `names` has a new name for listed under it.
+    func renaming(_ names: [String: String]) -> StorePointer {
+        var pointer = self
+        for index in files.indices { pointer.files[index].path = names[files[index].path] ?? files[index].path }
+        return pointer
+    }
 }
 
 extension StoreFetch {
@@ -275,6 +311,19 @@ extension StoreFetch {
         let url = package.appendingPathComponent(path)
         guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
         return .holding(sha256: try FileDigest.sha256(of: url))
+    }
+
+    /// Gives the file at `old` in `package` the name `new`, which differs in capitals only, and so each folder on its
+    /// way. Nothing moves, and both names lead to the file throughout, so a stop part way loses nothing.
+    private static func respell(_ old: String, as new: String, in package: URL) throws {
+        var old = old, new = new
+        while !old.isEmpty, !new.isEmpty {
+            if old != new, rename(package.appendingPathComponent(old).path, package.appendingPathComponent(new).path) != 0 {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            old = (old as NSString).deletingLastPathComponent
+            new = (new as NSString).deletingLastPathComponent
+        }
     }
 
     /// Whether the file at `url` can be an older download. No blob ever
@@ -375,6 +424,10 @@ extension StoreFetch {
                 from: pointer, to: manifest, takesDerivedText: takesDerivedText, source: original,
                 mayBeOlder: { path, digest in
                     try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
+                },
+                fileNumber: { path in
+                    let attributes = try? FileManager.default.attributesOfItem(atPath: package.appendingPathComponent(path).path)
+                    return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
                 }
             ) { path in
                 seen[path] = Self.modified(package.appendingPathComponent(path))
@@ -411,10 +464,12 @@ extension StoreFetch {
             try keep(package.appendingPathComponent(path), digest: digest, in: package)
         }
 
+        for (old, new) in plan.respelled { try Self.respell(old, as: new, in: package) }
+
         // The files move in one at a time, the pointer following each: a stop between two leaves a pointer that
         // says what every file holds, so a file that came in is never taken for this device's own change by the
         // next update, which may bring yet another version. The pointer names the old manifest until the end.
-        var following = pointer
+        var following = pointer.renaming(plan.respelled)
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
         for item in staged.prefix(plan.fetch.count) {
             let destination = package.appendingPathComponent(item.file.path)
