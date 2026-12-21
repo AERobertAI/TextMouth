@@ -7,6 +7,21 @@ import XCTest
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
 final class PhoneShortcutTests: XCTestCase {
+    /// UIKit can omit the flags on a key even when the app saw the
+    /// modifier go down. Wait for its release before treating Escape as bare.
+    func testObservedModifiersBlockEscapeEvenWithEmptyFlags() {
+        for modifier: UIKeyboardHIDUsage in [.keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift,
+                                             .keyboardLeftControl, .keyboardRightControl, .keyboardLeftAlt, .keyboardRightAlt,
+                                             .keyboardCapsLock] {
+            var keys = PhoneKeyPresses()
+            keys.observe(modifier, phase: .began, flags: [], at: 1)
+            XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: []), "Still holding \(modifier)")
+            keys.observe(modifier, phase: .ended, flags: [], at: 2)
+            XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: []))
+            XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 3))
+        }
+    }
+
     /// Only a new, unmodified Escape may reach a sheet. A repeat can
     /// never remove its parent, even if the first press closed the child.
     func testSheetEscapeLeavesOtherKeysAndModifiersAlone() {

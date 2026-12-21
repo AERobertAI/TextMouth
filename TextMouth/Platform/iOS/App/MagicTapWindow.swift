@@ -278,6 +278,13 @@ struct PhoneKeyPresses {
     private var taken = Set<UIKeyboardHIDUsage>()
     private var protectedUntil: TimeInterval = -.infinity
 
+    /// A missing flag on Escape cannot cancel a modifier down we saw.
+    /// Do not block an ordinary Escape just because a letter is still held.
+    private static let modifiers: Set<UIKeyboardHIDUsage> = [
+        .keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift,
+        .keyboardLeftControl, .keyboardRightControl, .keyboardLeftAlt, .keyboardRightAlt, .keyboardCapsLock
+    ]
+
     /// In run 50818926545 the system released Command and Shift, but
     /// UIKit repeated the flags from T on the next physical Escape.
     /// Keep only a shortcut the app used, never Control, Option or Caps Lock.
@@ -295,7 +302,7 @@ struct PhoneKeyPresses {
     func isSheetEscape(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags,
                        onNewSheet: Bool = false, modifierDown: @autoclosure () -> Bool = false) -> Bool {
         guard code == .keyboardEscape else { return false }
-        if flags.isEmpty { return true }
+        if flags.isEmpty { return held.isDisjoint(with: Self.modifiers) }
         guard onNewSheet, let shortcut, shortcut.released, shortcut.flags == flags,
               held.isSubset(of: [.keyboardEscape]) else { return false }
         return !modifierDown()
