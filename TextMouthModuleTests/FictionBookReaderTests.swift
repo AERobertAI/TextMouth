@@ -281,11 +281,14 @@ final class FictionBookReaderTests: XCTestCase {
     /// the text the library stores.
     func testTheStoredTextKeepsItsShape() throws {
         let book = try read(fictionBook("<body>", section("Low Water", """
+            <epigraph><p>Mind the tide</p></epigraph>
             <p>A <strong>taut</strong> <emphasis>rope</emphasis></p><cite><p>Haul away</p></cite>
             <poem><stanza><v>One</v><v>Two</v></stanza></poem><p>See <a l:href="https://example.com/a?b=1&amp;c=2">this</a></p>
             """), "</body>"))
         let markdown = try XCTUnwrap(book.chapters.first).markdown
-        for piece in ["# Low Water", "**taut** *rope*", "> Haul away", "One  \nTwo", "[this](<https://example.com/a?b=1&c=2>)"] {
+        for piece in [
+            "# Low Water", "> Mind the tide", "**taut** *rope*", "> Haul away", "One  \nTwo", "[this](<https://example.com/a?b=1&c=2>)",
+        ] {
             XCTAssertTrue(markdown.contains(piece), "no “\(piece)” in \(markdown)")
         }
     }
