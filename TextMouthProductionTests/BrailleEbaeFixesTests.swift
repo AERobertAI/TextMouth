@@ -359,7 +359,7 @@ final class BrailleEbaeFixesTests: XCTestCase {
         XCTAssertEqual(try readings(try written(brackets + marks, uncontracted), uncontracted).map(\.text), brackets + marks)
         // "gg" and "com" stay in words, and a word's last marks as they were.
         try assertComeBack(
-            ["eggs", "(egg-shaped)", "bigger", "compel", "well-known", "(5),", "5).", "\"5?\"", "$5-$6", "from 5 to 10"], contracted, alone: true
+            ["eggs", "(egg-shaped)", "bigger", "compel", "well-known", "(5),", "5).", "\"5?\"", "$5-$6", "US$5", "from 5 to 10"], contracted, alone: true
         )
     }
 

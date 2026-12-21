@@ -1720,7 +1720,8 @@ mark_beside_number(const widechar *cells, int start, int i, int end, int letters
 	if (mark == CELL_36) return is_before && !is_after && !letters && before != mark ? mark | OWN_DOTS : 0;
 	if (mark == CELL_256 && before == CELL_36 && is_before) return CELL(D1 | D2 | D4 | D6) | OWN_DOTS;
 	if (!is_trailing_mark(mark) || mark == CELL_3 || is_last) return 0;
-	return is_after || (mark == CELL_256 && is_before && letters) ? mark | OWN_DOTS : 0;
+	/* After letters the dollar sign is ⠈⠲ ("US$5", 13.1e). */
+	return is_after || (mark == CELL_256 && is_before && letters && before != CELL_4) ? mark | OWN_DOTS : 0;
 }
 
 /*
