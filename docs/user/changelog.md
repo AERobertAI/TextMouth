@@ -4,6 +4,10 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.11 (date to come)
+
+- Cancel (and Escape on the Mac) in [New from Text…](adding-books.md#new-from-text) now asks "Discard your changes?" before throwing away text you typed, and closes at once when the text area is empty.
+
 ## 0.6.10 (December 21, 2026)
 
 Update TextMouth on every device together.
