@@ -30,7 +30,7 @@ final class MoveBackTests: XCTestCase {
     /// Jump `reader` to `place`, written as `pagedPlace(of:)` writes one.
     private func put(_ reader: ReaderViewModel, at place: String) {
         let numbers = place.split(separator: ":").compactMap { Int($0) }
-        reader.navigateTo(chapterIndex: numbers[0], characterOffset: numbers[1])
+        reader.navigateTo(chapterIndex: numbers.first ?? 0, characterOffset: numbers.last ?? 0)
     }
 
     /// Press the skip of `unit` once; where it leads, and what it says, if anything.

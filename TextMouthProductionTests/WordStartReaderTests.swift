@@ -51,10 +51,11 @@ final class WordStartReaderTests: XCTestCase {
             reader.currentCharacterOffset = place
             for seconds in [30.0, -30] {
                 reader.skipByTime(seconds: seconds)
-                let ends = [place, reader.currentCharacterOffset].sorted().map { text.index(atUTF16Offset: $0) }
-                let passed = UnspacedProse.dictionaryWords(in: text[ends[0]..<ends[1]])
-                XCTAssertEqual(Double(passed), words, accuracy: words / 4, "\(prose.language), \(seconds) seconds")
-                place = reader.currentCharacterOffset
+                let landed = reader.currentCharacterOffset
+                let passed = text[text.index(atUTF16Offset: min(place, landed))..<text.index(atUTF16Offset: max(place, landed))]
+                let count = Double(UnspacedProse.dictionaryWords(in: passed))
+                XCTAssertEqual(count, words, accuracy: words / 4, "\(prose.language), \(seconds) seconds")
+                place = landed
             }
         }
     }
