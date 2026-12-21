@@ -306,10 +306,12 @@ extension StoreFetch {
 
     /// Only files the manifest changes need inspection. A destructive
     /// decision needs the bytes, even for a same-size save in the same
-    /// millisecond. A failed read leaves the update for a later sync.
+    /// millisecond. A failed read leaves the update for a later sync, and so
+    /// does a file that can't be looked at: taken for missing, a dropped one
+    /// would stay, and go back to every device as one added here.
     private static func localFile(at path: String, in package: URL) throws -> StoreLocalFile {
         let url = package.appendingPathComponent(path)
-        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        if MaintenanceFileAccess.live.isGone(url) { return .missing }
         return .holding(sha256: try FileDigest.sha256(of: url))
     }
 

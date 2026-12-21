@@ -388,6 +388,37 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(together.respelled, ["book.txt": "Book.txt"])
     }
 
+    /// A dropped file in a folder that can't be read isn't taken for one already gone: it would stay behind, and go up
+    /// as a file added here. The update changes nothing, and a later one, once the folder can be read, removes it.
+    func testADroppedFileThatCannotBeLookedAtPutsTheUpdateOff() async throws {
+        let world = try await makeWorld()
+        let folder = world.second.appendingPathComponent("disc", isDirectory: true)
+        let added = try nextVersion(world) { package in
+            try FileManager.default.createDirectory(at: package.appendingPathComponent("disc", isDirectory: true), withIntermediateDirectories: true)
+            try self.write("Track 1.", as: "disc/01.mp3", in: package)
+        }
+        _ = try await world.fetch.update(package: world.second, to: added.manifestName, takesDerivedText: true)
+        let next = try nextVersion(world) { package in
+            try FileManager.default.removeItem(at: package.appendingPathComponent("disc"))
+            try self.write("Track 1, in one file.", as: "whole.mp3", in: package)
+        }
+        let before = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        do {
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
+            XCTFail("the dropped track could not be looked at")
+        } catch {}
+        XCTAssertEqual(StoreFetch.pointer(in: world.second), before)
+        XCTAssertNil(text(of: "whole.mp3", in: world.second))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true)
+        XCTAssertNil(text(of: "disc/01.mp3", in: world.second))
+        XCTAssertEqual(text(of: "whole.mp3", in: world.second), "Track 1, in one file.")
+        XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+    }
+
     /// An audiobook's index comes with its changed file.
     func testAnAudiobooksIndexComesWithItsFile() async throws {
         let world = try await makeWorld()
@@ -880,8 +911,10 @@ final class StoreUpdateTests: XCTestCase {
             try FileManager.default.createDirectory(at: package.appendingPathComponent("notes", isDirectory: true), withIntermediateDirectories: true)
             try self.write("{\"note\":1}", as: "notes/first.json", in: package)
         }
-        // A file where the new version has a folder stops the update once the book's file has moved in.
-        try write("in the way", as: "notes", in: world.second)
+        // A folder that can't be written to stops the update once the book's file has moved in.
+        let notes = world.second.appendingPathComponent("notes", isDirectory: true)
+        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o555])
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path) }
         do {
             _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
             XCTFail("the second file could not be written")
@@ -898,7 +931,7 @@ final class StoreUpdateTests: XCTestCase {
         // The first device changes the book again before the second device's next sync.
         let again = "The book, reloaded once more, with a second new chapter."
         let third = try nextVersion(world) { try self.write(again, as: Name.book, in: $0) }
-        try FileManager.default.removeItem(at: world.second.appendingPathComponent("notes"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path)
         let outcome = try await world.fetch.update(package: world.second, to: third.manifestName, takesDerivedText: false)
         XCTAssertFalse(outcome.keptLocalChanges, "the file that came from the first device is no change of the second's")
         XCTAssertEqual(text(of: Name.book, in: world.second), again)
