@@ -717,7 +717,8 @@ final class StoreFetchTests: XCTestCase {
     /// A book can also be replaced the other way round, notes.txt with a
     /// file named like the text cache. Its mark tells it from the late
     /// listing of a former file, so it takes the ordinary file's place,
-    /// here or away (B141).
+    /// here or away. The two can also have been recorded at the same
+    /// moment, so the ordinary file's bytes stay beside it (B141).
     func testAMarkedSourceTakesThePlaceOfAnOrdinaryFile() async throws {
         for away in [false, true] {
             let name = "notes.txt", newName = "content.md.notes.txt"
@@ -731,8 +732,9 @@ final class StoreFetchTests: XCTestCase {
                 try letTheDriveDownloadAgain(world)
             }
             let revised = Data("The new edition.".utf8)
-            let file = world.original.appendingPathComponent(newName)
-            try FileManager.default.removeItem(at: world.original.appendingPathComponent(name))
+            let file = world.original.appendingPathComponent(newName), former = world.original.appendingPathComponent(name)
+            let earlier = try Data(contentsOf: former), digest = try FileDigest.sha256(of: former)
+            try FileManager.default.removeItem(at: former)
             try revised.write(to: file)
             try saveRecord(naming: file)
             let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
@@ -746,7 +748,9 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: peer.appendingPathComponent(newName)), revised)
             let names = try FileManager.default.contentsOfDirectory(atPath: peer.path)
             XCTAssertFalse(names.contains(name), "\(names)")
-            XCTAssertFalse(names.contains(where: PackageFileNames.isKeptDownload), "\(names)")
+            let kept = names.filter(PackageFileNames.isKeptDownload)
+            XCTAssertEqual(kept, away ? [] : [PackageFileNames.keptDownloadPrefix + digest])
+            for copy in kept { XCTAssertEqual(try Data(contentsOf: peer.appendingPathComponent(copy)), earlier) }
         }
     }
 
