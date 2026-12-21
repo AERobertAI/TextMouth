@@ -71,6 +71,7 @@ struct PhoneSearchSheet: View {
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
             .voiceOverLands(on: $fieldHasVoiceOver)
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneBookSearchVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

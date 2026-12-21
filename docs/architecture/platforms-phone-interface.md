@@ -72,14 +72,28 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The height is twelve lines at the text size, at most 55% of the reader's scrolling column (`PhoneReaderControls.bookContentHeight`), so Play stays on the first screen and a finger has something outside the text to scroll by.
 
 ## PhoneEscapePolicy
-<!-- id: phone-escape-policy; keys: two-finger scrub, escape gesture, import question, navigation Back, search field; src: TextMouth/Phone/PhoneEscapePolicy.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Import/PhoneImportQuestionSheet.swift, TextMouthProductionTests/PhoneEscapePolicyTests.swift -->
+<!-- id: phone-escape-policy; keys: two-finger scrub, escape gesture, import question, navigation Back, search field; src: TextMouth/Phone/PhoneEscapePolicy.swift, TextMouth/Platform/iOS/Views/PhoneSheetButton.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Import/PhoneImportQuestionSheet.swift, TextMouthProductionTests/PhoneEscapePolicyTests.swift -->
 
 - VoiceOver's escape gesture is the two-finger scrub.
   - The system already pops a pushed screen (the reader, a folder) through the navigation stack's Back.
   - It closes a sheet unless the sheet turned off its interactive dismissal.
+- `phoneSheetEscape` takes one action for the scrub and a hardware keyboard's Escape.
+  When leaving needs a question or stops work, put the modifier on the whole `NavigationStack` so a scrub on a toolbar button reaches it too.
+  A view in the background, `PhoneSheetEscapeHost`, gives `MagicTapWindow` the action without taking keyboard or VoiceOver focus.
+  The window holds these views weakly and asks only one in the front controller after its presentation has finished.
+  A sheet or an alert above it keeps the key.
+  Shared buttons use `phoneCancelButton` on the iPhone to keep Command-Period without a second binding for Escape.
+  The reader's password panel uses the same rule even though it covers the reader without opening a sheet.
+  A choice sheet cancels without making a selection.
+  Add from URL, Add Feed and Import OPML can cancel their work first even while a swipe cannot dismiss the sheet.
+  The audio writer's progress sheet waits for the writer to finish.
+  The same check protects the [screen's other keys](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone).
 - The import question turns it off (`interactiveDismissDisabled(true)`), so only an answer settles it.
   A scrub on the question must leave it open.
-- New from Text asks before a scrub discards nonblank text.
+- New from Text asks before Escape or a scrub discards nonblank text.
+  Record keeps its close question and waits for a take that is starting, ending or being saved.
+  The audio editor asks to close, and its markers sheet cancels an edit to a name before closing.
+  Export gives both inputs to `escape()`, which stops the work even when its Close button would let it run.
 - The Library handles Edit Mode first, then follows `PhoneEscapePolicy`.
   It returns one of three outcomes:
   - `clearSearch`, if the search field holds text, wherever the screen is.

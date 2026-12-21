@@ -110,6 +110,22 @@ enum PhoneLaunchRequest {
         TextMouthRuntime.asksForUITestSandbox(environment)
     }
 
+    #if os(iOS) && targetEnvironment(simulator)
+    /// The interface test gives this launch an empty temporary folder.
+    /// Record one file per sheet action with its route and whether UIKit
+    /// kept the opening shortcut's flags after the shortcut was released.
+    /// No field contents, key history or screen names pass to the test.
+    static func recordSheetEscape(afterDispatch: Bool, carriedFlags: Bool, in environment: [String: String]) {
+        guard runsInSandbox(environment),
+              let path = environment["TEXTMOUTH_UI_SHEET_ESCAPES"], path.hasPrefix("/") else { return }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        let route = afterDispatch ? "application" : "window" // l10n: no (test diagnostic)
+        let result = carriedFlags ? route + " after shortcut release" : route // l10n: no (test diagnostic)
+        let file = folder.appendingPathComponent(UUID().uuidString)
+        try? Data(result.utf8).write(to: file, options: .withoutOverwriting)
+    }
+    #endif
+
     /// The file `environment` sends, or none. Only an absolute path counts: a
     /// relative one would be read against a working folder the launch doesn't
     /// choose.
