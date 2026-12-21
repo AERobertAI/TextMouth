@@ -61,13 +61,21 @@ extension TimedTextReader {
         at url: URL, format: BookFormat, policy: TextFileDecoder.EncodingPolicy
     ) throws -> (markdown: String, guessedEncoding: String?) {
         guard let captions = format.captionFormat else { throw FileImportError.unsupportedFormat(url.pathExtension) }
-        let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: policy)
-        let paragraphs = try bookParagraphs(decoded.text, as: captions)
-        return (paragraphs.map(MarkdownLiteral.escaped).joined(separator: "\n\n"), decoded.guessedEncodingIdentifier)
+        let paragraphs: [String]
+        var guessedEncoding: String?
+        if format.usesTextFileDecoder {
+            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: policy)
+            guessedEncoding = decoded.guessedEncodingIdentifier
+            paragraphs = try bookParagraphs(decoded.text, as: captions)
+        } else {
+            // TTML, whose XML names its own encoding.
+            paragraphs = bookParagraphs(of: try TTMLReader.read(bytes(ofFileAt: url), keepingLines: true))
+        }
+        return (paragraphs.map(MarkdownLiteral.escaped).joined(separator: "\n\n"), guessedEncoding)
     }
 
     /// Use the normal cue readers after the book's decoder has chosen an encoding.
-    /// A TTML file, whose XML names its own encoding, is read from its bytes.
+    /// A TTML file is never decoded so, and is refused.
     package static func bookParagraphs(_ text: String, as format: TimedTextFormat) throws -> [String] {
         guard let lines = TimedTextMarkup.Lines(bytes: Array(text.utf8)) else {
             throw TimedTextError.notTimedText(format)
@@ -87,11 +95,14 @@ extension TimedTextReader {
 
     /// The paragraphs of a book made of `document`, which was read keeping its
     /// line boundaries, just long enough to distinguish a rolling display from
-    /// two adjacent speakers saying the same words.
+    /// two adjacent speakers saying the same words. A line of an LRC file is a
+    /// paragraph of its own: few lyrics end a sentence, and joined they would
+    /// be read as one endless one.
     package static func bookParagraphs(of document: TimedTextDocument) -> [String] {
-        TranscriptParagraphs.paragraphs(of: joinedFragments(document)).flatMap {
-            boundedParagraphs(joined($0.map(\.text)))
-        }
+        let paragraphs = document.format == .lrc
+            ? document.cues.map(\.text)
+            : TranscriptParagraphs.paragraphs(of: joinedFragments(document)).map { joined($0.map(\.text)) }
+        return paragraphs.flatMap(boundedParagraphs)
     }
 
     /// Join a physical line, cue or sentence without inserting a space

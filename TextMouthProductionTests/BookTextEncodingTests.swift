@@ -183,6 +183,8 @@ final class BookTextEncodingTests: XCTestCase {
             (.markdown, "Ledger.md", "windows-1251"),
             (.webVTT, "Ledger.vtt", "windows-1251"),
             (.subRip, "Ledger.srt", "windows-1251"),
+            (.lrc, "Ledger.lrc", "windows-1251"),
+            (.ttml, "Ledger.ttml", nil),
             (.epub, "Ledger.epub", nil),
         ]
         for (format, fileName, expected) in cases {
@@ -201,11 +203,11 @@ final class BookTextEncodingTests: XCTestCase {
 
     // MARK: - Formats
 
-    /// Plain text, captions, Markdown, HTML, and delimited text go
+    /// Plain text, captions but TTML's, Markdown, HTML, and delimited text go
     /// through the text file decoder and so have an encoding to guess.
     func testFormatsUsingTheTextFileDecoder() {
         XCTAssertEqual(
-            Set(BookFormat.allCases.filter(\.usesTextFileDecoder)), [.txt, .webVTT, .subRip, .markdown, .html, .csv]
+            Set(BookFormat.allCases.filter(\.usesTextFileDecoder)), [.txt, .webVTT, .subRip, .lrc, .markdown, .html, .csv]
         )
     }
 
@@ -413,21 +415,27 @@ final class BookTextEncodingTests: XCTestCase {
 extension BookTextEncodingTests {
     /// A caption book is an editable, indexed text book. Opening its cache,
     /// parsing the original and reading the package record agree on format.
+    /// TTML's XML names its encoding, so there is none to choose.
     func testCaptionImportsKeepSourceAndLiteralTextThroughReopening() throws {
         let folder = try makeSandboxDirectory("CaptionBooks")
-        let types: [BookFormat] = [.webVTT, .subRip]
-        for format in types {
+        // What each kind of file holds before and after one caption's words.
+        let types: [(format: BookFormat, before: String, after: String)] = [
+            (.webVTT, "WEBVTT\n\n00:01 --> 00:02\n", "\n"),
+            (.subRip, "1\n00:01 --> 00:02\n", "\n"),
+            (.lrc, "[00:01.00]", "\n"),
+            (.ttml, #"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="2s">"#, "</p></div></body></tt>"),
+        ]
+        for (format, before, after) in types {
             let captions = try XCTUnwrap(format.captionFormat)
             let file = folder.appendingPathComponent("Interview." + captions.fileExtension.uppercased())
-            let header = captions == .webVTT ? "WEBVTT\n\n" : "1\n"
-            let source = Data((header + "00:01 --> 00:02\n# Which *one*?\n").utf8)
+            let source = Data((before + "# Which *one*?" + after).utf8)
             try source.write(to: file)
             let book = try importedForTest(file).book
             XCTAssertEqual(book.format, format)
             XCTAssertEqual(book.format.displayName, captions.name)
             let type = try XCTUnwrap(UTType(filenameExtension: captions.fileExtension))
             XCTAssertTrue(FileImportService.supportedTypes.contains(type))
-            XCTAssertTrue(book.offersTextEncodingChoice)
+            XCTAssertEqual(book.offersTextEncodingChoice, format != .ttml)
             XCTAssertTrue(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
             XCTAssertEqual(book.title, "Interview")
             XCTAssertEqual(try Data(contentsOf: book.bookFileURL), source)
@@ -443,7 +451,7 @@ extension BookTextEncodingTests {
             XCTAssertEqual(direct.contentIndex.format, format)
 
             // The copy in the package, not the outside source, feeds a stale cache.
-            let revised = Data((header + "00:01 --> 00:02\nSecond take.\n").utf8)
+            let revised = Data((before + "Second take." + after).utf8)
             try revised.write(to: file)
             XCTAssertNotEqual(try FileImportService.importHash(of: file), book.md5Hash)
             XCTAssertEqual(try openedContent(of: book).allText, content.allText)
@@ -452,25 +460,39 @@ extension BookTextEncodingTests {
         }
     }
 
-    /// A chosen legacy encoding is applied before reading timing lines, also
+    /// A chosen legacy encoding is applied before reading the times, also
     /// when regenerating content.md. The last byte is Cyrillic in Windows-1251.
-    func testSubRipUsesTheChosenEncodingOnBothReadingPaths() throws {
-        let file = try makeSandboxDirectory("CaptionEncoding").appendingPathComponent("Roll.srt")
-        try (Data("1\r\n00:00:00,000 --> 00:00:01,000\r\n".utf8) + Data([0xC0])).write(to: file)
-        var book = try importedForTest(file).book
-        book.textEncoding = "windows-1251"
-        book.textEncodingSource = .chosen
-        XCTAssertEqual(try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true), "А")
-        XCTAssertEqual(try BookParser.parse(url: file, format: .subRip, encodingPolicy: .chosen("windows-1251")).allText, "А")
-        XCTAssertEqual(try BookParser.parse(url: file, format: .subRip, encodingPolicy: .chosen("windows-1252")).allText, "À")
+    func testCaptionsUseTheChosenEncodingOnBothReadingPaths() throws {
+        let folder = try makeSandboxDirectory("CaptionEncoding")
+        for (format, times) in [(BookFormat.subRip, "1\r\n00:00:00,000 --> 00:00:01,000\r\n"), (.lrc, "[00:00.00]")] {
+            let file = folder.appendingPathComponent("Roll.\(try XCTUnwrap(format.fileExtensions.first))")
+            try (Data(times.utf8) + Data([0xC0])).write(to: file)
+            var book = try importedForTest(file).book
+            book.textEncoding = "windows-1251"
+            book.textEncodingSource = .chosen
+            XCTAssertEqual(try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true), "А")
+            XCTAssertEqual(try BookParser.parse(url: file, format: format, encodingPolicy: .chosen("windows-1251")).allText, "А")
+            XCTAssertEqual(try BookParser.parse(url: file, format: format, encodingPolicy: .chosen("windows-1252")).allText, "À")
+        }
     }
 
-    /// An empty book never gets published or loses its original.
+    /// A book with no timed words, or a damaged one, never gets published or
+    /// loses its original.
     @MainActor
     func testCaptionBookWithoutWordsReportsTheReaderReason() throws {
-        let file = try makeSandboxDirectory("NoCaptions").appendingPathComponent("Empty.srt")
-        try Data("1\n00:01 --> 00:02\n".utf8).write(to: file)
-        try assertImportRefused(file, saying: "The SubRip file holds no timed text TextMouth can use.")
+        let folder = try makeSandboxDirectory("NoCaptions")
+        for (name, text, reason) in [
+            ("Empty.srt", "1\n00:01 --> 00:02\n", "The SubRip file holds no timed text TextMouth can use."),
+            ("Untimed.lrc", "[ti:Evening Tide]\nRow home.\n", "The LRC file holds no timed text TextMouth can use."),
+            (
+                "Cut.ttml", #"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="0s" end="1s">Row home.</p>"#,
+                "The file isn't a TTML transcript TextMouth can read."
+            ),
+        ] {
+            let file = folder.appendingPathComponent(name)
+            try Data(text.utf8).write(to: file)
+            try assertImportRefused(file, saying: reason)
+        }
     }
 
     /// A sparse file tests the boundary before copying. A later read of
@@ -488,8 +510,11 @@ extension BookTextEncodingTests {
         XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file)) {
             XCTAssertEqual(($0 as? ImportFailure)?.underlying as? TimedTextError, .tooLarge(byteLimit: limit))
         }
-        XCTAssertThrowsError(try BookParser.parse(url: file, format: .webVTT)) {
-            XCTAssertEqual($0 as? TimedTextError, .tooLarge(byteLimit: limit))
+        // TTML, which the text decoder never reads, is bounded all the same.
+        for format in [BookFormat.webVTT, .ttml] {
+            XCTAssertThrowsError(try BookParser.parse(url: file, format: format)) {
+                XCTAssertEqual($0 as? TimedTextError, .tooLarge(byteLimit: limit))
+            }
         }
     }
 }
@@ -538,6 +563,20 @@ extension BookTextEncodingTests {
         let unnamed = ImportedFileMetadata.read(from: revision, format: .subRip)
         XCTAssertEqual(unnamed.title, "Lesson.02")
         XCTAssertNil(unnamed.language)
+    }
+
+    /// A text file whose lines look like an LRC file's is a text file by its
+    /// name, and keeps its times and tags as words.
+    func testATextFileThatLooksLikeLRCIsReadAsText() throws {
+        let file = try makeSandboxDirectory("LooksLikeLRC").appendingPathComponent("Minutes.txt")
+        try Data("[ti:Evening Tide]\n\n[00:01.00]Row home.\n".utf8).write(to: file)
+        let book = try importedForTest(file).book
+        XCTAssertEqual(book.format, .txt)
+        XCTAssertEqual(book.title, "Minutes")
+        let text = try openedContent(of: book).allText
+        for line in ["[ti:Evening Tide]", "[00:01.00]Row home."] {
+            XCTAssertTrue(text.contains(line), text)
+        }
     }
 }
 

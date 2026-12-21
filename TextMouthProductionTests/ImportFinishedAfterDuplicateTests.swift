@@ -1906,6 +1906,8 @@ extension ImportFinishedAfterDuplicateTests {
         let subRip = Data("1\n00:00 --> 00:00.8\nNo.".utf8)
         XCTAssertTrue(LibraryViewModel.holdsOnlyTracks(["Sample.wav", "Sample.vtt", "Other.srt"]))
         XCTAssertFalse(LibraryViewModel.holdsOnlyTracks(["Sample.vtt", "Other.srt"]))
+        XCTAssertTrue(LibraryViewModel.holdsOnlyTracks(["Sample.wav", "Sample.lrc", "Other.ttml"]))
+        XCTAssertFalse(LibraryViewModel.holdsOnlyTracks(["Sample.lrc", "Other.ttml"]))
         let track = try makeSandboxDirectory("CaptionZip").appendingPathComponent("Sample.wav")
         try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
         let archive = try makeTemporaryZip(prefix: "CaptionZip", entries: [

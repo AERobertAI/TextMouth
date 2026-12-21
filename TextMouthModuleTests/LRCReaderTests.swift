@@ -261,9 +261,9 @@ final class LRCReaderTests: XCTestCase {
 
     // MARK: - As a Book
 
-    /// Alone, a file is a book without its times: a line goes on to the next
-    /// until a sentence ends, a chorus is read each time it is sung, even
-    /// twice in a row, and a silence begins a paragraph.
+    /// Alone, a file is a book without its times: each line is a paragraph,
+    /// broken only when it is longer than one, and a chorus is read each time
+    /// it is sung, even twice in a row.
     func testABookHoldsTheWordsWithoutTheTimes() throws {
         let text = """
         [ti:Lullaby]
@@ -275,7 +275,12 @@ final class LRCReaderTests: XCTestCase {
         """
 
         XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .lrc), [
-            "Sleep now, Little one. Little one.", "Morning comes Little one.",
+            "Sleep now,", "Little one.", "Little one.", "Morning comes", "Little one.",
         ])
+
+        let long = Array(repeating: "la", count: 1_000).joined(separator: " ")
+        let broken = try TimedTextReader.bookParagraphs("[00:01.00]" + long, as: .lrc)
+        XCTAssertTrue(broken.allSatisfy { $0.utf16.count <= TranscriptParagraphs.paragraphLength })
+        XCTAssertEqual(broken.joined(separator: " "), long)
     }
 }

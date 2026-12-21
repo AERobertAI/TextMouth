@@ -267,7 +267,7 @@ struct ImportedFileMetadata {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
-        case .slides, .webVTT, .subRip: return true
+        case .slides, .webVTT, .subRip, .lrc, .ttml: return true
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
@@ -446,7 +446,7 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .webVTT, .subRip:
+        case .webVTT, .subRip, .lrc, .ttml:
             metadata.readCaptionHeader(at: url, format: format, usingFileName: fallbackTitle == nil)
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv,
              .iworkPages, .iworkKeynote, .iworkNumbers:
@@ -2221,7 +2221,7 @@ enum FileImportService {
     /// none. A slide deck (FMT33, FMT36) with no slide to read, an empty
     /// deck or one whose slides are all hidden, is refused the same way.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
-        .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .txt, .webVTT, .subRip, .lrc, .ttml, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
         .slides,
         .spreadsheet, .csv,
     ]
