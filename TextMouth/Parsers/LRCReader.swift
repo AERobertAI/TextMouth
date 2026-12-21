@@ -7,11 +7,12 @@ import Foundation
 ///     [00:12.00]Line one
 ///     [00:21.10][00:45.10]A chorus, heard twice
 ///     [00:30.00]<00:30.04>Each <00:30.16>word <00:30.82>timed
+///     [00:33.00]Or [00:33.40]timed [00:33.90]so
 ///
 /// LRC has no standard, so the reader takes the forms that players and tools
 /// describe: any number of times before a line, which is heard at each; a
-/// time before a word; a colon before the hundredths of a second
-/// (`Clock`); and ID tags, of which the offset moves
+/// time before a word, in either kind of bracket; a colon before the
+/// hundredths of a second (`Clock`); and ID tags, of which the offset moves
 /// every time, and the title and artist can name a book (`header(of:)`). A
 /// line says only when it begins, so it lasts until a later one does, a
 /// blank one included (`TimedTextCueList`).
@@ -195,7 +196,8 @@ package enum LRCReader {
 
     /// A line after its time tags: its text, finished as every cue's is, and
     /// each word it times (`<00:12.30>Line <00:12.60>one`), which ends where
-    /// the next time stands. Every other "<" is text.
+    /// the next time stands. Every other bracket is text, and so is `[3:16]`:
+    /// a word's time in square brackets counts parts of a second.
     private struct TimedLine {
         /// The text, the same as it would be without its times.
         let text: String
@@ -205,8 +207,9 @@ package enum LRCReader {
         /// the times go back, which no recording does.
         private(set) var words: [TranscriptWord] = []
 
-        /// How far from its "<" a time's ">" is looked for, more than any
-        /// time needs, so a line of nothing but "<" is read in one pass.
+        /// How far from its first bracket a time's last is looked for, more
+        /// than any time needs, so a line of nothing but "<" is read in one
+        /// pass.
         private static let longestTag = 24
 
         /// Reads `line`, its times by `clock`, for a transcript, or `forBook`,
@@ -216,9 +219,12 @@ package enum LRCReader {
             var bare: [UInt8] = []
             var times: [(time: Int, place: Int)] = []
             var rest = line
-            while let open = rest.firstIndex(of: Byte.lessThan) {
-                if let close = rest[open...].prefix(Self.longestTag).firstIndex(of: Byte.greaterThan),
-                   let time = clock.milliseconds(rest[(open + 1)..<close]) {
+            while let open = rest.firstIndex(where: { $0 == Byte.lessThan || $0 == Byte.leftBracket }) {
+                let isSquare = rest[open] == Byte.leftBracket
+                let tag = rest[open...].prefix(Self.longestTag)
+                if let close = tag.firstIndex(of: isSquare ? Byte.rightBracket : Byte.greaterThan),
+                   !isSquare || tag[..<close].split(whereSeparator: { !Byte.isDigit($0) }).count > 2,
+                   let time = clock.milliseconds(tag[(open + 1)..<close]) {
                     bare += rest[..<open]
                     times.append((time, bare.count))
                     rest = rest[(close + 1)...]

@@ -160,13 +160,22 @@ final class LRCReaderTests: XCTestCase {
     }
 
     /// Brackets and angle brackets that hold no time are the line's own
-    /// text: LRC has no other markup.
+    /// text, a verse's number among them: LRC has no other markup.
     func testBracketsThatHoldNoTimeStayText() throws {
-        let document = try lrc("[00:01.00] [00:03.00] [Chorus: x2]  I <3 you, <b>so</b> <00:99.00> &amp; [00:02.00]")
+        let line = "[Chorus: x2] I <3 you, <b>so</b> <00:99.00> &amp; [00:99.00] [3:16] [1:2"
 
-        XCTAssertEqual(document.cues.map(\.text), Array(
-            repeating: "[Chorus: x2] I <3 you, <b>so</b> <00:99.00> &amp; [00:02.00]", count: 2
-        ))
+        XCTAssertEqual(try lrc("[00:01.00] [00:03.00] " + line).cues.map(\.text), [line, line])
+    }
+
+    /// A word's time may stand in square brackets, as foobar2000 writes it,
+    /// and is no part of the text there either, in a transcript or a book.
+    func testAWordsTimeMayStandInSquareBrackets() throws {
+        let line = "[00:05.000] Hello [00:06.000] brave [00:06.500]new [00:07.250]world[00:08.000]"
+        let document = try lrc(line)
+
+        XCTAssertEqual(lines(of: document), ["5000-8000 Hello brave new world"])
+        XCTAssertEqual(words(of: document.cues.first), ["6000-6500 brave", "6500-7250 new", "7250-8000 world"])
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(line, as: .lrc), ["Hello brave new world"])
     }
 
     /// Syllables timed inside a word stay one word of the text, text before
