@@ -87,6 +87,14 @@ final class PhoneBookTextViewTests: XCTestCase {
         return (view, reader)
     }
 
+    /// Gives `reader` the transcript `text`, or none, and tells `view` as the session does a turn of the main queue
+    /// later, by when the model has forgotten what the controls said before.
+    private func replaceTranscript(of reader: ReaderViewModel, with text: TranscriptText?, in view: PhoneBookTextView) {
+        reader.showTranscript(text)
+        model?.invalidate()
+        view.snapshotChanged(to: PhoneReaderSnapshot(of: reader))
+    }
+
     /// Fails unless the text shown begins with `words`, and says how it begins.
     private func assertBegins(_ view: PhoneBookTextView, with words: String, line: UInt = #line) {
         XCTAssertTrue(view.text.hasPrefix(words), "Book content begins \"\(view.text.prefix(60))\"", line: line)
@@ -99,10 +107,34 @@ final class PhoneBookTextViewTests: XCTestCase {
 
         assertBegins(view, with: sentence(3))
 
-        reader.showTranscript(transcript(place: "marina", digest: "second"))
-        view.snapshotChanged(to: PhoneReaderSnapshot(of: reader))
+        replaceTranscript(of: reader, with: transcript(place: "marina", digest: "second"), in: view)
 
         assertBegins(view, with: sentence(3, place: "marina"))
+    }
+
+    /// A transcript replaced while VoiceOver is in the text, as by a transcription that ends, waits for VoiceOver to
+    /// leave it, so that a person reading keeps their place. One made while VoiceOver is on the words that say the book
+    /// has none shows at once.
+    func testATranscriptReplacedUnderVoiceOverWaitsForItToLeave() {
+        let (view, reader) = makeView()
+        view.accessibilityElementDidBecomeFocused()
+
+        replaceTranscript(of: reader, with: transcript(place: "marina", digest: "second"), in: view)
+
+        assertBegins(view, with: sentence(3))
+
+        view.accessibilityElementDidLoseFocus()
+
+        assertBegins(view, with: sentence(3, place: "marina"))
+
+        replaceTranscript(of: reader, with: nil, in: view)
+        view.accessibilityElementDidBecomeFocused()
+
+        assertBegins(view, with: "This audiobook has no text.")
+
+        replaceTranscript(of: reader, with: transcript(), in: view)
+
+        assertBegins(view, with: sentence(3))
     }
 
     /// A page turned while the book is paused, as VoiceOver's Read All turns it, takes the book to the time the page's

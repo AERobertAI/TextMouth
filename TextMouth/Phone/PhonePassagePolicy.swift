@@ -14,9 +14,11 @@ import Foundation
 enum PhonePassagePolicy {
     /// What happened, that may change the passage.
     enum Event: Equatable, Sendable {
-        /// The book has loaded, or its text was replaced while it is open:
-        /// edited, or an audiobook's transcript made, cleaned up, or deleted.
+        /// The book has loaded, or its text has come where it had none.
         case loaded
+        /// The book's text was replaced while it is open: edited, read again,
+        /// or an audiobook's transcript made again, cleaned up, or deleted.
+        case replaced
         /// The book paused or stopped: the passage starts at the sentence just
         /// spoken.
         case paused
@@ -115,7 +117,7 @@ enum PhonePassagePolicy {
             // swap the text under a reader who has focus on it; it follows
             // only when Follow in Braille is on. Paused, the move always shows.
             return !(hasFocus && isPlaying) || followsInBraille
-        case .paused:
+        case .paused, .replaced:
             return !hasFocus
         case .playingTick:
             return isPlaying && (!hasFocus || followsInBraille)

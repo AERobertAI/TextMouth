@@ -192,9 +192,11 @@ final class PhoneBookTextView: UITextView {
         let previous = lastSnapshot
         lastSnapshot = snapshot
         guard let snapshot else { return }
-        if previous?.bookID != snapshot.bookID || previous?.isLoading != snapshot.isLoading
-            || previous?.textDigest != snapshot.textDigest || shown == nil {
+        if previous?.bookID != snapshot.bookID || previous?.isLoading != snapshot.isLoading || shown == nil {
             passageEvent(.loaded)
+        } else if previous?.textDigest != snapshot.textDigest {
+            // Nobody is in the middle of a stand-in, which the text follows at once.
+            passageEvent(shown?.chapter == nil ? .loaded : .replaced)
         } else if previous?.isPlaying == true, !snapshot.isPlaying {
             passageEvent(.paused)
         }
