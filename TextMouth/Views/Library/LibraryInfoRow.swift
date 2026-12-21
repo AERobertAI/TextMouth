@@ -110,7 +110,8 @@ extension LibraryInfoSubject {
     /// folder is its feed's: the row offers the feed's commands, and
     /// Command-I opens its Feed Info, so Speak Info speaks the feed. The
     /// file size, which only the full summary says, is measured only when
-    /// `measuresFileSize`.
+    /// `measuresFileSize`. A book `fromReadingList`, a row of the Reading
+    /// List or a book read from it, has its time left at the list's speed.
     @MainActor
     init(
         _ row: LibraryInfoRow,
@@ -121,6 +122,7 @@ extension LibraryInfoSubject {
         cloudStates: BookCloudStates,
         keptBooks: KeptBooks,
         measuresFileSize: Bool,
+        fromReadingList: Bool = false,
         now: Date = Date()
     ) {
         switch row {
@@ -132,7 +134,8 @@ extension LibraryInfoSubject {
                 defaultAudioSpeed: defaultAudioSpeed,
                 cloudStates: cloudStates,
                 keptBooks: keptBooks,
-                measuresFileSize: measuresFileSize
+                measuresFileSize: measuresFileSize,
+                fromReadingList: fromReadingList
             ))
         case .folder(let folder):
             if let feedID = feedFolders.feedID(inFolder: folder.id),
@@ -171,7 +174,8 @@ extension BookInfoFacts {
     /// resting at its end (TODO P07); its cloud note and whether it is kept,
     /// as the row says them; whether a reader has it open; its place in the
     /// reading list, as the Reading List counts it (FR09); and its file
-    /// size when `measuresFileSize`.
+    /// size when `measuresFileSize`. The time left is at the speed the book
+    /// plays at, a place's around it included (FR23).
     @MainActor
     init(
         _ book: Book,
@@ -180,9 +184,15 @@ extension BookInfoFacts {
         defaultAudioSpeed: Double,
         cloudStates: BookCloudStates,
         keptBooks: KeptBooks,
-        measuresFileSize: Bool
+        measuresFileSize: Bool,
+        fromReadingList: Bool = false
     ) {
         let shown = library.livePositions.applied(to: book)
+        let place = ReadingListPlace(of: book.id, in: library.library)
+        let speeds = library.playbackScopes.places.speeds(
+            around: book, fromReadingList: fromReadingList && place != nil,
+            wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed
+        )
         let cloudState = cloudStates.listedState(of: book.id)
         self.init(
             title: book.title,
@@ -190,7 +200,7 @@ extension BookInfoFacts {
             format: book.format.displayName,
             folderPath: book.folderPath,
             progress: BookRow.spokenProgress(for: shown, besideDownloadPercentage: false),
-            timeRemaining: BookRow.timeRemaining(for: shown, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed),
+            timeRemaining: BookRow.timeRemaining(for: shown, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio),
             isUnopened: book.isUnopened,
             dateAdded: book.dateAdded,
             lastOpened: book.lastOpened,
@@ -201,7 +211,7 @@ extension BookInfoFacts {
             isOpenInWindow: library.openBookIDs.contains(book.id),
             isKeptOnlyForReadingList: cloudStates.listsAsKeptOnlyForReadingList(book.id, in: keptBooks),
             feedTitle: library.feedTitle(of: book),
-            readingListPlace: ReadingListPlace(of: book.id, in: library.library),
+            readingListPlace: place,
             brailleCode: book.brailleCodeDescription,
             brailleFileCharacters: book.brailleFileCodeDescription,
             textEncoding: book.textEncodingDescription
@@ -235,7 +245,10 @@ extension FolderInfoFacts {
         let path = folder.fullPath
         let books = library.library.booksInFolderTree(path)
         // The time left, added up as the summary bar adds it up.
-        let timeLeft = TimeRemainingTally.sum(of: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, livePositions: library.livePositions)
+        let timeLeft = TimeRemainingTally.sum(
+            of: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed,
+            livePositions: library.livePositions, places: library.playbackScopes.places
+        )
         self.init(
             name: folder.name,
             bookCount: books.count,

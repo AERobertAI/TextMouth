@@ -344,10 +344,12 @@ enum PhoneFeedRows {
         books: [Book],
         wordsPerMinute: Double,
         defaultAudioSpeed: Double,
-        livePositions: LiveReadingPositions
+        livePositions: LiveReadingPositions,
+        places: PlaybackPlaces = .none
     ) -> String {
-        var bar = TimeRemainingBar(books: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
-        bar.feedSummary = feed
-        return bar.summaryAccessibilityLabel
+        TimeRemainingBar(
+            books: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions,
+            feedSummary: feed, places: places
+        ).summaryAccessibilityLabel
     }
 }

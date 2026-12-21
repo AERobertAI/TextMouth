@@ -55,6 +55,7 @@ extension ReaderViewModel {
             // Only the full summary says the file's size, so only it
             // measures the file.
             measuresFileSize: detail == .full,
+            fromReadingList: isOpenedFromReadingList,
             now: now
         )
     }

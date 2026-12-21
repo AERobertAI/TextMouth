@@ -172,6 +172,18 @@ struct PlaybackPlaces: Equatable, Sendable {
         layers(around: book, fromReadingList: fromReadingList).nearest(\.speed)?.value
     }
 
+    /// The two speeds, in words a minute and as an audio multiple, that the
+    /// time left in `book` is figured at where it has none of its own. The
+    /// nearest place's stands for both, since it is in the unit of the
+    /// book's kind and only that one is used; else they are the global ones
+    /// given.
+    func speeds(
+        around book: Book, fromReadingList: Bool = false, wpm: Double, defaultAudioSpeed: Double
+    ) -> (wpm: Double, audio: Double) {
+        let speed = speed(around: book, fromReadingList: fromReadingList)
+        return (speed ?? wpm, speed ?? defaultAudioSpeed)
+    }
+
     /// The entries of `chain` switched on for `kind`, in its order.
     private static func layers(of chain: [Entry], for kind: PlaybackKind) -> [PlaybackLayer] {
         chain.compactMap { entry in

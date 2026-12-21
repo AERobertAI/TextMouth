@@ -500,11 +500,15 @@ struct PhoneLibraryView: View {
         { action in
             // A menu or rotor action can outlive the mode that offered it.
             guard rows.editSelection == nil || action.availableWhileEditing else { return }
+            // The Reading List's own speed counts for the time left there.
+            let fromList = rows.location.keepsItsOwnOrder
             switch action {
             case .spokenInfo(let detail):
-                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings, fromReadingList: fromList)
             case .spokenInfoFromMenu(let detail):
-                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings, afterMenu: true)
+                PhoneSpeakInfo.shared.press(
+                    detail, onRow: row, in: library, settings: model.settings, fromReadingList: fromList, afterMenu: true
+                )
             default:
                 own(action)
             }

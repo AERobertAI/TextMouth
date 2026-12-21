@@ -173,6 +173,7 @@ final class PhoneSpeakInfo {
         onRow row: PhoneRowValue,
         in library: LibraryViewModel,
         settings: SettingsViewModel,
+        fromReadingList: Bool = false,
         now: Date = Date(),
         afterMenu: Bool = false
     ) -> String? {
@@ -182,6 +183,7 @@ final class PhoneSpeakInfo {
             in: library,
             wordsPerMinute: settings.wordsPerMinute,
             defaultAudioSpeed: settings.defaultAudioSpeed,
+            fromReadingList: fromReadingList,
             now: now
         ) else { return nil }
         return press(
@@ -221,12 +223,15 @@ final class PhoneSpeakInfo {
     ///     book's file size, so only it measures the file.
     ///   - wordsPerMinute: The reading speed times left are estimated at.
     ///   - defaultAudioSpeed: The speed of an audiobook with none of its own.
+    ///   - fromReadingList: Whether the row is the Reading List's, whose own
+    ///     speed then counts for the time left (FR23).
     static func subject(
         of row: PhoneRowValue,
         detail: SummaryDetail,
         in library: LibraryViewModel,
         wordsPerMinute: Double,
         defaultAudioSpeed: Double,
+        fromReadingList: Bool = false,
         now: Date = Date()
     ) -> (id: UUID, subject: LibraryInfoSubject)? {
         let feedFolders = LibraryFeedFolders.following(library.feeds)
@@ -241,6 +246,7 @@ final class PhoneSpeakInfo {
                 cloudStates: .shared,
                 keptBooks: .shared,
                 measuresFileSize: detail == .full,
+                fromReadingList: fromReadingList,
                 now: now
             )
             return (id: infoRow.id, subject: subject)

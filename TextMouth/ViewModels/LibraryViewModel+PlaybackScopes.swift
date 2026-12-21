@@ -13,8 +13,8 @@ final class PlaybackScopes: ObservableObject {
 
     /// Which folder is which feed's, followed as the lists follow it.
     private let feedFolders: LibraryFeedFolders
-    /// Hears the library and the feeds change.
-    private var subscription: AnyCancellable?
+    /// Hears the library and the feeds change, and tells of the places.
+    private var subscriptions = Set<AnyCancellable>()
 
     /// What counts here of the library.
     private struct Arrangement: Equatable {
@@ -33,7 +33,7 @@ final class PlaybackScopes: ObservableObject {
         let feeds = library.feeds.store.$records
             .map { $0.mapValues { PlaybackPlaces.FeedPlace($0.feed) } }
             .removeDuplicates()
-        subscription = arrangement
+        arrangement
             .combineLatest(feeds, feedFolders.$feedIDsByFolderID.removeDuplicates())
             .map { arrangement, feeds, feedIDsByFolderID in
                 PlaybackPlaces(
@@ -43,6 +43,13 @@ final class PlaybackScopes: ObservableObject {
             }
             .removeDuplicates()
             .sink { [weak self] in self?.places = $0 }
+            .store(in: &subscriptions)
+        // The Library shows times left at these speeds (`PlaybackPlaces
+        // .speeds`), so it redraws when a feed's alone change, which is no
+        // change of the library's own.
+        $places.dropFirst()
+            .sink { [weak library] _ in library?.objectWillChange.send() }
+            .store(in: &subscriptions)
     }
 }
 

@@ -480,7 +480,9 @@ struct LibraryView: View {
                     takesFirstVoiceOverFocus: focusTarget == .timeSummary,
                     livePositions: libraryViewModel.livePositions,
                     feedSummary: summary,
-                    feedCount: summary == nil ? LibraryFeedsSectionRows.feeds(at: location, center: feedFolders.center).count : 0
+                    feedCount: summary == nil ? LibraryFeedsSectionRows.feeds(at: location, center: feedFolders.center).count : 0,
+                    places: libraryViewModel.playbackScopes.places,
+                    fromReadingList: showsReadingList
                 )
             }
 
@@ -1065,6 +1067,8 @@ struct LibraryView: View {
     @ViewBuilder
     private func continueListeningButton(for lastBook: Book?) -> some View {
         if let lastBook {
+            // The button never opens the book from the Reading List.
+            let speeds = playbackSpeeds(around: lastBook, fromReadingList: false)
             Button {
                 onOpenBook(lastBook)
             } label: {
@@ -1076,7 +1080,7 @@ struct LibraryView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer()
-                    if let timeText = Self.continueTimeText(for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed) {
+                    if let timeText = Self.continueTimeText(for: lastBook, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio) {
                         Text(timeText)
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -1087,12 +1091,20 @@ struct LibraryView: View {
                 .background(Color.accentColor.opacity(0.1))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Self.continueAccessibilityLabel(
-                for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
-            ))
+            .accessibilityLabel(Self.continueAccessibilityLabel(for: lastBook, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio))
             .accessibilityHint(LibraryListWording.continueHint)
             .modifier(InitialVoiceOverFocusModifier(isTarget: true))
         }
+    }
+
+    /// The speeds `book`'s time left is figured at where it has none of its
+    /// own: its feed's or folder's, or the list's for a row of the Reading
+    /// List, else the global ones (FR23).
+    private func playbackSpeeds(around book: Book, fromReadingList: Bool) -> (wpm: Double, audio: Double) {
+        libraryViewModel.playbackScopes.places.speeds(
+            around: book, fromReadingList: fromReadingList,
+            wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
+        )
     }
 
     /// The time left the Continue button shows, "16:00 left", in the words
@@ -1229,13 +1241,14 @@ struct LibraryView: View {
     private func bookRow(_ book: Book, context: BookRowContext, feedActions: [FeedItemAction] = []) -> some View {
         let targets = commandTargets(for: book, selectedIDs: context.selectedIDs, selection: context.selection)
         let isSelectionRow = targets.count > 1
+        let speeds = playbackSpeeds(around: book, fromReadingList: showsReadingList)
         return LibraryBookListRow(
             book: book,
             // "Hobbit, The" while sorting passes over articles.
             shownTitle: libraryViewModel.rowTitle(of: book, articles: context.articles),
             isOpenInWindow: libraryViewModel.openBookIDs.contains(book.id),
-            wpm: settingsViewModel.wordsPerMinute,
-            defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
+            wpm: speeds.wpm,
+            defaultAudioSpeed: speeds.audio,
             isEditMode: isEditMode,
             isEditSelected: editSelection.contains(book.id),
             cloudState: cloudStates.listedState(of: book.id),
@@ -1917,7 +1930,8 @@ struct LibraryView: View {
                     defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
                     cloudStates: cloudStates,
                     keptBooks: keptBooks,
-                    measuresFileSize: spoken == .full
+                    measuresFileSize: spoken == .full,
+                    fromReadingList: showsReadingList
                 )
             }
         }
