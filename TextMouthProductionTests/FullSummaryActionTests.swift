@@ -108,11 +108,11 @@ final class FullSummaryActionTests: XCTestCase {
     /// Am I?, and the Library menu Speak Full Info right after Speak Info,
     /// named as the actions are, and enabled as their neighbors are. Each
     /// says its double press in words while its menu shows, with that
-    /// menu's kind of window in front (FR22), and never as a key equivalent,
-    /// which one press would act on.
+    /// menu's kind of window in front and the keyboard in it (FR22), and never
+    /// as a key equivalent, which one press would act on.
     func testTheMenusOfferEachFullSummaryAfterItsBriefOne() throws {
         let mainMenu = try XCTUnwrap(NSApp.mainMenu)
-        let front = FrontWindowKind.shared.kind
+        let front = FrontWindowKind.shared.kindWithKeyboard
         let pairs: [(menu: String, kind: ShortcutWindowKind, brief: String, full: String, keys: String)] = [
             ("Playback", .reader, "Where Am I?", ShortcutAction.whereAmIFull.title, "W twice"),
             ("Library", .library, ShortcutAction.speakInfo.title, ShortcutAction.speakFullInfo.title, "Shift + Command + I twice"),

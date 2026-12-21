@@ -16,17 +16,29 @@ final class FrontWindowKind: ObservableObject {
     /// The kind of window in front, or nil with none.
     @Published private(set) var kind: ShortcutWindowKind?
 
+    /// `kind` while the keys pressed go to the window in front, or to a
+    /// sheet over it; nil while another window has the keyboard, as an Open
+    /// panel or an alert run on its own does over a window that stays main.
+    /// The menus stay as they were then, but the shortcut manager leaves
+    /// that window its keys, so a menu with a key would take it from there
+    /// (`KeyboardShortcutManager.menuKeys(in:front:)`).
+    @Published private(set) var kindWithKeyboard: ShortcutWindowKind?
+
     /// The window in front: AppKit's main window, or its key window while no
     /// window is main. A test gives one of its own, never shown, and calls
     /// `refresh()`, to read the menus as they are over that kind of window.
     var frontWindow: @MainActor () -> NSWindow? = { NSApp.mainWindow ?? NSApp.keyWindow }
+
+    /// The window the keys pressed go to: AppKit's key window, which a test
+    /// gives as it does `frontWindow`.
+    var keyWindow: @MainActor () -> NSWindow? = { NSApp.keyWindow }
 
     /// The notification observers, kept for the app's life.
     private var observers: [NSObjectProtocol] = []
 
     /// Follows the window in front from now on.
     private init() {
-        kind = Self.kind(of: frontWindow())
+        refresh()
         let center = NotificationCenter.default
         // A window that becomes main or key is in front at once; one that
         // resigns, or the app going away or coming back, leaves the next
@@ -48,12 +60,25 @@ final class FrontWindowKind: ObservableObject {
         }
     }
 
-    /// Takes the kind of the window now in front, published when it changed.
+    /// Takes the kind of the window now in front, and whether it has the
+    /// keyboard, each published when it changed.
     func refresh() {
-        let current = Self.kind(of: frontWindow())
+        let window = frontWindow()
+        let current = Self.kind(of: window)
         if current != kind {
             kind = current
         }
+        let withKeyboard = hasKeyboard(window) ? current : nil
+        if withKeyboard != kindWithKeyboard {
+            kindWithKeyboard = withKeyboard
+        }
+    }
+
+    /// Whether the keys pressed go to `window` or a sheet over it, as they do
+    /// too while no window is key, between one key window and the next.
+    private func hasKeyboard(_ window: NSWindow?) -> Bool {
+        guard let window, let keyWindow = keyWindow() else { return true }
+        return WindowCommandRouting.rootWindow(for: keyWindow) === WindowCommandRouting.rootWindow(for: window)
     }
 
     /// The kind of `window`, as the shortcut manager tells kinds of window

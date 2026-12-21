@@ -456,7 +456,7 @@ final class LibraryViewGoToTests: XCTestCase {
             return
         }
         XCTAssertFalse(items.isEmpty, "Go to View lists nothing")
-        let showsKeys = FrontWindowKind.shared.kind == .library
+        let showsKeys = FrontWindowKind.shared.kindWithKeyboard == .library
         for (index, item) in items.enumerated() {
             let key = showsKeys && index < 9 ? "\(index + 1)" : ""
             XCTAssertTrue(item.isEnabled, item.title)
