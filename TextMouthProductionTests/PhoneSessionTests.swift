@@ -1321,6 +1321,39 @@ final class PhoneSessionTests: XCTestCase {
         assertTimer(timer, isOf: finished, counting: false, "with no book heard")
     }
 
+    /// A shake after the timer ended goes on with the book the timer paused,
+    /// behind the one on the screen, which is loaded or still loads. That one
+    /// once played in its place, or, still loading, kept the shake from doing
+    /// anything.
+    func testAShakeGoesOnWithTheBookTheTimerPaused() throws {
+        preserveSleepTimers()
+        for isLoading in [false, true] {
+            let context = isLoading ? "over a book that loads" : "over a loaded book"
+            loadQueue = nil
+            let pair = try makePlayingPair("PhoneShake\(isLoading)")
+            let loads = holdLoads()
+            loadQueue = loads.queue
+            var shown = pair.second
+            if isLoading { shown = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair))) }
+            let timer = startTimer(in: pair.first)
+            timer._expireForTesting()
+            XCTAssertTrue(eventually { !pair.first.isPlaybackActivelyAdvancing }, "\(context): the timer paused nothing")
+            let model = PhoneReaderModel(session: pair.session)
+
+            XCTAssertEqual(model.restartSleepTimerAfterShake(), "Timer restarted: 30 minutes.", context)
+            model.playBookAfterShake()
+
+            XCTAssertTrue(pair.first.isPlaybackUnderWay, "\(context): the book the timer paused does not play")
+            XCTAssertTrue(timer.isActive, context)
+            XCTAssertEqual(timer.ownerID, pair.first.readerID, "\(context): the timer is another book's")
+            loads.letRead()
+            waitForReaderToLoad(shown)
+            XCTAssertTrue(pair.session.reader === shown, "\(context): the screen's book left the screen")
+            XCTAssertFalse(shown.isPlaybackUnderWay, "\(context): the screen's book plays")
+            pair.session.closeReader()
+        }
+    }
+
     /// A book that can't be opened leaves the timer with the book that plays
     /// on: one refused, as it has left the library, and one whose file is
     /// gone, though Play was pressed while it loaded.

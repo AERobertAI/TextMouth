@@ -37,6 +37,9 @@ final class PhoneReaderModel {
 
     /// The reader on the screen: the session's open book, or nil.
     private let currentReader: @MainActor () -> ReaderViewModel?
+    /// The reader of the book listened to: the one that goes on behind the
+    /// screen's, or else the screen's.
+    private let heardReader: @MainActor () -> ReaderViewModel?
     /// Plays or pauses the screen's book, as the session does.
     private let playOrPause: @MainActor () -> Void
     /// Plays the screen's book, leaving one that plays as it is.
@@ -79,6 +82,8 @@ final class PhoneReaderModel {
     ///
     /// - Parameters:
     ///   - currentReader: The reader on the screen, or nil.
+    ///   - heardReader: The reader of the book listened to, when that may be
+    ///     another than the screen's.
     ///   - readers: Each reader as it's made, to fill its hooks.
     ///   - playOrPause: Plays or pauses the screen's book.
     ///   - preferences: Where Settings keeps each kind's unit.
@@ -93,6 +98,7 @@ final class PhoneReaderModel {
     ///     began from the screen's book.
     init(
         currentReader: @escaping @MainActor () -> ReaderViewModel?,
+        heardReader: (@MainActor () -> ReaderViewModel?)? = nil,
         readers: AnyPublisher<ReaderViewModel?, Never>,
         playOrPause: @escaping @MainActor () -> Void,
         play: @escaping @MainActor () -> Void = {},
@@ -104,6 +110,7 @@ final class PhoneReaderModel {
         noteMoveBegan: @escaping @MainActor () -> Void = {}
     ) {
         self.currentReader = currentReader
+        self.heardReader = heardReader ?? currentReader
         self.playOrPause = playOrPause
         self.play = play
         self.preferences = preferences
@@ -133,6 +140,7 @@ final class PhoneReaderModel {
     convenience init(session: PhoneSession) {
         self.init(
             currentReader: { [weak session] in session?.reader },
+            heardReader: { [weak session] in session?.listeningReader ?? session?.reader },
             readers: session.$reader.merge(with: session.$listeningReader).eraseToAnyPublisher(),
             playOrPause: { [weak session] in session?.togglePlayPause() },
             play: { [weak session] in session?.play() },
@@ -514,16 +522,18 @@ final class PhoneReaderModel {
         }
     }
 
-    /// The iPhone was shaken at `now` (FR55): within a minute after the
-    /// screen's book's sleep timer ended by itself, with Settings' switch on,
-    /// the timer last used starts again, as Restart Sleep Timer starts it.
-    /// The book is left for the caller to start once the words have been
-    /// said, as the Sleep Timer sheet does, so speech doesn't cover them.
+    /// The iPhone was shaken at `now` (FR55): within a minute after the sleep
+    /// timer ended by itself, with Settings' switch on, the timer last used
+    /// starts again, as Restart Sleep Timer starts it, in the book it paused,
+    /// though another may be on the screen, or loading there. That one once
+    /// played in its place. The book is left for the caller to start once the
+    /// words have been said (`playBookAfterShake()`), as the Sleep Timer sheet
+    /// does, so speech doesn't cover them.
     ///
     /// - Returns: What to say, "Timer restarted: 30 minutes.", or nil when
     ///   the shake did nothing.
     func restartSleepTimerAfterShake(at now: ContinuousClock.Instant = .now) -> String? {
-        guard let reader, !reader.isLoading else { return nil }
+        guard let reader = heardReader(), !reader.isLoading else { return nil }
         let timer = reader.sleepTimerService
         guard PhoneShakeRestart.restarts(
             isEnabled: PhoneDefaults.shakeRestartsSleepTimer(in: preferences),
@@ -538,10 +548,17 @@ final class PhoneReaderModel {
         return PhoneAnnouncer.joined([ReaderViewModel.sleepTimerRestartedAnnouncement(last)] + said.map(\.message))
     }
 
+    /// Plays the book a shake has restarted the timer of, once the words have
+    /// been said (`restartSleepTimerAfterShake(at:)`), unless it plays already
+    /// or waits to.
+    func playBookAfterShake() {
+        guard let heard = heardReader() else { return }
+        if heard === reader { playUnlessUnderWay(heard) } else { heard.playUnlessUnderWay() }
+    }
+
     /// Plays the screen's book, once it has loaded, unless it plays already or
-    /// waits to: after a shake's words have been said
-    /// (`restartSleepTimerAfterShake(at:)`), and after those of the Sleep Timer
-    /// sheet over `expected`, unless another book has taken the screen since.
+    /// waits to: after the words of the Sleep Timer sheet over `expected`,
+    /// unless another book has taken the screen since.
     func playScreenBookUnlessUnderWay(ifItIs expected: ReaderViewModel? = nil) {
         guard let reader, expected == nil || reader === expected else { return }
         playUnlessUnderWay(reader)

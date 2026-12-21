@@ -376,7 +376,7 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted, [], "The caller says the words, once")
 
         XCTAssertNil(model.restartSleepTimerAfterShake(at: ended.advanced(by: .seconds(31))), "A running timer was restarted by a shake")
-        model.playScreenBookUnlessUnderWay()
+        model.playBookAfterShake()
         XCTAssertEqual(plays, 1)
     }
 
