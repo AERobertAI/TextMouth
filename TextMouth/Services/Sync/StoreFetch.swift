@@ -81,6 +81,24 @@ extension StorePointer {
         }
     }
 
+    /// This pointer with the book's own files away, when it says that all of them are here and every one is gone:
+    /// someone deleted them outside TextMouth, and a download brings them back. While one is left, the ones gone are
+    /// deletions, which the book's next version uploads (B38). So is one gone from a book whose others are away
+    /// already: it was deleted before Remove Download took them.
+    ///
+    /// Every read of a pointer asks, so a book that is whole costs one look, however many tracks it has.
+    /// - Parameters:
+    ///   - isGone: Whether the package certainly lacks the file at a path. Asked of each own file until one is there.
+    ///   - holdsAnother: Whether the package holds a file of the book's own under a name this pointer doesn't know, as
+    ///     after Replace Existing. Asked last, and only with every file gone.
+    func markingDeletedBookAway(isGone: (String) -> Bool, holdsAnother: () -> Bool) -> StorePointer {
+        let own = files.indices.filter { files[$0].role == "content" }
+        guard !own.isEmpty, own.allSatisfy({ files[$0].onThisDevice && isGone(files[$0].path) }), !holdsAnother() else { return self }
+        var pointer = self
+        for index in own { pointer.files[index].onThisDevice = false }
+        return pointer
+    }
+
     /// The entries that stay when this pointer is written anew with the files `named`, which leave them out: a file
     /// here with a reserved name, as 0.6.9 downloads a book's own without any row or record naming it. Its digest
     /// stays known, so a later version finds older bytes here, never a change made here that would go out over the
@@ -139,11 +157,18 @@ struct StoreFetch: Sendable {
         )
     }
 
-    /// The pointer in the package at `package`, or nil for a book that has none.
-    static func pointer(in package: URL) -> StorePointer? {
+    /// The pointer as the file in the package at `package` has it, or nil for a book that has none.
+    private static func storedPointer(in package: URL) -> StorePointer? {
         // A folder that is dataless is not downloaded to look for the pointer.
         let data = DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
-        guard let data, var pointer = try? SyncFormats.decodePointer(data) else { return nil }
+        return data.flatMap { try? SyncFormats.decodePointer($0) }
+    }
+
+    /// The pointer in the package at `package`, or nil for a book that has none, corrected for what is there: a kept
+    /// copy is no file of the book, and the book's own files are away when none of them is left
+    /// (`StorePointer.markingDeletedBookAway`).
+    static func pointer(in package: URL) -> StorePointer? {
+        guard var pointer = storedPointer(in: package) else { return nil }
         // An older upload or interrupted fetch can list a kept text as
         // away. It must neither block the next backup nor require a download.
         // A book's own file that 0.6.9 downloaded keeps its entry, though its
@@ -154,7 +179,10 @@ struct StoreFetch: Sendable {
             file.reservedContent != true && isNamedAsKeptHere(file.path)
                 && PackageFileNames.isKeptCopy(file.path, source: source)
         }
-        return pointer
+        return pointer.markingDeletedBookAway(
+            isGone: { MaintenanceFileAccess.live.isGone(package.appendingPathComponent($0)) },
+            holdsAnother: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
+        )
     }
 
     /// A fetch can finish before the library replaces its placeholder
@@ -163,7 +191,8 @@ struct StoreFetch: Sendable {
     /// for an ordinary local row.
     static func sourceName(in package: URL, recorded: String?) -> String? {
         guard recorded == nil || recorded == SyncPlaceholder.defaultContentName else { return recorded }
-        let file = pointer(in: package)?.files.first { $0.reservedContent == true || $0.isCacheNamedSource }
+        // As it is stored: the corrected one can ask what the package holds, which asks here.
+        let file = storedPointer(in: package)?.files.first { $0.reservedContent == true || $0.isCacheNamedSource }
         guard let file else { return recorded }
         let name = PackageFileNames.topLevelName(file.path)
         return file.isCacheNamedSource || PackageFileNames.isKeptCopy(name) ? name : recorded
@@ -175,7 +204,7 @@ struct StoreFetch: Sendable {
     }
 
     /// Whether the package at `package` is a placeholder or partly one: its pointer lists no files yet (a
-    /// placeholder made from a row alone, whose files the manifest names), or some file of it isn't here.
+    /// placeholder made from a row alone, whose files the manifest names), or some file of it is away.
     static func isMissingFiles(_ package: URL) -> Bool {
         guard let pointer = pointer(in: package) else { return false }
         return pointer.files.isEmpty || pointer.files.contains { !$0.onThisDevice }

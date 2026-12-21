@@ -530,6 +530,30 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertTrue(next.manifest.files.contains { $0.path == TextMouthPaths.pictureDescriptionsFileName })
     }
 
+    /// 0.6.9 can leave a former file of the book in its package, one named like the text cache, which its pointer calls
+    /// the book's. That file is no version of the book: with the real one gone, nothing goes up.
+    func testAFormerFileDoesNotGoUpInPlaceOfTheLostOne() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-lost-beside-a-former-file")
+        let package = try makePackage(in: sandbox)
+        let file = package.appendingPathComponent("book.epub"), former = package.appendingPathComponent("content.md.notes.txt")
+        let book = Book(id: bookID, title: "T", format: .epub, filePath: file.path, md5Hash: "t", tmbDirectoryName: package.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: package)
+        let (backup, drive) = makeBackup(sandbox)
+        _ = try backUp(package, with: backup)
+        let copied = drive.copiedNames
+
+        try Data("The first edition.".utf8).write(to: former)
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        pointer.files.append(StorePointer.File(
+            path: former.lastPathComponent, sha256: try FileDigest.sha256(of: former), size: 18,
+            modified: StoreFetch.modified(former), onThisDevice: true
+        ))
+        try StoreFetch.write(pointer, in: package)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+        XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
+    }
+
     /// A file deleted after the backup looked at the package and before it copied that file: nothing goes up, nothing
     /// is left in staging, and the next backup takes the package as it is then.
     func testAFileDeletedAsTheBookIsCopiedIsLeftForTheNextBackup() throws {

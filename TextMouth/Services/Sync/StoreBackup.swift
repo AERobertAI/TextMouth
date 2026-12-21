@@ -178,7 +178,7 @@ struct StoreBackup: Sendable {
     }
 
     /// Some of the book's files are not on this device, so it is not backed up from here now: the package's pointer
-    /// says so, none of the book's own files is left (`lostItsBookFiles`), or one went as it was about to be copied.
+    /// says so, none of the book's own files is left, or one went as it was about to be copied.
     struct FilesAreAway: Error, Equatable {}
 
     // MARK: Listing a package
@@ -243,6 +243,13 @@ struct StoreBackup: Sendable {
         return found
     }
 
+    /// Whether the package at `package` holds a file of the book's own, by its names alone. One that can't be listed
+    /// is taken to hold one.
+    static func holdsBookFile(_ package: URL) -> Bool {
+        guard let files = try? listedFiles(of: package, source: nil) else { return true }
+        return files.contains { $0.role == "content" }
+    }
+
     /// The names of a package's files that hold a book's words in plain text.
     private static let derivedTextNames: Set<String> = [TextMouthPaths.contentIndexFileName, "content.md"]
 
@@ -298,7 +305,11 @@ struct StoreBackup: Sendable {
         // An unavailable legacy source must wait for a complete listing.
         if let source, PackageFileNames.isKeptCopy(source) || Self.couldBeCacheNamedSource(source),
            !files.contains(where: { $0.confirmedSource }) { throw FilesAreAway() }
-        if let pointer, Self.lostItsBookFiles(files, since: pointer) { throw FilesAreAway() }
+        // Nor does a version go up with none of the book's own files, even when the last went a moment ago: every
+        // other device would take its own for deleted (B38).
+        if let pointer, pointer.files.contains(where: { $0.role == "content" }), !files.contains(where: { $0.role == "content" }) {
+            throw FilesAreAway()
+        }
         let bookFolder = folder.bookFolder(bookID)
         let present = Set(((try? folder.access.list(bookFolder)) ?? []).map(\.name))
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -415,18 +426,11 @@ struct StoreBackup: Sendable {
         entry.onThisDevice && size(of: url) == entry.size && StoreFetch.modified(url) == entry.modified
     }
 
-    /// Whether `files`, a package's files now, hold none of the book's own where `pointer` names some. What is left
-    /// is no version of the book: every other device would take its own copy of them for deleted.
-    private static func lostItsBookFiles(_ files: [PackageFile], since pointer: StorePointer) -> Bool {
-        pointer.files.contains { $0.role == "content" } && !files.contains { $0.role == "content" }
-    }
-
     /// Whether the traveling files of the package at `package` look changed since `pointer` was written: one
     /// was added or removed, or has another size or modification time. No file is read. A package that
-    /// can't be listed (it holds a symbolic link), or that lost the book's own files, reads as unchanged, since it
-    /// is never backed up.
+    /// can't be listed (it holds a symbolic link) reads as unchanged, since it is never backed up.
     static func looksChanged(_ package: URL, since pointer: StorePointer, source: String? = nil) -> Bool {
-        guard let listed = try? listedFiles(of: package, source: source), !lostItsBookFiles(listed, since: pointer) else { return false }
+        guard let listed = try? listedFiles(of: package, source: source) else { return false }
         let local = listed.filter { $0.travels }
         let recorded = Dictionary(
             pointer.files.filter { $0.travels && $0.onThisDevice }.map { ($0.path, $0) },
@@ -445,8 +449,7 @@ struct StoreBackup: Sendable {
     ///   not a copy this store tracks.
     /// - An older TextMouth could leave the package on another version or take the manifest's name
     ///   without the source it mistook for derived text. Check that version before uploading either.
-    /// - A placeholder, a book with a file away, or one whose own files are gone is not whole here, and has nothing
-    ///   to upload.
+    /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
     /// - Otherwise the files are compared with the pointer by size and time (`looksChanged`).
     static func look(at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil) -> StoreBackupLook {
         guard held == recorded, let pointer = StoreFetch.pointer(in: package),
@@ -463,9 +466,8 @@ struct StoreBackup: Sendable {
     ///
     /// A file of the manifest that isn't found was deleted here while the copy uploaded, and is still listed as on
     /// this device: that is how the next look finds the deletion and uploads it (`looksChanged`). Listed as away, it
-    /// would hold back every upload of the book, and the next download would bring it back (B38). Two kinds are away:
-    /// - a file the package's pointer says is away already, as Remove Download leaves the book's own;
-    /// - the book's own files when none of them is left, since a book without a file is no version to upload.
+    /// would hold back every upload of the book, and the next download would bring it back (B38). Only a file that is
+    /// away already stays so: one Remove Download took, or a book's own when none of them is left.
     /// - Parameter times: each file's modification time in milliseconds when it was copied, which tells a later
     ///   edit from the copy made; a file with none is read again at the next look.
     private func writePointer(
@@ -475,7 +477,6 @@ struct StoreBackup: Sendable {
         let found = Set(files.map(\.path))
         let previous = StoreFetch.pointer(in: package)
         let away = Set((previous?.files ?? []).filter { !$0.onThisDevice }.map(\.path))
-        let holdsBookFile = files.contains { $0.role == "content" }
         // A file the copy leaves out, which an older TextMouth downloaded, is still known by its digest.
         let unlisted = previous?.entriesToKeep(besides: Set(entries.map(\.path))) ?? []
         // A replacement carries its predecessor's pointer, but its package
@@ -485,8 +486,7 @@ struct StoreBackup: Sendable {
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID,
             manifest: manifest, uploaded: uploaded,
             files: entries.map { entry in
-                let deletedHere = !away.contains(entry.path) && (holdsBookFile || !entry.isBookFile)
-                return entry.pointerEntry(here: found.contains(entry.path) || deletedHere, modified: times[entry.path] ?? 0)
+                entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained
         )
         try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
