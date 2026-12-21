@@ -123,6 +123,58 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(check.manifest.files.first { $0.path == name }?.sha256, source.sha256)
     }
 
+    /// After missing Remove Password, 0.6.10 can back up descriptions
+    /// and rewrite the pointer without even the zero-time entry. Its
+    /// first upload after upgrading must not cost the other device its
+    /// plain edition, even if it has yet to see the omission (B141).
+    func testUpgradeAfterAProtectedBackupForgotTheSourcePreservesBothEditions() async throws {
+        let sandbox = try makeSandboxDirectory("protected-forgotten-source")
+        let (backup, _) = makeBackup(sandbox)
+        let name = "content.md.notes.epub"
+        let older = try makeProtectedPackage(in: sandbox)
+        let locked = older.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: older.appendingPathComponent("book.epub"), to: locked)
+        let encrypted = try Data(contentsOf: locked)
+        let book = Book(id: bookID, title: "Notes", format: .epub, filePath: locked.path,
+                        md5Hash: "notes", tmbDirectoryName: older.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: older)
+
+        // The first device published the plain file and still has it.
+        let current = sandbox.appendingPathComponent("Current.tmb")
+        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
+        let file = current.appendingPathComponent(name)
+        let plain = try makeTemporaryZip(prefix: "plain", entries: ["a.txt": Data("words".utf8)])
+        try FileManager.default.moveItem(at: plain, to: file)
+        let bytes = try Data(contentsOf: file)
+        try book.makeBookInfo().saveRecord(to: current)
+        let removed = try backup.back(up: current, bookID: bookID, source: name)
+        try backup.markUploaded(package: current, bookID: bookID, result: removed)
+
+        // With no source hint, the old protected-book filter leaves just
+        // the record and descriptions, both in the manifest and locally
+        // in the pointer that the old writer takes from it.
+        let descriptions = TextMouthPaths.pictureDescriptionsFileName
+        try Data("New descriptions".utf8).write(to: older.appendingPathComponent(descriptions))
+        let omitted = try backup.back(up: older, bookID: bookID, source: SyncPlaceholder.defaultContentName)
+        try backup.markUploaded(package: older, bookID: bookID, result: omitted)
+        let before = try XCTUnwrap(StoreFetch.pointer(in: older))
+        XCTAssertEqual(before.uploaded, omitted.manifestName)
+        XCTAssertEqual(before.files.map(\.path).sorted(), ["bookInfo.json", descriptions].sorted())
+        XCTAssertEqual(try Data(contentsOf: locked), encrypted)
+
+        let upgraded = try backup.back(up: older, bookID: bookID, source: name)
+        XCTAssertEqual(upgraded.manifest.contentPath, name)
+        try backup.markUploaded(package: older, bookID: bookID, result: upgraded)
+        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+        _ = try await fetch.update(package: current, to: upgraded.manifestName, takesDerivedText: false)
+        let copies = try FileManager.default.contentsOfDirectory(atPath: current.path).filter(PackageFileNames.isKeptDownload)
+        XCTAssertEqual(copies.count, 1)
+        let saved = try XCTUnwrap(copies.first)
+        let kept = try Data(contentsOf: current.appendingPathComponent(saved))
+        XCTAssertEqual(Set([try Data(contentsOf: file), kept]), Set([bytes, encrypted]))
+        XCTAssertEqual(try Data(contentsOf: current.appendingPathComponent(descriptions)), Data("New descriptions".utf8))
+    }
+
     /// A delayed 0.6.10 backup contains the record alone. This is
     /// neither a deletion of the protected file nor a reason to lose
     /// the blob after Remove Download, even after Replace Existing.

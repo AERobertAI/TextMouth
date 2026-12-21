@@ -402,20 +402,38 @@ final class StoreFetchTests: XCTestCase {
     /// Existing (B141). The old source must neither take over the row
     /// nor travel as a second book on the next backup.
     func testAnOlderImportTakesAReplacementWithAnOrdinaryName() async throws {
+        try await checkReplacement(named: "book.txt", localEdit: false)
+    }
+
+    /// Replace Existing can take a differently named file. Once the old
+    /// edition is checked, only a revision made here needs a kept copy.
+    func testRenamedReplacementRetiresOnlyTheCheckedEdition() async throws {
+        for localEdit in [false, true] {
+            try await checkReplacement(named: "notes.txt", localEdit: localEdit)
+        }
+    }
+
+    /// An older download is checked on upgrade before the replacement
+    /// arrives. A local edit after that check is absent from the store.
+    private func checkReplacement(named newName: String, localEdit: Bool) async throws {
         let name = "content.md.edited.txt"
         let world = try makeWorld(named: name, recorded: false)
         try await downloadWithOlderVersion(world)
         let peer = world.placeholder
         let old = peer.appendingPathComponent(name)
-        let original = try Data(contentsOf: old)
-        let kept = peer.appendingPathComponent(PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: old)))
         let earlier = Book(id: bookID, title: "Notes", format: .txt, filePath: old.path,
                            md5Hash: "notes", tmbDirectoryName: peer.lastPathComponent)
         try earlier.makeBookInfo().saveRecord(to: peer)
+        _ = try await world.fetch.update(package: peer, to: world.backup.manifestName, takesDerivedText: false)
+        let checked = try XCTUnwrap(StoreFetch.pointer(in: peer)?.files.first { $0.path == name })
+        XCTAssertTrue(checked.isCacheNamedSource)
+        XCTAssertEqual(checked.sha256, try FileDigest.sha256(of: old))
+        if localEdit { try Data("A revision on this device.".utf8).write(to: old) }
+        let original = try Data(contentsOf: old)
+        let kept = peer.appendingPathComponent(PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: old)))
         let replacement = world.original.deletingLastPathComponent().appendingPathComponent("Revised.tmb")
         try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
         let revised = Data("The second copy.".utf8)
-        let newName = FileImportService.stagedFileName(for: old)
         let file = replacement.appendingPathComponent(newName)
         try revised.write(to: file)
         let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
@@ -437,7 +455,8 @@ final class StoreFetchTests: XCTestCase {
         let source = peer.appendingPathComponent(newName)
         XCTAssertEqual(try Data(contentsOf: source), revised)
         XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
-        XCTAssertEqual(try Data(contentsOf: kept), original)
+        XCTAssertEqual(FileManager.default.fileExists(atPath: kept.path), localEdit)
+        if localEdit { XCTAssertEqual(try Data(contentsOf: kept), original) }
         try book.makeBookInfo().saveRecord(to: peer)
         XCTAssertFalse(StoreBackup.looksChanged(peer, since: try XCTUnwrap(StoreFetch.pointer(in: peer))))
         let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
@@ -447,7 +466,8 @@ final class StoreFetchTests: XCTestCase {
         let fetched = try await world.fetch.fetch(package: peer)
         XCTAssertEqual(fetched, newName)
         XCTAssertEqual(try Data(contentsOf: source), revised)
-        XCTAssertEqual(try Data(contentsOf: kept), original)
+        XCTAssertEqual(FileManager.default.fileExists(atPath: kept.path), localEdit)
+        if localEdit { XCTAssertEqual(try Data(contentsOf: kept), original) }
 
         // A device that took this replacement on 0.6.10 still has
         // the previous file. An unrelated upload must leave it here.
@@ -480,15 +500,25 @@ final class StoreFetchTests: XCTestCase {
     }
 
     /// 0.6.10 can send the old name again after the new name has
-    /// already been uploaded. Dropping book.txt as an ordinary deletion
-    /// would leave a row pointing to a source that version never fetched.
+    /// already been uploaded. Dropping the replacement as an ordinary
+    /// deletion would leave a row pointing to a file never fetched.
     func testAnOlderNameArrivingAfterReplacementCannotRemoveTheBook() async throws {
+        try await checkLateRevision(replacingWith: "book.txt")
+    }
+
+    /// The replacement's name need not be the one the importer would
+    /// give the old file, even when both files have the same format.
+    func testLateRevisionCannotRemoveTheRecordedNotesFile() async throws {
+        try await checkLateRevision(replacingWith: "notes.txt")
+    }
+
+    /// Check the late arrival both here and after Remove Download.
+    private func checkLateRevision(replacingWith newName: String) async throws {
         for away in [false, true] {
             let name = "content.md.notes.txt"
             let world = try makeWorld(named: name)
             let package = world.original
             let old = package.appendingPathComponent(name)
-            let newName = FileImportService.stagedFileName(for: old)
             let file = package.appendingPathComponent(newName)
             let replacement = Data("The replacement already shared.".utf8)
             try FileManager.default.moveItem(at: old, to: file)
@@ -520,6 +550,51 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertNotEqual(repair.manifestName, sent)
             try backup.markUploaded(package: package, bookID: bookID, result: repair)
             XCTAssertFalse(StoreBackup.looksChanged(package, since: try XCTUnwrap(StoreFetch.pointer(in: package))))
+        }
+    }
+
+    /// A peer can send the same disputed text with each new description
+    /// after the book became an EPUB. Keep one copy with its original date.
+    func testRepeatedConflictsWithAnEPUBReplacementKeepOneDownload() async throws {
+        let name = "content.md.notes.txt"
+        let world = try makeWorld(named: name)
+        let old = world.original.appendingPathComponent(name)
+        let text = try Data(contentsOf: old)
+        let keptName = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: old))
+        let package = world.original.deletingLastPathComponent().appendingPathComponent("Revised.tmb")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("minutes.epub")
+        let zip = try makeTemporaryZip(prefix: "replacement", entries: ["page.txt": Data("New edition.".utf8)])
+        try FileManager.default.moveItem(at: zip, to: file)
+        let bytes = try Data(contentsOf: file)
+        let book = Book(id: bookID, title: "Minutes", format: .epub, filePath: file.path,
+                        md5Hash: "minutes", tmbDirectoryName: package.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: package)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.original), to: package)
+        let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        let first = try backup.back(up: package, bookID: bookID)
+        try backup.markUploaded(package: package, bookID: bookID, result: first)
+
+        let kept = package.appendingPathComponent(keptName)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        for round in 1...2 {
+            let sent = try publishFromOlderVersion(round, named: name, in: world, role: "content")
+            let update = try await world.fetch.update(package: package, to: sent, takesDerivedText: false)
+            XCTAssertFalse(update.changedContent)
+            XCTAssertEqual(update.contentPath, file.lastPathComponent)
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
+            let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
+            XCTAssertEqual(names.filter(PackageFileNames.isKeptDownload), [keptName])
+            XCTAssertEqual(try Data(contentsOf: kept), text)
+            if round == 1 {
+                try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: kept.path)
+            } else {
+                XCTAssertEqual(StoreFetch.modified(kept), Int64(date.timeIntervalSince1970 * 1000))
+            }
+            let repair = try backup.back(up: package, bookID: bookID)
+            XCTAssertEqual(repair.manifest.contentPath, file.lastPathComponent)
+            XCTAssertFalse(repair.manifest.files.contains { $0.path == name || $0.path == keptName })
+            try backup.markUploaded(package: package, bookID: bookID, result: repair)
         }
     }
 
