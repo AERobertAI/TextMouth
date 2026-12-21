@@ -55,9 +55,30 @@ package enum FictionBookParser {
     /// A reader that has read the file at `url`, up to its text when
     /// `stopsAtText` is true.
     private static func read(_ url: URL, stopsAtText: Bool) throws -> FictionBookContentReader {
-        let reader = FictionBookContentReader(
-            data: try DocumentByteLimit.contents(of: url), file: url.lastPathComponent, stopsAtText: stopsAtText)
+        let data = withoutOutdatedDeclaration(try DocumentByteLimit.contents(of: url))
+        let reader = FictionBookContentReader(data: data, file: url.lastPathComponent, stopsAtText: stopsAtText)
         try reader.read()
         return reader
+    }
+
+    /// `data` as the XML parser is to read it. A book converted to UTF-8 often
+    /// keeps the declaration of its old encoding, which the parser would obey,
+    /// making nonsense of every letter past ASCII. So letters past ASCII that
+    /// are valid UTF-8 are read as UTF-8 whatever the declaration says, as in
+    /// a text file (`TextFileDecoder`). The declaration gives way to spaces,
+    /// so everything after it stays where it was.
+    private static func withoutOutdatedDeclaration(_ data: Data) -> Data {
+        let start = data.prefix(TextFileDecoder.declarationScanLength)
+        guard let opening = start.range(of: Data("<?xml".utf8)),
+              let closing = start.range(of: Data("?>".utf8), in: opening.upperBound..<start.endIndex)
+        else { return data }
+        let declaration = String(decoding: start[opening.upperBound..<closing.lowerBound], as: UTF8.self).lowercased()
+        guard declaration.contains("encoding"), !declaration.contains("utf-8"),
+              data.contains(where: { $0 >= 0x80 }), String(data: data, encoding: .utf8) != nil
+        else { return data }
+        let outdated = opening.lowerBound..<closing.upperBound
+        var data = data
+        data.replaceSubrange(outdated, with: repeatElement(UInt8(ascii: " "), count: outdated.count))
+        return data
     }
 }

@@ -340,6 +340,23 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(lines(of: try FictionBookParser.prepareBook(url: file(marked))), [["Паром", words]])
     }
 
+    /// A book converted to UTF-8 is read as UTF-8, its names too, though its
+    /// first line still names another encoding, as a text file is.
+    func testUTF8IsReadWhateverTheDeclarationSays() throws {
+        let words = "Канат — «ёлка»"
+        for encoding in ["windows-1251", "utf-16"] {
+            let text = fictionBook(
+                titleInfo: "<book-title>\(words)</book-title>", "<body>\(section("Паром", "<p>\(words)</p>"))</body>",
+                declaration: "<?xml version=\"1.0\" encoding=\"\(encoding)\"?>")
+            for mark in [Data(), Data([0xEF, 0xBB, 0xBF])] {
+                let url = try file(mark + Data(text.utf8))
+                let label = "\(encoding), \(mark.count) bytes of a mark"
+                XCTAssertEqual(lines(of: try FictionBookParser.prepareBook(url: url)), [["Паром", words]], label)
+                XCTAssertEqual(try FictionBookParser.readMetadata(url: url).title, words, label)
+            }
+        }
+    }
+
     // MARK: - What Is Refused
 
     /// Another kind of file under the name is refused as damaged, saying what
