@@ -77,6 +77,8 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// What each golden book opens to (`TextPipelineFixtures.digest(of:index:)`
     /// of the chapters and index `BookContentAnalysisService.load` returns),
     /// recorded on main before PERF18, as `recordedCaches` was.
+    /// navigation.epub was recorded again with B95, which counts its
+    /// "日本語です." as three words, not one, and changes nothing else of it.
     private static let recordedReadings: [String: String] = [
         "alice.docx": "6a2383388d488ef7",
         "alice.epub": "98ad24b7bb26f619",
@@ -87,7 +89,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "frankenstein.html": "33e7c31909a348d3",
         "hyperion_daisy.zip": "eaa1858c33d55019",
         "lathe_of_heaven_daisy.zip": "4a55f5aedf83c3b3",
-        "navigation.epub": "1f70d1864a1fcac1",
+        "navigation.epub": "d53e52873599ef05",
         "ncx.epub": "e30260221f303883",
         "pride.txt": "13cc79a1071a228a",
         "sample.md": "29fd3ff8a8da5608",
