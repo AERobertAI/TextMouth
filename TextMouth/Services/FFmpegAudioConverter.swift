@@ -494,7 +494,7 @@ enum FFmpegAudioConverter {
     /// The failure of a run of the helper that was killed for `reason`, by
     /// the watchdog or by the reader's own check: the sentence every killed
     /// conversion says, with the kill logged under `logTag`.
-    static func killed(_ reason: WatchedProcess.KillReason, fileName: String, logTag: String) -> any Error {
+    private static func killed(_ reason: WatchedProcess.KillReason, fileName: String, logTag: String) -> any Error {
         DiagnosticLog.event(.storage, "\(logTag): \(fileName): \(reason.words)")
         return ImportAudioConverter.Failure.killed(fileName: fileName, reason: reason.words)
     }
@@ -562,12 +562,8 @@ enum FFmpegAudioConverter {
     /// opens such a file in the app. Nil when it is no file only FFmpeg reads
     /// (`converts(_:)`), there is no helper, or it can't say; a cancellation
     /// answers nil too, as only tags are wanted.
-    /// The iPhone can also supply the container it already checked for
-    /// conversion, before the original reaches the metadata reader (B66).
-    static func tags(
-        of url: URL, using tool: Tool, container checked: FFmpegContainer? = nil
-    ) async -> (tags: OwnAudioTags, duration: TimeInterval?)? {
-        guard checked != nil || converts(url), let container = checked ?? FFmpegContainer.of(fileAt: url),
+    static func tags(of url: URL, using tool: Tool) async -> (tags: OwnAudioTags, duration: TimeInterval?)? {
+        guard converts(url), let container = FFmpegContainer.of(fileAt: url),
               let report = try? await probe(url, as: container, kind: FFmpegImportWording.kindName(of: url, container: container), using: tool),
               report.isUsableSound else { return nil }
         return (report.bookTags(in: container), report.duration)

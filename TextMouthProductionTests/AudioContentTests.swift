@@ -393,6 +393,65 @@ final class AudioContentTests: XCTestCase {
         XCTAssertEqual(other.count, 1)
     }
 
+    /// An MPEG-4 file with Opus or Vorbis in any of its tracks, whatever its
+    /// name, is converted, though afinfo, which reads the first track alone,
+    /// would leave it; and no reader in the app opens it (B88). The tag
+    /// reader takes its title, author, and length from its own bytes.
+    func testAnMPEG4FileWithOpusInAnyTrackIsConvertedAndNeverOpened() async throws {
+        let aac = MPEG4TestFile.mp4a()
+        let named = MPEG4TestFile.box("udta", MPEG4TestFile.box("©nam", [0, 7, 0, 0], Array("Slipway".utf8)),
+                                      MPEG4TestFile.box("©ART", [0, 9, 0, 0], Array("A. Reader".utf8)))
+        let saysAAC = try standInAfinfo(codec: "aac ")
+        for (track, other) in [("opus", MPEG4TestFile.opus()), ("vorbis", MPEG4TestFile.mp4a(object: 0xDD))] {
+            for name in ["\(track).m4a", "\(track).m4b", "\(track).mp4", "\(track).mov"] {
+                let file = folder.appendingPathComponent(name)
+                try Data(MPEG4TestFile.fileType() + MPEG4TestFile.movie([aac, other], duration: 62_500, rest: named)).write(to: file)
+                let needed = try await ImportAudioConverter.needsConversion(among: [file], using: saysAAC)
+                XCTAssertEqual(needed, [file], name)
+                XCTAssertTrue(ImportAudioConverter.isNeverDecodedInApp(file), name)
+                XCTAssertNil(AudioPlaybackService.metadataAsset(for: file), name)
+                let tags = await AudioPlaybackService.extractFullMetadata(from: file)
+                XCTAssertEqual([tags.title, tags.artist, tags.duration, tags.fileFormat],
+                               ["Slipway", "A. Reader", "1:02", file.pathExtension.uppercased()], name)
+            }
+        }
+    }
+
+    /// What the iPhone converts by an MPEG-4 file's header, having no afinfo
+    /// (FU69): what the Mac converts, where its FFmpeg decodes it. AAC, MP3,
+    /// and Apple Lossless stay, but for 20-bit Lossless, which Apple's reader
+    /// can't read (B15); so does a codec it has no decoder for, or a file
+    /// that is no MPEG-4 file. The first track decides, as afinfo's does.
+    func testWhatTheIPhoneConvertsByAFilesHeader() throws {
+        typealias File = MPEG4TestFile
+        let aac = File.mp4a()
+        let files: [(name: String, bytes: [UInt8], converts: Bool)] = [
+            ("AC-3", File.header(File.sound("ac-3")), true), ("Enhanced AC-3", File.header(File.sound("ec-3")), true),
+            ("AC-3 by its object type", File.header(File.mp4a(object: 0xA5)), true), ("FLAC", File.header(File.sound("fLaC")), true),
+            ("PCM", File.header(File.sound("sowt")), true), ("DTS", File.header(File.sound("dtsc")), true),
+            ("20-bit Lossless", File.header(File.appleLossless(bits: 20)), true), ("24-bit Lossless", File.header(File.appleLossless(bits: 24)), false),
+            ("AAC", File.header(aac), false), ("MP3", File.header(File.mp4a(object: 0x6B)), false),
+            ("an unknown codec", File.header(File.sound("zzzz")), false),
+            ("AC-3 after AAC", File.header(aac, File.sound("ac-3")), false), ("AC-3 before AAC", File.header(File.sound("ac-3"), aac), true),
+            ("no track", File.header(), false), ("text", Array("not audio at all".utf8), false),
+        ]
+        for (index, file) in files.enumerated() {
+            let url = folder.appendingPathComponent("\(index).m4a")
+            try Data(file.bytes).write(to: url)
+            XCTAssertEqual(ImportAudioConverter.isConvertedByItsHeader(url), file.converts, file.name)
+        }
+        XCTAssertFalse(ImportAudioConverter.isConvertedByItsHeader(folder.appendingPathComponent("missing.m4a")))
+    }
+
+    /// A file only FFmpeg reads is converted under a name TextMouth plays
+    /// too, and no reader in the app opens it (FU69).
+    func testAMatroskaFileNamedMP3IsConverted() throws {
+        let file = folder.appendingPathComponent("Episode.mp3")
+        try Data([0x1A, 0x45, 0xDF, 0xA3] + [UInt8](repeating: 0, count: 60)).write(to: file)
+        XCTAssertEqual(ImportAudioConverter.verdict(for: file), .convert)
+        XCTAssertNil(AudioPlaybackService.metadataAsset(for: file))
+    }
+
     /// A file the bytes already settle is never put to afinfo: an Ogg file
     /// is converted and a real MP3 left, whatever the stand-in would say.
     func testTheBytesThatSettleAFileKeepItFromAfinfo() async throws {

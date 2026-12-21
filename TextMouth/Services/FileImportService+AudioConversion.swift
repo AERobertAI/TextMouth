@@ -10,8 +10,8 @@ extension FileImportService {
     /// reads it as a book or plays it. The content decides, not the
     /// extension: a track is converted when its extension is one the import
     /// converts (`ImportAudioConverter.convertedExtensions`) or its bytes are
-    /// of a format it converts. The Mac asks afinfo about MPEG-4 and
-    /// unrecognized files, the iPhone asks FFmpeg about MPEG-4 (`ImportAudioConverter.needsConversion(among:using:)`),
+    /// of a format it converts, and what a file's first sound track holds
+    /// decides an MPEG-4 or unrecognized one (`ImportAudioConverter.needsConversion(among:using:)`),
     /// so an Ogg file named .m4a, or an MP2 file a feed served as .mp3, is
     /// converted all the same. Every import of audio ends in
     /// `publishReadableBook`, which calls this first, so a ZIP of tracks, a
@@ -100,17 +100,14 @@ extension FileImportService {
         }
     }
 
-    /// Check the staged file or folder before any player sees it.
+    /// The files the import converts of the staged file or folder at
+    /// `bookURL`, found before any player sees it. The wait's task does not
+    /// inherit the import's cancellation, so it is passed on.
     private static func conversionSources(at bookURL: URL, folder: Bool) throws -> [URL] {
-        // The detached wait inherits neither the import's cancellation nor
-        // its FFmpeg tool. Pass both through to the container checks.
-        let ffmpeg = FFmpegAudioConverter.tool
         do {
             return try AsyncBridge.waitForResult(cancelledBy: ImportCancellation.current) {
-                try await FFmpegAudioConverter.$tool.withValue(ffmpeg) {
-                    if folder { return try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
-                    return try await ImportAudioConverter.needsConversion(among: [bookURL])
-                }
+                if folder { return try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
+                return try await ImportAudioConverter.needsConversion(among: [bookURL])
             }
         } catch is CancellationError where ImportCancellation.current?.isCancelled == true {
             throw ImportCancelled()

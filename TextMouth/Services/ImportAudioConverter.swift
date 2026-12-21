@@ -262,16 +262,17 @@ enum ImportAudioConverter {
     // MARK: - Which Files, by Content
 
     /// What the import does about the file at `url`, going by its extension
-    /// and its first bytes (`AudioContentSniffer`): `.convert` when the
-    /// extension is one the import converts or the bytes are of a format it
-    /// converts (a file is converted whatever it is named, and the guards
-    /// refuse a converted extension all the same); `.leave` when the bytes
-    /// are of a format TextMouth plays; `.askAfinfo` when they do not settle
-    /// it (MPEG-4, QuickTime, unrecognized or unreadable content).
-    static func verdict(for url: URL, unknown: AudioContentSniffer.Verdict = .askAfinfo) -> AudioContentSniffer.Verdict {
-        if isConvertedAtImport(url) { return .convert }
-        let kind = AudioContentSniffer.kind(of: url)
-        return kind == .unknown ? unknown : AudioContentSniffer.verdict(for: kind)
+    /// and its content: `.convert` when the extension is one the import
+    /// converts, no reader may decode the file (`isNeverDecodedInApp(_:)`:
+    /// Opus or Vorbis in any track of an MPEG-4 file, B88), or its first
+    /// bytes are of a format it converts (`AudioContentSniffer`; a file is
+    /// converted whatever it is named, and the guards refuse a converted
+    /// extension all the same); `.leave` when the bytes are of a format
+    /// TextMouth plays; `.askAfinfo` when they do not settle it (MPEG-4,
+    /// QuickTime, unrecognized or unreadable content).
+    static func verdict(for url: URL) -> AudioContentSniffer.Verdict {
+        if isConvertedAtImport(url) || isNeverDecodedInApp(url) { return .convert }
+        return AudioContentSniffer.verdict(for: AudioContentSniffer.kind(of: url))
     }
 
     /// Whether a file that `afinfo` describes by `formatID` (its first
@@ -306,21 +307,14 @@ enum ImportAudioConverter {
     static let unreadableAppleLosslessBits = 20
 
     /// The files among `files` that the import converts, in their order: by
-    /// their extension and bytes (`verdict(for:)`), and, for those the bytes
-    /// leave open, by what `afinfo` names (`playsAsIs(formatID:fileType:)`),
+    /// their extension and content (`verdict(for:)`), and, for those that
+    /// leaves open, by their first sound track (`isConvertedByWhatItHolds`),
     /// at most `maximumConcurrentConversions` asked at once. A file `afinfo`
     /// cannot read is left as it is: `afconvert` could not convert it either,
-    /// and the probe refuses it as before. On the iPhone there is no afinfo:
-    /// leave unknown content as before and ask the linked MOV demuxer only
-    /// about MPEG-4. The staged bytes are checked even if the source was
-    /// checked earlier for its tags.
-    /// - Throws: cancellation or an iPhone container check failure.
+    /// and the probe refuses it as before.
+    /// - Throws: `CancellationError` only.
     static func needsConversion(among files: [URL], using tool: AudioFileInfo.Tool = .afinfo) async throws -> [URL] {
-        #if os(iOS)
-        let verdicts = files.map { verdict(for: $0, unknown: .leave) }
-        #else
-        let verdicts = files.map { verdict(for: $0) }
-        #endif
+        let verdicts = files.map(verdict(for:))
         var converts = verdicts.map { $0 == .convert }
         let undecided = verdicts.indices.filter { verdicts[$0] == .askAfinfo }
         // Limit concurrent checks even for a folder with thousands of files.
@@ -340,21 +334,43 @@ enum ImportAudioConverter {
         return zip(files, converts).filter(\.1).map(\.0)
     }
 
-    /// Ask afinfo on the Mac or inspect the MPEG-4 header on the iPhone.
-    /// The latter uses the same conversion path as an AC-3 or Opus file.
+    /// Whether the import converts the file at `url` for the codec of its
+    /// first sound track: the one afinfo names, or on the iPhone, which has no
+    /// afinfo, the one an MPEG-4 file's header does (`isConvertedByItsHeader`).
     private static func isConvertedByWhatItHolds(_ url: URL, using tool: AudioFileInfo.Tool) async throws -> Bool {
         #if os(iOS)
-        return try await FFmpegAudioConverter.mpeg4NeedsConversion(url, using: FFmpegAudioConverter.tool)
+        return isConvertedByItsHeader(url)
         #else
         guard let facts = try await AudioFileInfo.read(url, using: tool) else { return false }
         return !playsAsIs(formatID: facts.formatID, fileType: facts.fileType, bitsPerSample: facts.bitsPerSample)
         #endif
     }
 
+    /// Whether the iPhone converts the MPEG-4 or QuickTime file at `url`, by
+    /// the codec its header gives its first sound track (`MPEG4SoundTracks`):
+    /// it converts what the Mac does (`playsAsIs`), as far as its FFmpeg
+    /// decodes it (FU69). Any other codec stays as it is, for the player to
+    /// try, and so does MP2, which the header doesn't tell from MP3. False
+    /// for any other file.
+    static func isConvertedByItsHeader(_ url: URL) -> Bool {
+        guard let codec = OwnAudioBytes(path: url.path).flatMap({ MPEG4SoundTracks($0) })?.tracks.joined().first else { return false }
+        return codecsConvertedFromMPEG4.contains(codec.formatID)
+            && !playsAsIs(formatID: codec.formatID, fileType: nil, bitsPerSample: codec.bitsPerSample)
+    }
+
+    /// The codecs, as `MPEG4SoundTracks` names them, that the iPhone's FFmpeg
+    /// decodes out of an MPEG-4 or QuickTime file, besides Opus and Vorbis,
+    /// AAC, and MP3: AC-3 and Enhanced AC-3, DTS, TrueHD, AMR, FLAC and Apple
+    /// Lossless, QuickTime's ADPCM, and linear, A-law, and mu-law PCM.
+    private static let codecsConvertedFromMPEG4: Set<String> = [
+        "ac-3", "ec-3", "dtsc", "dtsh", "dtsl", "dtse", "mlpa", "samr", "sawb", "flac", "alac", "ima4",
+        "lpcm", "ipcm", "fpcm", "sowt", "twos", "raw ", "in24", "in32", "fl32", "fl64", "alaw", "ulaw",
+    ]
+
     /// The tracks of the folder `folder` that the import converts, by
     /// extension and content, `needsConversion(among:using:)` deciding the
     /// ones the bytes leave open.
-    /// - Throws: cancellation or an iPhone container check failure.
+    /// - Throws: `CancellationError` only.
     static func tracksNeedingConversion(in folder: URL, using tool: AudioFileInfo.Tool = .afinfo) async throws -> [URL] {
         try await needsConversion(among: tracks(in: folder) { _ in true }, using: tool)
     }
@@ -467,19 +483,16 @@ enum ImportAudioConverter {
     /// decides. A file whose bytes cannot be read is judged by its extension
     /// alone.
     static func plan(for source: URL, info: SourceInfo) -> Plan {
-        var converts = isConvertedAtImport(source)
-        if !converts {
-            let kind = AudioContentSniffer.kind(of: source)
-            switch AudioContentSniffer.verdict(for: kind) {
-            case .convert: converts = true
-            case .leave: converts = false
-            case .askAfinfo:
-                // Like needsConversion(among:), the codec decides MPEG-4 and unrecognized
-                // content; a file that cannot be read at all keeps its extension's answer.
-                let isReadable = AudioContentSniffer.firstBytes(of: source, upTo: 1) != nil
-                converts = isReadable
-                    && !playsAsIs(formatID: info.formatID, fileType: nil, bitsPerSample: info.bitsPerSample)
-            }
+        let converts: Bool
+        switch verdict(for: source) {
+        case .convert: converts = true
+        case .leave: converts = false
+        case .askAfinfo:
+            // Like needsConversion(among:), the codec decides MPEG-4 and unrecognized
+            // content; a file that cannot be read at all keeps its extension's answer.
+            let isReadable = AudioContentSniffer.firstBytes(of: source, upTo: 1) != nil
+            converts = isReadable
+                && !playsAsIs(formatID: info.formatID, fileType: nil, bitsPerSample: info.bitsPerSample)
         }
         guard converts else { return .leaveAsItIs }
         return info.isLossless ? .convertToAppleLossless : .convertToAAC
