@@ -504,6 +504,36 @@ final class FeedUIOPMLTests: XCTestCase {
         }
     }
 
+    /// During an import Cancel New Folder is disabled. A single Escape
+    /// stops the import and closes its sheet.
+    func testEscapeStopsImportWithDisabledFolderFields() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLRunningEscape")
+        guard startTurningTheRunLoop(world) else { return }
+        let model = OPMLImportModel(
+            fileName: "subscriptions.opml",
+            subscriptions: [OPMLSubscription(title: "Interviews", feedURL: world.server.url("/pending.xml"), siteURL: nil)],
+            center: world.center,
+            parentPath: world.folder.path,
+            announce: { _ in }
+        )
+        var closes = 0
+        let sheet = OPMLImportSheet(
+            model: model,
+            library: world.library.library,
+            feedFolders: LibraryFeedFolders(center: world.center),
+            onCreateFolder: { _, _ in .success(nil) },
+            onClose: { closes += 1 },
+            makingFolder: true
+        )
+        try withHostedView(sheet, size: NSSize(width: 520, height: 480), until: {
+            !self.newFolderNameFields(in: $0).isEmpty
+        }) { hosting in
+            try pressEscapeDuringFeedWork(in: hosting, world: world, path: "/pending.xml", start: model.start)
+            XCTAssertEqual(closes, 1)
+        }
+        XCTAssertTrue(waitUntil { model.hasEnded })
+    }
+
     /// While the new folder's fields are shown, Escape closes them, says
     /// so, and keeps the place chosen, rather than closing the sheet; once
     /// they are closed, a second Escape presses Cancel. Until October 10,

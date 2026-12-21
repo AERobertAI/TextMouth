@@ -25,7 +25,8 @@ Library menu, Add Feed… (Shift-Command-F), or the Add Feed… button of the to
 Type or paste the feed's address, or the address of a web page that names its feed, and choose where the feed's folder goes with the Move dialog's folder picker, whose New Folder makes one; it offers every folder but a feed's own, starting at the folder the window shows.
 Return presses Subscribe, and Escape presses Cancel.
 While the picker's New Folder fields are shown, Return presses their Create instead, and nothing until a name is typed; once they close, Return presses Subscribe again, as in the Move dialog.
-Escape closes the New Folder fields first, and presses Cancel only once they are closed.
+Escape closes the New Folder fields first if you can still edit them.
+Once Subscribe starts checking the address, Escape cancels the check and closes Add Feed.
 In the Search field, Return searches, and never makes a folder, even with the fields shown.
 
 ### Searching for a podcast
@@ -56,7 +57,8 @@ A feed it lists that is in your library, unsubscribed, stays unsubscribed and is
 Choose Resubscribe on its row, or in its Feed Info, to check it again."
 Cancel stops it after the feed under way.
 On the Mac, Return presses Import and Escape presses Cancel.
-While the New Folder fields are open, Return presses Create and Escape closes the fields first.
+While you can edit the New Folder fields, Return presses Create and Escape closes the fields first.
+Once the import starts, Escape presses Cancel even if the fields are still open.
 Once the import ends, either key presses Done.
 Export OPML… saves every feed you subscribe to as OPML 2.0, leaving out those you unsubscribed from and saying how many, as in "Exported 3 subscriptions to TextMouth Subscriptions.opml.
 1 feed you unsubscribed from was left out.", or says there is none to export.

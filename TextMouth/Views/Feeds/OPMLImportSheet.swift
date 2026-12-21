@@ -225,8 +225,8 @@ final class OPMLImportModel: ObservableObject, Identifiable {
 /// folders go, with New Folder; Import, which Return presses, except while
 /// the picker's New Folder fields are shown, when Return presses their
 /// Create and Import stands down, so one press does one thing; and Cancel,
-/// which Escape presses and which stops an import under way, except while
-/// those fields are shown, when Escape closes them first. While it
+/// which Escape presses and which stops an import under way. Escape
+/// closes the fields first while they can still be edited. While it
 /// runs, the sheet says which feed it is subscribing to; once it ends, it
 /// says how it went, which VoiceOver also hears. Return and Escape both
 /// press Done then, even if the disabled folder fields are still visible.
@@ -306,10 +306,9 @@ struct OPMLImportSheet: View {
                         model.stop()
                         onClose()
                     }
-                    // Escape cancels, except while the new folder's fields
-                    // are shown, when it closes them first (their Cancel
-                    // New Folder) and a second Escape cancels.
-                    .keyboardShortcut(isMakingFolder ? nil : KeyboardShortcut.cancelAction)
+                    // Import can start with New Folder still open. Once it
+                    // disables the picker, Escape stops the import.
+                    .keyboardShortcut(isMakingFolder && model.canStart ? nil : KeyboardShortcut.cancelAction)
                     Spacer()
                     Button(FeedWording.importButton) {
                         model.start()

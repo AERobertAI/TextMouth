@@ -50,6 +50,8 @@ The audio editor's progress sheet closes itself when its writer finishes and has
   The picker's Create takes the Return key (keyboardShortcut(.defaultAction)) while its New Folder fields are shown, and its optional isMakingFolder binding tells an owner with a Return-key button of its own to stand that button down meanwhile, as the Move sheet does with Move.
   Add Feed and Import OPML pass the binding too, each holding the state the picker keeps current, and withdraw Subscribe's and Import's shortcut while the fields are shown, so no button takes Return until a name is typed and Create can act (measured in hosted windows, not in the live app).
   Add Feed resets that state in `onDisappear` when a page naming several feeds replaces the address step, so Subscribe takes Return back at the choice step.
+  Add Feed and Import OPML disable the picker while working, so Escape returns to the sheet's Cancel even if the fields are still open.
+  Feed Info takes Escape back for Done if the feed disappears with its picker open.
   Once Import OPML shows its summary, the picker's disabled fields leave Return and Escape to Done.
   Feed Info passes none: it has no Return-key button (Done takes Escape), so Create takes Return there while the fields are shown, from a number field too, whose number is entered as focus leaves it.
   Each feed sheet's init takes makingFolder: for the tests of the Return key (FeedUIAddFeedTests, FeedUIOPMLTests, FeedUICommandsTests), which are synchronous and start the engine through a Task they wait out, since an async test's run loop cannot run the main actor's work.
