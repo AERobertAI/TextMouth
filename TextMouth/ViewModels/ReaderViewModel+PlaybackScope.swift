@@ -118,8 +118,15 @@ extension ReaderViewModel {
     /// Takes the book's own voice, speed, and pitch from it, saves that, and
     /// plays at what counts then. Nothing is said.
     func removeOwnPlayback() {
-        book.clearLocalVoiceSettings()
+        dropOwnPlayback()
         saveLocalVoiceSettings()
+    }
+
+    /// Lets go of the voice, speed, and pitch this reader's copy of the book
+    /// keeps, and plays at what counts then: also after the library took them
+    /// from the book itself, and saved that.
+    func dropOwnPlayback() {
+        book.clearLocalVoiceSettings()
         applySpeechSettingsOfTheBook()
     }
 }

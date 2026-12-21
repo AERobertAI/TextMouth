@@ -49,6 +49,8 @@ extension ReaderViewModel {
             showTranscript(text)
         case .tracksRearranged(_, let edit):
             showRearrangedTracks(edit)
+        case .ownPlaybackRemoved:
+            dropOwnPlayback()
         }
     }
 

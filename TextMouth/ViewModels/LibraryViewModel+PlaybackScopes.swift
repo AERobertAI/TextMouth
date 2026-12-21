@@ -95,4 +95,41 @@ extension LibraryViewModel {
         guard let folderID, let folder = library.folders.first(where: { $0.id == folderID }) else { return [] }
         return playbackScopes.places.layers(inFolderAt: folder.parentPath, for: kind)
     }
+
+    // MARK: Books With Settings of Their Own
+
+    /// The books in `place` that keep a voice, speed, or pitch of their own,
+    /// and so don't follow the place's: only those of a kind it has settings
+    /// switched on for.
+    func booksKeepingTheirOwn(in place: PlaybackPlace) -> [Book] {
+        let places = playbackScopes.places
+        let isReadingList = place == .readingList
+        return (isReadingList ? readingListBooks : library.books).filter { book in
+            // The quick question first: few books keep any.
+            book.keepsOwnPlayback
+                && places.layers(around: book, fromReadingList: isReadingList).contains { $0.place == place }
+        }
+    }
+
+    /// Takes the voice, speed, and pitch each of the books `bookIDs` keeps of
+    /// its own from it, so that it follows the places around it, in the
+    /// readers that have it open too, and saves the library once.
+    /// - Returns: The books that had any.
+    func removeOwnPlayback(ofBooks bookIDs: Set<UUID>) -> [Book] {
+        var changed = library
+        var followers: [Book] = []
+        for index in changed.books.indices where bookIDs.contains(changed.books[index].id) {
+            guard changed.books[index].keepsOwnPlayback else { continue }
+            changed.books[index].clearLocalVoiceSettings()
+            followers.append(changed.books[index])
+        }
+        guard !followers.isEmpty else { return [] }
+        library = changed
+        save()
+        for book in followers {
+            LibraryPersistenceService.saveBookInfo(for: book)
+            bookUpdates.ownPlaybackRemoved(bookID: book.id)
+        }
+        return followers
+    }
 }
