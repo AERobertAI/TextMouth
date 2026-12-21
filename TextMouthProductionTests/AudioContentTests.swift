@@ -109,6 +109,23 @@ final class AudioContentTests: XCTestCase {
         XCTAssertEqual(kind([0, 0, 0, 8] + Array("abcd".utf8)), .unknown)
     }
 
+    /// A file that starts with any other box is MPEG-4 when it has a movie
+    /// header, as AVFoundation finds it: QuickTime's preview, a user's own
+    /// box, or an old editor's leftovers may come first (FU69). A box with no
+    /// header after it says nothing.
+    func testAMovieHeaderBehindAnotherBoxIsMPEG4() throws {
+        for type in ["pnot", "uuid", "junk", "udta"] {
+            let first = MPEG4TestFile.box(type, [1, 2, 3, 4])
+            let movie = folder.appendingPathComponent("\(type).mov")
+            try Data(first + MPEG4TestFile.movie([MPEG4TestFile.mp4a()])).write(to: movie)
+            XCTAssertEqual(AudioContentSniffer.kind(of: movie), .mpeg4, type)
+            XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: movie), .mpeg4, type)
+            let alone = folder.appendingPathComponent("\(type)-alone.mov")
+            try Data(first).write(to: alone)
+            XCTAssertEqual(AudioContentSniffer.kind(of: alone), .unknown, type)
+        }
+    }
+
     /// An MP3 frame pair after an ID3v2 tag is layer III; the tag's size is
     /// a synchsafe integer (here 300, which needs two size bytes).
     func testAnMP3FramePairAfterAnID3TagIsLayerIII() {
@@ -211,7 +228,7 @@ final class AudioContentTests: XCTestCase {
         let fifo = folder.appendingPathComponent("pipe.m4a")
         XCTAssertEqual(mkfifo(fifo.path, 0o644), 0, "Could not create the named pipe")
         XCTAssertEqual(AudioContentSniffer.kind(of: fifo), .unknown)
-        XCTAssertFalse(AudioContentSniffer.isOgg(at: fifo))
+        XCTAssertFalse(XiphAudio.isIn(fifo))
         XCTAssertNil(AudioContentSniffer.firstBytes(of: folder, upTo: 4), "a folder is not a regular file")
     }
 
