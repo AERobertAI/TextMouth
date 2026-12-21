@@ -981,6 +981,11 @@ enum DuplicateReplacement {
         /// Nothing to choose: the new copy brought no transcript, the old copy
         /// has none, or either is not an audiobook. The old copy's
         /// transcript, if any, is kept when the audio is the same, as ever.
+        /// Nor is there when the new copy is made of a narrated EPUB (FMT46),
+        /// whose transcript is the book's own text, not a file beside it: it
+        /// takes the place of an old one from outside that the listener never
+        /// touched, as a corrected edition's must, and any other is kept when
+        /// the audio is the same.
         case asBefore
         /// The old copy's transcript is kept when the audio is the same, and
         /// the transcript the new copy brought is not used: recognition made
@@ -994,12 +999,13 @@ enum DuplicateReplacement {
     }
 
     /// What Replace Existing does with the transcripts of `existing`, the
-    /// library's copy, and `copy`, the new one (`TranscriptOutcome`): a look
-    /// at the new package, and a read of the old transcript's provenance
-    /// without its sentences, downloading nothing (`TranscriptStore.provenance`).
+    /// library's copy, and `copy`, the new one (`TranscriptOutcome`): a read
+    /// of each transcript's provenance without its sentences, downloading
+    /// nothing (`TranscriptStore.provenance`).
     static func transcriptOutcome(replacing existing: Book, with copy: Book) -> TranscriptOutcome {
         guard existing.format.isAudio, copy.format.isAudio,
-              TranscriptStore.hasTranscript(of: copy), TranscriptStore.hasTranscript(of: existing) else { return .asBefore }
+              TranscriptStore.hasTranscript(of: copy), TranscriptStore.hasTranscript(of: existing),
+              TranscriptStore.provenance(in: copy.tmbDirectory)?.source?.knownOrigin != .narration else { return .asBefore }
         guard let provenance = TranscriptStore.provenance(in: existing.tmbDirectory), provenance.isOfThisLayout,
               givesWayToABroughtTranscript(source: provenance.source, isTouched: provenance.isTouched) else {
             return .keepsExisting
