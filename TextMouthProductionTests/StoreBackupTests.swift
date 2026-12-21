@@ -340,6 +340,32 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertFalse(StoreBackup.looksChanged(package, since: pointer), "a device's own copy counted as a change")
     }
 
+    /// An app stopped as it saves leaves the save's temporary file in the package. The record's isn't hidden, so it
+    /// passed for a file of the book, and the ones of the headings and of the edited text hold a protected book's words.
+    /// None goes up, and one an older TextMouth sent leaves the book with its next version.
+    func testTheTemporaryFileOfAStoppedSaveIsLeftOut() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-stopped-save")
+        let package = try makeProtectedPackage(in: sandbox)
+        let (backup, _) = makeBackup(sandbox)
+        let temporary = ["bookInfo.json", "contentIndex.json", EditedTextTravel.fileName, StorePointer.fileName].map { $0 + ".sb-42f471cf-2CWLTV" }
+            + [".dat.nosync1F4C.AbC123"]
+        for name in temporary { try Data("half a sa".utf8).write(to: package.appendingPathComponent(name)) }
+        let sent = try backUp(package, with: backup)
+        XCTAssertEqual(sent.manifest.files.map(\.path), ["book.epub", "bookInfo.json"])
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+
+        // As an older TextMouth's pointer lists it, on the device that sent it and on one that downloaded it.
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        let file = package.appendingPathComponent(temporary[0])
+        pointer.files.append(StorePointer.File(
+            path: temporary[0], sha256: try FileDigest.sha256(of: file), size: StoreBackup.size(of: file),
+            modified: StoreFetch.modified(file), onThisDevice: true
+        ))
+        try StoreFetch.write(pointer, in: package)
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
+        XCTAssertEqual(try backup.back(up: package, bookID: bookID).manifest.files.map(\.path), ["book.epub", "bookInfo.json"])
+    }
+
     /// The plain copy of a password removal is left out wherever it sits, so a sync during the removal never copies it.
     func testThePlainCopyOfAPasswordRemovalIsLeftOut() {
         XCTAssertTrue(StoreBackup.isLeftOut(".unprotecting-8F2C"))

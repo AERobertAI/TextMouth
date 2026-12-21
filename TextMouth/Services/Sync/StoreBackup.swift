@@ -67,15 +67,16 @@ struct StoreBackup: Sendable {
     /// This device's `Staging/`, where each file is cloned and hashed before it is moved in.
     let staging: URL
 
-    /// Names that never belong to a manifest: the pointer and Finder's debris. The
-    /// cachedAudio folder is left out too, as a cache that is made again, and so are
-    /// the copies a device keeps for itself (`isDeviceCopy(_:)`).
+    /// Names that never belong to a manifest: the pointer, Finder's debris, and the temporary
+    /// file of a save the app was stopped in, which bookInfo.json's name makes a file of the book.
+    /// The cachedAudio folder is left out too, as a cache that is made again, and so are the
+    /// copies a device keeps for itself (`isDeviceCopy(_:)`).
     static func isLeftOut(_ relativePath: String, source: String? = nil) -> Bool {
         let top = PackageFileNames.topLevelName(relativePath)
         let name = (relativePath as NSString).lastPathComponent
         // The plain copy a password removal is writing (or a crash left) holds the book
         // without its password: it never goes to the sync folder (FR41).
-        return name == StorePointer.fileName || name == ".DS_Store"
+        return name == StorePointer.fileName || name == ".DS_Store" || SaveTemporaryNames.isTemporary(name)
             || top.hasPrefix(ProtectionRemoval.temporaryPrefix) || name.hasPrefix(ProtectionRemoval.temporaryPrefix)
             || top == TextMouthPaths.cachedAudioFolderName
             || top == TextMouthPaths.removedFromLibraryMarkerName

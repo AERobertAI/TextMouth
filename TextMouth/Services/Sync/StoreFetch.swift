@@ -461,6 +461,8 @@ struct StoreFetch: Sendable {
         lazy var source = recorded ?? StoredBookRecord.sourceName(in: package)
         lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
                                     uniquingKeysWith: { first, _ in first })
+        // It also sent the temporary file of a save it was stopped in.
+        manifest.files.removeAll { SaveTemporaryNames.isTemporary(($0.path as NSString).lastPathComponent) }
         let listed = manifest.files
         // The names of the book's own files, a folder's just once.
         lazy var sources = Set(listed.lazy.filter { file in

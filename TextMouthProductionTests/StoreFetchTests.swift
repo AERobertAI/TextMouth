@@ -859,9 +859,11 @@ final class StoreFetchTests: XCTestCase {
     /// On a device someone went back to 0.6.9 on, that version lists the
     /// safety copies it finds as the book's own files. Their names sort
     /// before "zebra.txt", so a device taking that version of the book
-    /// would open a copy of its record in place of the book (B135).
+    /// would open a copy of its record in place of the book (B135). The
+    /// temporary file of a save it was stopped in is another such copy.
     func testSafetyCopiesAnOlderVersionCalledContentAreNotTheBook() async throws {
         let copies = ["bookInfo.json.edited-20261220T081530Z", "transcript.json.edited-20261220T081530Z-2",
+                      "bookInfo.json.sb-42f471cf-2CWLTV",
                       "storeCopy.edited-" + String(repeating: "a", count: 64)]
         for own in ["zebra.txt", "bookInfo.json.edited-notes.txt"] {
             let world = try makeWorld(named: own)
