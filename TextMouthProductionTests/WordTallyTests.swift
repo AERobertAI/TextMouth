@@ -1,4 +1,5 @@
 import XCTest
+import os
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
@@ -140,6 +141,46 @@ final class WordTallyTests: XCTestCase {
             let content = DocumentContent(title: "", author: "", chapters: [Chapter(text: text)])
             let expected = Double(UnspacedProse.dictionaryWords(in: prose.text) * 20) / 200 * 60
             XCTAssertEqual(content.estimatedReadingTime(wpm: 200), expected, accuracy: expected / 4, prose.language)
+        }
+    }
+
+    /// An article in Chinese or Japanese is whole enough at 200 words, as any other: its web page is fetched only for
+    /// a summary. Counted by its paragraphs, every one was a summary.
+    func testAnArticleOfManyWordsIsNoSummary() async throws {
+        for prose in UnspacedProse.all.prefix(2) {
+            for (paragraphs, fetches) in [(1, true), (3, false)] {
+                let text = Array(repeating: prose.text, count: paragraphs).joined(separator: "\n\n")
+                var item = FeedItem(id: "guid:ferry", title: "渡し船", firstSeen: Date(timeIntervalSince1970: 0))
+                item.link = try XCTUnwrap(URL(string: "https://example.com/ferry"))
+                item.content = FeedText(html: "<p>\(text)</p>", plainText: text, markdown: text)
+                let fetched = OSAllocatedUnfairLock(initialState: false)
+                _ = await FeedEpisodeImporter.articleBody(for: item) { _ in
+                    fetched.withLock { $0 = true }
+                    return nil
+                }
+                XCTAssertEqual(fetched.withLock { $0 }, fetches, "\(prose.language), \(paragraphs) paragraphs")
+            }
+        }
+    }
+
+    /// A reloaded page's words are counted as its book's are, so the same page never seems to have lost them.
+    func testAReloadedPageHoldsTheWordsOfItsBook() throws {
+        let folder = try makeSandboxDirectory("ReloadedPages")
+        for prose in UnspacedProse.all.prefix(3) {
+            let file = folder.appendingPathComponent("\(prose.language).html")
+            try Data("<html><head><meta charset=\"utf-8\"></head><body><p>\(prose.text)</p></body></html>".utf8).write(to: file)
+            let page = try WebPageText.read(pageAt: file, reading: .wholePage, sourceURL: nil)
+            XCTAssertEqual(page.wordCount, Chapter.wordCount(of: prose.text), prose.language)
+        }
+    }
+
+    /// A transcript's sentence whose words were not timed counts its text's words, so a whole sentence of narration in
+    /// Chinese or Japanese is too long to be a chapter's name.
+    func testATranscriptsSentenceCountsItsWords() {
+        for prose in UnspacedProse.all {
+            let sentence = TranscriptSentence(text: prose.text, startMilliseconds: 0, endMilliseconds: 1, words: [])
+            XCTAssertEqual(sentence.wordCount, Chapter.wordCount(of: prose.text))
+            XCTAssertNil(ChapterNameRules.heardName(from: [sentence], language: nil), prose.language)
         }
     }
 }

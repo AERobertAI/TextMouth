@@ -214,9 +214,9 @@ package struct TranscriptSentence: Codable, Equatable, Sendable {
     }
 
     /// How many words the sentence holds: its timed words, or, when none
-    /// were timed, the runs of its text between spaces.
+    /// were timed, its text's, counted as a book's are.
     package var wordCount: Int {
-        words.isEmpty ? text.split(whereSeparator: \.isWhitespace).count : words.count
+        words.isEmpty ? Chapter.wordCount(of: text) : words.count
     }
 
     /// Gives the sentence `text` in place of its own, as an edit in the
