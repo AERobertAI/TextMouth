@@ -36,6 +36,12 @@ struct PhoneOPMLImportSheet: View {
     /// VoiceOver's focus, set only on return from the list of places.
     @AccessibilityFocusState private var focus: Element?
 
+    /// Escape and the scrub follow the sheet's button, including while work is under way.
+    private func leave() {
+        if !model.hasEnded { model.stop() }
+        onClose()
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -65,10 +71,7 @@ struct PhoneOPMLImportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !model.hasEnded {
-                    PhoneSheetButton(title: FeedWording.cancelTitle) {
-                        model.stop()
-                        onClose()
-                    }
+                    PhoneSheetButton(title: FeedWording.cancelTitle, action: leave)
                 }
             }
             // An import under way can't be swiped away: Cancel stops it.
@@ -86,6 +89,7 @@ struct PhoneOPMLImportSheet: View {
                 }
             }
         }
+        .phoneSheetEscape(perform: leave)
     }
 
     // MARK: - The Folder
@@ -121,7 +125,7 @@ struct PhoneOPMLImportSheet: View {
     private var actionButton: some View {
         PhoneActionButton(title: model.hasEnded ? FeedWording.doneTitle : FeedWording.importButton) {
             if model.hasEnded {
-                onClose()
+                leave()
             } else {
                 model.start()
             }

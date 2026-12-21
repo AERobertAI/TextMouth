@@ -136,7 +136,7 @@ private struct PhoneKeptCopies: View {
             }
         }
         .interactiveDismissDisabled(working)
-        .accessibilityAction(.escape) { if !working { dismiss() } }
+        .phoneSheetEscape { if !working { dismiss() } }
     }
 
     /// One set of actions for activation, keyboard and the VoiceOver rotor.

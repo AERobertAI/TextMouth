@@ -251,6 +251,9 @@ Position has three rotors of its own, Chapters, Markers, and Pauses, each offere
 None is offered while a punch-in records.
 With a hardware keyboard, press Command-Slash to list the editor's shortcuts.
 They work while no sheet or question covers the editor.
+On the iPhone, Escape presses Close, as VoiceOver's two-finger scrub does.
+It asks about unsaved edits and leaves a recording in progress alone.
+To clear a selection, press Clear Selection.
 Keys that cut, trim, add a marker, or record need Command or Control (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Nothing is announced while the audio plays.
 The drawn waveform is hidden from VoiceOver.
