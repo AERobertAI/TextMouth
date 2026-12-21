@@ -934,6 +934,31 @@ final class OnDiskContractTests: XCTestCase {
 
     // MARK: - The sync folder's files (FR43)
 
+    /// The voice, speed, and pitch a place has of its own (FR23) sync under
+    /// these keys, one for each kind of playback, with the choices under their
+    /// saved names. A TextMouth older than the keys leaves them out.
+    func testAPlacesOwnPlaybackSyncsUnderExactlyTheseKeys() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000007"))
+        let texts = [PlaybackPlace.feed(id), .folder(id), .readingList].flatMap { place in
+            PlaybackKind.allCases.map { SyncPlaybackValues.key(of: place, for: $0).text }
+        }
+        let why = Self.because("the sync key of a place's own voice, speed, and pitch", "the other devices never hear of a change")
+        XCTAssertEqual(texts, [
+            "feed/00000000-0000-0000-0000-000000000007/speechPlayback", "feed/00000000-0000-0000-0000-000000000007/audioPlayback",
+            "folder/00000000-0000-0000-0000-000000000007/speechPlayback", "folder/00000000-0000-0000-0000-000000000007/audioPlayback",
+            "readingListOption/speechPlayback", "readingListOption/audioPlayback",
+        ], why)
+        for text in texts {
+            XCTAssertEqual(SyncKey(text: text)?.text, text, why)
+            XCTAssertEqual(SyncKey(text: text).flatMap(SyncPlaybackValues.kind(of:)), text.hasSuffix("audioPlayback") ? .audio : .speech, why)
+        }
+        let scope = PlaybackScope(speech: PlaybackChoices(voiceID: "voice", speed: 300, pitch: 1.2))
+        XCTAssertEqual(
+            SyncPlaybackValues.value(of: .speech, in: scope),
+            .object(["voiceID": .string("voice"), "speed": .integer(300), "pitch": .number(1.2)]), why
+        )
+    }
+
     /// Each file of a sync folder holds exactly these keys, and a sync key is
     /// written as its one line of text: a later key or a renamed one is read as
     /// none by the TextMouth that made the file (section 3 of the build plan).

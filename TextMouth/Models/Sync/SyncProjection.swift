@@ -271,7 +271,8 @@ struct SyncProjection: Equatable, Sendable {
     private(set) var leavesListAlone = false
     /// A saved book with unreadable fields is still present.
     fileprivate var unreadableBooks: Set<UUID> = []
-    /// Missing from the projection because their locations did not read.
+    /// Missing from the projection because they did not read: a bookmark's
+    /// location, or a place's own voice, speed, and pitch.
     fileprivate var unreadableMarks: Set<SyncKey> = []
     /// What a later TextMouth left in the two lists of a saved baseline (`SyncOwnList`): nothing here compares it, and
     /// it is written back.
@@ -480,6 +481,14 @@ extension SyncProjection {
             }
         }
 
+        // The voice, speed, and pitch that a folder or the reading list has of its own (FR23).
+        var places = library.folders.map { (PlaybackPlace.folder($0.id), $0.playbackScope) }
+        places.append((.readingList, library.readingList.playbackScope))
+        for (place, scope) in places {
+            values.merge(SyncPlaybackValues.values(of: scope, at: place, using: encoder), uniquingKeysWith: { _, own in own })
+            unreadableMarks.formUnion(SyncPlaybackValues.unreadableKeys(of: scope, at: place))
+        }
+
         // The reading list: each book's order, and the list's options.
         for (order, id) in library.readingList.bookIDs.enumerated() where bookIDs.contains(id) {
             values[.readingList(book: id)] = .integer(Int64(order))
@@ -491,6 +500,7 @@ extension SyncProjection {
         // The feeds: what a person decided of each, never what a refresh read (FR56).
         if let feeds {
             values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
+            for feed in feeds { unreadableMarks.formUnion(SyncPlaybackValues.unreadableKeys(of: feed.playbackScope, at: .feed(feed.id))) }
             // Receipts can only be added. They carry no playback state or titles.
             for feed in feeds {
                 guard let items = feed.seenItemDigests else { continue }
@@ -557,7 +567,7 @@ extension SyncProjection {
         var arrangement = SyncProjection.of(Library(), contents: [:])
         for (key, entry) in registers.entries {
             switch key {
-            case .readingList, .readingListOption: arrangement.absorb(entry)
+            case .readingList, .readingListOption, .folder(_, .speechPlayback), .folder(_, .audioPlayback): arrangement.absorb(entry)
             default: break
             }
         }
@@ -572,8 +582,9 @@ extension SyncProjection {
     }
 
     /// `library`, whose rows were just made again from the books' own files because its index was lost (B98),
-    /// with what this baseline remembers of it and no book's file holds: each folder's ID, by its path, and, when
-    /// `readingList` is true, the reading list's books, their order, and its options.
+    /// with what this baseline remembers of it and no book's file holds: each folder's ID, by its path, with its own
+    /// voice, speed, and pitch (FR23), and, when `readingList` is true, the reading list's books, their order, and its
+    /// options.
     ///
     /// Without it the loss would travel. The next record measures the library against this baseline, so a list
     /// that came back empty is the removal of every book on it, and a folder that came back under a new ID is a
@@ -591,7 +602,9 @@ extension SyncProjection {
         var used = Set(library.folders.map(\.id))
         restored.folders = library.folders.map { folder in
             guard let id = idByPath[folder.fullPath], used.insert(id).inserted else { return folder }
-            return folder.withID(id)
+            var row = folder.withID(id)
+            row.playbackScope = SyncPlaybackValues.scope(of: .folder(id), in: values)
+            return row
         }
         guard readingList else { return restored }
         // The list as the merge makes it from its keys alone.
@@ -648,6 +661,10 @@ extension SyncValueCoding {
         case .feed(_, let field):
             // A feed's setting through its own type, so a field a later TextMouth added is no change (V04).
             return SyncFeedValues.comparable(value, of: field)
+        case .folder(_, .speechPlayback), .readingListOption(.speechPlayback):
+            return SyncPlaybackValues.comparable(value, for: .speech)
+        case .folder(_, .audioPlayback), .readingListOption(.audioPlayback):
+            return SyncPlaybackValues.comparable(value, for: .audio)
         case .bookValue(_, let name):
             // A shared value without what each device decides for itself (FU25).
             return BookSharedValues.named(name)?.comparable(value) ?? value
@@ -828,6 +845,10 @@ extension SyncMerge {
             case .readingList:
                 // Membership and order are compared together below.
                 break
+            case _ where SyncPlaybackValues.kind(of: key) != nil && stored != .null:
+                // A place's own voice, speed, and pitch were switched off (FR23). A vanished feed or folder takes
+                // them with it, and a projection without the feeds or the list says nothing of them.
+                if key.rowPresence.map({ now.values[$0] != nil }) ?? !now.leavesListAlone { changes[key] = .null }
             default:
                 break
             }
