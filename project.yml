@@ -1663,6 +1663,7 @@ targets:
       - TextMouthProductionTests/FileDigestTests.swift
       - TextMouthProductionTests/FileNameLengthTests.swift
       - TextMouthProductionTests/FinishedBookModelTests.swift
+      - TextMouthModuleTests/FlatODTReaderTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
