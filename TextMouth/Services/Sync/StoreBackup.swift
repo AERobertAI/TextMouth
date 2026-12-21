@@ -259,11 +259,12 @@ struct StoreBackup: Sendable {
 
     /// Whether the book's own file among `files` has a password.
     private static func isProtected(_ files: [PackageFile]) -> Bool {
-        files.contains { file in
-            guard !file.path.contains("/"), !derivedTextNames.contains(file.path),
-                  let format = BookFormat.detect(from: file.url) else { return false }
-            return ProtectionDetector.isProtected(fileAt: file.url, format: format)
-        }
+        files.contains { !$0.path.contains("/") && !derivedTextNames.contains($0.path) && isProtected($0.url) }
+    }
+
+    /// Whether the book file at `url` has a password.
+    static func isProtected(_ url: URL) -> Bool {
+        BookFormat.detect(from: url).map { ProtectionDetector.isProtected(fileAt: url, format: $0) } ?? false
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.

@@ -79,9 +79,12 @@ struct StoreUpdatePlan: Equatable, Sendable {
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, false for a text book, whose content.md stays.
     ///   - source: the row or record can identify a protected file an older backup omitted.
+    ///   - mayBeOlder: whether the bytes a path holds here, by their SHA-256, can be an older download
+    ///     rather than a change made here. Asked only where an older TextMouth's pointer can't tell.
     ///   - local: what the file at a path is on this device.
     static func make(
         from pointer: StorePointer, to manifest: StoreManifest, takesDerivedText: Bool, source: String? = nil,
+        mayBeOlder: (_ path: String, _ sha256: String) throws -> Bool = { _, _ in true },
         local: (String) throws -> StoreLocalFile
     ) rethrows -> StoreUpdatePlan {
         var plan = StoreUpdatePlan()
@@ -137,7 +140,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 continue
             }
             let current = try local(file.path)
-            let mayBeOlderDownload = unchecked && (known?.sha256 != file.sha256 || known?.modified == 0)
+            let isUnsure = unchecked && (known?.sha256 != file.sha256 || known?.modified == 0)
+            var mayBeOlderDownload = isUnsure
+            if isUnsure, case .holding(let sha256) = current, sha256 != file.sha256 {
+                mayBeOlderDownload = try mayBeOlder(file.path, sha256)
+            }
             switch current {
             case .holding(let sha256) where sha256 == file.sha256:
                 // Already the new version: an update that stopped part way goes on from here.
@@ -145,7 +152,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
             case .holding(let sha256) where sha256 != known?.sha256 && !mayBeOlderDownload:
                 // Changed here and not uploaded: kept, under the new version's entry, whose digest it does not
                 // match, so the backup finds it and uploads it.
-                if file.cacheSourceMark == true, known?.sha256 != file.sha256 { plan.keepIncoming.append(file) }
+                if file.cacheSourceMark == true, isUnsure || known?.sha256 != file.sha256 { plan.keepIncoming.append(file) }
                 plan.entries.append(kept(file))
                 plan.keptLocalChanges = true
             case .missing where known == nil && !(file.isBookFile ? holdsContent : holdsAnything):
@@ -258,6 +265,16 @@ extension StoreFetch {
         return .holding(sha256: try FileDigest.sha256(of: url))
     }
 
+    /// Whether the file at `url` can be an older download. No blob ever
+    /// leaves the store, so bytes missing from it were made here and never
+    /// sent. Only a protected file proves nothing that way: an older
+    /// TextMouth kept it back for its password (B141).
+    private func mayBeOlderDownload(_ url: URL, digest: String, in bookFolder: URL) throws -> Bool {
+        if StoreBackup.isProtected(url) { return true }
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: url.pathExtension)
+        return try folder.access.list(bookFolder).contains { $0.name == blob }
+    }
+
     /// Retire a former source only after its replacement has landed.
     /// The checked digest tells an ordinary old edition from a local
     /// revision. An unchecked pointer could still hide a revision even
@@ -338,11 +355,15 @@ extension StoreFetch {
         /// Each file's date from before its bytes were read for the plan: a
         /// save made meanwhile leaves a later one for the next backup to find.
         var seen: [String: Int64] = [:]
+        let bookFolder = folder.bookFolder(pointer.bookID)
         /// Repeated after the fetch because another writer can save a
         /// file while its replacement or another track is in transit.
         func currentPlan() throws -> StoreUpdatePlan {
             var plan = try StoreUpdatePlan.make(
-                from: pointer, to: manifest, takesDerivedText: takesDerivedText, source: original
+                from: pointer, to: manifest, takesDerivedText: takesDerivedText, source: original,
+                mayBeOlder: { path, digest in
+                    try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
+                }
             ) { path in
                 seen[path] = Self.modified(package.appendingPathComponent(path))
                 return try Self.localFile(at: path, in: package)
@@ -355,7 +376,6 @@ extension StoreFetch {
 
         // Every blob first, so a fetch that fails leaves the book exactly as it was.
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let bookFolder = folder.bookFolder(pointer.bookID)
         var staged: [(file: StoreManifest.File, url: URL)] = []
         // Also clean up if a pointer write fails between two files.
         defer {

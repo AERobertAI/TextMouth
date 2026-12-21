@@ -760,6 +760,40 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// 0.6.9 and 0.6.10 never send a replacement with such a name, and
+    /// their pointers give it no time, or leave it out. Its bytes are not
+    /// in the store, so it was made here: it stays the book after the
+    /// upgrade and goes up, with the store's file kept beside it (B141).
+    func testAReplacementAnOlderTextMouthNeverSentStaysTheBook() async throws {
+        let name = "content.md.notes.txt"
+        for isListed in [true, false] {
+            let world = try makeWorld(named: name, recorded: false)
+            try await downloadWithOlderVersion(world)
+            let package = world.placeholder, file = package.appendingPathComponent(name)
+            let earlier = try Data(contentsOf: file)
+            let kept = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: file))
+            let replacement = Data("The replacement made before the upgrade.".utf8)
+            try replacement.write(to: file)
+            try saveRecord(naming: file)
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+            let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == name })
+            if isListed { pointer.files[index].modified = 0 } else { pointer.files.remove(at: index) }
+            try StoreFetch.write(pointer, in: package)
+
+            let sent = try publishFromOlderVersion(1, named: name, in: world, role: "content")
+            let update = try await world.fetch.update(package: package, to: sent, takesDerivedText: false)
+            XCTAssertFalse(update.changedContent)
+            XCTAssertTrue(update.keptLocalChanges)
+            XCTAssertEqual(try Data(contentsOf: file), replacement)
+            XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(kept)), earlier)
+            XCTAssertEqual(StoreBackup.look(at: package, bookID: bookID, storeID: world.fetch.storeID, recorded: sent,
+                                            held: sent, source: name), .changed)
+            let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+            let next = try backup.back(up: package, bookID: bookID, source: name)
+            XCTAssertEqual(next.manifest.files.first { $0.path == name }?.sha256, try FileDigest.sha256(of: file))
+        }
+    }
+
     /// The store's version can be one an older TextMouth wrote without
     /// the mark. Remove Download must not forget that the file was checked
     /// here: the next version to leave it out would take away the one
