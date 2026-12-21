@@ -56,6 +56,21 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         return editor
     }
 
+    /// Types `text` in the place of everything the editor's text view holds: a tap gives the view the keyboard,
+    /// Command-A selects its text, and the typing replaces what is selected. `type(_:into:named:in:)` is no use here: it
+    /// taps the view again when a hardware key has put the keyboard on the screen away, and a tap lets the selection go.
+    private func replaceTheRules(with text: String, in app: XCUIApplication) throws {
+        try requireSound("Typing")
+        let area = textView(in: app)
+        XCTAssertTrue(area.appears(within: Self.patience), "The editor has no text view:\n\(app.debugDescription)")
+        area.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The tap raised no keyboard")
+        dismissKeyboardIntroduction(in: app)
+        app.typeKey("a", modifierFlags: .command)
+        area.typeText(text)
+        XCTAssertEqual(area.value as? String, text, "The editor does not hold what was typed, and that alone")
+    }
+
     /// Waits for the reader's text to hold `words`, which follows a cleanup a moment later.
     private func waitForTheText(toHold words: String, in app: XCUIApplication) throws {
         var text = try bookContent(in: app)
@@ -85,8 +100,10 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         XCTAssertFalse(sheet.buttons["Apply"].isEnabled, "Apply can be pressed with nothing to change")
         XCTAssertFalse(app.buttons["Undo Cleanup"].exists, "Undo Cleanup is offered for a transcript never cleaned up")
         keepScreenshot(of: app, named: "Clean Up sheet")
+        // Dynamic Type's findings are kept and don't fail, as on the other sheets made of plain lines: Apple's check names
+        // some of their last ones "partially unsupported", though they grow and wrap (`testTheTranscribeAudioSheetHasItsOrder`).
         try audit(
-            app, screen: "Clean Up sheet",
+            app, screen: "Clean Up sheet", informing: .dynamicType,
             accepting: [.navigationTitle(Self.sheetTitle), .barItem("Cancel"), .barItem("Apply")]
         )
 
@@ -130,15 +147,8 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         let app = try launchIntoATranscribedBook()
         let sheet = openTheSheet(in: app)
         let editor = openTheRules(in: app)
-        let area = textView(in: app)
-        XCTAssertTrue(area.appears(within: Self.patience), "The editor has no text view:\n\(app.debugDescription)")
-        // The tap gives the text the keyboard; with all of it selected, the typing replaces it.
-        area.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The tap raised no keyboard")
-        app.typeKey("a", modifierFlags: .command)
-        try type(
-            #"{"version":2,"date":"2026-12-21","rules":[{"pattern":"breakwater","replacement":"pier"}]}"#,
-            into: area, named: "editor's text view", in: app
+        try replaceTheRules(
+            with: #"{"version":2,"date":"2026-12-21","rules":[{"pattern":"breakwater","replacement":"pier"}]}"#, in: app
         )
 
         editor.buttons["Save"].tap()
