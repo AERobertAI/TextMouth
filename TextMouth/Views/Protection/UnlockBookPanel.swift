@@ -142,7 +142,11 @@ struct UnlockBookPanel: View {
 
             buttonLayout {
                 Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
+                    #if os(iOS)
+                    .keyboardShortcut(.phoneCancelButton)
+                    #else
                     .keyboardShortcut(.cancelAction)
+                    #endif
                     .accessibilityIdentifier("unlock.cancel")
                 if let importLocked {
                     Button(ProtectionWording.importLocked, action: importLocked)

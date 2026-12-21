@@ -15,8 +15,8 @@ import SwiftUI
 /// screen has opened.
 ///
 /// Typed text goes only after confirming Discard (B106): no swipe closes the
-/// screen over it, and both Cancel and VoiceOver's two-finger scrub ask first,
-/// as the text editor's do (`PhoneFileEditorView`).
+/// screen over it, and Cancel, Escape and VoiceOver's two-finger scrub all ask
+/// first, as the text editor's do (`PhoneFileEditorView`).
 ///
 /// The Mac's Open in Editor and Reload from Editor are not here: they hand
 /// the text to another app's editor through `NSWorkspace`, and iOS lets an
@@ -104,11 +104,11 @@ struct PhoneNewFromTextSheet: View {
         }
         .interactiveDismissDisabled(model.canAdd)
         // On the whole sheet, since the bar is no part of the form.
-        .accessibilityAction(.escape) { cancel() }
+        .phoneSheetEscape(perform: cancel)
     }
 
-    /// Takes Cancel and VoiceOver's two-finger scrub: typed text is asked
-    /// about first, and a screen with none closes at once.
+    /// Takes Cancel, a keyboard's Escape and VoiceOver's two-finger scrub:
+    /// typed text is asked about first, and a screen with none closes at once.
     private func cancel() {
         isAskingToDiscard = model.requestCancel(close: onCancel)
     }

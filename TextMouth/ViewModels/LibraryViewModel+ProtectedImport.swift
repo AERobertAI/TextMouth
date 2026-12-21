@@ -359,7 +359,11 @@ private struct ImportPasswordPresenter: ViewModifier {
             // would take the panel away while its import still waits on it.
             .interactiveDismissDisabled()
             // VoiceOver's escape is Cancel, as Escape is on the Mac's keyboard.
+            #if os(iOS)
+            .phoneSheetEscape { libraryViewModel.cancelImportSheet() }
+            #else
             .accessibilityAction(.escape) { libraryViewModel.cancelImportSheet() }
+            #endif
         }
     }
 }

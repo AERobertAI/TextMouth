@@ -1,3 +1,4 @@
+import GameController
 import TextMouthBase
 import UIKit
 
@@ -17,28 +18,182 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
+    /// Escape can answer a sheet that has no other shortcuts. A text
+    /// field need not resign first, and the window keeps no sheet alive.
+    private let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
+
+    /// SwiftUI can present the sheet after its shortcut has returned.
+    /// Remember the presented controller even during the transition.
+    func registerSheet(_ sheet: PhoneSheetEscapeHost) {
+        escapeHosts.add(sheet)
+        if let presented = shortcutPresenter?.presentedViewController {
+            strokes.sheetAppeared(presented)
+        }
+    }
+
+    /// A swipe or scrub can dismiss a sheet without a key or even a
+    /// touch reaching the window. Do not wait for the view to deallocate.
+    func unregisterSheet(_ sheet: PhoneSheetEscapeHost) {
+        escapeHosts.remove(sheet)
+        strokes.sheetDisappeared(sheet.escapeID)
+    }
+
     /// Pushed screens and screens under sheets cannot answer.
     private var shortcutHost: PhoneShortcutHost? {
         shortcutHosts.allObjects.first { $0.acceptsKeys }
     }
 
-    /// Both the recorder and the active screen consume a physical down at
-    /// most once. Only keys that UIKit passes up the chain reach this point.
+    /// The recorder, the active screen and the application fallback
+    /// share one decision about each physical down.
     private var strokes = PhoneKeyPresses()
+
+    /// Only a sheet presented directly over the screen that handled a
+    /// shortcut can inherit the shortcut's modifier flags.
+    private weak var shortcutPresenter: UIViewController?
+
+    /// Key dispatch and the views that register shortcuts and Escape
+    /// must agree about which controller is in front.
+    var frontController: UIViewController? {
+        var controller = rootViewController
+        while let next = controller?.presentedViewController { controller = next }
+        return controller
+    }
+
+    /// The registered sheet in the front controller. Remember it even
+    /// while its own menu takes the key, to prevent default dismissal.
+    private var frontSheet: PhoneSheetEscapeHost? {
+        escapeHosts.allObjects.first { $0.window === self && $0.belongsToFrontScreen }
+    }
+
+    /// A menu in the Library under an editor must never keep the
+    /// editor from asking what to do with the listener's changes.
+    private var menuInFront: Bool {
+        frontController?.viewIfLoaded?.hasActiveContextMenu == true
+    }
+
+    /// UIKit may deliver the shortcut's letter without the separate
+    /// modifier presses. A connected keyboard can still tell us if the
+    /// listener is holding a modifier. Query it only for a suspected
+    /// carryover, never on the normal path for a key or a scrub.
+    private var hardwareModifierDown: Bool? {
+        let input = GCKeyboard.coalesced?.keyboardInput
+        return Self.modifierDown { input?.button(forKeyCode: $0)?.isPressed }
+    }
+
+    /// What the connected keyboard says of the modifiers: true when it
+    /// reports any of them down, even if it can't tell for another one;
+    /// false when it reports every one up; nil when it reports none down
+    /// but can't tell for some (no keyboard it sees, or a profile without
+    /// that key).
+    static func modifierDown(_ pressed: (GCKeyCode) -> Bool?) -> Bool? {
+        let modifiers: [GCKeyCode] = [.leftGUI, .rightGUI, .leftShift, .rightShift,
+                                      .leftControl, .rightControl, .leftAlt, .rightAlt, .capsLock]
+        var unknown = false
+        for modifier in modifiers {
+            switch pressed(modifier) {
+            case true?: return true
+            case nil: unknown = true
+            case false?: continue
+            }
+        }
+        return unknown ? nil : false
+    }
+
+    /// Both the responder chain and the fallback use this decision.
+    /// An alert, the opener itself and a second presentation are excluded.
+    private func sheetForEscape(_ key: UIKey, on sheet: PhoneSheetEscapeHost?) -> PhoneSheetEscapeHost? {
+        let available = sheet != nil && !menuInFront ? sheet : nil
+        let presented = shortcutPresenter?.presentedViewController
+        guard strokes.routesEscape(to: available?.escapeID, flags: key.modifierFlags,
+                                   directlyPresented: presented === frontController ? presented : nil,
+                                   modifierDown: hardwareModifierDown) else { return nil }
+        return available
+    }
+
+    /// Remember the sheet before UIKit delivers a key. Some first responders
+    /// keep the down or the release, so the window alone cannot see both.
+    /// Only a bare Escape has a fallback. All other keys stay with UIKit.
+    func beforeKeyDispatch(_ event: UIPressesEvent) -> (@MainActor () -> Void)? {
+        // UIKit can fill in a press's window during dispatch. In the meantime
+        // only our key window may watch it. Leave another window's keys alone.
+        let presses = event.allPresses.filter { $0.window == nil || $0.window === self }
+        observePresses(presses)
+        guard let press = presses.first(where: { $0.phase == .began && $0.key?.keyCode == .keyboardEscape }),
+              let key = press.key else { return nil }
+
+        // UIKit owns the press. Check the window it assigned during
+        // delivery but never keep the press alive or reread the key.
+        let sheet = sheetForEscape(key, on: frontSheet)
+        let time = press.timestamp
+        let flags = key.modifierFlags
+        return { [weak self, weak sheet, weak press] in
+            guard let self else { return }
+            guard let press, press.window == nil || press.window === self else {
+                // Its release will go elsewhere. Clear this tentative down.
+                self.strokes.observe(.keyboardEscape, phase: .cancelled, flags: flags, at: time)
+                return
+            }
+            // Never dismiss the sheet underneath a question that just went
+            // away, or send one press to both a child and its parent.
+            guard let sheet, self.frontSheet === sheet, !self.menuInFront, self.strokes.targets(sheet.escapeID),
+                  self.permits(.keyboardEscape, flags: flags, at: time) else { return }
+            self.answerEscape(in: sheet, flags: flags, afterDispatch: true)
+        }
+    }
+
+    /// A double dismissal of the same sheet can look like a single one
+    /// in the interface tree. Let the simulator test count actual calls.
+    private func answerEscape(in sheet: PhoneSheetEscapeHost, flags: UIKeyModifierFlags, afterDispatch: Bool) {
+        guard let action = sheet.action else { return }
+        action()
+        #if DEBUG && targetEnvironment(simulator)
+        PhoneLaunchRequest.recordSheetEscape(afterDispatch: afterDispatch, carriedFlags: !flags.isEmpty,
+                                             in: ProcessInfo.processInfo.environment)
+        #endif
+    }
 
     /// The same gate protects the recorder even if a sheet opens mid-press.
     func permits(_ press: UIPress, onProtected: () -> Void = {}) -> Bool {
-        guard let key = press.key, press.phase == .began else { return false }
-        return strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp, onProtected: onProtected)
+        guard let key = press.key, press.phase == .began, press.window == nil || press.window === self else { return false }
+        return permits(key.keyCode, flags: key.modifierFlags, at: press.timestamp, onProtected: onProtected)
+    }
+
+    /// The application fallback has only the values copied before dispatch.
+    /// Its press and a responder's press spend the very same key down.
+    func permits(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, at time: TimeInterval,
+                 onProtected: () -> Void = {}) -> Bool {
+        strokes.take(code, flags: flags, at: time, onProtected: onProtected)
     }
 
     /// No second UIKeyCommand selector can repeat a held key, lose the
     /// original modifiers, or reinterpret a cached command on a new screen.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
-            guard let key = press.key, permits(press), let host = shortcutHost else { return true }
+            guard let key = press.key else { return true }
+            if key.keyCode == .keyboardEscape {
+                guard press.phase == .began, press.window == nil || press.window === self else { return true }
+                let front = frontSheet
+                let target = sheetForEscape(key, on: front)
+                switch strokes.windowEscape(over: front?.escapeID, flags: key.modifierFlags, at: press.timestamp) {
+                case .answer:
+                    if let target { answerEscape(in: target, flags: key.modifierFlags, afterDispatch: false) }
+                    return false
+                case .ignore: return false
+                case .forward: return true
+                }
+            }
+            guard permits(press) else { return true }
+            guard let host = shortcutHost else { return true }
+            // The shortcut can present a different controller synchronously.
+            let presenter = frontController
             if let binding = KeyBinding.phoneKey(key),
-               host.press(binding, at: press.timestamp) { return false }
+               host.press(binding, at: press.timestamp) {
+                shortcutPresenter = presenter
+                strokes.handledShortcut(key.keyCode, flags: key.modifierFlags, openingSheet: host.openedSheet)
+                // A synchronous presentation may already have registered.
+                if let presented = presenter?.presentedViewController { strokes.sheetAppeared(presented) }
+                return false
+            }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,
                   key.characters != " ", LibraryTitleTyping.isTyping(key.characters, modifiers: []),
                   let type = host.shortcuts?.typeTitle else { return true }
@@ -47,32 +202,39 @@ final class MagicTapWindow: UIWindow {
         if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
     }
 
-    /// A key's release, as it comes up the responder chain, gives the key back to the gate (`PhoneKeyPresses`). On
-    /// GitHub's simulator of iOS 27.2 no press passed through `sendEvent(_:)` (run 50669744005), so a release watched
-    /// only there left its key taken, and each shortcut worked once until the window was left; with the releases watched
-    /// here a second Command-Slash opened the list again (run 50678983438).
+    /// Keep the responder chain's release too. The window's own sendEvent
+    /// did not see the keys on iOS 27.2 (run 50669744005). Missing a
+    /// release left a shortcut unusable until another window took focus.
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        watchReleases(presses)
+        observePresses(presses)
         super.pressesEnded(presses, with: event)
     }
 
     /// A cancelled press gives its key back as a release does.
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        watchReleases(presses)
+        observePresses(presses)
         super.pressesCancelled(presses, with: event)
     }
 
-    /// Tells the gate of each released key. A release that `sendEvent(_:)` saw as well changes nothing more.
-    private func watchReleases(_ presses: Set<UIPress>) {
+    /// Seeing a down or release again in the window is harmless. Only
+    /// the first call to `take` can use the key before it is released.
+    private func observePresses(_ presses: Set<UIPress>) {
         for press in presses {
             guard let key = press.key else { continue }
             strokes.observe(key.keyCode, phase: press.phase, flags: key.modifierFlags, at: press.timestamp)
         }
     }
 
-    /// A lost key-up must not disable that key on return from another app.
-    override func resignKey() {
+    /// An interrupted scene may keep its key window but lose the release.
+    /// No held key or opening shortcut belongs to the next active interval.
+    func resetHardwareKeys() {
         strokes = PhoneKeyPresses()
+        shortcutPresenter = nil
+    }
+
+    /// Switching windows can also take a release away from this window.
+    override func resignKey() {
+        resetHardwareKeys()
         VoiceOverLanding.shared.listenerActed()
         super.resignKey()
     }
@@ -83,9 +245,11 @@ final class MagicTapWindow: UIWindow {
         // Cancel before delivery. The same event may start a new arrival, which its release
         // must leave alone. VoiceOver may consume a gesture without sending UIKit a touch.
         if event.type == .scroll {
+            shortcutPresenter = nil
             VoiceOverLanding.shared.listenerActed()
         } else if event.type == .touches {
             if event.allTouches?.contains(where: { $0.phase == .began }) == true {
+                shortcutPresenter = nil
                 VoiceOverLanding.shared.listenerActed()
             }
             let down = event.allTouches?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
@@ -99,10 +263,7 @@ final class MagicTapWindow: UIWindow {
                 if event.allPresses.contains(where: { $0.phase == .began }) {
                     VoiceOverLanding.shared.listenerActed()
                 }
-                for press in event.allPresses {
-                    guard let key = press.key else { continue }
-                    strokes.observe(key.keyCode, phase: press.phase, flags: key.modifierFlags, at: press.timestamp)
-                }
+                observePresses(event.allPresses)
             }
             PhoneFeedsHub.shared.listenerMoved()
         }
@@ -188,6 +349,110 @@ struct PhoneKeyPresses {
     private var taken = Set<UIKeyboardHIDUsage>()
     private var protectedUntil: TimeInterval = -.infinity
 
+    /// UIKit may remove its own alert, menu or picker while dispatching
+    /// Escape. Remember that first decision even when there was no sheet.
+    private enum EscapeTarget {
+        case system
+        case sheet(UUID)
+    }
+    private var escapeTarget: EscapeTarget?
+
+    /// A missing flag on Escape cannot cancel a modifier down we saw.
+    /// Do not block an ordinary Escape just because a letter is still held.
+    private static let modifiers: Set<UIKeyboardHIDUsage> = [
+        .keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift,
+        .keyboardLeftControl, .keyboardRightControl, .keyboardLeftAlt, .keyboardRightAlt, .keyboardCapsLock
+    ]
+
+    /// In run 50818926545 the system released Command and Shift, but
+    /// UIKit repeated the flags from T on the next physical Escape.
+    /// Keep only a shortcut the app used, never Control, Option or Caps Lock.
+    private struct OpeningShortcut {
+        let code: UIKeyboardHIDUsage
+        let flags: UIKeyModifierFlags
+        var released = false
+        // A deallocated controller must not put us back in the waiting state.
+        var waiting = true
+        weak var sheet: UIViewController?
+    }
+    private var shortcut: OpeningShortcut?
+
+    /// Remember the opening key until its matching release and the next down.
+    mutating func handledShortcut(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, openingSheet: Bool) {
+        shortcut = nil
+        guard openingSheet, flags == .command || flags == [.command, .shift] else { return }
+        shortcut = OpeningShortcut(code: code, flags: flags)
+    }
+
+    /// Only the first presentation may inherit the flags. Book Info
+    /// replaces its loading view while keeping that same controller.
+    mutating func sheetAppeared(_ controller: UIViewController) {
+        guard let opening = shortcut else { return }
+        if opening.waiting {
+            shortcut?.waiting = false
+            shortcut?.sheet = controller
+        } else if opening.sheet !== controller {
+            shortcut = nil
+        }
+    }
+
+    /// One press, unlike an opening shortcut, belongs to one handler.
+    mutating func sheetDisappeared(_ id: UUID) {
+        if targets(id) { escapeTarget = .system }
+    }
+
+    /// Decide once per physical down, including the modifier check.
+    /// A responder cannot pick a different target after UIKit has run.
+    mutating func routesEscape(to sheet: UUID?, flags: UIKeyModifierFlags, directlyPresented: UIViewController? = nil,
+                               modifierDown: @autoclosure () -> Bool? = nil) -> Bool {
+        if escapeTarget == nil {
+            if let sheet, isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: directlyPresented,
+                                        modifierDown: modifierDown()) {
+                escapeTarget = .sheet(sheet)
+            } else {
+                escapeTarget = .system
+            }
+        }
+        return targets(sheet)
+    }
+
+    /// Both delivery routes must still have the original sheet.
+    func targets(_ sheet: UUID?) -> Bool {
+        guard case let .sheet(original) = escapeTarget else { return false }
+        return original == sheet
+    }
+
+    /// A refused bare Escape is different from a key owed to UIKit.
+    enum WindowEscape { case answer, ignore, forward }
+
+    /// UIKit can dismiss an editor itself if the window forwards a bare
+    /// Escape. That would skip the editor's question on a protected down,
+    /// a repeat, or a press that started over a menu or another sheet.
+    mutating func windowEscape(over sheet: UUID?, flags: UIKeyModifierFlags, at time: TimeInterval) -> WindowEscape {
+        let permitted = take(.keyboardEscape, flags: flags, at: time)
+        if targets(sheet) { return permitted ? .answer : .ignore }
+        return sheet != nil && flags.isEmpty ? .ignore : .forward
+    }
+
+    /// Accept the previous flags only for the very next Escape on a new
+    /// sheet, after the key came up and with no other key still held.
+    /// Every accepted press still goes through the VoiceOver guard in take.
+    func isSheetEscape(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags,
+                       onNewSheet: UIViewController? = nil, modifierDown: @autoclosure () -> Bool? = nil) -> Bool {
+        guard code == .keyboardEscape else { return false }
+        if flags.isEmpty { return held.isDisjoint(with: Self.modifiers) }
+        guard let onNewSheet, let shortcut, shortcut.sheet === onNewSheet, shortcut.released, shortcut.flags == flags,
+              held.isSubset(of: [.keyboardEscape]) else { return false }
+        // Only a keyboard that reports a modifier down keeps the flags.
+        // Without its report (the simulator, or a keyboard GameController
+        // doesn't see) the evidence above decides: this very shortcut came
+        // up, its flags match, its sheet is in front, and no other key is
+        // held. Refusing there would leave Escape doing nothing on a sheet
+        // a shortcut opened; a wrong yes only does what the sheet's own
+        // Cancel, Close or Done does, with its questions.
+        return modifierDown() != true
+    }
+
     /// Recognize both VoiceOver modifiers even when UIKit reports no flags
     /// on the letter. A plain Control or Option remains usable by itself.
     private var voiceOverChord: Bool {
@@ -200,8 +465,14 @@ struct PhoneKeyPresses {
     mutating func observe(_ code: UIKeyboardHIDUsage, phase: UIPress.Phase, flags: UIKeyModifierFlags, at time: TimeInterval) {
         let wasChord = voiceOverChord
         switch phase {
-        case .began: held.insert(code)
+        case .began:
+            if code != .keyboardEscape { shortcut = nil }
+            held.insert(code)
         case .ended, .cancelled:
+            // No later Escape can inherit a cancelled or spent shortcut.
+            if code == .keyboardEscape { escapeTarget = nil }
+            if phase == .cancelled || code == .keyboardEscape { shortcut = nil }
+            if shortcut?.code == code { shortcut?.released = true }
             held.remove(code)
             taken.remove(code)
         default: return

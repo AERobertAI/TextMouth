@@ -59,7 +59,7 @@ private struct PhoneViewsList: View {
             .toolbar {
                 PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
             }
-            .accessibilityAction(.escape) { dismiss() }
+            .phoneSheetEscape { dismiss() }
             .fullScreenCover(item: $editor, onDismiss: editorClosed) { draft in
                 LibraryViewEditorSheet(
                     model: draft.model, folders: folders,

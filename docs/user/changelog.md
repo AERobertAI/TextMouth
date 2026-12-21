@@ -6,7 +6,15 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## 0.6.11 (date to come)
 
+### Adding books
+
 - Cancel (and Escape on the Mac) in [New from Text…](adding-books.md#new-from-text) now asks "Discard your changes?" before throwing away text you typed, and closes at once when the text area is empty.
+
+### Keyboard and VoiceOver on the iPhone
+
+- On the iPhone, a hardware keyboard's Escape now closes the sheet in front, including the list of shortcuts.
+  Escape and VoiceOver's two-finger scrub ask before discarding a recording, edits or nonblank text in New Book from Text.
+  They stop a running export.
 
 ## 0.6.10 (December 21, 2026)
 
