@@ -180,8 +180,8 @@ enum PhonePassagePolicy {
 
     /// Where the passage after or before one showing `shown` of chapter
     /// `chapter` begins, for paging through Book content across chapters:
-    /// the next passage starts where this one ends, or at the next chapter
-    /// with words in it; the previous one a passage's length before this
+    /// the next passage starts at the words after this one, or at the next
+    /// chapter with words in it; the previous one a passage's length before this
     /// one's start, or at the last passage of the chapter with words before.
     /// Nil at either end of the book.
     ///
@@ -201,8 +201,11 @@ enum PhonePassagePolicy {
         guard chapters.indices.contains(chapter) else { return nil }
         let hasWords: (Int) -> Bool = { !chapters[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if forward {
-            if shown.upperBound < chapters[chapter].utf16Length {
-                return (chapter: chapter, offset: shown.upperBound)
+            // Past the blank line this one ends before, which belongs to the
+            // sentence above it: that would begin the next passage again.
+            let text = chapters[chapter]
+            if let words = text[text.index(atUTF16Offset: shown.upperBound)...].firstIndex(where: { !$0.isWhitespace }) {
+                return (chapter: chapter, offset: text.utf16Offset(of: words))
             }
             let next = chapters.indices.dropFirst(chapter + 1).first(where: hasWords)
             return next.map { (chapter: $0, offset: 0) }

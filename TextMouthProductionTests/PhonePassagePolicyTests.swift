@@ -100,6 +100,16 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertNil(target(chapters, chapter: 2, shown: 0..<11, forward: true))
     }
 
+    /// A page ends before a blank line, and the next begins with the words
+    /// after it, so Read All speaks no sentence twice. Where only white space
+    /// is left, the chapter is over.
+    func testTheNextPageBeginsWithNewWords() {
+        let text = "He left. “No.”\n\nShe stayed. \n"
+        XCTAssertEqual(target([text], chapter: 0, shown: 0..<14, forward: true)?.offset, 16)
+        XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 16, maximumLength: 100), 16..<29)
+        XCTAssertNil(target([text], chapter: 0, shown: 16..<27, forward: true))
+    }
+
     /// Paging back goes a passage's length before the start, then to the
     /// last passage of the chapter with words before; nothing before the
     /// first.
