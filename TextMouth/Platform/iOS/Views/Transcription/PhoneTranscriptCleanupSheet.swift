@@ -33,7 +33,7 @@ struct PhoneTranscriptCleanupSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { bar }
         }
-        .phoneSheetEscape { if model.isIdle { model.close() } }
+        .phoneSheetEscape(perform: leave)
         .phoneFileEditorPresentations(overCleanUpSheet: true)
         // Closed meanwhile, the sheet could not say that the work failed.
         .interactiveDismissDisabled(!model.isIdle)
@@ -47,6 +47,11 @@ struct PhoneTranscriptCleanupSheet: View {
             guard closing.kind == .cleanupRules else { return }
             PhoneListFocus.focus(Target.editRules, state: $focus, whenOver: { Task { await model.refresh() } })
         }
+    }
+
+    /// What a scrub and a keyboard's Escape do: what the bar's closing button does, and nothing while it is dimmed.
+    private func leave() {
+        if model.isIdle { model.close() }
     }
 
     /// The bar's buttons in each phase, after the title.
