@@ -214,6 +214,9 @@ struct BookExportOutcome: Equatable, Sendable {
     /// The books with chosen items only in the cloud (FR02), each once, in
     /// the order met: nothing of theirs that is in the cloud was exported.
     var booksInCloud: [BookExportBookName] = []
+    /// The files of `exported` that were written without a picture their book's
+    /// text names, or without any (DR22), in the order written.
+    var pictureLosses: [BookExportPictureLoss] = []
     /// Whether the export stopped early because it was cancelled.
     var wasCancelled = false
 

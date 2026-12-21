@@ -243,4 +243,49 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(pictures.picture(at: place("tide.png"))?.isUndescribed, true)
         XCTAssertEqual(pictures.picture(at: place("spray.gif"))?.isUndescribed, false)
     }
+
+    // MARK: - The Report's Words
+
+    /// One file's pictures are named, three at most and the rest counted; past three files, the files are named instead.
+    func testTheReportNamesAFewAndCountsTheRest() {
+        func loss(_ file: String, _ names: [String]) -> BookExportPictureLoss {
+            BookExportPictureLoss(
+                fileName: file, missing: .pictures(names.map { BookExportPictureLoss.Picture(name: $0, logReason: "torn") })
+            )
+        }
+        XCTAssertEqual(BookExportWording.picturesLeftOut([]), [])
+        XCTAssertEqual(
+            BookExportWording.picturesLeftOut([
+                loss("A.epub", ["map.tif"]),
+                loss("B.epub", ["a.png", "b.png", "c.png", "d.png", "e.png"]),
+                BookExportPictureLoss(fileName: "C.epub", missing: .allUnreadable(logReason: "torn")),
+            ]),
+            [
+                "Left 1 picture out of A.epub: map.tif.",
+                "Left 5 pictures out of B.epub: a.png, b.png, c.png, and 2 more.",
+                "Left the pictures out of C.epub: the book's own file couldn't be read.",
+            ]
+        )
+        XCTAssertEqual(
+            BookExportWording.picturesLeftOut(["A.epub", "B.epub", "C.epub", "D.epub"].map { loss($0, ["map.tif"]) }),
+            ["Left pictures out of A.epub, B.epub, C.epub, and 1 more."]
+        )
+        let many = loss("A.epub", (1...12).map { "\($0).tif" }).missing.logDescription
+        XCTAssertTrue(many.hasSuffix("10.tif (torn), and 2 more"), many)
+    }
+
+    /// The report says what was exported first, then the pictures left out, and an export that left one out did not do
+    /// everything asked: the dialog stays, so the words can be read again.
+    func testTheReportSaysWhatWasExportedFirst() {
+        var outcome = BookExportOutcome(destination: URL(fileURLWithPath: "/Users/reader/Exports"))
+        outcome.exported = [URL(fileURLWithPath: "/Users/reader/Exports/A.epub")]
+        XCTAssertTrue(BookExportModel.didEverything(outcome))
+
+        outcome.pictureLosses = [BookExportPictureLoss(fileName: "A.epub", missing: .allInCloud)]
+        XCTAssertEqual(
+            BookExportWording.finished(outcome, folderName: "Exports"),
+            "Exported 1 item to Exports. Left the pictures out of A.epub: the book's own file isn't downloaded."
+        )
+        XCTAssertFalse(BookExportModel.didEverything(outcome))
+    }
 }
