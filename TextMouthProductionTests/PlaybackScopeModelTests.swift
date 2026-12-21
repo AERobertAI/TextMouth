@@ -144,9 +144,9 @@ final class PlaybackScopeModelTests: XCTestCase {
 
     /// Three voices, as plain values, so the test needs none installed.
     private static let voices = [
-        PhoneVoiceOption(identifier: "voice.nils", name: "Nils", qualityLabel: "Standard", language: "de-DE", isPersonalVoice: false),
-        PhoneVoiceOption(identifier: "voice.orla", name: "Orla", qualityLabel: "Enhanced", language: "en-IE", isPersonalVoice: false),
-        PhoneVoiceOption(identifier: "voice.tamsin", name: "Tamsin", qualityLabel: "Premium", language: "en-GB", isPersonalVoice: false)
+        VoiceOption(identifier: "voice.nils", name: "Nils", qualityLabel: "Standard", language: "de-DE", isPersonalVoice: false),
+        VoiceOption(identifier: "voice.orla", name: "Orla", qualityLabel: "Enhanced", language: "en-IE", isPersonalVoice: false),
+        VoiceOption(identifier: "voice.tamsin", name: "Tamsin", qualityLabel: "Premium", language: "en-GB", isPersonalVoice: false)
     ]
 
     /// The first choice is no voice of the place's own and names the one that

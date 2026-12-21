@@ -177,7 +177,7 @@ final class PlaybackScopeSyncTests: XCTestCase {
         }
         let application = SyncMerge.apply(Fixtures.registers(entries), to: places.library, voices: nil)
         XCTAssertTrue(application.appliedKeys.isDisjoint(with: entries.map(\.key)))
-        XCTAssertEqual(application.library.folders[0].playbackScope?.speech?.unreadable.fields["speed"], .string("brisk"))
+        XCTAssertEqual(application.library.folders.first?.playbackScope?.speech?.unreadable.fields["speed"], .string("brisk"))
         XCTAssertEqual(application.library.readingList.playbackScope?.speech?.unreadable.fields["speed"], .string("brisk"))
     }
 

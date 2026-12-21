@@ -50,8 +50,8 @@ enum PlaybackScopeSlider: CaseIterable, Hashable, Sendable {
     @MainActor
     var step: Double {
         switch self {
-        case .speed: PhoneVoiceModel.speedStep
-        case .pitch: PhoneVoiceModel.pitchStep
+        case .speed: ReaderViewModel.speechSpeedStep
+        case .pitch: ReaderViewModel.speechPitchStep
         case .audioSpeed: AudioSpeed.fineStep
         case .audioPitch: AudioPitch.step
         }
@@ -106,7 +106,7 @@ final class PlaybackScopeModel: ObservableObject {
     @Published private var globals: [PlaybackKind: PlaybackChoices]
     /// The installed voices, in the catalog's order: a list of the model's
     /// own, so a slider's every step doesn't describe them all again.
-    @Published var voices: [PhoneVoiceOption]
+    @Published var voices: [VoiceOption]
     /// The language the listener chose to list voices of; nil until they do.
     @Published private var chosenLanguage: String?
     /// Whether books lost settings of their own here, so that the button that
@@ -153,8 +153,8 @@ final class PlaybackScopeModel: ObservableObject {
 
     /// The voices of `catalog` a place can be given: on the iPhone no Personal
     /// Voice, which the app can't speak with there.
-    private static func voices(in catalog: VoiceCatalog) -> [PhoneVoiceOption] {
-        catalog.voices.map(PhoneVoiceOption.init).filter { !ThisDevice.isPhone || !$0.isPersonalVoice }
+    private static func voices(in catalog: VoiceCatalog) -> [VoiceOption] {
+        catalog.voices.map(VoiceOption.init).filter { !ThisDevice.isPhone || !$0.isPersonalVoice }
     }
 
     // MARK: - The Switches
@@ -244,7 +244,7 @@ final class PlaybackScopeModel: ObservableObject {
     /// The installed voice that reads where the place has none of its own,
     /// and the place that sets it; no voice where none was chosen or the one
     /// chosen is not installed, and the system's own reads.
-    private var outerVoice: (voice: PhoneVoiceOption?, layer: PlaybackLayer?) {
+    private var outerVoice: (voice: VoiceOption?, layer: PlaybackLayer?) {
         for layer in library.playbackLayers(outside: place, for: .speech) {
             // One that isn't installed here is passed over, as a reader does.
             if let voice = voices.first(where: { $0.identifier == layer.choices.voiceID }) { return (voice, layer) }
@@ -257,29 +257,29 @@ final class PlaybackScopeModel: ObservableObject {
     var language: String {
         get {
             let reads = voices.first { $0.identifier == voiceID } ?? outerVoice.voice
-            return chosenLanguage ?? PhoneVoiceModel.openingLanguage(currentVoiceLanguage: reads?.language)
+            return chosenLanguage ?? reads?.languageCode ?? ""
         }
         set { chosenLanguage = newValue }
     }
 
     /// The Language choices, as a book's own sheet has them.
-    var languageChoices: [PhoneChoice<String>] {
-        PhoneVoiceModel(installed: voices, selectedLanguage: language).languageChoices()
+    var languageChoices: [LabeledChoice<String>] {
+        voices.languageChoices()
     }
 
     /// The Voice choices: first no voice of the place's own, naming the one
     /// that reads then, and after it the voices of `language`. The place's
     /// own is always among them, so the control never stands on nothing.
-    var voiceChoices: [PhoneChoice<String?>] {
+    var voiceChoices: [LabeledChoice<String?>] {
         let (outer, layer) = outerVoice
         let unset = PlaybackScopeWording.unsetVoice(outer?.name ?? PlaybackScopeWording.systemVoice, setBy: layer)
-        var choices = [PhoneChoice<String?>(id: nil, label: unset)]
+        var choices = [LabeledChoice<String?>(id: nil, label: unset)]
         if let voiceID, !voices.contains(where: { $0.identifier == voiceID }) {
-            choices.append(PhoneChoice(id: voiceID, label: PlaybackScopeWording.missingVoice))
+            choices.append(LabeledChoice(id: voiceID, label: PlaybackScopeWording.missingVoice))
         }
         let language = self.language
         for voice in voices where voice.language.hasPrefix(language) || voice.identifier == voiceID {
-            choices.append(PhoneChoice(id: voice.identifier, label: voice.choiceLabel))
+            choices.append(LabeledChoice(id: voice.identifier, label: voice.choiceLabel))
         }
         return choices
     }
