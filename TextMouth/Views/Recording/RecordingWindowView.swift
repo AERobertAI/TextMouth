@@ -89,6 +89,10 @@ struct RecordingWindowView: View {
         // which VoiceOver reaches directly.
         .padding()
         .frame(minWidth: 460, idealWidth: 500, minHeight: 440)
+        #if os(macOS)
+        // The window's close question must still protect a take.
+        .background(WindowCloseKey())
+        #endif
     }
 
     // MARK: - Pieces

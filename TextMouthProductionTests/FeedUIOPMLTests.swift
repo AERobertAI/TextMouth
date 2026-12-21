@@ -465,8 +465,8 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), "\(folderName)/The Tactile Atlas")
     }
 
-    /// Once the import has ended, Return presses Done, with the new folder's
-    /// fields shown or not: they are unavailable then, with the picker.
+    /// Once the import has ended, Return and Escape press Done even with
+    /// the new folder's fields shown. The picker is disabled then.
     func testReturnPressesDoneOnceTheImportHasEnded() throws {
         let world = try FeedTestWorld(self, label: "FeedUIOPMLDone")
         world.server.serve("/atlas.xml", .feed(FeedXML.rss(title: "The Tactile Atlas", items: [Self.item])))
@@ -499,7 +499,39 @@ final class FeedUIOPMLTests: XCTestCase {
                 throw XCTSkip("This macOS hands an offscreen window no key equivalents")
             }
             XCTAssertEqual(closes, 1, "Return did not press Done")
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting), "nothing took Escape at the summary")
+            XCTAssertEqual(closes, 2, "Escape did not press Done exactly once")
         }
+    }
+
+    /// During an import Cancel New Folder is disabled. A single Escape
+    /// stops the import and closes its sheet.
+    func testEscapeStopsImportWithDisabledFolderFields() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLRunningEscape")
+        guard startTurningTheRunLoop(world) else { return }
+        let model = OPMLImportModel(
+            fileName: "subscriptions.opml",
+            subscriptions: [OPMLSubscription(title: "Interviews", feedURL: world.server.url("/pending.xml"), siteURL: nil)],
+            center: world.center,
+            parentPath: world.folder.path,
+            announce: { _ in }
+        )
+        var closes = 0
+        let sheet = OPMLImportSheet(
+            model: model,
+            library: world.library.library,
+            feedFolders: LibraryFeedFolders(center: world.center),
+            onCreateFolder: { _, _ in .success(nil) },
+            onClose: { closes += 1 },
+            makingFolder: true
+        )
+        try withHostedView(sheet, size: NSSize(width: 520, height: 480), until: {
+            !self.newFolderNameFields(in: $0).isEmpty
+        }) { hosting in
+            try pressEscapeDuringFeedWork(in: hosting, world: world, path: "/pending.xml", start: model.start)
+            XCTAssertEqual(closes, 1)
+        }
+        XCTAssertTrue(waitUntil { model.hasEnded })
     }
 
     /// While the new folder's fields are shown, Escape closes them, says

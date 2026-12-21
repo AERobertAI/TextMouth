@@ -207,7 +207,8 @@ final class AddFeedModel: ObservableObject, Identifiable {
 /// which Escape presses. In the Search field, Return presses Search instead,
 /// and while the picker's New Folder fields are shown it presses their
 /// Create, Subscribe standing down meanwhile, so one press does one thing;
-/// Escape then closes the fields, Cancel standing down until they close.
+/// Escape closes those fields first while they are editable. A check
+/// under way disables the fields and gives Escape back to Cancel.
 /// One button at a time is the default: in the Search field, Search, even
 /// with the fields shown, Create standing down meanwhile.
 /// While the address is read the sheet says so; a web page naming several
@@ -236,9 +237,8 @@ struct AddFeedSheet: View {
     @FocusState private var searchFocused: Bool
     /// Why the last folder could not be made in the picker.
     @State private var folderFailure: String?
-    /// Whether the picker's new-folder fields are showing, while Return
-    /// presses their Create rather than Subscribe, and Escape closes them
-    /// rather than the sheet.
+    /// Whether the picker's new-folder fields are showing. While enabled
+    /// they take Return for Create and Escape for Cancel New Folder.
     @State private var isMakingFolder: Bool
 
     /// A sheet doing `model`'s work in `library`, whose folder picker keeps
@@ -449,10 +449,9 @@ struct AddFeedSheet: View {
                 model.cancel()
                 onCancel()
             }
-            // Escape cancels, except while the new folder's fields are
-            // shown, when it closes them first (their Cancel New Folder)
-            // and a second Escape cancels.
-            .keyboardShortcut(isMakingFolder ? nil : KeyboardShortcut.cancelAction)
+            // Cancel New Folder takes Escape only while its fields work.
+            // Subscribe can start by a click with those fields still open.
+            .keyboardShortcut(isMakingFolder && !model.isWorking && !model.isChoosing ? nil : KeyboardShortcut.cancelAction)
             Spacer()
             if model.isChoosing {
                 Button(FeedWording.backTitle) {

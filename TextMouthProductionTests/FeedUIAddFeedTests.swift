@@ -642,6 +642,32 @@ final class FeedUIAddFeedTests: XCTestCase {
 
     // MARK: - The Escape Key
 
+    /// Subscribe can be pressed with New Folder open. Once it is checking
+    /// the address, only the sheet's Cancel can answer Escape.
+    func testEscapeStopsSubscribeWithDisabledFolderFields() throws {
+        let world = try FeedTestWorld(self, label: "FeedUISubscribeEscape")
+        guard startTurningTheRunLoop(world) else { return }
+        let model = AddFeedModel(center: world.center, parentPath: "", announce: { _ in })
+        model.address = world.server.url("/pending.xml").absoluteString
+        var cancels = 0
+        let sheet = AddFeedSheet(
+            model: model,
+            library: world.library.library,
+            feedFolders: LibraryFeedFolders(center: world.center),
+            onCreateFolder: { _, _ in .success(nil) },
+            onSubscribed: { _ in XCTFail("Unexpected subscription") },
+            onCancel: { cancels += 1 },
+            makingFolder: true
+        )
+        try withHostedView(sheet, size: NSSize(width: 520, height: 720), until: {
+            !self.newFolderNameFields(in: $0).isEmpty
+        }) { hosting in
+            try pressEscapeDuringFeedWork(in: hosting, world: world, path: "/pending.xml", start: model.subscribe)
+            XCTAssertEqual(cancels, 1)
+        }
+        XCTAssertTrue(waitUntil { !model.isWorking })
+    }
+
     /// While the new folder's fields are shown, Escape closes them, says
     /// so, and keeps the place chosen, rather than closing Add Feed; once
     /// they are closed, a second Escape presses the sheet's Cancel.

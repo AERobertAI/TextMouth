@@ -297,7 +297,9 @@ struct FeedInfoSheet: View {
                 // Cancel New Folder takes it, as the Move sheet's Cancel
                 // does, and a second Escape presses Done (REV13 app 5).
                 Button(FeedWording.doneTitle, action: onDone)
-                    .keyboardShortcut(isMakingFolder ? nil : KeyboardShortcut.cancelAction)
+                    // A removed feed takes its picker with it. Done must
+                    // still work even if New Folder was open at the time.
+                    .keyboardShortcut(isMakingFolder && model.feed != nil ? nil : KeyboardShortcut.cancelAction)
             }
         }
         .padding()

@@ -915,7 +915,9 @@ struct LibraryFolderPicker: View {
                     // the picker, and the first button in view order with
                     // a key takes it.
                     Button(Self.cancelNewFolderTitle, action: cancelNewFolder)
-                        .keyboardShortcut(.cancelAction)
+                        // A subscription or import disables the fields.
+                        // Give Escape back to the sheet for that interval.
+                        .keyboardShortcut(isDisabled ? nil : KeyboardShortcut.cancelAction)
                         .accessibilityHint(Self.cancelNewFolderHint)
                     Spacer()
                     // Return presses Create while the fields are shown; the

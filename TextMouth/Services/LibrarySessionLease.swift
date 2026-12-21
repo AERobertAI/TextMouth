@@ -522,6 +522,8 @@ final class LibrarySessionLease {
         alert.informativeText = warningMessage(about: other)
         alert.addButton(withTitle: continueTitle)
         alert.addButton(withTitle: quitTitle)
+        // Neither answer is a dismissal, whatever its Interface Text says.
+        alert.reserveEscape(for: nil)
         if let window = NSApp.keyWindow ?? NSApp.mainWindow {
             alert.beginSheetModal(for: window) { response in
                 MainActor.assumeIsolated { answer(choice(after: response)) }

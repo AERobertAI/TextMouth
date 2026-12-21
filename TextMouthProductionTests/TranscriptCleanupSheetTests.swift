@@ -242,6 +242,16 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(missing.announcement, "Tide Clock has no transcript to clean up. Transcribe its audio first.")
         missing.escape()
         XCTAssertTrue(closed)
+
+        // Exercise the key equivalent too. An exit command alone depends
+        // on which view has the keyboard.
+        closed = false
+        await withHostedView(TranscriptCleanupSheet(model: missing), awaiting: {
+            !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty
+        }) { hosting in
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
+            XCTAssertTrue(closed, "Escape did not press OK")
+        }
     }
 
     /// A sheet left open while its book moved to another folder (as Move to

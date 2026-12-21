@@ -27,22 +27,48 @@ The library's sheets: the folder edits and the Book Info a Library window asks i
   A sheet's content never reads @State captured in its owner's body (B11): the Move sheet was once built from the state the body last captured, before the books were set, so its first presentation from a button-style action, the edit bar's Move or a row's Move to Folder…, was empty.
   MoveFolderSheet logs MOVE_SHEET_SHOWN as it appears, with counts only (see [Logs](logs.md)).
 
+### Escape in Mac sheets
+<!-- id: mac-sheet-escape; keys: Escape, cancelAction, SilentKeyEquivalent, Done, Return; src: TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Views/Settings/CompareLibrariesSheet.swift, TextMouth/Views/Transcription/TranscriptionSheet.swift, TextMouth/Views/Transcription/TranscriptCleanupSheet.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/ViewModels/LibraryViewModel+ConflictCopies.swift, TextMouthProductionTests/ExportDeepChapterExportTests.swift, TextMouthProductionTests/FeedUIOPMLTests.swift, Scripts/test/a11y-lint.py -->
+
+Give Cancel, Close or Done the sheet's Escape key with `.keyboardShortcut(.cancelAction)`.
+If the button already takes Return, put `SilentKeyEquivalent` in its background so Escape reaches the same action even from an AppKit control.
+Keep that second key with the button so it disappears when the sheet changes what it offers.
+Compare Libraries gives Escape to Stop while comparing, then to Done.
+Transcribe Audio and Clean Up Transcript give it to Cancel while available, then to OK or Close on an error.
+
+For an AppKit alert, add the safe response last with `addEscapeButton(withTitle:)`.
+If it comes earlier, pass its button to `reserveEscape(for:)` after adding every button.
+Both remove bare Escape from other buttons, even if the listener's Interface Text calls Discard "Cancel".
+If the safe button comes first, a silent key equivalent in the alert's accessory view lets it keep Return.
+For a required choice such as Continue or Quit, pass `nil` to leave both buttons without Escape.
+
+The `sheet-escape` rule in `make lint-a11y` checks new Mac presentations and views named `…Sheet`, following a named view into its own file.
+It follows the helpers used by `body` and checks each alternative of an `if` or `switch`.
+One Cancel in a footer can serve the whole stack.
+A shortcut that can be `nil` needs evidence of a second handler.
+A test still needs to press Escape in each state, including after the work finishes.
+The audio editor's progress sheet closes itself when its writer finishes and has no button to press.
+
 ### How the folder sheets take keys, and how they are tested
-<!-- id: folder-sheets-keys-tests; keys: Return key, Cancel New Folder, isMakingFolder, createTakesReturn, hosted tests, key helpers; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
+<!-- id: folder-sheets-keys-tests; keys: Return key, Cancel New Folder, isMakingFolder, createTakesReturn, hosted tests, key helpers; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouthProductionTests/FeedUICommandsTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
 
 - Who may write it: the sheets' own controls.
   The picker's Create takes the Return key (keyboardShortcut(.defaultAction)) while its New Folder fields are shown, and its optional isMakingFolder binding tells an owner with a Return-key button of its own to stand that button down meanwhile, as the Move sheet does with Move.
   Add Feed and Import OPML pass the binding too, each holding the state the picker keeps current, and withdraw Subscribe's and Import's shortcut while the fields are shown, so no button takes Return until a name is typed and Create can act (measured in hosted windows, not in the live app).
-  Add Feed resets that state as the picker disappears (onDisappear) when a page naming several feeds replaces the address step, so Subscribe takes Return back at the choice step; Import OPML's Done, shown once the import has ended, keeps Return, which the picker's disabled fields leave to it.
-  Feed Info passes none: it has no Return-key button (Done takes Escape), so Create takes Return there while the fields are shown, from a number field too, whose number is entered as focus leaves it.
-  Each feed sheet's init takes makingFolder: for the tests of the Return key (FeedUIAddFeedTests, FeedUIOPMLTests, FeedUICommandsTests), which are synchronous and start the engine through a Task they wait out, since an async test's run loop cannot run the main actor's work.
+  Add Feed resets that state in `onDisappear` when a page naming several feeds replaces the address step, so Subscribe takes Return back at the choice step.
+  Add Feed and Import OPML disable the picker while working, so Escape returns to the sheet's Cancel even if the fields are still open.
+  Once Import OPML shows its summary, the picker's disabled fields leave Return and Escape to Done.
+  Feed Info passes `isMakingFolder` so Done gives Escape to Cancel New Folder while the fields are open.
+  If the feed disappears, the picker goes with it and Done takes Escape back.
+  Done never takes Return, so Create can take it even from a number field, which commits its number when focus leaves it.
+  `FeedUIAddFeedTests`, `FeedUIOPMLTests` and `FeedUICommandsTests` pass `makingFolder: true` to open the sheets with the fields already showing.
+  The synchronous tests of a subscription or import use `startTurningTheRunLoop` so the engine's main actor work can run while they wait.
   The fields' Cancel is Cancel New Folder (cancelNewFolderTitle, cancelNewFolderHint), so VoiceOver tells it from the sheet's Cancel, which closes the whole sheet.
-  It takes Escape (keyboardShortcut(.cancelAction)) while the fields are shown, closes them, clears the name, keeps the place chosen, and announces LibraryFolderPicker.newFolderCancelledAnnouncement(pickerLabel:chosen:) ("New Folder cancelled.
+  It takes Escape (`keyboardShortcut(.cancelAction)`) while the fields are editable, closes them, clears the name, keeps the place chosen, and announces `LibraryFolderPicker.newFolderCancelledAnnouncement(pickerLabel:chosen:)` ("New Folder cancelled.
   Destination folder: Reports."); its Create announces LibraryFolderPicker.newFolderCreatedAnnouncement(name:pickerLabel:chosen:) ("Folder Q3 created.
   Destination folder: Reports/Q3.") at once, the new folder chosen in the pop-up.
   And the New Folder sheet's Create has the window say NewFolderSheet.createdAnnouncement(name:parentPath:) ("Folder Q3 created in Reports.", or "in Library Root.") once the sheet has closed (VoiceOverAnnouncer.announceAfterSheetCloses).
-  The Move sheet's, Add Feed's, and Import OPML's own Cancel follow isMakingFolder and stand down meanwhile, so a second Escape closes the sheet.
-  Feed Info's Done does the same since the feed follow-ups after FR14 (FeedInfoSheet binds the picker's isMakingFolder, and takes makingFolder: to open with the fields shown, as its test, which hosts Feed Info itself, does), so there a second Escape presses Done.
+  A second Escape presses Cancel in Move, Add Feed and Import OPML, or Done in Feed Info.
   The name field takes the keyboard as the fields appear (focusNameField(), from onAppear, on the next turn of the run loop), so VoiceOver, which follows the keyboard, lands there.
   The property createTakesReturn, true unless an owner says otherwise, lets an owner hand Return to a button of its own.
   Add Feed passes !searchFocused, so while the Search field has the keyboard, Search alone is the default button and Return never makes a folder, as it did on main before.

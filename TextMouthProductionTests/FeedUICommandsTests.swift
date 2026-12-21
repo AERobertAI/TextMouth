@@ -597,6 +597,29 @@ final class FeedUICommandsTests: XCTestCase {
         }
     }
 
+    /// Once the feed record has gone the picker is absent. Its old
+    /// New Folder state must not keep Done from taking Escape.
+    func testEscapeClosesInfoWhenTheFeedIsGone() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIInfoGone")
+        let model = FeedInfoModel(feedID: UUID(), center: world.center, library: world.library)
+        XCTAssertNil(model.feed)
+        var dones = 0
+        let sheet = FeedInfoSheet(
+            model: model,
+            feedFolders: LibraryFeedFolders(center: world.center),
+            requestUnsubscribe: { nil },
+            onUnsubscribe: { _ in },
+            onDone: { dones += 1 },
+            makingFolder: true
+        )
+        withHostedView(sheet, size: NSSize(width: 560, height: 680), until: {
+            !self.accessibilityElements(labelled: FeedWording.doneTitle, in: $0).isEmpty
+        }) { hosting in
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
+            XCTAssertEqual(dones, 1)
+        }
+    }
+
     /// Feed Info itself, with its folder picker's New Folder fields shown:
     /// Escape closes the fields and never Feed Info, its Done giving Escape
     /// up meanwhile, so the fields' Cancel New Folder alone takes it, as in

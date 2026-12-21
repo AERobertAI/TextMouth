@@ -3,10 +3,9 @@ import SwiftUI
 
 /// A key that does what a button's key equivalent does, with no second
 /// button (FR03): `key`, pressed with no modifier anywhere in the window,
-/// runs `action`. A SwiftUI button carries one shortcut, so the Close of
-/// Show Description…, of the feed item's Book Info sheet, and of the
-/// speech refusal report, whose shortcut is Return, answers Escape
-/// through this. The view takes no space, draws nothing, and is no
+/// runs `action`. A SwiftUI button carries one shortcut, so a sheet's
+/// Close or Done that already has Return answers Escape through this.
+/// The view takes no space, draws nothing, and is no
 /// element to VoiceOver.
 struct SilentKeyEquivalent: NSViewRepresentable {
     /// The key.
@@ -53,5 +52,60 @@ final class SilentKeyEquivalentView: NSView {
         }
         action()
         return true
+    }
+}
+
+/// A separate utility window has a title-bar close button instead of
+/// Cancel in its content. Ask its own window to close through SwiftUI so
+/// the window delegate still gets to ask about work in progress.
+struct WindowCloseKey: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SilentKeyEquivalent(key: .escape, action: { dismiss() })
+    }
+}
+
+extension NSAlert {
+    /// Add the safe response last. If more buttons follow the safe one,
+    /// finish the alert with reserveEscape(for:) instead.
+    @discardableResult
+    func addEscapeButton(withTitle title: String) -> NSButton {
+        let button = addButton(withTitle: title)
+        reserveEscape(for: button)
+        return button
+    }
+
+    /// Set the alert's Escape key once all buttons are present. A required
+    /// choice with no safe dismissal passes nil.
+    func reserveEscape(for button: NSButton?) {
+        let escapeKey = String(KeyEquivalent.escape.character)
+        let first = buttons.first
+        // AppKit assigns Escape by title. A listener can call Discard
+        // “Cancel” in Interface Text, even when Cancel itself has another
+        // name. Keep the default's Return and any modified shortcuts.
+        for other in buttons where other !== button && other.keyEquivalent == escapeKey
+            && other.keyEquivalentModifierMask.intersection([.command, .option, .control, .shift]).isEmpty {
+            other.keyEquivalent = other === first ? "\r" : ""
+        }
+        guard let button else { return }
+        if button === first {
+            // Even this title could be “Cancel”.
+            button.keyEquivalent = "\r"
+            button.keyEquivalentModifierMask = []
+            // Use the alert's accessory slot so the default button keeps
+            // its native key and VoiceOver still finds just one control.
+            let escape = SilentKeyEquivalentView(frame: .zero)
+            escape.setAccessibilityElement(false)
+            escape.action = { [weak button] in button?.performClick(nil) }
+            if let accessoryView {
+                accessoryView.addSubview(escape)
+            } else {
+                accessoryView = escape
+            }
+        } else {
+            button.keyEquivalent = escapeKey
+            button.keyEquivalentModifierMask = []
+        }
     }
 }
