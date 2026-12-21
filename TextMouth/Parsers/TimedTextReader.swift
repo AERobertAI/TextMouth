@@ -38,11 +38,17 @@ package enum TimedTextReader {
         as format: TimedTextFormat,
         byteLimit: Int = TimedTextLimits.localFileBytes
     ) throws -> TimedTextDocument {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let data = try handle.read(upToCount: byteLimit + 1) ?? Data()
-        guard data.count <= byteLimit else { throw TimedTextError.tooLarge(byteLimit: byteLimit) }
-        return try read(data, as: format)
+        try read(bytes(ofFileAt: url, byteLimit: byteLimit), as: format)
+    }
+
+    /// The bytes of the timed-text file at `url`.
+    /// - Throws: `TimedTextError.tooLarge` for a file of more than
+    ///   `byteLimit` bytes, which is never read whole, or the error reading it.
+    package static func bytes(ofFileAt url: URL, byteLimit: Int = TimedTextLimits.localFileBytes) throws -> Data {
+        guard let data = try SmallTextFile.data(at: url, byteLimit: byteLimit) else {
+            throw TimedTextError.tooLarge(byteLimit: byteLimit)
+        }
+        return data
     }
 }
 
