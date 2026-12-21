@@ -310681,6 +310681,162 @@
         }
       }
     },
+    "ffmpegImport.convertedFileLasts" : {
+      "comment" : "The reason inside \"The audio converted from <file> failed its check: <reason>.\": the converted file is shorter or longer than the file it was made from. %1$@ is how long it lasts and %2$@ how long it should last, both numbers of seconds with one decimal, such as 3.5. Starts with a lowercase letter and has no full stop, which the sentence adds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مدته %1$@ ثانية بدلًا من %2$@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এর দৈর্ঘ্য %1$@ সেকেন্ড, %2$@ নয়"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "es dauert %1$@ statt %2$@ Sekunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it lasts %@ seconds, not %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "dura %1$@ segundos, no %2$@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مدت آن %1$@ ثانیه است، نه %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "sa durée est de %1$@ secondes au lieu de %2$@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "משך הזמן שלו הוא %1$@ שניות במקום %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसकी अवधि %1$@ सेकंड है, %2$@ नहीं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "durasinya %1$@ detik, bukan %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "dura %1$@ secondi anziché %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "長さが%2$@秒ではなく%1$@秒です"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "길이가 %2$@초가 아니라 %1$@초임"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de duur is %1$@ seconden in plaats van %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "trwa %1$@ sekundy zamiast %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ele dura %1$@ segundos, e não %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "длительность равна %1$@ секунды вместо %2$@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "den är %1$@ sekunder lång, inte %2$@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "มีความยาว %1$@ วินาที ไม่ใช่ %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "süresi %2$@ değil, %1$@ saniye"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "його тривалість — %1$@ секунди замість %2$@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کا دورانیہ %1$@ سیکنڈ ہے، %2$@ نہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "thời lượng của nó là %1$@ giây, không phải %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "其时长为 %1$@ 秒，而不是 %2$@ 秒"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它的長度為 %1$@ 秒，而不是 %2$@ 秒"
+          }
+        }
+      }
+    },
     "ffmpegImport.crashed" : {
       "comment" : "Why a file was not imported: TextMouth's converter stopped unexpectedly while reading it, as a damaged file can make it do. %@ is the file's name.",
       "extractionState" : "manual",

@@ -1171,7 +1171,7 @@ enum ImportAudioConverter {
             guard abs(seconds - duration) <= allowedLengthError(for: duration) else {
                 throw Failure.checkFailed(
                     fileName: sourceName,
-                    reason: String(format: "it lasts %.1f seconds, not %.1f", seconds, duration)
+                    reason: FFmpegImportWording.convertedFileLasts(seconds, not: duration)
                 )
             }
         }

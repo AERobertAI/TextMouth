@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// What the import of a format only FFmpeg reads writes, decided before
@@ -332,6 +333,18 @@ final class FFmpegImportPlanTests: XCTestCase {
                 .localizedDescription,
             "The audio converted from Talk.webm failed its check: it lasts no time."
         )
+        XCTAssertEqual(
+            ImportAudioConverter.Failure.checkFailed(fileName: "Talk.webm", reason: FFmpegImportWording.convertedFileLasts(3.46, not: 4))
+                .localizedDescription,
+            "The audio converted from Talk.webm failed its check: it lasts 3.5 seconds, not 4.0."
+        )
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(
+                ImportAudioConverter.Failure.checkFailed(fileName: "Talk.webm", reason: FFmpegImportWording.convertedFileLasts(3.46, not: 4))
+                    .localizedDescription,
+                "Das aus Talk.webm umgewandelte Audio hat die Prüfung nicht bestanden: es dauert 3,5 statt 4,0 Sekunden."
+            )
+        }
         // The iPhone's FFmpeg engine (FMT54) says its two sentences of its own work, which a listener hears after
         // the import's words: a call abandoned past its time, and every one refused after it.
         XCTAssertEqual(

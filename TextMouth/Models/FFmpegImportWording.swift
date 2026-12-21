@@ -300,6 +300,16 @@ enum FFmpegImportWording {
         InterfaceText.line("ffmpegImport.convertedFileIsSilent", "it lasts no time")
     }
 
+    /// Why a converted file failed its check when it lasts `seconds` and its
+    /// source `duration`, as the end of the same sentence: "The audio
+    /// converted from Talk.webm failed its check: it lasts 3.5 seconds, not
+    /// 4.0."
+    static func convertedFileLasts(_ seconds: TimeInterval, not duration: TimeInterval) -> String {
+        let (lasts, expected) = (seconds.interfaceFormatted(fractionDigits: 1), duration.interfaceFormatted(fractionDigits: 1))
+        // Translators: The reason inside "The audio converted from <file> failed its check: <reason>.": the converted file is shorter or longer than the file it was made from. %1$@ is how long it lasts and %2$@ how long it should last, both numbers of seconds with one decimal, such as 3.5. Starts with a lowercase letter and has no full stop, which the sentence adds.
+        return InterfaceText.line("ffmpegImport.convertedFileLasts", "it lasts \(lasts) seconds, not \(expected)")
+    }
+
     /// What the iPhone's FFmpeg engine names its work by in its two sentences
     /// (FMT54, `InProcessEngineWording`), for a call abandoned past its time
     /// and for every one refused after it: "TextMouth stopped the audio
