@@ -709,7 +709,7 @@ package enum DAISYAudioConverter {
             for: (sourcePath as NSString).lastPathComponent,
             usedFileNames: usedFileNames
         )
-        usedFileNames.insert(fileName)
+        usedFileNames.insert(fileName.lowercased())
         fileNamesBySourcePath[sourcePath] = fileName
 
         try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
@@ -733,11 +733,15 @@ package enum DAISYAudioConverter {
         }
     }
 
+    /// `baseName`, or the first numbered form of it that no other file has.
+    /// `usedFileNames` holds the names given so far in lower case: most
+    /// disks take "A.mp3" and "a.mp3" for one file, and the second would
+    /// play the first's audio.
     private static func uniqueAudioFileName(
         for baseName: String,
         usedFileNames: Set<String>
     ) -> String {
-        guard usedFileNames.contains(baseName) else { return baseName }
+        guard usedFileNames.contains(baseName.lowercased()) else { return baseName }
 
         let nsBase = baseName as NSString
         let stem = nsBase.deletingPathExtension
@@ -746,7 +750,7 @@ package enum DAISYAudioConverter {
         var index = 2
         while true {
             let candidate = ext.isEmpty ? "\(stem)-\(index)" : "\(stem)-\(index).\(ext)"
-            if !usedFileNames.contains(candidate) {
+            if !usedFileNames.contains(candidate.lowercased()) {
                 return candidate
             }
             index += 1

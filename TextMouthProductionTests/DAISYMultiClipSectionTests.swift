@@ -300,27 +300,33 @@ final class DAISYMultiClipSectionTests: XCTestCase {
     }
 
     /// Files sharing a name in different folders are copied apart, and each
-    /// clip names its own copy.
+    /// clip names its own copy. Names that differ only in capitals are one
+    /// name, as they are on a disk that ignores capitals.
     func testFilesSharingANameAreCopiedApart() throws {
         let smil = """
         <?xml version="1.0" encoding="UTF-8"?>
         <smil xmlns="http://www.w3.org/2001/SMIL20/"><body><seq>
         <par id="p1"><audio src="../disc1/track.mp3" clipBegin="0:00:00.000" clipEnd="0:00:10.000"/></par>
         <par id="p2"><audio src="../disc2/track.mp3" clipBegin="0:00:00.000" clipEnd="0:00:08.000"/></par>
+        <par id="p3"><audio src="../disc3/TRACK.mp3" clipBegin="0:00:00.000" clipEnd="0:00:06.000"/></par>
         </seq></body></smil>
         """
         let audioDirectory = try makeAudioDirectory()
         var files = Self.daisy3Files(headings: [("Opening", "content/part1.smil#p1")], smilFiles: ["content/part1.smil": smil])
         files["disc1/track.mp3"] = "first disc"
         files["disc2/track.mp3"] = "second disc"
+        files["disc3/TRACK.mp3"] = "third disc"
 
         let manifest = try DAISYAudioConverter.convertToAudioBook(
             from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: audioDirectory
         )
 
-        XCTAssertEqual(Self.describe(manifest.segments), ["Opening: track.mp3 0.0–10.0, track-2.mp3 0.0–8.0"])
-        XCTAssertEqual(try String(contentsOf: audioDirectory.appendingPathComponent("track.mp3"), encoding: .utf8), "first disc")
-        XCTAssertEqual(try String(contentsOf: audioDirectory.appendingPathComponent("track-2.mp3"), encoding: .utf8), "second disc")
+        XCTAssertEqual(
+            Self.describe(manifest.segments), ["Opening: track.mp3 0.0–10.0, track-2.mp3 0.0–8.0, TRACK-3.mp3 0.0–6.0"]
+        )
+        for (name, audio) in [("track.mp3", "first disc"), ("track-2.mp3", "second disc"), ("TRACK-3.mp3", "third disc")] {
+            XCTAssertEqual(try String(contentsOf: audioDirectory.appendingPathComponent(name), encoding: .utf8), audio)
+        }
     }
 
     // MARK: - Converting DAISY 2.02
