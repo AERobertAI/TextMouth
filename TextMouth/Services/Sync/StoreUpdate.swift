@@ -170,12 +170,16 @@ extension StoreFetch {
     /// names the version the old one held, so the backup finds its files changed and uploads them as the
     /// book's next version; without a pointer the new copy would never travel.
     ///
-    /// Only the files that were on this device are listed, with the record, which always is: the new
-    /// package is whole, and must not read as a book with files away. A package with no pointer hands
-    /// nothing on. A failed write must stop the replacement or the new copy would go untracked.
+    /// The new package is whole, so it lists no file away and always has its record. A package with no
+    /// pointer hands nothing on. A failed write must stop the replacement or the new copy would go untracked.
     static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
         guard var carried = pointer else { return }
-        carried.files = carried.files.filter(\.onThisDevice)
+        // A partly downloaded book can have tracks here too. If the new
+        // copy contains just those tracks, dropping only the missing ones
+        // could make it look unchanged at the same sizes and dates. Let
+        // the first backup hash all the new copy's own files (FU76).
+        let partial = carried.files.contains { !$0.onThisDevice }
+        carried.files.removeAll { !$0.onThisDevice || (partial && $0.role == "content") }
         if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
             carried.files.append(StorePointer.File(path: TextMouthPaths.bookInfoFileName, sha256: "", size: 0, modified: 0, onThisDevice: true))
         }

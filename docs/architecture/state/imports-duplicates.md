@@ -140,6 +140,7 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
 - the places; and
 - while sync is on, the sync's pointer (`.storeCopy.json`, `StoreFetch.carryPointer`), so the new copy is uploaded as the book's next version and an undo removes it with the rest.
   If the pointer changed while originals were being copied or cannot be written into the new package, the replacement stops.
+  After a partial download, the first backup hashes all the new copy's own files, even tracks whose names, sizes and dates match the ones that were here.
 
 The transcript is kept only when the new copy's audio is proven to be the audio transcribed (fitted(_:to:index:sourceMatches:access:)), and nothing is hashed, since this runs on the main thread:
 - a book of one file whose content hash (Book.md5Hash) is the digest the transcript recorded for its file, whatever its name (the transcript's file is then renamed to the new copy's);
