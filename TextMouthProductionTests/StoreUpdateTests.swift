@@ -804,7 +804,7 @@ final class StoreUpdateTests: XCTestCase {
         try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
         try write("The reading of the reloaded page.", as: Name.text, in: replacement)
         XCTAssertFalse(hasChange(replacement, world), "without a pointer the copy would never travel")
-        StoreFetch.carryPointer(from: world.first, to: replacement)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.first), to: replacement)
         XCTAssertFalse(StoreFetch.isMissingFiles(replacement))
         XCTAssertTrue(hasChange(replacement, world))
         let next = try world.backup.back(up: replacement, bookID: bookID)
@@ -825,13 +825,13 @@ final class StoreUpdateTests: XCTestCase {
         let placeholder = sandbox.appendingPathComponent("Placeholder.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: placeholder, withIntermediateDirectories: true)
         try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: world.manifest, manifest: next.manifest), in: placeholder)
-        StoreFetch.carryPointer(from: placeholder, to: other)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: placeholder), to: other)
         XCTAssertFalse(StoreFetch.isMissingFiles(other))
         XCTAssertTrue(hasChange(other, world))
         // A package with no pointer hands nothing on.
         let untracked = sandbox.appendingPathComponent("Untracked.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: untracked, withIntermediateDirectories: true)
-        StoreFetch.carryPointer(from: untracked, to: other.appendingPathComponent("nowhere", isDirectory: true))
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: untracked), to: other.appendingPathComponent("nowhere", isDirectory: true))
         XCTAssertNil(StoreFetch.pointer(in: untracked))
     }
 

@@ -165,21 +165,21 @@ struct StoreUpdatePlan: Equatable, Sendable {
 }
 
 extension StoreFetch {
-    /// Hands the pointer of a book's package at `old` to the package at `new` that takes its place under
+    /// Hands the pointer checked by the replacement to the package at `new` that takes its place under
     /// the same ID (Replace Existing, and a reload from an address, which is one). The new package then
     /// names the version the old one held, so the backup finds its files changed and uploads them as the
     /// book's next version; without a pointer the new copy would never travel.
     ///
     /// Only the files that were on this device are listed, with the record, which always is: the new
     /// package is whole, and must not read as a book with files away. A package with no pointer hands
-    /// nothing on. Nothing is thrown: a pointer that can't be written leaves the copy untracked, as before.
-    static func carryPointer(from old: URL, to new: URL) {
-        guard var carried = Self.pointer(in: old) else { return }
+    /// nothing on. A failed write must stop the replacement or the new copy would go untracked.
+    static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
+        guard var carried = pointer else { return }
         carried.files = carried.files.filter(\.onThisDevice)
         if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
             carried.files.append(StorePointer.File(path: TextMouthPaths.bookInfoFileName, sha256: "", size: 0, modified: 0, onThisDevice: true))
         }
-        try? Self.write(carried, in: new)
+        try Self.write(carried, in: new)
     }
 
     /// The update was not made now, with the package as it was: there is no room, the network is one that

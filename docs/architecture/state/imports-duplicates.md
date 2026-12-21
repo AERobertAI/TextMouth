@@ -124,7 +124,7 @@ It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
 - while its audio is edited in the audio editor or saved from it (.audioBeingEdited, AudioEditActivity.isBeingEdited);
 - while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:), and is asked last, since a re-read ends by itself in a moment);
 - and when the old package or a file carried over is only in the cloud (.filesInCloud), which a replacement never downloads.
-  While sync is on, `OldPackage.requireFilesForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
+  While sync is on, `OldPackage.pointerForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
   Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.
 
 Reading a book again in another encoding is in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md).
@@ -139,6 +139,7 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
 - the kept originals (B125, below);
 - the places; and
 - while sync is on, the sync's pointer (`.storeCopy.json`, `StoreFetch.carryPointer`), so the new copy is uploaded as the book's next version and an undo removes it with the rest.
+  If the pointer changed while originals were being copied or cannot be written into the new package, the replacement stops.
 
 The transcript is kept only when the new copy's audio is proven to be the audio transcribed (fitted(_:to:index:sourceMatches:access:)), and nothing is hashed, since this runs on the main thread:
 - a book of one file whose content hash (Book.md5Hash) is the digest the transcript recorded for its file, whatever its name (the transcript's file is then renamed to the new copy's);

@@ -493,12 +493,9 @@ final class DuplicateReplacementTests: XCTestCase {
             XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName], reason)
         }
 
-        let digest = String(repeating: "a", count: 64)
-        let content = StorePointer.File(path: existing.bookFileURL.lastPathComponent, sha256: digest,
-                                        size: 10, modified: 0, onThisDevice: false)
-        try FileManager.default.removeItem(at: existing.bookFileURL)
-        var pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: existing.id,
-                                   manifest: SyncNames.manifestName(sha256: digest), uploaded: nil, files: [])
+        var pointer = try pointerAfterRemovingSource(of: existing)
+        let content = try XCTUnwrap(pointer.files.first)
+        pointer.files = []
         try StoreFetch.write(pointer, in: existing.tmbDirectory)
         try assertRefused("only the manifest knows the files")
 
@@ -535,6 +532,53 @@ final class DuplicateReplacementTests: XCTestCase {
         let url = existing.tmbDirectory.appendingPathComponent(StorePointer.fileName)
         try Data("{".utf8).write(to: url)
         try assertRefused("a damaged pointer")
+    }
+
+    /// Another version can arrive while originals are being copied. Never
+    /// give a new copy that unchecked version, or let a failed write leave
+    /// it with no version to back up against (FU76).
+    func testReplacementMustCarryThePointerItChecked() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        try writeOriginals(["Disc/01.flac"], in: existing)
+        let package = existing.tmbDirectory
+        let removed = try pointerAfterRemovingSource(of: existing)
+        try StoreFetch.write(removed, in: package)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        // Change the old pointer after its check, with no timing assumptions.
+        var partial = removed
+        var edit = try XCTUnwrap(removed.files.first)
+        edit.path = EditedTextTravel.fileName
+        partial.files.append(edit)
+        let changed = partial
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            if url.lastPathComponent == ImportAudioConverter.keptOriginalsFolderName {
+                try? StoreFetch.write(changed, in: package)
+            }
+            return false
+        })
+        let published = try paths(in: copy.tmbDirectory)
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy, access: access)) { error in
+            XCTAssertEqual(error as? DuplicateReplacement.Refusal, .filesInCloud(title: existing.title))
+        }
+        XCTAssertEqual(StoreFetch.pointer(in: package), changed)
+        XCTAssertEqual(try paths(in: copy.tmbDirectory), published)
+
+        // Here the pointer stays the same, but its destination cannot be
+        // written. The newly copied originals must come out again too.
+        try StoreFetch.write(removed, in: package)
+        let occupied = copy.tmbDirectory.appendingPathComponent(StorePointer.fileName, isDirectory: true)
+        try FileManager.default.createDirectory(at: occupied, withIntermediateDirectories: false)
+        try Data("occupied".utf8).write(to: occupied.appendingPathComponent("file"))
+        let before = try paths(in: copy.tmbDirectory)
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy))
+        XCTAssertEqual(StoreFetch.pointer(in: package), removed)
+        XCTAssertEqual(try paths(in: copy.tmbDirectory), before)
+        XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
     }
 
     /// An ordinary local book can be replaced while sync is on. A library
@@ -1262,6 +1306,17 @@ final class DuplicateReplacementTests: XCTestCase {
             imports: makeIntegrationLibraryFolder("Replace Imports"),
             sources: try makeSandboxDirectory("ReplaceSources")
         )
+    }
+
+    /// Remove just the source and build a pointer the test can vary before
+    /// writing it. The import and two-device tests use real store manifests.
+    private func pointerAfterRemovingSource(of book: Book) throws -> StorePointer {
+        let digest = String(repeating: "a", count: 64)
+        let content = StorePointer.File(path: book.bookFileURL.lastPathComponent, sha256: digest,
+                                        size: 10, modified: 0, onThisDevice: false)
+        try FileManager.default.removeItem(at: book.bookFileURL)
+        return StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id,
+                            manifest: SyncNames.manifestName(sha256: digest), uploaded: nil, files: [content])
     }
 
     /// Writes originals at `paths`, as an import that keeps them does, into
