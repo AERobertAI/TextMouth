@@ -399,6 +399,30 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(original))
     }
 
+    /// Services with a way of their own to say results, as the iPhone's have
+    /// (FR96), say by it what a cleanup and its undo did, once each.
+    func testWhatACleanupDidIsSaidTheServicesOwnWay() async throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Results")
+        let book = try transcribedBook(in: world)
+        let announcements = SheetAnnouncements()
+        let results = CallLog<String>()
+        var services = makeCleanupServices(announcements: announcements)
+        services.announceResult = { message, _ in results.record(message) }
+        let applying = TranscriptCleanupSheetModel(book: book, library: world.library, services: services)
+        let undoing = TranscriptCleanupSheetModel(book: book, library: world.library, services: services)
+
+        await applying.load()
+        await applying.apply()
+        await undoing.load()
+        await undoing.undo()
+
+        XCTAssertEqual(results.calls, [
+            "Cleaned up the transcript of Breakwater Notes: 2 corrections.",
+            "Undid the cleanup of the transcript of Breakwater Notes.",
+        ])
+        XCTAssertEqual(announcements.messages, [])
+    }
+
     /// A transcription of the book begun after the sheet opened, as from
     /// another window, keeps Apply from acting, and the sheet says why.
     func testApplyWaitsForATranscriptionBegunMeanwhile() async throws {

@@ -226,6 +226,8 @@ final class PhoneTranscriptionHub: ObservableObject {
             cleanupServices: {
                 var services = TranscriptCleanupServices.live
                 services.announce = { message, _ in PhoneAnnouncer.say(message) }
+                // Said again when VoiceOver's return from the closing sheet cuts it off.
+                services.announceResult = PhoneLibraryEdit.announceResult
                 return services
             }
         )

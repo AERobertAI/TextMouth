@@ -39,3 +39,4 @@ audioEditingSettings.cleanup
 phoneRow.removalMessage.permanently
 phoneSettings.ignoreArticles
 recent.final
+iosUnavailable.editingInAnotherApp
