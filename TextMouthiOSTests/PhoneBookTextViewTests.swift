@@ -1,0 +1,124 @@
+import Combine
+import UIKit
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Book content's text view on an audiobook with a transcript, over a reader held in memory: it shows the transcript at
+/// the sentence heard, and a turned page and Listen from Here take the book to the time of a sentence, since an
+/// audiobook's place counts time, not characters. Nothing is read from disk, played, or said. What the text holds of a
+/// text book, and when it changes, is the shared tests' (`PhonePassagePolicyTests`).
+@MainActor
+final class PhoneBookTextViewTests: XCTestCase {
+    /// How many sentences the transcript has, each heard for one second: more text than one passage holds.
+    private static let sentenceCount = 1_000
+    /// How far an audiobook's cursor moves in one second.
+    private static let unitsPerSecond = Int(ReaderViewModel.audioCharsPerSecond)
+
+    /// The model over the reader under test, which the text view holds weakly.
+    private var model: PhoneReaderModel?
+    /// How many times the model asked the session to play.
+    private var plays = 0
+
+    /// The sentence heard `second` seconds into the recording.
+    private func sentence(_ second: Int) -> String {
+        "Boat \(1_000 + second) is back in the harbour."
+    }
+
+    /// A transcript of the sentences.
+    private func transcript() -> TranscriptText {
+        var text = ""
+        let sentences = (0..<Self.sentenceCount).map { second in
+            let words = sentence(second)
+            defer { text += words + " " }
+            return BookContentSentenceIndex(
+                characterOffset: text.utf16.count, characterCount: words.utf16.count,
+                startMilliseconds: second * 1_000, endMilliseconds: (second + 1) * 1_000
+            )
+        }
+        let chapters = [Chapter(title: "Harbour Survey", text: text)]
+        let reading = BookContentIndex.build(fromChapters: chapters, format: .markdown)
+        let file = FileFingerprint(stamp: FileStamp(byteCount: 1, modificationTimeNanoseconds: 1), digest: "first")
+        return TranscriptText(chapters: chapters, index: BookContentTranscriptIndex(
+            version: BookContentTranscriptIndex.currentVersion,
+            transcript: TranscriptNote(version: 1, locale: "en-US", createdAt: Date(timeIntervalSince1970: 1_790_000_000)),
+            textCacheFingerprint: TextCacheFingerprint(source: file, cache: file),
+            audioFiles: [],
+            totalWordCount: reading.totalWordCount,
+            totalCharacterCount: reading.totalCharacterCount,
+            chapters: [BookContentTranscriptChapterIndex(text: reading.chapters[0], sentences: sentences)]
+        ))
+    }
+
+    /// Book content over a stopped audiobook of one chapter, three seconds in, with the transcript and no file to play.
+    private func makeView() -> (view: PhoneBookTextView, reader: ReaderViewModel) {
+        let book = Book(
+            title: "Harbour Survey", format: .audio, filePath: "/Users/reader/Harbour Survey.wav", md5Hash: UUID().uuidString
+        )
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library, settingsViewModel: SettingsViewModel(initializeServices: false),
+            sleepTimer: SleepTimerService(userDefaults: makeSandboxedPreferences("BookContent"), registry: SleepTimerRegistry())
+        )
+        // An audiobook's own chapters hold only spaces, which stand for its time.
+        let silence = String(repeating: " ", count: Self.sentenceCount * Self.unitsPerSecond)
+        var content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: book.title, text: silence)])
+        content.transcript = transcript()
+        reader.content = content
+        reader.isLoading = false
+        reader.currentCharacterOffset = 3 * Self.unitsPerSecond
+        let model = PhoneReaderModel(
+            currentReader: { reader }, readers: Empty().eraseToAnyPublisher(),
+            playOrPause: {}, play: { [weak self] in self?.plays += 1 },
+            post: { _ in }, schedule: { _, work in work() }
+        )
+        self.model = model
+        let view = PhoneBookTextView()
+        view.attach(model: model, followsInBraille: { false })
+        view.snapshotChanged(to: PhoneReaderSnapshot(of: reader))
+        addTeardownBlock { @MainActor [weak self] in
+            view.detach()
+            reader.close()
+            self?.model = nil
+        }
+        return (view, reader)
+    }
+
+    /// Fails unless the text shown begins with `words`, and says how it begins.
+    private func assertBegins(_ view: PhoneBookTextView, with words: String, line: UInt = #line) {
+        XCTAssertTrue(view.text.hasPrefix(words), "Book content begins \"\(view.text.prefix(60))\"", line: line)
+    }
+
+    /// The text begins at the sentence heard.
+    func testItShowsTheTranscriptAtTheSentenceHeard() {
+        let (view, _) = makeView()
+
+        assertBegins(view, with: sentence(3))
+    }
+
+    /// A page turned while the book is paused, as VoiceOver's Read All turns it, takes the book to the time the page's
+    /// first sentence was heard.
+    func testATurnedPageTakesTheBookToTheTimeOfItsFirstSentence() {
+        let (view, reader) = makeView()
+
+        XCTAssertTrue(view.accessibilityScroll(.next), "there is no page to turn")
+
+        let second = reader.currentCharacterOffset / Self.unitsPerSecond
+        XCTAssertGreaterThan(second, 100, "the page turned moved the book by less than a page")
+        assertBegins(view, with: sentence(second))
+    }
+
+    /// Listen from Here plays from the time the sentence under VoiceOver's cursor was heard.
+    func testListenFromHerePlaysFromTheTimeOfTheSentence() {
+        let (view, reader) = makeView()
+        let found = (view.text as NSString).range(of: sentence(7))
+        view.selectedRange = NSRange(location: found.location + 5, length: 0)
+
+        XCTAssertTrue(view.accessibilityActivate())
+
+        XCTAssertEqual(reader.currentCharacterOffset, 7 * Self.unitsPerSecond)
+        XCTAssertEqual(plays, 1)
+    }
+}

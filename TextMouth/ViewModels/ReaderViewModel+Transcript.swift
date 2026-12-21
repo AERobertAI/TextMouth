@@ -45,4 +45,22 @@ extension ReaderViewModel {
         transcriptWaitingForLoad = nil
         showTranscript(change.text)
     }
+
+    // MARK: Places in the Text Shown
+
+    /// Where the cursor stands in the text shown of its chapter
+    /// (`shownText(of:chapterIndex:cursorOffset:)`): the cursor itself, or,
+    /// in an audiobook's transcript, the start of the sentence heard there.
+    var cursorInShownText: Int {
+        guard let content, content.chapters.indices.contains(currentChapterIndex) else { return currentCharacterOffset }
+        return Self.shownText(of: content, chapterIndex: currentChapterIndex, cursorOffset: currentCharacterOffset).offset
+    }
+
+    /// The cursor for the place `textOffset` in the text shown of chapter
+    /// `chapterIndex`, the other way round from `cursorInShownText`: the
+    /// same offset, or, in an audiobook's transcript, the time the sentence
+    /// there was heard, as the audio cursor counts it.
+    nonisolated static func cursorOffset(of content: DocumentContent, chapterIndex: Int, textOffset: Int) -> Int {
+        content.transcript?.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex) ?? textOffset
+    }
 }

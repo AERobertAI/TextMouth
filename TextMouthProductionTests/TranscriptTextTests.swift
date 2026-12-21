@@ -990,6 +990,34 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertFalse(reader.isCurrentlyPlaying)
     }
 
+    /// The iPhone's Book content turns the cursor, which counts time in a
+    /// transcribed audiobook, into a place in the text shown, and a place
+    /// there into the time its sentence was heard. Once the transcript is
+    /// gone the two are one count, as in a text book.
+    func testTheCursorIsAPlaceInTheTextShownAndBack() throws {
+        let world = try makeIntegrationWorld("Transcript Places")
+        let book = try world.makeSilentAudioBook(
+            title: "Harbor Notes",
+            trackDurations: [9, 6],
+            savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 30)
+        )
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        let transcribed = try XCTUnwrap(reader.content)
+
+        XCTAssertEqual(reader.cursorInShownText, 39, "three seconds in, the second sentence is heard")
+        XCTAssertEqual(
+            ReaderViewModel.cursorOffset(of: transcribed, chapterIndex: 0, textOffset: 45), 24,
+            "a place inside the second sentence is not the time it begins"
+        )
+
+        reader.showTranscript(nil)
+
+        XCTAssertEqual(reader.cursorInShownText, 30)
+        XCTAssertEqual(ReaderViewModel.cursorOffset(of: try XCTUnwrap(reader.content), chapterIndex: 0, textOffset: 45), 45)
+    }
+
     /// Where Am I on a transcribed audiobook quotes the sentence being
     /// heard after the times, the sentence the reader's text is shown
     /// around, in its brief and its full announcement alike. A move to

@@ -140,11 +140,12 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "The reader is not under the sheet:\n\(app.debugDescription)")
     }
 
-    /// A rule typed over TextMouth's own file and saved shows what it changes; Apply changes the text the reader shows;
-    /// and Undo Cleanup, offered then, puts it back.
+    /// The reader shows the transcript. A rule typed over TextMouth's own file and saved shows what it changes; Apply
+    /// changes the text the reader shows; and Undo Cleanup, offered then, puts it back.
     func testATypedRuleCleansUpTheTranscriptAndUndoPutsItBack() throws {
         try requireSound("Typing")
         let app = try launchIntoATranscribedBook()
+        try waitForTheText(toHold: "The breakwater needs painting.", in: app)
         let sheet = openTheSheet(in: app)
         let editor = openTheRules(in: app)
         try replaceTheRules(
