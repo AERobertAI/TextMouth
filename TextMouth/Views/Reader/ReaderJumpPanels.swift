@@ -74,7 +74,9 @@ enum JumpInputValidator {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return .error(emptyPercent) }
         // Accept a point or the interface language's decimal mark, keeping the original input for a refusal.
-        guard let value = Double(InterfaceLanguage.decimalInput(withoutPercentSign(trimmed))) else {
+        let number = withoutPercentSign(InterfaceLanguage.decimalInput(trimmed))
+        // `Double` would read "1e2", "0x64", and "inf" as numbers too, which no one types for a percent.
+        guard number.allSatisfy({ $0.isASCII && ($0.isNumber || ".+-".contains($0)) }), let value = Double(number) else {
             return .error(notANumber(trimmed))
         }
         guard (0...100).contains(value) else {

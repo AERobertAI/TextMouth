@@ -15,14 +15,21 @@ extension InterfaceLanguage {
     /// `text` as `Int` and `Double` read it, when it was typed as the interface locale writes a decimal, or with a point:
     /// the locale's decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal digit of any script
     /// its ASCII digit. The mark is the one every decimal the interface writes carries
-    /// (`Double.interfaceFormatted(fractionDigits:)`), so what a field starts with reads back. Every other character stays
-    /// as it was, so a second mark, or a comma where the region groups thousands with one, still fails to read: "1,5" in
-    /// the United States and "1,500" in Mexico are refused, never read as 15 or 1.5. A point stays a point, since one is
-    /// always typeable, even where the region groups thousands with it: "1.500" in Germany reads as one and a half.
+    /// (`Double.interfaceFormatted(fractionDigits:)`), so what a field starts with reads back; so does a number copied from
+    /// the interface, since the invisible controls of writing direction are dropped: Arabic writes them beside a percent
+    /// sign, and Foundation puts them round a number in a sentence written from right to left. The Arabic decimal mark "٫"
+    /// is read in every region, also where Arabic writes a point (the Emirates), for no locale of the system groups
+    /// thousands with it.
+    ///
+    /// Every other character stays as it was, so a second mark, or a comma where the region groups thousands with one,
+    /// still fails to read: "1,5" in the United States and "1,500" in Mexico are refused, never read as 15 or 1.5. A point
+    /// stays a point, since one is always typeable, even where the region groups thousands with it: "1.500" in Germany
+    /// reads as one and a half.
     package static func decimalInput(_ text: String) -> String {
         let mark = current.locale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
-        let normalized = text.replacingOccurrences(of: mark, with: ".")
-        return String(normalized.map { character in
+        let normalized = text.replacingOccurrences(of: mark, with: ".").replacingOccurrences(of: arabicDecimalMark, with: ".")
+        let visible = normalized.filter { !$0.unicodeScalars.allSatisfy(\.properties.isBidiControl) }
+        return String(visible.map { character in
             // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
             guard !character.isASCII, character.unicodeScalars.count == 1,
                   character.unicodeScalars.first?.properties.numericType == .decimal,
@@ -30,6 +37,9 @@ extension InterfaceLanguage {
             return Character(String(digit))
         })
     }
+
+    /// The decimal mark of the Arabic script, "٫", which Egypt, Saudi Arabia, and Iran write among others.
+    private static let arabicDecimalMark = "\u{066B}"
 }
 
 extension Double {
@@ -44,6 +54,15 @@ extension Double {
     /// "1.25"; within 0...2, 4 is "4".
     package func interfaceFormatted(fractionDigits: ClosedRange<Int>) -> String {
         formatted(.number.precision(.fractionLength(fractionDigits)).locale(InterfaceLanguage.current.locale))
+    }
+
+    /// This number as one part of a clock time, with the interface locale's digits and its decimal mark before a tenth: at
+    /// least `digits` digits before the mark, "04" and "04.3" with two, and no grouping, however many hours it counts.
+    package func interfaceClockPart(digits: Int) -> String {
+        formatted(
+            .number.precision(.integerAndFractionLength(integerLimits: digits..., fractionLimits: 0...1))
+                .grouping(.never).locale(InterfaceLanguage.current.locale)
+        )
     }
 
     /// This number, a percent from 0 to 100, with the region's percent sign on the side the interface locale puts it: 47

@@ -77,6 +77,69 @@ final class TimeEntryTests: XCTestCase {
         }
     }
 
+    /// Both fields read the Arabic decimal mark in every region (B94), also where Arabic writes a point (the Emirates),
+    /// since no region groups thousands with it. Two marks, the Arabic comma, and the Arabic thousands mark are refused.
+    func testTheArabicDecimalMarkIsReadInEveryRegion() {
+        for (language, region) in [("ar", "AE"), ("ar", "US"), ("ar", "EG"), ("en", "US"), ("de", "DE")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let name = "\(language)_\(region)"
+                XCTAssertEqual(TimeEntry.reading("1:02:03٫5"), .seconds(3_723.5), name)
+                XCTAssertEqual(TimeEntry.reading("٧٥٫٥"), .seconds(75.5), name)
+                XCTAssertEqual(JumpInputValidator.percent("47٫5"), .value(47.5), name)
+                XCTAssertEqual(JumpInputValidator.percent("٤٧٫٥٪"), .value(47.5), name)
+                for typed in ["1٫5.5", "1٬500", "1،5"] {
+                    XCTAssertEqual(TimeEntry.reading(typed), .problem(TimeEntry.howToType), "\(typed) in \(name)")
+                    XCTAssertEqual(
+                        JumpInputValidator.percent(typed), .error(JumpInputValidator.notANumber(typed)), "\(typed) in \(name)"
+                    )
+                }
+            }
+        }
+    }
+
+    /// Go to Time starts with the audio editor's clock, and a percent can be copied from the status row, so both read back
+    /// as they are written, in every language TextMouth has and in regions that write numbers in other ways (B94).
+    func testWhatTheInterfaceWritesReadsBackInEveryLanguage() {
+        for language in PluralRules.categories.keys.sorted() {
+            for region in ["US", "AE", "CH", "DE", "EG", "ID", "IN", "IR", "TR"] {
+                InterfaceLanguage.withScope(language: language, region: region) {
+                    for time in [0, 4.3, 90, 724.3, 3_723.5, 3_600_000] {
+                        let clock = AudioEditorWording.clock(time)
+                        XCTAssertEqual(TimeEntry.reading(clock), .seconds(time), "\(clock) in \(language)_\(region)")
+                    }
+                    let percent = ReaderTimeWording.shownPercent(47.04, fractionDigits: 1)
+                    XCTAssertEqual(JumpInputValidator.percent(percent), .value(47), "\(percent) in \(language)_\(region)")
+                }
+            }
+        }
+    }
+
+    /// A number copied out of a sentence written from right to left brings the invisible marks round it, which both fields
+    /// ignore (B94): the isolates Foundation puts round a number there, and the marks Arabic writes beside a percent sign.
+    func testTheInvisibleMarksRoundACopiedNumberAreIgnored() {
+        for (before, after) in [("\u{2068}", "\u{2069}"), ("\u{2067}", "\u{2069}"), ("\u{200F}", "\u{200F}"), ("", "\u{061C}"), ("\u{200E}", "")] {
+            let marks = "\(before.debugDescription) and \(after.debugDescription)"
+            XCTAssertEqual(TimeEntry.reading("\(before)2:13:05\(after)"), .seconds(7_985), marks)
+            XCTAssertEqual(JumpInputValidator.percent("\(before)47.5%\(after)"), .value(47.5), marks)
+        }
+    }
+
+    /// The audio editor's clock has a colon between its parts in every language. The system's own has points in
+    /// Indonesian, where its "1.30" for a minute and a half read back as 1.3 seconds.
+    func testTheClockHasColonsAndTheRegionsDigits() {
+        for (language, region, short, long) in [
+            ("en", "US", "1:30", "1:02:03.5"),
+            ("id", "ID", "1:30", "1:02:03,5"),
+            ("fr", "FR", "1:30", "1:02:03,5"),
+            ("ar", "EG", "١:٣٠", "١:٠٢:٠٣٫٥")
+        ] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(AudioEditorWording.clock(90), short, "\(language)_\(region)")
+                XCTAssertEqual(AudioEditorWording.clock(3_723.5), long, "\(language)_\(region)")
+            }
+        }
+    }
+
     /// The forms P08's Go to Time promises, as a time is shown, spoken, or
     /// pasted: "1:02:03", "62:03", and "3723" all name an hour, two minutes,
     /// and three seconds, and "12:04.3" keeps its tenth; the status row's
