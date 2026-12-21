@@ -110,13 +110,14 @@ enum VoiceOverAnnouncer {
     }
 
     /// Check both readers directly, even before the next screen refresh.
-    /// A book behind the screen needs the same protection as the one on it.
+    /// A book behind the screen needs the same protection as the one on it,
+    /// and so does one that Where Am I? has paused and plays on.
     static var audioIsBusy: Bool {
         #if os(iOS)
         guard !TextMouthRuntime.current.hostsTestBundle else { return false }
         let session = TextMouthAppDelegate.model.session
-        return PhoneAudioSession.shared.isHeldForRecording || session.isAnyBookPlaying || session.reader?.isPlaybackActivelyAdvancing == true
-            || session.listeningReader?.isPlaybackActivelyAdvancing == true
+        return PhoneAudioSession.shared.isHeldForRecording || session.isAnyBookPlaying
+            || [session.reader, session.listeningReader].contains { $0?.playsOrWillPlayOn == true }
         #else
         return false
         #endif

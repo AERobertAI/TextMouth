@@ -1613,6 +1613,34 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// What an import has to tell waits out Where Am I? too, which shows a text
+    /// book paused while it speaks, and plays it on: it was heard over the
+    /// summary and the book. A pause that ends both brings it.
+    func testWhatAnImportHasToTellWaitsOutWhereAmI() throws {
+        let pair = try makePlayingPair("PhoneImportWordsWhereAmI")
+        let session = pair.session
+        pair.world.library.importResults = AnnouncementResults(
+            reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
+        )
+
+        let recorder = recordingAnnouncements {
+            pair.world.library.tellOfImport("One is in.")
+            // As Where Am I? leaves a text book while it speaks.
+            pair.first.wasPlayingBeforeWhereAmI = true
+            pair.first.isWhereAmISpeaking = true
+            pair.first.isCurrentlyPaused = true
+            XCTAssertTrue(eventually { session.listeningSnapshot?.isPlaying == false }, "The book shows playing")
+            waitForWordsAfterAnswers()
+            VoiceOverAnnouncer.announce("The summary stops.")
+            pair.first.pause(playingPauseSound: false)
+            waitForMainQueueTurn()
+            waitForWordsAfterAnswers()
+        }
+
+        XCTAssertEqual(recorder.announcements.map(\.message), ["The summary stops.", "One is in."])
+        session.closeReader()
+    }
+
     // MARK: - Support
 
     /// The seconds left on a timer `startTimer(in:)` starts.

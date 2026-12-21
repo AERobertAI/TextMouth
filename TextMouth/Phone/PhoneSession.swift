@@ -578,7 +578,7 @@ final class PhoneSession: ObservableObject {
         if let staying { leaveSleepTimer(of: opened, to: staying) }
         opened.reader.close()
         // Followed no more, it is not heard to stop (`readerChanged`).
-        if opened.latest.isPlaying { library.bringWhatWaitsOnceClosed() }
+        if opened.latest.isHeard { library.bringWhatWaitsOnceClosed() }
         guard !opened.isEngaged else { return }
         if library.bookByID(opened.bookID)?.lastOpened != opened.lastOpenedBefore {
             library.updateBook(id: opened.bookID) { $0.lastOpened = opened.lastOpenedBefore }
@@ -809,11 +809,11 @@ final class PhoneSession: ObservableObject {
         })
     }
 
-    /// Whether any open book plays, the one on screen or the one behind it.
-    /// Both snapshots are read: with one book playing behind an unplayed one,
-    /// the screen's snapshot alone says nothing plays.
+    /// Whether any open book plays, the one on screen or the one behind it, or
+    /// will as Where Am I? ends. Both snapshots are read: with one book playing
+    /// behind an unplayed one, the screen's snapshot alone says nothing plays.
     var isAnyBookPlaying: Bool {
-        snapshot?.isPlaying == true || listeningSnapshot?.isPlaying == true
+        snapshot?.isHeard == true || listeningSnapshot?.isHeard == true
     }
 
     /// The book a press reaches with no reader to press: the open reader's
@@ -878,7 +878,7 @@ final class PhoneSession: ObservableObject {
     /// the book behind it, which the start itself has paused, and whose sleep
     /// timer it has taken (`ReaderViewModel.claimPlayback()`).
     private func readerChanged(_ opened: OpenReader, to latest: PhoneReaderSnapshot) {
-        let hasStopped = opened.latest.isPlaying && !latest.isPlaying
+        let hasStopped = opened.latest.isHeard && !latest.isHeard
         opened.latest = latest
         // What imports have to tell has waited for the book to stop (FU52).
         if hasStopped { library.bringWhatWaitsOnceClosed() }
