@@ -29,16 +29,21 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     /// TTML: the W3C's timed text in XML, IMSC and DFXP among its kinds.
     case ttml
 
-    /// The extension a file of the format takes, lowercased, without its dot.
-    package var fileExtension: String {
+    /// The extensions a file of the format takes, lowercased, without their
+    /// dots, the usual one first. DFXP is TTML's older name, and .itt is its
+    /// kind for iTunes.
+    package var fileExtensions: [String] {
         switch self {
-        case .webVTT: return "vtt"
-        case .subRip: return "srt"
-        case .podcastJSON: return "json"
-        case .lrc: return "lrc"
-        case .ttml: return "ttml"
+        case .webVTT: return ["vtt"]
+        case .subRip: return ["srt"]
+        case .podcastJSON: return ["json"]
+        case .lrc: return ["lrc"]
+        case .ttml: return ["ttml", "dfxp", "itt"]
         }
     }
+
+    /// The usual one of `fileExtensions`, which a file TextMouth writes takes.
+    package var fileExtension: String { fileExtensions[0] }
 
     /// The format's name, as the screen shows it and VoiceOver speaks it.
     package var name: String {
@@ -54,15 +59,16 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     /// The formats a transcript file is taken in by its name alone (one the
     /// listener chooses, or one found beside a track), in the order a
     /// track's files are preferred: WebVTT, then SubRip (the charter's
-    /// decision 3). A JSON file is never taken for a transcript by its name:
-    /// too many other files end in .json.
-    package static let cueFileFormats: [TimedTextFormat] = [.webVTT, .subRip]
+    /// decision 3), then TTML, and LRC last, since it times only where a line
+    /// begins. A JSON file is never taken for a transcript by its name: too
+    /// many other files end in .json.
+    package static let cueFileFormats: [TimedTextFormat] = [.webVTT, .subRip, .ttml, .lrc]
 
-    /// The format `cueFileFormats` names by `fileExtension`, in any letter
-    /// case ("vtt", "SRT"); nil for any other extension.
+    /// The one of `cueFileFormats` whose files take `fileExtension`, in any
+    /// letter case ("vtt", "SRT"); nil for any other extension.
     package static func cueFileFormat(forExtension fileExtension: String) -> TimedTextFormat? {
         let lowered = fileExtension.lowercased()
-        return cueFileFormats.first { $0.fileExtension == lowered }
+        return cueFileFormats.first { $0.fileExtensions.contains(lowered) }
     }
 }
 

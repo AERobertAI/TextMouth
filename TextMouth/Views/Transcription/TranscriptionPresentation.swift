@@ -397,7 +397,7 @@ final class TranscriptionPresenter: ObservableObject {
             return
         }
         guard let format = TimedTextFormat.cueFileFormat(forExtension: url.pathExtension) else {
-            showAttachFailure(TranscriptionWording.attachUnknownFormat, fileAt: url, to: book)
+            showAttachFailure(TranscriptionWording.attachedFormats, fileAt: url, to: book)
             return
         }
         // Nothing is opened that is not a regular file (a named pipe would

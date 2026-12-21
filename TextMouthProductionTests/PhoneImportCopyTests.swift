@@ -339,6 +339,14 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(places.map(\.folder), [2, 1, 2, 2, 4, 1, 6])
         XCTAssertEqual(places.map(\.name), ["Roll.srt", "Roll.mobi", "Roll.M4A", "Roll.vtt", "roll.vtt", "Roll.apnx", "Solo.SRT"])
     }
+
+    /// LRC and TTML files share their track's folder too, and two of TTML's
+    /// extensions beside one track both do, each copied under its own.
+    func testPickedLRCAndTTMLFilesShareTheirAudioFolder() {
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: ["reel.DFXP", "Reel.mp3", "Reel.lrc", "Reel.ttml"])
+        XCTAssertEqual(places.map(\.folder), [1, 1, 1, 1])
+        XCTAssertEqual(places.map(\.name), ["Reel.dfxp", "Reel.mp3", "Reel.lrc", "Reel.ttml"])
+    }
 }
 
 extension PhoneImportCopyTests {

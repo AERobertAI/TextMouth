@@ -148,22 +148,23 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         XCTAssertNil(PhoneBookActionCommand.attachTranscript.audioCommand(for: book), "Attach opens the file picker instead")
     }
 
-    /// Attach Transcript…'s picker asks for each kind of transcript the attach reads, WebVTT and SubRip, by the type the
-    /// system gives its extension, so a file of either kind can be chosen. On the iPhone both types are declared ones,
-    /// never one made up from the extension alone (a `dyn.` type), which the Files app's picker, in another process,
-    /// is not to be trusted with: the app declares SubRip's, which no system does
-    /// (`IOSInfoPlistTests.testTheTranscriptTypesAreDeclaredForIOSAlone`). On the Mac nothing changed.
-    func testAttachTranscriptsPickerOffersBothKindsOfTranscript() throws {
+    /// Attach Transcript…'s picker asks for each kind of transcript the attach reads, by the type the system gives each
+    /// of its extensions, so a file of any kind can be chosen. On the iPhone every type is a declared one, never one
+    /// made up from the extension alone (a `dyn.` type), which the Files app's picker, in another process, is not to be
+    /// trusted with: the app declares those no system does (`IOSInfoPlistTests.testBothAppsOfferCaptionDocuments`).
+    func testAttachTranscriptsPickerOffersEveryKindOfTranscript() throws {
         let offered = TranscriptAttachments.fileTypes
-        for format in TimedTextFormat.cueFileFormats {
-            let type = try XCTUnwrap(UTType(filenameExtension: format.fileExtension), format.fileExtension)
-            XCTAssertTrue(offered.contains { type.conforms(to: $0) }, "a .\(format.fileExtension) file can't be chosen")
+        for fileExtension in TimedTextFormat.cueFileFormats.flatMap(\.fileExtensions) {
+            let type = try XCTUnwrap(UTType(filenameExtension: fileExtension), fileExtension)
+            XCTAssertTrue(offered.contains { type.conforms(to: $0) }, "a .\(fileExtension) file can't be chosen")
             #if os(iOS)
-            XCTAssertFalse(type.isDynamic, "the iPhone makes up .\(format.fileExtension)'s type: \(type.identifier)")
+            XCTAssertFalse(type.isDynamic, "the iPhone makes up .\(fileExtension)'s type: \(type.identifier)")
             #endif
         }
         #if os(iOS)
-        XCTAssertEqual(UTType(filenameExtension: "srt")?.identifier, "com.textmouth.subrip", "the app's SubRip type is not the one in use")
+        for (fileExtension, identifier) in ["srt": "com.textmouth.subrip", "dfxp": "org.w3.ttml", "lrc": "com.textmouth.lrc"] {
+            XCTAssertEqual(UTType(filenameExtension: fileExtension)?.identifier, identifier, "the app's own type is not the one in use")
+        }
         #endif
     }
 
