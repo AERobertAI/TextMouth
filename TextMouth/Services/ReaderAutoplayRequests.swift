@@ -32,8 +32,8 @@ struct ReaderAutoplayRequest: ReaderRequest {
     }
 
     /// How long a play the listener asked for waits for its book to load, in
-    /// seconds: as long as a sleep timer on its way to a book waits for it. A
-    /// download, or a password panel left open, can take hours, by when the
+    /// seconds: as long as a sleep timer waits for a book that no reader opens.
+    /// A download, or a password panel left open, can take hours, by when the
     /// listener may be asleep, or gone. The book then opens, and is silent.
     static let longestWaitForABook = SleepTimerService.heldTimerDeadline
 

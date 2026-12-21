@@ -67,7 +67,7 @@ final class ReaderRequestStore<Request: ReaderRequest> {
     private var waiting: [UUID: Request] = [:]
 
     /// The books whose readers hold their requests while the books download
-    /// to open (`hold(for:)`): their requests never grow too old to use.
+    /// to open (`hold(for:)`): their requests age by `ReaderRequest.longestHold`.
     private var held: Set<UUID> = []
 
     /// The clock that dates and ages requests.
