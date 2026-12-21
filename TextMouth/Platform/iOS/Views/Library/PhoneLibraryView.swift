@@ -1100,7 +1100,9 @@ struct PhoneLibraryView: View {
                 && PhoneImportCopier.shared.addToLibraryFolder == nil && PhoneImportCopier.shared.question == nil
                 && !model.indexRecoverySheet.isPresented(in: library)
         }, target: { .library(keyboardRow, rows.editSelection, rows.buildCount) }, typeTitle: typeTitle,
-           endTyping: endTyping, handler: libraryHandler)
+           endTyping: endTyping, presentingSheet: {
+               sheet != nil || PhoneImportCopier.shared.addToLibraryFolder != nil
+           }, handler: libraryHandler)
     }
 
     /// Keep both reads inside the closure so launch can lay out the
