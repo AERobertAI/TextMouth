@@ -166,7 +166,8 @@ A new error alert or a Speech Stopped report set aside for another sheet can sup
   - Both apps show `BookSearchDisplayPicker` for a text book and keep its choice in `BookSearchModel.displayMode` until the sheet closes.
     There is no clear-search button.
   - The sheet marks Search text as its [opening control](state/voiceover-landing.md#where-voiceover-lands).
-    The field takes the keyboard when the sheet appears, even with VoiceOver off.
+    The field asks for the keyboard once, as soon as the sheet is in the window, even with VoiceOver off.
+    Waiting until the animation ends can start the keyboard while VoiceOver is already moving from the title to the field.
   - The field turns off capital letters and correction, so the listener's text goes in as typed.
 - A search waits for typing to pause for one second (`PhoneBookSearchVocabulary.typingPause`), as the Library's search does, so that a listener typing with a braille display or Braille Screen Input is not told "No matches" between letters.
   The Mac waits a quarter second.

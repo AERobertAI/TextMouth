@@ -402,22 +402,34 @@ final class VoiceOverLanding: NSObject {
     }
 }
 
-/// Tells when the system has finished showing the screen or sheet it is in: a view controller that draws nothing and
-/// reports its first `viewDidAppear`, which UIKit calls once the transition has ended. A view that comes into a screen
-/// already showing hears it at once.
+/// Runs a screen's opening action once, at the chosen point in its first presentation.
 struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
-    /// Whether `appeared` runs as the screen begins to appear (`viewWillAppear`), for a sheet, whose first landing of
-    /// VoiceOver comes before it has finished appearing; otherwise it runs when it has (`viewDidAppear`).
-    var asItBegins = false
-    /// What to do once, when the screen has appeared.
-    let appeared: @MainActor () -> Void
-
-    func makeUIViewController(context: Context) -> Controller {
-        let controller = Controller(appeared: appeared)
-        controller.asItBegins = asItBegins
-        return controller
+    /// Start listening before UIKit chooses a landing. A field can take the keyboard once
+    /// the view is in the window, while the sheet is still coming onto the screen.
+    enum Phase {
+        case willAppear, isAppearing, didAppear
     }
 
+    private let phase: Phase
+    private let appeared: @MainActor () -> Void
+
+    /// Most screens wait for the transition to end. Sheets listen from its start.
+    init(asItBegins: Bool = false, appeared: @escaping @MainActor () -> Void) {
+        self.init(at: asItBegins ? .willAppear : .didAppear, appeared: appeared)
+    }
+
+    /// Choose a point in the transition for an action that needs the view in the window.
+    init(at phase: Phase, appeared: @escaping @MainActor () -> Void) {
+        self.phase = phase
+        self.appeared = appeared
+    }
+
+    /// Keep the opening tied to the screen, even when SwiftUI redraws its contents.
+    func makeUIViewController(context: Context) -> Controller {
+        Controller(self)
+    }
+
+    /// A redraw can replace the action before it runs, but cannot arm it again.
     func updateUIViewController(_ controller: Controller, context: Context) {
         controller.appeared = appeared
     }
@@ -426,14 +438,15 @@ struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
     final class Controller: UIViewController {
         /// What to do once, when the screen has appeared.
         var appeared: @MainActor () -> Void
-        /// Whether that is done as the screen begins to appear.
-        var asItBegins = false
+        /// When to run the opening action.
+        private let phase: Phase
         /// Whether it has been done: a screen appears again each time one pushed over it is left.
         private var hasAppeared = false
 
         /// A controller that runs `appeared` once.
-        init(appeared: @escaping @MainActor () -> Void) {
-            self.appeared = appeared
+        init(_ runner: VoiceOverArrivalRunner) {
+            phase = runner.phase
+            appeared = runner.appeared
             super.init(nibName: nil, bundle: nil)
         }
 
@@ -448,19 +461,27 @@ struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
             view.accessibilityElementsHidden = true
         }
 
+        /// Listen for the sheet's first landing, which can precede the end of the animation.
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
-            if asItBegins { appearOnce() }
+            reached(.willAppear)
         }
 
+        /// UIKit has now attached the view to the window and laid it out.
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            reached(.isAppearing)
+        }
+
+        /// Also covers a controller added to a screen that is already showing.
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            appearOnce()
+            reached(.didAppear)
         }
 
-        /// Runs `appeared` the first time it is called.
-        private func appearOnce() {
-            guard !hasAppeared else { return }
+        /// A missed earlier callback has one fallback at the end of the transition.
+        func reached(_ point: Phase) {
+            guard !hasAppeared, point == phase || point == .didAppear else { return }
             hasAppeared = true
             appeared()
         }
