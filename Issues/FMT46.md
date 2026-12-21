@@ -2,7 +2,7 @@
 id: FMT46
 title: EPUB 3 with Media Overlays (read-along books)
 kind: format
-status: open
+status: in-progress
 priority: P2
 platform: mac
 assignee: overlays
