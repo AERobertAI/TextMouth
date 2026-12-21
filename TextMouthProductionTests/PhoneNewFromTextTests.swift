@@ -475,10 +475,13 @@ final class PhoneNewFromTextTests: XCTestCase {
     /// screen, and Continue opens the text in its place. Chosen while the
     /// question waits, as from another window, or once the text was
     /// continued, New from Text opens at once. No answer removes the text.
+    /// A text typed since is never offered: another window may have it open.
     func testNewFromTextOffersAgainWhatNotNowLeft() async throws {
         let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftAgain"))
         let draft = TextDraft(title: "A", author: "", text: "A", folderPath: "Notes", addsToReadingList: false)
         let library = await libraryLeavingForLater(draft, in: store)
+        let typedSince = TextDraft(title: "B", author: "", text: "B", folderPath: "Notes", addsToReadingList: false)
+        store.write(typedSince) { if let error = $0 { XCTFail(error) } }
         let hub = PhoneNewFromTextHub()
         let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
         defer { token.cancel() }
@@ -526,7 +529,7 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertTrue(openedAtOnce, "A text already continued was offered again")
         XCTAssertTrue(library.importDecisions.isEmpty)
         let kept = await store.recover()
-        XCTAssertEqual(kept, [draft])
+        XCTAssertEqual(kept, [typedSince, draft])
     }
 
     #if os(macOS)
