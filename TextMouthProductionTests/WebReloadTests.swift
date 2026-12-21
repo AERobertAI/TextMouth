@@ -434,6 +434,53 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(debugLogLines(containing: "WEB_RELOADED: The Morning Ferry - Harbour Gazette (\(server.host))").count, 1)
     }
 
+    /// A manual reload of a closed book replaces its package. After Remove
+    /// Download the page can supply the missing file, but cannot supply a
+    /// missing edit (FU76).
+    func testReloadAfterRemoveDownloadWaitsOnlyForTheMissingEdit() async throws {
+        let changed = page(WebTestPages.article(paragraphs: 7, about: "the night mail boat"))
+        server.serve("/harbour/ferry", page(WebTestPages.article()), changed, changed)
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let text = try cachedText(of: book)
+        let sandbox = try makeSandboxDirectory("reload-removed")
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("Drive"))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let storeID = UUID()
+        let staging = sandbox.appendingPathComponent("Staging")
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
+        let prior = try backup.back(up: book.tmbDirectory, bookID: book.id)
+        let removal = StoreRemoval(folder: folder, storeID: storeID, staging: staging)
+        _ = try await removal.removeDownload(of: book.tmbDirectory, bookID: book.id, mayDownload: true)
+        let removed = try XCTUnwrap(StoreFetch.pointer(in: book.tmbDirectory))
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        // A partly fetched copy also lacks the edit only the store has.
+        var partial = removed
+        var edit = try XCTUnwrap(removed.files.first { !$0.onThisDevice })
+        edit.path = EditedTextTravel.fileName
+        partial.files.append(edit)
+        try StoreFetch.write(partial, in: book.tmbDirectory)
+        let refused = await model.reloadFromWeb(bookID: book.id, network: network)
+        let reason = DuplicateReplacement.Refusal.filesInCloud(title: book.title).sentence
+        XCTAssertEqual(refused, .kept(WebSourceWording.notReloaded(bookTitle: book.title, reason: reason)))
+        XCTAssertEqual(try current(book, in: model).tmbDirectory, book.tmbDirectory)
+        XCTAssertEqual(try cachedText(of: book), text)
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory), partial)
+
+        // With just the actual removal, the same response can take over.
+        try StoreFetch.write(removed, in: book.tmbDirectory)
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(outcome, .updated(WebSourceWording.updated(bookTitle: book.title)))
+        let after = try current(book, in: model)
+        XCTAssertTrue(try cachedText(of: after).contains("the night mail boat"))
+        XCTAssertFalse(StoreFetch.isMissingFiles(after.tmbDirectory))
+        XCTAssertEqual(StoreFetch.pointer(in: after.tmbDirectory)?.manifest, prior.manifestName)
+        XCTAssertNotEqual(try backup.back(up: after.tmbDirectory, bookID: book.id).manifestName, prior.manifestName)
+    }
+
     /// An edit of the text survives a reload: it is kept beside the new
     /// text as a copy, as Replace Existing keeps one, and the outcome's one
     /// message says where (B85).
