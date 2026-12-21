@@ -127,6 +127,7 @@ struct PhoneVoiceSheet: View {
                 endOfBookSection
                 globalSection
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(BookSettingsWording.heading(isAudioBook: shown.isAudioBook))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

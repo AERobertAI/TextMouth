@@ -93,6 +93,7 @@ struct PhoneDuplicateFinderView: View {
                 }
                 .onAppear { scroller = proxy }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(Words.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

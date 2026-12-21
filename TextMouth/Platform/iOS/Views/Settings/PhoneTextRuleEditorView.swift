@@ -67,6 +67,7 @@ struct PhoneTextRuleEditorView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(Words.editorTitle(isNew: isNew))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

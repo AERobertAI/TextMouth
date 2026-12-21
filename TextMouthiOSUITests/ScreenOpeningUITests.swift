@@ -89,6 +89,27 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(text.waitForNonExistence(timeout: Self.patience))
     }
 
+    /// A key on a nested list must leave the parent in place. The next
+    /// Escape belongs to the parent after the list has finished closing.
+    func testEscapeClosesOnlyTheFrontSheet() throws {
+        try requireSound("Sending Escape to a choice list")
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
+        let button = app.buttons["Heading info display mode"]
+        let previous = button.value as? String
+        let choices = app.navigationBars["Display"]
+        tap(button, until: choices, in: app, what: "the heading display choices")
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        XCTAssertTrue(choices.waitForNonExistence(timeout: Self.patience), "Escape left Display open")
+        let headings = app.navigationBars["Headings"]
+        XCTAssertTrue(headings.appears(within: Self.patience), "Escape closed Headings as well")
+        XCTAssertEqual(button.value as? String, previous, "Escape made a choice")
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        XCTAssertTrue(headings.waitForNonExistence(timeout: Self.patience), "Escape left Headings open")
+    }
+
     /// Three different panel buttons have the same key. The reader and its
     /// shortcuts must be ready again after each presentation, including
     /// when Escape has already been pressed once in this launch.

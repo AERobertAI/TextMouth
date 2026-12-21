@@ -51,6 +51,7 @@ struct PhoneFeedItemBookInfo: View {
                     }
                 }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(FeedItemBookInfoWording.heading)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

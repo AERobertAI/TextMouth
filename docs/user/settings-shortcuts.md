@@ -186,7 +186,9 @@ Leave the field, with Tab, to use those keys as shortcuts.
 - Command-Slash opens a list of the shortcuts the screen has.
   Holding Command alone does not open TextMouth's list.
   Close it with Escape or with its Close button.
-  Escape also closes Sleep Timer, Headings and Bookmarks.
+- In a sheet, Escape does what VoiceOver's two-finger scrub does.
+  It presses Cancel, Close or Done, or takes you back to the book from Headings or Search in Book.
+  When one sheet opens another, Escape leaves just the one in front.
 - Escape and VoiceOver's two-finger scrub ask before discarding nonblank text in New Book from Text.
   In Record and the audio editor they press Close, keeping your take or edits until you answer.
   In Export they stop a running export, even when Close would leave it running.

@@ -57,6 +57,12 @@ struct PhoneAddFromURLSheet: View {
     /// Whether the keyboard is in the address field.
     @FocusState private var addressHasKeyboard: Bool
 
+    /// Escape and the scrub follow the sheet's button, including while work is under way.
+    private func leave() {
+        model.cancel()
+        onClose()
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -95,12 +101,10 @@ struct PhoneAddFromURLSheet: View {
             .navigationTitle(AddFromURLWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: AddFromURLWording.cancel) {
-                    model.cancel()
-                    onClose()
-                }
+                PhoneSheetButton(title: AddFromURLWording.cancel, action: leave)
             }
             // A fetch under way can't be swiped away: Cancel stops it.
+            .phoneSheetEscape(perform: leave)
             .interactiveDismissDisabled(model.isWorking)
             .modifier(AddFromURLSheetBehaviour(model: model, onAdded: onClose))
             .background(VoiceOverArrivalRunner { addressHasKeyboard = true }.accessibilityHidden(true))

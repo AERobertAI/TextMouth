@@ -46,6 +46,7 @@ struct PhoneFolderDeleteQuestion: View {
             }
         }
         .voiceOverLands(on: $isQuestionFocused)
+        .phoneSheetEscape { if !isMovingContents { finish(nil) } }
         .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

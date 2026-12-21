@@ -56,6 +56,7 @@ struct PhoneFilterPresetsView: View {
                     presetRows
                 }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(Words.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -280,6 +281,7 @@ struct PhoneFilterPresetEditor: View {
                         .phoneWholeWords()
                 }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(draft.isNew ? Words.newTitle : Words.editTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

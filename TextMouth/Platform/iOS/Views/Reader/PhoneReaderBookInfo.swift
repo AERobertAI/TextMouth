@@ -41,6 +41,7 @@ struct PhoneReaderBookInfo: View {
         NavigationStack {
             ProgressView()
                 .accessibilityLabel(PhoneAppWording.loading)
+                .phoneSheetEscape { dismiss() }
                 .navigationTitle(PhoneLibraryVocabulary.bookInformation)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

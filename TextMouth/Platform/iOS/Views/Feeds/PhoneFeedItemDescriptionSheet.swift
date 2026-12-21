@@ -29,6 +29,7 @@ struct PhoneFeedItemDescriptionSheet: View {
                         .padding(.horizontal)
                 }
             }
+            .phoneSheetEscape { onClose() }
             .navigationTitle(description.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

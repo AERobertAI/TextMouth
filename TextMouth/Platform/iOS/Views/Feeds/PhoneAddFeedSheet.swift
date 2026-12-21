@@ -45,6 +45,12 @@ struct PhoneAddFeedSheet: View {
     /// Whether the list of places is showing.
     @State private var isChoosingFolder = false
 
+    /// Escape and the scrub follow the sheet's button, including while work is under way.
+    private func leave() {
+        model.cancel()
+        onCancel()
+    }
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
@@ -68,12 +74,10 @@ struct PhoneAddFeedSheet: View {
                 .navigationTitle(FeedWording.addFeedTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    PhoneSheetButton(title: FeedWording.cancelTitle) {
-                        model.cancel()
-                        onCancel()
-                    }
+                    PhoneSheetButton(title: FeedWording.cancelTitle, action: leave)
                 }
                 // A subscription under way can't be swiped away: Cancel stops it.
+                .phoneSheetEscape(perform: leave)
                 .interactiveDismissDisabled(model.isWorking)
                 .clearingFailure($model.failureMessage, whenChanged: model.address)
                 .clearingFailure($model.searchFailure, whenChanged: model.searchTerm)

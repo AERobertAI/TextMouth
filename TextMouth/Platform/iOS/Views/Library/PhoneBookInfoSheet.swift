@@ -323,6 +323,7 @@ private struct PhoneBookInfoForm<Fields: View>: View {
             Form {
                 fields()
             }
+            .phoneSheetEscape { if !isReadingAgain { dismiss() } }
             .navigationTitle(PhoneLibraryVocabulary.bookInformation)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -84,6 +84,7 @@ struct PhoneReadingListOptionsSheet: View {
                     )
                 }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneReadingListOptions.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -81,6 +81,9 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   A view in the background, `PhoneSheetEscapeHost`, gives `MagicTapWindow` the action without taking keyboard or VoiceOver focus.
   The window holds these views weakly and asks only one in the front controller after its presentation has finished.
   A sheet or an alert above it keeps the key.
+  A choice sheet cancels without making a selection.
+  Add from URL, Add Feed and Import OPML can cancel their work first even while a swipe cannot dismiss the sheet.
+  The audio writer's progress sheet waits for the writer to finish.
   The same check protects the [screen's other keys](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone).
 - The import question turns it off (`interactiveDismissDisabled(true)`), so only an answer settles it.
   A scrub on the question must leave it open.

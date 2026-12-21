@@ -45,6 +45,7 @@ struct PhoneTranscribeSheet: View {
             Form {
                 content
             }
+            .phoneSheetEscape { model.close() }
             .navigationTitle(model.heading)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { bar }
