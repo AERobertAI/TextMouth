@@ -77,14 +77,15 @@ The load-sensitive tests are:
 <!-- id: issue-file-stops-merge; keys: ISSUES_CHECK_FAILED, merge driver, conflict markers, issues-merge-driver, issuelib check; src: Scripts/agents/merge-chain.sh, .claude/skills/issue-library/scripts/issuemerge.py, Makefile -->
 
 `make issues-merge-driver`, run once in the main checkout, defines the merge driver that every worktree and the train's use for `Issues/*.md`; without it an issue file merges as text.
+`make project-merge-driver` does so for `project.yml`'s file lists.
 Two things can still stop a merge at an issue file:
 - A conflict: one header field, one description line, or one older comment changed both ways.
-  The chain aborts it as it aborts any conflict (`UNMERGED` in its log), so merge that branch by hand with `git merge --no-ff --no-commit <branch>`.
+  The chain aborts it (`UNMERGED` in its log), so merge by hand: `git merge --no-ff --no-commit <branch>`.
   Between git's markers `current` is main and `other` the branch: keep the right line, delete the markers, and run `issuelib check`, which also names a comment whose line count no longer matches its text.
-  Then commit, and start the chain again with the branches after it.
+  Then commit, and restart the chain with the branches after it.
 - `ISSUES_CHECK_FAILED`: `issuelib check` found a problem on the merged tree that main did not have, in a file the merge changed, and the chain prints each.
   A problem main already had, or one in a file the merge left alone (an issue citing a doc section the branch renamed), does not stop it, and the next `issuelib check` on main names it.
-  Fix it on the branch and merge again, or fix it in the merge commit by hand.
+  Fix it on the branch and merge again, or by hand in the merge commit.
 
 ## Questions for the user
 <!-- id: questions-user; keys: humanQuestions, Answer line, recommended answer, numbered questions; src: -->

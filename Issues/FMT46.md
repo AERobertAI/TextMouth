@@ -4,7 +4,7 @@ title: EPUB 3 with Media Overlays (read-along books)
 kind: format
 status: open
 priority: P2
-platform: mac
+platform: both
 assignee: overlays
 created: 2026-10-17
 updated: 2026-12-21
