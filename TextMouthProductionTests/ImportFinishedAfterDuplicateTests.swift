@@ -628,7 +628,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         try manager.setAttributes([.modificationDate: date], ofItemAtPath: old.filePath)
 
-        // Both devices start with the same package and recorded manifest.
+        // All devices start with the same package and recorded manifest.
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("Drive"))
         let folder = SyncFolder(root: drive.root, access: drive)
         let storeID = UUID()
@@ -645,6 +645,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertThrowsError(try backup.back(up: old.tmbDirectory, bookID: old.id)) { error in
             XCTAssertTrue(error is StoreBackup.FilesAreAway)
         }
+        let removedElsewhere = sandbox.appendingPathComponent("Removed.tmb")
+        try manager.copyItem(at: old.tmbDirectory, to: removedElsewhere)
 
         // Import a revision from the same source and answer the question
         // through the shared Mac and iPhone path.
@@ -682,6 +684,20 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent(previous.path)), revised)
         XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent(kept)), Data("kept bytes".utf8))
         XCTAssertEqual(StoreFetch.pointer(in: other)?.manifest, next.manifestName)
+
+        // A device that also removed its download takes the new manifest
+        // now and gets only the new source when it asks for the book.
+        _ = try await fetch.update(package: removedElsewhere, to: next.manifestName, takesDerivedText: false)
+        let pending = try XCTUnwrap(StoreFetch.pointer(in: removedElsewhere))
+        XCTAssertEqual(pending.manifest, next.manifestName)
+        XCTAssertEqual(pending.files.filter { !$0.onThisDevice }.map(\.path), [previous.path])
+        let sourceThere = removedElsewhere.appendingPathComponent(previous.path)
+        XCTAssertFalse(manager.fileExists(atPath: sourceThere.path))
+        let fetched = try await fetch.fetch(package: removedElsewhere)
+        XCTAssertEqual(fetched, previous.path)
+        XCTAssertEqual(try Data(contentsOf: sourceThere), revised)
+        XCTAssertEqual(try Data(contentsOf: removedElsewhere.appendingPathComponent(kept)), Data("kept bytes".utf8))
+        XCTAssertFalse(StoreFetch.isMissingFiles(removedElsewhere))
     }
 
     /// The old package really goes away after the answer. All three
