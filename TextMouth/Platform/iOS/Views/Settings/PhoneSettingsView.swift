@@ -272,6 +272,8 @@ struct PhoneSettingsView: View {
         case .pages:
             switchRow(.showPageInReader, isOn: noted($settings.showsPageInReader))
             switchRow(.sayPageInWhereAmI, isOn: noted($settings.saysPageInWhereAmI))
+        case .spreadsheets:
+            switchRow(.nameSpreadsheetColumns, isOn: noted($settings.namesSpreadsheetColumns))
         case .pictures:
             // Its own view, the Mac's: the pop-up, the instructions field, and its reset.
             PictureSettingsRows(settings: settings)
