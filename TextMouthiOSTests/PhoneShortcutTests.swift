@@ -65,7 +65,7 @@ final class PhoneShortcutTests: XCTestCase {
     /// one is visible. Its appearance alone cannot establish that.
     private final class CompactMenu: UIContextMenuInteraction {
         var isShowing = false
-        override var menuAppearance: UIContextMenuInteraction.Appearance { .compact }
+        override var menuAppearance: UIContextMenuInteraction.appearance { .compact }
 
         /// Reading the menu must leave it unchanged.
         override func updateVisibleMenu(_ block: (UIMenu) -> UIMenu) {
