@@ -12,7 +12,7 @@ import Foundation
 /// hold, the simple and the enhanced: any number of times before a line,
 /// which is heard at each; a time before each word; and ID tags, of which
 /// the offset moves every time, and the title and artist can name a book
-/// (`value(ofTag:in:)`). A line says only when it begins, so it lasts until
+/// (`header(of:)`). A line says only when it begins, so it lasts until
 /// a later one does, a blank one included (`TimedTextCueList`).
 ///
 /// A line with no tag goes on from the line before it, so a line an editor
@@ -92,6 +92,13 @@ package enum LRCReader {
         }
     }
 
+    /// The title and the artist that the ID tags of `text`, the beginning of
+    /// an LRC file, give; nil for each they do not.
+    package static func header(of text: String) -> (title: String?, artist: String?) {
+        guard let lines = TimedTextMarkup.Lines(bytes: Array(text.utf8)) else { return (nil, nil) }
+        return (value(ofTag: "ti", in: lines), value(ofTag: "ar", in: lines))
+    }
+
     // MARK: - Tags
 
     /// The marks between a time's digits, and the sign of one below 0.
@@ -128,10 +135,9 @@ package enum LRCReader {
         return (type, TimedTextMarkup.trimmingSpacesAndTabs(tag[(colon + 1)..<(tag.endIndex - 1)]))
     }
 
-    /// The value of the first ID tag among `lines` whose type is `type`
-    /// ("ti", the title; "ar", the artist), in any letter case; nil when
-    /// there is none, or it is blank.
-    package static func value(ofTag type: String, in lines: some Sequence<TimedTextMarkup.Line>) -> String? {
+    /// The value of the first ID tag among `lines` whose type is `type`, in
+    /// any letter case; nil when there is none, or it is blank.
+    private static func value(ofTag type: String, in lines: TimedTextMarkup.Lines) -> String? {
         for line in lines {
             guard let tag = idTag(line),
                   String(decoding: tag.type, as: UTF8.self).lowercased() == type else { continue }

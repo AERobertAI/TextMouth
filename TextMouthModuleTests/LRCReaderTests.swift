@@ -199,17 +199,19 @@ final class LRCReaderTests: XCTestCase {
 
     // MARK: - The Title and Artist
 
-    /// The first tag of a type gives its value, in any letter case and with
-    /// white space around it; a blank one, and one with words after it, give
-    /// none.
-    func testATagsValueIsReadInAnyLetterCase() throws {
-        let text = "[TI:  Lullaby [Live] ]\n[ti:Another]\n[ar:]\n[al:Songs] of the sea\n[00:01.00]La"
-        let lines = try XCTUnwrap(TimedTextMarkup.Lines(bytes: Array(text.utf8)))
+    /// The first tag of each gives the title and the artist, in any letter
+    /// case and with white space around them; a blank one, and one with words
+    /// after it, give none.
+    func testTheTitleAndArtistComeFromTheirFirstTags() {
+        let song = LRCReader.header(of: "[TI:  Lullaby [Live] ]\n[ti:Another]\n[Ar:The Ferrymen]\n[00:01.00]La")
+        XCTAssertEqual(song.title, "Lullaby [Live]")
+        XCTAssertEqual(song.artist, "The Ferrymen")
 
-        XCTAssertEqual(LRCReader.value(ofTag: "ti", in: lines), "Lullaby [Live]")
-        XCTAssertNil(LRCReader.value(ofTag: "ar", in: lines))
-        XCTAssertNil(LRCReader.value(ofTag: "al", in: lines))
-        XCTAssertNil(LRCReader.value(ofTag: "00", in: lines))
+        for text in ["", "[ti:]\n[ar: ]\n[ti:Lullaby]", "[ti:Songs] of the sea\n[ar]", "[00:01.00]La"] {
+            let unnamed = LRCReader.header(of: text)
+            XCTAssertNil(unnamed.title, text)
+            XCTAssertNil(unnamed.artist, text)
+        }
     }
 
     // MARK: - Refusals

@@ -565,6 +565,39 @@ extension BookTextEncodingTests {
         XCTAssertNil(unnamed.language)
     }
 
+    /// An LRC file's title and artist tags name its book and its author, and
+    /// a TTML file's title and language its book. A blank title, and an
+    /// artist too long to be a name, leave the file's own name and no author.
+    func testLRCAndTTMLFilesNameTheirBooks() throws {
+        let folder = try makeSandboxDirectory("CaptionNames")
+        func imported(_ name: String, _ text: String) throws -> Book {
+            let file = folder.appendingPathComponent(name)
+            try Data(text.utf8).write(to: file)
+            return try importedForTest(file).book
+        }
+
+        let song = try imported("Track 4.en.lrc", "[ar:The Ferrymen]\n[ti:Evening Tide]\n[00:01.00]Row home.")
+        XCTAssertEqual(song.title, "Evening Tide")
+        XCTAssertEqual(song.author, "The Ferrymen")
+        XCTAssertEqual(song.epubLanguage, "en")
+        XCTAssertEqual(try openedContent(of: song).allText, "Row home.")
+
+        let artist = String(repeating: "a", count: 257)
+        let unnamed = try imported("Track 5.lrc", "[ti:]\n[ar:\(artist)]\n[00:01.00]Row home.")
+        XCTAssertEqual(unnamed.title, "Track 5")
+        XCTAssertEqual(unnamed.author, Book.unknownAuthor)
+
+        let lesson = try imported("Lesson.en.dfxp", """
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="fr_CA">
+            <head><metadata><ttm:title>Le reçu</ttm:title></metadata></head>
+            <body><div><p begin="0s" end="1s">Bonjour.</p></div></body></tt>
+            """)
+        XCTAssertEqual(lesson.format, .ttml)
+        XCTAssertEqual(lesson.title, "Le reçu")
+        XCTAssertEqual(lesson.epubLanguage, "fr-CA")
+        XCTAssertEqual(try openedContent(of: lesson).allText, "Bonjour.")
+    }
+
     /// A text file whose lines look like an LRC file's is a text file by its
     /// name, and keeps its times and tags as words.
     func testATextFileThatLooksLikeLRCIsReadAsText() throws {
