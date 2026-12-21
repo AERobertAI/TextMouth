@@ -268,10 +268,10 @@ extension Entry {
     /// ZIPFoundation's `extract` returns the checksum of what it read without
     /// comparing the two, so a reader that does not ask takes damaged bytes
     /// for sound ones: text reads garbled, and audio plays as noise. A stored
-    /// 0 cannot judge the bytes, and passes: ZIPFoundation reports 0 for an
-    /// entry whose data descriptor it could not read. (Empty data's own
-    /// checksum is 0 as well, and it has nothing to verify.) A reader refuses
-    /// bytes that fail with `Archive.ArchiveError.invalidCRC32`, which
+    /// 0 cannot judge the bytes, and passes: a writer that never filled the
+    /// checksum in leaves 0. (Empty data's own checksum is 0 as well, and it
+    /// has nothing to verify.) A reader refuses bytes that fail with
+    /// `Archive.ArchiveError.invalidCRC32`, which
     /// `ArchiveEntryReader.unreadableReason` puts into words.
     package func matches(_ checksum: CRC32) -> Bool {
         self.checksum == 0 || checksum == self.checksum
