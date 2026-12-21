@@ -148,6 +148,9 @@ _COMMENT_SCAN_LIMIT = 800
 # (a reason in parentheses, after a comma, a colon, a dash, or in plain words), to the end of the
 # line. The word boundary keeps `// l10n: nothing` from marking.
 MARKER = re.compile(r"//\s*l10n:\s*no\b.*$")
+# A marker whose reason waits for something, as "(English until that area converts)" does. Eighteen of them outlived what
+# they waited for, and their words stayed English in every language (B150), so `lint` refuses one on any line.
+WAITING_MARK = re.compile(r"//\s*l10n:\s*no\b.*\buntil\b.*$", re.I | re.M)
 # A raw value that reads as a title: it starts with a capital and holds a lowercase letter, so
 # "Open Book…", "Title", and "Audio Editor: Undo" count, but "MP3", "h", and "webvtt" do not.
 _RAW_TITLE = re.compile(r"[A-Z].*[a-z]", re.S)
