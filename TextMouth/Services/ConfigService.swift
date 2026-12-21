@@ -468,6 +468,9 @@ final class ConfigService: ObservableObject {
         /// most 500 characters; longer text is cut. Empty means none. A
         /// file without the key leaves the instructions as they are.
         var pictureDescriptionInstructions: String?
+        /// Whether a spreadsheet's cell is read after its column's name
+        /// (`SpreadsheetPreferences.namesColumns`, FR58).
+        var namesSpreadsheetColumns: Bool?
         /// The braille table TextMouth reads and writes braille with
         /// (`BraillePreferences`), by its stored value: a bundled table's
         /// file name, such as "en-ueb-g2.ctb", or "mac:" and the file name of
@@ -654,6 +657,7 @@ final class ConfigService: ObservableObject {
             pictureDescriptionInstructions = fields.optionalValue(.pictureDescriptionInstructions) { (text: String) in
                 PictureInstructions.validated(text)
             }
+            namesSpreadsheetColumns = fields.optionalFlag(.namesSpreadsheetColumns)
             // Without reading this Mac's tables (review R3): decoding runs on
             // the main thread at every launch. A bare table name this platform
             // lacks, such as the iPhone's `en-nz-g2.ctb` on the Mac, is not
@@ -763,6 +767,8 @@ final class ConfigService: ObservableObject {
                 // Pictures: which descriptions are spoken, and the user's
                 // instructions to the language model (`PicturePreferences`).
                 mirrored += sameNames(PicturePreferences.keys)
+                // Spreadsheets: whether each cell follows its column's name (FR58).
+                mirrored += sameNames([SpreadsheetPreferences.namesColumns.key])
                 // Braille (FMT21): the table braille files are read and written with.
                 // And the braille file characters a BRF or BRL file is imported in (braillecodes).
                 mirrored += sameNames(["brailleTable", "brailleFileCode"])
@@ -836,11 +842,16 @@ final class ConfigService: ObservableObject {
             ///   books that record no policy of their own follow
             ///   (`AudioOriginalPolicy.olderBooksPreference`): state, not a
             ///   setting.
+            /// - `spreadsheetColumnNamesProgress`: how far this device's
+            ///   library has followed the Spreadsheets switch
+            ///   (`SpreadsheetPreferences.progress`, FR58): state, not a
+            ///   setting.
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
                 + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
                 + [FormattedTextFollowPolicy.movesVoiceOverPreference.key, AudioOriginalPolicy.olderBooksPreference.key]
+                + [SpreadsheetPreferences.progress.key]
                 + SyncPreferences.keys
 
             /// Pairs each key with the config.json field of the same name.

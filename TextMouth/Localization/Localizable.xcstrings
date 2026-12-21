@@ -750937,6 +750937,2490 @@
         }
       }
     },
+    "spreadsheetSettings.kept" : {
+      "comment" : "Said after the switch \"Say column names before cells\" changed: spreadsheets that are still read as before. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جداول بيانات بقيت كما كانت، لأنك حرّرت نصها أو لأن لها كلمة مرور."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات بقيت كما كانت، لأنك حرّرت نصها أو لأن لها كلمة مرور."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات بقي كما كان، لأنك حرّرت نصه أو لأن له كلمة مرور."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات بقيت كما كانت، لأنك حرّرت نصها أو لأن لها كلمة مرور."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدولا بيانات بقيا كما كانا، لأنك حرّرت نصهما أو لأن لهما كلمة مرور."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جداول بيانات بقيت كما كانت، لأنك حرّرت نصها أو لأن لها كلمة مرور."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট আগের মতোই আছে, কারণ আপনি সেটির টেক্সট সম্পাদনা করেছেন বা সেটিতে পাসওয়ার্ড আছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট আগের মতোই আছে, কারণ আপনি সেগুলোর টেক্সট সম্পাদনা করেছেন বা সেগুলোতে পাসওয়ার্ড আছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulation bleibt, wie sie war, weil du ihren Text bearbeitet hast oder sie ein Passwort hat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulationen bleiben, wie sie waren, weil du ihren Text bearbeitet hast oder sie ein Passwort haben."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheet stays as it was, because you edited its text or it has a password."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheets stay as they were, because you edited their text or they have a password."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de hojas de cálculo quedan como estaban, porque editaste su texto o porque tienen contraseña."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hoja de cálculo queda como estaba, porque editaste su texto o porque tiene contraseña."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hojas de cálculo quedan como estaban, porque editaste su texto o porque tienen contraseña."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده همان‌طور که بود می‌ماند، چون متنش را ویرایش کرده‌اید یا گذرواژه دارد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده همان‌طور که بودند می‌مانند، چون متنشان را ویرایش کرده‌اید یا گذرواژه دارند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de feuilles de calcul restent telles quelles, parce que vous avez modifié leur texte ou qu’elles ont un mot de passe."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuille de calcul reste telle quelle, parce que vous avez modifié son texte ou qu’elle a un mot de passe."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuilles de calcul restent telles quelles, parce que vous avez modifié leur texte ou qu’elles ont un mot de passe."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליון אלקטרוני נשאר כפי שהיה, כי ערכת את הטקסט שלו או שיש לו סיסמה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליונות אלקטרוניים נשארו כפי שהיו, כי ערכת את הטקסט שלהם או שיש להם סיסמה."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליונות אלקטרוניים נשארו כפי שהיו, כי ערכת את הטקסט שלהם או שיש להם סיסמה."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट पहले जैसी रही, क्योंकि आपने उसका टेक्स्ट संपादित किया है या उस पर पासवर्ड है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट पहले जैसी रहीं, क्योंकि आपने उनका टेक्स्ट संपादित किया है या उन पर पासवर्ड है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet tetap seperti semula, karena Anda mengedit teksnya atau karena memiliki kata sandi."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di fogli di calcolo restano com’erano, perché ne hai modificato il testo o perché hanno una password."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld foglio di calcolo resta com’era, perché ne hai modificato il testo o perché ha una password."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld fogli di calcolo restano com’erano, perché ne hai modificato il testo o perché hanno una password."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld件のスプレッドシートは、テキストが編集されているか、パスワードがあるため、元のままです。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "스프레드시트 %lld개는 텍스트를 편집했거나 암호가 있어서 그대로 유지됩니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet blijft zoals die was, omdat je de tekst hebt bewerkt of omdat er een wachtwoord op zit."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheets blijven zoals ze waren, omdat je de tekst hebt bewerkt of omdat er een wachtwoord op zit."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusze kalkulacyjne zostają bez zmian, bo ich tekst był edytowany albo mają one hasło."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkuszy kalkulacyjnych zostaje bez zmian, bo ich tekst był edytowany albo mają one hasło."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusz kalkulacyjny zostaje bez zmian, bo jego tekst był edytowany albo ma on hasło."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusza kalkulacyjnego zostaje bez zmian, bo ich tekst był edytowany albo mają one hasło."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de planilhas ficam como estavam, porque você editou o texto delas ou porque elas têm senha."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld planilha fica como estava, porque você editou o texto dela ou porque ela tem senha."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld planilhas ficam como estavam, porque você editou o texto delas ou porque elas têm senha."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы остались прежними, потому что вы изменили их текст или у них есть пароль."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронных таблиц остались прежними, потому что вы изменили их текст или у них есть пароль."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронная таблица осталась прежней, потому что вы изменили её текст или у неё есть пароль."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы остались прежними, потому что вы изменили их текст или у них есть пароль."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad är kvar som det var, eftersom du har redigerat texten eller det har ett lösenord."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad är kvar som de var, eftersom du har redigerat texten eller de har ett lösenord."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "สเปรดชีต %lld รายการยังคงเหมือนเดิม เพราะคุณแก้ไขข้อความไว้หรือสเปรดชีตมีรหัสผ่าน"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu olduğu gibi kaldı, çünkü metnini düzenlediniz veya parolası var."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu olduğu gibi kaldı, çünkü metinlerini düzenlediniz veya parolaları var."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці лишилися, як були, бо ви відредагували їхній текст або вони мають пароль."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронних таблиць лишилися, як були, бо ви відредагували їхній текст або вони мають пароль."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронна таблиця лишилася, як була, бо ви відредагували її текст або вона має пароль."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці лишилися, як були, бо ви відредагували їхній текст або вони мають пароль."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹ پہلے جیسی رہی، کیونکہ آپ نے اس کے متن میں ترمیم کی ہے یا اس پر پاس ورڈ ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹس پہلے جیسی رہیں، کیونکہ آپ نے ان کے متن میں ترمیم کی ہے یا ان پر پاس ورڈ ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bảng tính giữ nguyên như cũ, vì bạn đã sửa văn bản của chúng hoặc vì chúng có mật khẩu."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 个电子表格保持原样，因为你编辑过其文本，或者它们有密码。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 個試算表保持原樣，因為你編輯過其文字，或者它們有密碼。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "spreadsheetSettings.namesColumns" : {
+      "comment" : "Label of the switch in Settings that has every cell of a spreadsheet read after the name of its column, as in \"Amount: 40\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نطق اسم العمود قبل كل خلية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রতিটি সেলের আগে কলামের নাম বলুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spaltennamen vor den Zellen sagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Say column names before cells"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Decir el nombre de la columna antes de cada celda"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "گفتن نام ستون پیش از هر خانه"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dire le nom de la colonne avant chaque cellule"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אמור את שם העמודה לפני כל תא"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हर सेल से पहले कॉलम का नाम बोलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ucapkan nama kolom sebelum setiap sel"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leggi il nome della colonna prima di ogni cella"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "セルの前に列の名前を読み上げる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "셀 앞에 열 이름 말하기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zeg de kolomnaam vóór elke cel"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Podawaj nazwę kolumny przed każdą komórką"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dizer o nome da coluna antes de cada célula"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Называть столбец перед каждой ячейкой"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Säg kolumnnamnet före varje cell"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บอกชื่อคอลัมน์ก่อนแต่ละเซลล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Her hücreden önce sütun adını söyle"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Називати стовпець перед кожною коміркою"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہر سیل سے پہلے کالم کا نام بولیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đọc tên cột trước mỗi ô"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在单元格前说出列名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在儲存格前說出欄名"
+          }
+        }
+      }
+    },
+    "spreadsheetSettings.namesColumnsHint" : {
+      "comment" : "Hint of the switch \"Say column names before cells\". The words in quotes are one row of a list of goods, read with the switch on and off: Product and Amount are the columns' names, Rope and 40 the cells. Translate them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يقرأ الصف على النحو “المنتج: حبل، الكمية: 40” بدلًا من “حبل، 40”. عند تغييره تُقرأ جداول بياناتك من جديد ويُحتفظ بمواضعك فيها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সারিকে “দড়ি, 40”-এর বদলে “পণ্য: দড়ি, পরিমাণ: 40” হিসেবে পড়ে। এটি বদলালে আপনার স্প্রেডশিটগুলো আবার পড়া হয় এবং সেগুলোতে আপনার জায়গা ঠিক থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liest eine Zeile als „Ware: Seil, Menge: 40“ statt „Seil, 40“. Beim Ändern werden deine Tabellenkalkulationen neu gelesen, und deine Stellen darin bleiben erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”. Changing it reads your spreadsheets again and keeps your places in them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lee una fila como “Producto: Cuerda, Cantidad: 40” en lugar de “Cuerda, 40”. Al cambiarlo, se vuelven a leer tus hojas de cálculo y se conserva tu lugar en ellas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ردیف را به‌جای «طناب، 40» به‌صورت «کالا: طناب، مقدار: 40» می‌خواند. با تغییر آن، صفحه‌گسترده‌های شما دوباره خوانده می‌شوند و جای شما در آن‌ها حفظ می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lit une ligne comme « Produit : Corde, Quantité : 40 » au lieu de « Corde, 40 ». Si vous changez ce réglage, vos feuilles de calcul sont relues et votre position y est conservée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קורא שורה בתור “מוצר: חבל, כמות: 40” במקום “חבל, 40”. שינוי ההגדרה קורא מחדש את הגיליונות האלקטרוניים שלך ושומר על מקומך בהם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पंक्ति को “रस्सी, 40” के बजाय “उत्पाद: रस्सी, मात्रा: 40” पढ़ता है। इसे बदलने पर आपकी स्प्रेडशीट फिर से पढ़ी जाती हैं और उनमें आपकी जगह बनी रहती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membaca baris sebagai “Produk: Tali, Jumlah: 40”, bukan “Tali, 40”. Jika diubah, spreadsheet Anda dibaca ulang dan posisi Anda di dalamnya dipertahankan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Legge una riga come “Prodotto: Corda, Quantità: 40” invece di “Corda, 40”. Quando cambi questa opzione, i tuoi fogli di calcolo vengono riletti e la tua posizione al loro interno viene mantenuta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "行を「ロープ、40」ではなく「商品：ロープ、数量：40」のように読み上げます。変更すると、スプレッドシートがもう一度読み込まれ、その中の位置は維持されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "행을 “밧줄, 40” 대신 “상품: 밧줄, 수량: 40”처럼 읽습니다. 변경하면 스프레드시트를 다시 읽고 그 안의 위치를 유지합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leest een rij als “Product: Touw, Aantal: 40” in plaats van “Touw, 40”. Als je dit wijzigt, worden je spreadsheets opnieuw gelezen en blijft je plek erin behouden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Czyta wiersz jako „Produkt: Lina, Ilość: 40” zamiast „Lina, 40”. Po zmianie Twoje arkusze kalkulacyjne są czytane od nowa, a Twoje miejsca w nich zostają zachowane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lê uma linha como “Produto: Corda, Quantidade: 40” em vez de “Corda, 40”. Ao mudar isso, suas planilhas são lidas novamente e sua posição nelas é mantida."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Читает строку как «Товар: Верёвка, Количество: 40» вместо «Верёвка, 40». При изменении ваши электронные таблицы читаются заново, а ваши места в них сохраняются."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Läser en rad som ”Vara: Rep, Antal: 40” i stället för ”Rep, 40”. När du ändrar det läses dina kalkylblad igen och dina platser i dem behålls."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อ่านแถวเป็น “สินค้า: เชือก, จำนวน: 40” แทน “เชือก, 40” เมื่อเปลี่ยนแล้ว TextMouth จะอ่านสเปรดชีตของคุณอีกครั้งและคงตำแหน่งของคุณไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir satırı “İp, 40” yerine “Ürün: İp, Miktar: 40” olarak okur. Değiştirdiğinizde hesap tablolarınız yeniden okunur ve içlerindeki yeriniz korunur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Читає рядок як «Товар: Мотузка, Кількість: 40» замість «Мотузка, 40». Після зміни ваші електронні таблиці читаються заново, а ваші місця в них зберігаються."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صف کو “رسی، 40” کے بجائے “پروڈکٹ: رسی، مقدار: 40” پڑھتا ہے۔ اسے بدلنے پر آپ کی اسپریڈشیٹس دوبارہ پڑھی جاتی ہیں اور ان میں آپ کی جگہ برقرار رہتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đọc một hàng là “Sản phẩm: Dây thừng, Số lượng: 40” thay vì “Dây thừng, 40”. Khi bạn thay đổi, các bảng tính của bạn được đọc lại và vị trí của bạn trong đó được giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将一行读作“商品：绳子，数量：40”，而不是“绳子，40”。更改后会重新读取你的电子表格，并保留你在其中的位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將一列讀作「商品：繩子，數量：40」，而不是「繩子，40」。更改後會重新讀取你的試算表，並保留你在其中的位置。"
+          }
+        }
+      }
+    },
+    "spreadsheetSettings.noLongerNamed" : {
+      "comment" : "Said after the switch \"Say column names before cells\" was turned off and the library's spreadsheets were read again. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جداول بيانات لم تعد تنطق أسماء أعمدتها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات لم تعد تنطق أسماء أعمدتها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات لم يعد ينطق أسماء أعمدته."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات لم تعد تنطق أسماء أعمدتها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدولا بيانات لم يعودا ينطقان أسماء أعمدتهما."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جداول بيانات لم تعد تنطق أسماء أعمدتها."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট আর কলামের নাম বলে না।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট আর কলামের নাম বলে না।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulation nennt ihre Spaltennamen nicht mehr."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulationen nennen ihre Spaltennamen nicht mehr."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheet no longer says its column names."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheets no longer say their column names."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de hojas de cálculo ya no dicen los nombres de sus columnas."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hoja de cálculo ya no dice los nombres de sus columnas."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hojas de cálculo ya no dicen los nombres de sus columnas."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده دیگر نام ستون‌هایش را نمی‌گوید."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده دیگر نام ستون‌هایشان را نمی‌گویند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de feuilles de calcul ne disent plus le nom de leurs colonnes."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuille de calcul ne dit plus le nom de ses colonnes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuilles de calcul ne disent plus le nom de leurs colonnes."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליון אלקטרוני כבר לא אומר את שמות העמודות שלו."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליונות אלקטרוניים כבר לא אומרים את שמות העמודות שלהם."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליונות אלקטרוניים כבר לא אומרים את שמות העמודות שלהם."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट अब अपने कॉलम के नाम नहीं बोलती।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट अब अपने कॉलम के नाम नहीं बोलतीं।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet tidak lagi mengucapkan nama kolomnya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di fogli di calcolo non leggono più i nomi delle loro colonne."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld foglio di calcolo non legge più i nomi delle sue colonne."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld fogli di calcolo non leggono più i nomi delle loro colonne."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld件のスプレッドシートで、列の名前が読み上げられなくなりました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "이제 스프레드시트 %lld개에서 열 이름을 말하지 않습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet zegt de kolomnamen niet meer."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheets zeggen de kolomnamen niet meer."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusze kalkulacyjne nie podają już nazw kolumn."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkuszy kalkulacyjnych nie podaje już nazw kolumn."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusz kalkulacyjny nie podaje już nazw kolumn."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusza kalkulacyjnego nie podaje już nazw kolumn."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de planilhas não dizem mais os nomes das colunas."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld planilha não diz mais os nomes das colunas."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld planilhas não dizem mais os nomes das colunas."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы больше не называют свои столбцы."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронных таблиц больше не называют свои столбцы."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронная таблица больше не называет свои столбцы."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы больше не называют свои столбцы."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad säger inte längre sina kolumnnamn."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad säger inte längre sina kolumnnamn."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "สเปรดชีต %lld รายการไม่บอกชื่อคอลัมน์อีกต่อไป"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu artık sütun adlarını söylemiyor."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu artık sütun adlarını söylemiyor."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці більше не називають свої стовпці."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронних таблиць більше не називають свої стовпці."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронна таблиця більше не називає свої стовпці."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці більше не називають свої стовпці."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹ اب اپنے کالموں کے نام نہیں بولتی۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹس اب اپنے کالموں کے نام نہیں بولتیں۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bảng tính không còn đọc tên cột."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 个电子表格不再说出列名。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 個試算表不再說出欄名。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "spreadsheetSettings.nowNamed" : {
+      "comment" : "Said after the switch \"Say column names before cells\" was turned on and the library's spreadsheets were read again. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جداول بيانات تنطق الآن أسماء أعمدتها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات تنطق الآن أسماء أعمدتها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات ينطق الآن أسماء أعمدته."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدول بيانات تنطق الآن أسماء أعمدتها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جدولا بيانات ينطقان الآن أسماء أعمدتهما."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld جداول بيانات تنطق الآن أسماء أعمدتها."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট এখন কলামের নাম বলে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট এখন কলামের নাম বলে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulation nennt jetzt ihre Spaltennamen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulationen nennen jetzt ihre Spaltennamen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheet now says its column names."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheets now say their column names."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de hojas de cálculo ahora dicen los nombres de sus columnas."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hoja de cálculo ahora dice los nombres de sus columnas."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hojas de cálculo ahora dicen los nombres de sus columnas."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده اکنون نام ستون‌هایش را می‌گوید."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده اکنون نام ستون‌هایشان را می‌گویند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de feuilles de calcul disent maintenant le nom de leurs colonnes."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuille de calcul dit maintenant le nom de ses colonnes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuilles de calcul disent maintenant le nom de leurs colonnes."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליון אלקטרוני אומר עכשיו את שמות העמודות שלו."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליונות אלקטרוניים אומרים עכשיו את שמות העמודות שלהם."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld גיליונות אלקטרוניים אומרים עכשיו את שמות העמודות שלהם."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट अब अपने कॉलम के नाम बोलती है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट अब अपने कॉलम के नाम बोलती हैं।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet kini mengucapkan nama kolomnya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di fogli di calcolo ora leggono i nomi delle loro colonne."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld foglio di calcolo ora legge i nomi delle sue colonne."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld fogli di calcolo ora leggono i nomi delle loro colonne."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld件のスプレッドシートで、列の名前が読み上げられるようになりました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "이제 스프레드시트 %lld개에서 열 이름을 말합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet zegt nu de kolomnamen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheets zeggen nu de kolomnamen."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusze kalkulacyjne podają teraz nazwy kolumn."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkuszy kalkulacyjnych podaje teraz nazwy kolumn."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusz kalkulacyjny podaje teraz nazwy kolumn."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld arkusza kalkulacyjnego podaje teraz nazwy kolumn."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de planilhas agora dizem os nomes das colunas."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld planilha agora diz os nomes das colunas."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld planilhas agora dizem os nomes das colunas."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы теперь называют свои столбцы."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронных таблиц теперь называют свои столбцы."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронная таблица теперь называет свои столбцы."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы теперь называют свои столбцы."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad säger nu sina kolumnnamn."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad säger nu sina kolumnnamn."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ตอนนี้สเปรดชีต %lld รายการบอกชื่อคอลัมน์แล้ว"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu artık sütun adlarını söylüyor."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu artık sütun adlarını söylüyor."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці тепер називають свої стовпці."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронних таблиць тепер називають свої стовпці."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронна таблиця тепер називає свої стовпці."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці тепер називають свої стовпці."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹ اب اپنے کالموں کے نام بولتی ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹس اب اپنے کالموں کے نام بولتی ہیں۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bảng tính giờ đọc cả tên cột."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 个电子表格现在会说出列名。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 個試算表現在會說出欄名。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "spreadsheetSettings.title" : {
+      "comment" : "Title of the group in Settings about how spreadsheets are read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جداول البيانات"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "স্প্রেডশিট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tabellenkalkulationen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spreadsheets"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hojas de cálculo"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صفحه‌گسترده‌ها"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Feuilles de calcul"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "גיליונות אלקטרוניים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "स्प्रेडशीट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spreadsheet"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fogli di calcolo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "スプレッドシート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "스프레드시트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spreadsheets"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arkusze kalkulacyjne"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Planilhas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Электронные таблицы"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kalkylblad"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สเปรดชีต"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hesap Tabloları"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Електронні таблиці"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسپریڈشیٹس"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bảng tính"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "电子表格"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "試算表"
+          }
+        }
+      }
+    },
+    "spreadsheetSettings.waiting" : {
+      "comment" : "Said after the switch \"Say column names before cells\" changed: spreadsheets that couldn't be read now, such as those only in the cloud. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %lld جدولي بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulation konnte jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Tabellenkalkulationen konnten jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheet couldn't be read now. TextMouth tries it again the next time it opens."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld spreadsheets couldn't be read now. TextMouth tries them again the next time it opens."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "No se pudieron leer %lld de hojas de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "No se pudo leer %lld hoja de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "No se pudieron leer %lld hojas de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشد. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشدند. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de feuilles de calcul n’ont pas pu être lues pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuille de calcul n’a pas pu être lue pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld feuilles de calcul n’ont pas pu être lues pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליון אלקטרוני. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकी। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकीं। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet tidak dapat dibaca sekarang. TextMouth mencobanya lagi saat TextMouth dibuka berikutnya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Per ora non è stato possibile leggere %lld di fogli di calcolo. TextMouth riprova al prossimo avvio."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Per ora non è stato possibile leggere %lld foglio di calcolo. TextMouth riprova al prossimo avvio."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Per ora non è stato possibile leggere %lld fogli di calcolo. TextMouth riprova al prossimo avvio."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld件のスプレッドシートを、今は読み取れませんでした。次に TextMouth を開いたときに、もう一度試します。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "지금은 스프레드시트 %lld개를 읽을 수 없습니다. TextMouth를 다음에 열 때 다시 시도합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheet kon nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld spreadsheets konden nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. TextMouth spróbuje ponownie przy następnym otwarciu."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. TextMouth spróbuje ponownie przy następnym otwarciu."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. TextMouth spróbuje ponownie przy następnym otwarciu."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. TextMouth spróbuje ponownie przy następnym otwarciu."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Não foi possível ler %lld de planilhas agora. O TextMouth tenta novamente na próxima vez que abrir."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Não foi possível ler %lld planilha agora. O TextMouth tenta novamente na próxima vez que abrir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Não foi possível ler %lld planilhas agora. O TextMouth tenta novamente na próxima vez que abrir."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронных таблиц сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронную таблицу сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kalkylblad kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "อ่านสเปรดชีต %lld รายการไม่ได้ในตอนนี้ TextMouth จะลองอีกครั้งเมื่อเปิดแอปครั้งถัดไป"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронних таблиць зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронну таблицю зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹ ابھی نہیں پڑھی جا سکی۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld اسپریڈشیٹس ابھی نہیں پڑھی جا سکیں۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Lúc này không đọc được %lld bảng tính. TextMouth sẽ thử lại ở lần mở kế tiếp."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "现在无法读取 %lld 个电子表格。TextMouth 会在下次打开时重试。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "現在無法讀取 %lld 個試算表。TextMouth 會在下次打開時重試。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "storage.cantMadeBecause" : {
       "comment" : "Why the chosen location can't be used: the folder that would hold it is missing. %1$@ is the chosen path; %2$@ is the missing folder's path.",
       "extractionState" : "manual",
