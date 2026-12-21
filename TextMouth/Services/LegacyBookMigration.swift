@@ -481,17 +481,20 @@ extension FileImportService {
     /// recorded the package. Only the usual package can hold such a move,
     /// because a move into a new package keeps its original. The package is
     /// accepted only on proof: its bookInfo.json names this book, and its
-    /// copy, under the name the move gives it (`stagedFileName(for:)`), has
-    /// the hash the library recorded for the original. Nil otherwise.
+    /// copy, under the name the move gave it, has the hash the library
+    /// recorded for the original. Nil otherwise.
     private static func finishedMigration(of book: Book) -> LegacyBookMigration? {
         let name = packageName(for: book, identifier: book.id)
         let package = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: name)
-        let content = package.appendingPathComponent(stagedFileName(for: book.bookFileURL))
-        guard !book.md5Hash.isEmpty,
-              (try? BookInfo.load(from: package))?.metadata.bookID == book.id,
-              (try? ContentFingerprint(of: content))?.md5Hash == book.md5Hash else {
-            return nil
-        }
+        guard !book.md5Hash.isEmpty, let info = try? BookInfo.load(from: package),
+              info.metadata.bookID == book.id else { return nil }
+        // Before B141 the move could finish under the original content.md.*
+        // name. Require the record and the old index to agree on that name,
+        // then check the bytes just as for a move under today's staged name.
+        let original = book.bookFileURL.lastPathComponent
+        let usedOriginal = PackageFileNames.hasTextCachePrefix(original) && info.metadata.originalFileName == original
+        let content = package.appendingPathComponent(usedOriginal ? original : stagedFileName(for: book.bookFileURL))
+        guard (try? ContentFingerprint(of: content))?.md5Hash == book.md5Hash else { return nil }
         var migrated = book
         migrated.filePath = content.path
         migrated.tmbDirectoryName = name

@@ -492,6 +492,21 @@ final class LegacyBookMigrationTests: XCTestCase {
         XCTAssertEqual(migration.warnings, [])
     }
 
+    /// After an upgrade the original can already be gone and its verified
+    /// copy still have the name 0.6.10 gave it (B141).
+    func testInterruptedMoveKeepsTheContentMarkdownNameInTheRecord() throws {
+        let sandbox = makeSandbox()
+        let original = try sandbox.makeFile("content.md.notes.txt", contents: "Moved before the upgrade.")
+        let book = try sandbox.legacyBook("Earlier Move", original: original)
+        let package = try sandbox.stageUsualPackage(for: book, holding: "Moved before the upgrade.")
+        try sandbox.saveBookInfo(for: book, in: package)
+        try FileManager.default.removeItem(at: original)
+
+        let migration = try FileImportService.migrateBookToTMB(book)
+        XCTAssertEqual(migration.book.filePath, package.appendingPathComponent(original.lastPathComponent).path)
+        XCTAssertEqual(try text(of: migration.book.bookFileURL), "Moved before the upgrade.")
+    }
+
     /// Such an interrupted move of a book named like the text cache is found
     /// under the name the move gives the copy, content (book).md, and
     /// finished, instead of the book being reported missing.

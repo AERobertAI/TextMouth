@@ -26,6 +26,12 @@ package enum PackageFileNames {
     /// cached Markdown, or a transcribed audiobook's transcript text.
     package static let contentMarkdownFileName = "content.md"
 
+    /// Older sync readers ignore changes to any path starting this way,
+    /// even when the part after the dot is a book's extension (B141).
+    package static func hasTextCachePrefix(_ path: String) -> Bool {
+        path.hasPrefix(contentMarkdownFileName + ".")
+    }
+
     /// Name of a transcribed audiobook's transcript inside its package
     /// (FR05). See `Transcript` and `TranscriptStore`.
     package static let transcriptFileName = "transcript.json"

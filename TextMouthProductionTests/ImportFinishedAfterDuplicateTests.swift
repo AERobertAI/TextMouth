@@ -49,16 +49,20 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             let staged = FileImportService.stagedFileName(for: root.appendingPathComponent(name))
             XCTAssertTrue(PackageFileNames.isPackageContentName(staged), name)
         }
-        for name in ["storeCopy.edited-notes.txt", "content.md.edited.txt", "my.edited-notes.txt"] {
+        for name in ["storeCopy.edited-notes.txt", "content.mdx.edited.txt", "my.edited-notes.txt"] {
             XCTAssertEqual(FileImportService.stagedFileName(for: root.appendingPathComponent(name)), name)
         }
+        let kindle = root.appendingPathComponent("content.md.mobi")
+        XCTAssertEqual(FileImportService.stagedFileName(for: kindle), "book.mobi")
         let typed = try FileImportService.importText(
             "A separate note.", title: "A separate note", author: "",
             fileName: source.lastPathComponent, toFolder: folderPath
         )
         XCTAssertEqual(typed.book.bookFileURL.lastPathComponent, "book.txt")
-        let braille = root.appendingPathComponent("bookInfo.json.edited-a.epub")
-        XCTAssertEqual(FileImportService.stagedFileName(for: braille, format: .braille), "book.ebrl")
+        for name in ["bookInfo.json.edited-a.epub", "content.md.epub"] {
+            let braille = root.appendingPathComponent(name)
+            XCTAssertEqual(FileImportService.stagedFileName(for: braille, format: .braille), "book.ebrl")
+        }
     }
 
     /// Loose DAISY imports have their own staging path. The inventory
@@ -613,7 +617,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// Answer a real duplicate question with sync on so Replace Existing
     /// carries the old package's pointer to the newly imported book.
-    private func replace(_ old: Book, with copy: Book) async throws -> Book {
+    private func replace(_ old: Book, with copy: Book) async throws {
         XCTAssertFalse(model.addBookCheckingDuplicate(copy))
         let question = try XCTUnwrap(model.importDecisions.current)
         XCTAssertEqual(question.duplicate?.existing.id, old.id)
@@ -622,7 +626,6 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         defer { SyncActivity.set(wasOn) }
         let answer = await model.answerImportDecisionOffMain(question.id, with: .replaceExisting)
         XCTAssertTrue(answer.succeeded, answer.failureMessage ?? "")
-        return try XCTUnwrap(model.bookByID(old.id))
     }
 
     /// A file with another extension after content.md can be the whole
@@ -647,8 +650,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try revised.write(to: source)
         let copy = try FileImportService.importFile(from: source, toFolder: folderPath)
         XCTAssertNotEqual(copy.md5Hash, old.md5Hash)
-        let book = try await replace(old, with: copy)
+        try await replace(old, with: copy)
+        let book = try XCTUnwrap(model.bookByID(old.id))
         let name = book.bookFileURL.lastPathComponent
+        XCTAssertEqual(name, "book.txt")
+        XCTAssertEqual(try Data(contentsOf: source), revised)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.originalFileName, name)
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), revised)
         XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.manifest, prior.manifestName)
         XCTAssertEqual(StoreBackup.look(at: book.tmbDirectory, bookID: book.id, storeID: backup.storeID,
@@ -708,7 +715,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try revised.write(to: source)
         let copy = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
         try manager.setAttributes([.modificationDate: date], ofItemAtPath: copy.filePath)
-        let book = try await replace(old, with: copy)
+        try await replace(old, with: copy)
+        let book = try XCTUnwrap(model.bookByID(old.id))
         XCTAssertFalse(manager.fileExists(atPath: old.tmbDirectory.path))
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), revised)
         XCTAssertEqual(try Data(contentsOf: book.tmbDirectory.appendingPathComponent(kept)), Data("kept bytes".utf8))
