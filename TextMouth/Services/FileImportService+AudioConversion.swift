@@ -72,7 +72,7 @@ extension FileImportService {
             let unnamed = try convertTracks(sources, inPackage: staging.directory, run: &run)
             // The sources' paths are read now, while they exist to be resolved.
             let sourceNames = unnamed.map { AudioBookParser.relativeName(of: $0.source, in: bookURL) }
-            try disposeOfSources(of: unnamed, from: bookURL, in: staging, keepingOriginals: keepingOriginals())
+            try disposeOfSources(of: unnamed, from: bookURL, inPackage: staging.directory, keepingOriginals: keepingOriginals())
             let conversions = try givingFinalNames(to: unnamed)
             try ImportAudioConverter.renameTracks(of: conversions, inManifestOf: bookURL, bookID: nil, sourceNames: sourceNames)
             return joinedNotices(notice, conversionNotice(of: conversions))
@@ -90,7 +90,7 @@ extension FileImportService {
             try disposeOfSources(
                 of: unnamed,
                 from: bookURL.deletingLastPathComponent(),
-                in: staging,
+                inPackage: staging.directory,
                 keepingOriginals: keepingOriginals()
             )
             let conversions = try givingFinalNames(to: unnamed)
@@ -214,18 +214,19 @@ extension FileImportService {
         MainActor.assumeIsolated { ConfigService.shared.config.keepsOriginalOfConvertedAudio }
     }
 
-    /// Takes the sources of `conversions`, files in `staging` whose
-    /// converted files have taken their places, out of the way: moved into
-    /// the package's kept originals folder when `keepingOriginals`, else
-    /// removed. `base` is the folder their paths are kept relative to.
-    private static func disposeOfSources(
+    /// Takes the sources of `conversions`, files in `package` (an import's
+    /// staged one, or a book's own) whose converted files have taken their
+    /// places, out of the way: moved into the package's kept originals folder
+    /// when `keepingOriginals`, else removed. `base` is the folder their
+    /// paths are kept relative to.
+    static func disposeOfSources(
         of conversions: [ImportAudioConverter.Conversion],
         from base: URL,
-        in staging: ImportStaging,
+        inPackage package: URL,
         keepingOriginals: Bool
     ) throws {
         if keepingOriginals {
-            try ImportAudioConverter.keepSources(of: conversions, from: base, inPackage: staging.directory)
+            try ImportAudioConverter.keepSources(of: conversions, from: base, inPackage: package)
         } else {
             try ImportAudioConverter.removeSources(of: conversions)
         }

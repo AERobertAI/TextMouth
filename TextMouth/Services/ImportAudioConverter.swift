@@ -902,8 +902,10 @@ enum ImportAudioConverter {
     /// samples copied as they are, and the file with them checked again;
     /// when either fails, the file keeps no chapters, as before, and
     /// `AUDIO_CHAPTERS_NOT_KEPT` says why in the debug log. The library's
-    /// conversion of an older book's Ogg files keeps none, so that book's
-    /// chapters, and the places in it, stay as they were.
+    /// conversion of an older book's files keeps none for a file it renames,
+    /// whose book is read again, so that book's chapters, and the places in
+    /// it, stay as they were; a file that keeps its name keeps its chapters
+    /// (B88), as its book does.
     ///
     /// A file only FFmpeg reads (`FFmpegAudioConverter.converts(_:)`, FMT31)
     /// is converted by TextMouth's own FFmpeg helper instead, with
@@ -1367,13 +1369,14 @@ enum ImportAudioConverter {
     /// length at the bit rate it would be written at (`target(for:bytes:)`),
     /// with a hundredth more and 64 KB for the file's own tables; each
     /// lossless one's own size and 64 KB; or a file's own size when it can't
-    /// be read. Reads only each file's header; never decodes.
-    static func estimatedSize(of sources: [URL]) async -> Int64 {
+    /// be read. Reads only each file's header; never decodes. `afinfo` is
+    /// what describes a file (a stand-in in tests).
+    static func estimatedSize(of sources: [URL], using afinfo: AudioFileInfo.Tool = .afinfo) async -> Int64 {
         var total: Int64 = 0
         for source in sources {
             let bytes = fileSize(of: source)
             // A cancellation counts as an unreadable file: only a size is wanted.
-            guard let info = try? await inspect(source) else {
+            guard let info = try? await inspect(source, using: afinfo) else {
                 total += bytes
                 continue
             }
@@ -1460,17 +1463,8 @@ enum ImportAudioConverter {
     /// - Throws: the file system's error; the import then fails at
     ///   Converting its audio, with everything staged removed.
     static func keepSources(of conversions: [Conversion], from base: URL, inPackage package: URL) throws {
-        let keptFolder = package.appendingPathComponent(keptOriginalsFolderName, isDirectory: true)
         for conversion in conversions {
-            // The path is read before the move, while the source exists to
-            // be resolved.
-            let destination = keptFolder.appendingPathComponent(
-                AudioBookParser.relativeName(of: conversion.source, in: base)
-            )
-            try FileManager.default.createDirectory(
-                at: destination.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
+            let destination = try keptPlace(of: conversion.source, from: base, inPackage: package)
             // A companion (a WavPack correction file) is kept beside its file, under its own name.
             if let companion = OwnAudioConverter.companion(of: conversion.source) {
                 try FileManager.default.moveItem(
@@ -1479,6 +1473,43 @@ enum ImportAudioConverter {
                 )
             }
             try FileManager.default.moveItem(at: conversion.source, to: destination)
+        }
+    }
+
+    /// Where the kept originals folder of `package` keeps `source`, a file
+    /// still in `base`, by its path from there; its folder is made.
+    private static func keptPlace(of source: URL, from base: URL, inPackage package: URL) throws -> URL {
+        let place = package.appendingPathComponent(keptOriginalsFolderName, isDirectory: true)
+            .appendingPathComponent(AudioBookParser.relativeName(of: source, in: base))
+        try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return place
+    }
+
+    /// Puts the converted file of each of `conversions` in its source's
+    /// place, under the source's own name, as the library converts a book it
+    /// already has whose .m4a, .m4b, .mp4, .m4v, or .mov file no reader may
+    /// open (B88): AVFoundation opens the AAC in it under any of those names,
+    /// so the book's record, manifest, and places stay as they are. Each is
+    /// put there in one step, so the book has a whole file at every moment.
+    /// With `keepingOriginals`, a copy of each source is kept first, where
+    /// `keepSources(of:from:inPackage:)` would move it, unless an attempt
+    /// that failed after it left one there.
+    /// - Throws: the file system's error; the sources from that one on stay
+    ///   as they were.
+    static func replaceSources(
+        of conversions: [Conversion],
+        from base: URL,
+        inPackage package: URL,
+        keepingOriginals: Bool
+    ) throws {
+        for conversion in conversions {
+            if keepingOriginals {
+                let kept = try keptPlace(of: conversion.source, from: base, inPackage: package)
+                if !FileManager.default.fileExists(atPath: kept.path) {
+                    try FileManager.default.copyItem(at: conversion.source, to: kept)
+                }
+            }
+            _ = try FileManager.default.replaceItemAt(conversion.source, withItemAt: conversion.converted)
         }
     }
 
