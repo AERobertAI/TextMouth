@@ -73,7 +73,12 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// discarding, and declining must leave all the typed text intact.
     func testEscapeKeepsTypedTextUntilDiscardIsConfirmed() throws {
         try requireSound("Typing into New from Text")
+        #if targetEnvironment(simulator)
+        let folder = try escapeActionFolder()
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_SHEET_ESCAPES": folder.path])
+        #else
         let app = try launch(sendingTheBook: false)
+        #endif
         openNewFromText(in: app)
         let text = app.textViews[Self.newBookTextArea]
         try type("The typesetter circled the missing comma.", intoFieldLabeled: Self.newBookTextArea, isTextArea: true, in: app)
@@ -82,7 +87,16 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try pressHardwareEscape()
         let discard = app.alerts["Discard your changes?"]
         XCTAssertTrue(discard.appears(within: Self.patience), "Escape did not ask about the draft:\n\(app.debugDescription)")
-        discard.buttons["Cancel"].tap()
+        // The next press is the alert's. UIKit can cancel it or wait for
+        // an explicit answer. Neither can invoke the sheet a second time.
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        try waitUntilStill(app)
+        #if targetEnvironment(simulator)
+        let actions = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(actions.count, 1, "Escape reached the draft behind its discard question")
+        #endif
+        if discard.exists { discard.buttons["Cancel"].tap() }
         XCTAssertTrue(discard.waitForNonExistence(timeout: Self.patience))
         XCTAssertEqual(text.value as? String, before)
         app.navigationBars["New Book from Text"].buttons["Cancel"].tap()
@@ -156,6 +170,33 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(headings.waitForNonExistence(timeout: Self.patience), "Escape left Headings open")
     }
 
+    /// A long press opens a heading's menu without following the heading.
+    /// Leave the menu before checking the sheet so a hidden title cannot
+    /// look like a dismissal.
+    func testEscapeDoesNotCloseHeadingsBehindItsContextMenu() throws {
+        try requireSound("Sending Escape to a heading's menu")
+        let app = try launchIntoTheReader()
+        let rows = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
+        let display = try XCTUnwrap(rows.firstIndex { $0.label == "Heading info display mode" })
+        let row = try XCTUnwrap(rows.dropFirst(display + 1).first { $0.type == .button })
+        let heading = app.buttons[row.label].firstMatch
+        heading.press(forDuration: 1.5)
+        let skip = app.buttons["Skip Section"]
+        XCTAssertTrue(skip.appears(within: Self.patience), "No menu for \(row.label):\n\(app.debugDescription)")
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        try waitUntilStill(app)
+        // Some systems leave a touch menu up until the next tap outside it.
+        if skip.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).tap() }
+        XCTAssertTrue(skip.waitForNonExistence(timeout: Self.patience))
+        let bar = app.navigationBars["Headings"]
+        XCTAssertTrue(bar.appears(within: Self.patience), "Escape also closed the sheet")
+        XCTAssertTrue(heading.exists, "Escape changed the selected heading")
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience), "Escape stopped working after the menu closed")
+    }
+
     /// Sounds used to depend on a separate SwiftUI key handler. Escape
     /// must do what Done does without a tap to change the keyboard focus.
     func testEscapeClosesSoundsAndLeavesSettingsOpen() throws {
@@ -193,9 +234,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         // The runner keeps the app's own log only on failure. Count the
         // handlers as well as checking which screen the listener gets.
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("SheetEscape-\(UUID().uuidString)", isDirectory: true)
-        try files.createDirectory(at: folder, withIntermediateDirectories: false)
-        defer { try? files.removeItem(at: folder) }
+        let folder = try escapeActionFolder()
         var previous = Set<URL>()
         let app = try launchIntoTheReader(environment: ["TEXTMOUTH_UI_SHEET_ESCAPES": folder.path])
         #else
@@ -239,6 +278,18 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try openAndClose("Bookmarks", key: "b", button: "Done")
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
+
+    #if targetEnvironment(simulator)
+    /// A directory specific to this launch counts actions even when a
+    /// second invocation would leave the same alert on screen.
+    private func escapeActionFolder() throws -> URL {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("SheetEscape-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+    #endif
 
     /// Close and Escape both leave the shortcuts. Command-slash must work
     /// again after its first release, even in the same launch.

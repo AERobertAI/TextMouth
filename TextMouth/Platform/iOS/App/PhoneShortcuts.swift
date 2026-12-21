@@ -240,6 +240,16 @@ final class PhoneShortcutHost: UIView {
 }
 
 extension UIView {
+    /// A compact context menu need not present a controller. UIKit
+    /// reports its appearance only while the interaction is active.
+    /// Check the visible hierarchy only when a sheet could take Escape.
+    var hasActiveContextMenu: Bool {
+        for case let menu as UIContextMenuInteraction in interactions where menu.menuAppearance != .unknown {
+            return true
+        }
+        return subviews.contains { $0.hasActiveContextMenu }
+    }
+
     /// A pending modal presentation or dismissal takes the old screen
     /// out of the responder chain before SwiftUI removes its views.
     var belongsToFrontScreen: Bool {

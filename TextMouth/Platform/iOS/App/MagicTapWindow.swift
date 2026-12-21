@@ -59,7 +59,9 @@ final class MagicTapWindow: UIWindow {
 
     /// A sheet behind another sheet, a menu or a question cannot answer.
     private var frontSheet: PhoneSheetEscapeHost? {
-        escapeHosts.allObjects.first { $0.window === self && $0.belongsToFrontScreen }
+        guard let sheet = escapeHosts.allObjects.first(where: { $0.window === self && $0.belongsToFrontScreen }),
+              !hasActiveContextMenu else { return nil }
+        return sheet
     }
 
     /// UIKit may deliver the shortcut's letter without the separate
