@@ -3117,9 +3117,8 @@ enum FileImportService {
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
-    /// the size the archive records for it. The converter carries on past an
-    /// audio file it cannot copy, so a file refused for its size is kept on
-    /// the budget and fails the import once conversion ends.
+    /// the size the archive records for it. A damaged audio file refuses the
+    /// book, naming it (B86); only one the archive lacks is passed over.
     /// - Parameter observer: told as each step on the staged package begins.
     /// - Throws: an `ImportFailure` naming the archive and the step that
     ///   failed; whatever was staged is removed first.
@@ -3153,10 +3152,9 @@ enum FileImportService {
             try run.begin(.readingSource)
             let hash = try md5Hash(of: zipURL)
             let archive = try ArchiveExtractor.open(zipURL)
-            let budget = ArchiveBudget()
-            let provider = try ArchiveFileProvider(wholeArchive: archive, budget: budget)
+            let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
             // Keep the same checked listing for the names, budget, audio
-            // and leftovers. Only conversion draws on the audio budget.
+            // and leftovers. Only conversion is held to the sizes budgeted.
             let source = provider.outsideBudget
             let metadata = try ImportedFileMetadata.readForImport(
                 from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
@@ -3176,7 +3174,7 @@ enum FileImportService {
 
             try run.begin(.convertingAudio, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try budget.admit(provider.inspection, extractingInto: audioDirectory)
+            try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = provider.listFiles().contains { path in
                 let lowercased = path.lowercased()
@@ -3187,9 +3185,6 @@ enum FileImportService {
                 version: isDAISY202 ? .daisy202 : .daisy3,
                 toDirectory: audioDirectory
             )
-            if let violation = budget.violation {
-                throw violation
-            }
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()

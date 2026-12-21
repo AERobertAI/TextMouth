@@ -175,51 +175,44 @@ package class CachingFileProvider: DAISYFileProvider {
 /// (TODO I05).
 package class ArchiveFileProvider: DAISYFileProvider {
     package let archive: Archive
-    /// The budget of an import that extracts the book's audio, or nil when
-    /// the book is only read. With one, each file is also held to the size
-    /// the archive records for it, and every file refused is kept on the
-    /// budget: the DAISY audio converter carries on past an audio file it
-    /// cannot copy, so the import learns of the refusal from the budget.
-    package let budget: ArchiveBudget?
     /// Whether each file is held to the size the archive records for it, as
-    /// a reader must whose archive was admitted by those sizes: within a
-    /// budget, or by the package guard (`PackageGuard`).
+    /// a reader must whose archive was admitted by those sizes: by an
+    /// import's budget (`ArchiveBudget`), or by the package guard
+    /// (`PackageGuard`).
     private let holdsToDeclaredSizes: Bool
     /// The archive's entries by path, read once: a book's every navigation,
     /// SMIL, text, and audio file is looked up by path (PERF20).
     private let index: IndexedArchive
 
-    /// A provider of `archive`'s files, read within `budget` when given, and
-    /// each held to the size the archive records for it within a budget or
-    /// when `holdingToDeclaredSizes` says so.
-    package convenience init(archive: Archive, budget: ArchiveBudget? = nil, holdingToDeclaredSizes: Bool = false) {
-        self.init(index: IndexedArchive(archive), budget: budget, holdingToDeclaredSizes: holdingToDeclaredSizes)
+    /// A provider of `archive`'s files, each held to the size the archive
+    /// records for it when `holdingToDeclaredSizes` says so.
+    package convenience init(archive: Archive, holdingToDeclaredSizes: Bool = false) {
+        self.init(index: IndexedArchive(archive), holdingToDeclaredSizes: holdingToDeclaredSizes)
     }
 
     /// Share the listing between conversion and the reads outside its budget.
-    private init(index: IndexedArchive, budget: ArchiveBudget?, holdingToDeclaredSizes: Bool) {
+    private init(index: IndexedArchive, holdingToDeclaredSizes: Bool) {
         self.index = index
         archive = index.archive
-        self.budget = budget
-        holdsToDeclaredSizes = holdingToDeclaredSizes || budget != nil
+        holdsToDeclaredSizes = holdingToDeclaredSizes
     }
 
     /// The optional title and the check for text left behind read the same
-    /// files without charging the audio conversion for them.
+    /// files without holding them to the sizes an audio import budgets by.
     package var outsideBudget: ArchiveFileProvider {
-        ArchiveFileProvider(index: index, budget: nil, holdingToDeclaredSizes: false)
+        ArchiveFileProvider(index: index, holdingToDeclaredSizes: false)
     }
 
     /// Count the entries in hand, including folders and links.
     package var inspection: ArchiveInspection { ArchiveInspection(entries: index.entries) }
 
     /// A provider of the files of `archive`, which an import takes for the
-    /// whole book, read within `budget` when given.
+    /// whole book, held to the archive's sizes as `init(archive:)` says.
     /// - Throws: What `ArchiveListing` throws for an archive that could be
     ///   read only in part (B76): `DAISYParserError.malformedXML` names the
     ///   first file left out.
-    package convenience init(wholeArchive archive: Archive, budget: ArchiveBudget? = nil) throws {
-        self.init(archive: archive, budget: budget)
+    package convenience init(wholeArchive archive: Archive, holdingToDeclaredSizes: Bool = false) throws {
+        self.init(archive: archive, holdingToDeclaredSizes: holdingToDeclaredSizes)
         try refuseShortListing(damage: DAISYParserError.malformedXML)
     }
 
@@ -325,10 +318,10 @@ package class ArchiveFileProvider: DAISYFileProvider {
     }
 
     /// Run `body`, which reads `entry`, naming an entry it finds too large,
-    /// or whose data cannot be unpacked, in the DAISY damage sentence and
-    /// keeping that on the budget. ZIPFoundation's own error for the second
-    /// is logged as `DAISY_ZIP_ERROR`, not shown. A failed write
-    /// (`WriteFailure`) is the error it was.
+    /// or whose data cannot be unpacked or fails its checksum, in the DAISY
+    /// damage sentence. ZIPFoundation's own error is logged as
+    /// `DAISY_ZIP_ERROR`, not shown. A failed write (`WriteFailure`) is the
+    /// error it was.
     package func withinBounds<Value>(of entry: Entry, _ body: () throws -> Value) throws -> Value {
         let reason: String
         do {
@@ -340,9 +333,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
         } catch {
             reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "DAISY_ZIP_ERROR")
         }
-        let damage = DAISYParserError.malformedXML(file: entry.path, reason: reason)
-        budget?.record(damage)
-        throw damage
+        throw DAISYParserError.malformedXML(file: entry.path, reason: reason)
     }
 }
 

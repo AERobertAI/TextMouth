@@ -403,14 +403,13 @@ final class ArchiveBudgetTests: XCTestCase {
     // MARK: - Charging
 
     /// Extraction may write what the admitted archives declare and no more:
-    /// the first byte past it stops extraction, and the refusal is kept.
+    /// the first byte past it stops extraction.
     func testChargesPastTheDeclaredTotalAreRefused() throws {
         let budget = ArchiveBudget(limits: Self.limits())
         try budget.admit(Self.inspection(size: 100), extractingInto: Self.destination)
 
         try budget.charge(60)
         try budget.charge(40)
-        XCTAssertNil(budget.violation)
         XCTAssertThrowsError(try budget.charge(1)) { error in
             XCTAssertEqual(error as? ArchiveBudgetError, .extractedPastDeclaredSize(declared: 100))
             XCTAssertEqual(
@@ -419,17 +418,6 @@ final class ArchiveBudgetTests: XCTestCase {
                     + "Get a fresh copy of the archive, then import it again."
             )
         }
-        XCTAssertEqual(budget.violation as? ArchiveBudgetError, .extractedPastDeclaredSize(declared: 100))
-    }
-
-    /// The first refusal recorded is the one kept.
-    func testFirstRecordedViolationIsKept() {
-        let budget = ArchiveBudget(limits: Self.limits())
-
-        budget.record(ArchiveEntryOverflow.pastDeclaredSize(path: "first.wav", declared: 1))
-        budget.record(ArchiveEntryOverflow.pastDeclaredSize(path: "second.wav", declared: 1))
-
-        XCTAssertEqual(budget.violation as? ArchiveEntryOverflow, .pastDeclaredSize(path: "first.wav", declared: 1))
     }
 
     /// A budget made without limits takes the current ones, which a test
