@@ -34,9 +34,10 @@ package final class MPEG4Boxes {
     package let bytes: OwnAudioBytes
     /// How many more boxes this reading may look at.
     private var boxesLeft = MPEG4Boxes.mostBoxes
-    /// Whether the walk ended because it had looked at `mostBoxes`, so that
-    /// boxes it never saw may hold anything.
-    package private(set) var reachedLimit = false
+    /// Whether boxes the walk never saw may hold anything: it ended because
+    /// it had looked at `mostBoxes`, or a box inside another says that it runs
+    /// past that one's end, so where the next would start isn't known.
+    package private(set) var missesBoxes = false
 
     /// A walk of the boxes of `bytes`.
     package init(_ bytes: OwnAudioBytes) {
@@ -82,7 +83,7 @@ package final class MPEG4Boxes {
         let room = range.upperBound - position
         guard room >= 8 else { return nil }
         guard boxesLeft > 0 else {
-            reachedLimit = true
+            missesBoxes = true
             return nil
         }
         boxesLeft -= 1
@@ -100,6 +101,8 @@ package final class MPEG4Boxes {
             size = UInt64(room)
         }
         guard size >= UInt64(headerLength) else { return nil }
+        // A file's own last box may be cut, as a download that broke off leaves it.
+        if size > UInt64(room), range.lowerBound > 0 { missesBoxes = true }
         return MPEG4Box(
             type: String(String.UnicodeScalarView(header[4..<8].map { Unicode.Scalar($0) })),
             content: (position + headerLength)..<(position + Int(min(size, UInt64(room)))),

@@ -51,18 +51,19 @@ package enum XiphAudio {
         return answer
     }
 
-    /// Whether `file` holds such audio, or is an MPEG-4 file whose sound
-    /// can't be told (`MPEG4SoundTracks.mustNotReachApple`). It reads a few
-    /// box headers of an MPEG-4 file and a few dozen bytes of any other.
+    /// Whether `file` holds such audio, or is an MPEG-4 or CAF file whose
+    /// sound can't be told (`MPEG4SoundTracks.mustNotReachApple`). It reads a
+    /// few box headers of an MPEG-4 file and a few dozen bytes of any other.
     package static func holds(_ file: OwnAudioBytes) -> Bool {
         let head = file.readUpTo(at: 0, count: 32)
         if FFmpegContainer.of(head) != nil { return true }
         switch AudioContentSniffer.kind(of: head) {
         case .caf:
-            // A CAF file names its codec at the end of its first chunk's
-            // fixed fields: the file's header takes 8 bytes, the chunk's 12,
-            // and the sample rate 8.
-            return ["opus", "vorb"].contains { head.suffix(from: min(28, head.count)).elementsEqual($0.utf8) }
+            // A CAF file names its codec at the end of the fixed fields of its
+            // first chunk, which must be `desc`: the file's header takes 8
+            // bytes, the chunk's 12, and the sample rate 8.
+            return !head.dropFirst(8).starts(with: Array("desc".utf8))
+                || ["opus", "vorb"].contains { head.dropFirst(28).elementsEqual($0.utf8) }
         case .wave, .aiff, .aifc, .au, .wave64:
             // No MPEG-4 file starts so, and hours of plain samples could read
             // as more little boxes than a reading looks at.

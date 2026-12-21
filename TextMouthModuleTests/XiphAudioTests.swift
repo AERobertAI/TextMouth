@@ -13,9 +13,10 @@ final class XiphAudioTests: XCTestCase {
         return url
     }
 
-    /// The start of a CAF file whose sound is in the codec `codec`.
-    private func caf(_ codec: String) -> [UInt8] {
-        Array("caff".utf8) + [0, 1, 0, 0] + Array("desc".utf8) + MPEG4TestFile.words(0, 32) + MPEG4TestFile.words(0x40E7_7000, 0)
+    /// The start of a CAF file whose sound is in the codec `codec`, which its
+    /// first chunk, of the type `chunk`, names.
+    private func caf(_ codec: String, chunk: String = "desc") -> [UInt8] {
+        Array("caff".utf8) + [0, 1, 0, 0] + Array(chunk.utf8) + MPEG4TestFile.words(0, 32) + MPEG4TestFile.words(0x40E7_7000, 0)
             + Array(codec.utf8) + [UInt8](repeating: 0, count: 20)
     }
 
@@ -27,6 +28,7 @@ final class XiphAudioTests: XCTestCase {
         let files: [(name: String, bytes: [UInt8], holds: Bool)] = [
             ("ogg", Array("OggS".utf8) + [UInt8](repeating: 0, count: 60), true),
             ("caf-opus", caf("opus"), true), ("caf-vorbis", caf("vorb"), true), ("caf-aac", caf("aac "), false),
+            ("caf-of-no-codec", caf("aac ", chunk: "free"), true), ("caf-cut-off", Array("caff".utf8) + [0, 1, 0, 0], true),
             ("m4a-opus", MPEG4TestFile.header(MPEG4TestFile.opus()), true),
             ("m4a-opus-second", MPEG4TestFile.header(MPEG4TestFile.mp4a(), MPEG4TestFile.opus()), true),
             ("3gp-vorbis", MPEG4TestFile.header(MPEG4TestFile.mp4a(object: 0xDD), brand: "3gp5"), true),
