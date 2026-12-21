@@ -531,19 +531,20 @@ final class StoreBackupTests: XCTestCase {
     /// Backs up a book whose file holds `old`, and puts a new package whose file holds `new` in its place with its
     /// pointer, as Replace Existing does. The new file has the old one's name, size and date.
     private func replace(_ old: String, with new: String, in sandbox: URL, backup: StoreBackup) throws -> (sent: StoreBackupResult, package: URL) {
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        let packages = try [("Old", old), ("New", new)].map { folder, content in
-            let package = try makePackage(in: sandbox.appendingPathComponent(folder, isDirectory: true), content: content)
-            let file = package.appendingPathComponent("book.epub")
-            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        /// A package in the folder `name`, whose book file holds `content` and has the date the two files share.
+        func package(_ name: String, content: String) throws -> URL {
+            let package = try makePackage(in: sandbox.appendingPathComponent(name, isDirectory: true), content: content)
+            let date = Date(timeIntervalSince1970: 1_800_000_000)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: package.appendingPathComponent("book.epub").path)
             return package
         }
-        let sent = try backUp(packages[0], with: backup)
-        let pointer = try XCTUnwrap(StoreFetch.pointer(in: packages[0]))
+        let first = try package("Old", content: old), second = try package("New", content: new)
+        let sent = try backUp(first, with: backup)
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: first))
         let known = try XCTUnwrap(pointer.files.first { $0.path == "book.epub" })
-        XCTAssertTrue(StoreBackup.isAsRecorded(packages[1].appendingPathComponent("book.epub"), by: known), "the two files differ in more than their bytes")
-        try StoreFetch.carryPointer(pointer, to: packages[1])
-        return (sent, packages[1])
+        XCTAssertTrue(StoreBackup.isAsRecorded(second.appendingPathComponent("book.epub"), by: known), "the two files differ in more than their bytes")
+        try StoreFetch.carryPointer(pointer, to: second)
+        return (sent, second)
     }
 
     /// A book's new file with the old one's name, size and date passed for the old one, and never went up. The first
