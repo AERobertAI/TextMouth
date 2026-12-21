@@ -77,7 +77,7 @@ final class FrontWindowKind: ObservableObject {
     /// Whether the keys pressed go to `window` or a sheet over it, as they do
     /// too while no window is key, between one key window and the next.
     private func hasKeyboard(_ window: NSWindow?) -> Bool {
-        guard let window, let keyWindow = keyWindow() else { return true }
+        guard let window, let keyWindow = self.keyWindow() else { return true }
         return WindowCommandRouting.rootWindow(for: keyWindow) === WindowCommandRouting.rootWindow(for: window)
     }
 

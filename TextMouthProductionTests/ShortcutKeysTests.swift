@@ -194,14 +194,14 @@ final class ShortcutKeysTests: XCTestCase {
     /// shows nor one said in words, whether the item or the whole menu is
     /// dimmed; the items beside it name theirs. It names its key as soon as it
     /// can be chosen.
-    func testADimmedItemNamesNoKey() throws {
+    func testADimmedItemNamesNoKey() {
         let manager = makeManager("dimmed")
         let menu = DimmedMenu()
         let size = NSSize(width: 200, height: 40)
         let row = DimmedMenuRow(menu: menu, keys: manager.keys(in: .library))
             .frame(width: size.width, height: size.height)
             .namesShortcutKeys(of: manager, in: .library)
-        try withHostedView(row, size: size, until: { ShownMenuKeys.contextMenu(in: $0) != nil }) { hosting in
+        withHostedView(row, size: size, until: { ShownMenuKeys.contextMenu(in: $0) != nil }) { hosting in
             let states: [(dims: DimmedMenu.Part, shown: [String])] = [
                 (.items, ["Edit", "Up", "Down", "Info [⌘I]"]),
                 (.nothing, ["Edit [⌘E]", "Up (Shift + Command + Up Arrow)", "Down (Shift + Command + Down Arrow)", "Info [⌘I]"]),

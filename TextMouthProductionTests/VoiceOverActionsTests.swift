@@ -48,7 +48,7 @@ final class VoiceOverActionsTests: XCTestCase {
     /// An action whose command has keys in force in its window says them after
     /// its name, in the Shortcuts tab's words, and one that no key runs says
     /// its name alone; each follows a key given, changed, and removed at once.
-    func testAnActionNamesItsKeysAndFollowsAChange() throws {
+    func testAnActionNamesItsKeysAndFollowsAChange() {
         let manager = KeyboardShortcutManager(
             userDefaults: makeSandboxedPreferences("voiceover-action-keys"),
             installsEventMonitor: false,
@@ -63,8 +63,9 @@ final class VoiceOverActionsTests: XCTestCase {
                 VoiceOverAction("Rename") {},
             ])
             .namesShortcutKeys(of: manager, in: .library)
-        try withHostedView(row, until: { !self.accessibilityElements(labelled: Self.rowLabel, in: $0).isEmpty }) { hosting in
-            func names() -> [String] {
+        withHostedView(row, until: { !self.accessibilityElements(labelled: Self.rowLabel, in: $0).isEmpty }) { hosting in
+            /// The row's actions as VoiceOver is given them now.
+            @MainActor func names() -> [String] {
                 accessibilityElements(labelled: Self.rowLabel, in: hosting).first?.accessibilityCustomActions().map(\.name) ?? []
             }
             XCTAssertEqual(names(), ["Move Up, Shift + Command + Up Arrow", "Add to Reading List", "Rename"])
