@@ -57,13 +57,13 @@ final class KeyboardFreezeProbeTests: XCTestCase {
     // MARK: - The Places
 
     /// Prints where the prompt's field, its switches, and its end stand in a
-    /// `ScrollView` and in the app's own container, at the default text size
-    /// and the largest: as it comes up, with the keyboard, and scrolled to its
-    /// end. The container is to scroll as a `ScrollView` does.
+    /// `ScrollView`, in the app's own container, and in the app's panel, at the
+    /// default text size and the largest: as it comes up, with the keyboard,
+    /// and scrolled to its end. All three are to scroll alike.
     func test05PlacesInAScrollViewAndInTheAppsContainer() throws {
         let keyboard = KeyboardWatch()
         for size in [DynamicTypeSize.large, .accessibility5] {
-            for container in [FieldContainer.scrollView, .fieldScrollView] {
+            for container in [FieldContainer.scrollView, .fieldScrollView, .panel] {
                 let controller = try windows.show(container.view(asksForKeyboard: true).dynamicTypeSize(size), isKey: true)
                 let window = try XCTUnwrap(controller.view.window)
                 /// Prints the places as they are `when`.
@@ -98,7 +98,8 @@ final class KeyboardFreezeProbeTests: XCTestCase {
             let frame = view.convert(view.bounds, to: window)
             return Int(frame.minY)...Int(frame.maxY)
         }
-        let shown = Int(window.safeAreaInsets.top)...Int(keyboardTop ?? window.bounds.maxY)
+        let top = Int(window.safeAreaInsets.top)
+        let shown = top...max(top, Int(keyboardTop ?? window.bounds.maxY))
         let switches = ResponderChain.views(under: window) { $0 is UISwitch }.map(span)
         var words = "field \(span(field))\(shown.contains(span(field)) ? "" : " OUT OF VIEW") of \(shown), switches \(switches)"
         if let scroll = scrollView(around: field) {
