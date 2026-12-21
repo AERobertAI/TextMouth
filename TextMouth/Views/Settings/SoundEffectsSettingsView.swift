@@ -19,10 +19,21 @@ struct SoundEffectsSettingsView: View {
                     Text(SoundEffectsSettingsWording.volumeCaption(percent: volumePercent))
                         .accessibilityHidden(true)
 
+                    // The Mac shows the slider's own label, "Volume", beside it, and
+                    // VoiceOver hears the longer one set on top. The iPhone shows
+                    // none, and VoiceOver hears the slider's own label joined to a
+                    // label set on top ("Volume, Sound effect volume", run
+                    // 50742757740), so there the own label is VoiceOver's words.
                     Slider(value: $soundEffectService.volume, in: 0...1, step: 0.05) {
+                        #if os(iOS)
+                        Text(SoundEffectsSettingsWording.volumeLabel)
+                        #else
                         Text(SoundEffectsSettingsWording.volumeTitle)
+                        #endif
                     }
+                    #if os(macOS)
                     .accessibilityLabel(SoundEffectsSettingsWording.volumeLabel)
+                    #endif
                     .accessibilityValue(SoundEffectsSettingsWording.volumeValue(percent: volumePercent))
                     .disabled(!soundEffectService.soundsEnabled)
                 }
