@@ -51,24 +51,10 @@ package struct PageInk {
     /// The ink of `image`; nil when Core Graphics cannot draw it, or it has
     /// no pixels.
     package init?(of image: CGImage) {
-        let count = CGFloat(image.width) * CGFloat(image.height)
-        guard count > 0 else { return nil }
-        let scale = min(1, (CGFloat(Self.maximumPixels) / count).squareRoot())
-        let width = max(1, Int(CGFloat(image.width) * scale)), height = max(1, Int(CGFloat(image.height) * scale))
-        var grays = [UInt8](repeating: 0, count: width * height)
-        let isDrawn = grays.withUnsafeMutableBytes { buffer in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
-                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
-            ) else { return false }
-            context.interpolationQuality = scale < 1 ? .medium : .none
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        guard isDrawn else { return nil }
-        self.width = width
-        self.height = height
-        self.grays = grays
+        guard let picture = PagePixels(of: image, atMost: Self.maximumPixels, inColour: false) else { return nil }
+        width = picture.width
+        height = picture.height
+        grays = picture.bytes
         (pixels, papers) = Self.inked(grays, width: width, height: height)
     }
 
