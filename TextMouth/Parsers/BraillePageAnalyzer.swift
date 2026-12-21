@@ -12,6 +12,23 @@ package struct BrailleStructure: Equatable, Sendable {
     /// For a book of several volumes (FMT56), where each volume that has
     /// text begins, in order; empty for any other book, and for one volume.
     package var volumeStarts: [BrailleVolumeStart] = []
+    /// Where a row that ends in a hyphen is followed by a row of the same
+    /// block, in order (DR07).
+    package var divisions: [BrailleDivision] = []
+}
+
+/// A place in a braille book's blocks where a row ends in a hyphen and the
+/// next row goes on the same block (DR07): a word divided between two lines,
+/// or a hyphen of the print that falls at a line's end. Both are the same
+/// cell, so the analyzer only says where they are, and `BrailleDividedWords`
+/// tells them apart by the book's own words.
+package struct BrailleDivision: Equatable, Sendable {
+    /// The index in the structure's blocks of the block both rows are in.
+    package var blockIndex: Int
+    /// The offset, in cells of the block's text, of the second row's first
+    /// cell. The blank cell that joins the rows is before it, and the
+    /// hyphen before that.
+    package var cellOffset: Int
 }
 
 /// Where one volume of a braille book of several volumes begins: the
@@ -205,7 +222,11 @@ package enum BraillePageAnalyzer {
                 ))
             }
             joined.blocks += part.blocks
-            // A page's first block is counted from the volume's own first.
+            // A division's block and a page's first block are counted from
+            // the volume's own first.
+            joined.divisions += part.divisions.map {
+                BrailleDivision(blockIndex: $0.blockIndex + blockBase, cellOffset: $0.cellOffset)
+            }
             joined.pages += part.pages.map { page in
                 var moved = page
                 moved.firstBlockIndex += blockBase
@@ -268,7 +289,7 @@ package enum BraillePageAnalyzer {
             pageNumbers.append(numbers)
             reader.read(kept, onPage: pageIndex)
         }
-        let (blocks, firstPlaceOfPage) = reader.finish()
+        let (blocks, divisions, firstPlaceOfPage) = reader.finish()
 
         // Say where each page begins: its first block, and the cell of that
         // block its first row begins at. Working from the last page back, a
@@ -281,7 +302,7 @@ package enum BraillePageAnalyzer {
             pageNumbers[index].firstBlockIndex = nextPlace.blockIndex
             pageNumbers[index].firstCellOffset = nextPlace.cellOffset
         }
-        return BrailleStructure(blocks: blocks, pages: pageNumbers)
+        return BrailleStructure(blocks: blocks, pages: pageNumbers, divisions: divisions)
     }
 
     // MARK: The two layouts of page numbers
@@ -1025,6 +1046,9 @@ package enum BraillePageAnalyzer {
         private var cells: [UInt8] = []
         /// Whether a blank is owed before the next cell.
         private var pendingBlank = false
+        /// The offset of the first cell of each row that follows a row ending
+        /// in a word's hyphen (DR07), in order.
+        private(set) var divisions: [Int] = []
 
         var isEmpty: Bool { cells.isEmpty }
 
@@ -1039,10 +1063,13 @@ package enum BraillePageAnalyzer {
         mutating func exchangeBuffer(with other: inout [UInt8]) {
             swap(&cells, &other)
             pendingBlank = false
+            divisions = []
         }
 
-        /// Adds the cells of a row (any blank cells in it are word breaks).
+        /// Adds the cells of a row (any blank cells in it are word breaks),
+        /// which is not blank when it follows another.
         mutating func append<Cells: Sequence>(row: Cells) where Cells.Element == UInt8 {
+            if BrailleCells.endsInWordHyphen(cells) { divisions.append(nextRowOffset) }
             // A row break counts as a blank between words.
             pendingBlank = pendingBlank || !cells.isEmpty
             for cell in row {
@@ -1111,6 +1138,8 @@ package enum BraillePageAnalyzer {
         let book: Book
         let width: Int
         private(set) var blocks: [BrailleBlock] = []
+        /// The divisions in the blocks' texts (DR07), in order.
+        private var divisions: [BrailleDivision] = []
         /// For each page that holds text, where its first row lands: the
         /// first block that has a row there, and the cell that row begins at
         /// in that block's text (nil for a page with no text).
@@ -1142,8 +1171,10 @@ package enum BraillePageAnalyzer {
             return text
         }
 
-        /// The string of `text`, which then gives its buffer back.
+        /// The string of `text`, the text of the next block, which then gives
+        /// its buffer back. Its divisions are noted as that block's.
         private mutating func finish(_ text: inout CellText) -> String {
+            divisions += text.divisions.map { BrailleDivision(blockIndex: blocks.count, cellOffset: $0) }
             let string = text.string
             text.exchangeBuffer(with: &spareBuffer)
             spareBuffer.removeAll(keepingCapacity: true)
@@ -1350,12 +1381,13 @@ package enum BraillePageAnalyzer {
             }
         }
 
-        /// Ends the last block. Returns the blocks and, for each page, where
-        /// its first row landed: the first block that has a row there, and
-        /// the cell of that block the row begins at (nil for a page with no text).
-        mutating func finish() -> (blocks: [BrailleBlock], firstPlaceOfPage: [PagePlace?]) {
+        /// Ends the last block. Returns the blocks, the divisions in them
+        /// and, for each page, where its first row landed: the first block
+        /// that has a row there, and the cell of that block the row begins at
+        /// (nil for a page with no text).
+        mutating func finish() -> (blocks: [BrailleBlock], divisions: [BrailleDivision], firstPlaceOfPage: [PagePlace?]) {
             closeOpenBlock()
-            return (blocks, firstPlaceOfPage)
+            return (blocks, divisions, firstPlaceOfPage)
         }
     }
 }

@@ -101,6 +101,20 @@ package enum BrailleCells {
         }
     }
 
+    /// Whether `cells`, each the byte of its dots, end in a word's hyphen
+    /// (DR07): ⠤ just after a cell that has a dot of the left column. After a
+    /// blank cell, ⠤ stands alone. After another ⠤ it ends English Braille
+    /// American Edition's dash, ⠤⠤, or its double dash, ⠤⠤⠤⠤ (Rule I §6).
+    /// After a cell of dots 4, 5, and 6 alone it is another sign of Unified
+    /// English Braille: the dash ⠠⠤ or the low line ⠨⠤ (Rules of Unified
+    /// English Braille 2024, §7.2), or the minus sign ⠐⠤ (§3.17). None of
+    /// those divides a word.
+    package static func endsInWordHyphen<Cells: BidirectionalCollection>(_ cells: Cells) -> Bool where Cells.Element == UInt8 {
+        let hyphen: UInt8 = 0x24, leftColumn: UInt8 = 0x07
+        guard cells.last == hyphen, let before = cells.dropLast().last else { return false }
+        return before != hyphen && before & leftColumn != 0
+    }
+
     /// The text of `cells` with every blank cell made a space, for a
     /// test's or a log's sake: "⠠⠮ ⠃⠕⠽" reads more easily than with U+2800.
     package static func spaced(_ cells: String) -> String {
