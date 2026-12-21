@@ -3,9 +3,10 @@ import XCTest
 /// B129, B137 and FR109. Only the runner's explicit VoiceOver probe can start
 /// these tests. The shared helper skips before launch if VoiceOver is on
 /// already and registers its teardown before the first enable.
-/// The lists must start on the choice in force and return to their row. For
-/// the command menus the VOPROBE lines record the destination without
-/// prescribing one; what a command did must be heard, wherever VoiceOver lands.
+/// The lists must start on the choice in force and return to their row, and
+/// Add to Library must return to its button. For the command menus the VOPROBE
+/// lines record the destination without prescribing one; what a command did
+/// must be heard, wherever VoiceOver lands.
 final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
     /// Sample speech before moving. A pending announcement might be the
     /// last thing said, so also step away and back to read the actual place.
@@ -110,6 +111,22 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         try turnOn(service, record: record)
         try pressUnderVoiceOver(row, called: name, until: { list.exists }, service: service, record: record)
         checkStart("CSV", of: name, service: service, record: record)
+    }
+
+    /// Cancel in Add to Library returns to the button that opened it, the last of the Library's bottom bar (FR109).
+    func testCancelInAddToLibraryReturnsToItsButton() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "choices-add")
+        let app = try launch(sendingTheBook: false)
+        let name = "Add to Library"
+        let button = app.buttons[name]
+        XCTAssertTrue(button.appears(within: Self.patience), app.debugDescription)
+        let sheet = app.navigationBars[name]
+        try turnOn(service, record: record)
+        try pressUnderVoiceOver(button, called: name, until: { sheet.exists }, service: service, record: record)
+        try pressUnderVoiceOver(sheet.buttons["Cancel"], called: "Cancel", until: { !sheet.exists }, service: service, record: record)
+        let place = landing(after: "Cancel", service: service, record: record).place ?? "nothing"
+        XCTAssertTrue(place.hasPrefix(name), "Cancel left VoiceOver on \(place)")
     }
 
     /// Use the same route for the view editor and the built-in row menu.

@@ -216,9 +216,9 @@ final class VoiceOverArrivalTests: XCTestCase {
     }
 
     #if os(iOS)
-    /// Only these five library targets are drawn by UIKit.
+    /// Only these six library targets are drawn by UIKit.
     func testEditModeUsesDistinctBarButtons() {
-        let buttons: [PhoneLibraryFocus] = [.moveSelection, .bookActions, .settings, .newFolder, .sort]
+        let buttons: [PhoneLibraryFocus] = [.moveSelection, .bookActions, .settings, .newFolder, .sort, .addToLibrary]
         XCTAssertTrue(buttons.allSatisfy(\.isBarButton))
         XCTAssertEqual(Set(buttons.map(\.barIdentifier)).count, buttons.count)
         XCTAssertFalse(PhoneLibraryFocus.exportCard.isBarButton)

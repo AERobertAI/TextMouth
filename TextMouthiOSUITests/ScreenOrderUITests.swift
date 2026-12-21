@@ -63,6 +63,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Mac's summary as its hint, "Import Folder…" (the spec, under "Adding a
     /// book"), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
     /// after them (the note on what only the Mac had went with DR27), and passes the audit.
+    /// Cancel leaves the Library with its button marked, so that VoiceOver can return to it (FR109).
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
@@ -79,6 +80,13 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             .newRecordingRow, .newRecordingSummary, .addFeedRow, .addFeedSummary, .addFromURLRow, .addFromURLSummary,
             .newFromTextRow, .newFromTextSummary,
         ])
+
+        let sheet = app.navigationBars["Add to Library"]
+        sheet.buttons["Cancel"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open")
+        let button = app.buttons["library-bar-addToLibrary"]
+        XCTAssertTrue(button.appears(within: Self.patience) && button.isHittable, "No marked button:\n\(app.debugDescription)")
+        XCTAssertEqual(button.label, "Add to Library")
     }
 
     // MARK: - Transcribe Audio

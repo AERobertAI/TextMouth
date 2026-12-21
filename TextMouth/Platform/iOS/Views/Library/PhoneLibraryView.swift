@@ -23,6 +23,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case newFolder
     /// Sort, in the bottom bar.
     case sort
+    /// Add to Library, the last button of the bottom bar.
+    case addToLibrary
     /// The Move button of Edit Mode, which the folder sheet returns to.
     case moveSelection
     /// The Edit Mode menu returns here when Export closes.
@@ -39,7 +41,7 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     /// Only UIKit's bar buttons need a direct request at dismissal. The other openers are list rows.
     var isBarButton: Bool {
         switch self {
-        case .settings, .newFolder, .sort, .moveSelection, .bookActions: return true
+        case .settings, .newFolder, .sort, .addToLibrary, .moveSelection, .bookActions: return true
         default: return false
         }
     }
@@ -610,13 +612,19 @@ struct PhoneLibraryView: View {
         Button {
             // Only a folder screen has a folder path. The Reading List
             // imports at Library Root and adds the books to the list (FU64).
-            PhoneImportCopier.shared.showAddToLibrary(at: rows.location)
+            PhoneImportCopier.shared.showAddToLibrary(at: rows.location) {
+                // A book sent by another app may have opened over the Library.
+                guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) else { return }
+                returnToBar(.addToLibrary)
+            }
         } label: {
             // The Mac's own Label, its plus and its title (`LibraryView`).
             Label(AddToLibraryWording.buttonTitle, systemImage: "plus")
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(PhoneRowWording.addToLibraryHint)
+        .accessibilityFocused($focus, equals: .addToLibrary)
+        .accessibilityIdentifier(PhoneLibraryFocus.addToLibrary.barIdentifier)
     }
 
     /// Both modes sort the same list and return focus to the same button.
