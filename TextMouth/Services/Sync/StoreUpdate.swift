@@ -239,9 +239,9 @@ extension StoreFetch {
     }
 
     /// Retire a former source only after its replacement has landed.
-    /// An older pointer may conceal a revision, so any differing bytes
-    /// must first be recoverable in Kept Copies. A retry after a stop
-    /// finds either the original or its verified copy (B141).
+    /// The checked digest tells an ordinary old edition from a local
+    /// revision. An unchecked pointer could still hide a revision even
+    /// when the file agrees with its digest (B141).
     private func retireSource(
         of pointer: StorePointer, in package: URL, source: String?, replacedBy manifest: StoreManifest
     ) throws -> String? {
@@ -255,7 +255,8 @@ extension StoreFetch {
               let new = manifest.files.first(where: { $0.path == name }),
               try Self.localFile(at: name, in: package) == .holding(sha256: new.sha256) else { return nil }
         guard case .holding(let digest) = try Self.localFile(at: prior.path, in: package) else { return prior.path }
-        if digest != new.sha256 { try keep(old, digest: digest, in: package) }
+        let checkedEdition = prior.isCacheNamedSource && digest == prior.sha256
+        if !checkedEdition, digest != new.sha256 { try keep(old, digest: digest, in: package) }
         guard try FileDigest.sha256(of: old) == digest else { throw UpdateDeferred() }
         try FileManager.default.removeItem(at: old)
         return prior.path

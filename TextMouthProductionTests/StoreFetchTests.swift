@@ -402,14 +402,17 @@ final class StoreFetchTests: XCTestCase {
     /// Existing (B141). The old source must neither take over the row
     /// nor travel as a second book on the next backup.
     func testAnOlderImportTakesAReplacementWithAnOrdinaryName() async throws {
-        try await checkReplacement(named: "book.txt", localEdit: false)
+        try await checkReplacement(named: "book.txt", replacing: .checked)
     }
+
+    /// Whether the bytes on disk are known to be the earlier edition.
+    private enum EarlierEdition { case checked, edited, unchecked }
 
     /// Replace Existing can take a differently named file. Once the old
     /// edition is checked, only a revision made here needs a kept copy.
     func testRenamedReplacementRetiresOnlyTheCheckedEdition() async throws {
-        for localEdit in [false, true] {
-            try await checkReplacement(named: "notes.txt", localEdit: localEdit)
+        for edition in [EarlierEdition.checked, .edited, .unchecked] {
+            try await checkReplacement(named: "notes.txt", replacing: edition)
         }
         // On a case-insensitive volume retiring the old spelling
         // here would also delete the file named by the record.
@@ -418,7 +421,7 @@ final class StoreFetchTests: XCTestCase {
 
     /// An older download is checked on upgrade before the replacement
     /// arrives. A local edit after that check is absent from the store.
-    private func checkReplacement(named newName: String, localEdit: Bool) async throws {
+    private func checkReplacement(named newName: String, replacing edition: EarlierEdition) async throws {
         let name = "content.md.edited.txt"
         let world = try makeWorld(named: name, recorded: false)
         try await downloadWithOlderVersion(world)
@@ -431,7 +434,13 @@ final class StoreFetchTests: XCTestCase {
         let checked = try XCTUnwrap(StoreFetch.pointer(in: peer)?.files.first { $0.path == name })
         XCTAssertTrue(checked.isCacheNamedSource)
         XCTAssertEqual(checked.sha256, try FileDigest.sha256(of: old))
+        let localEdit = edition != .checked
         if localEdit { try Data("A revision on this device.".utf8).write(to: old) }
+        if edition == .unchecked {
+            // An older device can have written the revision's digest
+            // under a manifest that never contained it.
+            try missUpdate(on: peer, named: name, to: world.backup.manifestName)
+        }
         let original = try Data(contentsOf: old)
         let kept = peer.appendingPathComponent(PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: old)))
         let replacement = world.original.deletingLastPathComponent().appendingPathComponent("Revised.tmb")
