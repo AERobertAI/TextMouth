@@ -484,6 +484,29 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytes)
     }
 
+    /// A book whose only file is gone from its package after the copy was recorded is no version to upload either:
+    /// each device that took it would delete its own file. Nothing goes up, not even another change, until the
+    /// package has a file of the book again.
+    func testABookThatLostItsOnlyFileIsNeverUploadedWithoutIt() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-lost")
+        let package = try makePackage(in: sandbox)
+        let file = package.appendingPathComponent("book.epub"), bytes = try Data(contentsOf: file)
+        let (backup, drive) = makeBackup(sandbox)
+        let sent = try backUp(package, with: backup)
+        let copied = drive.copiedNames
+        try FileManager.default.removeItem(at: file)
+        try Data("{}".utf8).write(to: package.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+        XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
+
+        try bytes.write(to: file)
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
+        let next = try backUp(package, with: backup)
+        XCTAssertEqual(next.manifest.contentPath, "book.epub")
+        XCTAssertTrue(next.manifest.files.contains { $0.path == TextMouthPaths.pictureDescriptionsFileName })
+    }
+
     /// A bookInfo.json change alone makes no new manifest.
     func testARecordChangeAloneNeedsNoNewManifest() throws {
         let files = [

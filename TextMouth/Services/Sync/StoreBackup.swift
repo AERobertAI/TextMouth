@@ -177,7 +177,8 @@ struct StoreBackup: Sendable {
         case overBudget
     }
 
-    /// The package's pointer says some of the book's files are not on this device, so it is not backed up from here.
+    /// Some of the book's files are not on this device, so it is not backed up from here: the package's pointer says
+    /// so, or none of the book's own files is left (`lostItsBookFiles`).
     struct FilesAreAway: Error, Equatable {}
 
     // MARK: Listing a package
@@ -297,6 +298,7 @@ struct StoreBackup: Sendable {
         // An unavailable legacy source must wait for a complete listing.
         if let source, PackageFileNames.isKeptCopy(source) || Self.couldBeCacheNamedSource(source),
            !files.contains(where: { $0.confirmedSource }) { throw FilesAreAway() }
+        if let pointer, Self.lostItsBookFiles(files, since: pointer) { throw FilesAreAway() }
         let bookFolder = folder.bookFolder(bookID)
         let present = Set(((try? folder.access.list(bookFolder)) ?? []).map(\.name))
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -412,11 +414,18 @@ struct StoreBackup: Sendable {
         entry.onThisDevice && size(of: url) == entry.size && StoreFetch.modified(url) == entry.modified
     }
 
+    /// Whether `files`, a package's files now, hold none of the book's own where `pointer` names some. What is left
+    /// is no version of the book: every other device would take its own copy of them for deleted.
+    private static func lostItsBookFiles(_ files: [PackageFile], since pointer: StorePointer) -> Bool {
+        pointer.files.contains { $0.role == "content" } && !files.contains { $0.role == "content" }
+    }
+
     /// Whether the traveling files of the package at `package` look changed since `pointer` was written: one
     /// was added or removed, or has another size or modification time. No file is read. A package that
-    /// can't be listed (it holds a symbolic link) reads as unchanged, since it is never backed up.
+    /// can't be listed (it holds a symbolic link), or that lost the book's own files, reads as unchanged, since it
+    /// is never backed up.
     static func looksChanged(_ package: URL, since pointer: StorePointer, source: String? = nil) -> Bool {
-        guard let listed = try? listedFiles(of: package, source: source) else { return false }
+        guard let listed = try? listedFiles(of: package, source: source), !lostItsBookFiles(listed, since: pointer) else { return false }
         let local = listed.filter { $0.travels }
         let recorded = Dictionary(
             pointer.files.filter { $0.travels && $0.onThisDevice }.map { ($0.path, $0) },
@@ -435,7 +444,8 @@ struct StoreBackup: Sendable {
     ///   not a copy this store tracks.
     /// - An older TextMouth could leave the package on another version or take the manifest's name
     ///   without the source it mistook for derived text. Check that version before uploading either.
-    /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
+    /// - A placeholder, a book with a file away, or one whose own files are gone is not whole here, and has nothing
+    ///   to upload.
     /// - Otherwise the files are compared with the pointer by size and time (`looksChanged`).
     static func look(at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil) -> StoreBackupLook {
         guard held == recorded, let pointer = StoreFetch.pointer(in: package),

@@ -504,7 +504,10 @@ final class StoreUpdateTests: XCTestCase {
             }
             let next = try nextVersion(world) { package in
                 if dropped {
-                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+                    // The book's file came under another name, which drops this one.
+                    try FileManager.default.moveItem(
+                        at: package.appendingPathComponent(Name.book), to: package.appendingPathComponent("edition.txt")
+                    )
                 } else {
                     try self.write("Their edition", as: Name.book, in: package)
                 }
