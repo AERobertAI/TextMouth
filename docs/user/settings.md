@@ -6,8 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 ## The tabs
 <!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift -->
 
-On the Mac, Escape closes Settings.
-If you are [recording a shortcut](settings-shortcuts.md#recording-a-double-press), Escape cancels the recording first.
+Settings has these tabs.
 
 Voice, Playback, Shortcuts, Text (substitution rules and repeated symbols), Braille (the language, the braille code, and its contraction), Sounds, Stats (listening time, streak, and books finished), Library (the Library window's views), Feeds (podcast and article feeds), Storage, and Miscellaneous.
 Every tab but Text and Library scrolls when it is taller than the window, its groups in boxes, and Tab, and VoiceOver as it moves, bring each control into view; the Text tab's rule list and the Library tab's list of views scroll by themselves.

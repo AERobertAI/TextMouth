@@ -29,20 +29,6 @@ final class SettingsTabFitTests: XCTestCase {
 
     // MARK: - The Tabs
 
-    /// The offscreen test window counts each close request. This proves
-    /// the Escape key reaches Settings' own window, whichever app is key.
-    func testEscapeRequestsClosingTheSettingsWindow() throws {
-        try TestMachine.skipUnlessGitHubRunner("Exercise the test window's silent handling of a close request")
-        let settings = try makeEnvironment().apply(to: SettingsView())
-        try withHostedView(settings.frame(width: windowSize.width, height: windowSize.height), size: windowSize, until: {
-            !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty
-        }) { hosting in
-            let window = try XCTUnwrap(hosting.window as? SilentTestWindow)
-            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
-            XCTAssertTrue(waitUntil { window.closesRefused == 1 })
-        }
-    }
-
     /// The window offers its eleven tabs in the order they have always had
     /// (Braille, added with FMT21, after Text, and Library, added on October
     /// 30, 2026, after Stats), each with a symbol that exists, and only Text
