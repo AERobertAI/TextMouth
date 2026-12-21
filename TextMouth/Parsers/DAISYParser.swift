@@ -518,7 +518,7 @@ package enum DAISYParser {
         reportIncompleteContent: (DAISYParserError) -> Void = DAISYParser.logIncompleteContent
     ) throws -> String {
         let provider = try makeFileProvider(from: url)
-        guard let version = detectVersion(in: provider) else {
+        guard let version = try detectVersion(in: provider) else {
             throw DAISYParserError.notDAISYBook
         }
 
@@ -549,7 +549,7 @@ package enum DAISYParser {
 
     /// An audio import already has the checked listing for this book.
     package static func readMetadata(in provider: DAISYFileProvider) throws -> DAISYMetadata? {
-        guard let version = detectVersion(in: provider) else {
+        guard let version = try detectVersion(in: provider) else {
             throw DAISYParserError.notDAISYBook
         }
 
@@ -576,7 +576,7 @@ package enum DAISYParser {
         guard !provider.listFiles().contains(where: PackageFileNames.liesInTMBPackage) else { return false }
         // A DAISY book, or an NLS BARD braille book, whose package has the
         // same form and imports as one book too (FMT56).
-        guard detectVersion(in: provider) != nil
+        guard (try? detectVersion(in: provider)) != nil
                 || BardBraillePackage.holdsPackage(inArchivePaths: provider.listFiles()) else { return false }
         let folders = packageFolders(inArchivePaths: provider.listFiles())
         return folders.count <= 1 || folders.contains("")
@@ -647,7 +647,8 @@ package enum DAISYParser {
 
     /// Detect the DAISY version by checking for format-specific signatures.
     /// Returns nil when the provider contains no DAISY package structure.
-    private static func detectVersion(in provider: DAISYFileProvider) -> DAISYVersion? {
+    /// - Throws: as `findDTBookXML(in:provider:)` throws.
+    private static func detectVersion(in provider: DAISYFileProvider) throws -> DAISYVersion? {
         let allFiles = provider.listFiles()
 
         // DAISY 2.02 packages use ncc.html (or the older .htm spelling) as
@@ -667,7 +668,7 @@ package enum DAISYParser {
 
         // A standalone DTBook can omit the OPF package. Inspect candidate XML
         // files rather than treating every archive containing XML as DAISY.
-        if findDTBookXML(in: allFiles, provider: provider) != nil {
+        if try findDTBookXML(in: allFiles, provider: provider) != nil {
             return .daisy3
         }
 
@@ -686,7 +687,7 @@ package enum DAISYParser {
         let allFiles = provider.listFiles()
         guard let opfPath = allFiles.first(where: { $0.lowercased().hasSuffix(".opf") }) else {
             // Try to find a standalone DTBook XML
-            guard let xmlPath = findDTBookXML(in: allFiles, provider: provider) else {
+            guard let xmlPath = try findDTBookXML(in: allFiles, provider: provider) else {
                 throw DAISYParserError.missingContent("No OPF or DTBook XML found")
             }
             return try convertDTBook(
@@ -706,7 +707,7 @@ package enum DAISYParser {
 
         // Last resort: find any .xml file that looks like DTBook
         if dtbookPaths.isEmpty {
-            if let xmlPath = findDTBookXML(in: allFiles, provider: provider) {
+            if let xmlPath = try findDTBookXML(in: allFiles, provider: provider) {
                 dtbookPaths.append(xmlPath)
             }
         }
@@ -823,14 +824,22 @@ package enum DAISYParser {
     /// file at import, so a DTBook is found whatever its encoding (UTF-16,
     /// ISO 8859-1, any declared one), however long its prolog, and under any
     /// file name. Only the first `scanLength` bytes of each file are looked
-    /// at; a file that cannot be read is passed over.
-    private static func findDTBookXML(in files: [String], provider: DAISYFileProvider) -> String? {
+    /// at.
+    /// - Throws: the error reading the first file that is damaged, when no
+    ///   other file is a DTBook: that one may be the book's own, which is
+    ///   then named rather than called absent (B86).
+    private static func findDTBookXML(in files: [String], provider: DAISYFileProvider) throws -> String? {
+        var damage: Error?
         for path in files where path.lowercased().hasSuffix(".xml") {
-            if let data = try? provider.readFile(at: path),
-               XMLDocumentSniffer.rootKind(of: data) == .dtbook {
-                return path
+            do {
+                if let data = try provider.readFileIfPresent(at: path), XMLDocumentSniffer.rootKind(of: data) == .dtbook {
+                    return path
+                }
+            } catch {
+                damage = damage ?? error
             }
         }
+        if let damage { throw damage }
         return nil
     }
 
@@ -842,7 +851,7 @@ package enum DAISYParser {
             // the book. A damaged DTBook gives no metadata, and the import
             // names the book by its file: the text extraction reports the
             // damage in its own words.
-            guard let xmlPath = findDTBookXML(in: allFiles, provider: provider) else { return nil }
+            guard let xmlPath = try findDTBookXML(in: allFiles, provider: provider) else { return nil }
             return try ImportCancellation.attempt { try DAISYDTBookHeadParser(path: xmlPath, in: provider).parse() }
         }
         let result = try DAISYOPFParser(path: opfPath, in: provider).parse()
