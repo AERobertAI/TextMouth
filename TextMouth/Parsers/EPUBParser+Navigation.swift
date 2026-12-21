@@ -125,7 +125,7 @@ extension EPUBParser {
     }
 
     /// What a spine item is to a reader, judged by its declared media type.
-    enum SpineItemRole {
+    private enum SpineItemRole {
         /// An HTML or XML document, read as a chapter.
         case document
         /// A resource the book uses, such as an image or a stylesheet, which
@@ -245,7 +245,7 @@ extension EPUBParser {
     /// do not change the role. HTML and XML types are documents, as they
     /// always were; images, sound, video, fonts, stylesheets, and scripts
     /// are resources; anything else is a document that cannot be read.
-    static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
+    private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
         let essence = (mediaType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
             .trimmingCharacters(in: .whitespaces)
             .lowercased()
@@ -407,6 +407,18 @@ extension EPUBParser {
         }
         chapter.title = chapter.headings.first?.text ?? fallbackTitle
         return PreparedChapter(markdown: markdown, chapter: chapter, path: document.path)
+    }
+
+    /// The paths of the documents the book's text is read from, in reading
+    /// order, each as the archive spells it. One the archive lacks is passed
+    /// over.
+    static func readingOrderPaths(archive: IndexedArchive, opfPath: String, opfData: OPFData) -> [String] {
+        opfData.spineItemRefs.compactMap { opfData.manifest[$0] }
+            .filter { spineRole(ofMediaType: $0.mediaType) == .document }
+            .compactMap { item in
+                let path = ParserUtilities.resolvedPackagePath(item.href, relativeTo: opfPath, preserveFragment: false)
+                return archive.file(at: path)?.path
+            }
     }
 
     /// Discover the EPUB 3 navigation document via its manifest properties and

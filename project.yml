@@ -1495,11 +1495,11 @@ targets:
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthProductionTests/MOBIFixture.swift
-      - TextMouthProductionTests/NarratedEPUBFixture.swift
       - TextMouthProductionTests/KF8Fixture.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/LegacyExcelTestSupport.swift
       - TextMouthProductionTests/LegacyPowerPointTestSupport.swift
+      - TextMouthProductionTests/NarratedEPUBFixture.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
       - TextMouthProductionTests/PDFTestFixtures.swift
       - TextMouthProductionTests/PageImageTestFixtures.swift

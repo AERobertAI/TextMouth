@@ -117,8 +117,8 @@ package struct EPUBNarration {
 
         // The documents of the reading order, then any other the overlays read.
         var listed: Set<String> = []
-        let paths = (Self.readingOrder(of: archive, opfPath: opfPath, opfData: opfData) + readings.map(\.document))
-            .compactMap { $0 }.filter { listed.insert($0).inserted }
+        let paths = (EPUBParser.readingOrderPaths(archive: archive, opfPath: opfPath, opfData: opfData)
+            + readings.compactMap(\.document)).filter { listed.insert($0).inserted }
         let elements = Dictionary(grouping: readings, by: \.document).mapValues { Set($0.map(\.element)) }
         let fragments = Dictionary(grouping: targets) { $0.path }.mapValues { Set($0.map { $0.target.fragment }) }
         var documents: [String: (number: Int, text: EPUBNarratedDocument)] = [:]
@@ -199,19 +199,6 @@ package struct EPUBNarration {
             }
         }
         return readings
-    }
-
-    /// The paths of the documents the book's text is read from, in order.
-    private static func readingOrder(
-        of archive: IndexedArchive, opfPath: String, opfData: EPUBParser.OPFData
-    ) -> [String?] {
-        opfData.spineItemRefs.compactMap { opfData.manifest[$0] }
-            .filter { EPUBParser.spineRole(ofMediaType: $0.mediaType) == .document }
-            .map { item in
-                archive.file(at: ParserUtilities.resolvedPackagePath(
-                    item.href, relativeTo: opfPath, preserveFragment: false
-                ))?.path
-            }
     }
 
     // MARK: Sections
