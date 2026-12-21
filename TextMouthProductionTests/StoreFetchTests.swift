@@ -254,6 +254,52 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(pending.manifestName, next.manifestName)
     }
 
+    /// An older import and an ordinary new import can meet at Replace
+    /// Existing (B141). The old device's update rule leaves the old file
+    /// in place. It must neither take over the row nor block Remove Download.
+    func testAnOlderImportTakesAReplacementWithAnOrdinaryName() async throws {
+        let name = "content.md.edited.txt"
+        let world = try makeWorld(named: name, recorded: false)
+        try await downloadWithOlderVersion(world)
+        let peer = world.placeholder
+        let old = peer.appendingPathComponent(name)
+        let original = try Data(contentsOf: old)
+        let replacement = world.original.deletingLastPathComponent().appendingPathComponent("Revised.tmb")
+        try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
+        let revised = Data("The second copy.".utf8)
+        let newName = FileImportService.stagedFileName(for: old)
+        let file = replacement.appendingPathComponent(newName)
+        try revised.write(to: file)
+        let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
+                        md5Hash: "notes", tmbDirectoryName: replacement.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: replacement)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.original), to: replacement)
+        let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        let result = try backup.back(up: replacement, bookID: bookID, source: newName)
+        try backup.markUploaded(package: replacement, bookID: bookID, result: result)
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: replacement))
+        XCTAssertFalse(pointer.files.contains { $0.path == name })
+        XCTAssertTrue(StoreBackup.travels(newName))
+        XCTAssertFalse(StoreBackup.travels(name))
+
+        // The host records the new source after applying the update.
+        let update = try await world.fetch.update(package: peer, to: result.manifestName, takesDerivedText: false)
+        XCTAssertEqual(update.contentPath, newName)
+        XCTAssertEqual(update.changedPaths, [newName])
+        let source = peer.appendingPathComponent(newName)
+        XCTAssertEqual(try Data(contentsOf: source), revised)
+        try book.makeBookInfo().saveRecord(to: peer)
+        XCTAssertFalse(StoreBackup.looksChanged(peer, since: try XCTUnwrap(StoreFetch.pointer(in: peer))))
+        let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        let removed = try await removal.removeDownload(of: peer, bookID: bookID, mayDownload: true)
+        XCTAssertEqual(removed.freedBytes, Int64(revised.count))
+        try letTheDriveDownloadAgain(world)
+        let fetched = try await world.fetch.fetch(package: peer)
+        XCTAssertEqual(fetched, newName)
+        XCTAssertEqual(try Data(contentsOf: source), revised)
+        XCTAssertEqual(try Data(contentsOf: old), original)
+    }
+
     /// On a device someone went back to 0.6.9 on, that version lists the
     /// safety copies it finds as the book's own files. Their names sort
     /// before "zebra.txt", so a device taking that version of the book

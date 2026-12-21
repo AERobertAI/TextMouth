@@ -13,6 +13,7 @@ extension StoreManifest.File {
     /// mark alone must never make the cache, index or a kept copy travel.
     var cacheSourceMark: Bool? {
         guard StoreBackup.couldBeCacheNamedSource(path) else { return nil }
+        if role == "other" { return false }
         return role == "content" ? cacheNamedSource : nil
     }
 
@@ -26,7 +27,10 @@ extension StoreManifest.File {
 
     /// Older manifests also called a Kindle page file content. Only
     /// override the usual role for the reserved names in question.
-    var isBookFile: Bool { reservedContent || StoreBackup.role(of: path) == "content" }
+    var isBookFile: Bool {
+        if StoreBackup.couldBeCacheNamedSource(path) { return role == "content" }
+        return reservedContent || StoreBackup.role(of: path) == "content"
+    }
 
     /// A real source travels even if its path starts with content.md.
     var travels: Bool { reservedContent || cacheSourceMark == true || StoreBackup.travels(path) }
@@ -43,6 +47,7 @@ extension StorePointer.File {
 
     /// Reconstruct the manifest role after a backup with no changes.
     var role: String {
+        if cacheNamedSource == false && StoreBackup.couldBeCacheNamedSource(path) { return "other" }
         return reservedContent == true ? "content" : StoreBackup.role(of: path)
     }
 

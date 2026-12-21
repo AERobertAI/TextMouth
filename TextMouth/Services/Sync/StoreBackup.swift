@@ -102,6 +102,11 @@ struct StoreBackup: Sendable {
     static func role(of relativePath: String, source: String? = nil) -> String {
         let top = PackageFileNames.topLevelName(relativePath)
         if relativePath == TextMouthPaths.bookInfoFileName { return "record" }
+        // A peer keeps a prior content.md.* file when the replacement
+        // arrives as book.txt. Never open or remove that loose file as
+        // the book once the row names its replacement.
+        if PackageFileNames.hasTextCachePrefix(top), let source, source != SyncPlaceholder.defaultContentName,
+           !PackageFileNames.isSource(top, of: source) { return "other" }
         return PackageFileNames.isPackageContentName(top, source: source) ? "content" : "other"
     }
 
@@ -448,12 +453,15 @@ struct StoreBackup: Sendable {
         let here = Set(files.map(\.path))
         // A file the copy leaves out, which an older TextMouth downloaded, is still known by its digest.
         let unlisted = StoreFetch.pointer(in: package)?.entriesToKeep(besides: Set(entries.map(\.path))) ?? []
+        // A replacement carries its predecessor's pointer, but its package
+        // need not contain the predecessor's content.md.* file.
+        let retained = unlisted.filter { $0.cacheNamedSource != false || here.contains($0.path) }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID,
             manifest: manifest, uploaded: uploaded,
             files: entries.map {
                 $0.pointerEntry(here: here.contains($0.path), modified: times[$0.path] ?? 0)
-            } + unlisted
+            } + retained
         )
         try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
     }
