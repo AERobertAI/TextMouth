@@ -715,6 +715,51 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// An older TextMouth leaves a protected source out, so a device can
+    /// have the book without its file. Once the password is removed there,
+    /// the file is listed without a mark, and must still reach this device.
+    /// Taken by 0.6.10, that version is passed over without a trace, so an
+    /// update of the app has to look at it once more (B141).
+    func testASourceAnOlderBackupFirstLeftOutReachesThisDevice() async throws {
+        let name = "content.md.notes.txt", plain = Data("The notes without a password.".utf8)
+        for passedOver in [false, true] {
+            let world = try makeWorld(named: name, recorded: false)
+            let package = world.placeholder
+            try makeBarePlaceholder(world, for: try publishFromOlderVersion(1, named: name, in: world, role: nil))
+            let nothing = try await world.fetch.fetch(package: package)
+            XCTAssertNil(nothing)
+            let sent = try publishFromOlderVersion(2, named: name, in: world, role: "content", revision: plain)
+            /// What the next scan finds, for a row naming `row`.
+            func look(naming row: String) -> StoreBackupLook {
+                StoreBackup.look(at: package, bookID: bookID, storeID: world.fetch.storeID, recorded: sent, held: sent, source: row)
+            }
+            if passedOver {
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+                pointer.manifest = sent
+                pointer.uploaded = sent
+                try StoreFetch.write(pointer, in: package)
+                XCTAssertEqual(look(naming: SyncPlaceholder.defaultContentName), .holdsAnotherVersion)
+                XCTAssertEqual(look(naming: name), .holdsAnotherVersion)
+                XCTAssertEqual(look(naming: "notes.txt"), .unchanged, "an ordinary book needs no such look")
+                // A file put here since is this device's own, to be uploaded.
+                let file = package.appendingPathComponent(name)
+                try Data("A replacement made here.".utf8).write(to: file)
+                XCTAssertEqual(look(naming: name), .changed)
+                try FileManager.default.removeItem(at: file)
+            }
+            let update = try await world.fetch.update(
+                package: package, to: sent, takesDerivedText: false, source: SyncPlaceholder.defaultContentName
+            )
+            XCTAssertEqual(update.contentPath, name)
+            XCTAssertTrue(update.changedContent)
+            XCTAssertTrue(StoreFetch.isMissingFiles(package))
+            let fetched = try await world.fetch.fetch(package: package)
+            XCTAssertEqual(fetched, name)
+            XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(name)), plain)
+            XCTAssertEqual(look(naming: name), .unchanged)
+        }
+    }
+
     /// On a device someone went back to 0.6.9 on, that version lists the
     /// safety copies it finds as the book's own files. Their names sort
     /// before "zebra.txt", so a device taking that version of the book

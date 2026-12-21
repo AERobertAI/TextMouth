@@ -71,14 +71,20 @@ extension StorePointer.File {
 
 extension StorePointer {
     /// An old update could advance the manifest name without taking a
-    /// change to this source. Let the usual update check it before any
-    /// upload. Ordinary books need no record or manifest read (B141).
+    /// change to this source, or a source it never had here. Let the
+    /// usual update check it before any upload. Ordinary books need no
+    /// record or manifest read (B141).
     func needsSourceCheck(in package: URL, source: String?) -> Bool {
         lazy var original = source ?? StoredBookRecord.sourceName(in: package)
-        return files.contains { file in
+        if files.contains(where: { file in
             file.onThisDevice && file.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(file.path)
                 && PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: original)
-        }
+        }) { return true }
+        // A row with such a name, or still a placeholder's, whose file is
+        // neither here nor listed: only the manifest can say where it is.
+        guard !files.isEmpty, !files.contains(where: { $0.role == "content" || PackageFileNames.isKeptCopy($0.path) }), let original,
+              original == SyncPlaceholder.defaultContentName || StoreBackup.couldBeCacheNamedSource(original) else { return false }
+        return !FileManager.default.fileExists(atPath: package.appendingPathComponent(original).path)
     }
 
     /// The entries that stay when this pointer is written anew with the files `named`, which leave them out: a file
@@ -471,12 +477,16 @@ struct StoreFetch: Sendable {
                     if prior.sha256 != file.sha256 { conflicts.append(file) }
                     return try Self.recoveredSource(prior)
                 }
-                guard let prior = known[file.path],
-                      prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) else { return file }
+                // The version's only book file is the book, also on a
+                // device that never had it: an older protected backup
+                // can have left it out until its password was removed.
+                let prior = known[file.path]
+                guard sources.count == 1 || prior?.isCacheNamedSource == true
+                        || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) else { return file }
                 // A checked pointer wins over an older writer. A pointer
                 // from that writer is itself suspect: take the manifest
                 // and preserve any differing local file on installation.
-                if prior.cacheNamedSource != nil, prior.sha256 != file.sha256 {
+                if let prior, prior.cacheNamedSource != nil, prior.sha256 != file.sha256 {
                     conflicts.append(file)
                     return try Self.source(file, knownAs: prior)
                 }
