@@ -148,6 +148,9 @@ package final class OwnAudioBytes {
     /// size, and when its content and its record last changed. Empty for
     /// bytes in memory.
     package let identity: [Int]
+    /// Whether a read of bytes the file held when it was opened has failed,
+    /// as when the disk fails or the file has been cut short since.
+    package private(set) var readFailed = false
 
     /// The bytes of the regular file at `path`; nil when it cannot be
     /// opened or is not a regular file. The file is opened non-blocking and
@@ -199,7 +202,10 @@ package final class OwnAudioBytes {
                 return pread(descriptor, base + filled, length - filled, off_t(offset + filled))
             }
             if got < 0, errno == EINTR { continue }
-            guard got > 0 else { throw OwnAudioError.truncated }
+            guard got > 0 else {
+                readFailed = true
+                throw OwnAudioError.truncated
+            }
             filled += got
         }
         return buffer

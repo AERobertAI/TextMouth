@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The question asked of every file before an Apple framework opens it:
@@ -50,19 +51,46 @@ final class XiphAudioTests: XCTestCase {
         let file = try write(MPEG4TestFile.header(MPEG4TestFile.opus()), named: "book.m4b", in: folder)
         var looks = 0
         /// The answer about `url`, counting each look into a file.
-        func ask(_ url: URL) -> Bool {
-            XiphAudio.isIn(url) { looks += 1; return XiphAudio.holds($0) }
+        func ask(_ url: URL) -> Bool? {
+            XiphAudio.isIn(url, look: { looks += 1; return XiphAudio.holds($0) })
         }
-        for _ in 0..<3 { XCTAssertTrue(ask(file)) }
+        for _ in 0..<3 { XCTAssertEqual(ask(file), true) }
         let link = folder.appendingPathComponent("link.m4b")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
-        XCTAssertTrue(ask(link))
+        XCTAssertEqual(ask(link), true)
         XCTAssertEqual(looks, 1, "an answer is kept")
 
         // Another file in its place, as a conversion leaves one, is asked about again.
         try Data(MPEG4TestFile.header(MPEG4TestFile.mp4a())).write(to: file, options: .atomic)
-        for _ in 0..<3 { XCTAssertFalse(ask(file)) }
+        for _ in 0..<3 { XCTAssertEqual(ask(file), false) }
         XCTAssertEqual(looks, 2)
+    }
+
+    /// A file whose bytes can't be read now is not taken for a harmless one:
+    /// one only in the cloud, one that can't be opened, and one cut short
+    /// while it is looked into. No reader may open it, no conversion is asked
+    /// for it, and it is looked into again once its bytes are there.
+    func testAFileThatCannotBeReadIsNotTakenForHarmless() throws {
+        let folder = try makeSandboxDirectory("xiph-audio-unreadable")
+        let aac = MPEG4TestFile.header(MPEG4TestFile.mp4a())
+        let file = try write(aac, named: "book.m4b", in: folder)
+        XCTAssertNil(XiphAudio.isIn(file, isDataless: { $0 == file }), "only in the cloud")
+
+        XCTAssertEqual(chmod(file.path, 0), 0)
+        XCTAssertNil(XiphAudio.isIn(file), "closed to TextMouth")
+        XCTAssertTrue(AudioFormatExtensions.isNeverDecodedInApp(file))
+        XCTAssertFalse(AudioFormatExtensions.mustBeConverted(file))
+        XCTAssertEqual(chmod(file.path, 0o644), 0)
+
+        let cutShort = XiphAudio.isIn(file, look: { bytes in
+            XCTAssertEqual(truncate(file.path, 8), 0)
+            return XiphAudio.holds(bytes)
+        })
+        XCTAssertNil(cutShort, "cut short while it was looked into")
+
+        try Data(aac).write(to: file)
+        XCTAssertEqual(XiphAudio.isIn(file), false)
+        XCTAssertFalse(AudioFormatExtensions.isNeverDecodedInApp(file))
     }
 
     /// Hours of plain samples are not taken for the boxes of an MPEG-4 file,
@@ -76,7 +104,7 @@ final class XiphAudioTests: XCTestCase {
         defer { try? handle.close() }
         try handle.seek(toOffset: 0x5249_4646)
         try handle.write(contentsOf: Data(Array(repeating: MPEG4TestFile.box("free"), count: MPEG4Boxes.mostBoxes + 1).joined()))
-        XCTAssertFalse(XiphAudio.isIn(file))
+        XCTAssertEqual(XiphAudio.isIn(file), false)
     }
 
     /// Nothing but a regular file is looked into: a folder and a missing file
@@ -86,11 +114,11 @@ final class XiphAudioTests: XCTestCase {
         let pipe = folder.appendingPathComponent("pipe.m4a")
         XCTAssertEqual(mkfifo(pipe.path, 0o644), 0, "could not make the pipe")
         for url in [folder, pipe, folder.appendingPathComponent("missing.m4a")] {
-            let isIn = XiphAudio.isIn(url) { _ in
+            let isIn = XiphAudio.isIn(url, look: { _ in
                 XCTFail("\(url.lastPathComponent) was looked into")
                 return true
-            }
-            XCTAssertFalse(isIn, url.lastPathComponent)
+            })
+            XCTAssertEqual(isIn, false, url.lastPathComponent)
         }
     }
 }

@@ -48,9 +48,9 @@ enum OggBookConversionResult: Equatable, Sendable {
     case waiting(OggConversionWait)
 }
 
-/// Why a book's audio can't be opened now: a file of it is one no reader may
-/// decode (`AudioFormatExtensions.isNeverDecodedInApp`), so it is converted
-/// first (B06, B88). Its words are what the reader says at Play, and the
+/// Why a book's audio can't be opened now: a file of it must be converted
+/// first (`AudioFormatExtensions.mustBeConverted`, B06, B88), since no reader
+/// may decode it. Its words are what the reader says at Play, and the
 /// reason the audio editor and a transcription give.
 enum AudioConversionNeeded: LocalizedError, LogDescribing {
     /// The conversion is under way, or waits its turn.
@@ -202,7 +202,7 @@ extension LibraryViewModel {
         oggConversion.enqueue(bookID: bookID) { [weak self] in
             guard let self else { return }
             let result = await self.convertOggBookAudio(
-                ofBook: bookID, holding: ImportAudioConverter.isNeverDecodedInApp, access: access
+                ofBook: bookID, holding: ImportAudioConverter.mustBeConverted, access: access
             )
             guard let title = self.bookByID(bookID)?.title else { return }
             switch result {
@@ -243,7 +243,7 @@ extension LibraryViewModel {
         guard let book = bookByID(bookID) else { return }
         if !oggConversion.isConverting(bookID) {
             let found = await OffMainWork.run {
-                Self.oggFiles(of: book, holding: ImportAudioConverter.isNeverDecodedInApp, access: .live)
+                Self.oggFiles(of: book, holding: ImportAudioConverter.mustBeConverted, access: .live)
             }
             guard found?.files.isEmpty == false else { return }
         }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 import TextMouthBase
@@ -21,16 +22,28 @@ package enum XiphAudio {
     private static let mostAnswers = 10_000
 
     /// Whether the file at `url` holds such audio, as `holds(_:)` says of its
-    /// bytes. False for a file that is only in the cloud, which is never
-    /// downloaded for the question and is asked about again once it is here,
-    /// and for anything that is not a regular file.
-    /// - Parameter look: What looks into a file not asked about before; a
-    ///   test counts its calls.
-    package static func isIn(_ url: URL, look: (OwnAudioBytes) -> Bool = holds) -> Bool {
-        guard !DatalessFiles.isDataless(url), let file = OwnAudioBytes(path: url.path) else { return false }
+    /// bytes. Nil while they can't be read, so that it may hold anything: the
+    /// file is only in the cloud, and is never downloaded for the question,
+    /// or it can't be opened or read to the place asked for. It is looked
+    /// into again then. False for anything that is not a regular file.
+    /// - Parameters:
+    ///   - isDataless: Whether a file is only in the cloud.
+    ///   - look: What looks into a file not asked about before; a test counts
+    ///     its calls.
+    package static func isIn(
+        _ url: URL,
+        isDataless: (URL) -> Bool = DatalessFiles.isDataless,
+        look: (OwnAudioBytes) -> Bool = holds
+    ) -> Bool? {
+        guard !isDataless(url) else { return nil }
+        guard let file = OwnAudioBytes(path: url.path) else {
+            var status = stat()
+            return stat(url.path, &status) == 0 && status.st_mode & S_IFMT == S_IFREG ? nil : false
+        }
         let identity = file.identity
         if let answer = answers.withLock({ $0[identity] }) { return answer }
         let answer = look(file)
+        guard !file.readFailed else { return nil }
         answers.withLock { answers in
             if answers.count >= mostAnswers { answers.removeAll() }
             answers[identity] = answer

@@ -250,6 +250,11 @@ enum ImportAudioConverter {
         AudioFormatExtensions.isNeverDecodedInApp(url)
     }
 
+    /// `AudioFormatExtensions.mustBeConverted(_:)`, which a conversion goes by.
+    static func mustBeConverted(_ url: URL) -> Bool {
+        AudioFormatExtensions.mustBeConverted(url)
+    }
+
     /// The tracks of the folder `folder` that the import converts whatever
     /// their extension and wherever the bytes alone settle it
     /// (`verdict(for:)` is `.convert`), found by the reader's own rules. A
@@ -263,7 +268,7 @@ enum ImportAudioConverter {
 
     /// What the import does about the file at `url`, going by its extension
     /// and its content: `.convert` when the extension is one the import
-    /// converts, no reader may decode the file (`isNeverDecodedInApp(_:)`:
+    /// converts, no reader may decode the file (`mustBeConverted(_:)`:
     /// Opus or Vorbis in any track of an MPEG-4 file, B88), or its first
     /// bytes are of a format it converts (`AudioContentSniffer`; a file is
     /// converted whatever it is named, and the guards refuse a converted
@@ -271,7 +276,7 @@ enum ImportAudioConverter {
     /// TextMouth plays; `.askAfinfo` when they do not settle it (MPEG-4,
     /// QuickTime, unrecognized or unreadable content).
     static func verdict(for url: URL) -> AudioContentSniffer.Verdict {
-        if isConvertedAtImport(url) || isNeverDecodedInApp(url) { return .convert }
+        if isConvertedAtImport(url) || mustBeConverted(url) { return .convert }
         return AudioContentSniffer.verdict(for: AudioContentSniffer.kind(of: url))
     }
 
