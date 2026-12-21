@@ -71,14 +71,20 @@ extension StorePointer.File {
 
 extension StorePointer {
     /// An old update could advance the manifest name without taking a
-    /// change to this source. Let the usual update check it before any
-    /// upload. Ordinary books need no record or manifest read (B141).
+    /// change to this source, or a source it never had here. Let the
+    /// usual update check it before any upload. Ordinary books need no
+    /// record or manifest read (B141).
     func needsSourceCheck(in package: URL, source: String?) -> Bool {
         lazy var original = source ?? StoredBookRecord.sourceName(in: package)
-        return files.contains { file in
+        if files.contains(where: { file in
             file.onThisDevice && file.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(file.path)
                 && PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: original)
-        }
+        }) { return true }
+        // A row with such a name, or still a placeholder's, whose file is
+        // neither here nor listed: only the manifest can say where it is.
+        guard !files.isEmpty, !files.contains(where: { $0.role == "content" || PackageFileNames.isKeptCopy($0.path) }), let original,
+              original == SyncPlaceholder.defaultContentName || StoreBackup.couldBeCacheNamedSource(original) else { return false }
+        return !FileManager.default.fileExists(atPath: package.appendingPathComponent(original).path)
     }
 
     /// This pointer with the book's own files away, when it says that all of them are here and every one is gone:
@@ -455,7 +461,13 @@ struct StoreFetch: Sendable {
         lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
                                     uniquingKeysWith: { first, _ in first })
         let listed = manifest.files
-        lazy var sources = listed.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }
+        // The names of the book's own files, a folder's just once.
+        lazy var sources = Set(listed.lazy.filter { file in
+            file.role == "content" && !PackageFileNames.isKindlePageFile(file.path) && !Self.isNamedAsKeptHere(file.path)
+        }.map { PackageFileNames.topLevelName($0.path) })
+        // An older TextMouth that took a replacement leaves the former
+        // file in its package, and goes on listing it beside the new one.
+        lazy var listsReplacement = sources.count == 2 && sources.contains(where: StoreBackup.isOrdinarySource)
         // A checked replacement can be away, or the row can still have
         // its placeholder name after a stop. The pointer then tells us
         // which ordinary name the last backup had to put back.
@@ -473,29 +485,37 @@ struct StoreFetch: Sendable {
         }()
         var conflicts: [StoreManifest.File] = []
         manifest.files = try manifest.files.compactMap { file in
-            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path), hasReplacement,
-               StoreBackup.isReplacedSource(file.path, by: source) {
-                // Save the peer's version without giving the book two
-                // sources or pointing its row away from the replacement.
-                conflicts.append(file)
-                return nil
-            }
-            // The same race can end after our upload. An old writer
-            // lists just the former name, so dropping the ordinary one
-            // as a deletion would leave no book. Keep its checked entry
-            // even after Remove Download, and restore it on the next backup.
-            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path),
-               sources.count == 1, let prior = replacement, StoreBackup.isReplacedSource(file.path, by: prior.path) {
-                if prior.sha256 != file.sha256 { conflicts.append(file) }
-                return try Self.recoveredSource(prior)
-            }
-            if file.role == "content", file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
-               let prior = known[file.path],
-               prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) {
+            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path) {
+                let isUnmarked = file.cacheSourceMark == nil
+                // Neither the book to open nor a second copy of it.
+                if isUnmarked, listsReplacement { return nil }
+                if hasReplacement, StoreBackup.isReplacedSource(file.path, by: source) {
+                    // Save the peer's version without giving the book two
+                    // sources or pointing its row away from the replacement.
+                    conflicts.append(file)
+                    return nil
+                }
+                // A marked source is the book its writer holds, even where
+                // it took the place of an ordinary file.
+                guard isUnmarked else { return file }
+                // The same race can end after our upload. An old writer
+                // lists just the former name, so dropping the ordinary one
+                // as a deletion would leave no book. Keep its checked entry
+                // even after Remove Download, and restore it on the next backup.
+                if sources.count == 1, let prior = replacement, StoreBackup.isReplacedSource(file.path, by: prior.path) {
+                    if prior.sha256 != file.sha256 { conflicts.append(file) }
+                    return try Self.recoveredSource(prior)
+                }
+                // The version's only book file is the book, also on a
+                // device that never had it: an older protected backup
+                // can have left it out until its password was removed.
+                let prior = known[file.path]
+                guard sources.count == 1 || prior?.isCacheNamedSource == true
+                        || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) else { return file }
                 // A checked pointer wins over an older writer. A pointer
                 // from that writer is itself suspect: take the manifest
                 // and preserve any differing local file on installation.
-                if prior.cacheNamedSource != nil, prior.sha256 != file.sha256 {
+                if let prior, prior.cacheNamedSource != nil, prior.sha256 != file.sha256 {
                     conflicts.append(file)
                     return try Self.source(file, knownAs: prior)
                 }

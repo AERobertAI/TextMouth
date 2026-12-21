@@ -6,6 +6,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## 0.6.11 (date to come)
 
+### Keyboard and VoiceOver on the iPhone
+
+- On the iPhone, a hardware keyboard's Escape now closes the sheet in front, including the list of shortcuts.
+  Escape and VoiceOver's two-finger scrub ask before discarding a recording, edits or nonblank text in New Book from Text.
+  They stop a running export.
+
 ### Syncing a book you replace
 
 - [Replace Existing](duplicate-books.md) now syncs books with file names starting with `content.md.`, such as `content.md.edited.txt`.

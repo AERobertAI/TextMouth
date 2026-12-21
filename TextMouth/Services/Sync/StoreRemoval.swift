@@ -394,6 +394,11 @@ struct StoreRemoval: Sendable {
     private func writePointer(for manifest: StoreManifest, manifestName: String, in package: URL, previous: StorePointer) throws {
         let files = manifest.files.map { file -> StorePointer.File in
             let known = previous.files.first { $0.path == file.path }
+            // An older TextMouth lists a source without the mark. The proof
+            // found the same bytes here, so one checked here stays checked,
+            // or that version's next omission would drop its digest (B141).
+            var file = file
+            if known?.isCacheNamedSource == true { file.cacheNamedSource = true }
             let exists = FileManager.default.fileExists(atPath: package.appendingPathComponent(file.path).path)
             let deletedHere = !exists && file.travels && known?.onThisDevice == true
             return file.pointerEntry(here: deletedHere || (exists && !file.isBookFile), modified: known?.modified ?? 0)

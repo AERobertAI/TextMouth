@@ -184,11 +184,11 @@ private struct PhoneIndexRecoveryContents: View {
                         .phoneWholeWords()
                         .accessibilityFocused($focus, equals: .result)
                     PhoneActionButton(title: PhoneAppWording.close, action: close)
-                        .keyboardShortcut(.cancelAction)
+                        .keyboardShortcut(.phoneCancelButton)
                 }
                 .padding()
             }
-            .accessibilityAction(.escape) { close() }
+            .phoneSheetEscape { close() }
             .onAppear { PhoneListFocus.focus(Focus.result, state: $focus) }
         } else if let recovery = library.indexRecovery {
             LibraryIndexRecoverySheet(
