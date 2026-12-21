@@ -169,6 +169,26 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(library.askForPasswordsBeforeImporting([folder.appendingPathComponent("missing.pdf")]) { carriedOn += 1 })
     }
 
+    /// The question names the only protected book being added, by the title the library lists it under while it is
+    /// locked, and speaks of several as a group, also once a password has opened some of them.
+    func testTheQuestionNamesTheOnlyProtectedBook() {
+        let files = ["Sluice Notes.pdf", "Weir No. 2.epub"].map {
+            ImportPasswordRequest.File(url: URL(fileURLWithPath: "/Users/reader/" + $0), format: .pdf, key: $0)
+        }
+        for (file, heading) in zip(files, ["Add “Sluice Notes”", "Add “Weir No. 2”"]) {
+            let one = ImportPasswordRequest(remaining: [file], proceed: {})
+            XCTAssertEqual(one.heading, heading)
+            XCTAssertEqual(one.explanation, "This book is protected by a password.")
+        }
+
+        var several = ImportPasswordRequest(remaining: files, proceed: {})
+        for stillLocked in [files, Array(files.suffix(1))] {
+            several.remaining = stillLocked
+            XCTAssertEqual(several.heading, "Add protected books")
+            XCTAssertEqual(several.explanation, "Some of these books are protected by a password.")
+        }
+    }
+
     /// VoiceOver hears each step of the Mac's question as it happens, at once: the question, that a password was wrong,
     /// and, before the import goes on, that the right one opened the book. Words that wait for their turn, as the
     /// iPhone's "Unlocked." does (FR107), are never said here, where the listener is away.
@@ -189,7 +209,7 @@ final class ProtectedImportTests: XCTestCase {
         library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: false, removePassword: false))
         wait(for: library, "the answer") { $0.importPasswordRequest == nil }
 
-        let words = [ProtectionWording.importHeading, ProtectionWording.wrongPassword, ProtectionWording.unlocked]
+        let words = ["Add “Sluice Notes”", ProtectionWording.wrongPassword, ProtectionWording.unlocked]
         XCTAssertEqual(heardAsTheImportWentOn, words.map { VoiceOverAnnouncement(message: $0, priority: .high) })
     }
 

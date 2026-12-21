@@ -48,7 +48,7 @@ struct UnlockChoice {
 /// keeps focus; nothing depends on colour.
 struct UnlockBookPanel: View {
     /// The book's title, for the heading "Unlock “Title”" (a request to add
-    /// several protected books gives its own `heading` instead).
+    /// protected books gives its own `heading` instead).
     var title = ""
     /// The heading and the line under it, when the panel is not for one
     /// opened book.

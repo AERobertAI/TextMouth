@@ -28,8 +28,32 @@ struct ImportPasswordRequest: Identifiable {
     var remaining: [File]
     /// How the attempts have gone.
     var state = UnlockPromptState()
+    /// The title of the only protected book, as the library lists it while
+    /// it is locked: its file's name (`FileImportService.publishLockedBook`).
+    /// Nil when several are asked about together.
+    private let title: String?
     /// Carries on with the import of everything chosen.
     let proceed: @MainActor () -> Void
+
+    /// The question about `remaining`, the protected files among those
+    /// chosen, whose import `proceed` carries on with.
+    init(remaining: [File], proceed: @escaping @MainActor () -> Void) {
+        self.remaining = remaining
+        title = remaining.count == 1 ? remaining[0].url.deletingPathExtension().lastPathComponent : nil
+        self.proceed = proceed
+    }
+
+    /// The panel's heading, which names the book when there is only one
+    /// (Q30). It says Add, not the Unlock of the question the reader asks,
+    /// which can follow Import Locked at once.
+    var heading: String {
+        title.map { ProtectionWording.importHeading(title: $0) } ?? ProtectionWording.importHeading
+    }
+
+    /// The line under the heading.
+    var explanation: String {
+        title == nil ? ProtectionWording.importExplanation : ProtectionWording.explanation
+    }
 }
 
 extension LibraryViewModel {
@@ -71,7 +95,7 @@ extension LibraryViewModel {
         #if os(macOS)
         guard importPasswordRequest == nil else { return false }
         importPasswordRequest = request
-        VoiceOverAnnouncer.announce(ProtectionWording.importHeading)
+        VoiceOverAnnouncer.announce(request.heading)
         #else
         waitingProtectedImports.append(request)
         advanceProtectedImports()
@@ -291,8 +315,8 @@ private struct ImportPasswordPresenter: ViewModifier {
             Group {
                 if let request = libraryViewModel.importPasswordRequest {
                     UnlockBookPanel(
-                        heading: ProtectionWording.importHeading,
-                        explanation: ProtectionWording.importExplanation,
+                        heading: request.heading,
+                        explanation: request.explanation,
                         offersRemoval: false,
                         importLocked: { libraryViewModel.importProtectedBooksLocked() },
                         state: request.state,
