@@ -123,6 +123,23 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertNil(target(chapters, chapter: 0, shown: 0..<10, forward: false))
     }
 
+    /// A chapter longer than a page with no sentence mark in it, as a Thai one
+    /// is, still turns its pages: where the sentence begins too far back for
+    /// the passage to reach the place, the passage begins at the place.
+    func testPagingGoesOnInALongTextWithoutSentences() {
+        let text = String(repeating: "word ", count: 50)
+        var shown = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 102)
+        var starts = [shown.lowerBound]
+        // Bounded, so a page that comes back can't loop forever.
+        for _ in 0..<5 {
+            guard let next = PhonePassagePolicy.pageTarget(chapters: [text], chapter: 0, shown: shown, forward: true, maximumLength: 102) else { break }
+            shown = PhonePassagePolicy.passage(in: text, at: next.offset, maximumLength: 102)
+            starts.append(shown.lowerBound)
+        }
+        XCTAssertEqual(starts, [0, 100, 200])
+        XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 95, maximumLength: 102).lowerBound, 0)
+    }
+
     // MARK: - Listen from Here
 
     /// A moved selection wins; then the rotor's sentence; then the start.
