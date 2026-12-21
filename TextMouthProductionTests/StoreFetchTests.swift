@@ -395,8 +395,29 @@ final class StoreFetchTests: XCTestCase {
         let second = try publishFromOlderVersion(2, named: name, in: world, role: role)
         _ = try await world.fetch.update(package: world.original, to: second, takesDerivedText: false)
         XCTAssertTrue(StoreFetch.isMissingFiles(world.original))
+
+        // Stop after the pointer is written and before the replacement
+        // arrives. The retry must still ask for the revised blob.
+        let revision = try XCTUnwrap(newer.manifest.files.first { $0.path == name })
+        world.drive.setNotDownloaded(revision.blob)
+        do {
+            try await world.fetch.fetch(package: world.original)
+            XCTFail("the revised source is not available yet")
+        } catch { XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: bookID.uuidString.lowercased())) }
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.original))
+        world.drive.setNotDownloaded(revision.blob, false)
         try await world.fetch.fetch(package: world.original)
         XCTAssertEqual(try Data(contentsOf: source), revised)
+
+        // For B141 the version named by the pointer still has stale or
+        // missing bytes. Repair it for devices that have no earlier copy.
+        if role != "other" {
+            let restored = try XCTUnwrap(StoreFetch.pointer(in: world.original))
+            XCTAssertTrue(StoreBackup.looksChanged(world.original, since: restored))
+            let repair = try backup.back(up: world.original, bookID: bookID, source: name)
+            XCTAssertNotEqual(repair.manifestName, second)
+            XCTAssertEqual(repair.manifest.files.first { $0.path == name }?.sha256, revision.sha256)
+        }
 
         // The other device is updated, takes a version the older one published, and then the newer file.
         let third = try publishFromOlderVersion(3, named: name, in: world, role: role)

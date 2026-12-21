@@ -20,9 +20,13 @@ extension StoreManifest.File {
     /// Preserve that distinction across every checkpoint, including the
     /// previous digest of a download that has not yet landed.
     func pointerEntry(here: Bool, modified: Int64 = 0, digest: String? = nil) -> StorePointer.File {
-        StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
-                          onThisDevice: here, reservedContent: reservedContent ? true : nil,
-                          cacheNamedSource: cacheSourceMark)
+        // A recovered source must stay recognizable across a failed
+        // download. Mark it for another backup only once it lands.
+        var mark = cacheSourceMark
+        if !here, role == "content", mark == false { mark = true }
+        return StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
+                                 onThisDevice: here, reservedContent: reservedContent ? true : nil,
+                                 cacheNamedSource: mark)
     }
 
     /// Older manifests also called a Kindle page file content. Only
@@ -380,20 +384,20 @@ struct StoreFetch: Sendable {
         lazy var source = package.flatMap { StoredBookRecord.sourceName(in: $0) }
         lazy var known = Dictionary((package.flatMap { Self.pointer(in: $0) }?.files ?? []).map { ($0.path, $0) },
                                     uniquingKeysWith: { first, _ in first })
-        manifest.files = manifest.files.compactMap { file in
+        manifest.files = try manifest.files.compactMap { file in
             // 0.6.9 and 0.6.10 can send the old bytes with unrelated
             // changes such as new descriptions. A fresh fetch can take
             // them, but they must never displace a known revision.
             if file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
                let prior = known[file.path], prior.sha256 != file.sha256,
                prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) {
-                return Self.source(file, knownAs: prior)
+                return try Self.source(file, knownAs: prior)
             }
             guard PackageFileNames.isKeptCopy(file.path) else { return file }
             let isRecorded = !PackageFileNames.isKeptCopy(file.path, source: source)
             if file.role == "content" { return isRecorded || !Self.isNamedAsKeptHere(file.path) ? file : nil }
             guard isRecorded else { return nil }
-            return Self.source(file, knownAs: known[file.path])
+            return try Self.source(file, knownAs: known[file.path])
         }
         // A protected book's old backup can omit the source altogether.
         // Never drop the only reference to its blob after Remove Download.
@@ -401,9 +405,7 @@ struct StoreFetch: Sendable {
         if !manifest.files.contains(where: { $0.role == "content" }) {
             for prior in known.values where !prior.onThisDevice && prior.isCacheNamedSource {
                 guard !manifest.files.contains(where: { $0.path == prior.path }) else { continue }
-                let entry = prior.manifestEntry
-                guard Self.isSafe(entry) else { throw SyncProblem.damaged(file: entry.path) }
-                manifest.files.append(entry)
+                manifest.files.append(try Self.recoveredSource(prior))
             }
         }
         return manifest
@@ -413,10 +415,24 @@ struct StoreFetch: Sendable {
     /// name. Leave a local copy in place for the next backup. A file
     /// that is away keeps its digest. With no prior copy, take the one
     /// the manifest lists.
-    private static func source(_ file: StoreManifest.File, knownAs known: StorePointer.File?) -> StoreManifest.File? {
-        if known?.onThisDevice == true { return nil }
-        var own = known?.manifestEntry ?? file
+    private static func source(_ file: StoreManifest.File, knownAs known: StorePointer.File?) throws -> StoreManifest.File? {
+        if let known {
+            guard !known.onThisDevice else { return nil }
+            return try recoveredSource(known)
+        }
+        var own = file
         own.role = "content"
+        return own
+    }
+
+    /// This digest came from the pointer, so check it just like an
+    /// incoming entry. The manifest still lacks these bytes. False in
+    /// this in-memory entry asks the next backup to put them back (B141).
+    private static func recoveredSource(_ prior: StorePointer.File) throws -> StoreManifest.File {
+        var own = prior.manifestEntry
+        guard isSafe(own) else { throw SyncProblem.damaged(file: own.path) }
+        own.role = "content"
+        if prior.isCacheNamedSource { own.cacheNamedSource = false }
         return own
     }
 
