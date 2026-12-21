@@ -1302,6 +1302,26 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// Reset Timer, picked on the Sleep Timer control while the book on screen
+    /// loads over one that plays, starts that book too once it has loaded, and
+    /// the first plays on with the timer reset until then. It once did
+    /// nothing, without a word (B148).
+    func testResetTimerWhileABookLoadsStartsThatBookOnceItHasLoaded() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerResetLoading")
+        let timer = startTimer(in: pair.first)
+        let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+
+        PhoneReaderModel(session: pair.session).perform(.resetSleepTimer)
+
+        XCTAssertTrue(loading.isLoading, "The load should still be under way")
+        XCTAssertEqual(timer.remainingSeconds, 30 * 60, "The timer was not reset")
+        XCTAssertEqual(timer.ownerID, pair.first.readerID, "The book heard until then has lost the timer")
+        XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed }, "The book never took over")
+        XCTAssertTrue(loading.isPlaybackActivelyAdvancing, "The book does not play")
+        XCTAssertEqual(timer.ownerID, loading.readerID, "The book heard has no timer")
+    }
+
     /// With no other book open, a timer set in a book that loads stands still
     /// until that book plays, as on the Mac: a load can take longer.
     func testATimerSetWhileTheOnlyBookLoadsStandsStillUntilItPlays() throws {

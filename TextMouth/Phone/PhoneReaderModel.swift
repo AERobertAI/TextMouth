@@ -477,10 +477,11 @@ final class PhoneReaderModel {
     /// again at its full length and the book plays, as the Mac's Reset Timer
     /// does (`SleepTimerView`, "Restarts the timer at its full length and
     /// plays the book."), and the Mac's "Timer reset: 15:00 remaining." is
-    /// said a moment later, since VoiceOver reads nothing after an action.
-    /// Does nothing with no timer running, or while the book loads.
+    /// said a moment later, since VoiceOver reads nothing after an action. A
+    /// book that loads plays once it has loaded (B148). Does nothing with no
+    /// timer running.
     func restartSleepTimer() {
-        guard let reader, !reader.isLoading, reader.sleepTimerService.isActive else { return }
+        guard let reader, reader.sleepTimerService.isActive else { return }
         let said = collect {
             reader.restartSleepTimer(startPlaybackIfNeeded: false)
         }
