@@ -174,6 +174,31 @@ class SizeSettingsTests(unittest.TestCase):
                     self.assertIn(item, command, github)
                 self.assertEqual("SWIFT_LTO=YES" in command, github)
 
+    def test_app_size_build_names_the_profile_on_every_size_line(self):
+        # TL90: `app-size.py build` names the profile the build actually used (light on a Mac, full on GitHub).
+        app_size = load("app_size", SCRIPTS / "ios" / "app-size.py")
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            derived = Path(folder)
+            products = derived / "Build" / "Products" / app_size.PRODUCTS_FOLDER
+            products.mkdir(parents=True)
+            app_size.make_sample_bundle(products)
+            for github, expected_profile in ((False, LIGHT), (True, FULL)):
+                with on_github(github), mock.patch.object(app_size, "run_build", return_value=0):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        status = app_size.main(["build", "--derived-data", str(derived), "--summary"])
+                    self.assertEqual(status, 0, expected_profile)
+                    headlines = [line for line in out.getvalue().splitlines() if line.startswith(app_size.SUMMARY_PREFIX)]
+                    self.assertEqual(len(headlines), 3, headlines)
+                    self.assertTrue(headlines[0].startswith(f"Size: iPhone app ({expected_profile} build): "), headlines[0])
+                    self.assertTrue(headlines[1].startswith(f"Size: iPhone app ({expected_profile} build) IPA: "), headlines[1])
+                    self.assertTrue(
+                        headlines[2].startswith(f"Size: iPhone app ({expected_profile} build) App Store download, estimated"),
+                        headlines[2],
+                    )
+
     def test_the_makefile_passes_them_to_the_build_rule_for_release_only(self):
         makefile = (SCRIPTS.parent / "Makefile").read_text()
         self.assertIn("SIZE_PROFILE = auto", makefile)
