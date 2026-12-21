@@ -678,10 +678,11 @@ extension LibraryViewModel {
     /// have been counted before B95, when a paragraph of Chinese, Japanese,
     /// or Thai was one word. Any other book has its words counted again as
     /// it is opened, not at launch (`BookContentIndex.recountWords(in:)`).
+    /// Asked of every book on the main actor, so it looks at no file: the
+    /// pass's worker does (`recordHoldsOtherWordCount(than:)`).
     nonisolated static func mayHoldOldWordCount(_ book: Book) -> Bool {
-        guard !book.format.isAudio, let words = book.totalWordCount, let characters = book.totalCharacterCount,
-              characters / mostCharactersPerSpacedWord > words else { return false }
-        return !book.isPasswordProtected && !book.isRefusedAsItIs
+        guard !book.format.isAudio, let words = book.totalWordCount, let characters = book.totalCharacterCount else { return false }
+        return characters / mostCharactersPerSpacedWord > words
     }
 
     /// The most UTF-16 units to a word, its space included, that a text with
@@ -693,8 +694,10 @@ extension LibraryViewModel {
 
     /// Whether the index in `book`'s package holds words an older rule
     /// counted, or a count the book's row has not taken. The statistics pass
-    /// loads a book of few words only then, so not at every launch.
+    /// loads a book of few words only then, so not at every launch, and never
+    /// one with a password (FR41) or one whose refusal still stands (B79).
     nonisolated private static func recordHoldsOtherWordCount(than book: Book) throws -> Bool {
+        guard !book.isPasswordProtected, !book.isRefusedAsItIs else { return false }
         guard let index = try BookInfo.load(from: book.tmbDirectory).contentIndex else { return true }
         return index.holdsOldWordCounts || index.totalWordCount != book.totalWordCount
     }
