@@ -329,6 +329,10 @@ final class LibraryViewModel: ObservableObject {
     /// Each keeps its own destination and continuation.
     var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
 
+    /// The books whose readers an import opens once the Mac asks for no
+    /// password, in order (`openReader(afterImportOf:)`).
+    var waitingReaders: [UUID] = []
+
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
     @Published var importPasswordRequest: ImportPasswordRequest? {
@@ -814,7 +818,7 @@ final class LibraryViewModel: ObservableObject {
     }
 
     /// Both the password prompt and the archive question use one sheet.
-    private var needsPasswordSheet: Bool {
+    var needsPasswordSheet: Bool {
         importPasswordRequest != nil || collectionQuestion != nil
     }
 

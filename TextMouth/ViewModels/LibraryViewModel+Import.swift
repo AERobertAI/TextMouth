@@ -373,7 +373,7 @@ extension LibraryViewModel {
                         // the alert says why nothing was.
                         progress.clear()
                         if opensReader {
-                            self.readerOpener(listedBookID)
+                            self.openReader(afterImportOf: listedBookID)
                         } else {
                             self.presentAlreadyInLibrary(source.title, listed: self.bookByID(listedBookID))
                         }
@@ -581,7 +581,7 @@ extension LibraryViewModel {
             presentAlert(warning, title: ImportProgressWording.bookImportedTitle)
             end?.isToldInLibrary = true
         } else if openAfterImport {
-            readerOpener(book.id)
+            openReader(afterImportOf: book.id)
         }
         tell(end, of: [book], opensReader: openAfterImport && imported.warning == nil, request: request)
     }

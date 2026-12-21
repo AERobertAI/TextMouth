@@ -283,6 +283,42 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertEqual(heard, words.map { VoiceOverAnnouncement(message: $0, priority: .high) })
     }
 
+    /// The reader an import opens waits while a password is asked for, a selection's or an archive's, since its window would
+    /// cover the Library window, where the question is (Q30). Once no question is left, Cancel being an answer too, the
+    /// readers open in order.
+    func testNoReaderCoversAQuestionThatFollows() throws {
+        try prepare()
+        let locked = try lockedPDF()
+        let library = LibraryViewModel(initializeServices: false)
+        let books = ["Sluice Notes", "Weir Log"].map {
+            Book(title: $0, format: .pdf, filePath: "/Users/reader/\($0).pdf", md5Hash: $0)
+        }
+        library.library = Library(books: books)
+        let opened = OpenedBooks(recordingFor: library)
+        let archive = UUID()
+        /// Checks that no reader opens once the question that ended has closed.
+        @MainActor func expectNoReader(over question: String) {
+            waitForWordsAfterAnswers()
+            XCTAssertEqual(opened.ids, [], "a reader opened over \(question)")
+        }
+
+        for book in books + books.prefix(1) {
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {
+                library.openAfterImport(book.id, request: ImportRequest(opensAfterImport: true))
+            })
+        }
+        library.askCollectionPassword(id: archive, name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        library.importProtectedBooksLocked()
+        expectNoReader(over: "the archive's question")
+        library.endCollectionQuestion(id: archive, unlocked: true)
+        expectNoReader(over: "the second selection's question")
+        library.importProtectedBooksLocked()
+        expectNoReader(over: "the last selection's question")
+        library.cancelImportSheet()
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(opened.ids, books.map(\.id))
+    }
+
     // MARK: - Adding
 
     /// A locked PDF comes in locked: its file's name is its title, no cache or index of text is written, and its package holds none of its words.

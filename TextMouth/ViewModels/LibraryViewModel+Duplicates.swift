@@ -305,13 +305,10 @@ extension LibraryViewModel {
 
     /// Opens the reader of `bookID`, a book an import added, when `request`
     /// asked for that, its batch was not cancelled, and the book is still in
-    /// the library.
+    /// the library (`openReader(afterImportOf:)`).
     func openAfterImport(_ bookID: UUID?, request: ImportRequest) {
-        guard let bookID,
-              request.opensAfterImport,
-              !request.isCancelled,
-              library.books.contains(where: { $0.id == bookID }) else { return }
-        readerOpener(bookID)
+        guard let bookID, request.opensAfterImport, !request.isCancelled else { return }
+        openReader(afterImportOf: bookID)
     }
 
     // MARK: - Answering

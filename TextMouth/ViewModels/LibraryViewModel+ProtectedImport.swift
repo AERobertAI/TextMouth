@@ -102,10 +102,13 @@ extension LibraryViewModel {
 
     /// Asks about the next selection that waits. Never replace a question
     /// in the shared password sheet. An archive can also ask while a book
-    /// waits, and gets the sheet after that book.
+    /// waits, and gets the sheet after that book. With no question left, the
+    /// readers that waited open once the sheet has closed.
     func advanceProtectedImports() {
-        guard importPasswordRequest == nil, collectionQuestion == nil,
-              let next = waitingProtectedImports.popFirst() else { return }
+        guard !needsPasswordSheet else { return }
+        guard let next = waitingProtectedImports.popFirst() else {
+            return VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.openWaitingReaders() }
+        }
         if waitingProtectedImports.isEmpty { waitingProtectedImports = [] }
         importPasswordRequest = next
     }
@@ -259,6 +262,30 @@ extension LibraryViewModel {
     }
 }
 
+// MARK: - The Readers Imports Open
+
+extension LibraryViewModel {
+    /// Opens the reader of `bookID`, a book that an import added or found.
+    /// While the Mac asks for a password it waits, since its window would
+    /// cover the Library window, where that question is (Q30). The iPhone's
+    /// question covers the reader instead.
+    func openReader(afterImportOf bookID: UUID) {
+        waitingReaders.append(bookID)
+        openWaitingReaders()
+    }
+
+    /// Opens the readers that waited, in order, unless another password is
+    /// asked for by now. A book that has left the library opens none.
+    private func openWaitingReaders() {
+        #if os(macOS)
+        guard !needsPasswordSheet else { return }
+        #endif
+        let bookIDs = waitingReaders
+        waitingReaders = []
+        for bookID in bookIDs where bookByID(bookID) != nil { readerOpener(bookID) }
+    }
+}
+
 // MARK: - After a Password Is Taken Off
 
 extension LibraryViewModel {
@@ -332,8 +359,7 @@ private struct ImportPasswordPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(
             get: {
-                libraryViewModel.mayPresentImportSheet(.password)
-                    && (libraryViewModel.importPasswordRequest != nil || libraryViewModel.collectionQuestion != nil)
+                libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
             },
             // Only an answer settles it, as with the import questions.
             set: { _ in }
