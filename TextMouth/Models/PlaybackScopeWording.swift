@@ -139,6 +139,20 @@ enum PlaybackScopeWording {
         }
     }
 
+    /// The place's own voice among its choices, on a device that has not
+    /// installed it. It is kept, and reads where it is installed.
+    static var missingVoice: String {
+        // Translators: A choice of the Voice pop-up button in Feed Info, Folder Settings, and the Reading List's settings. It stands for the voice already chosen there, on another device or before it was deleted, whose name isn't known because it isn't installed on this device.
+        InterfaceText.line("playbackScope.missingVoice", "A voice that isn't installed here")
+    }
+
+    /// The global voice's name in `unsetVoice(_:setBy:)`, where none was
+    /// chosen or the one chosen is not installed.
+    static var systemVoice: String {
+        // Translators: Stands for a voice's name inside "Use the global setting (…)", when no voice was chosen in Settings or the one chosen isn't installed on this device: the system then reads with its own default voice. Lowercase in English.
+        InterfaceText.line("playbackScope.systemVoice", "the system's default voice")
+    }
+
     // MARK: Books With Settings of Their Own
 
     /// The line that counts the books that keep their own settings and so
