@@ -410,11 +410,18 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
     /// Makes the changes shown, off the main thread, in the book as the
     /// library holds it now: the book's open readers show the cleaned text,
     /// VoiceOver hears how many corrections were made, and the sheet
-    /// closes. A failure is shown, with Close, and spoken.
+    /// closes. A failure is shown, with Close, and spoken. Rules saved since
+    /// they were shown, as when Apply is pressed at once after editing them,
+    /// would change something else: that is shown and said first, and
+    /// nothing changes until Apply is pressed again.
     func apply() async {
         guard canApply, let preview, let rules, let library else { return }
         guard !isRefusedWhileTranscribing(TranscriptCleanupWording.applyFailed) else { return }
         phase = .working(TranscriptCleanupWording.applyingLine)
+        guard await services.loadRules() == rules else {
+            phase = .ready
+            return await refresh()
+        }
         let book = library.bookByID(self.book.id) ?? self.book
         // The transcript's text is rewritten: an Edit Text session of it
         // would take the new text for the user's edit. An edit saved but not

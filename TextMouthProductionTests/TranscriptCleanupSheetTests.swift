@@ -423,6 +423,36 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(announcements.messages, [])
     }
 
+    /// Apply makes only the changes shown (FR96's check). Rules saved since,
+    /// as when it is pressed at once after editing them, are read again, and
+    /// what they change is shown and said while the transcript stays as it
+    /// was; Apply pressed again makes that.
+    func testApplyShowsWhatRulesSavedMeanwhileChangeBeforeItChangesAnything() async throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Rules Saved Meanwhile")
+        let book = try transcribedBook(in: world)
+        let supply = RulesSupply(lookup())
+        let announcements = SheetAnnouncements()
+        let model = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices(
+            supply: supply,
+            announcements: announcements
+        ))
+        await model.load()
+        let own = TranscriptCleanupRuleSet(version: 5, date: "2026-10-05", rules: [rule("pier", "jetty")])
+        supply.lookup = TranscriptCleanupRuleFile.Lookup(rules: own, source: .user, userCopy: .used, builtInVersion: 4)
+
+        await model.apply()
+
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.summaryLine, "1 correction in 1 sentence.")
+        XCTAssertEqual(announcements.messages, [model.announcement].compactMap { $0 })
+        XCTAssertNil(try note(of: book), "changes were made that the sheet never showed")
+
+        await model.apply()
+
+        XCTAssertEqual(try note(of: book)?.corrections, 1)
+        XCTAssertEqual(try note(of: book)?.rulesVersion, 5)
+    }
+
     /// A transcription of the book begun after the sheet opened, as from
     /// another window, keeps Apply from acting, and the sheet says why.
     func testApplyWaitsForATranscriptionBegunMeanwhile() async throws {
@@ -734,6 +764,14 @@ final class TranscriptCleanupSheetTests: XCTestCase {
     /// transcribed with the scripted narration and installed as its text.
     private func transcribedBook(in world: IntegrationWorld, title: String = "Breakwater Notes") throws -> Book {
         try TranscriptCleanupFixtures.transcribedBook(in: world, title: title).book
+    }
+
+    /// What `book`'s transcript records of its last cleanup; nil for none.
+    private func note(of book: Book) throws -> TranscriptCleanupNote? {
+        guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return transcript.cleanedUp
     }
 
     /// The buttons VoiceOver can land on below `root`.

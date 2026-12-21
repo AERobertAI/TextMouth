@@ -38,9 +38,10 @@ struct PhoneTranscriptCleanupSheet: View {
         // Closed meanwhile, the sheet could not say that the work failed.
         .interactiveDismissDisabled(!model.isIdle)
         .task { await model.load() }
-        .onChange(of: model.phase) { old, _ in
+        .onChange(of: model.phase) { old, new in
             // Why a cleanup or its undo failed, or nothing can be cleaned up any more: the buttons it was asked with go.
-            if old != .checking, let words = model.announcement { PhoneLibraryEdit.announceResult(words) }
+            // A sheet ready again says its own lines, once it has read them.
+            if old != .checking, new != .ready, let words = model.announcement { PhoneLibraryEdit.announceResult(words) }
         }
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
             guard closing.kind == .cleanupRules else { return }
