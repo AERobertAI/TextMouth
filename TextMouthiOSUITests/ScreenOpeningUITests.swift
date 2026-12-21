@@ -176,7 +176,18 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// when Escape has already been pressed once in this launch.
     func testEscapeReturnsToTheReaderFromThreeKeyboardOpenedSheets() throws {
         try requireSound("Sending the reader's keyboard shortcuts")
+        #if targetEnvironment(simulator)
+        // The runner keeps the app's own log only on failure. Count the
+        // handlers as well as checking which screen the listener gets.
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("SheetEscape-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: folder) }
+        var previous = Set<URL>()
+        let app = try launchIntoTheReader(environment: ["TEXTMOUTH_UI_SHEET_ESCAPES": folder.path])
+        #else
         let app = try launchIntoTheReader()
+        #endif
 
         /// Wait for both transitions. A sheet that vanished as it opened
         /// would otherwise make a broken shortcut look as if it worked.
@@ -187,8 +198,20 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             assertStaysOpen(bar, in: app)
             XCTAssertTrue(bar.buttons[button].exists, "Missing \(button) in \(title)")
             try pressHardwareEscape()
-            XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience), "Escape left \(title) open:\n\(app.debugDescription)")
+            let closed = bar.waitForNonExistence(timeout: Self.patience)
+            #if targetEnvironment(simulator)
+            // Print before the first assertion so a failure reports whether
+            // any handler ran, even when XCTest ends the case immediately.
+            let current = Set(try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+            let routes = try current.subtracting(previous).map { try String(contentsOf: $0, encoding: .utf8) }
+            print("FU78 \(title) Escape via \(routes)")
+            previous = current
+            #endif
+            XCTAssertTrue(closed, "Escape left \(title) open:\n\(app.debugDescription)")
             XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "Leaving \(title) closed the reader")
+            #if targetEnvironment(simulator)
+            XCTAssertEqual(routes.count, 1, "A single Escape must run \(title)'s action once")
+            #endif
         }
 
         try openAndClose("Sleep Timer", key: "t", button: "Close")

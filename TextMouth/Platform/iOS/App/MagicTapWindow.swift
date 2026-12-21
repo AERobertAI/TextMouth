@@ -55,15 +55,18 @@ final class MagicTapWindow: UIWindow {
             // away, or send one press to both a child and its parent.
             guard let self, let sheet, sheet.window === self, sheet.belongsToFrontScreen,
                   self.strokes.take(.keyboardEscape, flags: [], at: time) else { return }
-            #if DEBUG
-            // Leave the route in a UI test's diagnostics, without logging
-            // what the listener typed or what the sheet contains.
-            if PhoneLaunchRequest.runsInSandbox(ProcessInfo.processInfo.environment) {
-                NSLog("Sheet Escape reached the application fallback") // l10n: no (UI test diagnostic)
-            }
-            #endif
-            sheet.action?()
+            self.answerEscape(in: sheet, afterDispatch: true)
         }
+    }
+
+    /// A double dismissal of the same sheet can look like a single one
+    /// in the interface tree. Let the simulator test count actual calls.
+    private func answerEscape(in sheet: PhoneSheetEscapeHost, afterDispatch: Bool) {
+        guard let action = sheet.action else { return }
+        action()
+        #if DEBUG && targetEnvironment(simulator)
+        PhoneLaunchRequest.recordSheetEscape(afterDispatch: afterDispatch, in: ProcessInfo.processInfo.environment)
+        #endif
     }
 
     /// The same gate protects the recorder even if a sheet opens mid-press.
@@ -80,8 +83,8 @@ final class MagicTapWindow: UIWindow {
             // Offer a plain Escape to the front sheet alone. Even if its
             // handler opens a question, this same press can go no further.
             if PhoneKeyPresses.isSheetEscape(key.keyCode, flags: key.modifierFlags),
-               let answer = frontSheet?.action {
-                answer()
+               let sheet = frontSheet {
+                answerEscape(in: sheet, afterDispatch: false)
                 return false
             }
             guard let host = shortcutHost else { return true }
