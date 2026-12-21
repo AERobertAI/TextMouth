@@ -416,43 +416,31 @@ package struct HeadingSweep {
 // MARK: - Time Formatting Helper
 
 package enum TimeFormatting {
-    /// Format seconds to h:mm:ss or m:ss (for visual display)
+    /// Format seconds to h:mm:ss or m:ss (for visual display), in the
+    /// digits of the interface's region.
     package static func format(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
             // Translators: Shown in place of a time (hours, minutes and seconds) that is not a usable number, such as an enormous or missing length.
             return InterfaceText.line("timeFormatting.unknownLength", "Unknown")
         }
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-        if hours > 0 {
-            return "\(hours):" + String(format: "%02d:%02d", minutes, secs)
-        }
-        return String(format: "%d:%02d", minutes, secs)
+        return totalSeconds.interfaceClock()
     }
 
     /// Format seconds as spoken words for VoiceOver (e.g. "1 hour, 3 minutes, 45 seconds").
-    /// Omits zero-valued leading fields so "0:54:35" becomes "54 minutes, 35 seconds".
+    /// Omits zero-valued fields so "0:54:35" becomes "54 minutes, 35 seconds".
+    ///
+    /// The system writes the words, and what stands between them, as the
+    /// interface's language does: "1 Stunde, 3 Minuten und 45 Sekunden",
+    /// "1小时3分钟45秒钟". A list of the three parts
+    /// (`ListFormatStyle`) would be English with an "and" in Canada and
+    /// India.
     package static func spoken(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
             // Translators: Spoken in place of a length of time that is not a usable number, such as an enormous or missing length.
             return InterfaceText.line("timeFormatting.spoken", "Unknown duration")
         }
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        var parts: [String] = []
-        if hours > 0 {
-            parts.append(CountWording.hours(hours))
-        }
-        if minutes > 0 {
-            parts.append(CountWording.minutes(minutes))
-        }
-        if secs > 0 || parts.isEmpty {
-            parts.append(CountWording.seconds(secs))
-        }
-        return parts.joined(separator: ", ")
+        return Duration.seconds(totalSeconds)
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(InterfaceLanguage.current.locale))
     }
 
     /// External metadata and estimates can contain invalid or enormous values.

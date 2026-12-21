@@ -4,8 +4,8 @@ import XCTest
 @testable import TextMouthParsers
 
 /// Every decimal and percent the interface shows or speaks is written as its language and region write one (B94, R15): the
-/// decimal mark, the digits, and the side the percent sign stands on. English in the United States reads as it always has.
-/// Pure: no window, no audio.
+/// decimal mark, the digits, and the side the percent sign stands on; so is every time, on a clock and in words (B151).
+/// English in the United States reads as it always has. Pure: no window, no audio.
 final class InterfaceNumberTests: XCTestCase {
 
     // MARK: - The Shared Formatter
@@ -135,6 +135,66 @@ final class InterfaceNumberTests: XCTestCase {
             }
         }
         XCTAssertEqual(ReaderTimeWording.shownPercent(247.0 / 2_000 * 100, fractionDigits: 1), "12.3%")
+    }
+
+    // MARK: - Times
+
+    /// The reader, the library, Book Information, and the audio editor show a time with the region's digits, and with a colon
+    /// between its parts in every language, where Go to Time takes it apart again. Indonesian's own clock has points there.
+    func testClockTimesHaveTheRegionsDigits() {
+        let cases: [(language: String, region: String, short: String, long: String, tenths: String)] = [
+            ("en", "US", "0:54", "2:13:05", "12:04.3"),
+            ("de", "DE", "0:54", "2:13:05", "12:04,3"),
+            ("id", "ID", "0:54", "2:13:05", "12:04,3"),
+            ("ar", "EG", "٠:٥٤", "٢:١٣:٠٥", "١٢:٠٤٫٣"),
+            ("ar", "AE", "0:54", "2:13:05", "12:04.3"),
+            ("fa", "IR", "۰:۵۴", "۲:۱۳:۰۵", "۱۲:۰۴٫۳")
+        ]
+        for expected in cases {
+            let name = "\(expected.language)_\(expected.region)"
+            InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
+                XCTAssertEqual(TimeFormatting.format(54.9), expected.short, name)
+                XCTAssertEqual(TimeFormatting.format(7_985), expected.long, name)
+                XCTAssertEqual(AudioPlaybackService.durationString(7_985), expected.long, name)
+                XCTAssertEqual(AudioEditorWording.clock(724.3), expected.tenths, name)
+                XCTAssertEqual(TimeEntry.reading(expected.long), .seconds(7_985), name)
+            }
+        }
+    }
+
+    /// In English in the United States every clock time reads as `String(format:)` wrote it, and no length is too long for one.
+    func testEnglishClockTimesReadAsTheyDid() {
+        for seconds in Array(0...130) + [599, 600, 3_599, 3_600, 3_661, 35_999, 36_000, 3_600_000, 1_000_000_000_000] {
+            let ending = String(format: "%02d", seconds % 60)
+            let expected = seconds < 3_600
+                ? "\(seconds / 60):\(ending)" : "\(seconds / 3_600):" + String(format: "%02d", seconds / 60 % 60) + ":\(ending)"
+            XCTAssertEqual(TimeFormatting.format(TimeInterval(seconds)), expected)
+        }
+    }
+
+    /// A length in words is the one the system writes for the language, whose parts Arabic, Japanese, and Chinese never divide
+    /// with an English comma. English reads as it did in every region: "1 hour, 3 minutes, 45 seconds", also in Canada and
+    /// India, where a list in English has "and" before its last part.
+    func testLengthsInWordsHaveTheLanguagesOwnPunctuation() {
+        let regions = Set(Locale.availableIdentifiers.compactMap { identifier in
+            identifier.hasPrefix("en") ? Locale(identifier: identifier).region?.identifier : nil
+        })
+        XCTAssertTrue(regions.isSuperset(of: ["US", "GB", "CA", "IN", "DE"]), "\(regions)")
+        for region in regions {
+            InterfaceLanguage.withScope(language: "en", region: region) {
+                XCTAssertEqual(TimeFormatting.spoken(3_825), "1 hour, 3 minutes, 45 seconds", region)
+                XCTAssertEqual(TimeFormatting.spoken(7_201), "2 hours, 1 second", region)
+                XCTAssertEqual(TimeFormatting.spoken(60), "1 minute", region)
+                XCTAssertEqual(TimeFormatting.spoken(0.9), "0 seconds", region)
+            }
+        }
+        for (language, region, parts) in [
+            ("ar", "EG", ["٣ دقائق", "٤٥ ثانية"]), ("ja", "JP", ["1時間", "3分", "45秒"]), ("zh-Hans", "CN", ["1小时", "3分钟", "45秒"])
+        ] {
+            let spoken = InterfaceLanguage.withScope(language: language, region: region) { TimeFormatting.spoken(3_825) }
+            for part in parts { XCTAssertTrue(spoken.contains(part), "\(spoken) lacks \(part)") }
+            XCTAssertFalse(spoken.contains(","), spoken)
+        }
     }
 
     // MARK: - An Audiobook's Speed and Pitch

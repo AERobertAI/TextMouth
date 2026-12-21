@@ -153,25 +153,12 @@ enum AudioEditorWording {
     /// one: "12:04.3", "1:02:03", "0:00", with the region's digits and
     /// decimal mark. The screen and the braille display show times this way;
     /// VoiceOver speaks them in words.
-    ///
-    /// A colon stands between the parts in every language, since Go to Time
-    /// starts with this time and reads it back at its colons
-    /// (`TimeEntry.reading(_:)`). The system's own clock has points in
-    /// Indonesian, where its "1.30" for a minute and a half would read back
-    /// as 1.3 seconds.
     static func clock(_ seconds: TimeInterval) -> String {
         // A time beyond a million hours is no time in any audio, and would
         // overflow the whole numbers below.
         guard seconds.isFinite, seconds >= 0, seconds < 3.6e9 else { return "--:--" } // l10n: no (a placeholder of punctuation for a time that is no time)
         let tenths = Int((seconds * 10).rounded())
-        let hours = tenths / 36_000
-        let minutes = tenths / 600 % 60
-        var parts = [Double(minutes), Double(tenths % 600) / 10]
-        if hours > 0 { parts.insert(Double(hours), at: 0) }
-        // Every part after the first has two digits.
-        return parts.enumerated()
-            .map { index, part in part.interfaceClockPart(digits: index == 0 ? 1 : 2) }
-            .joined(separator: ":")
+        return (tenths / 10).interfaceClock(tenths: tenths % 10)
     }
 
     /// `seconds` in words, to the tenth: "12 minutes, 4.3 seconds".

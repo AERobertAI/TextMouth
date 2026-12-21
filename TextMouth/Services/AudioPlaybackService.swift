@@ -2087,14 +2087,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// does a negative one, and one past `OggHeaderReader.maximumDuration`
     /// (a year, the longest length TextMouth believes) shows as that year.
     static func durationString(_ seconds: TimeInterval) -> String {
-        let bounded = seconds.isFinite ? min(max(seconds, 0), OggHeaderReader.maximumDuration) : 0
-        let wholeSeconds = Int(bounded)
-        let hours = wholeSeconds / 3600
-        let minutes = (wholeSeconds % 3600) / 60
-        let secs = wholeSeconds % 60
-        return hours > 0
-            ? String(format: "%d:%02d:%02d", hours, minutes, secs)
-            : String(format: "%d:%02d", minutes, secs)
+        TimeFormatting.format(seconds.isFinite ? min(seconds, OggHeaderReader.maximumDuration) : 0)
     }
 
     /// Get duration of an audio file without playing it.

@@ -44,8 +44,8 @@ final class CountWordingTests: XCTestCase {
         XCTAssertEqual(TimeFormatting.spoken(120), "2 minutes")
     }
 
-    /// Hours have a shorthand of their own, which spoken durations and the
-    /// audio editor's lengths count by, as minutes and seconds have.
+    /// Hours have a shorthand of their own, which the audio editor's
+    /// lengths count by, as minutes and seconds have.
     func testHours() {
         XCTAssertEqual(CountWording.hours(0), "0 hours")
         XCTAssertEqual(CountWording.hours(1), "1 hour")

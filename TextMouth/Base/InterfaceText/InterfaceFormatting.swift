@@ -73,6 +73,24 @@ extension Double {
     }
 }
 
+extension Int {
+    /// This many seconds, 0 or more, and `tenths` of one, as the interface shows a place or a length on the clock: "0:54",
+    /// "12:04.3", "1:02:03" in the United States, "١:٠٢:٠٣" in Egypt. Hours are there only when there are any, and a tenth only
+    /// when it isn't 0.
+    ///
+    /// A colon stands between the parts in every language, since Go to Time starts with such a time and reads it back at its
+    /// colons (`TimeEntry.reading(_:)`). The system's own clock has points in Indonesian, where its "1.30" for a minute and a
+    /// half would read back as 1.3 seconds.
+    package func interfaceClock(tenths: Int = 0) -> String {
+        var parts = [Double(self / 60 % 60), Double(self % 60) + Double(tenths) / 10]
+        if self >= 3_600 { parts.insert(Double(self / 3_600), at: 0) }
+        // Every part after the first has two digits.
+        return parts.enumerated()
+            .map { index, part in part.interfaceClockPart(digits: index == 0 ? 1 : 2) }
+            .joined(separator: ":")
+    }
+}
+
 extension Date {
     /// This date, and time of day when `time` asks for one, as the interface language writes them, in the system's time
     /// zone and calendar: what `formatted(date:time:)` gives, in the interface language's locale.

@@ -51,15 +51,15 @@ package enum CountWording {
         InterfaceText.line("count.bookmarks", "\(number: count) bookmarks")
     }
 
-    /// `count` hours: "1 hour", "2 hours", as spoken durations and the
-    /// audio editor's lengths count them.
+    /// `count` hours: "1 hour", "2 hours", as the audio editor's lengths
+    /// count them.
     package static func hours(_ count: Int) -> String {
         // Translators: A count of hours inside a duration, such as "2 hours, 3 minutes". %lld is the number of hours.
         InterfaceText.line("count.hours", "\(number: count) hours")
     }
 
     /// `count` minutes: "1 minute", "30 minutes", as the sleep timer and
-    /// spoken durations count them.
+    /// the audio editor's lengths count them.
     package static func minutes(_ count: Int) -> String {
         // Translators: A sleep timer's length, as its preset button and the custom minutes' value say it, such as "10 minutes". %lld is the number of minutes.
         InterfaceText.line("common.countMinutes", "\(number: count) minutes")
