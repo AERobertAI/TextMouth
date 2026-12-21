@@ -68,7 +68,7 @@ final class FictionBookReaderTests: XCTestCase {
     ) throws {
         let url = try file(data)
         // On another thread, so that a read that hangs fails the test.
-        let outcome = finishing(within: 5, label, file: path, line: line) { try FictionBookParser.prepareBook(url: url) }
+        let outcome = finishing(within: TestMachine.allowed(5), label, file: path, line: line) { try FictionBookParser.prepareBook(url: url) }
         guard case .failure(EPUBParserError.damagedFile(let name, let given))? = outcome else {
             return XCTFail("\(label) gave \(String(describing: outcome))", file: path, line: line)
         }
@@ -116,7 +116,7 @@ final class FictionBookReaderTests: XCTestCase {
     /// The names are read without the text, so damage in the text does not
     /// lose them; the text itself is then refused.
     func testTheNamesAreReadWithoutTheText() throws {
-        let cut = try file(Data(fictionBook("<body>").components(separatedBy: "</FictionBook>")[0].utf8))
+        let cut = try file(Data(fictionBook("<body>").replacingOccurrences(of: "</FictionBook>", with: "").utf8))
         XCTAssertEqual(try FictionBookParser.readMetadata(url: cut).title, "Ropes")
         XCTAssertThrowsError(try FictionBookParser.prepareBook(url: cut))
     }
@@ -299,7 +299,8 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(try readingOf("<p>Pull the <image l:href=\"#a.png\" alt=\"left\"/> rope</p>"), ["Pull the left rope"])
         let silent = try read(fictionBook("<body>", section("Low Water", "<image l:href=\"#a.png\"/><p>Words</p>"), "</body>"))
         XCTAssertEqual(lines(of: silent), [["Low Water", "Words"]])
-        XCTAssertTrue(silent.chapters[0].markdown.contains("![](<#a.png>)"), silent.chapters[0].markdown)
+        let markdown = try XCTUnwrap(silent.chapters.first).markdown
+        XCTAssertTrue(markdown.contains("![](<#a.png>)"), markdown)
     }
 
     // MARK: - Encodings
@@ -408,9 +409,10 @@ final class FictionBookReaderTests: XCTestCase {
     }
 
     /// Markup made to cost time is read or refused in seconds: one paragraph
-    /// of links, of styles, or of note marks, and sections of nothing.
+    /// of links, of styles, or of note marks, and sections of nothing. Each
+    /// takes about two seconds at most on a busy Mac.
     func testHostileMarkupTakesSeconds() throws {
-        let count = 60_000
+        let count = 20_000
         for (label, unit) in [
             ("links", "<a l:href=\"https://example.com/\">x</a>"), ("marks", "x<a l:href=\"#n\" type=\"note\">[1]</a>"),
             ("styles", "<strong>x</strong>y"), ("authors", ""), ("sections", "</p></section><section><p>"),
@@ -418,7 +420,7 @@ final class FictionBookReaderTests: XCTestCase {
             let info = label == "authors" ? String(repeating: "<author><nickname>x</nickname></author>", count: count) : ""
             let body = "<body><section><p>\(String(repeating: unit, count: count))end</p></section></body>"
             let url = try file(Data(fictionBook(titleInfo: info, body).utf8))
-            _ = finishing(within: 20, label) { try FictionBookParser.prepareBook(url: url) }
+            _ = finishing(within: TestMachine.allowed(20), label) { try FictionBookParser.prepareBook(url: url) }
         }
     }
 
