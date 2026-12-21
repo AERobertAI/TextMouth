@@ -243,7 +243,8 @@ extension NameRow {
     func noted() -> some View { overlay { SecureField(title, text: $note) } }
 }""")
         for content, way in (("Text(a).noted()", "noted > SecureField"), ("TextEditor(text: $a)", "TextEditor"),
-                             ("Form { TextField(a, text: $a) }", "TextField")):
+                             ("Form { TextField(a, text: $a) }", "TextField"),
+                             ("PhoneEditableTextArea(text: a, box: b) {}", "PhoneEditableTextArea")):
             self.write("TextMouth/Phone/Screen.swift", "struct Screen: View { var body: some View { ScrollView { %s } } }" % content)
             finding, = self.run_lint(1)
             self.assertIn(f"Screen.swift:1: B145: this ScrollView holds a text field ({way})", finding)

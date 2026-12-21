@@ -9,8 +9,9 @@ source_rules.py runs the rule on a working tree or a commit. It reads the code t
 each scroll view: the views the same type makes in its properties and functions, and the app's other views, in any file.
 What a sheet, a popover, or a cover shows is left out, since its next responder is the screen that presented it.
 
-Its blind spots: content a caller hands to a view that scrolls it, a field UIKit makes, and a helper whose type is not
-`some View`. The hosted test KeyboardChainTests measures the real thing on the screens it opens.
+Its blind spots: content a caller hands to a view that scrolls it, a field UIKit makes (the file editor's apart, which it
+knows by name), and a helper whose type is not `some View`. The hosted test KeyboardChainTests measures the real thing on
+the screens it opens.
 
 Python 3 standard library only.
 """
@@ -23,7 +24,7 @@ from swiftui_shape import PRESENTATION, after_group, helper_bodies, platform_lin
 CONTAINER = "Platform/iOS/Views/PhoneFieldScrollView.swift"
 # What the iPhone app does not compile.
 MAC_FOLDER = "Platform/macOS/"
-FIELD = re.compile(r"\b(TextField|SecureField|TextEditor)\s*\(")
+FIELD = re.compile(r"\b(TextField|SecureField|TextEditor|PhoneEditableTextArea)\s*\(")
 SCROLL = re.compile(r"\bScrollView\s*(?=[({])")
 # A type's declaration or an extension of it, up to its opening brace.
 TYPE = re.compile(r"\b(?:struct|class|enum|extension)\s+(?!func\b|var\b)(\w+)[^{}]*\{")
