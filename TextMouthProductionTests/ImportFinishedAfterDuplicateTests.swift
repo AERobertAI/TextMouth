@@ -830,12 +830,28 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// Same path and size do not establish equality. A failed commit
     /// must leave each package exactly its own original.
     func testOriginalCollisionsCloudRefusalAndUndo() throws {
-        let sources = try makeSandboxDirectory("colliding-originals")
-        try importAudiobook("First", in: sources)
-        try importAudiobook("Second", in: sources)
+        /// Give the duplicate check two real packages with identical
+        /// audio. Waiting for two imports timed out on the simulator
+        /// before this test could check the originals.
+        func audioPackage(_ title: String) throws -> Book {
+            let name = title + ".tmb"
+            let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: name)
+            let audio = package.appendingPathComponent(title + ".wav")
+            try ToneWriting.writeWAVE([.silence(1)], to: audio, sampleRate: 8_000)
+            let book = Book(title: title, format: .audio, filePath: audio.path,
+                            md5Hash: try FileImportService.md5Hash(of: audio), folderPath: folderPath, tmbDirectoryName: name)
+            try book.saveBookInfoThrowing()
+            return book
+        }
+        let first = try audioPackage("First")
+        let second = try audioPackage("Second")
+        XCTAssertTrue(model.addBookCheckingDuplicate(first))
+        XCTAssertFalse(model.addBookCheckingDuplicate(second))
         let question = try XCTUnwrap(model.importDecisions.current?.duplicate)
         let old = question.existing
         let copy = question.book
+        XCTAssertEqual(old.id, first.id)
+        XCTAssertEqual(copy.id, second.id)
         let path = ImportAudioConverter.keptOriginalsFolderName + "/Disc/01.flac"
         let before = try original("first", in: old, at: path)
         let after = try original("first", in: copy, at: path)
