@@ -438,7 +438,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         await scene.hub.attach(fileAt: notes, to: book, in: scene.world.library)
         XCTAssertEqual(
             scene.hub.presenter.notice?.message,
-            TranscriptionWording.attachFailed(fileName: "notes.txt", bookTitle: "Tide Clock", reason: TranscriptionWording.attachUnknownFormat)
+            TranscriptionWording.attachFailed(fileName: "notes.txt", bookTitle: "Tide Clock", reason: TranscriptionWording.attachedFormats)
         )
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
         scene.hub.presenter.notice = nil

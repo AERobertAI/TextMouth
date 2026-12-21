@@ -145,6 +145,40 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>TTML Transcript</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>ttml</string>
+				<string>dfxp</string>
+				<string>itt</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.w3.ttml</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>LRC Lyrics</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>lrc</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.lrc</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Markdown Document</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
@@ -1290,6 +1324,46 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/x-subrip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>TTML Transcript</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.w3.ttml</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ttml</string>
+					<string>dfxp</string>
+					<string>itt</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/ttml+xml</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>LRC Lyrics</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.lrc</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>lrc</string>
 				</array>
 			</dict>
 		</dict>

@@ -859,7 +859,7 @@ enum MarkdownCacheService {
             let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = decoded.text
-        case .webVTT, .subRip:
+        case .webVTT, .subRip, .lrc, .ttml:
             let caption = try TimedTextReader.bookMarkdown(at: url, format: format, policy: encodingPolicy)
             return ExtractedCache(markdown: caption.markdown, guessedEncoding: caption.guessedEncoding)
         case .txt:
