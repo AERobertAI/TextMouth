@@ -565,13 +565,14 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     }
     /// How this book's tables are read (B26): `.commas` once a table in its
     /// text was read with each row's cells joined by a comma and a space, by
-    /// an import, by Redo Text Extraction, or on another device, whose
-    /// reading arrives as a shared value. Every later rebuild of its
-    /// content.md reads its tables so, one of a content.md that was lost,
-    /// emptied, or left in the cloud included (`MarkdownCacheService`). Nil
-    /// for every book that records none, which reads one space between
-    /// cells, as every book did before B26. Only such a reading sets it, and
-    /// nothing clears it but Replace Existing, whose new copy brings its own.
+    /// an import, by Redo Text Extraction, by a reload from the web, or on
+    /// another device, whose reading arrives as a shared value. Every later
+    /// rebuild of its content.md reads its tables so, one of a content.md
+    /// that was lost, emptied, or left in the cloud included
+    /// (`MarkdownCacheService`). Nil for every book that records none, which
+    /// reads one space between cells, as every book did before B26. Only such
+    /// a reading sets it, and nothing clears it but Replace Existing, whose
+    /// new copy brings its own.
     ///
     /// A spreadsheet's says whether each cell is read after its column's
     /// name (`.columnNames`, FR58): its import sets it as the Spreadsheets

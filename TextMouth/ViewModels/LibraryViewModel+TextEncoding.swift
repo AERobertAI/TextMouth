@@ -40,7 +40,9 @@ enum TextRereadChoice: Hashable, Sendable {
     /// the book's own file (FR69): a reload of a book a reader has open,
     /// which shows the new text at its place moved, as it does after any
     /// re-read. No choice of Book Information's: Reload from Web asks for it
-    /// (`LibraryViewModel.reloadFromWeb`). How the book is read stays as it is.
+    /// (`LibraryViewModel.reloadFromWeb`). How the book is read stays as it
+    /// is, but for tables read before B26: like Replace Existing's copy, the
+    /// new one is read with commas between their cells (B92).
     case reloadedFile(URL)
 
     /// The file a reload puts in the place of the book's own, or nil for
@@ -491,7 +493,8 @@ extension LibraryViewModel {
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                for: &updated, replacingEditedText: true, decidingEncoding: true, batch: write
+                for: &updated, replacingEditedText: true, decidingEncoding: true,
+                adoptingTableCommas: choice.reloadedFile != nil, batch: write
             ) else {
                 reloaded?.putBack()
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))

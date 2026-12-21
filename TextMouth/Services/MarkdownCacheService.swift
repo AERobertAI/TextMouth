@@ -434,15 +434,16 @@ enum MarkdownCacheService {
     }
 
     /// Read the same table rule for both a rebuild and the launch comparison
-    /// (B26). Only a fresh import and Storage's Redo opt in
-    /// (`adoptingTableCommas`). Every other reading (an automatic repair, a
-    /// picture rewrite, an encoding change) reads a book's tables as the book
-    /// records (`Book.tableReading`), or as its content.md's marker says,
-    /// and a book that records neither as before B26. A read without pages,
-    /// which the launch compares with content.md to tell TextMouth's own
-    /// text from an edit (PG09, PG16), follows the same rule, so it gives
-    /// the text TextMouth wrote: a book read before B26 its spaces, and one
-    /// read since, whose run for its pages failed, its commas.
+    /// (B26). Only a fresh import, Storage's Redo, and a changed copy from
+    /// the web (B92) opt in (`adoptingTableCommas`). Every other reading (an
+    /// automatic repair, a picture rewrite, an encoding change) reads a
+    /// book's tables as the book records (`Book.tableReading`), or as its
+    /// content.md's marker says, and a book that records neither as before
+    /// B26. A read without pages, which the launch compares with content.md
+    /// to tell TextMouth's own text from an edit (PG09, PG16), follows the
+    /// same rule, so it gives the text TextMouth wrote: a book read before
+    /// B26 its spaces, and one read since, whose run for its pages failed,
+    /// its commas.
     private static func extractCache(
         for book: Book, includesPages: Bool, decidingEncoding: Bool = false,
         adoptingTableCommas: Bool = false, keepingSheetRows: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil
