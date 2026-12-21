@@ -1,10 +1,11 @@
 import SwiftUI
 import TextMouthBase
 
-/// The conversion of the library's Ogg audio to AAC (B06): which books are
-/// being converted, which their readers refuse to play, and how far the book
-/// under way has got, which the Library window's overlay shows, as in
-/// "Converting audio: 12 of 176 tracks of “Harbor Dramas”".
+/// The conversion to AAC of audio the library already has, Ogg (B06) and
+/// whatever else no reader may open (B88): which books are being converted,
+/// which their readers refuse to play, and how far the book under way has
+/// got, which the Library window's overlay shows, as in "Converting audio:
+/// 12 of 176 tracks of “Harbor Dramas”".
 ///
 /// An object of its own, as the text extraction's progress is
 /// (`TextExtractionProgress`), so a track converted redraws only the views
@@ -13,12 +14,15 @@ import TextMouthBase
 final class OggConversionProgress: ObservableObject {
     /// The overlay's title.
     nonisolated static var title: String {
-        // Translators: Title of the overlay shown while the library's Ogg audio is converted to AAC. Title case.
+        // Translators: Title of the overlay shown while the audio of a book in the library is converted to a format TextMouth plays. Title case.
         InterfaceText.line("oggConversionProgress.title", "Converting Audio")
     }
     /// What the overlay's count counts, agreeing with the total: "12 of 176
     /// tracks converted", "0 of 1 track converted".
     nonisolated static let itemNoun = CountWording.Noun(singular: "track converted", plural: "tracks converted") // l10n: no (inside ProgressOverlay's English count until the library's views convert)
+
+    /// What converts; a test puts a stand-in here.
+    var tool = ImportAudioConverter.Tool.afconvert
 
     /// Whether a book is being converted, which shows the overlay.
     @Published private(set) var isConverting = false
@@ -105,7 +109,7 @@ final class OggConversionProgress: ObservableObject {
     /// The overlay's line: "Converting audio: 12 of 176 tracks of “Harbor
     /// Dramas”".
     nonisolated static func message(done: Int, of total: Int, title: String) -> String {
-        // Translators: Line of the overlay shown while a book's Ogg audio is converted to AAC. %1$@ is how many of how many tracks are done, such as "12 of 176 tracks", and %2$@ the book's title.
+        // Translators: Line of the overlay shown while a book's audio is converted to a format TextMouth plays. %1$@ is how many of how many tracks are done, such as "12 of 176 tracks", and %2$@ the book's title.
         InterfaceText.line("oggConversionProgress.message", "Converting audio: \(ImportProgressWording.tracks(done: done, of: total)) of “\(title)”")
     }
 }

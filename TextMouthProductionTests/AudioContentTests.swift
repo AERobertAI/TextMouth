@@ -339,24 +339,10 @@ final class AudioContentTests: XCTestCase {
         XCTAssertEqual(names, ["episode.mp3", "episode.aiff", "elegy.m4a", "elegy.flac"])
     }
 
-    /// An afinfo stand-in: a child process (`/bin/cat`) that prints the XML
-    /// afinfo prints for a file whose first track holds `codec` in a
-    /// `container` ("ac-3" in 'm4af'), or fails when `codec` is nil.
+    /// `AudioFileInfo.Tool.standIn(codec:container:in:)`, in this test's
+    /// folder.
     private func standInAfinfo(codec: String?, container: String = "m4af") throws -> AudioFileInfo.Tool {
-        let xml = codec.map { """
-            <audio_info><audio_file><file_type>'\(container)'</file_type><tracks><track>\
-            <num_channels>2</num_channels><sample_rate>44100</sample_rate>\
-            <format_type>\($0)</format_type><duration>1.0</duration></track></tracks></audio_file></audio_info>
-            """ } ?? ""
-        let output = folder.appendingPathComponent("afinfo-\(UUID().uuidString).xml")
-        try Data(xml.utf8).write(to: output)
-        let path = output.path
-        let command = codec == nil ? ("/usr/bin/false", [String]()) : ("/bin/cat", [path])
-        return AudioFileInfo.Tool(
-            command: { _ in (URL(fileURLWithPath: command.0), command.1) },
-            limits: AudioFileInfo.Tool.afinfo.limits,
-            residentMemory: AudioFileInfo.Tool.afinfo.residentMemory
-        )
+        try .standIn(codec: codec, container: container, in: folder)
     }
 
     /// An MPEG-4 file (an `ftyp` box, named .m4a) is settled by what afinfo
@@ -708,5 +694,28 @@ final class AudioContentTests: XCTestCase {
 
         XCTAssertFalse(refused)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    }
+}
+
+extension AudioFileInfo.Tool {
+    /// An afinfo stand-in: a child process (`/bin/cat`) that prints the XML
+    /// afinfo prints for a file whose first track holds `codec` in a
+    /// `container` ("ac-3" in 'm4af'), written to a file in `folder`, or
+    /// fails when `codec` is nil. It opens no sound file.
+    static func standIn(codec: String?, container: String = "m4af", in folder: URL) throws -> AudioFileInfo.Tool {
+        let xml = codec.map { """
+            <audio_info><audio_file><file_type>'\(container)'</file_type><tracks><track>\
+            <num_channels>2</num_channels><sample_rate>44100</sample_rate>\
+            <format_type>\($0)</format_type><duration>1.0</duration></track></tracks></audio_file></audio_info>
+            """ } ?? ""
+        let output = folder.appendingPathComponent("afinfo-\(UUID().uuidString).xml")
+        try Data(xml.utf8).write(to: output)
+        let path = output.path
+        let command = codec == nil ? ("/usr/bin/false", [String]()) : ("/bin/cat", [path])
+        return AudioFileInfo.Tool(
+            command: { _ in (URL(fileURLWithPath: command.0), command.1) },
+            limits: afinfo.limits,
+            residentMemory: afinfo.residentMemory
+        )
     }
 }

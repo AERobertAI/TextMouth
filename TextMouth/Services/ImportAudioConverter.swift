@@ -375,17 +375,11 @@ enum ImportAudioConverter {
         try await needsConversion(among: tracks(in: folder) { _ in true }, using: tool)
     }
 
-    /// The Ogg files among the tracks of the folder `folder` (the library's
-    /// conversion of Ogg books uses it), found like `filesToConvert(in:)`.
-    static func oggFiles(in folder: URL) -> [URL] {
-        tracks(in: folder, where: isOgg) // lint-ok: selects the Ogg tracks the library converts alone, opening no reader
-    }
-
     /// The tracks of `folder` that `accepts`, found by the reader's own
     /// rules (`AudioBookParser.audioFiles(in:)`: wrapper folders count;
     /// hidden files, AppleDouble sidecars, and symbolic links do not), in
     /// Finder's order; none when the folder can't be read.
-    private static func tracks(in folder: URL, where accepts: (URL) -> Bool) -> [URL] {
+    static func tracks(in folder: URL, where accepts: (URL) -> Bool) -> [URL] {
         ((try? AudioBookParser.audioFiles(in: folder, scan: .importing)) ?? []).filter(accepts)
     }
 

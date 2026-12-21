@@ -126,12 +126,12 @@ final class AppleConvertedInAppTests: XCTestCase {
         static let silence = Track(entry: MPEG4TestFile.sound("sowt", rate: 24_000), rate: 24_000, sample: [0, 0], count: 24_000, frames: 1)
     }
 
-    /// "Track.m4a" in a new folder: a movie of `tracks`, titled "Slipway",
-    /// each in one chunk before the movie box, so the reader must find the
-    /// index at the file's end. The app's FFmpeg has no muxer, so the boxes
-    /// are written by hand, as AppleConvertedSamples does for CAF. No Apple
-    /// reader is given the file.
-    private func movie(_ tracks: Track...) throws -> URL {
+    /// "Track.m4a" in a new folder: a movie of `tracks`, titled "Slipway"
+    /// and with a Nero list of `chapters`, each track in one chunk before the
+    /// movie box, so the reader must find the index at the file's end. The
+    /// app's FFmpeg has no muxer, so the boxes are written by hand, as
+    /// AppleConvertedSamples does for CAF. No Apple reader is given the file.
+    private func movie(_ tracks: Track..., chapters: [(title: String, start: Double)] = []) throws -> URL {
         var sound: [UInt8] = []
         var boxes: [UInt8] = []
         for (index, track) in tracks.enumerated() {
@@ -143,8 +143,8 @@ final class AppleConvertedInAppTests: XCTestCase {
             boxes += MPEG4TestFile.track(id: UInt32(index + 1), media: media)
             sound += Array(repeating: track.sample, count: Int(track.count)).joined()
         }
-        let title = MPEG4TestFile.box("udta", MPEG4TestFile.box("©nam", [0, 7, 0, 0], Array("Slipway".utf8)))
-        let header = MPEG4TestFile.box("moov", MPEG4TestFile.movieHeader(nextTrack: UInt32(tracks.count + 1)), boxes, title)
+        let tags = MPEG4TestFile.userData(chapters: chapters, MPEG4TestFile.box("©nam", [0, 7, 0, 0], Array("Slipway".utf8)))
+        let header = MPEG4TestFile.box("moov", MPEG4TestFile.movieHeader(nextTrack: UInt32(tracks.count + 1)), boxes, tags)
         let bytes = MPEG4TestFile.fileType() + MPEG4TestFile.box("mdat", sound) + header
         return try AppleConvertedSamples.write(bytes, named: "Track.m4a", in: makeSandboxDirectory("mpeg4-track"))
     }
@@ -200,6 +200,30 @@ final class AppleConvertedInAppTests: XCTestCase {
         let file = try XCTUnwrap(checkConverted(movie(.silence, .coded(opus: true, sound(opus: true))), to: "alac"))
         let length = try AsyncBridge.waitForResult { await AudioMediaProbe.duration(of: file) }
         XCTAssertEqual(try length.get(), 1, accuracy: 0.05)
+    }
+
+    /// A book added before TextMouth looked into its file (B88) is converted
+    /// in place by the FFmpeg in the app: the file has the name and the
+    /// chapters it had, holds AAC, and is the only one there.
+    @MainActor
+    func testABookOfOpusIsConvertedInItsPlace() async throws {
+        let file = try movie(.coded(opus: true, sound(opus: true)), chapters: [("Ebb", 0), ("Flood", 1)])
+        let library = LibraryViewModel(initializeServices: false)
+        let book = Book(
+            title: "Slipway", format: .audio, filePath: file.path, md5Hash: UUID().uuidString,
+            tmbDirectoryName: "ConvertedInPlace-\(UUID().uuidString).tmb"
+        )
+        library.library = Library(books: [book])
+        library.oggConversion.tool = converter(try bundledFFmpegTool())
+
+        let result = await library.convertOggBookAudio(ofBook: book.id, holding: ImportAudioConverter.isNeverDecodedInApp)
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        XCTAssertEqual(try M4ASampleEntry.read(file)?.codec, "aac")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path), [file.lastPathComponent])
+        XCTAssertEqual(library.bookByID(book.id)?.filePath, file.path)
+        let chapters = await AudioPlaybackService.extractChapters(from: file)
+        XCTAssertEqual(chapters.map(\.title), ["Ebb", "Flood"])
     }
 
     /// The other extensions take the same route, including in a folder
