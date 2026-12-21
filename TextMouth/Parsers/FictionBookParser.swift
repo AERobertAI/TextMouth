@@ -61,8 +61,8 @@ package enum FictionBookParser {
         return reader
     }
 
-    /// `data` as the XML parser is to read it. A book converted to UTF-8 often
-    /// keeps the declaration of its old encoding, which the parser would obey,
+    /// `data` as the XML parser is to read it. A book converted to UTF-8 may
+    /// keep the declaration of its old encoding, which the parser would obey,
     /// making nonsense of every letter past ASCII. So letters past ASCII that
     /// are valid UTF-8 are read as UTF-8 whatever the declaration says, as in
     /// a text file (`TextFileDecoder`). The declaration gives way to spaces,
