@@ -617,6 +617,39 @@ final class RecordingWindowTests: XCTestCase {
 
     // MARK: - Shortcuts and Menus
 
+    /// A synthetic take must go through the ordinary window close
+    /// question on Escape. Nothing is saved or discarded by this key.
+    func testEscapeAsksBeforeClosingARecording() async throws {
+        try TestMachine.skipUnlessGitHubRunner("Exercise closing a hosted recording window")
+        let harness = try RecordingWindowHarness(test: self)
+        await harness.model.record()
+        await harness.backend.record(seconds: 1)
+        let controller = RecordingWindowController()
+        var questions: [CloseQuestion] = []
+        controller.askQuestion = { question, _, answer in
+            questions.append(question)
+            answer(.cancel)
+        }
+
+        // Give the window a real close button for performClose, but keep
+        // it off screen and answer through the controller's test hook.
+        let size = NSSize(width: 520, height: 640)
+        let view = RecordingWindowView(model: harness.model).frame(width: size.width, height: size.height)
+        try await withHostedView(view, size: size, awaiting: {
+            !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty
+        }) { hosting in
+            let window = try XCTUnwrap(hosting.window as? SilentTestWindow)
+            window.styleMask.insert(.closable)
+            controller.present(harness.model, in: window)
+            defer { window.delegate = nil }
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
+            XCTAssertEqual(questions, [CloseQuestion(need: .stopOrDiscard)])
+            XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard)
+            XCTAssertTrue(harness.saver.calls.isEmpty)
+        }
+        await harness.model.discard()
+    }
+
     /// The window's shortcuts, and File > New Recording…'s, are their own
     /// actions' defaults since they became editable (FR12's branch D), and
     /// none of the reader's or the library's.

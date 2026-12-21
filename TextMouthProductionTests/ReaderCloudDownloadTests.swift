@@ -2065,6 +2065,27 @@ extension ReaderViewModel {
 @MainActor
 final class ReaderCloudWordingTests: XCTestCase {
 
+    /// Once the download stops, Escape closes the message. Only Return
+    /// should start another download.
+    func testEscapeClosesTheCloudMessageWithoutRetrying() {
+        var closed = 0
+        let view = ReaderCloudPhaseView(
+            phase: .notDownloaded,
+            title: "The Maintenance Manual",
+            provider: .iCloudDrive,
+            actions: ReaderCloudPhaseView.Actions(
+                cancel: { XCTFail("No download is running") },
+                download: { XCTFail("Escape downloaded the book") },
+                tryAgain: { XCTFail("Escape retried") },
+                close: { closed += 1 }
+            )
+        )
+        withHostedView(view, until: { $0.fittingSize.height > 0 }) { hosting in
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
+            XCTAssertEqual(closed, 1)
+        }
+    }
+
     /// The bar's value counts files and percent: "40%" shown, "40 percent"
     /// spoken.
     func testProgressValueCountsFilesAndPercent() {

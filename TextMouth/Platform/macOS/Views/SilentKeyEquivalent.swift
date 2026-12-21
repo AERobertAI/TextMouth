@@ -55,6 +55,17 @@ final class SilentKeyEquivalentView: NSView {
     }
 }
 
+/// A separate utility window has a title-bar close button instead of
+/// Cancel in its content. Ask its own window to close through SwiftUI so
+/// the window delegate still gets to ask about work in progress.
+struct WindowCloseKey: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SilentKeyEquivalent(key: .escape, action: { dismiss() })
+    }
+}
+
 extension NSAlert {
     /// Add the button that safely dismisses this alert. TextMouth can
     /// translate Cancel differently from AppKit, so set Escape explicitly.

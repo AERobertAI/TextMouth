@@ -1016,6 +1016,7 @@ struct ReaderCloudMessageView: View {
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
             HStack(spacing: 12) {
                 Button(ReaderViewWording.closeTitle, action: onClose)
+                    .keyboardShortcut(.cancelAction)
                     .accessibilityHint(ReaderViewWording.closeWindowHint)
                 Button(primaryTitle, action: onPrimary)
                     .keyboardShortcut(.defaultAction)

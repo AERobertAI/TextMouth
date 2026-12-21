@@ -101,6 +101,7 @@ A recording your library already has counts as saved only after Keep Both or Rep
 ### Closing the window
 <!-- id: new-recording-closing-window; keys: close window, unsaved recording, Stop and Save, Discard, Cancel; src: TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
 
+On the Mac, Escape asks to close the Record window, just as Command-W does.
 Closing the window while recording asks "Stop and save the recording?", with Stop and Save, which Return presses, Discard, and Cancel, which Escape presses.
 Closing it while a recording waits unsaved asks "Save the recording?", with Save, Discard, and Cancel.
 

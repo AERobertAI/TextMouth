@@ -187,12 +187,14 @@ Loading."
 ### Cancel a download
 <!-- id: cancel-download; keys: Escape, Download button, Close; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Models/CloudStorageContract.swift -->
 
-Cancel, which Escape also presses, stops waiting, and the window then says the book isn't downloaded, with two buttons: Download, which Return presses, and Close.
+On the Mac, Escape presses Cancel and stops waiting.
+The window then says the book isn't downloaded.
+Return presses Download and Escape presses Close.
 
 ### When a download fails
 <!-- id: when-download-fails; keys: Try Again, offline, paused, signed out, 60 seconds; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->
 
-A failure shows the reason with Try Again, which Return presses, and Close.
+A failure shows the reason with Try Again, which Return presses, and Close, which Escape presses.
 Offline, the download fails at once: "This Mac is offline, so the book can't be downloaded from Dropbox.
 Connect to the internet and try again."
 A sync service that downloads nothing for 60 seconds is reported as perhaps paused, signed out, or not running.

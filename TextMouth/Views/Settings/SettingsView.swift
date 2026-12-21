@@ -24,8 +24,23 @@ struct SettingsView: View {
             }
         }
         .frame(width: Self.windowSize.width, height: Self.windowSize.height)
+        #if os(macOS)
+        .background(SettingsWindowCloseKey())
+        #endif
     }
 }
+
+#if os(macOS)
+/// While the library moves, Storage's own Cancel has Escape. Observe
+/// that state here so library updates don't redraw all eleven tabs.
+private struct SettingsWindowCloseKey: View {
+    @EnvironmentObject private var library: LibraryViewModel
+
+    var body: some View {
+        if library.dataDirectoryMove == nil { WindowCloseKey() }
+    }
+}
+#endif
 
 /// The tabs of the Settings window, in the order its toolbar shows them.
 ///
