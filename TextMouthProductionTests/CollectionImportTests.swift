@@ -176,6 +176,19 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(batchTitles(try importing(collection, chosen: zip)), ["first", "second"])
     }
 
+    /// A protected ZIP with more bytes after its end than a comment can hold
+    /// is asked about and imports whole. Its password went unnoticed, and the
+    /// books from the first protected one on were lost without a word (B114).
+    func testAProtectedZIPWithManyBytesAfterItsEndImportsWhole() throws {
+        let zip = try protectedZip(twoBooks, named: "Padded.zip")
+        try rewriteArchive(at: zip, as: .manyBytesAfter)
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        let collection = try CollectionArchive(of: zip, questions: questions, isCancelled: { false })
+        defer { collection.remove() }
+        XCTAssertEqual(questions.failuresShown, [nil])
+        XCTAssertEqual(batchTitles(try importing(collection, chosen: zip)), ["first", "second"])
+    }
+
     func testCancelInThePasswordPanelAddsNothing() throws {
         let zip = try protectedZip(twoBooks, named: "Declined.zip")
         let questions = ScriptedCollectionQuestions(passwords: [nil])

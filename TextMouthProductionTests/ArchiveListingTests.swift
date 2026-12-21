@@ -142,25 +142,29 @@ final class ArchiveListingTests: XCTestCase {
     /// The listing of six files whose third is damaged holds two. The check
     /// names the third when the directory still records it, as protected by a
     /// password when it is, and calls the archive damaged when the directory
-    /// itself breaks off there.
+    /// itself breaks off there. More bytes after the archive's end than a
+    /// comment can hold change none of this (B114).
     func testTheFirstFileLeftOutIsNamed() throws {
         let pages = (1...6).map { TestZIPEntry("page\($0).txt", Data("Page \($0)".utf8)) }
-        func refusal(after damage: (URL) throws -> Void) throws -> Error? {
-            let url = try archive(of: pages)
-            try damage(url)
-            let opened = try Archive(url: url, accessMode: .read)
-            XCTAssertEqual(opened.map(\.path), ["page1.txt", "page2.txt"])
-            var thrown: Error?
-            XCTAssertThrowsError(try refuseShortListing(of: opened)) { thrown = $0 }
-            return thrown
-        }
+        for bytesAfter in [0, 70_000] {
+            func refusal(after damage: (URL) throws -> Void) throws -> Error? {
+                let url = try archive(of: pages)
+                try damage(url)
+                try (Data(contentsOf: url) + Data(count: bytesAfter)).write(to: url)
+                let opened = try Archive(url: url, accessMode: .read)
+                XCTAssertEqual(opened.map(\.path), ["page1.txt", "page2.txt"])
+                var thrown: Error?
+                XCTAssertThrowsError(try refuseShortListing(of: opened), "\(bytesAfter) bytes after") { thrown = $0 }
+                return thrown
+            }
 
-        let named = try refusal { try damageHeader(.local, of: "page3.txt", in: $0) }
-        XCTAssertEqual(named as? Refusal, Refusal(file: "page3.txt", reason: ArchiveListing.leftOutReason))
-        let locked = try refusal { try markEncrypted(["page3.txt"], in: $0) }
-        XCTAssertEqual((locked as? EncryptedArchiveError)?.names, ["page3.txt"])
-        let broken = try refusal { try damageHeader(.central, of: "page3.txt", in: $0) }
-        XCTAssertEqual(broken?.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+            let named = try refusal { try damageHeader(.local, of: "page3.txt", in: $0) }
+            XCTAssertEqual(named as? Refusal, Refusal(file: "page3.txt", reason: ArchiveListing.leftOutReason))
+            let locked = try refusal { try markEncrypted(["page3.txt"], in: $0) }
+            XCTAssertEqual((locked as? EncryptedArchiveError)?.names, ["page3.txt"])
+            let broken = try refusal { try damageHeader(.central, of: "page3.txt", in: $0) }
+            XCTAssertEqual(broken?.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+        }
     }
 
     // MARK: - Each Reader
