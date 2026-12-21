@@ -30,15 +30,18 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// Letters no book's text holds in this order, typed to make a change.
     private static let typed = "zqxj"
 
-    /// Opens Settings and brings its Edit Interface Text… button onto the
-    /// screen, and returns the button.
-    private func editInterfaceTextButton(in app: XCUIApplication) throws -> XCUIElement {
+    /// Opens Settings and brings its Edit Interface Text… and Export Interface
+    /// Text… buttons onto the screen together, and returns both. The two rows
+    /// are neighbours, but a list makes only the rows near the screen: with
+    /// Edit in reach, Export below it may not exist yet. `scrollToTheRun`
+    /// moves on until the whole run from Edit through Export can be touched,
+    /// however long Settings grows.
+    private func interfaceTextButtons(in app: XCUIApplication) throws -> (edit: XCUIElement, export: XCUIElement) {
         openSettings(in: app)
         let edit = app.buttons["Edit Interface Text…"]
-        // To the list's end, however long Settings grows.
-        try swipeThroughSettings(of: app) { edit.exists && edit.isHittable }
-        XCTAssertTrue(edit.exists && edit.isHittable, "No Edit Interface Text… button in Settings:\n\(app.debugDescription)")
-        return edit
+        let export = app.buttons["Export Interface Text…"]
+        try scrollToTheRun(from: edit, through: export, in: app)
+        return (edit, export)
     }
 
     /// The editor's elements in order, from its title on: the last element
@@ -139,7 +142,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     func testARefusedSaveKeepsTheEditorOpenWithItsReasonAboveTheText() throws {
         try requireSound("Typing")
         let app = try launch(sendingTheBook: false)
-        let edit = try editInterfaceTextButton(in: app)
+        let edit = try interfaceTextButtons(in: app).edit
         tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
         let area = textView(in: app)
         XCTAssertTrue(area.appears(within: Self.patience), "The editor has no text view")
@@ -174,9 +177,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// to Settings with the button still there.
     func testEditInterfaceTextOpensTheEditorOverSettings() throws {
         let app = try launch(sendingTheBook: false)
-        let edit = try editInterfaceTextButton(in: app)
-        let export = app.buttons["Export Interface Text…"]
-        XCTAssertTrue(export.exists, "Export Interface Text… is not beside it")
+        let (edit, export) = try interfaceTextButtons(in: app)
         XCTAssertLessThan(edit.frame.minY, export.frame.minY, "Edit Interface Text… is not above Export Interface Text…")
 
         tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
