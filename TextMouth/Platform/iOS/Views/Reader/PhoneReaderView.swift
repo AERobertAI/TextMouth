@@ -455,7 +455,7 @@ struct PhoneReaderView: View {
             guard let reader = session.reader else { return }
             let unit = model.steps(of: reader, secondary: true).unit(forward: forward)
             model.perform(.secondSkip(forward: forward, unit: unit))
-        }, handler: readerHandler)
+        }, presentingSheet: { sheet != nil }, handler: readerHandler)
     }
 
     /// Buttons, menu items and adjustable controls all use the reader's own

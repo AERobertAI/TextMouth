@@ -20,7 +20,21 @@ final class MagicTapWindow: UIWindow {
 
     /// Escape can answer a sheet that has no other shortcuts. A text
     /// field need not resign first, and the window keeps no sheet alive.
-    let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
+    private let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
+
+    /// SwiftUI can present the sheet after its shortcut has returned.
+    /// Remember the first attachment, even during the transition.
+    func registerSheet(_ sheet: PhoneSheetEscapeHost) {
+        escapeHosts.add(sheet)
+        strokes.sheetAppeared(sheet.escapeID)
+    }
+
+    /// A swipe or scrub can dismiss a sheet without a key or even a
+    /// touch reaching the window. Do not wait for the view to deallocate.
+    func unregisterSheet(_ sheet: PhoneSheetEscapeHost) {
+        escapeHosts.remove(sheet)
+        strokes.sheetDisappeared(sheet.escapeID)
+    }
 
     /// Pushed screens and screens under sheets cannot answer.
     private var shortcutHost: PhoneShortcutHost? {
@@ -63,8 +77,8 @@ final class MagicTapWindow: UIWindow {
     /// An alert, the opener itself and a second presentation are excluded.
     private func sheetForEscape(_ key: UIKey) -> PhoneSheetEscapeHost? {
         guard key.keyCode == .keyboardEscape, let sheet = frontSheet else { return nil }
-        let opened = shortcutPresenter?.presentedViewController === frontController
-        guard strokes.isSheetEscape(key.keyCode, flags: key.modifierFlags, onNewSheet: opened,
+        let direct = shortcutPresenter?.presentedViewController === frontController
+        guard strokes.isSheetEscape(key.keyCode, flags: key.modifierFlags, onNewSheet: direct ? sheet.escapeID : nil,
                                     modifierDown: hardwareModifierDown) else { return nil }
         return sheet
     }
@@ -133,7 +147,12 @@ final class MagicTapWindow: UIWindow {
             if let binding = KeyBinding.phoneKey(key),
                host.press(binding, at: press.timestamp) {
                 shortcutPresenter = presenter
-                strokes.handledShortcut(key.keyCode, flags: key.modifierFlags)
+                strokes.handledShortcut(key.keyCode, flags: key.modifierFlags, openingSheet: host.openedSheet)
+                // A synchronous presentation may already have registered.
+                if let presented = presenter?.presentedViewController, let view = presented.viewIfLoaded,
+                   let sheet = escapeHosts.allObjects.first(where: { $0.isDescendant(of: view) }) {
+                    strokes.sheetAppeared(sheet.escapeID)
+                }
                 return false
             }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,
@@ -301,22 +320,38 @@ struct PhoneKeyPresses {
     /// In run 50818926545 the system released Command and Shift, but
     /// UIKit repeated the flags from T on the next physical Escape.
     /// Keep only a shortcut the app used, never Control, Option or Caps Lock.
-    private var shortcut: (code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, released: Bool)?
+    private var shortcut: (code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, released: Bool, sheet: UUID?)?
 
     /// Remember the opening key until its matching release and the next down.
-    mutating func handledShortcut(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags) {
-        guard flags == .command || flags == [.command, .shift] else { return }
-        shortcut = (code, flags, false)
+    mutating func handledShortcut(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, openingSheet: Bool) {
+        shortcut = nil
+        guard openingSheet, flags == .command || flags == [.command, .shift] else { return }
+        shortcut = (code, flags, false, nil)
+    }
+
+    /// A presenter can show many sheets in succession. Only the first
+    /// one that attached for this shortcut may inherit its flags.
+    mutating func sheetAppeared(_ id: UUID) {
+        if let first = shortcut?.sheet, first != id {
+            shortcut = nil
+        } else {
+            shortcut?.sheet = id
+        }
+    }
+
+    /// A later attachment, even of a reused view, starts afresh.
+    mutating func sheetDisappeared(_ id: UUID) {
+        if shortcut?.sheet == id { shortcut = nil }
     }
 
     /// Accept the previous flags only for the very next Escape on a new
     /// sheet, after the key came up and with no other key still held.
     /// Every accepted press still goes through the VoiceOver guard in take.
     func isSheetEscape(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags,
-                       onNewSheet: Bool = false, modifierDown: @autoclosure () -> Bool = false) -> Bool {
+                       onNewSheet: UUID? = nil, modifierDown: @autoclosure () -> Bool = false) -> Bool {
         guard code == .keyboardEscape else { return false }
         if flags.isEmpty { return held.isDisjoint(with: Self.modifiers) }
-        guard onNewSheet, let shortcut, shortcut.released, shortcut.flags == flags,
+        guard let onNewSheet, let shortcut, shortcut.sheet == onNewSheet, shortcut.released, shortcut.flags == flags,
               held.isSubset(of: [.keyboardEscape]) else { return false }
         return !modifierDown()
     }

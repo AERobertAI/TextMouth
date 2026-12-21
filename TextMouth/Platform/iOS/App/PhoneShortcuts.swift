@@ -36,6 +36,9 @@ struct PhoneShortcuts {
     var typeTitle: ((String) -> Bool)? = nil
     var endTyping: Handler? = nil
     var secondarySkip: ((Bool) -> Void)? = nil
+    /// Read after dispatch. Most commands do not present a sheet, and
+    /// their flags must never be available to a later presentation.
+    var presentingSheet: () -> Bool = { false }
     let handler: (ShortcutAction) -> Handler?
 
     /// Finish any outstanding Library scroll before the sheet opens.
@@ -183,6 +186,11 @@ final class PhoneShortcutHost: UIView {
     /// an underlying reader behind an alert, picker or recording sheet.
     var acceptsKeys: Bool {
         belongsToFrontScreen && !showingList() && shortcuts?.available() == true && window?.editingText == false
+    }
+
+    /// Help is presented by the shortcut bridge itself on every screen.
+    var openedSheet: Bool {
+        showingList() || shortcuts?.presentingSheet() == true
     }
 
     /// Build the index once per screen and edit, without installing a Mac

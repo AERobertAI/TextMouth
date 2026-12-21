@@ -97,11 +97,19 @@ private struct PhoneSheetEscape: UIViewRepresentable {
 
 /// The app's window holds the witness weakly. SwiftUI owns its lifetime.
 final class PhoneSheetEscapeHost: UIView {
+    /// Unique even if UIKit reuses the address of a dismissed sheet.
+    let escapeID = UUID()
     var action: (@MainActor () -> Void)?
+
+    /// Forget the shortcut in the old window before moving to another.
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if window !== newWindow { (window as? MagicTapWindow)?.unregisterSheet(self) }
+        super.willMove(toWindow: newWindow)
+    }
 
     /// Bind only while present. Never leave a second action on a dismissed screen.
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        (window as? MagicTapWindow)?.escapeHosts.add(self)
+        (window as? MagicTapWindow)?.registerSheet(self)
     }
 }
