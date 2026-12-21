@@ -12,6 +12,32 @@ package struct EPUBChapterFile {
     package var name: String
 }
 
+/// What the words at a book's pictures are to a person who cannot see them,
+/// for the package's accessibility metadata.
+package enum EPUBPictureText: Equatable, Sendable {
+    /// The book has no pictures.
+    case noPictures
+    /// Every picture has words that say what it shows, wherever it stands.
+    case everyPicture
+    /// One picture or more has none: it has no alternative text, or only
+    /// TextMouth's word that it found nothing to say
+    /// (`ExportPicture.isUndescribed`).
+    case notEveryPicture
+
+    /// What the words of `pictureRuns`, the runs of a document that are
+    /// pictures, are.
+    package init(of pictureRuns: [ExportRun]) {
+        guard !pictureRuns.isEmpty else {
+            self = .noPictures
+            return
+        }
+        let everyPictureHasWords = pictureRuns.allSatisfy {
+            XMLEscaping.hasVisibleText($0.text) && $0.picture?.isUndescribed != true
+        }
+        self = everyPictureHasWords ? .everyPicture : .notEveryPicture
+    }
+}
+
 /// Makes one EPUB: adds its files to the archive one at a time, and keeps what
 /// the navigation document and the package document need to know of them.
 /// `EPUBExportWriter` is the one that makes it and checks what it made.
@@ -89,6 +115,10 @@ package struct EPUBPackageBuilder {
     /// the words (`dir="auto"`) when the book names no language, and a link
     /// only where its address is a URL.
     private let markup: XHTMLMarkup
+    /// The book's pictures, each once, in the order of their numbers.
+    private let pictures: [ExportPicture]
+    /// Whether the book has pictures, and whether their words say what they show.
+    private let pictureText: EPUBPictureText
     /// The path of each entry added to the ZIP so far, in order.
     package private(set) var writtenPaths: [String] = []
     /// The chapter files written so far, in reading order.
@@ -128,10 +158,15 @@ package struct EPUBPackageBuilder {
             writesEmptyHeadingsAsTargets: true,
             linkAddress: { EPUBLinkAddress.url(from: $0) }
         )
+        // One picture may stand in several places: its file is written once.
+        let pictureRuns = document.pictureRuns
+        let numbered = Dictionary(pictureRuns.compactMap(\.picture).map { ($0.number, $0) }) { first, _ in first }
+        pictures = numbered.values.sorted { $0.number < $1.number }
+        pictureText = EPUBPictureText(of: pictureRuns)
     }
 
     /// Writes every file of the package: the fixed ones first, then the
-    /// chapters, then the two documents that list them.
+    /// chapters and the pictures, then the two documents that list them.
     package mutating func writePackage() throws {
         // `mimetype` first and stored; no file before it, no extra field.
         try add("mimetype", "application/epub+zip", compressed: false)
@@ -139,6 +174,7 @@ package struct EPUBPackageBuilder {
         for chapter in chapters() {
             try writeChapter(chapter)
         }
+        try writePictures()
         // A contents list needs an entry: a book with none (it has no text
         // at all) names itself.
         if contents.isEmpty, let first = files.first {
@@ -150,8 +186,12 @@ package struct EPUBPackageBuilder {
 
     /// Adds the file `path` holding `text` as UTF-8, stored or deflated.
     private mutating func add(_ path: String, _ text: String, compressed: Bool) throws {
+        try add(path, Data(text.utf8), compressed: compressed)
+    }
+
+    /// Adds the file `path` holding `data`, stored or deflated.
+    private mutating func add(_ path: String, _ data: Data, compressed: Bool) throws {
         try cancellation.checkCancelled()
-        let data = Data(text.utf8)
         try archive.addEntry(
             with: path,
             type: .file,
@@ -166,6 +206,23 @@ package struct EPUBPackageBuilder {
         )
         writtenPaths.append(path)
         try afterEachFile?(path)
+    }
+
+    /// Adds the file of each of the book's pictures, read from the book only
+    /// now and let go before the next, so a book of many pictures is never in
+    /// memory together. They are stored: a picture's file is compressed
+    /// already.
+    /// - Throws: a `TextExportError` for a picture that was found when the
+    ///   book was read and cannot be read now, which only a change to the
+    ///   book's file while it is exported can bring about.
+    private mutating func writePictures() throws {
+        for picture in pictures {
+            try cancellation.checkCancelled()
+            guard let bytes = picture.bytes() else {
+                throw TextExportError(EPUBExportWriter.couldNotBeWritten)
+            }
+            try add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
+        }
     }
 
     /// The book's name as the contents and the documents give it.
@@ -188,6 +245,12 @@ package struct EPUBPackageBuilder {
     private static func isPage(_ block: ExportBlock) -> Bool {
         if case .pageBreak = block { return true }
         return false
+    }
+
+    /// Whether `block` has nothing to read: the start of a page, or pictures
+    /// with no words.
+    private static func isWordless(_ block: ExportBlock) -> Bool {
+        isPage(block) || block.holdsOnlyPictures
     }
 
     /// The document's chapters in order, each with the blocks between its
@@ -251,7 +314,9 @@ package struct EPUBPackageBuilder {
     /// The contents get an entry for a chapter that does not open at a heading
     /// or a target: the chapter's title, or the book's, linking its first
     /// file (S7), so the opening words can be reached from the contents; and
-    /// one for each chapter of only pages that this one took in.
+    /// one for each chapter of only pages that this one took in. A chapter
+    /// with nothing to read, only pictures, is there by its title or not at
+    /// all.
     private mutating func writeChapter(_ chapter: Chapter) throws {
         let all = Array(chapter.blocks)
         if !all.isEmpty {
@@ -260,10 +325,9 @@ package struct EPUBPackageBuilder {
                     contents.append(ExportContentsEntry(level: 1, title: name, address: nextFileName))
                 }
             }
-            if !Self.opensAtAPlace(all) {
-                contents.append(ExportContentsEntry(
-                    level: 1, title: Self.name(chapter.title) ?? bookName, address: nextFileName
-                ))
+            let spareName = all.allSatisfy(Self.isWordless) ? nil : bookName
+            if !Self.opensAtAPlace(all), let name = Self.name(chapter.title) ?? spareName {
+                contents.append(ExportContentsEntry(level: 1, title: name, address: nextFileName))
             }
         }
 
@@ -297,10 +361,10 @@ package struct EPUBPackageBuilder {
         try writeChapterFile(titled: chapter.title, lines: lines, items: items, pages: pageBreaks)
     }
 
-    /// Whether the first block of `blocks` that is not the start of a page is
-    /// a heading or a target: the chapter opens at a place the contents link.
+    /// Whether the first block of `blocks` that has something to read is a
+    /// heading or a target: the chapter opens at a place the contents link.
     private static func opensAtAPlace(_ blocks: [ExportBlock]) -> Bool {
-        switch blocks.first(where: { !isPage($0) }) {
+        switch blocks.first(where: { !isWordless($0) }) {
         case .heading?, .navigationTarget?: return true
         default: return false
         }
@@ -447,6 +511,11 @@ package struct EPUBPackageBuilder {
     /// - the text is the only way in (`accessMode` and `accessModeSufficient`
     ///   are textual), with no image, sound, or flashing (`accessibilityHazard`
     ///   none);
+    /// - for a book with pictures, that there is something to see
+    ///   (`accessMode` visual too); that its text is enough, and
+    ///   `alternativeText`, only when every picture's words say what it shows;
+    ///   and that nothing flashes only when every picture is sure to be still
+    ///   (`ExportPicture.isStill`), "unknown" otherwise;
     /// - `tableOfContents` and `readingOrder` always (the navigation document
     ///   and the spine), `structuralNavigation` only when the book has
     ///   headings, `pageNavigation` and `pageBreakMarkers` only when it has
@@ -462,8 +531,12 @@ package struct EPUBPackageBuilder {
         var features = ["tableOfContents", "readingOrder"]
         if hasHeadings { features.append("structuralNavigation") }
         if !pages.isEmpty { features += ["pageNavigation", "pageBreakMarkers"] }
+        if pictureText == .everyPicture { features.append("alternativeText") }
+        let accessModes = pictures.isEmpty ? ["textual"] : ["textual", "visual"]
+        let sufficientModes = pictureText == .notEveryPicture ? "textual,visual" : "textual" // l10n: no (EPUB metadata)
+        let hazard = pictures.allSatisfy(\.isStill) ? "none" : "unknown" // l10n: no (EPUB metadata)
         let summary = Self.accessibilitySummary(
-            hasHeadings: hasHeadings, entryCount: contents.count, hasPages: !pages.isEmpty
+            hasHeadings: hasHeadings, entryCount: contents.count, hasPages: !pages.isEmpty, pictureText: pictureText
         )
 
         var lines = [
@@ -478,10 +551,10 @@ package struct EPUBPackageBuilder {
         }
         lines.append("<dc:language>\(languageTag)</dc:language>")
         lines.append("<meta property=\"dcterms:modified\">\(EPUBExportWriter.timestamp(date))</meta>") // l10n: no (EPUB file syntax)
-        lines.append("<meta property=\"schema:accessMode\">textual</meta>") // l10n: no (EPUB file syntax)
-        lines.append("<meta property=\"schema:accessModeSufficient\">textual</meta>") // l10n: no (EPUB file syntax)
+        lines += accessModes.map { "<meta property=\"schema:accessMode\">\($0)</meta>" } // l10n: no (EPUB file syntax)
+        lines.append("<meta property=\"schema:accessModeSufficient\">\(sufficientModes)</meta>") // l10n: no (EPUB file syntax)
         lines += features.map { "<meta property=\"schema:accessibilityFeature\">\($0)</meta>" } // l10n: no (EPUB file syntax)
-        lines.append("<meta property=\"schema:accessibilityHazard\">none</meta>") // l10n: no (EPUB file syntax)
+        lines.append("<meta property=\"schema:accessibilityHazard\">\(hazard)</meta>") // l10n: no (EPUB file syntax)
         lines.append("<meta property=\"schema:accessibilitySummary\" xml:lang=\"\(Self.ownLanguage)\">\(XMLEscaping.text(summary))</meta>") // l10n: no (EPUB file syntax)
         lines.append("</metadata>")
 
@@ -489,6 +562,9 @@ package struct EPUBPackageBuilder {
         lines.append("<item id=\"nav\" href=\"\(Self.navigationDocumentName)\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
         for (index, file) in files.enumerated() {
             lines.append("<item id=\"chapter-\(index + 1)\" href=\"\(XMLEscaping.attribute(file.name))\" media-type=\"application/xhtml+xml\"/>")
+        }
+        lines += pictures.map {
+            "<item id=\"picture-\($0.number)\" href=\"\(XMLEscaping.attribute($0.address))\" media-type=\"\($0.kind.mediaType)\"/>" // l10n: no (EPUB file syntax)
         }
         lines.append("</manifest>")
         lines.append(isRightToLeft ? "<spine page-progression-direction=\"rtl\">" : "<spine>") // l10n: no (EPUB file syntax)
@@ -503,12 +579,20 @@ package struct EPUBPackageBuilder {
     /// The accessibility summary, a plain statement of what the book holds
     /// and does not, for a person choosing whether it suits them. What it says
     /// of the contents follows the entries really written: `entryCount` of
-    /// them, and whether any is a heading of the book's own.
-    package static func accessibilitySummary(hasHeadings: Bool, entryCount: Int, hasPages: Bool) -> String {
+    /// them, and whether any is a heading of the book's own. `pictureText`
+    /// says whether there are pictures, and whether each has its words.
+    package static func accessibilitySummary(
+        hasHeadings: Bool, entryCount: Int, hasPages: Bool, pictureText: EPUBPictureText = .noPictures
+    ) -> String {
         // Written into the file for the people who read it, so it follows
         // the interface language of the export (question 10).
-        // Translators: The first sentence of the accessibility summary written into an exported EPUB.
-        var sentences = [InterfaceText.line("epubPackageBuilder.accessibilitySummary.exported", "This book was exported from TextMouth as text only.")]
+        var sentences = [
+            pictureText == .noPictures
+                // Translators: The first sentence of the accessibility summary written into an exported EPUB.
+                ? InterfaceText.line("epubPackageBuilder.accessibilitySummary.exported", "This book was exported from TextMouth as text only.")
+                // Translators: The first sentence of the accessibility summary written into an exported EPUB that has pictures.
+                : InterfaceText.line("epubPackageBuilder.accessibilitySummary.pictures", "This book was exported from TextMouth as text and pictures."),
+        ]
         if hasHeadings {
             // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has headings.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.links", "Its headings are real headings, and the contents list links them."))
@@ -523,8 +607,17 @@ package struct EPUBPackageBuilder {
             // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has pages.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.marked", "It has a page list, and the start of each page is marked in the text."))
         }
-        // Translators: The last sentence of the accessibility summary written into an exported EPUB.
-        sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.noMedia", "It has no pictures, sound, or video, and the text of a picture's description is kept as text."))
+        switch pictureText {
+        case .noPictures:
+            // Translators: The last sentence of the accessibility summary written into an exported EPUB.
+            sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.noMedia", "It has no pictures, sound, or video, and the text of a picture's description is kept as text."))
+        case .everyPicture:
+            // Translators: The last sentences of the accessibility summary written into an exported EPUB that has pictures. Alternative text is the words that say what a picture shows, for people who cannot see it.
+            sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.allHave", "Every picture has alternative text. The book has no sound or video."))
+        case .notEveryPicture:
+            // Translators: The last sentences of the accessibility summary written into an exported EPUB that has pictures, one or more of them without words that say what it shows (alternative text).
+            sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.someLack", "Not every picture has alternative text. The book has no sound or video."))
+        }
         return SentenceWording.joined(sentences)
     }
 

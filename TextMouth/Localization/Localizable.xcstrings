@@ -208309,6 +208309,162 @@
         }
       }
     },
+    "epubPackageBuilder.accessibilitySummary.allHave" : {
+      "comment" : "The last sentences of the accessibility summary written into an exported EPUB that has pictures. Alternative text is the words that say what a picture shows, for people who cannot see it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لكل صورة نص بديل. لا يحتوي الكتاب على صوت أو فيديو."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রতিটি ছবির বিকল্প টেক্সট আছে। বইটিতে কোনো অডিও বা ভিডিও নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jedes Bild hat einen Alternativtext. Das Buch enthält keinen Ton und kein Video."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every picture has alternative text. The book has no sound or video."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Todas las imágenes tienen texto alternativo. El libro no tiene sonido ni video."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هر تصویر متن جایگزین دارد. کتاب صدا یا ویدیو ندارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chaque image a un texte alternatif. Le livre ne contient ni son ni vidéo."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לכל תמונה יש טקסט חלופי. אין בספר צליל או וידאו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हर चित्र का वैकल्पिक टेक्स्ट है। पुस्तक में कोई ध्वनि या वीडियो नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Setiap gambar memiliki teks alternatif. Buku ini tidak memiliki suara atau video."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ogni immagine ha un testo alternativo. Il libro non ha suoni o video."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "すべての画像に代替テキストがあります。ブックにサウンドやビデオは含まれません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "모든 그림에 대체 텍스트가 있습니다. 책에는 소리나 동영상이 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elke afbeelding heeft een alternatieve tekst. Het boek bevat geen geluid of video."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Każdy obraz ma tekst alternatywny. Książka nie zawiera dźwięku ani wideo."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Todas as imagens têm texto alternativo. O livro não tem som nem vídeo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У каждой картинки есть альтернативный текст. В книге нет звука и видео."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Varje bild har en alternativtext. Boken har inget ljud och ingen video."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รูปภาพทุกรูปมีข้อความแสดงแทน หนังสือไม่มีเสียงหรือวิดีโอ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Her resmin alternatif metni var. Kitapta ses veya video yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Кожне зображення має альтернативний текст. У книзі немає звуку чи відео."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہر تصویر کا متبادل متن ہے۔ کتاب میں آواز یا ویڈیو نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mọi hình ảnh đều có văn bản thay thế. Sách không có âm thanh hay video."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每张图片都有替代文本。图书不含声音或视频。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每張圖片都有替代文字。書中沒有聲音或影片。"
+          }
+        }
+      }
+    },
     "epubPackageBuilder.accessibilitySummary.chapters" : {
       "comment" : "A sentence of the accessibility summary written into an exported EPUB: the book has no headings and its contents list has several entries. %lld is the number of entries.",
       "extractionState" : "manual",
@@ -209589,6 +209745,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "它沒有圖片、聲音或影片，圖片說明的文字則保留為文字。"
+          }
+        }
+      }
+    },
+    "epubPackageBuilder.accessibilitySummary.pictures" : {
+      "comment" : "The first sentence of the accessibility summary written into an exported EPUB that has pictures.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صُدِّر هذا الكتاب من TextMouth كنص وصور."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইটি TextMouth থেকে টেক্সট ও ছবি হিসেবে রপ্তানি করা হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses Buch wurde von TextMouth als Text mit Bildern exportiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book was exported from TextMouth as text and pictures."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este libro se exportó desde TextMouth como texto e imágenes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این کتاب به‌صورت متن و تصویر از TextMouth صادر شده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce livre a été exporté depuis TextMouth avec son texte et ses images."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הספר הזה יוצא מ-TextMouth כטקסט ותמונות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह पुस्तक TextMouth से टेक्स्ट और चित्रों के रूप में निर्यात की गई थी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku ini diekspor dari TextMouth sebagai teks dan gambar."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo libro è stato esportato da TextMouth come testo e immagini."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックは、TextMouth からテキストと画像で書き出されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책은 TextMouth에서 텍스트와 그림으로 내보낸 것입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit boek is vanuit TextMouth als tekst en afbeeldingen geëxporteerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ta książka została wyeksportowana z TextMouth jako tekst i obrazy."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este livro foi exportado do TextMouth como texto e imagens."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Эта книга экспортирована из TextMouth как текст и картинки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här boken exporterades från TextMouth som text och bilder."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือเล่มนี้ส่งออกจาก TextMouth เป็นข้อความและรูปภาพ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitap TextMouth'tan metin ve resimler olarak dışa aktarıldı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цю книгу експортовано з TextMouth як текст і зображення."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ کتاب TextMouth سے متن اور تصاویر کے طور پر برآمد کی گئی تھی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách này được xuất từ TextMouth gồm văn bản và hình ảnh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此图书由 TextMouth 导出，含文本和图片。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這本書是從 TextMouth 輸出的，含文字和圖片。"
+          }
+        }
+      }
+    },
+    "epubPackageBuilder.accessibilitySummary.someLack" : {
+      "comment" : "The last sentences of the accessibility summary written into an exported EPUB that has pictures, one or more of them without words that say what it shows (alternative text).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ليس لكل صورة نص بديل. لا يحتوي الكتاب على صوت أو فيديو."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অন্তত একটি ছবির বিকল্প টেক্সট নেই। বইটিতে কোনো অডিও বা ভিডিও নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht jedes Bild hat einen Alternativtext. Das Buch enthält keinen Ton und kein Video."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not every picture has alternative text. The book has no sound or video."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No todas las imágenes tienen texto alternativo. El libro no tiene sonido ni video."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دست‌کم یک تصویر متن جایگزین ندارد. کتاب صدا یا ویدیو ندارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Au moins une image n’a pas de texte alternatif. Le livre ne contient ni son ni vidéo."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא לכל תמונה יש טקסט חלופי. אין בספר צליל או וידאו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कम से कम एक चित्र का वैकल्पिक टेक्स्ट नहीं है। पुस्तक में कोई ध्वनि या वीडियो नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak semua gambar memiliki teks alternatif. Buku ini tidak memiliki suara atau video."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non tutte le immagini hanno un testo alternativo. Il libro non ha suoni o video."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "代替テキストのない画像があります。ブックにサウンドやビデオは含まれません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "대체 텍스트가 없는 그림이 있습니다. 책에는 소리나 동영상이 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet elke afbeelding heeft een alternatieve tekst. Het boek bevat geen geluid of video."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie każdy obraz ma tekst alternatywny. Książka nie zawiera dźwięku ani wideo."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nem todas as imagens têm texto alternativo. O livro não tem som nem vídeo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не у каждой картинки есть альтернативный текст. В книге нет звука и видео."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inte alla bilder har en alternativtext. Boken har inget ljud och ingen video."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "มีรูปภาพที่ไม่มีข้อความแสดงแทน หนังสือไม่มีเสียงหรือวิดีโอ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En az bir resmin alternatif metni yok. Kitapta ses veya video yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не кожне зображення має альтернативний текст. У книзі немає звуку чи відео."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کم از کم ایک تصویر کا متبادل متن نہیں ہے۔ کتاب میں آواز یا ویڈیو نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không phải hình ảnh nào cũng có văn bản thay thế. Sách không có âm thanh hay video."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "并非每张图片都有替代文本。图书不含声音或视频。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "並非每張圖片都有替代文字。書中沒有聲音或影片。"
           }
         }
       }

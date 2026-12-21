@@ -1633,6 +1633,7 @@ targets:
       - TextMouthProductionTests/EBraillePackageTests.swift
       - TextMouthProductionTests/EBrailleReaderTests.swift
       - TextMouthProductionTests/EBrailleTableChoiceTests.swift
+      - TextMouthProductionTests/EPUBExportPictureTests.swift
       - TextMouthProductionTests/EPUBExportRoundTripTests.swift
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift

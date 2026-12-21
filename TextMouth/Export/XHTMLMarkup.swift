@@ -10,8 +10,9 @@ import TextMouthBase
 ///
 /// It reads the model and never parses Markdown, and everything it puts in
 /// the markup passes through `XMLEscaping`, so the markup parses whatever the
-/// book's text holds. It holds no image: the model already holds an image as
-/// its alternative text.
+/// book's text holds. It holds an image only for a run that is a picture,
+/// which a writer that keeps none (HTML's) never has in its document: there
+/// an image is already its alternative text.
 package struct XHTMLMarkup {
     /// Whether the markup uses EPUB's `epub:type` attribute, which needs the
     /// document to declare the `epub` prefix (EPUB's chapters do, the HTML
@@ -179,19 +180,22 @@ package struct XHTMLMarkup {
     /// Neighbouring runs with the same link, when that link may be a link,
     /// are one `<a>`; any other run stands alone, and a link that may not be
     /// one (`ExportRun.isAllowedLinkAddress`, and `linkAddress`) is written as
-    /// plain text (`linkGroups`, which the RTF writer shares).
+    /// plain text (`linkGroups`, which the RTF writer shares). Nor is there a
+    /// link around pictures alone, with no words: a screen reader would have
+    /// nothing to call it by but its address.
     private func runsMarkup(_ runs: [ExportRun]) -> String {
         runs.linkGroups.map { group in
             let inner = group.runs.map(styledMarkup).joined()
-            guard let address = group.link else { return inner }
+            guard let address = group.link, !group.runs.holdsOnlyPictures else { return inner }
             guard let written = linkAddress.map({ $0(address) }) ?? address else { return inner }
             return "<a href=\"\(XMLEscaping.attribute(written))\">\(inner)</a>"
         }.joined()
     }
 
-    /// One run's text, escaped, each line feed a `<br/>`, wrapped from the
-    /// inside out in `<code>`, `<em>`, and `<strong>`; or, for a run that
-    /// marks a place, that place's element.
+    /// One run's text, escaped, each line feed a `<br/>`, or, for a run that
+    /// is a picture, its image; wrapped from the inside out in `<code>`,
+    /// `<em>`, and `<strong>`. For a run that marks a place, that place's
+    /// element alone.
     private func styledMarkup(of run: ExportRun) -> String {
         if let page = run.pageBreak {
             return pageBreakMarkup(page)
@@ -199,11 +203,21 @@ package struct XHTMLMarkup {
         if let target = run.navigationTarget {
             return targetMarkup(target)
         }
-        var markup = XMLEscaping.text(run.text).components(separatedBy: "\n").joined(separator: "<br/>")
+        var markup = run.picture.map { pictureMarkup($0, alternativeText: run.text) }
+            ?? XMLEscaping.text(run.text).components(separatedBy: "\n").joined(separator: "<br/>")
         if run.isCode { markup = "<code>\(markup)</code>" }
         if run.isEmphasis { markup = "<em>\(markup)</em>" }
         if run.isStrong { markup = "<strong>\(markup)</strong>" }
         return markup
+    }
+
+    /// The image of `picture`, no wider than the page, named by its
+    /// `alternativeText`. One that has none is written with an empty `alt`,
+    /// which a screen reader passes over, as TextMouth reads nothing there;
+    /// without the attribute it would read out the name of the picture's file.
+    private func pictureMarkup(_ picture: ExportPicture, alternativeText: String) -> String {
+        let words = XMLEscaping.hasVisibleText(alternativeText) ? XMLEscaping.attribute(alternativeText) : ""
+        return "<img src=\"\(XMLEscaping.attribute(picture.address))\" alt=\"\(words)\" style=\"max-width: 100%\"/>" // l10n: no (HTML syntax)
     }
 }
 

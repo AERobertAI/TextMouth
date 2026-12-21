@@ -32,15 +32,17 @@ final class EPUBExportWriterTests: XCTestCase {
         EPUBExportWriter(modified: { exportDate }, maximumFileBytes: maximumFileBytes)
     }
 
-    /// The EPUB of `markdown` for `book`, written by `writer` into a folder
-    /// of this test's own, walked as the export walks it.
+    /// The EPUB of `markdown` for `book`, with the pictures `pictures` finds,
+    /// written by `writer` into a folder of this test's own, walked as the
+    /// export walks it.
     func export(
         _ markdown: String,
         book: ExportBookDetails = EPUBExportWriterTests.book,
-        writer: EPUBExportWriter = EPUBExportWriterTests.writer()
+        writer: EPUBExportWriter = EPUBExportWriterTests.writer(),
+        pictures: ExportPictureFinder? = nil
     ) throws -> URL {
         let document = try ExportDocumentWalker.document(
-            fromMarkdown: markdown, book: book, options: writer.walkOptions
+            fromMarkdown: markdown, book: book, options: writer.walkOptions, pictures: pictures
         )
         let url = try makeSandboxDirectory("EPUB Export").appendingPathComponent("book.epub")
         try writer.write(document, options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation())
@@ -52,23 +54,29 @@ final class EPUBExportWriterTests: XCTestCase {
         try Archive(url: url, accessMode: .read).map(\.path)
     }
 
-    /// The text of the file `path` in the EPUB at `url`.
-    func text(_ path: String, in url: URL, file: StaticString = #filePath, line: UInt = #line) throws -> String {
+    /// The bytes of the file `path` in the EPUB at `url`.
+    func data(_ path: String, in url: URL, file: StaticString = #filePath, line: UInt = #line) throws -> Data {
         let archive = try Archive(url: url, accessMode: .read)
         guard let entry = archive[path] else {
             XCTFail("\(path) is not in the file", file: file, line: line)
-            return ""
+            return Data()
         }
         var data = Data()
         _ = try archive.extract(entry) { data.append($0) }
-        return String(decoding: data, as: UTF8.self)
+        return data
     }
 
-    /// Fails unless every XML file of the EPUB parses; returns how many it parsed.
+    /// The text of the file `path` in the EPUB at `url`.
+    func text(_ path: String, in url: URL, file: StaticString = #filePath, line: UInt = #line) throws -> String {
+        String(decoding: try data(path, in: url, file: file, line: line), as: UTF8.self)
+    }
+
+    /// Fails unless every XML file of the EPUB parses; returns how many it
+    /// parsed: every file but `mimetype` and the pictures.
     @discardableResult
     func assertWellFormed(_ url: URL, file: StaticString = #filePath, line: UInt = #line) throws -> Int {
         var count = 0
-        for path in try paths(of: url) where path != "mimetype" {
+        for path in try paths(of: url) where path != "mimetype" && !path.hasPrefix("OEBPS/images/") {
             let parser = XMLParser(data: Data(try text(path, in: url, file: file, line: line).utf8))
             XCTAssertTrue(parser.parse(), "\(path) is not well-formed: \(String(describing: parser.parserError))", file: file, line: line)
             count += 1

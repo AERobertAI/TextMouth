@@ -5,8 +5,9 @@ import ZIPFoundation
 // MARK: - The EPUB 3 Writer (FMT28)
 
 /// Writes a text book as an EPUB 3 file: its chapters, its headings nested in
-/// a navigation document, and its pages, so a blind reader's headings,
-/// pages, and contents go with the book to any reading system.
+/// a navigation document, its pages, and its pictures with their alternative
+/// text, so a blind reader's headings, pages, and contents go with the book to
+/// any reading system.
 ///
 /// It reads the `ExportDocument` that `ExportWalkOptions.bookStructure` asks
 /// for, and never parses Markdown. The chapters' markup is `XHTMLMarkup`'s,
@@ -20,15 +21,18 @@ import ZIPFoundation
 ///   file where a heading begins when it can, so a file and the string made
 ///   for it are a part of the book (one block, a single paragraph with no
 ///   blank line, is still one file);
+/// - `OEBPS/images/picture-N.jpg` (or `.png`, `.gif`, `.webp`), a file for each
+///   picture the walk's finder had (DR22), as the book's own file holds it;
 /// - `OEBPS/nav.xhtml`, the contents from the headings, the chapters, and the
 ///   places the book's contents point at, and the page list from the pages;
 /// - `OEBPS/content.opf`, the package document: identifier, title, creator,
 ///   language, the modified date, and accessibility metadata that says only
 ///   what is true of the file.
 ///
-/// What it leaves out: pictures (the book's text holds their alternative
-/// text), styles, and the book's cover. Every string it writes is escaped for
-/// XML, and a character XML 1.0 forbids is dropped (`XMLEscaping`).
+/// What it leaves out: the book's styles, its cover, and any picture the
+/// finder did not have, whose alternative text stays as text. Every string it
+/// writes is escaped for XML, and a character XML 1.0 forbids is dropped
+/// (`XMLEscaping`).
 package struct EPUBExportWriter: TextExportFileWriter {
     /// The writer's name in code, never shown.
     package let id = "epub"
@@ -42,7 +46,7 @@ package struct EPUBExportWriter: TextExportFileWriter {
         InterfaceText.line("epubExportWriter.hint", "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. It holds no pictures.")
     }
 
-    /// The book's chapters and pages are kept as well as its words.
+    /// The book's chapters, pages, and pictures are kept as well as its words.
     package var walkOptions: ExportWalkOptions { .bookStructure }
 
     /// The date the export says it was made on: the clock's, or a fixed one
