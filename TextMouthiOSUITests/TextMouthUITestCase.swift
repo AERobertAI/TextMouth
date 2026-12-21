@@ -465,11 +465,12 @@ class TextMouthUITestCase: XCTestCase {
         )
     }
 
-    /// The part of the window above the keyboard, once it is up and the screen is still. The bar of suggestions counts as the
-    /// keyboard's where XCUITest lists it.
+    /// The part of the window above the keyboard, once it is up, without its one-time page, and the screen is still. The bar
+    /// of suggestions counts as the keyboard's where XCUITest lists it.
     private func roomAboveTheKeyboard(in app: XCUIApplication) throws -> CGRect {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.appears(within: Self.patience), "No keyboard came up:\n\(app.debugDescription)")
+        dismissKeyboardIntroduction(in: app)
         try waitUntilStill(app)
         var room = app.windows.firstMatch.frame
         for part in [keyboard, app.otherElements["SystemInputAssistantView"]] where part.exists {
@@ -480,7 +481,6 @@ class TextMouthUITestCase: XCTestCase {
 
     /// Fails unless all of `field` shows above the keyboard it brought up, where a person who looks at what they type finds it.
     func assertShowsAboveTheKeyboard(_ field: XCUIElement, in app: XCUIApplication) throws {
-        dismissKeyboardIntroduction(in: app)
         let room = try roomAboveTheKeyboard(in: app)
         XCTAssertTrue(
             field.exists && field.isHittable && room.contains(field.frame),

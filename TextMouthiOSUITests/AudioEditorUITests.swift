@@ -228,22 +228,22 @@ final class AudioEditorUITests: TextMouthUITestCase {
     }
 
     /// A marker's new name is kept by Save Name alone: Cancel, in the same row of the list, leaves the marker as it was. The
-    /// name is typed, which sounds.
+    /// field, opened again, holds the name the marker has. The name is typed, which sounds.
     func testCancelLeavesAMarkersNameAsItWas() throws {
         try requireSound("Typing a marker's name")
         let app = try launchIntoTheEditor()
         app.buttons["Add Marker"].tap()
         let rename = app.buttons["Rename Marker 1"]
-        tap(app.buttons["Markers and Pauses…"], until: rename, in: app, what: "Markers and Pauses…")
         let field = app.textFields["Name Marker 1"]
-        for (button, row) in [("Cancel", "Marker 1, at 0 seconds."), ("Save Name", "Marker 1, Buoy, at 0 seconds.")] {
+        tap(app.buttons["Markers and Pauses…"], until: rename, in: app, what: "Markers and Pauses…")
+        for (button, keepsTheName) in [("Cancel", false), ("Save Name", true)] {
             tap(rename, until: field, in: app, what: "Rename Marker 1")
             try type("Buoy", into: field, named: "marker's name field", in: app)
             app.buttons[button].tap()
-            XCTAssertTrue(
-                app.descendants(matching: .any)[row].appears(within: Self.patience),
-                "\(button) didn't leave \"\(row)\":\n\(app.debugDescription)"
-            )
+            XCTAssertTrue(field.waitForNonExistence(timeout: Self.patience), "\(button) left the field open:\n\(app.debugDescription)")
+            tap(rename, until: field, in: app, what: "Rename Marker 1")
+            let name = field.value as? String
+            XCTAssertEqual(name == "Buoy", keepsTheName, "After \(button) the marker's name is \"\(name ?? "")\"")
         }
     }
 
