@@ -554,7 +554,7 @@ extension FileImportService {
         /// The book's own package, without a file under the copy's name.
         case ownWithoutCopy
         /// The book's own package, holding an identical copy.
-        case ownWithIdenticalCopy
+        case ownWithIdenticalCopy(URL)
         /// Anything else: another book's package, metadata that cannot be
         /// read, something other than a directory, or a different or partial
         /// file under the copy's name. It is left untouched.
@@ -575,7 +575,8 @@ extension FileImportService {
         let usualName = packageName(for: book, identifier: book.id)
         let usualPackage = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: usualName)
 
-        switch stateOfUsualPackage(usualPackage, contentName: contentName, bookID: book.id, fingerprint: fingerprint) {
+        switch stateOfUsualPackage(usualPackage, contentName: contentName, originalName: original.lastPathComponent,
+                                   bookID: book.id, fingerprint: fingerprint) {
         case .absent:
             return try copyIntoNewPackage(
                 named: usualName, in: book.folderPath, original: original, as: contentName, matching: fingerprint,
@@ -588,8 +589,7 @@ extension FileImportService {
                 packageName: usualName, package: usualPackage, content: content,
                 createdPackage: false, createdContent: true, isOriginal: false, occupiedPackage: nil
             )
-        case .ownWithIdenticalCopy:
-            let content = usualPackage.appendingPathComponent(contentName)
+        case .ownWithIdenticalCopy(let content):
             return PlacedCopy(
                 packageName: usualName, package: usualPackage, content: content,
                 createdPackage: false, createdContent: false,
@@ -619,6 +619,7 @@ extension FileImportService {
     private static func stateOfUsualPackage(
         _ package: URL,
         contentName: String,
+        originalName: String,
         bookID: UUID,
         fingerprint: ContentFingerprint
     ) -> UsualPackageState {
@@ -627,13 +628,21 @@ extension FileImportService {
             return .absent
         }
         guard attributes[.type] as? FileAttributeType == .typeDirectory else { return .occupied }
-        if itemExists(at: TextMouthPaths.bookInfoPath(in: package)),
-           (try? BookInfo.load(from: package))?.metadata.bookID != bookID {
-            return .occupied
+        if itemExists(at: TextMouthPaths.bookInfoPath(in: package)) {
+            guard let info = try? BookInfo.load(from: package), info.metadata.bookID == bookID else { return .occupied }
+            // 0.6.10 may have written the record before it could remove
+            // the loose original. Avoid a second copy under today's
+            // staged name, and leave any differing revision untouched.
+            if PackageFileNames.hasTextCachePrefix(originalName), info.metadata.originalFileName == originalName {
+                let earlier = package.appendingPathComponent(originalName)
+                if itemExists(at: earlier) {
+                    return fingerprint.matchesFile(at: earlier) ? .ownWithIdenticalCopy(earlier) : .occupied
+                }
+            }
         }
         let content = package.appendingPathComponent(contentName)
         guard itemExists(at: content) else { return .ownWithoutCopy }
-        return fingerprint.matchesFile(at: content) ? .ownWithIdenticalCopy : .occupied
+        return fingerprint.matchesFile(at: content) ? .ownWithIdenticalCopy(content) : .occupied
     }
 
     /// Creates the package `name` in `folderPath` and puts a verified copy

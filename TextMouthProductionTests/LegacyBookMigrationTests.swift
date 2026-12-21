@@ -507,6 +507,27 @@ final class LegacyBookMigrationTests: XCTestCase {
         XCTAssertEqual(try text(of: migration.book.bookFileURL), "Moved before the upgrade.")
     }
 
+    /// A stop one step earlier leaves both the package and the loose
+    /// original. Reuse the recorded copy only after checking its bytes.
+    func testUpgradeResumesAnEarlierMoveBeforeTheOriginalWasRemoved() throws {
+        for identical in [true, false] {
+            let sandbox = makeSandbox()
+            let words = "The loose original."
+            let original = try sandbox.makeFile("content.md.notes.txt", contents: words)
+            let book = try sandbox.legacyBook("Earlier Move", original: original)
+            let packaged = identical ? words : "Another revision."
+            let package = try sandbox.stageUsualPackage(for: book, holding: packaged)
+            try sandbox.saveBookInfo(for: book, in: package)
+
+            let migration = try FileImportService.migrateBookToTMB(book)
+            XCTAssertEqual(migration.removedOriginal, identical)
+            XCTAssertEqual(migration.book.bookFileURL.lastPathComponent, identical ? original.lastPathComponent : "book.txt")
+            XCTAssertEqual(try text(of: migration.book.bookFileURL), words)
+            XCTAssertEqual(try text(of: package.appendingPathComponent(original.lastPathComponent)), packaged)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("book.txt").path))
+        }
+    }
+
     /// Such an interrupted move of a book named like the text cache is found
     /// under the name the move gives the copy, content (book).md, and
     /// finished, instead of the book being reported missing.
