@@ -1034,11 +1034,12 @@ extension LibraryViewModel {
     /// The original of a book copied from a folder of files, a DAISY book or
     /// a folder of tracks, is never deleted or offered for deletion either
     /// (`ImportedBook.mayDeleteOriginal`): the folder holds files the import
-    /// did not copy. Nor is an RTFD's original, a folder, or the archive a
-    /// DAISY book's audio was taken from, the only copy of the book's text;
-    /// when the preference would have deleted either or asked, the reader
-    /// is told once that it was kept and why (`originalKeptNotice`), as a
-    /// book with chapters left out is told.
+    /// did not copy. Nor is an RTFD's original, a folder, the archive a
+    /// DAISY book's audio was taken from, the only copy of the book's text,
+    /// or an EPUB imported as its narration (FMT46), the only copy of its
+    /// pictures and layout; when the preference would have deleted one of
+    /// them or asked, the reader is told once that it was kept and why
+    /// (`originalKeptNotice`), as a book with chapters left out is told.
     func completeSingleImportedBook(
         _ imported: ImportedBook,
         originalURL: URL,
@@ -1081,10 +1082,10 @@ extension LibraryViewModel {
     /// What an import of `imported` tells the reader once: its warning when
     /// it left chapters or pages out, or, when the "After Importing a Book"
     /// preference applies to `request` and would have deleted or asked about
-    /// an original that may not be deleted (an RTFD's, or the archive a
-    /// DAISY book's audio was taken from), that the original was kept and
-    /// why (`ImportedBook.originalKeptNotice`). Nil when there is nothing
-    /// to tell.
+    /// an original that may not be deleted (an RTFD's, the archive a DAISY
+    /// book's audio was taken from, or a narrated EPUB), that the original
+    /// was kept and why (`ImportedBook.originalKeptNotice`). Nil when there
+    /// is nothing to tell.
     private func importWarning(for imported: ImportedBook, request: ImportRequest) -> String? {
         if let warning = imported.warning { return warning }
         guard request.appliesAfterImportingBehavior,
@@ -1095,7 +1096,8 @@ extension LibraryViewModel {
     /// Publish a batch result while retaining an archive that still contains
     /// failed or unimported content, a book imported without some of its
     /// chapters, or books a cancel left unimported (`ZipImportResult
-    /// .keepsOriginal`). This also covers empty/duplicate-only ZIPs.
+    /// .keepsOriginal`), or the only copy of the rest of a book
+    /// (`tookOnlyPartOfABook`). This also covers empty/duplicate-only ZIPs.
     ///
     /// The batch's questions, whether to delete the archive and whether to
     /// put several books in a folder of their own, are queued in that order
@@ -1147,7 +1149,8 @@ extension LibraryViewModel {
                 title: ImportProgressWording.nothingImportedTitle
             )
         }
-        if !result.keepsOriginal, !acceptedBooks.isEmpty, acceptedBooks.count == result.books.count,
+        if !result.keepsOriginal, !result.tookOnlyPartOfABook,
+           !acceptedBooks.isEmpty, acceptedBooks.count == result.books.count,
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }

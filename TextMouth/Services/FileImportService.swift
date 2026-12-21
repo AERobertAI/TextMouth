@@ -69,8 +69,9 @@ struct ImportedBook {
     /// so the original is the only copy of the rest: a DAISY audio ZIP,
     /// whose audio becomes the book while its text (the DTBook a braille
     /// reader uses), its images, and anything else the archive holds stay
-    /// in the archive. Such an original is never deleted or offered for
-    /// deletion.
+    /// in the archive; or a narrated EPUB (FMT46), whose narration becomes
+    /// the book with its words, while its pictures and layout stay in the
+    /// EPUB. Such an original is never deleted or offered for deletion.
     var tookOnlyPartOfOriginal = false
     /// What a DAISY audio ZIP's import left in the archive, and the archive's
     /// name, when it took only part of its original: names the book and the
@@ -119,14 +120,18 @@ struct ImportedBook {
     /// deleted this book's original, or asked about it, but cannot: the
     /// words of every kept original, then why. An RTFD's original is a
     /// folder, which an import never deletes; an original the import took
-    /// only part of is the only copy of the rest, and the only import that
-    /// does that is a DAISY audio ZIP's, so the words name it. Nil for any
+    /// only part of is the only copy of the rest, and the only imports that
+    /// do that are a DAISY audio ZIP's, which names its leftovers, and a
+    /// narrated EPUB's, so the words name what is left. Nil for any
     /// other import, whose original is deleted, offered, or kept without a
-    /// word (a DAISY folder or a folder of tracks is kept silently, as it
-    /// always was).
+    /// word (a folder other than an RTFD is kept silently, as it always
+    /// was, an EPUB kept unpacked in one included).
     var originalKeptNotice: String? {
         if tookOnlyPartOfOriginal, let leftovers = archiveLeftovers {
             return DAISYArchiveWording.originalKept(bookTitle: book.title, leftovers: leftovers)
+        }
+        if tookOnlyPartOfOriginal, !isFromFolder {
+            return NarrationImportWording.originalKept(bookTitle: book.title)
         }
         if isFromFolder, book.format == .rtfd {
             // Translators: Notice after a book was imported from a folder, such as an RTFD: the original was kept because an import never deletes a folder.
@@ -567,6 +572,10 @@ struct ZipImportResult {
     /// The files the batch passed over as no book TextMouth imports, which
     /// the alert of a batch that found no book names by kind.
     var nonBookFiles = NonBookFiles()
+    /// Whether a book was made from only part of its file, which the ZIP
+    /// then holds the only copy of (`ImportedBook.tookOnlyPartOfOriginal`):
+    /// the ZIP is neither deleted nor offered for deletion.
+    var tookOnlyPartOfABook = false
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
@@ -1259,6 +1268,21 @@ enum FileImportService {
             let dateAdded = Date()
             try refuseProtectedKindleBook(at: sourceURL, format: format)
 
+            // An EPUB its publisher narrated becomes an audiobook with its
+            // text; one whose narration can't be used is imported as its
+            // text, below, as an EPUB without one is (FMT46).
+            var narrationNotice: String?
+            if format == .epub, metadata.epub?.hasMediaOverlays == true {
+                let epub = NarratedEPUB(
+                    file: sourceURL, shown: original ?? sourceURL, metadata: metadata, md5Hash: hash,
+                    folderPath: folderPath, web: web
+                )
+                switch try importNarration(of: epub, run: &run) {
+                case .audiobook(let audiobook): return audiobook
+                case .text(let notice): narrationNotice = notice
+                }
+            }
+
             try run.begin(.preparingPackage)
             let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
                 title: metadata.title,
@@ -1347,6 +1371,7 @@ enum FileImportService {
             // is a folder, whole, which no import deletes.
             imported.isFromFolder = package != nil || isRTFDFolder(sourceURL)
             imported.isFromWeb = web != nil
+            imported.notice = joinedNotices(narrationNotice, imported.notice)
             return imported
         }
     }
@@ -2156,7 +2181,11 @@ enum FileImportService {
     /// attached once its content reads (`TranscriptPairing.attach`, FMT23),
     /// and the book returned carries the notice of those that were not,
     /// after the notice of the tracks a book of several left out because
-    /// only ffmpeg reads them and they can't be converted here.
+    /// only ffmpeg reads them and they can't be converted here. An import
+    /// that has the book's transcript already, as a narrated EPUB's does
+    /// (FMT46), writes it into the staged package with `attachingTranscript`,
+    /// which is given the book and its index; an error it throws fails the
+    /// import.
     static func publishReadableBook(
         _ staged: Book,
         from staging: ImportStaging,
@@ -2168,6 +2197,7 @@ enum FileImportService {
         guessingEncoding: Bool = false,
         adoptingTableCommas: Bool = false,
         pairingTranscripts pairing: TranscriptPairing? = nil,
+        attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
         var staged = staged
@@ -2187,6 +2217,7 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
+        try attachingTranscript(staged, content.index)
         let book = staging.published(staged)
 
         try run.begin(.savingRecord, in: staging.directory)
@@ -2582,7 +2613,8 @@ enum FileImportService {
                 incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
-                nonBookFiles: candidates.nonBookFiles
+                nonBookFiles: candidates.nonBookFiles,
+                tookOnlyPartOfABook: imported.tookOnlyPartOfABook
             )
         }
         if let cancellation = result.cancellation {
@@ -2777,6 +2809,7 @@ enum FileImportService {
         // The books skipped as duplicates, which the batch's end says when
         // it brings no new book (FR10).
         var skippedDuplicates = 0
+        var tookOnlyPartOfABook = false
         // Track hashes from this batch to avoid creating duplicate .tmbs
         // when the same file appears multiple times in a single zip
         var seenHashes = existingHashes
@@ -2852,6 +2885,7 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if !imported.report.isComplete {
                     // A PDF whose pictures OCR could not read, or a book of
                     // pictures with a page that could not be read (FMT34),
@@ -2893,7 +2927,8 @@ enum FileImportService {
             books: books,
             failures: failures,
             incompleteBooks: incompleteBooks,
-            skippedDuplicates: skippedDuplicates
+            skippedDuplicates: skippedDuplicates,
+            tookOnlyPartOfABook: tookOnlyPartOfABook
         )
     }
 
@@ -3497,7 +3532,7 @@ enum FileImportService {
 
     /// The book an audio archive becomes: one audio book whose file path is
     /// its folder of tracks inside the staged package, imported from `source`.
-    private static func stagedAudioBook(
+    static func stagedAudioBook(
         id: UUID,
         title: String,
         author: String,
