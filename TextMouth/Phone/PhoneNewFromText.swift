@@ -133,19 +133,20 @@ final class NewFromTextModel: ObservableObject, Identifiable {
     /// that is not all blanks.
     var canAdd: Bool { TextImportPolicy.canAdd(text: text) }
 
-    /// Whether closing asks before discarding: only when the text area holds
-    /// text that would make a book. A title or author alone never asks.
-    var needsDiscardConfirmation: Bool { canAdd }
-
-    /// Handles Cancel on both platforms: returns `true` when the screen must
-    /// ask before throwing away typed text, or runs `close` at once and
-    /// returns `false`.
-    @discardableResult
+    /// Takes Cancel, on both platforms: returns whether the screen must ask
+    /// first (`discardTitle`), since the text area holds text that would make
+    /// a book, and runs `close` at once when it needn't. A title or an author
+    /// alone never asks (the user's rule, B144).
     func requestCancel(close: () -> Void) -> Bool {
-        if needsDiscardConfirmation { return true }
+        guard !canAdd else { return true }
         close()
         return false
     }
+
+    /// What Cancel asks before typed text goes: the file editor's question.
+    /// Read here on both platforms, since the Mac's code names none of the
+    /// iPhone's types (`IOSBranchTests`).
+    static var discardTitle: String { PhoneFileEditorWording.discardTitle }
 
     /// The hint of Add to Library: the Mac's "Enter some text first." while
     /// the button is dimmed, and none once it is not, when its label says all.

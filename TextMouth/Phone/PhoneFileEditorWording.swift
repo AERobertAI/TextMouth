@@ -57,9 +57,9 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.textLabel", "Text")
     }
 
-    /// Cancel's question, when the text holds changes.
+    /// Cancel's question, when the text holds changes, which New from Text asks too, on the Mac as well.
     static var discardTitle: String {
-        // Translators: Title of the alert the iPhone's editor shows when Cancel is pressed and the text has changes that were not saved. Its buttons are Discard and Cancel.
+        // Translators: Title of the alert shown when Cancel is pressed and there are changes that were not saved: in the iPhone's text editor, in its editor of a library view, and in New Book from Text on the iPhone and the Mac. Its buttons are Discard and Cancel.
         InterfaceText.line("phoneFileEditor.discardTitle", "Discard your changes?")
     }
 

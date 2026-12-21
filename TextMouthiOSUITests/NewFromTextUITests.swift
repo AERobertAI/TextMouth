@@ -145,7 +145,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
     }
 
     /// A swipe down closes the screen while it holds no text, and leaves it open once it does, with the text (B106):
-    /// only Cancel gives typed text up. Types, so it runs only where nobody listens.
+    /// only Cancel, which asks first, gives typed text up. Types, so it runs only where nobody listens.
     func testASwipeDownKeepsTypedText() throws {
         try requireSound("Typing the book's text")
         let app = try launch(sendingTheBook: false)

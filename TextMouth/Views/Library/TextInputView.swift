@@ -127,12 +127,6 @@ enum TextInputWording {
         // Translators: Window title of the sheet that makes a new book from typed or pasted text.
         InterfaceText.line("textInput.windowTitle", "New Book from Text")
     }
-
-    /// The question asked before Cancel throws away typed text, shared with the file editor.
-    static var discardTitle: String {
-        // Translators: Alert title when leaving an editor with unsaved changes.
-        InterfaceText.line("phoneFileEditor.discardTitle", "Discard your changes?")
-    }
 }
 
 enum TextImportPolicy {
@@ -365,10 +359,6 @@ struct TextInputView: View {
     @State private var reloadedContent: String?
     /// Whether the question before discarding typed text is showing.
     @State private var isAskingToDiscard = false
-    /// Keyboard and VoiceOver focus on the text area, restored when the user
-    /// keeps editing after the discard question.
-    @FocusState private var isTextEditorFocused: Bool
-    @AccessibilityFocusState private var isTextFocused: Bool
 
     var body: some View {
         VStack(spacing: 12) {
@@ -422,8 +412,6 @@ struct TextInputView: View {
             TextEditor(text: $model.text)
                 .font(.body)
                 .border(Color.secondary.opacity(0.3), width: 1)
-                .focused($isTextEditorFocused)
-                .accessibilityFocused($isTextFocused)
                 .accessibilityLabel(TextInputWording.textContentLabel)
                 .accessibilityHint(TextInputWording.textContentHint)
                 .accessibilityValue(TextInputWording.textContentValue(characterCount: model.text.count))
@@ -444,9 +432,7 @@ struct TextInputView: View {
                 Spacer()
 
                 Button(LibraryWindowWording.cancel) {
-                    if model.requestCancel(close: closeOnCancel) {
-                        isAskingToDiscard = true
-                    }
+                    isAskingToDiscard = model.requestCancel(close: closeOnCancel)
                 }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel(LibraryWindowWording.cancel)
@@ -468,14 +454,10 @@ struct TextInputView: View {
         .navigationTitle(TextInputWording.windowTitle)
         // A reason that no longer applies is never read beside new input.
         .clearingFailure($failureMessage, whenChanged: model.text)
-        .alert(TextInputWording.discardTitle, isPresented: $isAskingToDiscard) {
-            Button(LibraryWindowWording.cancel, role: .cancel) {
-                DispatchQueue.main.async {
-                    isTextEditorFocused = true
-                    isTextFocused = true
-                }
-            }
-            .keyboardShortcut(.defaultAction)
+        .alert(NewFromTextModel.discardTitle, isPresented: $isAskingToDiscard) {
+            // Cancel is first, so Return presses the safe choice.
+            Button(LibraryWindowWording.cancel, role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
             Button(AudioEditorWording.discardButton, role: .destructive, action: closeOnCancel)
         }
     }

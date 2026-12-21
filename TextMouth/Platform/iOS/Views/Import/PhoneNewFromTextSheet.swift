@@ -36,9 +36,6 @@ struct PhoneNewFromTextSheet: View {
 
     /// Whether VoiceOver's focus is on the Title field, where it lands.
     @AccessibilityFocusState private var isTitleFocused: Bool
-    /// Whether VoiceOver's focus is on the text area, where it returns after
-    /// declining to discard typed text.
-    @AccessibilityFocusState private var isTextFocused: Bool
     /// Whether the question about discarding typed text is showing.
     @State private var isAskingToDiscard = false
 
@@ -78,7 +75,6 @@ struct PhoneNewFromTextSheet: View {
                     TextEditor(text: $model.text)
                         .font(.body)
                         .frame(minHeight: Self.textAreaMinHeight)
-                        .accessibilityFocused($isTextFocused)
                         .accessibilityLabel(TextInputWording.textContentLabel)
                         .accessibilityHint(TextInputWording.textContentHint)
                     OperationFailureNotice(message: model.failureMessage)
@@ -96,25 +92,25 @@ struct PhoneNewFromTextSheet: View {
             .navigationTitle(TextInputWording.windowTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: LibraryWindowWording.cancel, hint: TextInputWording.cancelHint) {
-                    if model.requestCancel(close: onCancel) { isAskingToDiscard = true }
-                }
+                PhoneSheetButton(title: LibraryWindowWording.cancel, hint: TextInputWording.cancelHint, action: cancel)
             }
             // A reason that no longer applies is never read beside new input.
             .clearingFailure($model.failureMessage, whenChanged: model.text)
 
-            .alert(PhoneFileEditorWording.discardTitle, isPresented: $isAskingToDiscard) {
+            .alert(NewFromTextModel.discardTitle, isPresented: $isAskingToDiscard) {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
-                Button(PhoneAppWording.cancel, role: .cancel) {
-                    DispatchQueue.main.async { isTextFocused = true }
-                }
+                Button(PhoneAppWording.cancel, role: .cancel) {}
             }
         }
         .interactiveDismissDisabled(model.canAdd)
         // On the whole sheet, since the bar is no part of the form.
-        .accessibilityAction(.escape) {
-            if model.canAdd { isAskingToDiscard = true } else { onCancel() }
-        }
+        .accessibilityAction(.escape) { cancel() }
+    }
+
+    /// Takes Cancel and VoiceOver's two-finger scrub: typed text is asked
+    /// about first, and a screen with none closes at once.
+    private func cancel() {
+        isAskingToDiscard = model.requestCancel(close: onCancel)
     }
 
     /// A one-line field under the Mac's caption for it, which VoiceOver

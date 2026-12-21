@@ -187,8 +187,10 @@ final class PhoneNewFromTextTests: XCTestCase {
     }
 
     /// Cancel asks before discarding only when the text area holds text that
-    /// would make a book; a changed title or author with no text closes at once.
+    /// would make a book; a changed title or author with no text closes at
+    /// once. The question is the file editor's.
     func testCancelAsksOnlyWhenTheTextAreaHoldsText() {
+        XCTAssertEqual(NewFromTextModel.discardTitle, "Discard your changes?")
         let screen = NewFromTextModel(folderPath: "Notes")
         screen.title = "Custom Title"
         screen.author = "A. Author"
@@ -196,19 +198,16 @@ final class PhoneNewFromTextTests: XCTestCase {
         for blank in ["", "   ", "\n\t \n"] {
             screen.text = blank
             var closed = false
-            XCTAssertFalse(screen.needsDiscardConfirmation, "Blank text \(blank.debugDescription) asked to discard")
-            XCTAssertFalse(screen.requestCancel { closed = true })
+            XCTAssertFalse(screen.requestCancel { closed = true }, "Blank text \(blank.debugDescription) asked to discard")
             XCTAssertTrue(closed, "Blank text \(blank.debugDescription) did not close at once")
         }
 
         screen.text = "A line to keep."
         var closed = false
-        XCTAssertTrue(screen.needsDiscardConfirmation)
-        XCTAssertTrue(screen.requestCancel { closed = true })
+        XCTAssertTrue(screen.requestCancel { closed = true }, "Typed text was not asked about")
         XCTAssertFalse(closed, "Cancel closed without asking while text was typed")
 
         screen.text = "   "
-        XCTAssertFalse(screen.needsDiscardConfirmation)
         XCTAssertFalse(screen.requestCancel { closed = true })
         XCTAssertTrue(closed, "Clearing the text did not let Cancel close at once")
     }
