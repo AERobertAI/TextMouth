@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Every decimal and percent the interface shows or speaks is written as its language and region write one (B94, R15): the
 /// decimal mark, the digits, and the side the percent sign stands on. English in the United States reads as it always has.
@@ -95,5 +96,59 @@ final class InterfaceNumberTests: XCTestCase {
         XCTAssertEqual(AudioEditWording.duration(724.3), "12 minutes, 4.3 seconds")
         XCTAssertEqual(AudioEditWording.duration(0.04), "0.04 seconds")
         XCTAssertEqual(limit.errorDescription, "Reading the audio took longer than 0.2 seconds; TextMouth stopped waiting.")
+    }
+
+    // MARK: - Percents Through a Book
+
+    /// A place's percent is shown with the region's mark, digits, and sign, and said with the same number and the
+    /// language's own word: to a tenth in the status row and Headings, and whole in a library row.
+    func testAPlacesPercentIsShownAndSaidInTheRegionsForm() {
+        let row = book(readTo: 420, of: 1_000)
+        let cases: [(language: String, region: String, tenths: (String, String), whole: (String, String))] = [
+            ("en", "US", ("47.0%", "47.0 percent"), ("42%", "42 percent")),
+            ("en", "DE", ("47,0 %", "47,0 percent"), ("42 %", "42 percent")),
+            ("de", "DE", ("47,0 %", "47,0 Prozent"), ("42 %", "42 Prozent")),
+            ("es", "MX", ("47.0%", "47.0 por ciento"), ("42%", "42 por ciento")),
+            ("tr", "TR", ("%47,0", "yüzde 47,0"), ("%42", "yüzde 42")),
+            ("ar", "EG", ("٤٧٫٠٪", "٤٧٫٠ بالمئة"), ("٤٢٪", "٤٢ بالمئة"))
+        ]
+        for expected in cases {
+            let name = "\(expected.language)_\(expected.region)"
+            InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
+                XCTAssertEqual(plain(ReaderTimeWording.shownPercent(47.04, fractionDigits: 1)), expected.tenths.0, name)
+                XCTAssertEqual(ReaderTimeWording.spokenPercent(47.04, fractionDigits: 1), expected.tenths.1, name)
+                let progress = BookRow.progressText(for: row)
+                XCTAssertEqual(progress.map { plain($0.visible) }, expected.whole.0, name)
+                XCTAssertEqual(progress?.spoken, expected.whole.1, name)
+            }
+        }
+    }
+
+    /// In English in the United States every percent reads to the digit as `String(format:)` wrote it before the percents
+    /// followed the region. Two thousand characters put a place on every twentieth of a percent, so each half of a tenth
+    /// is among them, where the system's formats alone would round another way (12.35 to 12.4, not 12.3).
+    func testEnglishPercentsReadAsTheyDid() {
+        for total in [7, 400, 2_000, 4_096] {
+            for offset in 0...total {
+                let percent = Double(offset) / Double(total) * 100
+                let tenths = String(format: "%.1f", percent)
+                XCTAssertEqual(ReaderTimeWording.shownPercent(percent, fractionDigits: 1), tenths + "%")
+                XCTAssertEqual(ReaderTimeWording.spokenPercent(percent, fractionDigits: 1), tenths + " percent")
+                let whole = String(format: "%.0f", percent)
+                XCTAssertEqual(ReaderTimeWording.shownPercent(percent, fractionDigits: 0), whole + "%")
+                XCTAssertEqual(ReaderTimeWording.spokenPercent(percent, fractionDigits: 0), whole + " percent")
+            }
+        }
+        XCTAssertEqual(ReaderTimeWording.shownPercent(247.0 / 2_000 * 100, fractionDigits: 1), "12.3%")
+    }
+
+    /// A text book opened before and read to `offset` of its `total` characters.
+    private func book(readTo offset: Int, of total: Int) -> Book {
+        Book(
+            title: "Tide Tables", format: .txt, filePath: "tide-tables.txt", md5Hash: "tide-tables",
+            lastOpened: Date(timeIntervalSince1970: 1_800_000_000),
+            readingPosition: ReadingPosition(chapterIndex: 0, characterOffset: offset, globalCharacterOffset: offset),
+            totalCharacterCount: total
+        )
     }
 }

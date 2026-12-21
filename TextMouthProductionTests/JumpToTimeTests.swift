@@ -332,11 +332,15 @@ final class JumpToTimeTests: XCTestCase {
         // Mexico, on the region's point, though Spain writes a comma.
         InterfaceLanguage.withScope(language: "fr", region: "FR") {
             XCTAssertEqual(reader.goToPercentStartingText, "47,0")
+            // The status row's percent has the same mark (B94), and typed or pasted into the field it reads back.
+            XCTAssertTrue(reader.displayFormattedPercentComplete.hasPrefix("47,0"), reader.displayFormattedPercentComplete)
+            XCTAssertEqual(JumpInputValidator.percent(reader.displayFormattedPercentComplete), .value(47))
             XCTAssertEqual(JumpInputValidator.percent(reader.goToPercentStartingText), .value(47))
             XCTAssertEqual(ReaderTimeWording.jumped(toPercent: 47.5), "Saut à 47,5 pour cent.")
         }
         InterfaceLanguage.withScope(language: "es", region: "MX") {
             XCTAssertEqual(reader.goToPercentStartingText, "47.0")
+            XCTAssertEqual(reader.displayFormattedPercentComplete, "47.0%")
             XCTAssertEqual(JumpInputValidator.percent(reader.goToPercentStartingText), .value(47))
             XCTAssertEqual(ReaderTimeWording.jumped(toPercent: 47.5), "Saltó al 47.5 por ciento.")
         }

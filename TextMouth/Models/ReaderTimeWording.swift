@@ -122,6 +122,33 @@ enum ReaderTimeWording {
         return InterfaceText.line("readerTime.jumped", "Jumped to \(shown) percent.")
     }
 
+    // MARK: - Percents Through the Book
+
+    /// How far through its book a place is, as the screen and the braille
+    /// display show it, in the region's form: "47.0%" with one decimal place
+    /// (the status row and Headings), "42%" with none (a library row).
+    static func shownPercent(_ percent: Double, fractionDigits: Int) -> String {
+        rounded(percent, fractionDigits: fractionDigits).interfacePercent(fractionDigits: fractionDigits)
+    }
+
+    /// The same percent as VoiceOver says it, its sign in words: "47.0
+    /// percent" beside "47.0%", and "42 percent" beside "42%".
+    static func spokenPercent(_ percent: Double, fractionDigits: Int) -> String {
+        let number = rounded(percent, fractionDigits: fractionDigits).interfaceFormatted(fractionDigits: fractionDigits)
+        // Translators: How far through a book a place is, as VoiceOver says it: a book's reading progress in the library, or a heading's place in the Headings sheet. %@ is the number, already formatted, such as 42 or 47.0.
+        return InterfaceText.line("librarySubview.spokenPercent", "\(number) percent")
+    }
+
+    /// `percent` rounded to `fractionDigits` decimal places by its exact
+    /// value, as `String(format:)` rounds, which wrote these percents before
+    /// they followed the region. The system's formats round the decimal a
+    /// number prints as, so the two part at a half: 12.35 is held as a hair
+    /// less, 12.3 here and 12.4 there. Rounded here first, the percent shown
+    /// and the one said agree, and both read as they always have.
+    private static func rounded(_ percent: Double, fractionDigits: Int) -> Double {
+        Double(String(format: "%.*f", fractionDigits, percent)) ?? percent
+    }
+
     // MARK: - The Speed Beside Amounts of Time
 
     /// The speed a book's amounts of time are heard at, which the setting

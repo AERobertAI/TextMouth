@@ -177,12 +177,6 @@ enum LibrarySubviewWording {
         InterfaceText.line("librarySubview.byAuthor", "by \(author)")
     }
 
-    /// A reading progress spoken, "42 percent".
-    static func spokenPercent(_ percent: String) -> String {
-        // Translators: A book's reading progress as VoiceOver says it. %@ is a whole number, such as 42.
-        InterfaceText.line("librarySubview.spokenPercent", "\(percent) percent")
-    }
-
     /// A reading progress spoken beside a download's percentage, "42 percent read".
     static func percentRead(_ spokenProgress: String) -> String {
         // Translators: A book's reading progress as VoiceOver says it when the row also says a download's percentage. %@ is the progress, such as 42 percent.
@@ -878,8 +872,10 @@ struct BookRow: View {
             return (visible: EndOfBookWording.finishedProgress, spoken: EndOfBookWording.finishedProgress)
         }
         guard let percent = book.percentComplete else { return nil }
-        let wholePercent = String(format: "%.0f", percent)
-        return (visible: "\(wholePercent)%", spoken: LibrarySubviewWording.spokenPercent(wholePercent))
+        return (
+            visible: ReaderTimeWording.shownPercent(percent, fractionDigits: 0),
+            spoken: ReaderTimeWording.spokenPercent(percent, fractionDigits: 0)
+        )
     }
 
     /// The reading progress as the row's label speaks it: "42 percent", or

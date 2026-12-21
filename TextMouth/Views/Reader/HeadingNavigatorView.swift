@@ -654,8 +654,8 @@ struct HeadingNavigatorView: View {
                 return HeadingListItem(
                     heading: heading,
                     isSkipped: isSkipped,
-                    infoText: String(format: "%.1f%%", percent),
-                    accessibilitySuffix: String(format: "%.1f percent", percent)
+                    infoText: ReaderTimeWording.shownPercent(percent, fractionDigits: 1),
+                    accessibilitySuffix: ReaderTimeWording.spokenPercent(percent, fractionDigits: 1)
                 )
             }
         }
