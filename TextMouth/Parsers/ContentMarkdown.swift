@@ -43,6 +43,14 @@ package final class TableExtraction: Sendable {
     /// The rows kept, in the order they were read; nil when none are.
     var sheetRows: [SheetRow]? { rows?.withLock { $0 } }
 
+    /// The map to `content`, the text this extraction gave a spreadsheet,
+    /// from the text its file reads as the other way; nil when it kept no
+    /// rows.
+    /// - Throws: `SheetCellMap.RowMissing` when a row is not in the text.
+    package func sheetCells(in content: DocumentContent) throws -> SheetCellMap? {
+        try sheetRows.map { try SheetCellMap(of: $0, in: content, namesColumns: namesColumns) }
+    }
+
     /// Remember the rule even if conversion removes every trace of the table.
     func noteTable() {
         flattened.withLock { $0 = true }

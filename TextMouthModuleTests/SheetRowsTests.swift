@@ -111,4 +111,211 @@ final class SheetRowsTests: XCTestCase {
         }
         XCTAssertNil(plain.sheetRows)
     }
+
+    // MARK: - A Whole Text Both Ways
+
+    /// A workbook's text in each of its readings, and the map to each from
+    /// the other.
+    private struct Workbook {
+        /// The text read as each reading says, and the map to it.
+        private var texts: [TableReading: (content: DocumentContent, cells: SheetCellMap)] = [:]
+
+        /// Reads what `fill` writes both ways, as a rebuild that changes its
+        /// book's reading does.
+        init(limits: SheetLimits = .standard, _ fill: (SheetBookWriter) throws -> Void) throws {
+            for reading in TableReading.allCases {
+                let extraction = TableExtraction(reading: reading, keepingSheetRows: true)
+                let markdown = try TableExtraction.$current.withValue(extraction) {
+                    let writer = SheetBookWriter(limits: limits)
+                    try fill(writer)
+                    return try writer.finish()
+                }
+                let content = ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: "Stock", bookAuthor: "")
+                texts[reading] = (content, try XCTUnwrap(extraction.sheetCells(in: content)))
+            }
+        }
+
+        /// The text read as `reading` says.
+        func text(_ reading: TableReading) throws -> String { try XCTUnwrap(content(reading).chapters.first).text }
+
+        /// The content read as `reading` says.
+        func content(_ reading: TableReading) throws -> DocumentContent { try XCTUnwrap(texts[reading]).content }
+
+        /// The text the map to the one read as `reading` says came from.
+        func former(of reading: TableReading) throws -> DocumentContent { try XCTUnwrap(texts[reading]).cells.former }
+
+        /// Where every offset of the other text goes in the one read as
+        /// `reading` says, its end included.
+        func places(to reading: TableReading) throws -> [Int] {
+            let cells = try XCTUnwrap(texts[reading]).cells
+            let other = try text(reading == .commas ? .columnNames : .commas)
+            return (0...other.utf16.count).map { cells.offset($0, inChapter: 0) }
+        }
+    }
+
+    /// Two sheets, each with a title above its names, gaps, and rows past its
+    /// last name, whose cells `cell` gives, always as long for the same place.
+    private func stock(_ cell: @escaping (_ sheet: Int, _ row: Int, _ column: Int) -> String) throws -> Workbook {
+        try Workbook { writer in
+            for sheet in 1...2 {
+                writer.beginSheet(named: "Shed \(sheet)")
+                try writer.addRow(["Counted on Tuesday"])
+                try writer.addRow(["Item", "", "Count", "Ready?"])
+                for row in 1...40 {
+                    let gap = row.isMultiple(of: 3) ? 1 : row.isMultiple(of: 5) ? 0 : 9
+                    try writer.addRow((0..<(row.isMultiple(of: 7) ? 5 : 4)).map { $0 == gap ? "" : cell(sheet, row, $0) })
+                }
+            }
+        }
+    }
+
+    /// The text a map comes from is, letter for letter and heading for
+    /// heading, what the file reads as the other way: the text its book had.
+    func testTheFormerTextIsTheOtherReading() throws {
+        let workbook = try stock { "s\($0)r\($1 + 100)c\($2)" }
+        for (reading, other) in [(TableReading.commas, TableReading.columnNames), (.columnNames, .commas)] {
+            let former = try workbook.former(of: reading), expected = try workbook.content(other)
+            XCTAssertEqual(former.chapters.map(\.text), expected.chapters.map(\.text))
+            XCTAssertEqual(former.allHeadings.map(\.text), ["Shed 1", "Shed 2"])
+            XCTAssertEqual(former.allHeadings.map(\.id), expected.allHeadings.map(\.id))
+        }
+        XCTAssertNotEqual(try workbook.text(.commas), try workbook.text(.columnNames))
+    }
+
+    /// Every place in a cell goes to the same character of that cell in the
+    /// other reading, both ways, and to the same offsets when every cell of
+    /// both sheets says one word, where no words could tell the rows apart.
+    func testEveryPlaceStaysInItsOwnCell() throws {
+        let telling = try stock { "s\($0)r\($1 + 100)c\($2)" }
+        let alike = try stock { _, _, _ in "allalike" }
+        let alone = try telling.text(.commas) as NSString
+        let named = try telling.text(.columnNames) as NSString
+        let toNames = try telling.places(to: .columnNames), toCells = try telling.places(to: .commas)
+        var cells = 0
+        for sheet in 1...2 {
+            for row in 1...40 {
+                for column in 0..<5 {
+                    let word = "s\(sheet)r\(row + 100)c\(column)"
+                    let from = alone.range(of: word), to = named.range(of: word)
+                    guard from.location != NSNotFound else { continue }
+                    cells += 1
+                    // Inside the cell, and just after it.
+                    for unit in 1...from.length {
+                        XCTAssertEqual(toNames[from.location + unit], to.location + unit, "\(word), \(unit) in")
+                        XCTAssertEqual(toCells[to.location + unit], from.location + unit, "\(word), \(unit) in, back")
+                    }
+                    // Its start, where its column's name begins.
+                    let name = ["Item: ", "", "Count: ", "Ready? ", ""][column]
+                    XCTAssertEqual(toNames[from.location], to.location - name.utf16.count, word)
+                    XCTAssertEqual(toCells[to.location - name.utf16.count], from.location, word)
+                }
+            }
+        }
+        XCTAssertEqual(cells, 292, "the sheets don't hold the cells this test is about")
+        XCTAssertEqual(toNames, try alike.places(to: .columnNames))
+        XCTAssertEqual(toCells, try alike.places(to: .commas))
+    }
+
+    /// Titles, names, headings, the notice of a cut sheet, and the ends of
+    /// the text stay at their characters, and no two places change order.
+    func testEverythingThatIsNoNamedRowStaysAtItsCharacter() throws {
+        var limits = SheetLimits()
+        limits.rowsPerSheet = 3
+        let workbook = try inEnglish {
+            try Workbook(limits: limits) { writer in
+                for sheet in ["Linen", "Linen, Amount"] {
+                    writer.beginSheet(named: sheet)
+                    try writer.addRow(["Linen", "Amount"])
+                    for _ in 1...4 { try writer.addRow(["Linen", "Amount"]) }
+                }
+            }
+        }
+        XCTAssertEqual(try workbook.text(.columnNames).components(separatedBy: "\n\n"), [
+            "Linen", "Linen, Amount", "Linen: Linen, Amount: Amount", "Linen: Linen, Amount: Amount",
+            "TextMouth read only the first 3 rows of this sheet.",
+            "Linen, Amount", "Linen, Amount", "Linen: Linen, Amount: Amount", "Linen: Linen, Amount: Amount",
+            "TextMouth read only the first 3 rows of this sheet.",
+        ])
+        for (reading, other) in [(TableReading.commas, TableReading.columnNames), (.columnNames, .commas)] {
+            let from = try workbook.text(other), to = try workbook.text(reading)
+            let places = try workbook.places(to: reading)
+            XCTAssertEqual(places, places.sorted(), "to \(reading)")
+            XCTAssertEqual(places.last, to.utf16.count, "to \(reading)")
+            // The lines that read alike, by where each begins in both texts.
+            var starts = (from: 0, to: 0)
+            for (line, otherLine) in zip(from.components(separatedBy: "\n"), to.components(separatedBy: "\n")) {
+                if line == otherLine {
+                    for unit in 0...line.utf16.count { XCTAssertEqual(places[starts.from + unit], starts.to + unit, line) }
+                }
+                starts = (starts.from + line.utf16.count + 1, starts.to + otherLine.utf16.count + 1)
+            }
+        }
+    }
+
+    /// A file of one row, or of one column, reads alike both ways, so its
+    /// map moves nothing.
+    func testATableWithoutNamesToSayMovesNothing() throws {
+        for rows in [[["Linen", "40"]], [["Linen"], ["Felt"], ["Cotton"]]] {
+            let workbook = try Workbook { writer in
+                writer.beginSheet()
+                for row in rows { try writer.addRow(row) }
+            }
+            let text = try workbook.text(.commas)
+            XCTAssertEqual(try workbook.text(.columnNames), text)
+            XCTAssertEqual(try workbook.places(to: .columnNames), Array(0...text.utf16.count))
+        }
+    }
+
+    /// Text beyond ASCII is counted as saved places count it, and what
+    /// Markdown would read as its own is still the row's.
+    func testMarksAndMarkdownInCells() throws {
+        let workbook = try Workbook { writer in
+            writer.beginSheet()
+            try writer.addRow(["# Señal", "1. Größe", "*🧵*"])
+            try writer.addRow(["- 🪡 e\u{301}", "<b>&amp;</b>", "[x](y)"])
+            try writer.addRow(["> \u{feff}naïve", "| a | b |", "`c` \\"])
+        }
+        XCTAssertEqual(try workbook.text(.columnNames).components(separatedBy: "\n\n"), [
+            "# Señal, 1. Größe, *🧵*",
+            "# Señal: - 🪡 e\u{301}, 1. Größe: <b>&amp;</b>, *🧵*: [x](y)",
+            "# Señal: > \u{feff}naïve, 1. Größe: | a | b |, *🧵*: `c` \\",
+        ])
+        let alone = try workbook.text(.commas) as NSString, named = try workbook.text(.columnNames) as NSString
+        let places = try workbook.places(to: .columnNames)
+        for words in ["e\u{301}", "amp", "](y", "naïve", " b |", "` \\"] {
+            let from = alone.range(of: words, options: .literal).location
+            XCTAssertEqual(places[from], named.range(of: words, options: .literal).location, words)
+        }
+    }
+
+    /// A zero-width space that ends the last cell, which a text's trimmed end
+    /// loses, keeps no map from being made.
+    func testAnInvisibleSpaceAtTheEndOfTheText() throws {
+        let workbook = try Workbook { writer in
+            writer.beginSheet()
+            for row in [["Item", "Count"], ["Pens\u{200b}", "12"], ["Ink", "3\u{200b}"]] { try writer.addRow(row) }
+        }
+        XCTAssertEqual(try workbook.former(of: .columnNames).chapters.map(\.text), [try workbook.text(.commas)])
+        XCTAssertEqual(try workbook.places(to: .columnNames).last, try workbook.text(.columnNames).utf16.count)
+    }
+
+    /// Text that doesn't hold a row its reading kept gives no map, rather
+    /// than one that is a row out from there on.
+    func testATextWithoutOneOfItsRowsHasNoMap() throws {
+        let extraction = TableExtraction(reading: .columnNames, keepingSheetRows: true)
+        TableExtraction.$current.withValue(extraction) {
+            var lines = SheetRowLines()
+            for row in [["Item", "Count"], ["Pens", "12"], ["Ink", "3"]] { _ = lines.line(of: row) }
+        }
+        for lines in [
+            ["Item, Count", "Item: Pens, Count: 12"],
+            ["Item, Count", "Item: Ink, Count: 3"],
+            ["Item, Count", "Item: Pens, Count: 12.", "Item: Ink, Count: 3"],
+        ] {
+            let content = DocumentContent(
+                title: "Stock", author: "", chapters: [Chapter(title: "Stock", text: lines.joined(separator: "\n\n"))]
+            )
+            XCTAssertThrowsError(try extraction.sheetCells(in: content), "\(lines)") { XCTAssertTrue($0 is SheetCellMap.RowMissing) }
+        }
+    }
 }

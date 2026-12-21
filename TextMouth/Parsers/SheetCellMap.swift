@@ -1,0 +1,129 @@
+import Foundation
+import TextMouthBase
+
+// MARK: - A Spreadsheet's Places in Its Other Reading
+
+/// Carries the places in a spreadsheet's text to its other reading, when its
+/// book begins, or stops, saying each column's name before its cell
+/// (`TableReading.columnNames`, FR58).
+///
+/// Every other change of a book's text finds its places again by the words
+/// around them (`PlaceRelocator`). Here that would guess: a name before every
+/// cell leaves no run of words as it was, and a sheet's rows are full of the
+/// same words. But the reading that writes the new text also knows what each
+/// row was, so it keeps both of its lines (`TableExtraction.sheetRows`), and
+/// each place goes to its own cell in its own row, exactly.
+///
+/// The map is between two readings of one file: `former`, which the new text
+/// would have been without the change, and the new text. A book's old text is
+/// `former` unless its words were edited or its file changed since, and then
+/// its places are found in `former` by their words first, as always.
+///
+/// A class, since the new text holds the map it is reached by
+/// (`DocumentContent.sheetCells`).
+package final class SheetCellMap: Sendable {
+    /// The new text as the reading before the change would have it: its text
+    /// and headings, which places are found by, without pages or pictures.
+    package let former: DocumentContent
+    /// For each chapter, its rows that read differently, in order.
+    private let rows: [[PlacedRow]]
+    /// Whether the new text is the one with names.
+    private let namesColumns: Bool
+
+    /// A row, and where its line begins in each of the chapter's two texts.
+    private struct PlacedRow: Sendable {
+        let alone: Int
+        let named: Int
+        let row: SheetRow
+    }
+
+    /// Why a text has no map: a row it was made from is not a line of it, so
+    /// the places after that row could not be told from their neighbors.
+    package struct RowMissing: Error {}
+
+    /// The map to `content`, the text of a reading that kept the rows `kept`
+    /// and that names the columns or not, as `namesColumns` says. Every row
+    /// is a line of the text, in the order they were read.
+    /// - Throws: `RowMissing` when one is not.
+    package init(of kept: [SheetRow], in content: DocumentContent, namesColumns: Bool) throws {
+        var remaining = kept[...]
+        var rows: [[PlacedRow]] = []
+        var chapters: [Chapter] = []
+        for chapter in content.chapters {
+            var placed: [PlacedRow] = []
+            var text = ""
+            var alone = 0
+            var named = 0
+            for (index, line) in chapter.text.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).enumerated() {
+                if index > 0 {
+                    text += "\n"
+                    alone += 1
+                    named += 1
+                }
+                let words = String(Substring(line))
+                // A heading or a notice reads alike both ways. One that reads
+                // as the next row does is harmless: only the first row of a
+                // sheet can follow either, and it reads alike both ways too.
+                guard let row = remaining.first, let other = Self.otherLine(of: row, readAs: words, naming: namesColumns) else {
+                    text += words
+                    alone += words.utf16Length
+                    named += words.utf16Length
+                    continue
+                }
+                remaining.removeFirst()
+                if !row.readsAlike { placed.append(PlacedRow(alone: alone, named: named, row: row)) }
+                text += other
+                alone += (namesColumns ? other : words).utf16Length
+                named += (namesColumns ? words : other).utf16Length
+            }
+            let headings = chapter.headings.map { heading in
+                Heading(
+                    level: heading.level, text: heading.text, chapterIndex: heading.chapterIndex,
+                    characterOffset: Self.offset(heading.characterOffset, among: placed, toNames: !namesColumns)
+                )
+            }
+            rows.append(placed)
+            chapters.append(Chapter(title: chapter.title, text: text, headings: headings))
+        }
+        guard remaining.isEmpty else { throw RowMissing() }
+        self.rows = rows
+        self.namesColumns = namesColumns
+        former = DocumentContent(title: content.title, author: content.author, chapters: chapters)
+    }
+
+    /// The line `row` reads as in the text without names, for a text that
+    /// names the columns, or in the one with them, for one that doesn't, when
+    /// `words` is its line in this text; nil when it isn't. A reader trims
+    /// the ends of a text, and of a zero-width space a cell begins or ends
+    /// with, so such a row is known by what is left of it.
+    private static func otherLine(of row: SheetRow, readAs words: String, naming namesColumns: Bool) -> String? {
+        let (line, other) = namesColumns ? (row.named, row.alone) : (row.alone, row.named)
+        if words == line { return other }
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        return words == trimmed ? other.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+    }
+
+    /// Where the place `offset` UTF-16 units into chapter `chapter` of
+    /// `former` stands in the new text: in the same row, as `SheetRow` carries
+    /// it, or as far from the row before it as it was.
+    package func offset(_ offset: Int, inChapter chapter: Int) -> Int {
+        guard rows.indices.contains(chapter) else { return offset }
+        return Self.offset(offset, among: rows[chapter], toNames: namesColumns)
+    }
+
+    /// Where the place `offset` units into one of a chapter's texts stands in
+    /// the other, the one with names when `toNames`, by the last of `rows`
+    /// that begins at or before it.
+    private static func offset(_ offset: Int, among rows: [PlacedRow], toNames: Bool) -> Int {
+        var low = 0
+        var high = rows.count
+        while low < high {
+            let middle = (low + high) / 2
+            if (toNames ? rows[middle].alone : rows[middle].named) <= offset { low = middle + 1 } else { high = middle }
+        }
+        guard low > 0 else { return offset }
+        let placed = rows[low - 1]
+        let (from, to) = toNames ? (placed.alone, placed.named) : (placed.named, placed.alone)
+        return to + placed.row.offset(offset - from, toNames: toNames)
+    }
+}
