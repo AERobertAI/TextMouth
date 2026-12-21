@@ -24,7 +24,7 @@ enum SpreadsheetPreferences {
             )
         },
         write: { progress, store, key in
-            store.set(["names": progress.names, "waiting": progress.waiting.map(\.uuidString)], forKey: key)
+            store.set(["names": progress.names, "waiting": progress.waiting.map(\.uuidString)] as [String: Any], forKey: key)
         }
     )
 
