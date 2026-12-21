@@ -295,11 +295,42 @@ final class BrailleEbaeFixesTests: XCTestCase {
         }
     }
 
-    /// ⠼ is "ble" after a letter or a contraction in contracted EBAE, and a
-    /// number sign again after a hyphen, a slash, or an opening mark.
-    func testBleIsNotTakenForANumberSign() throws {
-        try assertComeBack(["tabled", "enabled", "bumblebee", "Bible-reading"], contracted, alone: true)
-        try assertComeBack(["double-1,234", "to 1,984", "a table of 1,234 (4,500)"], contracted, alone: false)
+    /// ⠼ after letters is "ble" in contracted EBAE, and liblouis read it so
+    /// before a number too: "Bbleab" for "B12". The words that have only digits'
+    /// cells after it, "-bled", "-bledness", and "-blebee", stay words.
+    func testANumberAfterLettersIsNotBle() throws {
+        try assertComeBack(
+            ["A4", "(A4-sized)", "B12", "p12-14", "page5", "MP3", "MP4", "AK47", "H2O", "R2D2", "5x4", "MI5's", "double-1,234", "a table of 1,234"],
+            contracted, alone: false
+        )
+        try assertComeBack(
+            ["tabled", "\"Enabled,\"", "ABLED", "troubledness", "bumblebee", "BUMBLEBEES", "Bible-reading", "tableau"], contracted, alone: true
+        )
+    }
+
+    /// Capitals after a letter sign are all capitals, as the manual writes
+    /// them (12.1g, 12.3b, and 12.3d); liblouis read only the first so in
+    /// contracted EBAE: "46-Th".
+    func testCapitalsAfterALetterSignAreAllCapitals() throws {
+        try assertFixed([("#DF-;,,TH", "46-TH"), (";,W-#B;,,GS", "W-2GS"), ("#G;,,UP", "7UP"), (";,,PD", "PD"), ("A ;,,CD1", "a CD,")])
+        try assertUnchanged([(";,E", "E"), (";,,AB-CD", "Ab-cd")])
+    }
+
+    /// The symbols that braille writes as letters beside a number, in the
+    /// manual's own examples (13.1b, 13.1g, and 14.4b); liblouis read "£25"
+    /// ⠇⠼⠃⠑ as "lblebe" and "l25".
+    func testSymbolsBesideANumber() throws {
+        let samples = [
+            ("L#BE", "£25"), ("L#A.AC", "£1.13"), ("L#F_/J_/E", "£6/0/5"), ("L#F-J-E", "£6-0-5"), ("@E#AF", "€16"), ("@E#J.AJ", "€0.10"),
+            ("#F.GE-#G.EJ@E", "6.75-7.50€"), ("#AF@C", "16¢"), ("#BA@Y", "21¥"), ("#F@9", "6\""),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+        // An accented letter after a number, and the letter l under a letter sign or a capital sign, stay letters.
+        for (braille, print) in [("#G@EME", "7ème"), (";L#E", "l5"), (",L#E", "L5")] {
+            XCTAssertEqual(try read(braille, contracted).text, print, braille)
+        }
     }
 
     /// A number in italics keeps them over all of it.
