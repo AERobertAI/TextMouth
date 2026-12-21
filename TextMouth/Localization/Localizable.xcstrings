@@ -48410,157 +48410,157 @@
       }
     },
     "audioEditor.silenceExplanation" : {
-      "comment" : "Explains the silence length field of the audio editor's Insert Silence sheet. The examples are typed times.",
+      "comment" : "Explains the silence length field of the audio editor's Insert Silence sheet. %1$@ and %2$@ are example times to type, already written for the person's region: seconds such as 2.5, and minutes and seconds such as 1:30.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "طول الصمت المراد إدراجه: ثوانٍ (2.5) أو دقائق وثوانٍ (1:30)."
+            "value" : "طول الصمت المراد إدراجه: ثوانٍ (%1$@) أو دقائق وثوانٍ (%2$@)."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "সন্নিবেশ করার নীরবতার দৈর্ঘ্য: সেকেন্ড (2.5) অথবা মিনিট ও সেকেন্ড (1:30)।"
+            "value" : "সন্নিবেশ করার নীরবতার দৈর্ঘ্য: সেকেন্ড (%1$@) অথবা মিনিট ও সেকেন্ড (%2$@)।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Länge der einzufügenden Stille: Sekunden (2.5) oder Minuten und Sekunden (1:30)."
+            "value" : "Länge der einzufügenden Stille: Sekunden (%1$@) oder Minuten und Sekunden (%2$@)."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Length of silence to insert: seconds (2.5) or minutes and seconds (1:30)."
+            "value" : "Length of silence to insert: seconds (%@) or minutes and seconds (%@)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Duración del silencio que se insertará: segundos (2.5) o minutos y segundos (1:30)."
+            "value" : "Duración del silencio que se insertará: segundos (%1$@) o minutos y segundos (%2$@)."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "طول سکوت برای درج: ثانیه (2.5) یا دقیقه و ثانیه (1:30)."
+            "value" : "طول سکوت برای درج: ثانیه (%1$@) یا دقیقه و ثانیه (%2$@)."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Durée du silence à insérer : secondes (2.5) ou minutes et secondes (1:30)."
+            "value" : "Durée du silence à insérer : secondes (%1$@) ou minutes et secondes (%2$@)."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "אורך השקט להוספה: שניות (2.5) או דקות ושניות (1:30)."
+            "value" : "אורך השקט להוספה: שניות (%1$@) או דקות ושניות (%2$@)."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "डालने के लिए मौन की अवधि: सेकंड (2.5) या मिनट और सेकंड (1:30)।"
+            "value" : "डालने के लिए मौन की अवधि: सेकंड (%1$@) या मिनट और सेकंड (%2$@)।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Durasi senyap yang disisipkan: detik (2.5) atau menit dan detik (1:30)."
+            "value" : "Durasi senyap yang disisipkan: detik (%1$@) atau menit dan detik (%2$@)."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Durata del silenzio da inserire: secondi (2.5) oppure minuti e secondi (1:30)."
+            "value" : "Durata del silenzio da inserire: secondi (%1$@) oppure minuti e secondi (%2$@)."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "挿入する無音の長さ：秒（2.5）、または分と秒（1:30）。"
+            "value" : "挿入する無音の長さ：秒（%1$@）、または分と秒（%2$@）。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "삽입할 무음의 길이: 초(2.5) 또는 분과 초(1:30)."
+            "value" : "삽입할 무음의 길이: 초(%1$@) 또는 분과 초(%2$@)."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lengte van de in te voegen stilte: seconden (2.5) of minuten en seconden (1:30)."
+            "value" : "Lengte van de in te voegen stilte: seconden (%1$@) of minuten en seconden (%2$@)."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Długość ciszy do wstawienia: sekundy (2.5) albo minuty i sekundy (1:30)."
+            "value" : "Długość ciszy do wstawienia: sekundy (%1$@) albo minuty i sekundy (%2$@)."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Duração do silêncio a inserir: segundos (2.5) ou minutos e segundos (1:30)."
+            "value" : "Duração do silêncio a inserir: segundos (%1$@) ou minutos e segundos (%2$@)."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Длина вставляемой тишины: секунды (2.5) или минуты и секунды (1:30)."
+            "value" : "Длина вставляемой тишины: секунды (%1$@) или минуты и секунды (%2$@)."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Längd på tystnaden som ska infogas: sekunder (2.5) eller minuter och sekunder (1:30)."
+            "value" : "Längd på tystnaden som ska infogas: sekunder (%1$@) eller minuter och sekunder (%2$@)."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ความยาวของความเงียบที่จะแทรก: วินาที (2.5) หรือนาทีและวินาที (1:30)"
+            "value" : "ความยาวของความเงียบที่จะแทรก: วินาที (%1$@) หรือนาทีและวินาที (%2$@)"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Eklenecek sessizliğin uzunluğu: saniye (2.5) veya dakika ve saniye (1:30)."
+            "value" : "Eklenecek sessizliğin uzunluğu: saniye (%1$@) veya dakika ve saniye (%2$@)."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Тривалість тиші для вставлення: секунди (2.5) або хвилини й секунди (1:30)."
+            "value" : "Тривалість тиші для вставлення: секунди (%1$@) або хвилини й секунди (%2$@)."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "داخل کی جانے والی خاموشی کی لمبائی: سیکنڈ (2.5) یا منٹ اور سیکنڈ (1:30)۔"
+            "value" : "داخل کی جانے والی خاموشی کی لمبائی: سیکنڈ (%1$@) یا منٹ اور سیکنڈ (%2$@)۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Độ dài khoảng lặng cần chèn: giây (2.5) hoặc phút và giây (1:30)."
+            "value" : "Độ dài khoảng lặng cần chèn: giây (%1$@) hoặc phút và giây (%2$@)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "要插入的静音长度：秒（2.5）或分与秒（1:30）。"
+            "value" : "要插入的静音长度：秒（%1$@）或分与秒（%2$@）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "要插入的靜音長度：秒數（2.5），或分鐘與秒數（1:30）。"
+            "value" : "要插入的靜音長度：秒數（%1$@），或分鐘與秒數（%2$@）。"
           }
         }
       }
@@ -366218,157 +366218,157 @@
       }
     },
     "jumpInputValidator.percentOutOfRange" : {
-      "comment" : "Message when the number typed in Go to Percent is below 0 or above 100.",
+      "comment" : "Message when the number typed in Go to Percent is below 0 or above 100. %1$lld is 0 and %2$lld is 100.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يجب أن تكون النسبة المئوية بين 0 و100."
+            "value" : "يجب أن تكون النسبة المئوية بين %1$lld و%2$lld."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "শতাংশ 0 থেকে 100-এর মধ্যে হতে হবে।"
+            "value" : "শতাংশ %1$lld থেকে %2$lld-এর মধ্যে হতে হবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Der Prozentwert muss zwischen 0 und 100 liegen."
+            "value" : "Der Prozentwert muss zwischen %1$lld und %2$lld liegen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Percent must be between 0 and 100."
+            "value" : "Percent must be between %lld and %lld."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El porcentaje debe estar entre 0 y 100."
+            "value" : "El porcentaje debe estar entre %1$lld y %2$lld."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "درصد باید بین 0 و 100 باشد."
+            "value" : "درصد باید بین %1$lld و %2$lld باشد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le pourcentage doit être compris entre 0 et 100."
+            "value" : "Le pourcentage doit être compris entre %1$lld et %2$lld."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "האחוז חייב להיות בין 0 ל-100."
+            "value" : "האחוז חייב להיות בין %1$lld ל-%2$lld."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "प्रतिशत 0 और 100 के बीच होना चाहिए।"
+            "value" : "प्रतिशत %1$lld और %2$lld के बीच होना चाहिए।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Persentase harus antara 0 dan 100."
+            "value" : "Persentase harus antara %1$lld dan %2$lld."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "La percentuale deve essere tra 0 e 100."
+            "value" : "La percentuale deve essere tra %1$lld e %2$lld."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "パーセントは0～100の間にしてください。"
+            "value" : "パーセントは%1$lld～%2$lldの間にしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "퍼센트는 0에서 100 사이여야 합니다."
+            "value" : "퍼센트는 %1$lld에서 %2$lld 사이여야 합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Het percentage moet tussen 0 en 100 liggen."
+            "value" : "Het percentage moet tussen %1$lld en %2$lld liggen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wartość procentowa musi mieścić się między 0 a 100."
+            "value" : "Wartość procentowa musi mieścić się między %1$lld a %2$lld."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "A porcentagem deve estar entre 0 e 100."
+            "value" : "A porcentagem deve estar entre %1$lld e %2$lld."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Процент должен быть от 0 до 100."
+            "value" : "Процент должен быть от %1$lld до %2$lld."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Procenttalet måste vara mellan 0 och 100."
+            "value" : "Procenttalet måste vara mellan %1$lld och %2$lld."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เปอร์เซ็นต์ต้องอยู่ระหว่าง 0 ถึง 100"
+            "value" : "เปอร์เซ็นต์ต้องอยู่ระหว่าง %1$lld ถึง %2$lld"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Yüzde 0 ile 100 arasında olmalıdır."
+            "value" : "Yüzde %1$lld ile %2$lld arasında olmalıdır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Відсоток має бути від 0 до 100."
+            "value" : "Відсоток має бути від %1$lld до %2$lld."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فیصد 0 اور 100 کے درمیان ہونا چاہیے۔"
+            "value" : "فیصد %1$lld اور %2$lld کے درمیان ہونا چاہیے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Phần trăm phải từ 0 đến 100."
+            "value" : "Phần trăm phải từ %1$lld đến %2$lld."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "百分比必须介于 0 和 100 之间。"
+            "value" : "百分比必须介于 %1$lld 和 %2$lld 之间。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "百分比必須介於 0 到 100 之間。"
+            "value" : "百分比必須介於 %1$lld 到 %2$lld 之間。"
           }
         }
       }
@@ -622082,157 +622082,157 @@
       }
     },
     "readerTime.percentFieldHint" : {
-      "comment" : "Hint of the Go to Percent field: what the user may type. %@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.",
+      "comment" : "Hint of the Go to Percent field: what the user may type. %1$lld and %2$lld are the lowest and highest percent, 0 and 100; %3$@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اكتب نسبة مئوية من 0 إلى 100، مثل %@."
+            "value" : "اكتب نسبة مئوية من %1$lld إلى %2$lld، مثل %3$@."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 থেকে 100-এর মধ্যে একটি শতাংশ লিখুন, যেমন %@।"
+            "value" : "%1$lld থেকে %2$lld-এর মধ্যে একটি শতাংশ লিখুন, যেমন %3$@।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gib einen Prozentwert von 0 bis 100 ein, etwa %@."
+            "value" : "Gib einen Prozentwert von %1$lld bis %2$lld ein, etwa %3$@."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type a percent from 0 to 100, such as %@."
+            "value" : "Type a percent from %lld to %lld, such as %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escribe un porcentaje de 0 a 100, por ejemplo %@."
+            "value" : "Escribe un porcentaje de %1$lld a %2$lld, por ejemplo %3$@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "درصدی از 0 تا 100 بنویسید، مانند %@."
+            "value" : "درصدی از %1$lld تا %2$lld بنویسید، مانند %3$@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Saisissez un pourcentage de 0 à 100, par exemple %@."
+            "value" : "Saisissez un pourcentage de %1$lld à %2$lld, par exemple %3$@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הקלד אחוז בין 0 ל-100, כגון %@."
+            "value" : "הקלד אחוז בין %1$lld ל-%2$lld, כגון %3$@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 से 100 तक का प्रतिशत टाइप करें, जैसे %@।"
+            "value" : "%1$lld से %2$lld तक का प्रतिशत टाइप करें, जैसे %3$@।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ketik persentase dari 0 sampai 100, misalnya %@."
+            "value" : "Ketik persentase dari %1$lld sampai %2$lld, misalnya %3$@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digita una percentuale da 0 a 100, ad esempio %@."
+            "value" : "Digita una percentuale da %1$lld a %2$lld, ad esempio %3$@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0から100までのパーセントを入力します。例：%@。"
+            "value" : "%1$lldから%2$lldまでのパーセントを入力します。例：%3$@。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0에서 100 사이의 퍼센트를 입력하십시오(예: %@)."
+            "value" : "%1$lld에서 %2$lld 사이의 퍼센트를 입력하십시오(예: %3$@)."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Typ een percentage van 0 tot 100, zoals %@."
+            "value" : "Typ een percentage van %1$lld tot %2$lld, zoals %3$@."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wpisz wartość procentową od 0 do 100, na przykład %@."
+            "value" : "Wpisz wartość procentową od %1$lld do %2$lld, na przykład %3$@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digite uma porcentagem de 0 a 100, como %@."
+            "value" : "Digite uma porcentagem de %1$lld a %2$lld, como %3$@."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введите процент от 0 до 100, например %@."
+            "value" : "Введите процент от %1$lld до %2$lld, например %3$@."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Skriv en procentsats från 0 till 100, till exempel %@."
+            "value" : "Skriv en procentsats från %1$lld till %2$lld, till exempel %3$@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "พิมพ์เปอร์เซ็นต์ตั้งแต่ 0 ถึง 100 เช่น %@"
+            "value" : "พิมพ์เปอร์เซ็นต์ตั้งแต่ %1$lld ถึง %2$lld เช่น %3$@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 ile 100 arasında bir yüzde yazın, örneğin %@."
+            "value" : "%1$lld ile %2$lld arasında bir yüzde yazın, örneğin %3$@."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введіть відсоток від 0 до 100, наприклад %@."
+            "value" : "Введіть відсоток від %1$lld до %2$lld, наприклад %3$@."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 سے 100 تک فیصد لکھیں، جیسے %@۔"
+            "value" : "%1$lld سے %2$lld تک فیصد لکھیں، جیسے %3$@۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nhập phần trăm từ 0 đến 100, chẳng hạn %@."
+            "value" : "Nhập phần trăm từ %1$lld đến %2$lld, chẳng hạn %3$@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "请输入 0 到 100 之间的百分比，如 %@。"
+            "value" : "请输入 %1$lld 到 %2$lld 之间的百分比，如 %3$@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "請輸入 0 到 100 的百分比，例如 %@。"
+            "value" : "請輸入 %1$lld 到 %2$lld 的百分比，例如 %3$@。"
           }
         }
       }
@@ -622550,157 +622550,157 @@
       }
     },
     "readerTime.settingHint" : {
-      "comment" : "Hint and caption of the Playback setting that names the speed beside times. 2.0x and 500 are examples; Where Am I?, Copy Reading Position and the Headings sheet are names of commands and a sheet in the app.",
+      "comment" : "Hint and caption of the Playback setting that names the speed beside times. %1$@ is an example speed, such as 2.0x; %2$lld is 1, the recording's own speed; %3$lld is an example number of words, 500. Where Am I?, Copy Reading Position and the Headings sheet are names of commands and a sheet in the app.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يضيف السرعة التي تُحتسب بها، مثل 2.0x لكتاب صوتي ليس بسرعة 1x، أو 500 كلمة في الدقيقة لكتاب نصي، في القارئ و“أين أنا؟” و“نسخ موضع القراءة” ومدد ورقة العناوين الرئيسية."
+            "value" : "يضيف السرعة التي تُحتسب بها، مثل %1$@ لكتاب صوتي ليس بسرعة %2$lldx، أو %3$lld كلمة في الدقيقة لكتاب نصي، في القارئ و“أين أنا؟” و“نسخ موضع القراءة” ومدد ورقة العناوين الرئيسية."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "রিডারে, “আমি কোথায়?”-এ, “পড়ার অবস্থান কপি করুন”-এ এবং হেডিং শিটের সময়কালে সময় যে গতিতে গোনা হয় তা যোগ করে, যেমন 1x-এ না থাকা অডিওবুকের জন্য 2.0x, বা টেক্সট বইয়ের জন্য মিনিটে 500 শব্দ।"
+            "value" : "রিডারে, “আমি কোথায়?”-এ, “পড়ার অবস্থান কপি করুন”-এ এবং হেডিং শিটের সময়কালে সময় যে গতিতে গোনা হয় তা যোগ করে, যেমন %2$lldx-এ না থাকা অডিওবুকের জন্য %1$@, বা টেক্সট বইয়ের জন্য মিনিটে %3$lld শব্দ।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Fügt in der Leseansicht, bei „Wo bin ich?“, bei „Leseposition kopieren“ und bei der Anzeige „Dauer“ im Überschriften-Sheet die Geschwindigkeit hinzu, mit der die Zeiten berechnet werden, etwa 2,0x bei einem Hörbuch, das nicht mit 1x läuft, oder 500 Wörter pro Minute bei einem Textbuch."
+            "value" : "Fügt in der Leseansicht, bei „Wo bin ich?“, bei „Leseposition kopieren“ und bei der Anzeige „Dauer“ im Überschriften-Sheet die Geschwindigkeit hinzu, mit der die Zeiten berechnet werden, etwa %1$@ bei einem Hörbuch, das nicht mit %2$lldx läuft, oder %3$lld Wörter pro Minute bei einem Textbuch."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adds the speed they count at, such as 2.0x for an audiobook not at 1x, or 500 words a minute for a text book, in the reader, Where Am I?, Copy Reading Position, and the Headings sheet's durations."
+            "value" : "Adds the speed they count at, such as %@ for an audiobook not at %lldx, or %lld words a minute for a text book, in the reader, Where Am I?, Copy Reading Position, and the Headings sheet's durations."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Agrega la velocidad a la que se cuentan, como 2,0x en un audiolibro que no está a 1x, o 500 palabras por minuto en un libro de texto, en el lector, en ¿Dónde estoy?, en Copiar posición de lectura y en las duraciones de la hoja Encabezados."
+            "value" : "Agrega la velocidad a la que se cuentan, como %1$@ en un audiolibro que no está a %2$lldx, o %3$lld palabras por minuto en un libro de texto, en el lector, en ¿Dónde estoy?, en Copiar posición de lectura y en las duraciones de la hoja Encabezados."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سرعتی را که زمان‌ها با آن شمرده می‌شوند، مانند 2.0x برای کتاب صوتی که روی 1x نیست یا 500 کلمه در دقیقه برای کتاب متنی، در کتاب‌خوان، «کجا هستم؟»، «کپی موقعیت مطالعه» و مدت‌های برگه سرفصل‌ها اضافه می‌کند."
+            "value" : "سرعتی را که زمان‌ها با آن شمرده می‌شوند، مانند %1$@ برای کتاب صوتی که روی %2$lldx نیست یا %3$lld کلمه در دقیقه برای کتاب متنی، در کتاب‌خوان، «کجا هستم؟»، «کپی موقعیت مطالعه» و مدت‌های برگه سرفصل‌ها اضافه می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ajoute la vitesse à laquelle les durées sont comptées, par exemple 2,0x pour un livre audio qui n’est pas à 1x, ou 500 mots par minute pour un livre texte, dans le lecteur, Où suis-je ?, Copier la position de lecture et les durées de la feuille En-têtes."
+            "value" : "Ajoute la vitesse à laquelle les durées sont comptées, par exemple %1$@ pour un livre audio qui n’est pas à %2$lldx, ou %3$lld mots par minute pour un livre texte, dans le lecteur, Où suis-je ?, Copier la position de lecture et les durées de la feuille En-têtes."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "מוסיף את המהירות שבה נספרים הזמנים, כגון 2.0x לספר שמע שאינו ב-1x, או 500 מילים בדקה לספר טקסט, בקורא, ב“איפה אני?”, ב“העתק מיקום קריאה” ובמשכי הזמן של גיליון הכותרות."
+            "value" : "מוסיף את המהירות שבה נספרים הזמנים, כגון %1$@ לספר שמע שאינו ב-%2$lldx, או %3$lld מילים בדקה לספר טקסט, בקורא, ב“איפה אני?”, ב“העתק מיקום קריאה” ובמשכי הזמן של גיליון הכותרות."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "रीडर, “मैं कहाँ हूँ?”, “पठन स्थिति कॉपी करें” और हेडिंग शीट की अवधियों में वह गति जोड़ता है जिस पर समय गिना जाता है, जैसे 1x पर न चल रही ऑडियोबुक के लिए 2.0x, या टेक्स्ट पुस्तक के लिए 500 शब्द प्रति मिनट।"
+            "value" : "रीडर, “मैं कहाँ हूँ?”, “पठन स्थिति कॉपी करें” और हेडिंग शीट की अवधियों में वह गति जोड़ता है जिस पर समय गिना जाता है, जैसे %2$lldx पर न चल रही ऑडियोबुक के लिए %1$@, या टेक्स्ट पुस्तक के लिए %3$lld शब्द प्रति मिनट।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Menambahkan kecepatan yang berlaku, seperti 2.0x untuk buku audio yang tidak berada di 1x, atau 500 kata per menit untuk buku teks, di pembaca, Di mana saya?, Salin Posisi Baca, dan durasi pada lembar Tajuk."
+            "value" : "Menambahkan kecepatan yang berlaku, seperti %1$@ untuk buku audio yang tidak berada di %2$lldx, atau %3$lld kata per menit untuk buku teks, di pembaca, Di mana saya?, Salin Posisi Baca, dan durasi pada lembar Tajuk."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Aggiunge la velocità su cui si basano i tempi, ad esempio 2,0x per un audiolibro non a 1x, o 500 parole al minuto per un libro testuale, nel lettore, in Dove sono?, in Copia posizione di lettura e nelle durate del foglio Intestazioni."
+            "value" : "Aggiunge la velocità su cui si basano i tempi, ad esempio %1$@ per un audiolibro non a %2$lldx, o %3$lld parole al minuto per un libro testuale, nel lettore, in Dove sono?, in Copia posizione di lettura e nelle durate del foglio Intestazioni."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "リーダ、「ここはどこ？」、「読書位置をコピー」、見出しシートの長さに、時間の計算に使う速度（1倍速以外のオーディオブックなら2.0x、テキストブックなら毎分500語など）を追加します。"
+            "value" : "リーダ、「ここはどこ？」、「読書位置をコピー」、見出しシートの長さに、時間の計算に使う速度（%2$lld倍速以外のオーディオブックなら%1$@、テキストブックなら毎分%3$lld語など）を追加します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "리더, “내 위치는?”, 읽기 위치 복사, 표제 시트의 길이에 시간을 계산한 기준 속도(1배속이 아닌 오디오북의 2.0x, 텍스트 책의 분당 500단어 등)를 추가합니다."
+            "value" : "리더, “내 위치는?”, 읽기 위치 복사, 표제 시트의 길이에 시간을 계산한 기준 속도(%2$lld배속이 아닌 오디오북의 %1$@, 텍스트 책의 분당 %3$lld단어 등)를 추가합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Voegt de snelheid waarmee wordt geteld toe, zoals 2,0x voor een luisterboek dat niet op 1x staat, of 500 woorden per minuut voor een tekstboek, in de lezer, Waar ben ik?, Kopieer leespositie en de duur in het blad Koppen."
+            "value" : "Voegt de snelheid waarmee wordt geteld toe, zoals %1$@ voor een luisterboek dat niet op %2$lldx staat, of %3$lld woorden per minuut voor een tekstboek, in de lezer, Waar ben ik?, Kopieer leespositie en de duur in het blad Koppen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dodaje prędkość, z jaką liczony jest czas, na przykład 2,0x dla audiobooka odtwarzanego z prędkością inną niż 1x lub 500 słów na minutę dla książki tekstowej, w czytniku, w poleceniach Gdzie jestem? i Kopiuj pozycję czytania oraz w czasach trwania na arkuszu Nagłówki."
+            "value" : "Dodaje prędkość, z jaką liczony jest czas, na przykład %1$@ dla audiobooka odtwarzanego z prędkością inną niż %2$lldx lub %3$lld słów na minutę dla książki tekstowej, w czytniku, w poleceniach Gdzie jestem? i Kopiuj pozycję czytania oraz w czasach trwania na arkuszu Nagłówki."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Adiciona a velocidade em que são contados, como 2,0x para um audiolivro que não está em 1x, ou 500 palavras por minuto para um livro de texto, no leitor, em Onde estou?, em Copiar posição de leitura e nas durações da folha Cabeçalhos."
+            "value" : "Adiciona a velocidade em que são contados, como %1$@ para um audiolivro que não está em %2$lldx, ou %3$lld palavras por minuto para um livro de texto, no leitor, em Onde estou?, em Copiar posição de leitura e nas durações da folha Cabeçalhos."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Добавляет скорость, с которой считается время, например 2,0x для аудиокниги не на скорости 1x или 500 слов в минуту для текстовой книги, в окне чтения, в «Где я?», в «Скопировать позицию чтения» и в длительностях на листе заголовков."
+            "value" : "Добавляет скорость, с которой считается время, например %1$@ для аудиокниги не на скорости %2$lldx или %3$lld слов в минуту для текстовой книги, в окне чтения, в «Где я?», в «Скопировать позицию чтения» и в длительностях на листе заголовков."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lägger till hastigheten som tiderna räknas med, till exempel 2,0x för en ljudbok som inte spelas i 1x eller 500 ord i minuten för en textbok, i läsaren, ”Var är jag?”, ”Kopiera läsposition” och rubrikarkets längder."
+            "value" : "Lägger till hastigheten som tiderna räknas med, till exempel %1$@ för en ljudbok som inte spelas i %2$lldx eller %3$lld ord i minuten för en textbok, i läsaren, ”Var är jag?”, ”Kopiera läsposition” och rubrikarkets längder."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เพิ่มความเร็วที่ใช้นับเวลา เช่น 2.0x สำหรับหนังสือเสียงที่ไม่ได้เล่นที่ 1x หรือ 500 คำต่อนาทีสำหรับหนังสือข้อความ ในตัวอ่าน ฉันอยู่ที่ไหน คัดลอกตำแหน่งการอ่าน และระยะเวลาในชีตหัวข้อ"
+            "value" : "เพิ่มความเร็วที่ใช้นับเวลา เช่น %1$@ สำหรับหนังสือเสียงที่ไม่ได้เล่นที่ %2$lldx หรือ %3$lld คำต่อนาทีสำหรับหนังสือข้อความ ในตัวอ่าน ฉันอยู่ที่ไหน คัดลอกตำแหน่งการอ่าน และระยะเวลาในชีตหัวข้อ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zamanların yanına, sayıldıkları hızı ekler: sesli kitap 1x hızında değilse 2.0x gibi, metin kitabı için dakikada 500 kelime gibi. Okuyucuda, Neredeyim? komutunda, Okuma Konumunu Kopyala komutunda ve Başlıklar açılır sayfasının sürelerinde görünür."
+            "value" : "Zamanların yanına, sayıldıkları hızı ekler: sesli kitap %2$lldx hızında değilse %1$@ gibi, metin kitabı için dakikada %3$lld kelime gibi. Okuyucuda, Neredeyim? komutunda, Okuma Konumunu Kopyala komutunda ve Başlıklar açılır sayfasının sürelerinde görünür."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Додає швидкість, з якою рахується час, наприклад 2,0x для аудіокниги не на 1x або 500 слів на хвилину для текстової книги, у вікні читання, у «Де я?», у «Скопіювати позицію читання» і в тривалостях аркуша «Заголовки»."
+            "value" : "Додає швидкість, з якою рахується час, наприклад %1$@ для аудіокниги не на %2$lldx або %3$lld слів на хвилину для текстової книги, у вікні читання, у «Де я?», у «Скопіювати позицію читання» і в тривалостях аркуша «Заголовки»."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ریڈر، “میں کہاں ہوں؟”، “مطالعے کی پوزیشن کاپی کریں” اور سرخیوں کی شیٹ کے دورانیوں میں اوقات کے ساتھ وہ رفتار شامل کرتا ہے جس پر وہ شمار ہوتے ہیں، جیسے 1x پر نہ ہونے والی آڈیو بک کے لیے 2.0x، یا ٹیکسٹ کتاب کے لیے 500 الفاظ فی منٹ۔"
+            "value" : "ریڈر، “میں کہاں ہوں؟”، “مطالعے کی پوزیشن کاپی کریں” اور سرخیوں کی شیٹ کے دورانیوں میں اوقات کے ساتھ وہ رفتار شامل کرتا ہے جس پر وہ شمار ہوتے ہیں، جیسے %2$lldx پر نہ ہونے والی آڈیو بک کے لیے %1$@، یا ٹیکسٹ کتاب کے لیے %3$lld الفاظ فی منٹ۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Thêm tốc độ đang dùng, chẳng hạn 2.0x cho sách nói không ở 1x, hoặc 500 từ mỗi phút cho sách văn bản, trong trình đọc, các lệnh Tôi đang ở đâu và Sao chép vị trí đọc, và thời lượng trong hộp thoại Đề mục."
+            "value" : "Thêm tốc độ đang dùng, chẳng hạn %1$@ cho sách nói không ở %2$lldx, hoặc %3$lld từ mỗi phút cho sách văn bản, trong trình đọc, các lệnh Tôi đang ở đâu và Sao chép vị trí đọc, và thời lượng trong hộp thoại Đề mục."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "注明时间所依据的速度（例如非 1 倍速的有声书为 2.0x，文本图书为每分钟 500 字），用于阅读器、“我在哪里”、“拷贝阅读位置”和章节标题表单中的时长。"
+            "value" : "注明时间所依据的速度（例如非 %2$lld 倍速的有声书为 %1$@，文本图书为每分钟 %3$lld 字），用于阅读器、“我在哪里”、“拷贝阅读位置”和章节标题表单中的时长。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "在閱讀器、「我在哪裡？」、「拷貝閱讀位置」與「標題」工作表的時間長度中，於時間旁註明計算所用的速度，例如非 1x 有聲書的 2.0x，或文字書籍的每分鐘 500 字。"
+            "value" : "在閱讀器、「我在哪裡？」、「拷貝閱讀位置」與「標題」工作表的時間長度中，於時間旁註明計算所用的速度，例如非 %2$lldx 有聲書的 %1$@，或文字書籍的每分鐘 %3$lld 字。"
           }
         }
       }
@@ -686198,157 +686198,157 @@
       }
     },
     "settings.defaultAudioPitchExplanation" : {
-      "comment" : "Explanation under the default audiobook pitch slider in the Playback settings, also its VoiceOver hint. 1.0 plays a recording at its own pitch.",
+      "comment" : "Explanation under the default audiobook pitch slider in the Playback settings, also its VoiceOver hint. %@ is the number of a recording's own pitch, 1.0, written for the person's region.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "طبقة الصوت الافتراضية للكتب الصوتية. القيمة 1.0 هي طبقة التسجيل الصوتي الأصلية. يمكن لكل كتاب صوتي تجاوزها بطبقة خاصة به."
+            "value" : "طبقة الصوت الافتراضية للكتب الصوتية. القيمة %@ هي طبقة التسجيل الصوتي الأصلية. يمكن لكل كتاب صوتي تجاوزها بطبقة خاصة به."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "অডিওবুকের ডিফল্ট পিচ। 1.0 হলো রেকর্ডিংয়ের নিজস্ব পিচ। প্রতিটি অডিওবুক নিজের পিচ দিয়ে এটি বদলাতে পারে।"
+            "value" : "অডিওবুকের ডিফল্ট পিচ। %@ হলো রেকর্ডিংয়ের নিজস্ব পিচ। প্রতিটি অডিওবুক নিজের পিচ দিয়ে এটি বদলাতে পারে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Standard-Tonhöhe für Hörbücher. 1,0 ist die der Aufnahme. Jedes Hörbuch kann sie mit einer eigenen Tonhöhe überschreiben."
+            "value" : "Standard-Tonhöhe für Hörbücher. %@ ist die der Aufnahme. Jedes Hörbuch kann sie mit einer eigenen Tonhöhe überschreiben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Default pitch for audiobooks. 1.0 is the recording's own. Each audiobook can override this with its own pitch."
+            "value" : "Default pitch for audiobooks. %@ is the recording's own. Each audiobook can override this with its own pitch."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tono predeterminado para audiolibros. 1.0 es el de la grabación. Cada audiolibro puede cambiarlo por un tono propio."
+            "value" : "Tono predeterminado para audiolibros. %@ es el de la grabación. Cada audiolibro puede cambiarlo por un tono propio."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "زیر و بمی پیش‌فرض برای کتاب‌های صوتی. 1.0 زیر و بمی خود ضبط صدا است. هر کتاب صوتی می‌تواند زیر و بمی خودش را داشته باشد."
+            "value" : "زیر و بمی پیش‌فرض برای کتاب‌های صوتی. %@ زیر و بمی خود ضبط صدا است. هر کتاب صوتی می‌تواند زیر و بمی خودش را داشته باشد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hauteur par défaut des livres audio. 1,0 est celle de l’enregistrement. Chaque livre audio peut la remplacer par sa propre hauteur."
+            "value" : "Hauteur par défaut des livres audio. %@ est celle de l’enregistrement. Chaque livre audio peut la remplacer par sa propre hauteur."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "גובה צליל ברירת מחדל לספרי שמע. 1.0 הוא גובה הצליל של ההקלטה עצמה. כל ספר שמע יכול לעקוף זאת בגובה צליל משלו."
+            "value" : "גובה צליל ברירת מחדל לספרי שמע. %@ הוא גובה הצליל של ההקלטה עצמה. כל ספר שמע יכול לעקוף זאת בגובה צליל משלו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ऑडियोबुक के लिए डिफ़ॉल्ट पिच। 1.0 रिकॉर्डिंग की अपनी पिच है। हर ऑडियोबुक इसे अपनी पिच से बदल सकती है।"
+            "value" : "ऑडियोबुक के लिए डिफ़ॉल्ट पिच। %@ रिकॉर्डिंग की अपनी पिच है। हर ऑडियोबुक इसे अपनी पिच से बदल सकती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nada default untuk buku audio. 1.0 adalah nada asli rekaman. Setiap buku audio dapat menggantinya dengan nadanya sendiri."
+            "value" : "Nada default untuk buku audio. %@ adalah nada asli rekaman. Setiap buku audio dapat menggantinya dengan nadanya sendiri."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tono predefinito per gli audiolibri. 1,0 è quello della registrazione. Ogni audiolibro può sostituirlo con un tono proprio."
+            "value" : "Tono predefinito per gli audiolibri. %@ è quello della registrazione. Ogni audiolibro può sostituirlo con un tono proprio."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "オーディオブックのデフォルトのピッチです。1.0 は録音そのもののピッチです。オーディオブックごとに専用のピッチで上書きできます。"
+            "value" : "オーディオブックのデフォルトのピッチです。%@ は録音そのもののピッチです。オーディオブックごとに専用のピッチで上書きできます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "오디오북의 기본 음높이입니다. 1.0은 녹음 자체의 음높이입니다. 오디오북마다 자체 음높이로 변경할 수 있습니다."
+            "value" : "오디오북의 기본 음높이입니다. %@은 녹음 자체의 음높이입니다. 오디오북마다 자체 음높이로 변경할 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Standaardtoonhoogte voor luisterboeken. 1,0 is die van de opname. Elk luisterboek kan hiervan afwijken met een eigen toonhoogte."
+            "value" : "Standaardtoonhoogte voor luisterboeken. %@ is die van de opname. Elk luisterboek kan hiervan afwijken met een eigen toonhoogte."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Domyślna wysokość głosu dla audiobooków. 1,0 oznacza wysokość z nagrania. Każdy audiobook może ją zastąpić własną."
+            "value" : "Domyślna wysokość głosu dla audiobooków. %@ oznacza wysokość z nagrania. Każdy audiobook może ją zastąpić własną."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tom padrão para audiolivros. 1,0 é o da gravação. Cada audiolivro pode substituí-lo por um tom próprio."
+            "value" : "Tom padrão para audiolivros. %@ é o da gravação. Cada audiolivro pode substituí-lo por um tom próprio."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Высота тона по умолчанию для аудиокниг. 1,0 — высота тона самой записи. Для каждой аудиокниги можно задать свою."
+            "value" : "Высота тона по умолчанию для аудиокниг. %@ — высота тона самой записи. Для каждой аудиокниги можно задать свою."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Standardtonhöjd för ljudböcker. 1.0 är inspelningens egen. Varje ljudbok kan åsidosätta den med en egen tonhöjd."
+            "value" : "Standardtonhöjd för ljudböcker. %@ är inspelningens egen. Varje ljudbok kan åsidosätta den med en egen tonhöjd."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ความสูงต่ำของเสียงเริ่มต้นสำหรับหนังสือเสียง 1.0 คือระดับของการบันทึกเสียงต้นฉบับ หนังสือเสียงแต่ละเล่มกำหนดค่าเองได้"
+            "value" : "ความสูงต่ำของเสียงเริ่มต้นสำหรับหนังสือเสียง %@ คือระดับของการบันทึกเสียงต้นฉบับ หนังสือเสียงแต่ละเล่มกำหนดค่าเองได้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sesli kitaplar için varsayılan perde. 1,0 kaydın kendi perdesidir. Her sesli kitap bunu kendi perdesiyle geçersiz kılabilir."
+            "value" : "Sesli kitaplar için varsayılan perde. %@ kaydın kendi perdesidir. Her sesli kitap bunu kendi perdesiyle geçersiz kılabilir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Типова висота тону для аудіокниг. 1,0 — висота тону самого запису. Кожна аудіокнига може замінити її власною."
+            "value" : "Типова висота тону для аудіокниг. %@ — висота тону самого запису. Кожна аудіокнига може замінити її власною."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آڈیو بکس کے لیے ڈیفالٹ پچ۔ 1.0 ریکارڈنگ کی اپنی پچ ہے۔ ہر آڈیو بک اسے اپنی پچ سے تبدیل کر سکتی ہے۔"
+            "value" : "آڈیو بکس کے لیے ڈیفالٹ پچ۔ %@ ریکارڈنگ کی اپنی پچ ہے۔ ہر آڈیو بک اسے اپنی پچ سے تبدیل کر سکتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Cao độ mặc định cho sách nói. 1.0 là cao độ gốc của bản ghi âm. Mỗi sách nói có thể ghi đè bằng cao độ riêng."
+            "value" : "Cao độ mặc định cho sách nói. %@ là cao độ gốc của bản ghi âm. Mỗi sách nói có thể ghi đè bằng cao độ riêng."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "有声书的默认音调。1.0 为录音本身的音调。每本有声书都可以用自己的音调覆盖此设置。"
+            "value" : "有声书的默认音调。%@ 为录音本身的音调。每本有声书都可以用自己的音调覆盖此设置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "有聲書的預設音調。1.0 為錄音本身的音調。每本有聲書都可以用自己的音調覆寫此設定。"
+            "value" : "有聲書的預設音調。%@ 為錄音本身的音調。每本有聲書都可以用自己的音調覆寫此設定。"
           }
         }
       }
@@ -686822,157 +686822,157 @@
       }
     },
     "settings.defaultPitchExplanation" : {
-      "comment" : "Explanation under the default pitch slider in the Voice settings.",
+      "comment" : "Explanation under the default pitch slider in the Voice settings. %@ is the number of the voice's normal pitch, 1.0, written for the person's region.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "طبقة الصوت الافتراضية للكتب الجديدة. القيمة 1.0 هي الطبيعية. يمكن لكل كتاب تجاوزها."
+            "value" : "طبقة الصوت الافتراضية للكتب الجديدة. القيمة %@ هي الطبيعية. يمكن لكل كتاب تجاوزها."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "নতুন বইয়ের ডিফল্ট পিচ। 1.0 হলো স্বাভাবিক। প্রতিটি বই এটি নিজের মতো বদলাতে পারে।"
+            "value" : "নতুন বইয়ের ডিফল্ট পিচ। %@ হলো স্বাভাবিক। প্রতিটি বই এটি নিজের মতো বদলাতে পারে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Standard-Tonhöhe für neue Bücher. 1,0 ist normal. Jedes Buch kann sie überschreiben."
+            "value" : "Standard-Tonhöhe für neue Bücher. %@ ist normal. Jedes Buch kann sie überschreiben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Default pitch for new books. 1.0 is normal. Each book can override this."
+            "value" : "Default pitch for new books. %@ is normal. Each book can override this."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tono predeterminado para libros nuevos. 1.0 es normal. Cada libro puede cambiarlo."
+            "value" : "Tono predeterminado para libros nuevos. %@ es normal. Cada libro puede cambiarlo."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "زیر و بمی پیش‌فرض برای کتاب‌های جدید. 1.0 عادی است. هر کتاب می‌تواند آن را تغییر دهد."
+            "value" : "زیر و بمی پیش‌فرض برای کتاب‌های جدید. %@ عادی است. هر کتاب می‌تواند آن را تغییر دهد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hauteur par défaut pour les nouveaux livres. 1,0 est la valeur normale. Chaque livre peut la remplacer."
+            "value" : "Hauteur par défaut pour les nouveaux livres. %@ est la valeur normale. Chaque livre peut la remplacer."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "גובה צליל ברירת מחדל לספרים חדשים. 1.0 הוא רגיל. כל ספר יכול לעקוף זאת."
+            "value" : "גובה צליל ברירת מחדל לספרים חדשים. %@ הוא רגיל. כל ספר יכול לעקוף זאת."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "नई पुस्तकों के लिए डिफ़ॉल्ट पिच। 1.0 सामान्य है। हर पुस्तक इसे बदल सकती है।"
+            "value" : "नई पुस्तकों के लिए डिफ़ॉल्ट पिच। %@ सामान्य है। हर पुस्तक इसे बदल सकती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nada default untuk buku baru. 1.0 adalah normal. Setiap buku dapat menggantinya."
+            "value" : "Nada default untuk buku baru. %@ adalah normal. Setiap buku dapat menggantinya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tono predefinito per i nuovi libri. 1,0 è normale. Ogni libro può sostituirlo."
+            "value" : "Tono predefinito per i nuovi libri. %@ è normale. Ogni libro può sostituirlo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "新しいブックのデフォルトのピッチです。1.0 が標準です。ブックごとに上書きできます。"
+            "value" : "新しいブックのデフォルトのピッチです。%@ が標準です。ブックごとに上書きできます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "새 책의 기본 음높이입니다. 1.0이 보통입니다. 책마다 이 값을 변경할 수 있습니다."
+            "value" : "새 책의 기본 음높이입니다. %@이 보통입니다. 책마다 이 값을 변경할 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Standaardtoonhoogte voor nieuwe boeken. 1,0 is normaal. Elk boek kan hiervan afwijken."
+            "value" : "Standaardtoonhoogte voor nieuwe boeken. %@ is normaal. Elk boek kan hiervan afwijken."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Domyślna wysokość głosu dla nowych książek. 1,0 oznacza normalną. Każda książka może ją zastąpić własną."
+            "value" : "Domyślna wysokość głosu dla nowych książek. %@ oznacza normalną. Każda książka może ją zastąpić własną."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tom padrão para livros novos. 1,0 é o normal. Cada livro pode substituí-lo."
+            "value" : "Tom padrão para livros novos. %@ é o normal. Cada livro pode substituí-lo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Высота тона по умолчанию для новых книг. 1,0 — обычная. Для каждой книги можно задать свою."
+            "value" : "Высота тона по умолчанию для новых книг. %@ — обычная. Для каждой книги можно задать свою."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Standardtonhöjd för nya böcker. 1.0 är normalt. Varje bok kan åsidosätta den."
+            "value" : "Standardtonhöjd för nya böcker. %@ är normalt. Varje bok kan åsidosätta den."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ความสูงต่ำของเสียงเริ่มต้นสำหรับหนังสือใหม่ 1.0 คือปกติ หนังสือแต่ละเล่มกำหนดค่าเองได้"
+            "value" : "ความสูงต่ำของเสียงเริ่มต้นสำหรับหนังสือใหม่ %@ คือปกติ หนังสือแต่ละเล่มกำหนดค่าเองได้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Yeni kitaplar için varsayılan perde. 1,0 normaldir. Her kitap bunu geçersiz kılabilir."
+            "value" : "Yeni kitaplar için varsayılan perde. %@ normaldir. Her kitap bunu geçersiz kılabilir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Типова висота тону для нових книг. 1,0 — нормальна. Кожна книга може змінити її."
+            "value" : "Типова висота тону для нових книг. %@ — нормальна. Кожна книга може змінити її."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نئی کتابوں کے لیے ڈیفالٹ پچ۔ 1.0 عام ہے۔ ہر کتاب اسے تبدیل کر سکتی ہے۔"
+            "value" : "نئی کتابوں کے لیے ڈیفالٹ پچ۔ %@ عام ہے۔ ہر کتاب اسے تبدیل کر سکتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Cao độ mặc định cho sách mới. 1.0 là bình thường. Mỗi sách có thể ghi đè giá trị này."
+            "value" : "Cao độ mặc định cho sách mới. %@ là bình thường. Mỗi sách có thể ghi đè giá trị này."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "新图书的默认音调。1.0 为正常。每本图书都可以覆盖此设置。"
+            "value" : "新图书的默认音调。%@ 为正常。每本图书都可以覆盖此设置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "新書籍的預設音調。1.0 為正常。每本書都可以覆寫此設定。"
+            "value" : "新書籍的預設音調。%@ 為正常。每本書都可以覆寫此設定。"
           }
         }
       }
@@ -812282,157 +812282,157 @@
       }
     },
     "timeEntry.howToType" : {
-      "comment" : "Shown or spoken when a time field holds nothing, or something that is not a time (Go to Time, Insert Silence, the reader's Go to Time). The examples are clock times and seconds.",
+      "comment" : "Shown or spoken when a time field holds nothing, or something that is not a time (Go to Time, Insert Silence, the reader's Go to Time). %1$@, %2$@ and %3$@ are example times, already written for the person's region: minutes and seconds such as 12:04.3, hours, minutes and seconds such as 1:02:03, and seconds such as 75.5.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اكتب وقتًا، مثل 12:04.3 أو 1:02:03 أو 75.5."
+            "value" : "اكتب وقتًا، مثل %1$@ أو %2$@ أو %3$@."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "একটি সময় টাইপ করুন, যেমন 12:04.3, 1:02:03 বা 75.5।"
+            "value" : "একটি সময় টাইপ করুন, যেমন %1$@, %2$@ বা %3$@।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gib eine Zeit ein, etwa 12:04.3, 1:02:03 oder 75.5."
+            "value" : "Gib eine Zeit ein, etwa %1$@, %2$@ oder %3$@."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type a time, such as 12:04.3, 1:02:03, or 75.5."
+            "value" : "Type a time, such as %@, %@, or %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escribe un tiempo, como 12:04.3, 1:02:03 o 75.5."
+            "value" : "Escribe un tiempo, como %1$@, %2$@ o %3$@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "زمانی تایپ کنید، مانند 12:04.3، 1:02:03 یا 75.5."
+            "value" : "زمانی تایپ کنید، مانند %1$@، %2$@ یا %3$@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Saisissez un instant, par exemple 12:04.3, 1:02:03 ou 75.5."
+            "value" : "Saisissez un instant, par exemple %1$@, %2$@ ou %3$@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הקלד זמן, כגון 12:04.3, 1:02:03 או 75.5."
+            "value" : "הקלד זמן, כגון %1$@, %2$@ או %3$@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "कोई समय लिखें, जैसे 12:04.3, 1:02:03, या 75.5।"
+            "value" : "कोई समय लिखें, जैसे %1$@, %2$@, या %3$@।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ketik waktu, seperti 12:04.3, 1:02:03, atau 75.5."
+            "value" : "Ketik waktu, seperti %1$@, %2$@, atau %3$@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digita un tempo, come 12:04.3, 1:02:03 o 75.5."
+            "value" : "Digita un tempo, come %1$@, %2$@ o %3$@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "時刻を入力してください。例：12:04.3、1:02:03、75.5。"
+            "value" : "時刻を入力してください。例：%1$@、%2$@、%3$@。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "시간을 입력하십시오. 예: 12:04.3, 1:02:03, 75.5."
+            "value" : "시간을 입력하십시오. 예: %1$@, %2$@, %3$@."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Typ een tijd, zoals 12:04.3, 1:02:03 of 75.5."
+            "value" : "Typ een tijd, zoals %1$@, %2$@ of %3$@."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wpisz czas, na przykład 12:04.3, 1:02:03 albo 75.5."
+            "value" : "Wpisz czas, na przykład %1$@, %2$@ albo %3$@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digite um tempo, como 12:04.3, 1:02:03 ou 75.5."
+            "value" : "Digite um tempo, como %1$@, %2$@ ou %3$@."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введите время, например 12:04.3, 1:02:03 или 75.5."
+            "value" : "Введите время, например %1$@, %2$@ или %3$@."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Skriv en tid, till exempel 12:04.3, 1:02:03 eller 75.5."
+            "value" : "Skriv en tid, till exempel %1$@, %2$@ eller %3$@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "พิมพ์เวลา เช่น 12:04.3, 1:02:03 หรือ 75.5"
+            "value" : "พิมพ์เวลา เช่น %1$@, %2$@ หรือ %3$@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "12:04.3, 1:02:03 veya 75.5 gibi bir zaman yazın."
+            "value" : "%1$@, %2$@ veya %3$@ gibi bir zaman yazın."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введіть час, наприклад 12:04.3, 1:02:03 або 75.5."
+            "value" : "Введіть час, наприклад %1$@, %2$@ або %3$@."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "وقت ٹائپ کریں، جیسے 12:04.3، 1:02:03، یا 75.5۔"
+            "value" : "وقت ٹائپ کریں، جیسے %1$@، %2$@، یا %3$@۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nhập một thời gian, chẳng hạn 12:04.3, 1:02:03 hoặc 75.5."
+            "value" : "Nhập một thời gian, chẳng hạn %1$@, %2$@ hoặc %3$@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "请输入时间，例如 12:04.3、1:02:03 或 75.5。"
+            "value" : "请输入时间，例如 %1$@、%2$@ 或 %3$@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "請輸入時間，例如 12:04.3、1:02:03 或 75.5。"
+            "value" : "請輸入時間，例如 %1$@、%2$@ 或 %3$@。"
           }
         }
       }

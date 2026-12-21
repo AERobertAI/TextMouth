@@ -790,10 +790,12 @@ enum AudioEditorWording {
         InterfaceText.line("common.title", "Title")
     }
 
-    /// What the silence's length field takes.
+    /// What the silence's length field takes, its examples written for the
+    /// region, so each is one the field takes.
     static var silenceExplanation: String {
-        // Translators: Explains the silence length field of the audio editor's Insert Silence sheet. The examples are typed times.
-        InterfaceText.line("audioEditor.silenceExplanation", "Length of silence to insert: seconds (2.5) or minutes and seconds (1:30).")
+        let seconds = 2.5.interfaceFormatted(fractionDigits: 1)
+        // Translators: Explains the silence length field of the audio editor's Insert Silence sheet. %1$@ and %2$@ are example times to type, already written for the person's region: seconds such as 2.5, and minutes and seconds such as 1:30.
+        return InterfaceText.line("audioEditor.silenceExplanation", "Length of silence to insert: seconds (\(seconds)) or minutes and seconds (\(clock(90))).")
     }
 
     /// What the chapter marker's title field takes.

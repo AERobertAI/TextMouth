@@ -119,8 +119,8 @@ enum JumpInputValidator {
 
     /// What Go to Percent says to a number outside 0 to 100.
     static var percentOutOfRange: String {
-        // Translators: Message when the number typed in Go to Percent is below 0 or above 100.
-        InterfaceText.line("jumpInputValidator.percentOutOfRange", "Percent must be between 0 and 100.")
+        // Translators: Message when the number typed in Go to Percent is below 0 or above 100. %1$lld is 0 and %2$lld is 100.
+        InterfaceText.line("jumpInputValidator.percentOutOfRange", "Percent must be between \(number: 0) and \(number: 100).")
     }
 
     /// The jump button's title.

@@ -91,16 +91,44 @@ final class JumpToTimeTests: XCTestCase {
         XCTAssertEqual(ReaderTimeWording.wordsAMinute(.infinity), "0 words a minute")
     }
 
+    /// `text` without the invisible isolates Foundation puts round a number in Arabic, which differ between platforms.
+    private func withoutIsolates(_ text: String) -> String {
+        InterfaceLanguagePickerWording.withoutIsolates(text)
+    }
+
     /// Go to Percent's hint writes its example as the field writes a percent, so the example is one the field takes:
-    /// a comma in Germany, and a point in Mexico, where a comma groups thousands, though Spain writes a comma.
+    /// a comma in Germany, and a point in Mexico, where a comma groups thousands, though Spain writes a comma. In Egypt
+    /// the 0 and the 100 beside it have the example's digits (B94).
     func testThePercentHintsExampleIsOneTheFieldTakes() {
         for (language, region, hint, example) in [
             ("de", "DE", "Gib einen Prozentwert von 0 bis 100 ein, etwa 47,5.", "47,5"),
-            ("es", "MX", "Escribe un porcentaje de 0 a 100, por ejemplo 47.5.", "47.5")
+            ("es", "MX", "Escribe un porcentaje de 0 a 100, por ejemplo 47.5.", "47.5"),
+            ("ar", "EG", "اكتب نسبة مئوية من ٠ إلى ١٠٠، مثل ٤٧٫٥.", "٤٧٫٥")
         ] {
             InterfaceLanguage.withScope(language: language, region: region) {
-                XCTAssertEqual(ReaderTimeWording.percentFieldHint, hint, "\(language)_\(region)")
+                XCTAssertEqual(withoutIsolates(ReaderTimeWording.percentFieldHint), hint, "\(language)_\(region)")
                 XCTAssertEqual(JumpInputValidator.percent(example), .value(47.5), "\(language)_\(region)")
+            }
+        }
+        InterfaceLanguage.withScope(language: "ar", region: "EG") {
+            XCTAssertEqual(JumpInputValidator.percent("١٠١"), .error("يجب أن تكون النسبة المئوية بين ٠ و١٠٠."))
+        }
+    }
+
+    /// Go to Time's hint, which is also what the field says to something that is no time, writes its three examples as
+    /// the region writes a time and a decimal, so each is one the field takes (B94); they had points in every language.
+    func testTheTimeHintsExamplesAreOnesTheFieldTakes() {
+        for (language, region, hint, examples) in [
+            ("de", "DE", "Gib eine Zeit ein, etwa 12:04,3, 1:02:03 oder 75,5.", ["12:04,3", "1:02:03", "75,5"]),
+            ("es", "MX", "Escribe un tiempo, como 12:04.3, 1:02:03 o 75.5.", ["12:04.3", "1:02:03", "75.5"]),
+            ("id", "ID", "Ketik waktu, seperti 12:04,3, 1:02:03, atau 75,5.", ["12:04,3", "1:02:03", "75,5"]),
+            ("ar", "EG", "اكتب وقتًا، مثل ١٢:٠٤٫٣ أو ١:٠٢:٠٣ أو ٧٥٫٥.", ["١٢:٠٤٫٣", "١:٠٢:٠٣", "٧٥٫٥"])
+        ] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(withoutIsolates(ReaderTimeWording.timeFieldHint), hint, "\(language)_\(region)")
+                XCTAssertEqual(
+                    examples.map(TimeEntry.reading), [.seconds(724.3), .seconds(3_723), .seconds(75.5)], "\(language)_\(region)"
+                )
             }
         }
     }

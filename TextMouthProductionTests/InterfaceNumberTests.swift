@@ -50,15 +50,10 @@ final class InterfaceNumberTests: XCTestCase {
     ]
 
     /// `text` with the no-break spaces around a percent sign made plain, since their width differs between systems, and
-    /// without the marks that only set the direction of Arabic's percents.
+    /// without the invisible controls that only set the direction of Arabic's numbers.
     private func plain(_ text: String) -> String {
-        String(text.compactMap { character -> Character? in
-            switch character {
-            case "\u{00A0}", "\u{202F}": return " "
-            case "\u{200E}", "\u{200F}", "\u{061C}": return nil
-            default: return character
-            }
-        })
+        String(String.UnicodeScalarView(text.unicodeScalars.filter { !$0.properties.isBidiControl }))
+            .replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
     }
 
     /// Runs `body` for each region of `forms`, its language and region in use.
@@ -116,10 +111,10 @@ final class InterfaceNumberTests: XCTestCase {
             let name = "\(expected.language)_\(expected.region)"
             InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
                 XCTAssertEqual(plain(ReaderTimeWording.shownPercent(47.04, fractionDigits: 1)), expected.tenths.0, name)
-                XCTAssertEqual(ReaderTimeWording.spokenPercent(47.04, fractionDigits: 1), expected.tenths.1, name)
+                XCTAssertEqual(plain(ReaderTimeWording.spokenPercent(47.04, fractionDigits: 1)), expected.tenths.1, name)
                 let progress = BookRow.progressText(for: row)
                 XCTAssertEqual(progress.map { plain($0.visible) }, expected.whole.0, name)
-                XCTAssertEqual(progress?.spoken, expected.whole.1, name)
+                XCTAssertEqual(progress.map { plain($0.spoken) }, expected.whole.1, name)
             }
         }
     }
@@ -178,9 +173,9 @@ final class InterfaceNumberTests: XCTestCase {
             InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
                 XCTAssertEqual(AudioSpeed.visibleLabel(for: 1.25), expected.shown, name)
                 XCTAssertEqual(AudioPitch.visibleLabel(for: 1.25), expected.shown, name)
-                XCTAssertEqual(AudioSpeed.spokenLabel(for: 1.25), expected.spokenSpeed, name)
-                XCTAssertEqual(AudioPitch.spokenLabel(for: 1.25), expected.spokenPitch, name)
-                XCTAssertEqual(AudioSpeed.stepHint(AudioSpeed.fineStep), expected.hint, name)
+                XCTAssertEqual(plain(AudioSpeed.spokenLabel(for: 1.25)), expected.spokenSpeed, name)
+                XCTAssertEqual(plain(AudioPitch.spokenLabel(for: 1.25)), expected.spokenPitch, name)
+                XCTAssertEqual(plain(AudioSpeed.stepHint(AudioSpeed.fineStep)), expected.hint, name)
             }
         }
         InterfaceLanguage.withScope(language: "de", region: "DE") {
@@ -198,6 +193,26 @@ final class InterfaceNumberTests: XCTestCase {
             let speed = AudioSpeed.normalized(Double(point) / gridPoints)
             let twoDecimals = String(format: "%.2f", speed)
             XCTAssertEqual(AudioSpeed.formattedNumber(speed), twoDecimals.hasSuffix("0") ? String(twoDecimals.dropLast()) : twoDecimals)
+        }
+    }
+
+    // MARK: - Examples in Explanations
+
+    /// The numbers an explanation gives as examples are written as the control beside it writes them, not fixed in the
+    /// translation: Spanish shows a comma in Spain and a point in Mexico. English reads as it did.
+    func testTheNumbersInExplanationsAreInTheRegionsForm() {
+        XCTAssertEqual(
+            AudioEditorWording.silenceExplanation, "Length of silence to insert: seconds (2.5) or minutes and seconds (1:30)."
+        )
+        XCTAssertEqual(SettingsWording.defaultPitchExplanation, "Default pitch for new books. 1.0 is normal. Each book can override this.")
+        for (region, normal, speed, silence) in [("ES", "1,0 es", "como 2,0x", "segundos (2,5)"), ("MX", "1.0 es", "como 2.0x", "segundos (2.5)")] {
+            InterfaceLanguage.withScope(language: "es", region: region) {
+                XCTAssertTrue(SettingsWording.defaultPitchExplanation.contains(normal), SettingsWording.defaultPitchExplanation)
+                XCTAssertTrue(SettingsWording.defaultAudioPitchExplanation.contains(normal), SettingsWording.defaultAudioPitchExplanation)
+                XCTAssertTrue(ReaderTimeWording.settingHint.contains(speed), ReaderTimeWording.settingHint)
+                XCTAssertTrue(ReaderTimeWording.settingHint.contains("no está a 1x, o 500 palabras"), ReaderTimeWording.settingHint)
+                XCTAssertTrue(AudioEditorWording.silenceExplanation.contains(silence), AudioEditorWording.silenceExplanation)
+            }
         }
     }
 

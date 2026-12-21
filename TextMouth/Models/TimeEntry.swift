@@ -13,9 +13,14 @@ enum TimeEntry: Equatable {
     case problem(String)
 
     /// What a field holding nothing, or something that isn't a time, says.
+    /// Its examples are written as the audio editor writes a time and as the
+    /// region writes a decimal, so each is one the field takes.
     static var howToType: String {
-        // Translators: Shown or spoken when a time field holds nothing, or something that is not a time (Go to Time, Insert Silence, the reader's Go to Time). The examples are clock times and seconds.
-        InterfaceText.line("timeEntry.howToType", "Type a time, such as 12:04.3, 1:02:03, or 75.5.")
+        let minutes = AudioEditorWording.clock(724.3)
+        let hours = AudioEditorWording.clock(3_723)
+        let seconds = 75.5.interfaceFormatted(fractionDigits: 1)
+        // Translators: Shown or spoken when a time field holds nothing, or something that is not a time (Go to Time, Insert Silence, the reader's Go to Time). %1$@, %2$@ and %3$@ are example times, already written for the person's region: minutes and seconds such as 12:04.3, hours, minutes and seconds such as 1:02:03, and seconds such as 75.5.
+        return InterfaceText.line("timeEntry.howToType", "Type a time, such as \(minutes), \(hours), or \(seconds).")
     }
 
     /// What a time whose seconds, after minutes or hours, reach 60 says.

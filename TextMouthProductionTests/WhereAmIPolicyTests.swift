@@ -76,9 +76,10 @@ final class WhereAmIPolicyTests: XCTestCase {
         for expected in cases {
             let name = "\(expected.language)_\(expected.region)"
             InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
-                let brief = briefSummary()
+                // Foundation puts invisible isolates round the pieces of an Arabic sentence.
+                let brief = InterfaceLanguagePickerWording.withoutIsolates(briefSummary())
                 XCTAssertTrue(brief.contains(expected.brief), "\(name): \(brief)")
-                let full = fullSummary()
+                let full = InterfaceLanguagePickerWording.withoutIsolates(fullSummary())
                 XCTAssertTrue(full.contains(expected.full), "\(name): \(full)")
                 XCTAssertFalse((brief + full).contains("percent"), "\(name): \(brief) \(full)")
             }
