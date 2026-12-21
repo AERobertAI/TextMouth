@@ -133,6 +133,20 @@ final class NewFromTextModel: ObservableObject, Identifiable {
     /// that is not all blanks.
     var canAdd: Bool { TextImportPolicy.canAdd(text: text) }
 
+    /// Whether closing asks before discarding: only when the text area holds
+    /// text that would make a book. A title or author alone never asks.
+    var needsDiscardConfirmation: Bool { canAdd }
+
+    /// Handles Cancel on both platforms: returns `true` when the screen must
+    /// ask before throwing away typed text, or runs `close` at once and
+    /// returns `false`.
+    @discardableResult
+    func requestCancel(close: () -> Void) -> Bool {
+        if needsDiscardConfirmation { return true }
+        close()
+        return false
+    }
+
     /// The hint of Add to Library: the Mac's "Enter some text first." while
     /// the button is dimmed, and none once it is not, when its label says all.
     var addHint: String { canAdd ? "" : TextInputWording.addDisabledHint }
