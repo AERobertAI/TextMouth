@@ -386,7 +386,8 @@ final class PhoneSession: ObservableObject {
         let noBook = UUID()
         heard.reader.holdSleepTimer(forBook: noBook)
         closeReader()
-        if let timer = SleepTimerRegistry.shared.timer(heldForBook: noBook), timer.passOnHold(fromBook: noBook, toBook: book.id) {
+        if let timer = SleepTimerRegistry.shared.timer(heldForBook: noBook),
+           timer.passOnHold(fromBook: noBook, toBook: book.id, isBookOpen: heard.reader.bookIsOpenCheck) {
             timer.markAsked(forBook: book.id)
         }
         return open(book, readFromReadingList: wasReadFromReadingList, readingListRequests: readingListRequests)
