@@ -69,6 +69,10 @@ extension ReaderViewModel {
         if book.filePath != previous.filePath {
             followMovedFiles()
         }
+        if book.folderPath != previous.folderPath {
+            // The new folder's own voice, speed, and pitch count now (FR23).
+            followPlaybackPlaces()
+        }
         if book.editableMetadata != previous.editableMetadata {
             showEditedMetadata()
         }

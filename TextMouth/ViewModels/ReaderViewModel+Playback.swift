@@ -2890,7 +2890,8 @@ extension ReaderViewModel {
     }
 
     /// Apply a new audio speed to the reader and the player, save it as this
-    /// book's speed, and announce it.
+    /// book's speed, or as that of the place around it that keeps one
+    /// (`keepPlaybackChoice(_:as:saying:)`, FR23), and announce it.
     ///
     /// This is the single write path for user-chosen audio speeds; every
     /// step command reaches it through `adjustAudioSpeed(delta:)`. The value
@@ -2905,9 +2906,7 @@ extension ReaderViewModel {
         audioPlaybackService.setSpeed(newSpeed)
         // The persisted schema stores an audio book's multiplier in the
         // `localWPM` slot; it is never interpreted as words per minute.
-        book.localWPM = newSpeed
-        saveLocalVoiceSettings()
-        announceToVoiceOver(AudioSpeed.spokenLabel(for: newSpeed))
+        keepPlaybackChoice(newSpeed, as: \.speed, saying: AudioSpeed.spokenLabel(for: newSpeed))
     }
 
     /// Move the audio speed by a signed multiplier delta, such as
@@ -2916,8 +2915,8 @@ extension ReaderViewModel {
         setAudioSpeed(audioSpeed + delta)
     }
 
-    /// Apply a new pitch to an audiobook's reader and player, save it as the
-    /// book's pitch, and announce it (FR81): the one write path for a pitch
+    /// Apply a new pitch to an audiobook's reader and player, save it as its
+    /// speed is saved, and announce it (FR81): the one write path for a pitch
     /// the listener chose, as `setAudioSpeed(_:)` is for its speed. The
     /// value is clamped and snapped by `AudioPitch.normalized(_:)`, so the
     /// pitch heard is the one shown, announced, and saved.
@@ -2930,9 +2929,7 @@ extension ReaderViewModel {
         audioPlaybackService.setPitch(newPitch)
         // An audiobook keeps its audio's pitch in the `localPitch` slot, as
         // it keeps its speed in `localWPM`; it never reaches the voice.
-        book.localPitch = newPitch
-        saveLocalVoiceSettings()
-        announceToVoiceOver(AudioPitch.spokenLabel(for: newPitch))
+        keepPlaybackChoice(newPitch, as: \.pitch, saying: AudioPitch.spokenLabel(for: newPitch))
     }
 
     // MARK: - End of Book Behavior
