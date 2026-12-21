@@ -420,6 +420,13 @@ package enum TimedTextLimits {
     /// holds, and three cues a second for a whole day of audio.
     package static let maximumCues = 250_000
 
+    /// The most bytes of text, as UTF-8, a file's cues may hold together, the
+    /// names of those who speak them counted: 60 MB, three times the largest
+    /// file read, the most any encoding grows by. So only words that a file
+    /// writes once and shows many times pass it: an LRC line at thousands of
+    /// times, or a speaker's name in a TTML file.
+    package static let maximumTextBytes = 3 * localFileBytes
+
     /// How far past the end of its audio a transcript's last cue may end,
     /// or a chapters file's last chapter begin, in milliseconds, and still
     /// be taken for that audio's: 5 seconds (the charter's decision 6).

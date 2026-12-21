@@ -22,6 +22,11 @@ final class TTMLReaderTests: XCTestCase {
         """.utf8)
     }
 
+    /// The two agents, "a" and "b", of a file's head: `name` and Ben.
+    private func agents(_ name: String = "Ana") -> String {
+        "<ttm:agent xml:id=\"a\"><ttm:name>\(name)</ttm:name></ttm:agent><ttm:agent xml:id=\"b\"><ttm:name>Ben</ttm:name></ttm:agent>"
+    }
+
     /// Each cue of `document` as "start-end text", in milliseconds.
     private func lines(of document: TimedTextDocument) -> [String] {
         document.cues.map { "\($0.startMilliseconds)-\($0.endMilliseconds) \($0.text)" }
@@ -296,15 +301,43 @@ final class TTMLReaderTests: XCTestCase {
         XCTAssertThrowsError(try TTMLReader.read(ttml("<div>\(short)</div>"), maximumCues: 2)) {
             XCTAssertEqual($0 as? TimedTextError, .tooManyCues(limit: 2))
         }
-        let agents = "<ttm:agent xml:id=\"a\"><ttm:name>Ana</ttm:name></ttm:agent><ttm:agent xml:id=\"b\"><ttm:name>Ben</ttm:name></ttm:agent>"
         let spans = String(repeating: "<span ttm:agent=\"a\">la</span><span ttm:agent=\"b\">la</span>", count: 20_000)
-        let data = ttml("<div><p begin=\"1s\">\(spans)</p></div>", head: agents)
+        let data = ttml("<div><p begin=\"1s\">\(spans)</p></div>", head: agents())
         var cue: TimedTextCue?
         let elapsed = try ContinuousClock().measure { cue = try TTMLReader.read(data).cues.first }
 
         XCTAssertEqual(cue?.isCutShort, true)
         XCTAssertLessThanOrEqual(cue?.text.count ?? .max, TimedTextLimits.maximumCueCharacters)
         XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+    }
+
+    /// A file writes a speaker's name once and puts it before any number of
+    /// words, so a small file could make a text of gigabytes. A name of
+    /// endless accents, one character to a listener, is nobody's; and names
+    /// count toward the text a file may hold, those inside a paragraph as it
+    /// is read, before it is cut to the length a cue keeps.
+    func testASpeakersNameCannotMakeAnEndlessText() throws {
+        let accented = agents("A" + String(repeating: "\u{0301}", count: 1_000))
+        let unnamed = try TTMLReader.read(ttml("<div><p begin=\"1s\" ttm:agent=\"a\">La</p></div>", head: accented))
+        XCTAssertEqual(unnamed.cues.map(\.voice), [nil])
+
+        /// `count` elements `name` of two letters, said by the agents in turn.
+        func turns(_ count: Int, _ name: String) -> String {
+            (0..<count).map { "<\(name) begin=\"1s\" ttm:agent=\"\($0.isMultiple(of: 2) ? "a" : "b")\">La</\(name)>" }.joined()
+        }
+        // Forty paragraphs of two bytes, and as many names of three.
+        let paragraphs = ttml("<div>\(turns(40, "p"))</div>", head: agents())
+        XCTAssertEqual(try TTMLReader.read(paragraphs, maximumTextBytes: 200).cues.count, 40)
+        // One of 16,000 bytes, " Ben: La" and the like, of which a cue keeps
+        // 10,000.
+        let paragraph = ttml("<div><p>\(turns(2_000, "span"))</p></div>", head: agents())
+        XCTAssertEqual(try TTMLReader.read(paragraph).cues.map(\.isCutShort), [true])
+
+        for (data, limit) in [(paragraphs, 199), (paragraph, 15_000)] {
+            XCTAssertThrowsError(try TTMLReader.read(data, maximumTextBytes: limit), "\(limit)") {
+                XCTAssertEqual($0 as? TimedTextError, .tooLarge(byteLimit: TimedTextLimits.localFileBytes), "\(limit)")
+            }
+        }
     }
 
     /// An import's Cancel ends the reading as a cancel, not as damage.

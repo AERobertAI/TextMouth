@@ -465,6 +465,9 @@ struct CueTextBuilder {
     /// The voice named last in the cue.
     private var namedLast: String?
 
+    /// How many bytes the text holds so far, the names put in it counted.
+    var byteCount: Int { decoded.count + undecoded.count }
+
     /// Adds one byte of the cue's text, outside every tag.
     mutating func append(_ byte: UInt8) {
         undecoded.append(byte)
@@ -546,20 +549,28 @@ package struct TimedTextCueList {
     package let format: TimedTextFormat
     /// The most cues the file may hold.
     package let maximumCues: Int
+    /// The most bytes of text they may hold together.
+    private let maximumTextBytes: Int
     /// Only a caption book needs to recognize lines repeated across cues.
     private let keepingLines: Bool
     /// The cues kept, in the file's order.
     private var cues: [TimedTextCue] = []
     /// How many cues were passed over as unusable.
     private var skippedCueCount = 0
-    /// How many bytes of text the cues kept hold, as UTF-8.
+    /// How many bytes of text the cues kept hold, as UTF-8, their voices'
+    /// names counted.
     private var textByteCount = 0
 
-    /// An empty list for a file of `format` that may hold `maximumCues`.
-    package init(format: TimedTextFormat, maximumCues: Int, keepingLines: Bool = false) {
+    /// An empty list for a file of `format` that may hold `maximumCues`, and
+    /// `maximumTextBytes` of text.
+    package init(
+        format: TimedTextFormat, maximumCues: Int, maximumTextBytes: Int = TimedTextLimits.maximumTextBytes,
+        keepingLines: Bool = false
+    ) {
         self.keepingLines = keepingLines
         self.format = format
         self.maximumCues = maximumCues
+        self.maximumTextBytes = maximumTextBytes
     }
 
     /// Reads the cue of `timingLine` and the lines of text after it
@@ -579,14 +590,20 @@ package struct TimedTextCueList {
     /// line clears the display.
     /// - Throws: `TimedTextError.tooManyCues` as soon as more than
     ///   `maximumCues` are kept, so a file holding millions is not read to
-    ///   its end; and `.tooLarge` when their text passes three times the
-    ///   largest file read, the most any encoding grows by as UTF-8, so only
-    ///   an LRC line repeated at thousands of times can make it.
+    ///   its end; and what `checkRoom(for:)` throws.
     package mutating func add(_ cue: TimedTextCue) throws {
         cues.append(cue)
         guard cues.count <= maximumCues else { throw TimedTextError.tooManyCues(limit: maximumCues) }
-        textByteCount += cue.text.utf8.count
-        guard textByteCount <= 3 * TimedTextLimits.localFileBytes else {
+        textByteCount += cue.text.utf8.count + (cue.voice?.utf8.count ?? 0)
+        try checkRoom()
+    }
+
+    /// Checks that `byteCount` bytes, those of a cue still being read, can
+    /// join the text kept.
+    /// - Throws: `TimedTextError.tooLarge` when they pass the most text the
+    ///   file may hold (`TimedTextLimits.maximumTextBytes`).
+    func checkRoom(for byteCount: Int = 0) throws {
+        guard textByteCount + byteCount <= maximumTextBytes else {
             throw TimedTextError.tooLarge(byteLimit: TimedTextLimits.localFileBytes)
         }
     }

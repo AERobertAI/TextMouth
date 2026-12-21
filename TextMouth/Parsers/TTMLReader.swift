@@ -21,15 +21,20 @@ package enum TTMLReader {
     /// that nothing times, and one whose times do not read.
     /// - Parameters:
     ///   - maximumCues: the most cues the file may hold.
+    ///   - maximumTextBytes: the most bytes of text they may hold together.
     ///   - keepingLines: whether a cue keeps its line breaks, and all of its
     ///     text, for a book.
     /// - Throws: `TimedTextError.notTimedText(.ttml)` when the file is no
     ///   TTML, or is damaged; `.noCues(.ttml)` when it times no text; and
     ///   `.tooManyCues` or `.tooLarge` as `TimedTextCueList.add(_:)` does.
     package static func read(
-        _ data: Data, maximumCues: Int = TimedTextLimits.maximumCues, keepingLines: Bool = false
+        _ data: Data, maximumCues: Int = TimedTextLimits.maximumCues,
+        maximumTextBytes: Int = TimedTextLimits.maximumTextBytes, keepingLines: Bool = false
     ) throws -> TimedTextDocument {
-        let document = TTMLDocument(data: data, maximumCues: maximumCues, keepingLines: keepingLines)
+        let document = TTMLDocument(
+            data: data, cues: TimedTextCueList(format: .ttml, maximumCues: maximumCues, maximumTextBytes: maximumTextBytes),
+            keepingLines: keepingLines
+        )
         try document.read()
         return try document.cues.document()
     }
@@ -38,7 +43,9 @@ package enum TTMLReader {
     /// root names; nil for each it does not give. Nothing after the head is
     /// read, and damage in it leaves what came before.
     package static func header(of data: Data) -> (title: String?, language: String?) {
-        let document = TTMLDocument(data: data, readsHeadOnly: true)
+        let document = TTMLDocument(
+            data: data, cues: TimedTextCueList(format: .ttml, maximumCues: 0), keepingLines: false, readsHeadOnly: true
+        )
         try? document.read()
         return (document.title, document.language)
     }
@@ -93,12 +100,11 @@ private final class TTMLDocument: OfficeXMLReader {
     /// The paragraph being read.
     private var paragraph: Paragraph?
 
-    /// Prepares to read `data`, as `TTMLReader.read(_:maximumCues:keepingLines:)`
-    /// or `header(of:)` asks.
-    init(
-        data: Data, maximumCues: Int = TimedTextLimits.maximumCues, keepingLines: Bool = false, readsHeadOnly: Bool = false
-    ) {
-        cues = TimedTextCueList(format: .ttml, maximumCues: maximumCues)
+    /// Prepares to read `data` into `cues`, an empty list, as
+    /// `TTMLReader.read(_:maximumCues:maximumTextBytes:keepingLines:)` or
+    /// `header(of:)` asks.
+    init(data: Data, cues: TimedTextCueList, keepingLines: Bool, readsHeadOnly: Bool = false) {
+        self.cues = cues
         self.keepingLines = keepingLines
         self.readsHeadOnly = readsHeadOnly
         super.init(
@@ -131,6 +137,9 @@ private final class TTMLDocument: OfficeXMLReader {
             paragraph?.addWords(of: element)
         }
         paragraph?.text.append(decoded: text)
+        // The names put in a paragraph can make it far longer than it is in
+        // the file.
+        do { try cues.checkRoom(for: paragraph?.text.byteCount ?? 0) } catch { fail(error) }
     }
 
     // MARK: The Head
@@ -162,8 +171,18 @@ private final class TTMLDocument: OfficeXMLReader {
         if name == "ttm:title" {
             title = title ?? TimedTextCue.plainText(text)
         } else if isFullName || agentNames[agent] == nil {
-            agentNames[agent] = TimedTextCue.voiceName(text)
+            agentNames[agent] = Self.voiceName(text)
         }
+    }
+
+    /// `raw` as a speaker's name (`TimedTextCue.voiceName(_:)`), or "", which
+    /// is nobody, when it takes over 20 bytes for each character a name may
+    /// have, twice what the letters of a Hindi name take with their signs. A
+    /// character can hold any number of accents, and a file writes a name
+    /// once to put it before any number of its paragraphs.
+    private static func voiceName(_ raw: String) -> String {
+        let name = TimedTextCue.voiceName(raw)
+        return name.utf8.count <= 20 * TimedTextLimits.maximumVoiceNameCharacters ? name : ""
     }
 
     /// Whether an element with `attributes`, or text in a style with them, is
@@ -282,8 +301,8 @@ private final class TTMLDocument: OfficeXMLReader {
     /// The names of the agents whose IDs `ids` lists, as one speaker's. A few
     /// say who speaks; the rest of a longer list are left out.
     private func voice(ofAgents ids: String) -> String {
-        let names = ids.split(whereSeparator: \.isWhitespace).prefix(8).compactMap { agentNames[String($0)] }
-        return TimedTextCue.voiceName(names.joined(separator: ", "))
+        let names = ids.split(maxSplits: 8, whereSeparator: \.isWhitespace).prefix(8).compactMap { agentNames[String($0)] }
+        return Self.voiceName(names.joined(separator: ", "))
     }
 }
 
