@@ -29,16 +29,17 @@ final class PhoneShortcutTests: XCTestCase {
     /// Both callbacks see the keyboard report from the physical down,
     /// even if a modifier comes up during UIKit's delivery.
     func testWindowDoesNotReconsiderAModifiedEscape() {
+        let handler = UUID()
         var keys = PhoneKeyPresses()
-        let sheet = UUID()
+        let sheet = UIViewController()
         keys.observe(.keyboardF, phase: .began, flags: .command, at: 1)
         keys.handledShortcut(.keyboardF, flags: .command, openingSheet: true)
         keys.sheetAppeared(sheet)
         keys.observe(.keyboardF, phase: .ended, flags: .command, at: 2)
         keys.observe(.keyboardEscape, phase: .began, flags: .command, at: 3)
-        XCTAssertFalse(keys.routesEscape(to: sheet, flags: .command, directlyPresented: true, modifierDown: true))
-        XCTAssertFalse(keys.routesEscape(to: sheet, flags: .command, directlyPresented: true, modifierDown: false))
-        XCTAssertFalse(keys.routesEscape(to: sheet, flags: []))
+        XCTAssertFalse(keys.routesEscape(to: handler, flags: .command, directlyPresented: sheet, modifierDown: true))
+        XCTAssertFalse(keys.routesEscape(to: handler, flags: .command, directlyPresented: sheet, modifierDown: false))
+        XCTAssertFalse(keys.routesEscape(to: handler, flags: []))
     }
 
     /// A phone call can interrupt a press without changing the scene's
@@ -95,7 +96,7 @@ final class PhoneShortcutTests: XCTestCase {
     /// but UIKit sent their flags again on Escape, with no modifier
     /// presses in the app. Only the new sheet can use this one press.
     func testEscapeAfterCommandShiftTWhenUIKitRepeatsBothFlags() {
-        let sheet = UUID()
+        let sheet = UIViewController()
         var keys = PhoneKeyPresses()
         let flags: UIKeyModifierFlags = [.command, .shift]
         keys.observe(.keyboardT, phase: .began, flags: flags, at: 1)
@@ -118,7 +119,7 @@ final class PhoneShortcutTests: XCTestCase {
     /// Command-F can open Search. A keystroke in a field or an unused
     /// Command-F has no right to change the meaning of Command-Escape.
     func testOnlyAHandledCommandCanLeaveItsFlagsOnTheNextEscape() {
-        let sheet = UUID()
+        let sheet = UIViewController()
         var keys = PhoneKeyPresses()
         keys.observe(.keyboardF, phase: .began, flags: .command, at: 1)
         keys.observe(.keyboardF, phase: .ended, flags: .command, at: 2)
@@ -135,19 +136,54 @@ final class PhoneShortcutTests: XCTestCase {
     /// showing a different sheet cannot lend it the previous shortcut.
     func testShortcutBelongsOnlyToTheSheetItOpened() {
         var keys = PhoneKeyPresses()
-        let first = UUID()
-        let next = UUID()
+        let first = UIViewController()
+        let next = UIViewController()
         keys.observe(.keyboardF, phase: .began, flags: .command, at: 1)
         keys.handledShortcut(.keyboardF, flags: .command, openingSheet: true)
         keys.observe(.keyboardF, phase: .ended, flags: .command, at: 2)
         keys.sheetAppeared(first)
         XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: first, modifierDown: false))
         XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: next, modifierDown: false))
-        keys.sheetDisappeared(first)
         keys.sheetAppeared(next)
         XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: next, modifierDown: false))
         XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: first, modifierDown: false))
         XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: []))
+    }
+
+    /// Releasing the original sheet cannot turn its weak reference
+    /// back into a request to use the next one.
+    func testReleasedSheetCannotLendItsShortcutToAnotherPresentation() {
+        var keys = PhoneKeyPresses()
+        keys.handledShortcut(.keyboardF, flags: .command, openingSheet: true)
+        keys.observe(.keyboardF, phase: .ended, flags: .command, at: 1)
+        weak var original: UIViewController?
+        autoreleasepool {
+            let sheet = UIViewController()
+            original = sheet
+            keys.sheetAppeared(sheet)
+        }
+        XCTAssertNil(original, "An opening shortcut kept its sheet alive")
+        let later = UIViewController()
+        keys.sheetAppeared(later)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: later, modifierDown: false))
+    }
+
+    /// Command-I first shows Loading and then the book's fields. Both
+    /// have their own Cancel action in the same presented controller.
+    func testReplacingLoadingWithBookInformationKeepsTheOriginalShortcut() {
+        var keys = PhoneKeyPresses()
+        let sheet = UIViewController()
+        let loading = UUID()
+        let fields = UUID()
+        keys.observe(.keyboardI, phase: .began, flags: .command, at: 1)
+        keys.handledShortcut(.keyboardI, flags: .command, openingSheet: true)
+        keys.sheetAppeared(sheet)
+        keys.observe(.keyboardI, phase: .ended, flags: .command, at: 2)
+        keys.sheetDisappeared(loading)
+        keys.sheetAppeared(sheet)
+        keys.observe(.keyboardEscape, phase: .began, flags: .command, at: 3)
+        XCTAssertTrue(keys.routesEscape(to: fields, flags: .command, directlyPresented: sheet, modifierDown: false))
+        XCTAssertFalse(keys.targets(loading))
     }
 
     /// A command that did something else must not arm a future sheet.
@@ -156,7 +192,7 @@ final class PhoneShortcutTests: XCTestCase {
         keys.observe(.keyboardB, phase: .began, flags: .command, at: 1)
         keys.handledShortcut(.keyboardB, flags: .command, openingSheet: false)
         keys.observe(.keyboardB, phase: .ended, flags: .command, at: 2)
-        let sheet = UUID()
+        let sheet = UIViewController()
         keys.sheetAppeared(sheet)
         XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet, modifierDown: false))
     }
@@ -170,7 +206,7 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(MagicTapWindow.modifierDown { _ in false }, false)
 
         var keys = PhoneKeyPresses()
-        let sheet = UUID()
+        let sheet = UIViewController()
         keys.observe(.keyboardF, phase: .began, flags: .command, at: 1)
         keys.handledShortcut(.keyboardF, flags: .command, openingSheet: true)
         keys.sheetAppeared(sheet)
@@ -186,7 +222,7 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: [], onNewSheet: sheet, modifierDown: released()))
         XCTAssertFalse(keys.isSheetEscape(.keyboardT, flags: .command, onNewSheet: sheet, modifierDown: released()))
         XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .shift, onNewSheet: sheet, modifierDown: released()))
-        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: UUID(), modifierDown: released()))
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: UIViewController(), modifierDown: released()))
         XCTAssertEqual(reads, 0)
         XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: sheet, modifierDown: released()))
         XCTAssertEqual(reads, 1)
@@ -196,7 +232,7 @@ final class PhoneShortcutTests: XCTestCase {
     /// cannot turn a modified Escape into a dismissal. VoiceOver's flags
     /// are never candidates, even when the system reports no physical key.
     func testHeldAndUnrelatedModifiersNeverCountAsReleased() {
-        let sheet = UUID()
+        let sheet = UIViewController()
         let flags: UIKeyModifierFlags = [.command, .shift]
         var keys = PhoneKeyPresses()
         keys.observe(.keyboardLeftShift, phase: .began, flags: .shift, at: 1)
