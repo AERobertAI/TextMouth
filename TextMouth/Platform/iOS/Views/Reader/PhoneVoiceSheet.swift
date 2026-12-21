@@ -9,6 +9,9 @@ import SwiftUI
 /// speed and Audio pitch (FR81), When this book ends, then Save to Global
 /// Settings and Reset to Normal Speed and Pitch, or Reset to Global
 /// Settings once every audiobook's speed or pitch is not the normal one.
+/// Where the book's feed, its folder, or the Reading List has settings of
+/// its own, the sheet begins with whose settings it changes and a switch
+/// that lets this book keep its own, which stands for Reset (FR23).
 ///
 /// Thin over `PhoneVoiceModel`. The settings are the reader's, set through
 /// its own functions, as the Mac's sheet sets them; the sheet keeps its own
@@ -83,6 +86,11 @@ struct PhoneVoiceSheet: View {
         let hasOwnEndOfBook: Bool
         /// Whether the book has settings of its own to reset.
         let hasOwnSettings: Bool
+        /// Whether the book's feed, its folder, or the Reading List has
+        /// settings of its own (FR23).
+        let liesInAPlace: Bool
+        /// The place whose settings the sheet changes, nil for the book's own.
+        let owner: PlaybackLayer?
 
         /// The settings `reader` has now.
         @MainActor
@@ -98,6 +106,8 @@ struct PhoneVoiceSheet: View {
             endOfBook = reader.effectiveEndOfBookBehavior
             hasOwnEndOfBook = reader.book.localEndOfBookBehavior != nil
             hasOwnSettings = reader.hasLocalSettings
+            liesInAPlace = !reader.playbackLayers.isEmpty
+            owner = reader.playbackOwner
         }
     }
 
@@ -118,6 +128,9 @@ struct PhoneVoiceSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if shown.liesInAPlace {
+                    ownSettingsSection
+                }
                 if shown.isAudioBook {
                     audioSliders
                 } else {
@@ -127,7 +140,7 @@ struct PhoneVoiceSheet: View {
                 endOfBookSection
                 globalSection
             }
-            .navigationTitle(BookSettingsWording.heading(isAudioBook: shown.isAudioBook))
+            .navigationTitle(BookSettingsWording.heading(isAudioBook: shown.isAudioBook, isForThisBook: shown.owner == nil))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
@@ -149,6 +162,28 @@ struct PhoneVoiceSheet: View {
                 model = PhoneVoiceModel(reader: reader)
                 voicesListed = VoiceCatalog.shared.isLoaded
             }
+        }
+    }
+
+    // MARK: Whose settings these are
+
+    /// Whose settings the sheet changes, then the switch that lets this book
+    /// keep its own (FR23), before the settings, as on the Mac.
+    private var ownSettingsSection: some View {
+        Section {
+            Text(PlaybackScopeWording.changesAreFor(shown.owner))
+                .phonePrimaryText()
+                .phoneWholeWords()
+            PhoneSwitchRow(
+                item: PhoneSettingsSwitch(
+                    title: PlaybackScopeWording.ownSwitch(nil, PlaybackKind(of: reader.book)),
+                    hint: PlaybackScopeWording.ownHint(nil)
+                ),
+                isOn: Binding(
+                    get: { shown.owner == nil },
+                    set: { isOn in changeQuietly { reader.keepsOwnPlayback = isOn } }
+                )
+            )
         }
     }
 
@@ -244,7 +279,8 @@ struct PhoneVoiceSheet: View {
     /// Save to Global Settings, for a text book and an audiobook alike
     /// (FR71), and the Reset button, which stays in its place and is dimmed
     /// while the book has no settings of its own, so nothing appears or
-    /// vanishes as settings change.
+    /// vanishes as settings change. Where a place around the book has
+    /// settings of its own, the switch above stands for Reset (FR23).
     private var globalSection: some View {
         // The buttons' words, as the Mac's sheet says them.
         let words = PhoneVoiceModel.globalButtons(
@@ -258,12 +294,14 @@ struct PhoneVoiceSheet: View {
             }
             .accessibilityLabel(words.saveLabel)
             .accessibilityHint(words.saveHint)
-            PhoneActionButton(title: words.resetTitle) {
-                sayAfterwards { reader.resetToGlobalSettings() }
+            if !shown.liesInAPlace {
+                PhoneActionButton(title: words.resetTitle) {
+                    sayAfterwards { reader.resetToGlobalSettings() }
+                }
+                .disabled(!shown.hasOwnSettings)
+                .accessibilityLabel(words.resetLabel)
+                .accessibilityHint(words.resetHint)
             }
-            .disabled(!shown.hasOwnSettings)
-            .accessibilityLabel(words.resetLabel)
-            .accessibilityHint(words.resetHint)
         }
     }
 

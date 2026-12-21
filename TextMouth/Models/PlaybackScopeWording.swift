@@ -84,12 +84,12 @@ enum PlaybackScopeWording {
     }
 
     /// The switch's hint: which books follow the place's settings, or, with
-    /// nil, what turning the open book's own off does.
+    /// nil, what the open book follows while it has none of its own.
     static func ownHint(_ place: PlaybackPlace?) -> String {
         switch place {
         case nil:
             // Translators: VoiceOver hint of the switch that lets one book keep its own voice, speed, and pitch although its feed, its folder, or the Reading List has settings of its own.
-            return InterfaceText.line("playbackScope.ownHint.book", "Turn off to follow the feed, the folder, or the Reading List again")
+            return InterfaceText.line("playbackScope.ownHint.book", "While it is off, the book follows its feed, its folder, or the Reading List")
         case .feed:
             // Translators: VoiceOver hint of the switch in Feed Info that gives a feed its own voice, speed, and pitch.
             return InterfaceText.line("playbackScope.ownHint.feed", "They count for every item of this feed that has none of its own")

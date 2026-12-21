@@ -197,7 +197,7 @@ final class LegacyVoiceSettingsTests: XCTestCase {
 
         book.clearLocalVoiceSettings()
 
-        XCTAssertTrue(book.localVoiceSettings.isEmpty)
+        XCTAssertEqual(book.localVoiceSettings, PlaybackChoices())
         XCTAssertFalse(book.hasLocalVoiceSettings)
     }
 

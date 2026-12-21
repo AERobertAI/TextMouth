@@ -1050,6 +1050,8 @@ struct BookVoicePickerView: View {
         let endOfBookBehavior: EndOfBookBehavior
         let hasLocalEndOfBookBehavior: Bool
         let hasLocalSettings: Bool
+        /// The places around the book with settings of their own (FR23).
+        let playbackLayers: [PlaybackLayer]
 
         /// What `reader` shows the sheet now.
         @MainActor
@@ -1066,6 +1068,7 @@ struct BookVoicePickerView: View {
             endOfBookBehavior = reader.effectiveEndOfBookBehavior
             hasLocalEndOfBookBehavior = reader.book.localEndOfBookBehavior != nil
             hasLocalSettings = reader.hasLocalSettings
+            playbackLayers = reader.playbackLayers
         }
     }
 
@@ -1095,11 +1098,16 @@ struct BookVoicePickerView: View {
     var body: some View {
         let _ = ViewBodyCounter.record("BookVoicePickerView")
         VStack(spacing: 16) {
-            Text(BookSettingsWording.heading(isAudioBook: viewModel.isAudioBook))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(BookSettingsWording.heading(
+                isAudioBook: viewModel.isAudioBook, isForThisBook: viewModel.playbackOwner == nil
+            ))
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
 
             Form {
+                if !viewModel.playbackLayers.isEmpty {
+                    ownSettingsSection
+                }
                 if viewModel.isAudioBook {
                     // Audio settings use multipliers throughout; the TTS
                     // voice, WPM, and pitch controls would otherwise write
@@ -1243,7 +1251,9 @@ struct BookVoicePickerView: View {
                     .accessibilityLabel(BookSettingsWording.saveLabel(isAudioBook: viewModel.isAudioBook))
                     .accessibilityHint(BookSettingsWording.saveHint(isAudioBook: viewModel.isAudioBook))
 
-                    if viewModel.hasLocalSettings {
+                    // Where a place around the book has settings of its
+                    // own, turning the switch above off is the reset (FR23).
+                    if viewModel.hasLocalSettings, viewModel.playbackLayers.isEmpty {
                         // An audiobook's reset names the global audio speed
                         // and pitch it goes to.
                         let audioDefault = shown.value.defaultAudioSpeed
@@ -1268,7 +1278,9 @@ struct BookVoicePickerView: View {
                 .keyboardShortcut(.escape, modifiers: [])
         }
         .padding()
-        .frame(width: 450, height: 600)
+        // Its form does not scroll, so the section about whose settings
+        // these are comes with the room it takes (FR23).
+        .frame(width: 450, height: viewModel.playbackLayers.isEmpty ? 600 : 660)
         .navigationTitle(BookSettingsWording.title(isAudioBook: viewModel.isAudioBook, bookTitle: viewModel.book.title))
         .onAppear {
             // Default to the current voice's language
@@ -1277,6 +1289,26 @@ struct BookVoicePickerView: View {
             }
             // Should the sheet come before the first Library window.
             voiceCatalog.loadIfNeeded()
+        }
+    }
+
+    /// Whose settings the controls below change, and the switch that lets
+    /// this book keep its own (FR23): the first things in the sheet, so a
+    /// listener hears them before changing anything. Shown while the book's
+    /// feed, its folder, or the Reading List has settings of its own.
+    private var ownSettingsSection: some View {
+        let label = PlaybackScopeWording.ownSwitch(nil, PlaybackKind(of: viewModel.book))
+        let hint = PlaybackScopeWording.ownHint(nil)
+        return Section {
+            Text(PlaybackScopeWording.changesAreFor(viewModel.playbackOwner))
+            Toggle(label, isOn: Binding(
+                get: { viewModel.keepsOwnPlayback },
+                set: { viewModel.keepsOwnPlayback = $0 }
+            ))
+            .checkboxToggleStyle()
+            .help(hint)
+            .accessibilityLabel(label)
+            .accessibilityHint(hint)
         }
     }
 
@@ -1433,10 +1465,13 @@ enum BookSettingsWording {
             : InterfaceText.line("bookSettings.buttonLabel", "Change voice for this book")
     }
 
-    /// The heading at the top of the sheet: "Audio Settings for This Book".
-    static func heading(isAudioBook: Bool) -> String {
+    /// The heading at the top of the sheet: "Audio Settings for This Book",
+    /// or "Audio Settings" alone while what is changed there is not this
+    /// book's but that of its feed, its folder, or the Reading List (FR23).
+    static func heading(isAudioBook: Bool, isForThisBook: Bool = true) -> String {
+        guard isForThisBook else { return sheetName(isAudioBook: isAudioBook) }
         // Translators: Heading at the top of the reader's sheet for a book's own settings. %@ is the sheet's name, "Audio Settings" or "Voice & Speed".
-        InterfaceText.line("bookSettings.heading", "\(sheetName(isAudioBook: isAudioBook)) for This Book")
+        return InterfaceText.line("bookSettings.heading", "\(sheetName(isAudioBook: isAudioBook)) for This Book")
     }
 
     /// The sheet's title, naming the book: "Audio Settings: " and the title.
