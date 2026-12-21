@@ -1118,30 +1118,42 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - Words VoiceOver Was Cut Off In
 
-    /// Words cut off as the listener presses Play are not lost to the book:
-    /// they are said again once it stops, however long it played (FU52).
-    func testWordsABookCutOffAreSaidAgainOnceItStops() {
-        var time = ContinuousClock.now
-        var bookPlays = false
-        var ended: (@MainActor (Bool) -> Void)?
-        model.importResults = AnnouncementResults(
-            now: { time }, reports: { true }, playing: { bookPlays },
-            wait: { _, done in ended = done; return true }
-        )
-        model.tellOfImport("One is in.")
-        ended?(false)
-        bookPlays = true
-        waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in."], "said again over the book")
+    /// Words cut off as the listener presses Play, or leaves TextMouth, are
+    /// not lost: they are said again once the book has stopped, or the
+    /// listener is back, however long that took (FU52).
+    func testWordsCutOffByABookOrByLeavingAreSaidAgainHoweverLate() {
+        for leaves in [false, true] {
+            let context = leaves ? "after leaving TextMouth" : "after a book played"
+            var time = ContinuousClock.now
+            var bookPlays = false
+            var ended: (@MainActor (Bool) -> Void)?
+            let results = AnnouncementResults(
+                now: { time }, reports: { true }, playing: { bookPlays },
+                wait: { _, done in ended = done; return true }
+            )
+            model.importResults = results
+            heard = []
+            model.tellOfImport("One is in.")
+            ended?(false)
+            if leaves { results.sceneResigned() } else { bookPlays = true }
+            waitForWordsAfterAnswers()
+            XCTAssertEqual(heard.map(\.words), ["One is in."], "\(context): said again at once")
 
-        time = time.advanced(by: .seconds(3600))
-        bookPlays = false
-        model.bringWhatWaitsOnceClosed()
-        waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."], "lost to the book")
-        ended?(true)
-        waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.count, 2, "said again though heard to its end")
+            time = time.advanced(by: .seconds(3600))
+            if leaves {
+                results.sceneBecameActive()
+                // VoiceOver has landed on the screen.
+                time = time.advanced(by: .seconds(4))
+            } else {
+                bookPlays = false
+                model.bringWhatWaitsOnceClosed()
+            }
+            waitForWordsAfterAnswers()
+            XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."], "\(context): lost")
+            ended?(true)
+            waitForWordsAfterAnswers()
+            XCTAssertEqual(heard.count, 2, "\(context): said again though heard to its end")
+        }
     }
 
     /// An iPhone's VoiceOver lands on the screen anew as TextMouth opens and

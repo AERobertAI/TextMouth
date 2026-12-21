@@ -236,7 +236,7 @@ final class AnnouncementResults {
     /// takes the screen. Other owners simply discard an outdated result.
     private struct Result {
         let original: String
-        var queuedAt: ContinuousClock.Instant
+        let queuedAt: ContinuousClock.Instant
         var sentences: ArraySlice<String>
         let retries: Bool
         var attempts = 0
@@ -378,7 +378,9 @@ final class AnnouncementResults {
         guard let result = active, let sentence = result.sentences.first else { return finish() }
         // Drop stale work after suspension or a long backlog. The observer
         // has its own bound per sentence, which cannot bound the entire line.
-        guard result.queuedAt.duration(to: now()) < .seconds(60) else { return finish() }
+        // An import's words are never stale: they wait as long as the listener
+        // is away, or a book plays, as those not begun yet do (FU52).
+        guard result.hold != nil || result.queuedAt.duration(to: now()) < .seconds(60) else { return finish() }
         if away {
             awaitingReturn = true
             return
@@ -390,13 +392,7 @@ final class AnnouncementResults {
         }
         guard result.isCurrent() else {
             if let hold = result.hold {
-                hold { [weak self] in
-                    guard let self else { return }
-                    // Its owner says when it is due, however long that took.
-                    var due = result
-                    due.queuedAt = now()
-                    enqueue(due)
-                }
+                hold { [weak self] in self?.enqueue(result) }
                 finish(held: true)
             } else {
                 finish()
