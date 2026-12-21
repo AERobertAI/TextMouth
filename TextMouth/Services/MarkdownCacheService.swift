@@ -891,9 +891,10 @@ enum MarkdownCacheService {
             // Already Markdown — use the decoded text as-is. Only a marker of
             // ours that it begins with, as a copy of a content.md does, is left
             // out: how the tables are read is the book's to say (B92).
-            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            var decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            decoded.text = ContentMarkdown.withoutTableMarker(decoded.text)
             guessedEncoding = decoded.guessedEncodingIdentifier
-            markdown = ContentMarkdown.withoutTableMarker(decoded.text)
+            markdown = decoded.text
         case .webVTT, .subRip:
             let caption = try TimedTextReader.bookMarkdown(at: url, format: format, policy: encodingPolicy)
             return ExtractedCache(markdown: caption.markdown, guessedEncoding: caption.guessedEncoding)
