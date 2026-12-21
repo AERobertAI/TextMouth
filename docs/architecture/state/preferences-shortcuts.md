@@ -136,7 +136,7 @@ A change of either in the store reaches the manager through its PreferenceObserv
   The Bookmarks menu (App/MenuCommands.swift) titles each of its items from its ShortcutAction raw value, so the menu, the Shortcuts tab, and config.json cannot name a command differently.
 
 ## A hardware keyboard on iPhone
-<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
+<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
 
 `PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
 The shared `ShortcutPressDispatcher` handles double presses.
@@ -144,5 +144,25 @@ A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
 Command-Slash ends title typing before showing help.
-`MagicTapWindow` gives a key back to its gate (`PhoneKeyPresses`) on the release that comes up the responder chain, since no press passed through `sendEvent` on GitHub's simulator, and a key whose release went unseen was refused until the window was left.
-Escape doesn't close the help list (FU78): on GitHub's simulator it never reached `MagicTapWindow.pressesBegan` while the list showed, and neither a key equivalent on the list's Close button nor an Escape key command offered by the window ran.
+
+`PhoneApplication.sendEvent` lets `MagicTapWindow` observe presses and releases even when a field or a list keeps the key.
+For bare Escape it remembers the [front sheet](../platforms-phone-interface.md#phoneescapepolicy), then passes the event to UIKit.
+If the recorder or the window took the key, that ends the press.
+Otherwise the window can still give Escape to the same sheet if it is still in front.
+`PhoneKeyPresses` permits each down once until release, and refuses keys during a VoiceOver chord and for 150 milliseconds afterwards.
+The scrub goes straight to the sheet's action.
+
+In run 50818926545 iOS recorded both modifier releases after Command-Shift-T, yet UIKit still reported Command and Shift on Escape.
+The window remembers a Command or Command-Shift shortcut it handled and the controller that was in front.
+Only the next Escape on a sheet directly over that controller can use the same flags, and only after the shortcut key came up.
+Another key, a touch or a scroll clears that record.
+The window also checks for held keys in the app and, when available, on the [connected keyboard](https://developer.apple.com/documentation/gamecontroller/gckeyboard/coalesced).
+If a modifier is still down, the sheet stays open.
+Without a report from the keyboard, as on the simulator, the other checks decide: refusing there would leave Escape doing nothing on a sheet a shortcut opened.
+Control, Option and Caps Lock never qualify.
+
+On iOS 27.2, XCTest's `typeKey(.escape)` sent no Escape to the app (run 50719219487), even in the Library.
+`ScreenOpeningUITests` sends the keyboard's usage code 41 through XCTest's device event instead.
+The test checks the two selectors and their signatures first.
+Only the interface test bundle uses this undocumented part of XCTest.
+In the simulator the three-sheet test also [counts the actions](../../developer/building-ios.md#installing-launching-and-the-launch-variables) to catch two answers to one press.

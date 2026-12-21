@@ -46,6 +46,7 @@ struct PhoneGoToSheet: View {
                     fieldSection(field)
                 }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneGoToModel.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
