@@ -35,6 +35,8 @@ final class EPUBExportRealBooksTests: XCTestCase {
     func testRTFWithHeadings() throws { try check("format-samples/rtf/headings.rtf") }
     func testODTWithHeadings() throws { try check("format-samples/odt/headings.odt") }
     func testMOBI() throws { try check("format-samples/mobi/pg1952-yellow-wallpaper.mobi") }
+    func testKF8() throws { try check("format-samples/azw3/se-the-time-machine.azw3", pictureCount: 2) }
+    func testHybridMOBI() throws { try check("format-samples/mobi/quay-almanac-hybrid.mobi", pictureCount: 1) }
     func testDAISY() throws { try check("daisy202_test.zip") }
 
     /// A book of right-to-left and non-Latin text written here, since no sample
@@ -85,12 +87,14 @@ final class EPUBExportRealBooksTests: XCTestCase {
 
     // MARK: - One Book
 
-    /// The book at `relativePath` under `TestData/`, checked.
-    private func check(_ relativePath: String, file: StaticString = #filePath, line: UInt = #line) throws {
+    /// The book at `relativePath` under `TestData/`, checked; `pictureCount` as below.
+    private func check(
+        _ relativePath: String, pictureCount: Int? = nil, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let sample = try requireFile(relativePath)
         let copy = try makeSandboxDirectory("EPUB Real Source").appendingPathComponent(sample.lastPathComponent)
         try FileManager.default.copyItem(at: sample, to: copy)
-        try check(importing: copy, as: relativePath, file: file, line: line)
+        try check(importing: copy, as: relativePath, pictureCount: pictureCount, file: file, line: line)
     }
 
     /// Imports `source`, exports it as an EPUB, and checks the file, which holds `pictureCount` pictures when that is

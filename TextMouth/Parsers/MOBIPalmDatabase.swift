@@ -7,7 +7,7 @@ import Foundation
 ///
 /// The window shares the file's storage (arrays copy on write), so a record
 /// is a range, never a copy.
-package struct MOBIView {
+package struct MOBIView: Sendable {
     /// The whole file, shared by every window onto it. A file that is read
     /// from disk is memory-mapped (`Data(contentsOf:options:)` with
     /// `.alwaysMapped`), so a book of a hundred megabytes with its pictures
@@ -94,6 +94,9 @@ package struct MOBIView {
     /// The window's bytes as an array.
     package var array: [UInt8] { Array(bytes[range]) }
 
+    /// The window's bytes, copied out of the file.
+    package var data: Data { bytes.subdata(in: range) }
+
     /// Whether the four bytes at `offset` are the ASCII `tag`, false when
     /// they are not there.
     package func hasTag(_ tag: String, at offset: Int) -> Bool {
@@ -113,7 +116,7 @@ package struct MOBIView {
 /// header's field offsets: header name at 0 (32 bytes), type at 60 and
 /// creator at 64 (4 bytes each), record count at 76 (16 bits), and the
 /// records' entries from 78, 8 bytes each, the first 4 the record's offset.
-package struct MOBIPalmDatabase {
+package struct MOBIPalmDatabase: Sendable {
     /// The bytes of the whole file.
     package let file: MOBIView
     /// The database name (bytes 0 to 31, up to the first NUL), which names

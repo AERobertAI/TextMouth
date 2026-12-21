@@ -10,6 +10,16 @@ import TextMouthParsers
 /// the book's text names each picture by its source in that file, so an export needs no copy of the pictures and a
 /// library needs nothing read again.
 struct BookExportPictureSource: Equatable, Sendable {
+    /// How the book's own file keeps its pictures, and its text names them.
+    enum Kind: Equatable, Sendable {
+        /// As files of its archive, by their addresses beside a document.
+        case epub
+        /// As records, by their numbers (`KindlePictures`).
+        case kindle
+    }
+
+    /// How the file keeps its pictures.
+    let kind: Kind
     /// The book's own file, in its package.
     let file: URL
     /// The book's package, which holds its picture descriptions.
@@ -19,11 +29,17 @@ struct BookExportPictureSource: Equatable, Sendable {
 }
 
 extension BookExportPictureSource {
-    /// Where the pictures of `book` are; nil for a book whose own file holds none that its text names. Only an EPUB's
-    /// does today: every other format's text names no picture, or one that is not in the package.
+    /// Where the pictures of `book` are; nil for a book whose own file holds none that its text names. Every format but
+    /// these names no picture in its text, or one that is not in the package.
     init?(_ book: Book) {
-        guard book.format == .epub, !book.tmbDirectoryName.isEmpty else { return nil }
-        self.init(file: book.bookFileURL, package: book.tmbDirectory, bookID: book.id)
+        guard !book.tmbDirectoryName.isEmpty else { return nil }
+        let kind: Kind
+        switch book.format {
+        case .epub: kind = .epub
+        case .mobi: kind = .kindle
+        default: return nil
+        }
+        self.init(kind: kind, file: book.bookFileURL, package: book.tmbDirectory, bookID: book.id)
     }
 }
 
@@ -88,12 +104,29 @@ final class BookExportPictures {
 
     /// The book's own file, opened.
     private struct OpenBook {
-        /// Its pictures. The archive is read by one thread at a time, so it is behind a lock.
-        let pictures: OSAllocatedUnfairLock<EPUBPictures>
-        /// The first document of each folder of documents (`EPUBPictures.firstDocumentOfEachFolder()`).
-        let documents: [String]
+        /// Its pictures, by the kind of file it is.
+        enum Pictures {
+            /// An EPUB's, and the first document of each folder of documents
+            /// (`EPUBPictures.firstDocumentOfEachFolder()`). An archive is read by one thread at a time, so it is behind a
+            /// lock.
+            case epub(OSAllocatedUnfairLock<EPUBPictures>, documents: [String])
+            /// A Kindle book's.
+            case kindle(KindlePictures)
+        }
+
+        let pictures: Pictures
         /// The digests of the pictures TextMouth found nothing to say of.
         let undescribed: Set<String>
+    }
+
+    /// A picture in the book's own file.
+    private struct PictureFile {
+        /// What tells it from the book's other files: its path in the archive, or its number.
+        let path: String
+        /// The name the export's report gives it if it is left out, such as "map.tif".
+        let name: String
+        /// Its bytes; nil when they can't be read.
+        let bytes: @Sendable () -> Data?
     }
 
     /// Where the pictures are.
@@ -139,17 +172,25 @@ final class BookExportPictures {
     /// that names nothing in a book's file: a web address, which is never fetched, or no source at all. That is no loss,
     /// since the book's file never held the picture.
     func picture(at place: ExportPicturePlace) -> ExportPicture? {
-        // The source read from the book's root: what a picture that is not found is known by.
-        guard let named = EPUBPictures.path(ofPictureAt: place.source, inDocument: ""), !named.isEmpty,
-              let book else { return nil }
-        guard let path = path(ofPictureAt: place, in: book) else {
-            leaveOut(named, because: "the book's file does not hold it, or holds several of that name") // l10n: no (debug log, stays English)
+        guard let path = pathNamed(by: place.source), let book else { return nil }
+        guard let file = file(of: place, in: book) else {
+            leaveOut(path, named: (path as NSString).lastPathComponent,
+                     because: "the book's file does not hold it, or holds several of that name") // l10n: no (debug log, stays English)
             return nil
         }
-        if let known = picturesByPath[path] { return known }
-        let picture = readPicture(at: path, of: book)
-        picturesByPath[path] = .some(picture)
+        if let known = picturesByPath[file.path] { return known }
+        let picture = readPicture(file, of: book)
+        picturesByPath[file.path] = .some(picture)
         return picture
+    }
+
+    /// What a picture whose source is `source` is known by when the book's file has no such picture: its address from the
+    /// book's root, or the name a Kindle book's number makes. Nil for a source that names nothing in a book's file.
+    private func pathNamed(by address: String) -> String? {
+        switch source.kind {
+        case .epub: EPUBPictures.path(ofPictureAt: address, inDocument: "").flatMap { $0.isEmpty ? nil : $0 }
+        case .kindle: KindlePictures.Reference(address)?.name
+        }
     }
 
     // MARK: The Book's File
@@ -162,12 +203,7 @@ final class BookExportPictures {
         }
         do {
             return try access.read(source.file) {
-                let pictures = try EPUBPictures(url: source.file)
-                return OpenBook(
-                    pictures: OSAllocatedUnfairLock(uncheckedState: pictures),
-                    documents: try pictures.firstDocumentOfEachFolder(),
-                    undescribed: Self.undescribedPictures(in: source.package)
-                )
+                OpenBook(pictures: try openPictures(), undescribed: Self.undescribedPictures(in: source.package))
             }
         } catch where DatalessFiles.isDownloadRefusal(error) {
             bookLoss = .allInCloud
@@ -175,6 +211,17 @@ final class BookExportPictures {
             bookLoss = .allUnreadable(logReason: BookExportFailure.logReason(of: error))
         }
         return nil
+    }
+
+    /// The pictures of the book's own file.
+    private func openPictures() throws -> OpenBook.Pictures {
+        switch source.kind {
+        case .epub:
+            let pictures = try EPUBPictures(url: source.file)
+            return .epub(OSAllocatedUnfairLock(uncheckedState: pictures), documents: try pictures.firstDocumentOfEachFolder())
+        case .kindle:
+            return .kindle(try KindlePictures(url: source.file))
+        }
     }
 
     /// The digests of the pictures that Describe Pictures found nothing to say of, from the descriptions kept in the
@@ -186,39 +233,55 @@ final class BookExportPictures {
         return Set(record.pictures.filter(\.text.isEmpty).map(\.digest))
     }
 
-    /// The path in the book's file of the picture that `place` names; nil when no file, or more than one, may be meant.
+    /// The picture that `place` names in the book's file; nil when it holds no such picture, or it can't be told which of
+    /// several is meant.
+    private func file(of place: ExportPicturePlace, in book: OpenBook) -> PictureFile? {
+        switch book.pictures {
+        case .epub(let pictures, let documents):
+            guard let path = path(of: place, in: pictures, documents: documents) else { return nil }
+            return PictureFile(path: path, name: (path as NSString).lastPathComponent) {
+                pictures.withLockUnchecked { $0.bytes(atPath: path) }
+            }
+        case .kindle(let pictures):
+            guard let reference = KindlePictures.Reference(place.source) else { return nil }
+            return PictureFile(path: String(reference.number), name: reference.name) { pictures.bytes(of: reference) }
+        }
+    }
+
+    /// The path in an EPUB's archive of the picture that `place` names; nil when no file, or more than one, may be meant.
     ///
     /// A source is relative to its chapter's document. The text does not say which document that was, but a source that
-    /// names one file, from whichever folder of documents it is read, needs no more: nearly every one, and in an edited
+    /// names one file, from whichever folder of `documents` it is read, needs no more: nearly every one, and in an edited
     /// text too. One that names several is read from its chapter's own document, when the text still has the book's
     /// chapters.
-    private func path(ofPictureAt place: ExportPicturePlace, in book: OpenBook) -> String? {
-        if book.documents.count <= Self.maximumFolderCount {
-            let files = Set(book.documents.compactMap { file(of: place, inDocument: $0, of: book) })
+    private func path(
+        of place: ExportPicturePlace, in pictures: OSAllocatedUnfairLock<EPUBPictures>, documents: [String]
+    ) -> String? {
+        /// The path of the file that the document at `document` names as `place` does.
+        func file(inDocument document: String) -> String? {
+            pictures.withLockUnchecked { $0.file(ofPictureAt: place.source, inDocument: document) }
+        }
+        if documents.count <= Self.maximumFolderCount {
+            let files = Set(documents.compactMap(file(inDocument:)))
             if files.count <= 1 { return files.first }
         }
         guard let chapterDocuments, chapterDocuments.count == place.chapterCount,
               chapterDocuments.indices.contains(place.chapter) else { return nil }
-        return file(of: place, inDocument: chapterDocuments[place.chapter], of: book)
+        return file(inDocument: chapterDocuments[place.chapter])
     }
 
-    /// The path of the file that the document at `document` names as `place` does; nil when there is none.
-    private func file(of place: ExportPicturePlace, inDocument document: String, of book: OpenBook) -> String? {
-        book.pictures.withLockUnchecked { $0.file(ofPictureAt: place.source, inDocument: document) }
-    }
-
-    /// The picture in the file at `path`, the next kept; nil when it is left out: its file is damaged or too large, or it
-    /// is of a kind that not every e-book app can show (`ExportPictureKind`).
-    private func readPicture(at path: String, of book: OpenBook) -> ExportPicture? {
-        let read: @Sendable () -> Data? = { [access, file = source.file, pictures = book.pictures] in
-            try? access.read(file) { pictures.withLockUnchecked { $0.bytes(atPath: path) } }
+    /// The picture in `file`, the next kept; nil when it is left out: its file is damaged or too large, or it is of a kind
+    /// that not every e-book app can show (`ExportPictureKind`).
+    private func readPicture(_ file: PictureFile, of book: OpenBook) -> ExportPicture? {
+        let read: @Sendable () -> Data? = { [access, bookFile = source.file, bytes = file.bytes] in
+            try? access.read(bookFile, bytes)
         }
         guard let bytes = read() else {
-            leaveOut(path, because: "its file is damaged or too large") // l10n: no (debug log, stays English)
+            leaveOut(file.path, named: file.name, because: "it is missing, damaged, or too large") // l10n: no (debug log, stays English)
             return nil
         }
         guard let kind = ExportPictureKind(of: bytes) else {
-            leaveOut(path, because: "it is not a JPEG, PNG, GIF, or WebP picture") // l10n: no (debug log, stays English)
+            leaveOut(file.path, named: file.name, because: "it is not a JPEG, PNG, GIF, or WebP picture") // l10n: no (debug log, stays English)
             return nil
         }
         keptCount += 1
@@ -231,10 +294,10 @@ final class BookExportPictures {
         )
     }
 
-    /// Lists the picture known by `path` among those left out, once, under its file's name.
-    private func leaveOut(_ path: String, because logReason: String) {
+    /// Lists the picture known by `path` among those left out, once, as `name`.
+    private func leaveOut(_ path: String, named name: String, because logReason: String) {
         guard leftOutPaths.insert(path).inserted else { return }
-        let name = BookExportService.safeFileName((path as NSString).lastPathComponent, fallback: path)
-        leftOut.append(BookExportPictureLoss.Picture(name: name, logReason: logReason))
+        let shown = BookExportService.safeFileName(name, fallback: path)
+        leftOut.append(BookExportPictureLoss.Picture(name: shown, logReason: logReason))
     }
 }

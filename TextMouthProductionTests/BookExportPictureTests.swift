@@ -69,7 +69,7 @@ final class BookExportPictureTests: XCTestCase {
         let package = try makeSandboxDirectory("PicturePackage")
         let file = package.appendingPathComponent("book.epub")
         try FileManager.default.copyItem(at: made, to: file)
-        return BookExportPictureSource(file: file, package: package, bookID: UUID())
+        return BookExportPictureSource(kind: .epub, file: file, package: package, bookID: UUID())
     }
 
     /// A finder of the pictures at `source`, with its maps in a folder of the test's own.
@@ -94,12 +94,13 @@ final class BookExportPictureTests: XCTestCase {
 
     // MARK: - Which File a Source Means
 
-    /// Only a book that has an EPUB in a package of its own is looked in for pictures.
-    func testOnlyAnEPUBInItsPackageHasPictures() {
+    /// Only an EPUB or a Kindle book in a package of its own is looked in for pictures.
+    func testOnlySomeBooksFilesHavePictures() {
         func book(_ format: BookFormat, package: String = "Soundings.tmb") -> Book {
             Book(title: "Soundings", format: format, filePath: "/Users/reader/Soundings", md5Hash: "", tmbDirectoryName: package)
         }
-        XCTAssertNotNil(BookExportPictureSource(book(.epub)))
+        XCTAssertEqual(BookExportPictureSource(book(.epub))?.kind, .epub)
+        XCTAssertEqual(BookExportPictureSource(book(.mobi))?.kind, .kindle)
         XCTAssertNil(BookExportPictureSource(book(.epub, package: "")))
         XCTAssertNil(BookExportPictureSource(book(.markdown)))
         XCTAssertNil(BookExportPictureSource(book(.html)))
@@ -162,6 +163,28 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertNil(pictures.missing)
     }
 
+    /// A Kindle book's pictures are records, found by their numbers from any chapter, however the source writes the type.
+    /// One of a kind reading apps can't show and one the file does not hold are named by their numbers.
+    func testAKindlePictureIsFoundByItsNumber() throws {
+        var fixture = KF8Fixture(body: "<p>Words.</p>")
+        fixture.resources = [Array(ExportPictureFixtures.jpeg), Array("BM, a bitmap".utf8)]
+        let package = try makeSandboxDirectory("KindlePackage")
+        let file = package.appendingPathComponent("book.azw3")
+        try Data(fixture.data()).write(to: file)
+        let pictures = try finder(of: BookExportPictureSource(kind: .kindle, file: file, package: package, bookID: UUID()))
+
+        let tide = try XCTUnwrap(pictures.picture(at: place("kindle:embed:0001?mime=image/jpg", chapter: 3, of: 9)))
+        XCTAssertEqual(tide.address, "images/picture-1.jpg")
+        XCTAssertEqual(tide.bytes(), ExportPictureFixtures.jpeg)
+        XCTAssertEqual(pictures.picture(at: place("kindle:embed:0001?mime=image/jpeg"))?.number, 1)
+        XCTAssertNil(pictures.picture(at: place("images/tide.png")), "an address names nothing in a Kindle book")
+        XCTAssertNil(pictures.missing)
+
+        XCTAssertNil(pictures.picture(at: place("kindle:embed:0002?mime=image/bmp")))
+        XCTAssertNil(pictures.picture(at: place("kindle:embed:0009?mime=image/jpeg")))
+        XCTAssertEqual(names(in: pictures.missing), ["0002.bmp", "0009.jpeg"])
+    }
+
     // MARK: - What Is Left Out
 
     /// A picture the book does not hold, one whose data is damaged, and one of a kind reading apps can't show are left
@@ -190,7 +213,7 @@ final class BookExportPictureTests: XCTestCase {
     func testASourceOutsideTheBookIsNoLoss() throws {
         let folder = try makeSandboxDirectory("NoPicturePackage")
         let source = BookExportPictureSource(
-            file: folder.appendingPathComponent("absent.epub"), package: folder, bookID: UUID()
+            kind: .epub, file: folder.appendingPathComponent("absent.epub"), package: folder, bookID: UUID()
         )
         let pictures = try finder(of: source)
 
@@ -253,14 +276,20 @@ final class BookExportPictureTests: XCTestCase {
     ) throws -> Book {
         let made = try Fixtures.makeEPUB(documents: documents, files: files)
         defer { try? FileManager.default.removeItem(at: made) }
+        return try makeBook(.epub, holding: Data(contentsOf: made), named: "Soundings.epub")
+    }
+
+    /// A book of `format` in a package of the test library whose own file, `fileName`, holds `bytes`, with the text
+    /// TextMouth reads from it.
+    private func makeBook(_ format: BookFormat, holding bytes: Data, named fileName: String) throws -> Book {
         try TextMouthPaths.ensureDirectoryStructure()
         let name = "ExportPictures-\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: package) }
-        let file = package.appendingPathComponent("Soundings.epub")
-        try FileManager.default.copyItem(at: made, to: file)
-        let book = Book(title: "Soundings", format: .epub, filePath: file.path, md5Hash: "", tmbDirectoryName: name)
+        let file = package.appendingPathComponent(fileName)
+        try bytes.write(to: file)
+        let book = Book(title: "Soundings", format: format, filePath: file.path, md5Hash: "", tmbDirectoryName: name)
         XCTAssertTrue(MarkdownCacheService.generateCache(for: book), "the book has no text")
         return book
     }
@@ -310,6 +339,30 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(
             BookExportWording.finished(outcome, folderName: "Documents"), "Exported 1 item to Documents.",
             "nothing is missing, so nothing more is said"
+        )
+    }
+
+    /// A Kindle book in the KF8 format keeps its pictures too, each found by its number; one its file does not hold is
+    /// named by that number.
+    func testAKindleBookExportedAsAnEPUBKeepsItsPictures() throws {
+        var fixture = KF8Fixture(body: """
+        <h1>One</h1><p><img alt="The low tide" src="kindle:embed:0002?mime=image/png"/></p><p>Words of part 1.</p>\
+        <p><img alt="The pilot" src="kindle:embed:0009?mime=image/jpeg"/></p>
+        """)
+        fixture.resources = [Array("FONT".utf8), Array(ExportPictureFixtures.png)]
+        let book = try makeBook(.mobi, holding: Data(fixture.data()), named: "Soundings.azw3")
+
+        let outcome = try export(book, by: EPUBExportWriter())
+
+        XCTAssertEqual(outcome.failures, [])
+        let made = try XCTUnwrap(outcome.exported.first)
+        XCTAssertEqual(try member("OEBPS/images/picture-1.png", of: made), ExportPictureFixtures.png)
+        let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(page.contains("<img src=\"images/picture-1.png\" alt=\"The low tide\""), page)
+        XCTAssertTrue(page.contains("<p>The pilot</p>"), page)
+        XCTAssertEqual(
+            BookExportWording.picturesLeftOut(outcome.pictureLosses),
+            ["Left 1 picture out of \(made.lastPathComponent): 0009.jpeg."]
         )
     }
 

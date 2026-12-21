@@ -43,6 +43,9 @@ struct MOBIFixture {
     var language: String? = "en"
     /// Further EXTH records, by type.
     var extraEXTH: [Int: [UInt8]] = [:]
+    /// The records of the book's pictures, after all the others; a hybrid's
+    /// KF8 half has its pictures here too.
+    var resources: [[UInt8]] = []
     /// The full name in the header, and the database name.
     var fullName = "Fixture Book Full Name"
     var databaseName = "Fixture_Book"
@@ -84,6 +87,8 @@ struct MOBIFixture {
         records += textRecords
         if compression == 17480 { records += Self.huffmanRecords() }
         if hasMOBIHeader, !entries.isEmpty { records += indexRecords() }
+        if !resources.isEmpty { Self.put32(&records[0], 108, records.count) }
+        records += resources
         return Self.database(named: databaseName, type: type, creator: creator, records: records)
     }
 
