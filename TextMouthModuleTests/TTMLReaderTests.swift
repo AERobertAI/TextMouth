@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The TTML reader (FMT37; `TTMLReader`): the times of every form the W3C
@@ -304,6 +305,15 @@ final class TTMLReaderTests: XCTestCase {
         XCTAssertEqual(cue?.isCutShort, true)
         XCTAssertLessThanOrEqual(cue?.text.count ?? .max, TimedTextLimits.maximumCueCharacters)
         XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+    }
+
+    /// An import's Cancel ends the reading as a cancel, not as damage.
+    func testCancelEndsTheReading() {
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
+            try TTMLReader.read(ttml("<div><p begin=\"1s\">Hello</p></div>"))
+        }) { XCTAssertEqual($0 as? ImportCancelled, ImportCancelled()) }
     }
 
     // MARK: - As a Book
