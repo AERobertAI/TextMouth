@@ -7,6 +7,40 @@ import XCTest
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
 final class PhoneShortcutTests: XCTestCase {
+    /// UIKit can remove a question or a child before the press reaches
+    /// the window. A repeat must keep the same destination until key-up.
+    func testEscapeCannotTransferToTheSheetBehindAQuestionOrChild() {
+        var keys = PhoneKeyPresses()
+        let parent = UUID()
+        let child = UUID()
+        keys.observe(.keyboardEscape, phase: .began, flags: [], at: 1)
+        XCTAssertFalse(keys.routesEscape(to: nil, flags: []), "The question belongs to UIKit")
+        XCTAssertFalse(keys.routesEscape(to: parent, flags: []), "The question went away during dispatch")
+        keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 2)
+        keys.observe(.keyboardEscape, phase: .began, flags: [], at: 3)
+        XCTAssertTrue(keys.routesEscape(to: child, flags: []))
+        keys.sheetDisappeared(child)
+        XCTAssertFalse(keys.routesEscape(to: parent, flags: []))
+        keys.observe(.keyboardEscape, phase: .cancelled, flags: [], at: 4)
+        keys.observe(.keyboardEscape, phase: .began, flags: [], at: 5)
+        XCTAssertTrue(keys.routesEscape(to: parent, flags: []))
+    }
+
+    /// Both callbacks see the keyboard report from the physical down,
+    /// even if a modifier comes up during UIKit's delivery.
+    func testWindowDoesNotReconsiderAModifiedEscape() {
+        var keys = PhoneKeyPresses()
+        let sheet = UUID()
+        keys.observe(.keyboardF, phase: .began, flags: .command, at: 1)
+        keys.handledShortcut(.keyboardF, flags: .command, openingSheet: true)
+        keys.sheetAppeared(sheet)
+        keys.observe(.keyboardF, phase: .ended, flags: .command, at: 2)
+        keys.observe(.keyboardEscape, phase: .began, flags: .command, at: 3)
+        XCTAssertFalse(keys.routesEscape(to: sheet, flags: .command, directlyPresented: true, modifierDown: true))
+        XCTAssertFalse(keys.routesEscape(to: sheet, flags: .command, directlyPresented: true, modifierDown: false))
+        XCTAssertFalse(keys.routesEscape(to: sheet, flags: []))
+    }
+
     /// A phone call can interrupt a press without changing the scene's
     /// key window. The next Escape and the next shortcut must both work.
     func testInterruptedSceneDoesNotNeedTheMissingKeyUps() throws {
