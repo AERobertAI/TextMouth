@@ -2,13 +2,30 @@ import TextMouthBase
 import TextMouthSearch
 import UIKit
 
+/// A focused field or list can consume Escape before the window sees the
+/// press. The app sees the original event, including modifier releases.
+final class PhoneApplication: UIApplication {
+    /// Give UIKit first use of every event. A sheet gets a second chance
+    /// only for a down that neither the recorder nor the window took.
+    override func sendEvent(_ event: UIEvent) {
+        guard let presses = event as? UIPressesEvent else {
+            super.sendEvent(event)
+            return
+        }
+        let window = connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow as? MagicTapWindow }.first
+        let fallback = window?.beforeKeyDispatch(presses)
+        super.sendEvent(event)
+        fallback?()
+    }
+}
+
 /// TextMouth's iPhone app begins here, on UIKit's life cycle rather than
 /// SwiftUI's `App`: its one window is a subclass, `MagicTapWindow`, which is the
 /// reliable home for the magic tap, and placing a window subclass under a
 /// SwiftUI `App` takes an empty scene and a delegate that may not be called.
 ///
 /// UIKit's order at launch, from Apple's "About the app launch sequence":
-/// `UIApplicationMain` makes `UIApplication` and this delegate; then
+/// `UIApplicationMain` makes `PhoneApplication` and this delegate; then
 /// `application(_:didFinishLaunchingWithOptions:)`, where the model is made and
 /// the audio session installed; then, "after the app launch completes", the
 /// scene's configuration, which names the scene delegate, and that delegate's
@@ -18,6 +35,12 @@ import UIKit
 /// documentation's, not an observation.
 @main
 final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
+    /// Use our UIApplication subclass with the same delegate and scene.
+    static func main() {
+        _ = UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv,
+                              NSStringFromClass(PhoneApplication.self), NSStringFromClass(TextMouthAppDelegate.self))
+    }
+
     /// The app's one model, made at its first use and kept for the process.
     /// It belongs to the process, not to a scene delegate: Apple's documentation
     /// says UIKit "may also disconnect a scene in order to reclaim memory", and

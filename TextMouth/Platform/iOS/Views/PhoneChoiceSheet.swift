@@ -54,7 +54,6 @@ struct PhoneChoiceRow<ID: Hashable>: View {
             PhoneListFocus.focus(.button, state: $focus)
         }) {
             list
-                .accessibilityAction(.escape) { isChoosing = false }
         }
     }
 }
@@ -134,6 +133,7 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
                 .onAppear { revealChoice(with: proxy) }
                 .voiceOverLands(on: openingFocus, $focusedChoice, row: openingRow) { revealChoice(with: proxy) }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -230,7 +230,7 @@ struct PhoneSkipSettingsSheet: View {
             .navigationTitle(row.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { dismiss() } }
-            .accessibilityAction(.escape) { dismiss() }
+            .phoneSheetEscape { dismiss() }
         }
     }
 

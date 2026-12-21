@@ -218,7 +218,7 @@ struct LibraryIndexRecoverySheet: View {
                     PhoneListFocus.focus(Focus.lastAttempt, proxy: proxy, state: $focus)
                 }
         }
-        .accessibilityAction(.escape) { onContinue() }
+        .phoneSheetEscape { onContinue() }
         .alert(LibraryIndexRecoveryText.rebuildTitle, isPresented: $confirmingRebuild) {
             Button(PhoneAppWording.cancel, role: .cancel) {}
             Button(LibraryIndexRecoveryText.rebuildTitle, role: .destructive, action: onRebuild)
@@ -352,7 +352,7 @@ struct LibraryIndexRecoverySheet: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .keyboardShortcut(shortcut)
+            .keyboardShortcut(shortcut == .cancelAction ? .phoneCancelButton : shortcut)
             #else
             Button(title, action: action)
                 .keyboardShortcut(shortcut)
