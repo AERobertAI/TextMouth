@@ -367,18 +367,9 @@ struct PhoneSettingsView: View {
         .id(row)
     }
 
-    /// A slider, with its value and caption above and below it for the eye.
-    /// VoiceOver hears each of those once, from the slider itself.
+    /// A slider, with its value above it and its caption below it for the eye (`PhoneSliderRow`).
     private func sliderRow(_ adjustment: PhoneSettingsAdjustment, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PhoneValueRow(name: adjustment.label, value: adjustment.words(value.wrappedValue))
-                .accessibilityHidden(true)
-            Slider(value: value, in: adjustment.range, step: adjustment.step) {
-                Text(adjustment.label)
-            }
-            .modifier(PhoneSteppedAdjustment(adjustment: adjustment, value: value, isEnabled: true))
-            caption(adjustment.hint)
-        }
+        PhoneSliderRow(adjustment: adjustment, value: value)
     }
 
     /// A stepper, showing its label and value, with its caption below for the
