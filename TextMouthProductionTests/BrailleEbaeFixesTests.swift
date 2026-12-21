@@ -2,9 +2,10 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// The braille helper's fixes of what contracted EBAE's table misreads (November
-/// 13, 2026, `fix_ebae_cells` in `TextMouthBraille/TextMouthBrailleLibrary.c`): found reading a
-/// 2003 transcription of a novel in the old code with liblouis's tables. Every
+/// The braille helper's fixes of what EBAE's tables misread (`fix_ebae_cells` in
+/// `TextMouthBraille/TextMouthBrailleLibrary.c`): the words of contracted EBAE
+/// (November 13, 2026), found reading a 2003 transcription of a novel in the old
+/// code with liblouis's tables, and the numbers of both (B147, December 21, 2026). Every
 /// sample is braille ASCII invented for the test, not a line of any book. Each
 /// test also reads the same cells by liblouis alone (the helper's
 /// `back-liblouis`), where the sample reads wrong, so that a test that passes
@@ -28,24 +29,28 @@ final class BrailleEbaeFixesTests: XCTestCase {
     /// The braille `ascii` (braille ASCII, a space for the blank cell) read
     /// back to print with `table`, by the helper, as a braille book's paragraph.
     private func read(_ ascii: String, _ table: String, liblouisAlone: Bool = false) throws -> EmphasizedText {
+        try XCTUnwrap(readings([ascii], table, liblouisAlone: liblouisAlone).first, "\(table): \(ascii)")
+    }
+
+    /// Each of `paragraphs` as `read` reads it, all in one run of the helper.
+    private func readings(_ paragraphs: [String], _ table: String, liblouisAlone: Bool = false) throws -> [EmphasizedText] {
         let reading = {
             try BrailleTranslator.translate(
-                [EmphasizedText(self.brailleCells(ascii))], table: table, direction: .brailleToPrint, workingIn: self.work
+                paragraphs.map { EmphasizedText(self.brailleCells($0)) }, table: table, direction: .brailleToPrint, workingIn: self.work
             )
         }
         #if os(iOS)
         // The iPhone's library reads by liblouis alone when a test asks; it
         // runs no helper for a stand-in tool to change (DR34).
-        let print = try BrailleTranslator.$readsByLiblouisAlone.withValue(liblouisAlone, operation: reading)
+        return try BrailleTranslator.$readsByLiblouisAlone.withValue(liblouisAlone, operation: reading)
         #else
         let helper = BrailleTranslator.Tool.helper
         var tool = helper
         tool.command = { mode, table, input, output in
             try helper.command(liblouisAlone && mode == "back" ? "back-liblouis" : mode, table, input, output)
         }
-        let print = try BrailleTranslator.$tool.withValue(tool, operation: reading)
+        return try BrailleTranslator.$tool.withValue(tool, operation: reading)
         #endif
-        return try XCTUnwrap(print.first, "\(table): \(ascii)")
     }
 
     /// Asserts that each braille sample reads as its print with contracted
@@ -203,5 +208,119 @@ final class BrailleEbaeFixesTests: XCTestCase {
     func testUncontractedEBAEKeepsMicroBeforeAWord() throws {
         XCTAssertEqual(try read(";a .mzoo", uncontracted).text, "a µzoo")
         XCTAssertEqual(try read("#e .m;g of salt", uncontracted).text, "5 µg of salt")
+    }
+
+    // MARK: - Numbers
+
+    /// The braille ASCII liblouis writes for each of `prints` with `table`,
+    /// which the tests of numbers read back.
+    private func written(_ prints: [String], _ table: String) throws -> [String] {
+        try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work).map(brailleASCII)
+    }
+
+    /// Asserts that each of `prints`, written by liblouis with `table`, reads
+    /// back as itself, and that liblouis alone does (`alone`) or does not read
+    /// it so.
+    private func assertComeBack(
+        _ prints: [String], _ table: String, alone: Bool, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let braille = try written(prints, table)
+        let read = try readings(braille, table).map(\.text)
+        let byLiblouis = try readings(braille, table, liblouisAlone: true).map(\.text)
+        XCTAssertEqual(read, prints, table, file: file, line: line)
+        XCTAssertEqual(byLiblouis.count, prints.count, table, file: file, line: line)
+        for (print, reading) in zip(prints, byLiblouis) {
+            XCTAssertEqual(reading == print, alone, "\(table): liblouis alone reads \(print) as \(reading)", file: file, line: line)
+        }
+    }
+
+    /// A number goes on through its marks with one number sign (EBAE, Rule
+    /// VII.28.a), and liblouis read the digits after each mark as letters:
+    /// "4,ejj", "1960-fb", "10:cj", "3.ad", "1/b", and "$4,ejj.be".
+    func testMarksInsideANumberDoNotEndIt() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(
+                ["4,500", "1,234,567", "10:30", "3.14", "0.5", "1/2", "12/25/98", "1960-62", "1-1-98", "1-800-555-1234", "$4,500.25", "4,500-5,000",
+                 "$4.50-$5.50", "10-1/2"],
+                table, alone: false
+            )
+        }
+    }
+
+    /// The marks after a number stay marks, and the numbers around them read
+    /// whole, also at the end of a paragraph.
+    func testNumbersBesideTheMarksOfASentence() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["(1960-62)", "1998-99.", "\"4,500,\" he said", "At 10:30, 1/2 of 3,000."], table, alone: false)
+            try assertComeBack(["June 5, 1998.", "5; 6: 7? 8! (9)", "$5 or .5", "3, 4"], table, alone: true)
+        }
+    }
+
+    /// After a number and a hyphen, a word is a word: one that holds a letter
+    /// that is no digit, "a" between hyphens, and contracted EBAE's "head",
+    /// whose "ea" is the comma's cell. An ordinal is a number there, and a word
+    /// that only ends like one is not.
+    func testAWordAfterANumbersHyphenStaysAWord() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["40-acre", "10-year-old", "5-a-day", "4-H", "5-bath", "40-best", "5th-grade"], table, alone: true)
+            try assertComeBack(["5-6th", "17-18th", "20-21st", "2-3rd", "21-22nd"], table, alone: false)
+        }
+        try assertComeBack(["40-head", "40-and-a-half"], contracted, alone: true)
+    }
+
+    /// The letters after a number, with a letter sign or as an ordinal's
+    /// ending, stay letters.
+    func testLettersAfterANumberStayLetters() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["5b", "5cm", "1st", "2nd", "4th", "1960s", "1960's"], table, alone: true)
+            try assertComeBack(["1960-70s", "3:15pm", "4,500th", "1,002nd", "2,001st"], table, alone: false)
+        }
+    }
+
+    /// Numbers as the rule books write them and liblouis does not, each cited.
+    func testNumbersAsTheRuleBooksWriteThem() throws {
+        for table in [contracted, uncontracted] {
+            let samples = [
+                // A slash is ⠸⠌ (Instruction Manual for Braille Transcribing, 2009, 14.2b), and the older
+                // stroke ⠌ takes the number sign again (EBAE, Rule VII.28.e).
+                ("#AE_/CJ", "15/30"), ("#JI/#EB", "09/52"),
+                // The letter sign before a letter after the mark (the manual, 17.5a).
+                ("#AC.B;B", "13.2b"), ("#E.;B", "5.b"), ("#B3;,B", "2:B"), ("#F.D.E", "6.4.5"),
+                // The letter sign tells a word of the letters a to j from a number (EBAE, Rule II.12.a(1)).
+                ("#B-;CAB", "2-cab"), ("#C-;EGG", "3-egg"),
+                // A mixed number has a hyphen (EBAE, Rule VII.28.d), and a decimal may have no zero (28.f).
+                ("#HE-E/AF", "85-5/16"), ("#.GE-A.E", ".75-1.5"),
+            ]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// ⠼ is "ble" after a letter or a contraction in contracted EBAE, and a
+    /// number sign again after a hyphen, a slash, or an opening mark.
+    func testBleIsNotTakenForANumberSign() throws {
+        try assertComeBack(["tabled", "enabled", "bumblebee", "Bible-reading"], contracted, alone: true)
+        try assertComeBack(["double-1,234", "to 1,984", "a table of 1,234 (4,500)"], contracted, alone: false)
+    }
+
+    /// A number in italics keeps them over all of it.
+    func testAnItalicNumberIsItalicThroughout() throws {
+        for table in [contracted, uncontracted] {
+            let number = try read(".#D1EJJ.BE OR", table)
+            XCTAssertEqual(number.text, "4,500.25 or")
+            XCTAssertEqual(number.emphasis, Array(repeating: .italic, count: 8) + Array(repeating: [], count: 3), table)
+        }
+    }
+
+    /// UEB's numbers, and those of the tables that read ⠼ otherwise, grade 3
+    /// and Tamil, are read as liblouis reads them; and so is a record whose own
+    /// cells have dots 7 and 8, which TextMouth's marks for liblouis have too.
+    func testNumbersOfOtherTablesAreLeftAlone() throws {
+        for table in [ueb, "en-ueb-g1.ctb", "en-g3.ctb", "ta-ta-g1.ctb"] {
+            let braille = try written(["4,500.25", "1960-62", "10:30", "1/2"], table)
+            XCTAssertEqual(try readings(braille, table), try readings(braille, table, liblouisAlone: true), table)
+        }
+        let eightDots = [EmphasizedText(brailleCells("#D1EJJ ") + "\u{28C2}\u{28C7}")]
+        let print = try BrailleTranslator.translate(eightDots, table: contracted, direction: .brailleToPrint, workingIn: work)
+        XCTAssertEqual(print.first?.text, "4,ejj \\278/\\12378/")
     }
 }
