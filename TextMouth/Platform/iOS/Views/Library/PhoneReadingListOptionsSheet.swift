@@ -88,6 +88,7 @@ struct PhoneReadingListOptionsSheet: View {
                     place: .readingList, library: library, defaults: TextMouthRuntime.current.preferences
                 )
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneReadingListOptions.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Where every sheet puts its buttons, and how it names them: the one place
 /// the placement is decided, so changing it back is one line.
@@ -53,5 +54,62 @@ struct PhoneSheetButton: ToolbarContent {
                 .accessibilityHint(hint)
                 .disabled(!isEnabled)
         }
+    }
+}
+
+extension KeyboardShortcut {
+    /// SwiftUI's cancelAction can claim Escape independently of the
+    /// window. Keep the buttons' Command-Period equivalent and leave
+    /// bare Escape to the sheet's one guarded action.
+    static var phoneCancelButton: KeyboardShortcut {
+        KeyboardShortcut(".", modifiers: .command)
+    }
+}
+
+extension View {
+    /// Give the sheet's own answer to both a scrub and a plain Escape.
+    /// A field keeps its focus. Only the window can accept a physical
+    /// press, after checking the front screen and VoiceOver modifiers.
+    func phoneSheetEscape(perform action: @escaping @MainActor () -> Void) -> some View {
+        accessibilityAction(.escape) { action() }
+            .background(PhoneSheetEscape(action: action).frame(width: 0, height: 0))
+    }
+}
+
+/// Tell the window which screen can still answer. An obscured screen
+/// may remain mounted until the sheet above it has disappeared.
+private struct PhoneSheetEscape: UIViewRepresentable {
+    let action: @MainActor () -> Void
+
+    /// A witness has neither a target for touches nor an accessibility element.
+    func makeUIView(context: Context) -> PhoneSheetEscapeHost {
+        let host = PhoneSheetEscapeHost()
+        host.isUserInteractionEnabled = false
+        host.isAccessibilityElement = false
+        return host
+    }
+
+    /// The answer changes while a recording, edit or export is under way.
+    func updateUIView(_ host: PhoneSheetEscapeHost, context: Context) {
+        host.action = action
+    }
+}
+
+/// The app's window holds the witness weakly. SwiftUI owns its lifetime.
+final class PhoneSheetEscapeHost: UIView {
+    /// Unique even if UIKit reuses the address of a dismissed sheet.
+    let escapeID = UUID()
+    var action: (@MainActor () -> Void)?
+
+    /// Forget the shortcut in the old window before moving to another.
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if window !== newWindow { (window as? MagicTapWindow)?.unregisterSheet(self) }
+        super.willMove(toWindow: newWindow)
+    }
+
+    /// Bind only while present. Never leave a second action on a dismissed screen.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        (window as? MagicTapWindow)?.registerSheet(self)
     }
 }

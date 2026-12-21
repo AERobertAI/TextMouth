@@ -140,7 +140,7 @@ struct PhoneFeedInfoSheet: View {
                 choices(for: row)
             })
         }
-        .accessibilityAction(.escape) { onDone() }
+        .phoneSheetEscape { onDone() }
     }
 
     // MARK: - Parts
