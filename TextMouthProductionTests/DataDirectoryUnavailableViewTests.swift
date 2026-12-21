@@ -87,12 +87,14 @@ final class DataDirectoryUnavailableViewTests: XCTestCase {
         }
     }
 
-    /// Return presses Try Again, the default button.
+    /// Return presses Try Again, the default button, and is no shortcut's
+    /// here, though Open Selected Book has it by default (B143).
     func testReturnTriesAgain() throws {
         let tries = CallLog<String>()
         let screen = makeScreen(onTryAgain: { tries.record("try") })
 
-        try withHostedView(screen, until: { $0.fittingSize.height > 0 }) { hostingView in
+        try withHostedView(screen, until: { !self.descendants(of: $0, as: KeptWindowKeysView.self).isEmpty }) { hostingView in
+            try assertWindow(of: hostingView, keeps: KeyBinding.defaultButtonKeys)
             guard pressKeyEquivalent(.return, in: hostingView) else {
                 throw XCTSkip("This macOS hands an offscreen window no key equivalents")
             }

@@ -43,6 +43,8 @@ struct DataDirectoryMoveProgressView: View {
                 .accessibilityLabel(DataDirectoryMoveWording.cancelLabel)
                 .accessibilityHint(DataDirectoryMoveWording.cancelHint)
         }
+        // Storage settings are no sheet, whose Escape is Cancel's anyway.
+        .keepsWindowKeys(KeyBinding.cancelButtonKeys)
     }
 }
 

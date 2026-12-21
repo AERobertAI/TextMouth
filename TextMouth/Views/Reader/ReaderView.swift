@@ -71,6 +71,7 @@ struct ReaderView: View {
                     onUnlock: { viewModel.submitUnlock($0) },
                     onCancel: { dismissWindow() }
                 )
+                .keepsWindowKeys(KeyBinding.buttonKeys)
             } else if viewModel.isLoading {
                 ProgressView(ReaderViewWording.loadingBook)
                     .accessibilityLabel(ReaderViewWording.loading(title: viewModel.book.title))

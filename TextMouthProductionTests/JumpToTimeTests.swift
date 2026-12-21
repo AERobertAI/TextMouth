@@ -427,6 +427,20 @@ final class JumpToTimeTests: XCTestCase {
         }
     }
 
+    /// While a panel is open, Return is Jump's and Escape is Cancel's
+    /// wherever the keyboard is in the reader, whatever shortcut has them
+    /// elsewhere (B143).
+    func testAPanelKeepsReturnAndEscapeForItsButtons() throws {
+        let reader = Fixtures.makeReader(format: .txt)
+        defer { reader.close() }
+        reader.content = Fixtures.textContent()
+        let panel = JumpToPercentPanel(viewModel: reader, onJump: {}, onCancel: {})
+
+        try withHostedView(panel, until: { !self.descendants(of: $0, as: KeptWindowKeysView.self).isEmpty }) { hosting in
+            try assertWindow(of: hosting, keeps: KeyBinding.buttonKeys)
+        }
+    }
+
     /// A time typed into Go to Time's field is the field's value, and Return
     /// jumps to it and closes the panel. Skipped where an offscreen window
     /// gives the field no keyboard focus or takes no key.

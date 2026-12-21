@@ -216,6 +216,8 @@ struct DataDirectoryUnavailableView: View {
         .padding(40)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Return is Try Again's here, never Open Selected Book's.
+        .keepsWindowKeys(KeyBinding.defaultButtonKeys)
         // A new reason, as when the fetch ends, is announced again.
         .task(id: unavailability) { await announceReason() }
         // The question before opening without the file: its title and

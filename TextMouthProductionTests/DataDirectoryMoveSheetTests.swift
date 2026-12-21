@@ -45,13 +45,15 @@ final class DataDirectoryMoveSheetTests: XCTestCase {
     }
 
     /// Storage settings show the same progress without taking VoiceOver's
-    /// focus from where the user is.
-    func testStorageSettingsShowTheProgressWithoutTakingFocus() {
+    /// focus from where the user is. Settings is no sheet, and still keeps
+    /// Escape for Cancel, whatever shortcut has it elsewhere (B143).
+    func testStorageSettingsShowTheProgressWithoutTakingFocus() throws {
         let move = makeMove(copiedPercent: 25)
 
-        withHostedProgressBar(DataDirectoryMoveProgressView(move: move)) { bar, hostingView in
+        try withHostedProgressBar(DataDirectoryMoveProgressView(move: move)) { bar, hostingView in
             XCTAssertEqual(bar.doubleValue / bar.maxValue, 0.25, accuracy: 0.0001)
             XCTAssertEqual(descendants(of: hostingView, as: VoiceOverFocusTriggerView.self).count, 0)
+            try assertWindow(of: hostingView, keeps: KeyBinding.cancelButtonKeys)
         }
     }
 
@@ -129,13 +131,13 @@ final class DataDirectoryMoveSheetTests: XCTestCase {
         _ view: Content,
         file: StaticString = #filePath,
         line: UInt = #line,
-        _ body: (NSProgressIndicator, NSView) -> Void
-    ) {
-        withHostedView(view, until: { !self.descendants(of: $0, as: NSProgressIndicator.self).isEmpty }) { hostingView in
+        _ body: (NSProgressIndicator, NSView) throws -> Void
+    ) rethrows {
+        try withHostedView(view, until: { !self.descendants(of: $0, as: NSProgressIndicator.self).isEmpty }) { hostingView in
             guard let bar = descendants(of: hostingView, as: NSProgressIndicator.self).first else {
                 return XCTFail("No progress bar was drawn", file: file, line: line)
             }
-            body(bar, hostingView)
+            try body(bar, hostingView)
         }
     }
 }

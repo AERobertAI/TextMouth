@@ -89,6 +89,25 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL))
     }
 
+    /// While the panel shows, Return is Unlock's and Escape is Cancel's wherever the keyboard is, whatever shortcut has
+    /// them elsewhere (B143).
+    func testThePasswordPanelKeepsReturnAndEscapeForItsButtons() throws {
+        try prepare()
+        let reader = makeReader()
+        wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
+        let hosted = hostOffscreen(
+            ReaderView(viewModel: reader)
+                .environmentObject(SoundEffectService(player: SilentSoundEffectPlayer()))
+                .environmentObject(reader.settingsViewModel)
+        )
+        defer { takeDown(hosted.window) }
+        XCTAssertTrue(waitUntil(timeout: 5) {
+            hosted.hostingView.layoutSubtreeIfNeeded()
+            return !self.descendants(of: hosted.hostingView, as: KeptWindowKeysView.self).isEmpty
+        }, "the reader never drew its password panel")
+        try assertWindow(of: hosted.hostingView, keeps: KeyBinding.buttonKeys)
+    }
+
     /// A wrong password is said aloud and shown, the field is asked to take focus again, and the book stays locked.
     func testAWrongPasswordIsSaidAndKeepsTheField() {
         XCTAssertNoThrow(try prepare())
