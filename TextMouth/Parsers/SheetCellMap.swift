@@ -39,7 +39,9 @@ package final class SheetCellMap: Sendable {
 
     /// Why a text has no map: a row it was made from is not a line of it, so
     /// the places after that row could not be told from their neighbors.
-    package struct RowMissing: Error {}
+    package struct RowMissing: LogDescribing {
+        package var logDescription: String { "a row of the sheet is not a line of its text, so no place could be carried" } // l10n: no (debug log)
+    }
 
     /// The map to `content`, the text of a reading that kept the rows `kept`
     /// and that names the columns or not, as `namesColumns` says. Every row
@@ -109,6 +111,12 @@ package final class SheetCellMap: Sendable {
     package func offset(_ offset: Int, inChapter chapter: Int) -> Int {
         guard rows.indices.contains(chapter) else { return offset }
         return Self.offset(offset, among: rows[chapter], toNames: namesColumns)
+    }
+
+    /// The one of `headings`, the new text's, that is the heading of `former`
+    /// with the ID `id`: the two texts have the same headings, in order.
+    package func heading(withFormerID id: String, among headings: [Heading]) -> Heading? {
+        former.allHeadings.firstIndex { $0.id == id }.flatMap { headings.indices.contains($0) ? headings[$0] : nil }
     }
 
     /// Where the place `offset` units into one of a chapter's texts stands in

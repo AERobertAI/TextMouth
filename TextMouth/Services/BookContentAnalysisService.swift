@@ -82,7 +82,9 @@ enum BookContentAnalysisService {
         // (`UnlockedSources`), and its index is never saved.
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
-            let content = try BookParser.parse(url: book.bookFileURL, format: book.format)
+            let content = try TableExtraction.$current.withValue(tables(of: book)) {
+                try BookParser.parse(url: book.bookFileURL, format: book.format)
+            }
             let index = content.contentIndex.replacingFormat(book.format)
             return Result(
                 content: DocumentContent(
@@ -105,15 +107,10 @@ enum BookContentAnalysisService {
                 return regenerated(generated)
             }
             if !hadExistingCache {
-                // Read straight from the book's file as its content.md reads:
-                // a book that records commas between a table's cells (B26)
-                // reads them here too, so the places made in that text keep
-                // their words.
-                let tables = book.tableReading == .commas ? TableExtraction() : nil
                 // A damaged archive, which an import refuses and the
                 // generation above did, is read as far as it goes (B76).
                 let content = try ArchiveListing.$isEnforced.withValue(false) {
-                    try TableExtraction.$current.withValue(tables) {
+                    try TableExtraction.$current.withValue(tables(of: book)) {
                         try BookParser.parse(
                             url: url, format: book.format, brailleTable: book.brailleTable,
                             brailleTableVersion: book.brailleTableVersion,
@@ -161,7 +158,7 @@ enum BookContentAnalysisService {
     /// moved ride along for the caller to commit.
     private static func regenerated(_ generated: MarkdownCacheService.GeneratedCache) -> Result {
         Result(
-            content: generated.content,
+            content: generated.content.withoutSheetCells(),
             index: generated.content.contentIndex,
             audioFilePaths: nil,
             audioSegments: nil,
@@ -532,6 +529,14 @@ enum BookContentAnalysisService {
             reportStaleCache(of: book, staleness)
             return nil
         }
+    }
+
+    /// How a reading of the book's file that writes no content.md reads its
+    /// tables: as its content.md would, with commas for a book that records
+    /// them (B26) and a spreadsheet's column names for one that records
+    /// those (FR58), so the places made in that text keep their words.
+    private static func tables(of book: Book) -> TableExtraction? {
+        book.tableReadingForReading().reading.map { TableExtraction(reading: $0) }
     }
 
     /// The index saved in `book`'s package, when it passes validation. A

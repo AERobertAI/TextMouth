@@ -28,11 +28,12 @@ enum TextRereadChoice: Hashable, Sendable {
     /// An HTML book's or a web archive's page read in this reading: reader
     /// mode's article alone, or the whole page (`HTMLReading`, FR67).
     case htmlReading(HTMLReading)
-    /// A book's file read with its tables read this way (`TableReading`,
-    /// B26): the reading another of the listener's devices gave the book,
-    /// when Redo Text Extraction read its tables with commas there. No
-    /// choice of Book Information's: only a sync asks for it
-    /// (`BookSharedValues.tableReading`).
+    /// A book's file read with its tables read this way (`TableReading`): a
+    /// spreadsheet's as the Spreadsheets switch now says (FR58,
+    /// `LibraryViewModel.followColumnNamesSwitch`), or the reading another of
+    /// the listener's devices gave the book (`BookSharedValues.tableReading`),
+    /// where that switch was turned, or where Redo Text Extraction read its
+    /// tables with commas (B26). No choice of Book Information's.
     case tableReading(TableReading)
     /// A book added from a web address read again from this file, the
     /// changed copy its address now gives, which first takes the place of
@@ -111,8 +112,8 @@ enum TextRereadWork: Equatable, Sendable {
     /// An HTML book read again in another reading (Book Information's
     /// Reading pop-up), or a book reloaded from its web address (FR67).
     case webPage
-    /// A book read again with the table reading another device gave it
-    /// (B26, `TextRereadChoice.tableReading`).
+    /// A book read again with another table reading
+    /// (`TextRereadChoice.tableReading`, B26, FR58).
     case tableReading
     /// A text book taking the text a person edited on another of their
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
@@ -278,22 +279,23 @@ extension LibraryViewModel {
     /// - Returns: `.success` with what VoiceOver was told, or `.failure`
     ///   with why nothing changed, which Book Information shows and
     ///   announces.
-    /// - Parameter fromAnotherDevice: true when a sync carries out a choice made on another of the
-    ///   listener's devices (FU25): the choice needs only a book of its kind, since a book that
-    ///   arrived by sync has no source file here for Book Information to offer the encoding by, and
-    ///   nothing is said aloud, since nobody asked for it on this device, unless text edited here
-    ///   was replaced: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
+    /// - Parameter quietly: true when nobody chose it in Book Information: a sync carries out a
+    ///   choice made on another of the listener's devices (FU25), or the library's spreadsheets
+    ///   follow their switch, which says once what all of them came to (FR58). The choice then needs
+    ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
+    ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
+    ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
     func readTextAgain(
         bookID: UUID,
         choosing choice: TextRereadChoice,
-        fromAnotherDevice: Bool = false,
+        quietly: Bool = false,
         access: MaintenanceFileAccess = .live
     ) async -> OperationOutcome {
         guard let book = bookByID(bookID) else {
             return .failure(TextEncodingWording.bookGoneRefusal)
         }
         // Book Information offers no such choice for such a book; refused all the same.
-        guard choice.isOffered(to: book) || (fromAnotherDevice && choice.fits(book)) else {
+        guard choice.isOffered(to: book) || (quietly && choice.fits(book)) else {
             return .failure(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
         }
         if let refusal = textEncodingChangeRefusal(of: book) {
@@ -343,7 +345,7 @@ extension LibraryViewModel {
             let announcement = TextEncodingWording.readAgainAnnouncement(
                 bookTitle: book.title, readingDescription: reading, keptCopy: keptCopy, stoppedEditing: wasEditing
             )
-            if !fromAnotherDevice {
+            if !quietly {
                 VoiceOverAnnouncer.announce(announcement)
             } else if let keptCopy {
                 // Nobody asked for it here, but text edited here was replaced: the listener hears where it was kept.
@@ -799,9 +801,10 @@ extension LibraryViewModel {
     /// `HTML_READING_CHANGED: Ledger: read again as article`.
     nonisolated static let htmlReadingChangedLogTag = "HTML_READING_CHANGED"
 
-    /// The tag that begins the log line of a book read again with the table
-    /// reading another device gave it (B26), as
-    /// `TABLE_READING_CHANGED: Ledger: read again with its tables' commas`.
+    /// The tag that begins the log line of a book read again with another
+    /// table reading (B26, FR58), as
+    /// `TABLE_READING_CHANGED: Ledger: read again with its tables'
+    /// columnNames`, or of a spreadsheet that couldn't be, with why.
     nonisolated static let tableReadingChangedLogTag = "TABLE_READING_CHANGED"
 
     /// What a re-read's log line ends with: where text TextMouth did not

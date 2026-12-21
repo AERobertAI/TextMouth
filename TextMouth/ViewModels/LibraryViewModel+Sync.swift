@@ -655,7 +655,7 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         guard fileIsHere else { return .waits }
         if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
-        switch await readTextAgain(bookID: book.id, choosing: choice, fromAnotherDevice: true) {
+        switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true) {
         case .success:
             return .landed
         case .failure(let reason):

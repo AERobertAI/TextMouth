@@ -363,7 +363,7 @@ enum DuplicateReplacement {
         do {
             outcome = try PlaceRelocator.relocate(saved, from: oldText, to: newText, movedAt: date)
         } catch {
-            outcome = PlaceRelocator.relocate(saved, within: newText, movedAt: date)
+            outcome = PlaceRelocator.relocate(saved, within: newText, movedAt: date) { newText.sheetCells }
         }
         guard let outcome else { return saved }
         if outcome.counts.anythingMoved {
@@ -1205,14 +1205,20 @@ enum DuplicateReplacement {
 
     /// The new copy's text, as a reader reads its content.md, with the title
     /// and author it will be listed under; nil for a copy without one, as an
-    /// audiobook, or whose content.md cannot be read.
+    /// audiobook, or whose content.md cannot be read. A spreadsheet that says
+    /// its columns' names where the old copy didn't, or the other way round,
+    /// brings the map that carries the places by their cells (FR58).
     private static func newText(of copy: Book, carrying existing: Book) -> DocumentContent? {
         guard !copy.format.isAudio else { return nil }
         let url = TextMouthPaths.contentMarkdownPath(in: copy.tmbDirectory)
         guard let bytes = try? Data(contentsOf: url) else { return nil }
         var listed = copy
         listed.keepHandEditedMetadata(of: existing)
-        return try? parsedText(bytes, at: url, title: listed.title, author: listed.author)
+        guard var text = try? parsedText(bytes, at: url, title: listed.title, author: listed.author) else { return nil }
+        if existing.format.isSpreadsheet, existing.saysColumnNames != copy.saysColumnNames {
+            text.sheetCells = MarkdownCacheService.sheetCells(of: copy, in: text)
+        }
+        return text
     }
 
     /// The content.md `bytes`, read from `url`, as a reader reads them for

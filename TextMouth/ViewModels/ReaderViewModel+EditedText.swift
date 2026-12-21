@@ -59,7 +59,7 @@ extension ReaderViewModel {
             errorMessage = nil
             showLoadedContent(
                 LoadedContent(
-                    content: edited,
+                    content: edited.withoutSheetCells(),
                     index: edited.contentIndex,
                     audioFiles: nil,
                     audioSegments: nil,
@@ -106,7 +106,7 @@ extension ReaderViewModel {
         chapterSpeechCache.removeAll()
 
         // Assigning content also publishes its headings.
-        content = edited
+        content = edited.withoutSheetCells()
         // The reader's copies of the book's places take the edit's moves
         // (which may carry the cursor with the saved position), then the
         // cursor goes where its own words are: the reader's own cursor wins.
