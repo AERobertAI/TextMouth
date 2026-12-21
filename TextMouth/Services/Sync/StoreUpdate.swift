@@ -59,7 +59,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
     /// Files to fetch.
     var fetch: [StoreManifest.File] = []
     /// Paths and digests to keep before taking a source an older device
-    /// might have revised locally or left behind.
+    /// might have revised locally or left behind, or one that takes an
+    /// ordinary file's place.
     var keepLocal: [String: String] = [:]
     /// A second writer's possible revisions to save beside our own.
     var keepIncoming: [StoreManifest.File] = []
@@ -177,6 +178,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
         // Older devices can omit a reserved source. Never turn that
         // omission into a deletion here. The next scan can back it up.
         plan.entries += pointer.entriesToKeep(besides: named)
+        // A marked source that takes the place of an ordinary file can have
+        // been recorded at the same moment as that file, by a device that
+        // never saw it. Keep those bytes too, as where it overwrites its own.
+        let displacesOrdinary = manifest.files.contains { $0.cacheSourceMark == true }
+            && !manifest.files.contains { $0.role == "content" && StoreBackup.isOrdinarySource($0.path) }
         for known in pointer.files where !named.contains(known.path) && StoreBackup.travels(known.path) {
             if !known.onThisDevice, known.role == "content" { plan.changedContent = true }
             switch try local(known.path) {
@@ -185,6 +191,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
             case .holding(let sha256) where sha256 != known.sha256:
                 plan.keptLocalChanges = true
             default:
+                if displacesOrdinary, StoreBackup.isOrdinarySource(known.path) { plan.keepLocal[known.path] = known.sha256 }
                 plan.remove.append(known.path)
                 if known.role == "content" { plan.changedContent = true }
             }
