@@ -253,7 +253,7 @@ struct FeedInfoSheet: View {
                 Text(feed.title)
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                ScrollView {
+                ScrollView { // lint-ok: the Mac's sheet; the iPhone shows PhoneFeedInfoSheet (B145)
                     VStack(alignment: .leading, spacing: 12) {
                         details(of: feed, counts: counts)
                         Divider()
