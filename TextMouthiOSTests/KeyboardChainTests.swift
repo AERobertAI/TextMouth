@@ -31,7 +31,8 @@ final class KeyboardChainTests: XCTestCase {
     }
 
     /// A form, a list, a search field in a bar, a sheet, and the app's own
-    /// container, which the password panel is in, never wait.
+    /// container, which the password panel and the audio editor's question are
+    /// in, never wait.
     func testNoContainerOfTheAppsFieldsWaitsForTheDrawingThread() throws {
         try windows.showPulsingMark(hold)
         try assertAWaitIsSeen()

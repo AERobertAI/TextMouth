@@ -208,10 +208,10 @@ final class AudioEditorUITests: TextMouthUITestCase {
 
     // MARK: - The Sheets
 
-    /// Go to Time… opens the Mac's question as a phone's sheet, with its heading, its field, and its buttons, which
-    /// fits the phone's width (the audit finds nothing cut, and every element described), and Cancel returns to the
-    /// editor. The sheet is the Mac's own view, so its buttons are the system's size and tint: its contrast, hit
-    /// regions, and Dynamic Type are not audited here.
+    /// Go to Time… opens the Mac's question as a phone's sheet, with its heading, its field in view above the keyboard,
+    /// and its buttons, which fits the phone's width (the audit finds nothing cut, and every element described), and
+    /// Cancel returns to the editor. The sheet is the Mac's own view, so its buttons are the system's size and tint: its
+    /// contrast, hit regions, and Dynamic Type are not audited here.
     func testGoToTimeOpensItsSheet() throws {
         let app = try launchIntoTheEditor()
 
@@ -219,6 +219,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(app.textFields["Time"].waitForExistence(timeout: Self.patience), "Go to Time… opened no field:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
         assertOrder(["Go to Time", "Time", "Cancel", "Go"], in: elements)
+        try assertShowsAboveTheKeyboard(app.textFields["Time"], in: app)
         try audit(app, screen: "Audio editor, Go to Time", types: [.textClipped, .sufficientElementDescription], accepting: [.clippedField("Time")])
 
         app.buttons["Cancel"].tap()

@@ -250,8 +250,8 @@ enum ResponderChain {
 
 /// The containers a text field is tried in.
 enum FieldContainer: String, CaseIterable, CustomStringConvertible {
-    /// The app's own password panel.
-    case panel
+    /// The app's own password panel, and the audio editor's one-field question.
+    case panel, audioEditorQuestion
     /// SwiftUI's scroll view, in which the keyboard can freeze the app.
     case scrollView
     /// The app's own container for a panel with a field.
@@ -270,7 +270,7 @@ enum FieldContainer: String, CaseIterable, CustomStringConvertible {
     var description: String { rawValue }
 
     /// The container with its field, which asks for the keyboard as it comes
-    /// up only if `asksForKeyboard`. The app's own panel always asks.
+    /// up only if `asksForKeyboard`. The app's own two always ask.
     @MainActor
     func view(asksForKeyboard: Bool = false) -> AnyView {
         let prompt = StandInPrompt(asksForKeyboard: asksForKeyboard)
@@ -278,6 +278,8 @@ enum FieldContainer: String, CaseIterable, CustomStringConvertible {
         return switch self {
         case .panel:
             AnyView(UnlockBookPanel(title: "Harbour Dues", state: UnlockPromptState(), onUnlock: { _ in }, onCancel: {}))
+        case .audioEditorQuestion:
+            AnyView(AudioEditorPromptSheet(prompt: .goToTime, initialText: "", submit: { _ in nil }, cancel: {}))
         case .scrollView:
             AnyView(ScrollView { prompt })
         case .fieldScrollView:
