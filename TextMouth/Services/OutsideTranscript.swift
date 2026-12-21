@@ -5,9 +5,9 @@ import TextMouthParsers
 // MARK: - A Transcript from Outside (FMT23, FMT25)
 
 /// Makes a book's transcript from timed sentences that TextMouth's
-/// recognizer did not hear: a WebVTT or SubRip file attached to the book or
-/// found beside its audio at import (FMT23), or a podcast's own transcript,
-/// fetched with the episode (FMT25).
+/// recognizer did not hear: a file (`TimedTextFormat.cueFileFormats`)
+/// attached to the book or found beside its audio at import (FMT23), or a
+/// podcast's own transcript, fetched with the episode (FMT25).
 ///
 /// The transcript is made as recognition makes one, so the rest of
 /// TextMouth saves it, writes its text, and checks its audio alike

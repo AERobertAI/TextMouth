@@ -19,8 +19,8 @@ struct TranscriptDeletionRequest: Identifiable, Equatable {
     let isEdited: Bool
 }
 
-/// Asking to replace an audiobook's transcript with one from a WebVTT or
-/// SubRip file (FMT23): the confirmation names the book and the file, and
+/// Asking to replace an audiobook's transcript with one from a transcript
+/// file (FMT23): the confirmation names the book and the file, and
 /// says whether the user's own edits, or a cleanup, go too. It carries the
 /// file as it was read, so Replace attaches what the listener chose
 /// without reading the file again.
@@ -292,7 +292,7 @@ final class TranscriptionPresenter: ObservableObject {
 
     // MARK: Attach Transcript
 
-    /// Book > Attach Transcript… (FMT23): asks for a WebVTT or SubRip file
+    /// Book > Attach Transcript… (FMT23): asks for a transcript file
     /// to make `book`'s transcript, in an Open panel as a sheet on `window`
     /// (on its own without one), and attaches the file chosen through
     /// `library` (`attachTranscript(fileAt:to:library:window:)`). The panel
@@ -364,7 +364,7 @@ final class TranscriptionPresenter: ObservableObject {
     }
     #endif
 
-    /// Attaches the WebVTT or SubRip file at `url` to `book` as its
+    /// Attaches the transcript file at `url` to `book` as its
     /// transcript (FMT23), timed on the book's audio from its start, through
     /// `library`, announcing from `window`. The file is read off the main
     /// thread. When the book has a transcript, or one of a later layout this

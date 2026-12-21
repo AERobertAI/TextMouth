@@ -3434,7 +3434,7 @@ enum FileImportService {
     /// reader's discovery rules (wrapper folders count; Finder metadata
     /// named like audio does not), so a folder with no playable track fails
     /// there, and the book is published once it reads as the reader will.
-    /// A WebVTT or SubRip file named as a track is, found in
+    /// A transcript file named as a track is, found in
     /// `transcriptFolder`, the folder the tracks' paths lead from (the
     /// archive's extraction, the folder chosen, or the playlist's own
     /// folder), becomes the book's transcript (`TranscriptPairing.inFolder`,
