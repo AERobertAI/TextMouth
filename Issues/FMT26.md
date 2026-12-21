@@ -4,7 +4,7 @@ title: FictionBook (.fb2, .fb2.zip)
 kind: format
 status: in-progress
 priority: P2
-platform: mac
+platform: both
 assignee: fb2
 created: 2026-10-17
 updated: 2026-12-21
