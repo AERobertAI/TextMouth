@@ -62,8 +62,8 @@ struct PhoneAudioEditorView: View {
                 PhoneSheetButton(title: AudioEditorWording.closeButton) { hub.requestClose() }
             }
         }
-        // VoiceOver's escape (the two-finger scrub) is Close.
-        .accessibilityAction(.escape) { hub.requestClose() }
+        // Escape and VoiceOver's scrub ask about unsaved edits as Close does.
+        .phoneSheetEscape { hub.requestClose() }
         .modifier(PhoneAudioEditorSheets(
             model: model, hub: hub, sheetClosed: { focus.focusTime(returning: true) }
         ))
@@ -271,7 +271,7 @@ private struct PhoneAudioEditorSheets: ViewModifier {
         content
             .phoneShortcuts(PhoneShortcuts(kind: .audioEditor, actions: PhoneShortcuts.editor, available: {
                 screenIsInFront
-            }) { action in
+            }, presentingSheet: { model.sheet != nil }) { action in
                 guard model.canPerform(action) else { return nil }
                 return { hub.perform(action) }
             })
@@ -311,16 +311,23 @@ private struct PhoneAudioEditorSheets: ViewModifier {
                 submit: { model.answer(prompt, with: $0) },
                 cancel: { model.sheet = nil }
             )
+            .phoneSheetEscape { model.sheet = nil }
         case .markers:
             AudioEditorMarkersSheet(model: model)
         case .filter:
             AudioEditorFilterSheet(model: model)
+                .phoneSheetEscape {
+                    model.endFilterPreview()
+                    model.sheet = nil
+                }
         case .progress:
             AudioEditorProgressSheet(model: model)
         case .export:
             AudioEditorExportSheet(model: model)
+                .phoneSheetEscape { model.sheet = nil }
         case .info:
             AudioEditorInfoSheet(model: model)
+                .phoneSheetEscape { model.sheet = nil }
         }
     }
 }

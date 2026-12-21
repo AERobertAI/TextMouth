@@ -98,9 +98,6 @@ struct PhoneRecordSheet: View {
                 }
                 // A take is never lost to a swipe: Close asks first.
                 .interactiveDismissDisabled(model.closeNeed != .nothing || model.isSettling)
-                .accessibilityAction(.escape) {
-                    if !model.isSettling, !isAskingToClose { close() }
-                }
                 .sheet(isPresented: $isChoosingMicrophone, onDismiss: {
                     PhoneListFocus.focus(PhoneRecordElement.microphone, proxy: proxy, state: $focus)
                 }) {
@@ -136,6 +133,7 @@ struct PhoneRecordSheet: View {
                 .voiceOverLands(on: openingFocus, $focus, row: openingRow) { proxy.scrollTo(openingFocus) }
             }
         }
+        .phoneSheetEscape(perform: close)
     }
 
     // MARK: - Recordings Left Behind
@@ -420,6 +418,8 @@ struct PhoneRecordSheet: View {
     /// Close: asks first while a take is under way or could not be saved,
     /// and otherwise takes the sheet away.
     private func close() {
+        // The scrub and Escape must also wait out a disabled Close button.
+        guard !model.isSettling, !isAskingToClose else { return }
         if closeQuestion == nil {
             onClose()
         } else {
