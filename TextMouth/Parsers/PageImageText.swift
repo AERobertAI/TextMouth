@@ -42,11 +42,6 @@ package enum PageImageText {
     /// margin from one line to the next.
     package static let paragraphIndent: CGFloat = 0.02
 
-    /// How near in height, as a share of the picture's height, two lines
-    /// must be to stand on one row, as the reading order judges it
-    /// (`VisionTextRecognition`): a menu's dish and its price.
-    package static let sameRow: CGFloat = 0.01
-
     /// The characters a line ends a sentence with, for the indent rule: a
     /// period, an exclamation or question mark, a colon, or a closing quote
     /// after one of those (only the quote itself is looked at).
@@ -58,7 +53,7 @@ package enum PageImageText {
     /// `paragraphGap` of the page's usual line height, or when it begins
     /// more than `paragraphIndent` further right than its paragraph's lines
     /// and the line before it ends a sentence. A line on the same row as the
-    /// one before it (`sameRow`) always joins it.
+    /// one before it (`RecognizedTextLine.isOnRow(of:)`) always joins it.
     package static func paragraphs(of lines: [RecognizedTextLine]) -> [[String]] {
         let kept = lines.compactMap { line -> RecognizedTextLine? in
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -75,7 +70,7 @@ package enum PageImageText {
         for line in kept.dropFirst() {
             let above = previous.normalizedBounds
             let bounds = line.normalizedBounds
-            let onSameRow = abs(above.midY - bounds.midY) <= sameRow
+            let onSameRow = line.isOnRow(of: previous)
             let gap = above.minY - bounds.maxY
             let afterGap = !onSameRow && gap > paragraphGap * lineHeight
             let indented = !onSameRow && bounds.minX - paragraphLeft > paragraphIndent && endsSentence(previous.text)
