@@ -224,6 +224,19 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertFalse(PhoneLibraryFocus.exportCard.isBarButton)
         XCTAssertFalse(PhoneLibraryFocus.libraryView.isBarButton)
     }
+
+    /// Only its own sheet returns VoiceOver to Add to Library (FR109). New Folder or Folder Settings, opened by a keyboard
+    /// shortcut while VoiceOver stood on that button, asks for nothing as it closes; from any other control it returns.
+    func testOnlyItsOwnSheetReturnsToAddToLibrary() throws {
+        XCTAssertNil(PhoneLibraryFocus.addToLibrary.sheetReturn)
+        for opener in [PhoneLibraryFocus.settings, .newFolder, .sort, .bookActions, .libraryView, .row(.book(UUID()))] {
+            XCTAssertEqual(opener.sheetReturn, opener)
+        }
+        // Every way to open a sheet remembers its opener by that rule.
+        let library = try XCTUnwrap(AppSourceFile.all().first { $0.name == "PhoneLibraryView.swift" })
+        let openers = library.text.components(separatedBy: "sheetOpener = ").dropFirst().map { $0.prefix { $0 != "\n" } }
+        XCTAssertEqual(openers, ["opener?.sheetReturn", "nil"])
+    }
     #endif
 
     /// The current selection may itself be nil. Never substitute the first row for a missing selection.

@@ -46,6 +46,10 @@ enum PhoneLibraryFocus: Hashable, Sendable {
         }
     }
 
+    /// Where VoiceOver returns as a sheet opened from here closes, or nil to leave it to iOS. Add to Library's own sheet
+    /// returns to it through the copier (FR109); any other came from a keyboard shortcut pressed while VoiceOver stood there.
+    var sheetReturn: PhoneLibraryFocus? { self == .addToLibrary ? nil : self }
+
     /// The accessibility identifier of the bottom bar's button for this case, by which UIKit's view of it is found
     /// when VoiceOver returns to it (`VoiceOverLanding.Target.barButton`).
     var barIdentifier: String {
@@ -765,7 +769,7 @@ struct PhoneLibraryView: View {
 
     /// Remembers `opener`, and the rows as they are, for `sheetClosed()`.
     private func rememberOpener(_ opener: PhoneLibraryFocus?) {
-        sheetOpener = opener
+        sheetOpener = opener?.sheetReturn
         rowsWhenSheetOpened = rows.rowIDs
     }
 
