@@ -111,12 +111,15 @@ enum PhoneLaunchRequest {
     }
 
     #if os(iOS) && targetEnvironment(simulator)
+    /// Only the three-sheet interface test requests a trace.
+    static let sheetEscapesVariable = "TEXTMOUTH_UI_SHEET_ESCAPES"
+
     /// The interface test gives this launch an empty temporary folder.
     /// Record one file per sheet action, with only the route that took it.
     /// No field contents, key history or screen names pass to the test.
     static func recordSheetEscape(afterDispatch: Bool, in environment: [String: String]) {
         guard runsInSandbox(environment),
-              let path = environment["TEXTMOUTH_UI_SHEET_ESCAPES"], path.hasPrefix("/") else { return }
+              let path = environment[sheetEscapesVariable], path.hasPrefix("/") else { return }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         let route = afterDispatch ? "application" : "window" // l10n: no (test diagnostic)
         let file = folder.appendingPathComponent(UUID().uuidString)

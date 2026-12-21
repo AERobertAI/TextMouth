@@ -8,13 +8,15 @@ final class PhoneApplication: UIApplication {
     /// Give UIKit first use of every event. A sheet gets a second chance
     /// only for a down that neither the recorder nor the window took.
     override func sendEvent(_ event: UIEvent) {
-        guard let presses = event as? UIPressesEvent,
-              let window = connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow as? MagicTapWindow }).first
-        else {
+        guard let presses = event as? UIPressesEvent else {
             super.sendEvent(event)
             return
         }
-        let fallback = window.beforeKeyDispatch(presses)
+        let window = connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow as? MagicTapWindow }.first
+        #if targetEnvironment(simulator) && DEBUG
+        MagicTapWindow.traceSheetKey(presses, window: window)
+        #endif
+        let fallback = window?.beforeKeyDispatch(presses)
         super.sendEvent(event)
         fallback?()
     }

@@ -108,7 +108,6 @@ struct PhoneBookmarksSheet: View {
                     noteSheetView(sheet)
                 }
             }
-            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneBookmarksVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -138,6 +137,7 @@ struct PhoneBookmarksSheet: View {
                 Text(bookmark.label)
             }
         }
+        .phoneSheetEscape { dismiss() }
     }
 
     /// The nearest preceding bookmark can be outside the initial viewport.

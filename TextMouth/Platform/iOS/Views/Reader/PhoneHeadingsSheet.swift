@@ -83,7 +83,6 @@ struct PhoneHeadingsSheet: View {
                 .onAppear { reveal(openingFocus, with: proxy) }
                 .voiceOverLands(on: openingFocus, $focus, row: openingRow) { reveal(openingFocus, with: proxy) }
             }
-            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneHeadingsVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -95,6 +94,7 @@ struct PhoneHeadingsSheet: View {
                 choices(for: choosing)
             }
         }
+        .phoneSheetEscape { dismiss() }
     }
 
     /// Scrolls the list to `row`, if there is one, so that the list makes it.

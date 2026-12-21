@@ -171,6 +171,19 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars["Settings"].appears(within: Self.patience), "Escape also left Settings")
     }
 
+    /// Open the same timer without the shortcut's Shift and Command, to
+    /// separate a keyboard problem from one in the sheet's own controls.
+    func testEscapeClosesSleepTimerOpenedFromBookActions() throws {
+        try requireSound("Sending Escape to Sleep Timer")
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Sleep Timer", titled: "Sleep Timer", waitingFor: "Close", in: app)
+        let timer = app.navigationBars["Sleep Timer"]
+        assertStaysOpen(timer, in: app)
+        try pressHardwareEscape()
+        XCTAssertTrue(timer.waitForNonExistence(timeout: Self.patience), "Escape left the timer open")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience))
+    }
+
     /// Three different panel buttons have the same key. The reader and its
     /// shortcuts must be ready again after each presentation, including
     /// when Escape has already been pressed once in this launch.

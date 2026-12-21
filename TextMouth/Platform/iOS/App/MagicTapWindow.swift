@@ -35,6 +35,30 @@ final class MagicTapWindow: UIWindow {
         escapeHosts.allObjects.first { $0.window === self && $0.belongsToFrontScreen }
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    /// A failed simulator run keeps the app log. Distinguish a missing
+    /// press, a modifier and a hidden sheet in the three-sheet test.
+    /// Record no characters, document data or codes for other keys.
+    static func traceSheetKey(_ event: UIPressesEvent, window: MagicTapWindow?) {
+        let environment = ProcessInfo.processInfo.environment
+        guard PhoneLaunchRequest.runsInSandbox(environment),
+              environment[PhoneLaunchRequest.sheetEscapesVariable] != nil else { return }
+        for press in event.allPresses where press.phase != .stationary {
+            let isEscape = press.key?.keyCode == .keyboardEscape
+            let flags = press.key?.modifierFlags.rawValue
+            let target = press.window == nil || press.window === window
+            let hosts = window?.escapeHosts.allObjects.count ?? 0
+            let front = window?.frontSheet != nil
+            // Inspect a copy so the trace cannot take a real press.
+            var strokes = window?.strokes
+            let permitted = strokes?.take(.keyboardEscape, flags: [], at: press.timestamp) == true
+            let state = "escape=\(isEscape) phase=\(press.phase.rawValue) modifiers=\(String(describing: flags))"
+            let status = "window=\(window != nil) target=\(target) hosts=\(hosts) front=\(front) permitted=\(permitted)"
+            NSLog("FU78 %@ %@", state, status)
+        }
+    }
+    #endif
+
     /// Remember the sheet before UIKit delivers a key. Some first responders
     /// keep the down or the release, so the window alone cannot see both.
     /// Only a bare Escape has a fallback. All other keys stay with UIKit.
