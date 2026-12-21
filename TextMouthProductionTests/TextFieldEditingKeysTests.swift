@@ -362,6 +362,31 @@ final class TextFieldEditingKeysTests: XCTestCase {
         }
     }
 
+    /// A letter typed as a sheet opens over a reader, before the sheet's field has the keyboard, which waits until
+    /// VoiceOver has arrived (B104), is typing: the field takes the keyboard with it, and no shortcut acts. On GitHub on
+    /// December 20 an "f" typed into Search in Book changed the reader's forward navigation unit instead.
+    func testALetterTypedBeforeAWaitingFieldHasTheKeyboardIsTyping() throws {
+        let savedVoiceOverRuns = VoiceOverLanding.voiceOverRuns
+        // With VoiceOver off the field waits 0.15 seconds, long enough here; nothing asks VoiceOver to move.
+        VoiceOverLanding.voiceOverRuns = { false }
+        defer { VoiceOverLanding.voiceOverRuns = savedVoiceOverRuns }
+        let manager = makeManager()
+        let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+        let field = NSTextField(string: "")
+        try XCTUnwrap(field.cell).setAccessibilityIdentifier(voiceOverFocusID)
+        sheet.contentView?.addSubview(field)
+        let letter = KeyBinding(key: "f")
+        XCTAssertEqual(manager.bindingsFor(.cycleForwardNavigationUnit), [letter], "The test needs F to be a reader's shortcut")
+        let before = try press(letter, on: manager, firstResponder: sheet.firstResponder, keyWindow: sheet)
+        XCTAssertEqual(before.posted, [ShortcutAction.cycleForwardNavigationUnit.rawValue], "Without a field that waits, F is the reader's")
+
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet)
+        let typed = try press(letter, on: manager, firstResponder: sheet.firstResponder, keyWindow: sheet)
+        XCTAssertFalse(typed.consumed, "The letter was taken for a shortcut")
+        XCTAssertEqual(typed.posted, [])
+        XCTAssertNotNil(field.currentEditor(), "The field did not take the keyboard with the letter")
+    }
+
     /// A key of the user's own on a key a field edits with, Control-K for
     /// Where Am I? say, is the field's too: in a field it posts nothing and
     /// goes on to the field, which deletes to the end of the paragraph;

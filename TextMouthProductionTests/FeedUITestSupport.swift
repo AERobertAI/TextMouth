@@ -10,6 +10,29 @@ import XCTest
 // focus requests look for.
 
 extension XCTestCase {
+    /// Hold a stub response so the sheet has disabled its picker but
+    /// cannot yet have finished. Escape must cancel the actual work.
+    @MainActor
+    func pressEscapeDuringFeedWork(
+        in hosting: NSView, world: FeedTestWorld, path: String,
+        start: () -> Task<Void, Never>?, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let gate = WorkGate()
+        gate.arm()
+        defer { gate.release() }
+        var response = StubResponse(status: 503)
+        response.answerGate = gate
+        world.server.serve(path, response)
+        let work = try XCTUnwrap(start(), "No request started", file: file, line: line)
+        defer { work.cancel() }
+        guard waitUntil(timeout: 10, { gate.wasReached }) else {
+            return XCTFail("The request never reached the server", file: file, line: line)
+        }
+        settleHostedView(hosting)
+        XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting), "Nothing took Escape", file: file, line: line)
+        XCTAssertTrue(work.isCancelled, "Escape left the request running", file: file, line: line)
+    }
+
     /// Starts `world`'s engine and turns the run loop until what it starts
     /// has finished, as `world.start()` awaits it; fails the test, and
     /// returns false, when that takes too long. The feed sheets' tests of

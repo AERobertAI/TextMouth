@@ -16,7 +16,8 @@ enum StandInFeed {
 
 /// What the interface tests of feeds share (`FeedUITests`, `FeedInfoUITests`):
 /// a launch that serves the stand-in feed, the way into the Add Feed sheet,
-/// and a subscription to the stand-in feed.
+/// a subscription to the stand-in feed, and its newest episode open in the
+/// reader.
 ///
 /// **No network.** The app a UI test launches answers one address of its own
 /// and serves every episode as the silent audio file the launch names
@@ -56,5 +57,18 @@ extension TextMouthUITestCase {
         let feed = button(beginning: "\(StandInFeed.title), Feed", in: app)
         XCTAssertTrue(feed.waitForExistence(timeout: Self.patience), "The feed was not listed after Subscribe:\n\(app.debugDescription)")
         return feed
+    }
+
+    /// Subscribes to the stand-in feed, opens its folder, and opens its newest episode, which downloads it and opens the
+    /// reader on it; Play is never pressed. Returns the episode's row as it was before the download, "Not Downloaded",
+    /// for a test that goes back to the folder to wait for that row to go.
+    func openTheNewestEpisode(in app: XCUIApplication) throws -> XCUIElement {
+        let feed = try subscribeToTheStandInFeed(in: app)
+        feed.tap()
+        let notDownloaded = button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app)
+        XCTAssertTrue(notDownloaded.waitForExistence(timeout: Self.patience), "No row for the newest episode:\n\(app.debugDescription)")
+        notDownloaded.tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
+        return notDownloaded
     }
 }

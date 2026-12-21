@@ -19,7 +19,8 @@ A take being recorded (FR04).
   On the iPhone the recorder is an audio engine's with a 200 MB floor, and a call or a lost microphone pauses the take (see [Recording and the audio editor on the iPhone](../platforms-phone-recording-editing.md)).
   On the Mac, a lost microphone, a disk with less than 512 MB free (minimumFreeDiskSpace), or a failed capture arrives as a RecordingCaptureEvent: the take ends, kept, and the window says why and saves it.
   RecordingWording words everything the window shows and speaks, its buttons' hints naming their keys in force (the keyboard shortcuts, in [Preferences: keyboard shortcuts](preferences-shortcuts.md)).
-  A quit asks first: AppDelegate calls RecordingWindowController.holdQuit after the data-directory move and before the audio editors.
+  On the Mac, `WindowCloseKey` sends Escape through the window's normal close request, so `windowShouldClose` still asks about a take.
+  To quit, `AppDelegate` calls `RecordingWindowController.holdQuit` after the data-directory move and before the audio editors.
   While the window holds a take (recording, paused, starting, or unsaved), the quit is cancelled and the window, brought forward, asks its close question (CloseQuestion, CloseAnswer); carryOut does the answer (stopAndSave or discard) before TextMouth asks to quit again.
   A question already on screen answers the quit too, a save that fails keeps TextMouth open, and a start or save under way is waited out (settle).
   Tests hand in askQuestion and bringForward.
@@ -68,5 +69,7 @@ A saved recording.
   - and the book, whose author is Unknown, is added as any import's book is.
 - Who may write it: the Record window, on Stop, on Save Again, when a take ends on its own, and on a take left behind's Save as Audiobook (takes left behind, above).
 - How others observe it: the window announces the saved book and offers Open in Reader.
-  The take and its encoding then leave the Recordings folder; a save that fails keeps the take.
+  `RecordingWindowModel.questionLibrary` keeps a duplicate's answer tied to the saving library.
+  The take leaves after Keep Both or Replace Existing succeeds.
+  Cancel or a failed save keeps it.
   Each save writes a RECORDING_SAVED line and starts a sweep of the originals (AudioOriginalSweep).

@@ -26,6 +26,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             case cancel
             case createFolder
             case transcribe
+            case continueDrafts
         }
 
         /// The Mac's title, which is the button's label, and its hint.
@@ -45,6 +46,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             case .cancel: return .cancel
             case .createFolder: return .createFolder(named: folderName)
             case .transcribe: return .transcribe
+            case .continueDrafts: return .continueDrafts
             }
         }
     }
@@ -57,8 +59,14 @@ struct PhoneImportQuestion: Equatable, Identifiable {
     /// The Mac's title, with its place among the questions waiting: the
     /// sheet's heading.
     let title: String
-    /// The Mac's question, where focus lands as the sheet appears.
+    /// The Mac's question, where focus lands as the sheet appears
+    /// (`sendsVoiceOver`).
     let message: String
+    /// Whether VoiceOver is sent to the question as its sheet appears, as it
+    /// always was for what an import asks. The launch's question about
+    /// unsaved text is announced instead, and VoiceOver stays where iOS puts
+    /// it: the user names each new place it is sent to (B104).
+    let sendsVoiceOver: Bool
     /// The choices, in the order the list shows them.
     let choices: [Choice]
     /// For a ZIP archive's books, the folder name field's first text, the
@@ -76,6 +84,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
         decisionID = decision.id
         title = wording.title
         message = wording.message
+        if case .textDrafts = decision.kind { sendsVoiceOver = false } else { sendsVoiceOver = true }
         switch decision.kind {
         case .duplicate(let duplicate):
             duplicateTitle = duplicate.book.title
@@ -93,6 +102,13 @@ struct PhoneImportQuestion: Equatable, Identifiable {
                 Choice(words: .declineFolder, action: .cancel),
             ]
             suggestedFolderName = batch.suggestedFolderName
+            duplicateTitle = nil
+        case .textDrafts:
+            choices = [
+                Choice(words: .continueDrafts, action: .continueDrafts),
+                Choice(words: .laterDrafts, action: .cancel),
+            ]
+            suggestedFolderName = nil
             duplicateTitle = nil
         case .transcriptionOffer:
             // "Transcribe", then "Not Now": the Mac's row, the default first.
@@ -132,7 +148,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
     static func automaticAnswer(for kind: ImportDecision.Kind) -> ImportDecisionAnswer? {
         switch kind {
         case .originalFile: return .cancel
-        case .duplicate, .zipFolder, .transcriptionOffer: return nil
+        case .duplicate, .zipFolder, .transcriptionOffer, .textDrafts: return nil
         }
     }
 

@@ -98,6 +98,31 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertFalse(app.buttons["Position"].exists)
     }
 
+    /// Exercise the choice sheet inside Apply Filter without playing or
+    /// applying anything. Cancel must preserve both the row and its value.
+    func testFilterChoiceAndCancelReturnToThePresetRow() throws {
+        let app = try launchIntoTheEditor()
+        let row = app.buttons["Filter"]
+        tap(app.buttons["Apply Filter…"], until: row, in: app, what: "Apply Filter…")
+        XCTAssertEqual(row.value as? String, "Remove Rumble")
+
+        let bar = app.navigationBars["Filter"]
+        tap(row, until: bar, in: app, what: "Filter")
+        assertOrder(["Filter", "Cancel", "Remove Rumble", "Clearer Voice"], in: try elementsOfSheet(titled: "Filter", in: app))
+        XCTAssertTrue(app.buttons["Remove Rumble"].isSelected)
+        app.buttons["Clearer Voice"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.appears(within: Self.patience))
+        XCTAssertEqual(row.value as? String, "Clearer Voice")
+
+        tap(row, until: bar, in: app, what: "Filter")
+        XCTAssertTrue(app.buttons["Clearer Voice"].isSelected)
+        bar.buttons["Cancel"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.appears(within: Self.patience))
+        XCTAssertEqual(row.value as? String, "Clearer Voice")
+    }
+
     // MARK: - From the Reader
 
     /// The reader's Book Actions menu offers Edit Audio… for an audiobook, after Export this book (FR61). It closes
@@ -195,18 +220,29 @@ final class AudioEditorUITests: TextMouthUITestCase {
     // MARK: - Export
 
     /// Export… exports the audio into the folder the launch names, under the book's name, as a new file, and the
-    /// editor says so on its last-message line; exporting again writes a second file, never over the first. Nothing
-    /// plays.
+    /// editor says so on its last-message line. Exporting again writes a second file, never over the first.
+    /// A third export uses a different format chosen in the sheet. Nothing plays.
     func testExportWritesANewFileIntoTheFolder() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("editor-export-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let app = try launchIntoTheEditor(seconds: 2, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
 
-        for expected in [1, 2] {
+        for expected in [1, 2, 3] {
             // Tried again if the last sheet was still leaving. The sheet's own Export… is the one after its Cancel.
             let cancel = app.buttons["Cancel"]
             tap(app.buttons["Export…"].firstMatch, until: cancel, in: app, what: "Export…")
+            if expected == 3 {
+                // A label change alone cannot prove the export uses this choice.
+                let row = app.buttons["Format"]
+                try waitForValue("M4A (AAC)", of: row, in: app)
+                let bar = app.navigationBars["Format"]
+                tap(row, until: bar, in: app, what: "Format")
+                XCTAssertTrue(app.buttons["M4A (AAC)"].isSelected)
+                app.buttons["WAV"].tap()
+                XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+                try waitForValue("WAV", of: row, in: app)
+            }
             // The editor's own Export… is still in the tree under the sheet, and can't be touched there (train
             // 1128-1429): the sheet's is the one that can.
             let exports = app.buttons.matching(NSPredicate(format: "label == %@", "Export…")).allElementsBoundByIndex
@@ -221,8 +257,17 @@ final class AudioEditorUITests: TextMouthUITestCase {
         }
 
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
-        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(files.count, 3)
         XCTAssertTrue(files.allSatisfy { $0.hasPrefix(Self.title) }, "\(files)")
         XCTAssertTrue(files.contains { $0.hasPrefix("\(Self.title) 2.") }, "The second export was not numbered: \(files)")
+        // The renderer can create a file before it finishes writing it.
+        let wave = try XCTUnwrap(files.first { $0.hasSuffix(".wav") }, "No WAV export in \(files)")
+        try waitForValue("Exported “\(wave)”.", of: app.descendants(matching: .any)["Last message"], in: app)
+        // Read only the file signature. No audio framework or playback is needed.
+        let file = try FileHandle(forReadingFrom: folder.appendingPathComponent(wave))
+        defer { try? file.close() }
+        let header = try XCTUnwrap(file.read(upToCount: 12))
+        XCTAssertEqual(Data(header.prefix(4)), Data("RIFF".utf8))
+        XCTAssertEqual(Data(header.suffix(4)), Data("WAVE".utf8))
     }
 }

@@ -16,6 +16,12 @@ import TextMouthBase
 final class PhoneAppModel: ObservableObject {
     /// The library, loaded as this model is made.
     let library: LibraryViewModel
+    /// The index recovery sheet over the root view, kept here since the
+    /// reader's screen waits while it is up (`showReader()`).
+    @Published var indexRecoverySheet = PhoneIndexRecovery()
+    /// Asks the Library on screen to take VoiceOver's focus back, as the
+    /// index recovery sheet closes over it (`indexRecoverySheetClosed()`).
+    let indexRecoveryClosed = PassthroughSubject<Void, Never>()
     /// The settings, read from config.json as this model is made.
     let settings: SettingsViewModel
     /// Plays the sounds of every reader.
@@ -25,22 +31,35 @@ final class PhoneAppModel: ObservableObject {
     /// The life cycle, which the scene delegate calls and each slice joins.
     let lifeCycle = PhoneLifeCycle()
 
+    /// One trail for the lifetime of this stack, shared by all folder screens.
+    let folderHistory = PhoneFolderHistory()
+
     /// The screens pushed over the Library, which `NavigationStack(path:)`
     /// binds to. A Back or a scrub off the reader's screen tells the session
     /// (`PhoneSession.leaveReader()`), wherever the change came from.
     @Published var path: [PhoneRoute] = [] {
         didSet {
+            folderHistory.followStack(from: oldValue, to: path)
             if PhoneRoute.showsReader(oldValue), !PhoneRoute.showsReader(path) {
                 session.leaveReader()
             }
         }
     }
 
+    #if os(iOS)
+    /// A folder's numbered view command, consumed by the root on return.
+    var pendingViewNumber: Int?
+    #endif
+
     /// Search Library's searches and results (DR01), made when the screen
     /// first opens and kept for the process, as the Mac keeps its window's:
     /// leaving the screen keeps the query, its options, and its results, and
     /// opening it again shows them.
     private(set) lazy var librarySearch: LibrarySearchModel = PhoneLibrarySearch.makeModel(for: self)
+
+    /// Whether the reader's screen waits for the index recovery sheet to
+    /// close (`showReader()`).
+    private var readerAwaitsRecoverySheet = false
 
     /// Whether `startAfterFirstWindow()` has run: a scene that reconnects shows
     /// a first window of its own, in the same process.
@@ -51,7 +70,7 @@ final class PhoneAppModel: ObservableObject {
     /// The app's own model, its parts made in the order the Mac's `TextMouthApp`
     /// holds them: the library, the settings, then the sounds. The phone's
     /// settings are applied as the model is made, before any reader can exist.
-    /// The Mac's cloud services, keyboard shortcuts, and window router have no
+    /// The Mac's cloud services and window router have no
     /// part on a phone.
     convenience init() {
         let library = LibraryViewModel()
@@ -79,26 +98,40 @@ final class PhoneAppModel: ObservableObject {
         self.settings = settings
         self.soundEffects = soundEffects
         self.session = session
+        folderHistory.observeFolders(in: library)
         PhoneDefaults.apply(to: settings, config: config)
 
-        // A hand-over to the next book is held through the life cycle's hold, a
-        // background task on iOS.
-        session.beginHold = { [weak lifeCycle] name in
+        // Work that should finish when TextMouth leaves the screen is held
+        // through the life cycle's hold, a background task on iOS.
+        let hold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { [weak lifeCycle] name in
             lifeCycle?.beginHold(name) ?? {}
         }
+        // A hand-over to the next book.
+        session.beginHold = hold
         // A book being read again (Book Info's Text Encoding, Braille Code,
         // Braille File Characters, and Reading rows, and a choice another
-        // device made) is held the same way, so leaving TextMouth mid-read
-        // lets it finish (`TextRereads.beginHold`).
-        library.textRereads.beginHold = { [weak lifeCycle] name in
-            lifeCycle?.beginHold(name) ?? {}
-        }
+        // device made), so leaving TextMouth mid-read lets it finish
+        // (`TextRereads.beginHold`).
+        library.textRereads.beginHold = hold
+        // Redo Text Extraction, which goes on a moment longer, and pauses
+        // until TextMouth is back.
+        library.textExtraction.beginHold = hold
+        // A move of books between folders, whose index is saved last.
+        library.beginHold = hold
         // Files from other apps go to the library once it has started. The
         // import slice replaces this with its holding and its copying: a file
         // opened in place is security-scoped, and must be copied in its scope.
         lifeCycle.openedFiles = { [weak library] urls in
             guard let library, library.hasStartedLibrary else { return }
             library.importAndOpenFiles(urls: urls, from: nil)
+        }
+        // A library that iOS kept shut when it started TextMouth, before the
+        // iPhone's first unlock, opens before it first shows (B98).
+        lifeCycle.onWillEnterForeground { [weak library] in
+            library?.openLibraryIfItIsBack()
+            if let library, library.hasStartedLibrary, library.indexRecovery == nil {
+                library.recentlyDeleted?.refresh(sweep: true)
+            }
         }
         // Leaving the screen: what reopens the book is kept, then everything
         // waiting is saved, since iOS gives a suspended app no last call. The
@@ -130,8 +163,29 @@ final class PhoneAppModel: ObservableObject {
     }
 
     /// Shows the reader's screen, pushing it unless it is there.
+    ///
+    /// While the index recovery sheet asks what to do or says what it did
+    /// (B98), as at a launch that opens the last book again, the screen
+    /// waits for it to close. As it arrives, the screen puts VoiceOver's
+    /// focus on Play and says the book's title: under the sheet, the
+    /// listener could reach neither, and would be left on no control once
+    /// the sheet had closed.
     func showReader() {
+        readerAwaitsRecoverySheet = indexRecoverySheet.isPresented(in: library)
+        guard !readerAwaitsRecoverySheet else { return }
         path = PhoneRoute.showingReader(on: path)
+    }
+
+    /// The index recovery sheet has closed: the reader's screen that waited
+    /// for it arrives, and otherwise the Library, when it is the one on
+    /// screen, takes VoiceOver's focus back.
+    func indexRecoverySheetClosed() {
+        if readerAwaitsRecoverySheet, session.reader != nil {
+            showReader()
+        } else if path.isEmpty {
+            indexRecoveryClosed.send()
+        }
+        readerAwaitsRecoverySheet = false
     }
 
     /// Closes the reader of the book `bookID`, as the audio editor asks

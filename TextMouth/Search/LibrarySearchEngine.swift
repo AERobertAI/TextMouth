@@ -23,6 +23,13 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     package let packageURL: URL?
     /// Whether it is an audiobook, whose text is its transcript.
     package let isAudiobook: Bool
+    /// The name of the feed it was downloaded from, which its results say
+    /// (DR03); nil for a book of the library's own.
+    package var feedTitle: String?
+    /// An audiobook's own file, or the folder of its audio files, where the
+    /// audio a transcript describes is looked at (DR04); nil for a text
+    /// book, and for a book made in a test that names none.
+    package var audioURL: URL?
 
     /// The book with these fields; tests make their own, and the app makes
     /// one from a library row (`init(_:)`, in the app, which knows `Book`).
@@ -82,6 +89,16 @@ package struct LibrarySearchBookResult: Sendable, Identifiable, Equatable {
     /// The first matches, in reading order, at most the limit kept, each
     /// with its context and the heading or chapter it is in.
     package let matches: [BookSearchResult]
+
+    /// This result with `matches` in place of its own: the same matches,
+    /// in the same order, said otherwise, as when the app gives a
+    /// transcript's matches their audio chapters and times (DR04, DR05).
+    /// The counts stay the search's.
+    package func with(matches: [BookSearchResult]) -> LibrarySearchBookResult {
+        LibrarySearchBookResult(
+            book: book, order: order, matchCount: matchCount, countReachedLimit: countReachedLimit, matches: matches
+        )
+    }
 }
 
 /// What a search has done so far, book by book: how many books it searched,
@@ -214,6 +231,8 @@ package enum LibrarySearchEngine {
     ///   - limits: How much of each book's matches is kept and counted.
     ///   - workerCount: How many books are searched at once; by default
     ///     every core for a plain search, and fewer for one of whole chapters.
+    ///   - placeAudio: Names audio matches from the exact text searched,
+    ///     before the tally includes them, so Stop cannot count pending work.
     ///   - isCancelled: Whether the search should stop; asked often.
     /// - Returns: How the search ended. Blocks until then: run it off the
     ///   main thread.
@@ -225,6 +244,7 @@ package enum LibrarySearchEngine {
         fileAccess: any LibrarySearchFileAccess = LibrarySearchFiles.live,
         limits: LibrarySearchLimits = .library,
         workerCount: Int? = nil,
+        placeAudio: (@Sendable (LibrarySearchBookResult, ContentFileIdentity) -> LibrarySearchBookResult)? = nil,
         isCancelled: @escaping @Sendable () -> Bool,
         report: @escaping @Sendable (LibrarySearchBookResult?, LibrarySearchTally) -> Void
     ) -> LibrarySearchOutcome {
@@ -259,11 +279,16 @@ package enum LibrarySearchEngine {
                 // A book cut off by a cancel reports nothing.
                 guard let read = reader.search(book, order: index, buffer: &buffer, isCancelled: isCancelled),
                       !isCancelled() else { return }
+                var result = read.result
+                if book.isAudiobook, let placeAudio, let matches = result, let content = read.content {
+                    result = placeAudio(matches, content)
+                    guard !isCancelled() else { return }
+                }
                 let snapshot = tally.withLock { counts -> LibrarySearchTally in
                     counts.add(read)
                     return counts
                 }
-                report(read.result, snapshot)
+                report(result, snapshot)
             }
         }
         if isCancelled() { return .cancelled }
@@ -290,6 +315,8 @@ fileprivate struct BookRead {
     var state: State
     /// What it found, when it found anything.
     var result: LibrarySearchBookResult?
+    /// The file scanned, even if another transcript replaces it before reporting.
+    var content: ContentFileIdentity?
 }
 
 extension LibrarySearchTally {
@@ -336,7 +363,9 @@ fileprivate struct BookReader: Sendable {
             return BookRead(state: .withoutText)
         case .stored(let file, let storedKey):
             if let read = searchStored(file, of: book, order: order, buffer: &buffer, isCancelled: isCancelled) {
-                return read
+                var stored = read
+                stored.content = storedKey.content
+                return stored
             }
             // The file was damaged and is gone: the book is prepared again.
             key = storedKey
@@ -365,7 +394,11 @@ fileprivate struct BookReader: Sendable {
             guard goOn else { break }
             scan.endChapter(utf16Length: text.chapters[index].utf16Length)
         }
-        return BookRead(state: .searched(prepared: true), result: scan.result(for: book, order: order, chapters: text.chapters))
+        return BookRead(
+            state: .searched(prepared: true),
+            result: scan.result(for: book, order: order, chapters: text.chapters),
+            content: key.content
+        )
     }
 
     /// Searches `book` in `file`, its search text as the store holds it,

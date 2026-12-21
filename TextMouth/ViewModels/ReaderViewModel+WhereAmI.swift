@@ -610,10 +610,14 @@ extension ReaderViewModel {
         isWhereAmIEndSoundPlaying = true
         #if os(iOS)
         // Nothing of the book plays while the end sound does, and the book it
-        // paused resumes only after it.
-        phoneHooks.silentGapBegan?()
+        // paused resumes only after it: the app is held running until then.
+        let endGap = phoneHooks.holdSummaryGap()
         #endif
         afterWhereAmIEndSound { [weak self] in
+            #if os(iOS)
+            // Also when the reader has closed, or a pause took the resume.
+            defer { endGap() }
+            #endif
             self?.resumeAfterWhereAmIEndSound()
         }
     }

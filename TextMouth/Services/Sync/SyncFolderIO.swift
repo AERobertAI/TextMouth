@@ -252,7 +252,8 @@ enum SyncFolderIO {
         }
     }
 
-    /// The bytes of `file` that have arrived on this device, as the file system allocates them.
+    /// The bytes of `file` that have arrived on this device, as the file system allocates them. Asked through a new
+    /// `URL` each time: one that was asked before, off the main thread, goes on giving its first answer.
     static func allocatedBytes(of file: URL) -> Int64? {
         let fresh = URL(fileURLWithPath: file.path)
         return (try? fresh.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize.map(Int64.init)

@@ -84,12 +84,26 @@ package enum BookFormat: String, Codable, CaseIterable {
     case iworkPages
     case iworkKeynote
     case iworkNumbers
+    // Standalone caption books keep their source format through every re-read.
+    case webVTT
+    case subRip
+
+    /// The caption reader of a standalone book, never a podcast's JSON.
+    package var captionFormat: TimedTextFormat? {
+        switch self {
+        case .webVTT: return .webVTT
+        case .subRip: return .subRip
+        default: return nil
+        }
+    }
 
     /// The format's name as the interface shows it: a name that is a product
     /// or standard ("EPUB", "PDF") reads the same in every language, and the
     /// rest are localized.
     package var displayName: String {
         switch self {
+        case .webVTT: return TimedTextFormat.webVTT.name
+        case .subRip: return TimedTextFormat.subRip.name
         case .epub: return "EPUB"
         // Translators: Name of the book format of a plain text file (.txt), shown in a book's information, the format column, and the duplicate finder.
         case .txt: return InterfaceText.line("bookFormat.displayName.txt", "Plain Text")
@@ -164,7 +178,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .iworkKeynote: return "Keynote Presentation"
         case .iworkNumbers: return "Numbers Spreadsheet"
         // The names that read the same in every language.
-        case .epub, .html, .ssml, .daisy, .pdf, .csv: return displayName
+        case .epub, .html, .ssml, .daisy, .pdf, .csv, .webVTT, .subRip: return displayName
         }
     }
 
@@ -199,6 +213,8 @@ package enum BookFormat: String, Codable, CaseIterable {
         switch self {
         case .epub: return ["epub"]
         case .txt: return ["txt"]
+        case .webVTT: return [TimedTextFormat.webVTT.fileExtension]
+        case .subRip: return [TimedTextFormat.subRip.fileExtension]
         case .markdown: return ["md", "markdown"]
         case .html: return ["html", "htm", "xhtml"]
         case .webarchive: return ["webarchive"]
@@ -302,7 +318,7 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// made an archive a batch, and does not now. Every other format
     /// TextMouth reads does.
     package var isBookBesideTracks: Bool {
-        isBookAmongOtherFiles && self != .comic && self != .spreadsheet && self != .csv
+        isBookAmongOtherFiles && captionFormat == nil && self != .comic && self != .spreadsheet && self != .csv
     }
 
     /// The extensions, in lowercase, that a package's track scan takes as
@@ -341,7 +357,7 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// HTML, and delimited text (FMT15). The other formats are read through
     /// their own readers, which know their encodings, so a recorded text
     /// encoding means nothing to them.
-    package var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv }
+    package var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv || captionFormat != nil }
 
     /// Whether the reader of this format checks for an import's Cancel as it
     /// reads the book's text, so Cancel stops the book at once and it is not
@@ -357,7 +373,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv,
              .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .picture, .comic:
             return true
-        case .epub, .txt, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
+        case .epub, .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
             return false
         }
     }

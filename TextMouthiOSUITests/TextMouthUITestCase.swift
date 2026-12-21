@@ -331,9 +331,10 @@ class TextMouthUITestCase: XCTestCase {
     /// on, nine of them with a start UIKit took 69 to 95 ms over (train 1126-2301).
     static let switchPress: TimeInterval = 0.25
 
-    /// Presses `control`, a switch's row, held for `switchPress` at 0.88 of its width: the row is one element whose
-    /// middle is its words, and the switch itself is at its trailing edge. Waits until it reads on when `isOn`, or off
-    /// otherwise, and fails with the screen's tree when it never does.
+    /// Presses `control`, a switch's row, held for `switchPress` on the switch itself, which is an element inside the row.
+    /// The row's middle is its words, and where a caption stands under them the switch is above the middle (New Recording's
+    /// level announcements, train 1220-0559). A row without such an element is pressed at 0.88 of its width. Waits until
+    /// it reads on when `isOn`, or off otherwise, and fails with the screen's tree when it never does.
     func press(
         switch control: XCUIElement,
         expecting isOn: Bool,
@@ -341,7 +342,9 @@ class TextMouthUITestCase: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).press(forDuration: Self.switchPress)
+        let inner = control.switches.firstMatch
+        let (pressed, across) = inner.exists ? (inner, 0.5) : (control, 0.88)
+        pressed.coordinate(withNormalizedOffset: CGVector(dx: across, dy: 0.5)).press(forDuration: Self.switchPress)
         let read = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", isOn ? "1" : "0"), object: control)
         XCTAssertEqual(
             XCTWaiter().wait(for: [read], timeout: Self.patience), .completed,
@@ -425,24 +428,41 @@ class TextMouthUITestCase: XCTestCase {
     /// could be touched could leave the rows under it unmade, because where a swipe's momentum ends moves with anything
     /// above that changes height (train 1128-2138, where Join Sync Folder… and the braille guess switch were missing).
     /// So the screen swipes up until `first` can be touched, then moves on a quarter of the screen at a time, by drags
-    /// that carry no momentum, until `last` can be touched too. It waits for the screen to be still after each move and
-    /// fails, with the tree, if the run never shows whole: at most twenty swipes and ten drags. The failure names the two
-    /// elements by their queries, since reading the label of one that is not there fails on its own.
+    /// that carry no momentum, until all of `last` is on the screen too. It waits for the screen to be still after each
+    /// move and fails, with the tree, if the run never shows whole: at most twenty swipes and ten drags. The failure names
+    /// the two elements by their queries, since reading the label of one that is not there fails on its own.
     func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
         /// Whether `element` is on the screen and can be touched.
         func showing(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
+        /// Whether `element` can be touched and its whole height is inside the window. A row whose top edge alone shows
+        /// can be touched, since XCUITest touches the middle of the part that shows, but a press at the row's own middle,
+        /// as `press(switch:expecting:in:)` makes, then lands below the screen (train 1221-0246: 12 of the restart
+        /// gesture row's 52 points showed, and its switch stayed off). Only the height counts: the list scrolls up and
+        /// down, and a section's header is wider than the window.
+        func showingWhole(_ element: XCUIElement) -> Bool {
+            guard showing(element) else { return false }
+            let window = app.windows.firstMatch.frame
+            return element.frame.minY >= window.minY && element.frame.maxY <= window.maxY
+        }
         try Self.repeatUntil(showing(first), atMost: 20) {
             app.swipeUp()
             try waitUntilStill(app)
         }
-        // From 70% of the screen's height to 45%: the press before the drag keeps it from flinging the list on.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
-        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        try Self.repeatUntil(showing(last), atMost: 10) {
+        // From 70% of the screen's height to 45%, which brings up the rows below; the other way when `last` stands
+        // partly above the window, where a swipe's momentum can leave it. The press before the drag keeps it from
+        // flinging the list on.
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+        let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        try Self.repeatUntil(showingWhole(last), atMost: 10) {
+            let above = last.exists && last.frame.minY < app.windows.firstMatch.frame.minY
+            let (from, to) = above ? (higher, lower) : (lower, higher)
             from.press(forDuration: 0.1, thenDragTo: to)
             try waitUntilStill(app)
         }
-        XCTAssertTrue(showing(first) && showing(last), "The rows from \(first) through \(last) never showed together:\n\(app.debugDescription)")
+        XCTAssertTrue(
+            showing(first) && showingWhole(last),
+            "The rows from \(first) through \(last) never showed together:\n\(app.debugDescription)"
+        )
     }
 
     /// Taps `element` until `expected` shows, at most three times, five
@@ -564,6 +584,13 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     // MARK: - The Reader's Sheets
+
+    /// A button that only the reader's screen has, which tells that screen from the Library. Play can't: the Library's
+    /// Continue row has one as soon as a book is open. VoiceOver passes over that one, but XCUITest lists it, behind a
+    /// sheet too.
+    func readersOwnButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Where Am I?"]
+    }
 
     /// Opens the reader's sheet from its control, waits for the sheet's
     /// navigation bar and for the button `element`, and returns the sheet's

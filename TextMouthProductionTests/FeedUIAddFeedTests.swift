@@ -642,6 +642,32 @@ final class FeedUIAddFeedTests: XCTestCase {
 
     // MARK: - The Escape Key
 
+    /// Subscribe can be pressed with New Folder open. Once it is checking
+    /// the address, only the sheet's Cancel can answer Escape.
+    func testEscapeStopsSubscribeWithDisabledFolderFields() throws {
+        let world = try FeedTestWorld(self, label: "FeedUISubscribeEscape")
+        guard startTurningTheRunLoop(world) else { return }
+        let model = AddFeedModel(center: world.center, parentPath: "", announce: { _ in })
+        model.address = world.server.url("/pending.xml").absoluteString
+        var cancels = 0
+        let sheet = AddFeedSheet(
+            model: model,
+            library: world.library.library,
+            feedFolders: LibraryFeedFolders(center: world.center),
+            onCreateFolder: { _, _ in .success(nil) },
+            onSubscribed: { _ in XCTFail("Unexpected subscription") },
+            onCancel: { cancels += 1 },
+            makingFolder: true
+        )
+        try withHostedView(sheet, size: NSSize(width: 520, height: 720), until: {
+            !self.newFolderNameFields(in: $0).isEmpty
+        }) { hosting in
+            try pressEscapeDuringFeedWork(in: hosting, world: world, path: "/pending.xml", start: model.subscribe)
+            XCTAssertEqual(cancels, 1)
+        }
+        XCTAssertTrue(waitUntil { !model.isWorking })
+    }
+
     /// While the new folder's fields are shown, Escape closes them, says
     /// so, and keeps the place chosen, rather than closing Add Feed; once
     /// they are closed, a second Escape presses the sheet's Cancel.
@@ -838,8 +864,8 @@ final class FeedTestWorldTeardownTests: XCTestCase {
     }
 
     /// Every feed engine a test makes besides its world's own comes from
-    /// `FeedTestWorld.engine(_:on:)`, whose teardown lands the engine's
-    /// writes before the world's folders go. An engine made by hand, whose
+    /// `makeFeedEngine(on:)`, whose teardown lands the engine's writes
+    /// before the test's folders go. An engine made by hand, whose
     /// teardown only stopped it, left a Delete Download's record write to
     /// fail once the sandbox was gone, and its failure was announced into
     /// `LibraryFeedMoveToFolderTests` on GitHub's runner. The files of all
@@ -851,17 +877,19 @@ final class FeedTestWorldTeardownTests: XCTestCase {
         let repository = AppSourceFile.folder.deletingLastPathComponent()
         // The Mac's tests, and the iPhone's two bundles of a few files each.
         let folders = [("TextMouthProductionTests", 51), ("TextMouthiOSTests", 1), ("TextMouthiOSUITests", 1)]
+        // The world's own engine, and the one helper that makes any other.
+        let makers = ["FeedTestSupport.swift", "FeedEngineTestSupport.swift"]
         var madeByHand: [String] = []
         for (folder, fewest) in folders {
             let sources = try AppSourceFile.all(in: repository.appendingPathComponent(folder, isDirectory: true), atLeast: fewest)
-            for source in sources where source.name != "FeedTestSupport.swift" {
+            for source in sources where !makers.contains(source.name) {
                 madeByHand += try Self.engineMakings(in: source.text).map { "\(folder)/\(source.path):\($0)" }
             }
         }
         XCTAssertEqual(
             madeByHand,
             [],
-            "make each engine with FeedTestWorld.engine(_:on:), whose teardown lands its writes before the world's folders go"
+            "make each engine with makeFeedEngine(on:), whose teardown lands its writes before the test's folders go"
         )
     }
 

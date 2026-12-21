@@ -50,6 +50,12 @@ Import questions.
   `presentWaiting()` waits for activation and an uncovered screen (`ListenerPlace.isLibraryCovered`).
   When both are waiting, it offers a question first, with password and collection requests ahead of other decisions.
 
+## Typed books and recordings
+<!-- id: import-authored-books; keys: AUTHORED_PACKAGE_LEFT, commitOnceSaved; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/TextDraft.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
+
+For a recording or typed book, `commitOnceSaved` requires a durable index before the caller can discard the take or draft.
+On failure TextMouth tries to remove the new package and logs `AUTHORED_PACKAGE_LEFT` with the path and reason if cleanup fails.
+
 ## Unanswered duplicates
 <!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
 
@@ -118,6 +124,8 @@ It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
 - while its audio is edited in the audio editor or saved from it (.audioBeingEdited, AudioEditActivity.isBeingEdited);
 - while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:), and is asked last, since a re-read ends by itself in a moment);
 - and when the old package or a file carried over is only in the cloud (.filesInCloud), which a replacement never downloads.
+  While sync is on, `OldPackage.pointerForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
+  Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.
 
 Reading a book again in another encoding is in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md).
 
@@ -128,8 +136,11 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
   - an edit on record (Book.editedText) or a content.md whose digest is not the one written (DuplicateReplacement.holdsUnwrittenText(_:of:hasher:), which a re-read in another encoding asks too), or
   - for an audiobook, a save its transcript's layer does not account for or the text of an edited transcript that stays behind;
 - the transcript, with the one kept before its cleanup;
+- the kept originals (B125, below);
 - the places; and
 - while sync is on, the sync's pointer (`.storeCopy.json`, `StoreFetch.carryPointer`), so the new copy is uploaded as the book's next version and an undo removes it with the rest.
+  If the pointer changed while originals were being copied or cannot be written into the new package, the replacement stops.
+  After a partial download, the first backup hashes all the new copy's own files, even tracks whose names, sizes and dates match the ones that were here.
 
 The transcript is kept only when the new copy's audio is proven to be the audio transcribed (fitted(_:to:index:sourceMatches:access:)), and nothing is hashed, since this runs on the main thread:
 - a book of one file whose content hash (Book.md5Hash) is the digest the transcript recorded for its file, whatever its name (the transcript's file is then renamed to the new copy's);
@@ -137,6 +148,25 @@ The transcript is kept only when the new copy's audio is proven to be the audio 
 - each file the same by path, size, and date (TranscriptTextLoader.audioCheck with no hasher).
 
 A file only in the cloud proves nothing, and a transcript of a later layout goes into the new package as it is.
+
+### Originals the new copy takes over
+<!-- id: replacement-originals; keys: B125, convertedOriginals, original-take.caf, audioEdits, Export, originalAdditions; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/BookOrigin.swift -->
+
+`OldPackage.originals(in:for:)` lists what is copied: `.convertedOriginals`, `audioEdits/originals` and `original-take.caf`.
+- The old copy's `edits.json` never comes along, so no edit history names these files and `AudioOriginalSweep` leaves them.
+- Where the new copy holds the same files by path and digest, nothing is copied; where it holds others, the old ones go into a subfolder named by a UUID, which Export walks.
+- A package has one place for an original take, so a different take stops the replacement (FU77).
+- A link, an unreadable folder or a file only in the cloud stops it before the old package is touched.
+
+The originals are copied first, off the main thread, and each is noted in `originalAdditions` before its copy begins, so a copy that stops partway is undone with the rest.
+
+### If a replacement fails
+<!-- id: replacement-rollback; keys: digest, content index, concurrent save; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
+
+The rollback checks the replacement's own write digest separately for text, index and record.
+After the final record write it must compare with that committed record's digest.
+Otherwise restoring an earlier snapshot could undo a later edit.
+
 ### Committing a replacement
 <!-- id: committing-replacement; keys: IndexNotSaved, commit order, Trash, hidden name, DUPLICATE_REPLACED, removeReplacedPackage, Edit Text session; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/ViewModels/TranscribedBooks.swift -->
 

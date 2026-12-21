@@ -32,7 +32,7 @@ struct PhoneTranscriptionPresentations: ViewModifier {
             .sheet(item: $presenter.sheet, onDismiss: { sheetClosed() }, content: { sheet in
                 PhoneTranscribeSheet(model: sheet)
             })
-            .alert(alert?.title ?? "", isPresented: isShowingAlert, presenting: alert) { shown in
+            .phoneAlert(alert?.title ?? "", isPresented: isShowingAlert, presenting: alert) { shown in
                 switch shown {
                 case .deletion(let request):
                     Button(TranscriptionWording.deleteButtonTitle, role: .destructive) {

@@ -194,7 +194,7 @@ extension TranscriptStore {
     /// transcript.json as its source and the user's content.md as its cache,
     /// so no load writes the text again over the edit; and the record is
     /// saved. content.md itself stays exactly as the user saved it. When the
-    /// record cannot take the index, transcript.json is put back as it was.
+    /// record cannot take the index, only our own transcript write is undone.
     ///
     /// Runs inside the storage work of the edit's check, and blocks while it
     /// reads and writes.
@@ -236,12 +236,18 @@ extension TranscriptStore {
         )
 
         let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let before = PackageFileBeforeInstall(transcriptURL)
+        guard before.keptBytes != nil else { throw TranscriptEditError.transcriptUnavailable }
         let written = try write(edit.transcript, into: book.tmbDirectory)
-        // Puts transcript.json back as it was, when the record does not take
-        // the edit: the text it describes is still the book's.
-        let restore = { _ = try? write(transcript, into: book.tmbDirectory) }
+        // The record can refuse this edit even after validation. Another
+        // writer's transcript must survive either failure.
+        var saved = false
+        defer {
+            if !saved {
+                before.putBack(overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: logTag)
+            }
+        }
         guard let stamp = FileStamp(of: transcriptURL) else {
-            restore()
             throw TranscriptTextError.notFingerprinted
         }
         let source = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(written))
@@ -259,20 +265,12 @@ extension TranscriptStore {
         var index = audioIndex
         index.transcript = layer
         if let failure = layer.validationFailure(against: index) {
-            restore()
             throw TranscriptEditError.unindexable(failure)
         }
-        let committed: Book?
-        do {
-            committed = try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil)
-        } catch {
-            restore()
-            throw error
-        }
-        guard let committed else {
-            restore()
-            return nil
-        }
+        guard let committed = try LibraryPersistenceService.saveContentAnalysis(
+            for: book, index: index, cacheFormatVersion: nil
+        ) else { return nil }
+        saved = true
         return TakenEdit(committed: committed, text: TranscriptText(chapters: chapters, index: layer), source: source)
     }
 }

@@ -28,6 +28,38 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(world.library.syncFeeds?.map(\.id), [show.id])
     }
 
+    /// A record that can't be read now is neither a deletion nor an invitation to replace it, so no feed syncs until
+    /// every record reads. One that reads and can't be decoded never will: the other feeds go on syncing, and what
+    /// brings this one back is their sync.
+    func testFeedsSyncUnlessARecordCantBeReadNow() async throws {
+        let world = try FeedTestWorld(self, label: "SyncUnreadableFeed")
+        let show = try feed(in: world), other = try feed(in: world, address: "https://sync.example/other.xml")
+        let files = FileManager.default, file = FeedPaths.recordFile(of: show.id, in: world.recordsFolder)
+        /// How many copies of the record's unusable files are kept beside it.
+        func copies() throws -> Int {
+            try files.contentsOfDirectory(atPath: world.recordsFolder.path).filter { $0.hasPrefix(file.lastPathComponent + ".") }.count
+        }
+        try files.createDirectory(at: world.recordsFolder, withIntermediateDirectories: true)
+        try FeedRecordCoding.encoder().encode(FeedRecord(feed: other)).write(to: FeedPaths.recordFile(of: other.id, in: world.recordsFolder))
+        // A folder in the record's place can't be read, as a file can't on a disk that doesn't answer.
+        try files.createDirectory(at: file, withIntermediateDirectories: false)
+        await world.center.store.load()
+        XCTAssertNil(world.center.syncFeeds)
+
+        try files.removeItem(at: file)
+        let earlier = try copies()
+        let damaged = Data(#"{"feed":"damaged"}"#.utf8)
+        try damaged.write(to: file)
+        await world.center.store.load()
+        XCTAssertEqual(world.center.syncFeeds?.map(\.id), [other.id])
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+        XCTAssertEqual(try copies(), earlier + 1, "a copy is kept before the sync writes over it")
+
+        try FeedRecordCoding.encoder().encode(FeedRecord(feed: show)).write(to: file)
+        await world.center.store.load()
+        XCTAssertEqual(world.center.syncFeeds.map { Set($0.map(\.id)) }, [show.id, other.id])
+    }
+
     /// A feed another device subscribed to gets a record here, its episodes out before it arrived not new.
     func testNewFeedGetsARecord() async throws {
         let world = try FeedTestWorld(self, label: "SyncFeedHostAdd")
@@ -60,6 +92,25 @@ final class SyncFeedHostTests: XCTestCase {
         await waitFor("the feed another device added is checked") {
             world.center.store.record(of: show.id)?.item("guid:ep-1") != nil
         }
+    }
+
+    /// A refresh landing while sync applied its changes keeps both
+    /// identities. Exercise the actual store as well as the pure merge.
+    func testIncomingReceiptsNeverReplaceConcurrentLocalArrivals() async throws {
+        let world = try FeedTestWorld(self, label: "SyncFeedReceipts")
+        await world.start()
+        let start = try feed(in: world)
+        let local = WebFetcher.digest(ofText: "local")
+        let remote = WebFetcher.digest(ofText: "remote")
+        var here = start
+        here.rememberItems([local])
+        world.center.store.add(FeedRecord(feed: here))
+        var there = start
+        there.rememberItems([remote])
+        let changes = SyncFeedApplication(feedsToChange: [there], startFeeds: [start.id: start])
+        let failed = await world.center.applySync(changes)
+        XCTAssertTrue(failed.isEmpty)
+        XCTAssertEqual(world.center.store.record(of: start.id)?.feed.seenItemDigests, [local, remote])
     }
 
     /// A synced change of a feed's settings and its subscription lands through the engine.
@@ -200,5 +251,45 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertNotNil(world.center.store.record(of: show.id))
         XCTAssertTrue(applied.contains(.feed(show.id, .presence)))
         XCTAssertFalse(applied.contains(.feed(gone, .presence)))
+    }
+
+    /// Another device's Unsubscribe counts as applied only once the feed's record on disk has it, at every
+    /// sync until then: the next launch would read the old record, and the sync would take its subscription
+    /// for one made here, and subscribe every device again.
+    func testAFeedsKeysWaitUntilItsRecordIsOnDisk() async throws {
+        let world = try FeedTestWorld(self, label: "SyncFeedHostUnsaved")
+        await world.start()
+        let shows = [try feed(in: world), try feed(in: world, address: "https://sync.example/other.xml")]
+        shows.forEach { world.center.store.add(FeedRecord(feed: $0)) }
+        await world.center.store.flush()
+        let file = FeedPaths.recordFile(of: shows[0].id, in: world.recordsFolder)
+        let obstruction = try WriteObstruction.place(at: file)
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        let source = world.library.library
+        let keys = Set(shows.map { SyncKey.feed($0.id, .unsubscribed) })
+        /// The merge's landing, with what it does to the feeds.
+        func land(_ feeds: SyncFeedApplication) async -> Set<SyncKey> {
+            await world.library.applySync(SyncApplication(
+                library: source, booksToAdd: [], booksToRemove: [], movesPackages: false, entriesToRecord: [:],
+                appliedKeys: keys, feeds: feeds
+            ), from: source)
+        }
+
+        let landed = await land(SyncFeedApplication(feedsToChange: shows.map { show in
+            var theirs = show
+            theirs.unsubscribedDate = date
+            return theirs
+        }))
+        XCTAssertEqual(landed, [.feed(shows[1].id, .unsubscribed)])
+        // This run of the app holds the change already, so the next merge has nothing left to do to the feed.
+        let again = await land(SyncFeedApplication())
+        XCTAssertEqual(again, [.feed(shows[1].id, .unsubscribed)])
+
+        obstruction.clear()
+        world.center.store.saveUnsavedRecords()
+        let once = await land(SyncFeedApplication())
+        XCTAssertEqual(once, keys)
+        let saved = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file))
+        XCTAssertEqual(saved.feed.unsubscribedDate, date)
     }
 }

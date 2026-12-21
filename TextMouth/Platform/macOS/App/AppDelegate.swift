@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // From the start, so that a window VoiceOver entered before its first control came is known (B104).
+        VoiceOverLanding.shared.start()
         // The default data directory on a first launch, and the data
         // directory's folders, its Logs folder among them, so the line below
         // goes there. While the library isn't available it goes to this
@@ -313,6 +315,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Include even the last edit before Command-Q.
+        NewFromTextModel.flushEditors()
+        TextDraftStore.shared.drain()
         // An Ogg conversion's afconvert ends with the app, at once, rather
         // than running on beside nothing (REV17a); the hidden file it was
         // writing is cleaned up by the next conversion of that book.

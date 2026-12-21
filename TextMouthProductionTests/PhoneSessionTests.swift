@@ -222,6 +222,76 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing)
     }
 
+    /// Deleting a book closes its reader before its files go, whichever
+    /// screen asked, such as Settings' Find Duplicate Books (FR91): the
+    /// deleted copy would otherwise play on, with no row to stop it from. The
+    /// other open book stays as it was.
+    func testDeletingTheBookThatPlaysClosesItsReaderFirst() throws {
+        let pair = try makePlayingPair("PhoneDeletePlaying")
+        var wasClosedWhenItsFilesWent: Bool?
+
+        let outcome = pair.world.library.removeBooksAndDeleteReturningOutcome([pair.firstBook], deletePackage: { _ in
+            wasClosedWhenItsFilesWent = pair.first.hasClosed
+        })
+
+        XCTAssertTrue(outcome.succeeded, "\(outcome)")
+        XCTAssertEqual(wasClosedWhenItsFilesWent, true)
+        XCTAssertNil(pair.world.library.bookByID(pair.firstBook.id))
+        XCTAssertNil(pair.session.listeningReader)
+        XCTAssertFalse(pair.second.hasClosed, "The other open book closed with it")
+        XCTAssertTrue(pair.session.reader === pair.second)
+    }
+
+    /// A checked book may still be playing behind another one. The
+    /// shared removal owns the only close, after Edit Mode validates.
+    func testEditModeClosesOnlyTheConfirmedReaderOnce() throws {
+        let pair = try makePlayingPair("PhoneEditDelete")
+        let library = pair.world.library
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .allItems, folderPath: ""))
+        rows.toggleEditing(selecting: pair.firstBook.id)
+        let books = try XCTUnwrap(rows.editBar?.selected)
+        let request = rows.removalQuestion(for: books, syncIsOn: false)
+        var closed: [UUID] = []
+        let close = library.readerCloser
+        library.readerCloser = { id in
+            closed.append(id)
+            close(id)
+        }
+        defer { library.readerCloser = close }
+        let result = rows.removeConfirmed(request, syncIsOn: false) { chosen in
+            XCTAssertFalse(pair.first.hasClosed)
+            return library.removeBooksAndDeleteReturningOutcome(chosen) { _ in
+                XCTAssertTrue(pair.first.hasClosed)
+            }
+        }
+        XCTAssertTrue(result.succeeded)
+        XCTAssertEqual(closed, [pair.firstBook.id])
+        XCTAssertFalse(pair.second.hasClosed)
+        XCTAssertNil(rows.editSelection)
+    }
+
+    /// Delete Everything closes every book open from the folder, the one on
+    /// screen and the one playing behind it.
+    func testDeletingAFolderClosesTheBooksOpenFromIt() throws {
+        let pair = try makePlayingPair("PhoneDeleteFolder")
+        let config = ConfigService.shared
+        let movedToTrash = config.config.moveToTrashInsteadOfDeleting
+        // For good, as on an iPhone, so nothing reaches the real Trash.
+        config.config.moveToTrashInsteadOfDeleting = false
+        defer { config.config.moveToTrashInsteadOfDeleting = movedToTrash }
+        let folder = BookFolder(name: pair.world.folder.path)
+        pair.world.library.library.folders = [folder]
+
+        pair.world.library.removeFolderAndEverything(folder)
+
+        XCTAssertFalse(pair.world.library.showError, pair.world.library.errorMessage ?? "")
+        XCTAssertTrue(pair.world.library.library.books.isEmpty)
+        XCTAssertTrue(pair.first.hasClosed, "The deleted book behind the screen plays on")
+        XCTAssertTrue(pair.second.hasClosed, "The deleted book on screen is still open")
+        XCTAssertNil(pair.session.reader)
+        XCTAssertNil(pair.session.listeningReader)
+    }
+
     // MARK: - Engaging
 
     /// A mistaken double-tap on a row leaves the book as it was: still "New",

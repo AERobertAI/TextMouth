@@ -43,14 +43,6 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
         )
     }
 
-    /// Turns VoiceOver on, or stops the test with the record's lines.
-    @available(iOS 27.0, *)
-    private func turnOn(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws {
-        guard record.action("enable", { try service.enable() }) else {
-            throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
-        }
-    }
-
     // MARK: - What VoiceOver Says
 
     /// Fails unless VoiceOver said each of `expected` in that order, each in one utterance that holds all its words, in

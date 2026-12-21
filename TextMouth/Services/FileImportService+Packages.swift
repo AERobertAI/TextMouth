@@ -507,7 +507,7 @@ extension FileImportService {
             epubPublisher: metadata?.epub?.publisher,
             epubPublicationDate: metadata?.epub?.publicationDate,
             epubISBN: metadata?.epub?.isbn,
-            epubLanguage: metadata?.epub?.language,
+            epubLanguage: metadata?.language,
             epubIdentifier: metadata?.epub?.identifier,
             epubVersion: metadata?.epub?.epubVersion,
             // The text the user changed with Edit Text stays in content.md,

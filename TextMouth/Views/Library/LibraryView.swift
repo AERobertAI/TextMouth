@@ -216,6 +216,8 @@ struct LibraryView: View {
     /// File > New from Text... can present the sheet through the router
     /// whichever window is key (TODO A05).
     @Binding var showTextInput: Bool
+    /// The window owns the editor even when the library drive goes away.
+    var textHub = NewFromTextHub()
     let onOpenBook: (Book) -> Void
     /// What VoiceOver calls the View pop-up, whose items are the names of
     /// the views it offers. Until October 30, 2026 it was a segmented picker
@@ -317,6 +319,13 @@ struct LibraryView: View {
                 libraryContent
             }
         }
+        // The command belongs to the window even when its list changes.
+        .onChange(of: showTextInput, initial: true) { _, requested in
+            guard requested else { return }
+            showTextInput = false
+            textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)
+            textHub.showRequested()
+        }
         // Outside the list, so the window is followed while it is closed too.
         .background(WindowAccessor(
             onWindowFound: { window in
@@ -377,8 +386,7 @@ struct LibraryView: View {
         // outside Folders, and no row for a feed's folder where the Feeds
         // section lists its feed, whose row stands for it and takes its
         // rotor entry (FR03).
-        let folderRows = shownFolderRows(of: folders)
-        let subfolders = folderRows.shown
+        let subfolders = feedFolders.folderRows(folders, at: location).shown
         let lastBook = libraryViewModel.lastOpenedBook
         // The feed whose folder this is, if it is one (FR03): its items are
         // listed, and its summary bar counts them, even before any download.
@@ -388,7 +396,8 @@ struct LibraryView: View {
             hasDisplayedBooks: !allBooks.isEmpty || feedID != nil
         )
 
-        VStack(spacing: 0) {
+        // Give the list and the sheets separate expressions to type-check.
+        let listWithToolbar = VStack(spacing: 0) {
             // While the library index cannot be read, keep that visible after
             // the recovery sheet closes, with a way back to its options.
             if libraryViewModel.indexRecovery != nil {
@@ -468,8 +477,7 @@ struct LibraryView: View {
                     defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
                     booksInCloud: cloudStates.countInTheCloud(allBooks),
                     booksKept: cloudStates.countKept(allBooks, in: keptBooks),
-                    focusIdentifier: focusTarget == .timeSummary ? voiceOverFocusID : nil,
-                    shouldTriggerFocus: focusTarget == .timeSummary,
+                    takesFirstVoiceOverFocus: focusTarget == .timeSummary,
                     livePositions: libraryViewModel.livePositions,
                     feedSummary: summary,
                     feedCount: summary == nil ? LibraryFeedsSectionRows.feeds(at: location, center: feedFolders.center).count : 0
@@ -513,21 +521,10 @@ struct LibraryView: View {
                 }
             }
             .searchable(text: $searchText, prompt: LibraryListWording.searchPrompt)
-            .accessibilityRotor(LibraryListWording.booksRotor) {
-                // Each title as its row shows it ("Hobbit, The" while sorting
-                // passes over articles), in the list's order.
-                ForEach(libraryViewModel.booksRotorEntries(of: books, articles: articles)) { entry in
-                    AccessibilityRotorEntry(entry.label, id: entry.id)
-                }
-            }
-            .accessibilityRotor(LibraryListWording.foldersHeader) {
-                // Each folder here, as its row says it, or, for a feed's
-                // folder the Feeds section's row stands for, moving to that
-                // row (FR03).
-                ForEach(folderRows.rotorEntries) { entry in
-                    AccessibilityRotorEntry(entry.label, id: entry.id)
-                }
-            }
+            .modifier(LibraryRotors(
+                books: { libraryViewModel.booksRotorEntries(of: books, articles: articles) },
+                folders: { shownFolderRows(of: folders).rotorEntries }
+            ))
             #if os(macOS)
             .onDeleteCommand {
                 // Delete key removes all selected books (either selection mechanism)
@@ -753,6 +750,8 @@ struct LibraryView: View {
             takesCommand: takesCommand,
             openShownSettings: { openFolderSettings(folderSettingsTarget) }
         ))
+
+        listWithToolbar
         // Library index recovery: presented at launch when library.json
         // cannot be read, and again from the recovery banner.
         .sheet(isPresented: $libraryViewModel.showIndexRecoveryOptions) {
@@ -850,24 +849,6 @@ struct LibraryView: View {
             moveSelectedBook: { moveSelectedBookInManualOrder(direction: $0) },
             changeReadingList: { changeReadingList($0, with: selectedBooks) }
         ))
-        .sheet(isPresented: $showTextInput) {
-            TextInputView(
-                onAdd: { title, author, text in
-                    // Made at the Reading List, the book joins it, and goes
-                    // to the folder this window showed last (FR09).
-                    libraryViewModel.createBookFromText(
-                        title: title,
-                        author: author,
-                        text: text,
-                        toFolder: currentFolderPath,
-                        from: ImportOrigin(window: hostWindow),
-                        addingToReadingList: location.addsImportedBooksToReadingList
-                    )
-                    showTextInput = false
-                },
-                onCancel: { showTextInput = false }
-            )
-        }
         // Rename folder sheet, handed its folder, so it never opens empty.
         .sheet(item: $folderToRename) { folder in
             RenameFolderSheet(
@@ -1110,8 +1091,7 @@ struct LibraryView: View {
                 for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
             ))
             .accessibilityHint(LibraryListWording.continueHint)
-            .accessibilityIdentifier(voiceOverFocusID)
-            .background(StandardVoiceOverFocus(delay: 1.2))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true))
         }
     }
 
@@ -1488,7 +1468,7 @@ struct LibraryView: View {
     /// `folders`, the folders directly inside this location
     /// (`LibraryFeedFolders.folderRows(_:at:bookCount:)`, FR03).
     private func shownFolderRows(of folders: [BookFolder]) -> LibraryFolderRows {
-        feedFolders.folderRows(folders, at: location, articles: libraryViewModel.leadingArticles) {
+        feedFolders.folderRows(folders, at: location, articles: libraryViewModel.leadingArticles) { [libraryViewModel] in
             libraryViewModel.bookCount(inFolderTree: $0.fullPath)
         }
     }
@@ -1903,7 +1883,7 @@ struct LibraryView: View {
         return LibraryInfoRow.selected(
             selectedBookIDs,
             editSelection: editSelection,
-            folders: shownFolderRows(of: libraryViewModel.subfoldersOf(currentFolderPath)).shown,
+            folders: feedFolders.folderRows(libraryViewModel.subfoldersOf(currentFolderPath), at: location).shown,
             // In the order the Feeds section shows them.
             feeds: LibraryFeedsSectionRows.rows(at: location, center: feedFolders.center, articles: articles),
             // The Books section's rows, where the view shows that section.
@@ -2172,23 +2152,7 @@ struct LibraryView: View {
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(AddToLibraryWording.buttonHint)
-        .modifier(LibraryFocusTargetModifier(
-            isEnabled: focusTarget == .importButton
-        ))
-    }
-
-    private struct LibraryFocusTargetModifier: ViewModifier {
-        let isEnabled: Bool
-
-        func body(content: Content) -> some View {
-            if isEnabled {
-                content
-                    .accessibilityIdentifier(voiceOverFocusID)
-                    .background(StandardVoiceOverFocus(delay: 1.2))
-            } else {
-                content
-            }
-        }
+        .modifier(InitialVoiceOverFocusModifier(isTarget: focusTarget == .importButton))
     }
 
     /// Move the currently selected book up or down in the order the list

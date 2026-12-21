@@ -587,6 +587,9 @@ struct DataDirectoryCheck {
     /// (`LibraryFileAwaited.identityNotKnown`): the check then lets it open,
     /// and the library is given a new identity as it starts.
     var opensWithoutItsIdentity = false
+    /// Whether the device is locked now, so the files of the default
+    /// location may be ones it keeps shut (B98).
+    var isDeviceLocked = false
 
     /// What the check found.
     enum Outcome: Equatable {
@@ -646,8 +649,17 @@ struct DataDirectoryCheck {
     /// The check itself, on a thread that leaves dataless files in the cloud.
     private func assess(itemStatus: any CloudItemStatusProviding, pending: inout [URL]) -> Outcome {
         if isDefaultLocation {
-            // Today's first-run behavior: created when missing, never refused.
-            return .available(try? LibraryIdentity.read(in: root), relocatedTo: nil)
+            do {
+                return .available(try LibraryIdentity.read(in: root), relocatedTo: nil)
+            } catch where isDeviceLocked {
+                // iOS can start TextMouth before the iPhone's first unlock
+                // after a restart, when every file is there and none can be
+                // read. The library is not damaged: it waits, untouched.
+                return .unavailable(.identityUnreadable(folder: root.path, reason: error.localizedDescription))
+            } catch {
+                // Today's first-run behavior: created when missing, never refused.
+                return .available(nil, relocatedTo: nil)
+            }
         }
         switch FolderState(of: root) {
         case .folder:

@@ -83,7 +83,7 @@ extension ReaderViewModel {
 
     /// Update the observable reader copy and the durable library/package copy
     /// together so icons refresh immediately and values survive reopening.
-    private func persistPlaybackSkipUnits(forward: SkipUnit, backward: SkipUnit) {
+    func persistPlaybackSkipUnits(forward: SkipUnit, backward: SkipUnit) {
         book.localSkipForwardUnit = forward.rawValue
         book.localSkipBackwardUnit = backward.rawValue
         libraryViewModel.updateLocalSkipUnits(

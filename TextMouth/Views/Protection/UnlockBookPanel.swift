@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 import TextMouthArchives
 import TextMouthParsers
 
@@ -15,6 +16,16 @@ struct UnlockPromptState: Equatable {
     /// Whether an attempt is under way (a large archive takes a moment),
     /// during which Unlock does nothing.
     var isWorking = false
+
+    /// What the iPhone's password field is called when a panel comes up by
+    /// itself, for books being added or for an archive: its `question`, or
+    /// why the last password was refused, and the field. VoiceOver lands on
+    /// the field as the keyboard comes up, which cuts off words announced
+    /// with it, and a braille display shows the field.
+    func fieldLabel(asking question: String) -> String {
+        if let failure { return SentenceWording.joined([failure, ProtectionWording.passwordLabel]) }
+        return SentenceWording.commaJoined([question, ProtectionWording.passwordLabel])
+    }
 }
 
 /// What the person chose in the panel.
@@ -68,7 +79,37 @@ struct UnlockBookPanel: View {
     /// Whether the field has focus.
     @FocusState private var fieldFocused: Bool
 
+    /// A long translation, large text and the keyboard must fit together.
     var body: some View {
+        #if os(iOS)
+        ScrollView { panel }
+            .scrollDismissesKeyboard(.interactively)
+            // iOS keeps a picture of the screen for the app switcher, which
+            // must never show a password in plain text. What was typed
+            // stays, as dots: a look at Control Center would otherwise
+            // empty the field without a word, and Unlock would then do
+            // nothing. UIKit tells of it: SwiftUI's scene phase never
+            // changes here, since the app's scene has a UIKit delegate.
+            .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
+                showsPassword = false
+            }
+        #else
+        panel
+        #endif
+    }
+
+    /// Keep the Mac's row and use a column on the phone, including
+    /// at accessibility text sizes.
+    private var buttonLayout: AnyLayout {
+        #if os(iOS)
+        AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        #else
+        AnyLayout(HStackLayout())
+        #endif
+    }
+
+    /// The same controls in both apps, in VoiceOver order.
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(heading ?? ProtectionWording.heading(title: title))
                 .font(.title2)
@@ -97,12 +138,15 @@ struct UnlockBookPanel: View {
                     .accessibilityIdentifier("unlock.remove")
             }
 
-            HStack {
+            buttonLayout {
                 Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("unlock.cancel")
                 if let importLocked {
                     Button(ProtectionWording.importLocked, action: importLocked)
+                        #if os(iOS)
+                        .disabled(state.isWorking)
+                        #endif
                         .accessibilityHint(ProtectionWording.importLockedHint)
                         .accessibilityIdentifier("unlock.importLocked")
                 }
@@ -112,6 +156,9 @@ struct UnlockBookPanel: View {
                     .accessibilityIdentifier("unlock.unlock")
             }
         }
+        #if os(iOS)
+        .fixedSize(horizontal: false, vertical: true)
+        #endif
         .padding(20)
         .frame(maxWidth: 480, maxHeight: .infinity, alignment: .center)
         .frame(maxWidth: .infinity)
@@ -151,6 +198,8 @@ struct UnlockBookPanel: View {
         .accessibilityHint(ProtectionWording.passwordHint)
         .accessibilityIdentifier("unlock.password")
         #if os(iOS)
+        .accessibilityLabel(heading.map { state.fieldLabel(asking: $0) } ?? ProtectionWording.passwordLabel)
+        .privacySensitive()
         .textContentType(.password)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()

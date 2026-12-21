@@ -1,5 +1,6 @@
 import AVFAudio
 import Combine
+import os
 import TextMouthBase
 import UIKit
 
@@ -17,7 +18,9 @@ final class PhoneAudioSession {
     static let shared = PhoneAudioSession()
 
     /// What an earlier event means for a later one.
-    private var policy = PhoneAudioEventPolicy()
+    private var policy = PhoneAudioEventPolicy() {
+        didSet { shareWhetherSoundsMayPlay() }
+    }
     /// Whether the category was set: at launch, and again after a media reset.
     private var isConfigured = false
     /// The notification observers, kept for as long as the app runs. Apple
@@ -53,7 +56,9 @@ final class PhoneAudioSession {
 
     /// How many parts of the app hold the session for recording: the Record
     /// screen, from when it opens until it closes (`beginRecordingHold()`).
-    private var recordingHolds = 0
+    @Published private(set) var recordingHolds = 0 {
+        didSet { shareWhetherSoundsMayPlay() }
+    }
     /// Whether the session is held for recording: its category is then the
     /// record-and-play one, no book may start, and nothing lets it go.
     var isHeldForRecording: Bool { recordingHolds > 0 }
@@ -165,14 +170,9 @@ final class PhoneAudioSession {
         ))
         // Each publisher tells as its value is about to change, so the commands
         // are read a turn later, on the main queue, when the change is in.
-        let units = Publishers.Merge3(
+        let units = Publishers.Merge(
             reader.$book.map { _ in () },
-            reader.settingsViewModel.objectWillChange.map { _ in () },
-            // Settings keeps each kind's unit in the preferences, not in the
-            // settings model, so a change there is heard here.
-            NotificationCenter.default
-                .publisher(for: UserDefaults.didChangeNotification, object: TextMouthRuntime.current.preferences)
-                .map { _ in () }
+            reader.settingsViewModel.objectWillChange.map { _ in () }
         )
         .receive(on: DispatchQueue.main)
         .sink { [weak reader] in
@@ -283,6 +283,8 @@ final class PhoneAudioSession {
             return
         }
         nowPlaying.prepareReadersForSessionDeactivation()
+        // Noted first, so that no short sound starts behind the session's end.
+        policy.sessionLetGo()
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             DiagnosticLog.event(.playback, "AUDIO_SESSION_DEACTIVATED: other apps were told they may resume")
@@ -323,6 +325,73 @@ final class PhoneAudioSession {
         policy.listenerPaused()
     }
 
+    // MARK: - Short Sounds
+
+    /// Whether a short sound may play now (B49): only while the app holds an
+    /// active session, and never while it's held for recording. A sound never
+    /// activates the session, changes its category, or lets it go, so it can
+    /// neither take the audio from another app nor change how the book plays.
+    ///
+    /// The sounds ask on their own queue, right before they play
+    /// (`SystemSoundEffectPlayer`), since `AVAudioPlayer` would activate a
+    /// session that isn't active. Nothing waits for audio under the lock (B07).
+    nonisolated static var soundsMayPlay: Bool {
+        soundPermission.withLock { $0 }
+    }
+    /// What `soundsMayPlay` answers, kept by `shareWhetherSoundsMayPlay()`.
+    nonisolated private static let soundPermission = OSAllocatedUnfairLock(initialState: false)
+
+    /// Gives the sounds' queue the answer as it is now, after each change of
+    /// what it's made of.
+    private func shareWhetherSoundsMayPlay() {
+        let mayPlay = policy.isActive && !isHeldForRecording
+        Self.soundPermission.withLock { $0 = mayPlay }
+    }
+
+    /// Readies the audio for a short sound's preview in Settings, and answers
+    /// whether it may play: in the session the app holds, mixed with another
+    /// app's audio, or in a session asked for as the voice's preview asks for
+    /// it (`PhoneSoundPreview`).
+    func previewMayStart() -> Bool {
+        let way = PhoneSoundPreview(
+            isActive: policy.isActive,
+            isHeldForRecording: isHeldForRecording,
+            anotherAppPlays: AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+        )
+        switch way {
+        case .join: return true
+        case .mix: return activateMixing()
+        case .ask: return audioMayStart()
+        }
+    }
+
+    /// Makes the session active beside another app's audio, which plays on.
+    /// The next Play sets the reader's category again (`isConfigured`).
+    private func activateMixing() -> Bool {
+        isConfigured = false
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try session.setActive(true)
+            policy.previewActivated()
+            DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATED: mixing, for a sound's preview")
+            return true
+        } catch {
+            DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATION_FAILED: mixing, for a sound's preview, \(Self.describe(error))")
+            PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
+            return false
+        }
+    }
+
+    /// The app is coming back to the screen. iOS ends the session of an app it
+    /// suspends, and since iOS 16 tells no one (`startObserving()`), so a
+    /// session that no book plays in may be gone. It counts as let go: a sound
+    /// would otherwise activate it anew, and stop what another app has begun.
+    func returnsToTheScreen() {
+        guard !aBookPlaysOrWaits() else { return }
+        policy.sessionLetGo()
+    }
+
     // MARK: - Recording
 
     /// Holds the session for recording (FR53, phase R1): its category
@@ -335,6 +404,9 @@ final class PhoneAudioSession {
     func beginRecordingHold() {
         recordingHolds += 1
         guard recordingHolds == 1 else { return }
+        // The recorder activates the session and lets it go by itself, so
+        // after the hold only the next Play knows that it's active.
+        policy.sessionLetGo()
         setRecordingCategory()
     }
 
@@ -511,8 +583,16 @@ private final class AttachedReader {
     /// Follows the reader's units for the lock screen's commands.
     let unitSubscription: AnyCancellable
 
+    /// Phone-specific steps live outside the settings model.
+    private let steps: PreferenceObserver
+
+    /// Unlike the publishers above, a preference reports after its write,
+    /// so the lock screen can read the new pair immediately.
     init(reader: ReaderViewModel, unitSubscription: AnyCancellable) {
         self.reader = reader
         self.unitSubscription = unitSubscription
+        steps = PreferenceObserver(keys: PhoneDefaults.remoteCommandKeys, in: TextMouthRuntime.current.preferences) { [weak reader] _ in
+            reader?.nowPlayingService.phoneRemoteCommandsMayHaveChanged()
+        }
     }
 }

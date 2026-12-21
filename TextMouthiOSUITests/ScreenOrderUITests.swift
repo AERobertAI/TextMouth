@@ -16,6 +16,40 @@ import XCTest
 /// A failed order prints the whole order found.
 final class ScreenOrderUITests: TextMouthUITestCase {
 
+    /// A choice replaces the value controls under Condition 1. The editor
+    /// must keep its other unsaved edits and read the updated test as a whole.
+    func testViewEditorKeepsTheDraftAcrossChoiceSheets() throws {
+        let app = try launch(sendingTheBook: false)
+        openSettings(in: app)
+        try pressInSettings("Views", until: app.buttons["New View…"], in: app)
+        let editor = app.navigationBars["New View"]
+        tap(app.buttons["New View…"], until: editor, in: app, what: "New View…")
+
+        /// A navigation bar with the row's title distinguishes the list
+        /// from a pop-up. Wait for the presenter to finish dismissing it.
+        func choose(_ value: String, from row: String) {
+            let bar = app.navigationBars[row]
+            tap(app.buttons[row], until: bar, in: app, what: row)
+            let option = app.buttons[value]
+            XCTAssertTrue(option.appears(within: Self.patience))
+            option.tap()
+            XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+            XCTAssertTrue(editor.appears(within: Self.patience))
+        }
+
+        choose("Any Condition", from: "Match")
+        choose("Format", from: "Add Condition")
+        XCTAssertTrue(app.buttons["Condition 1 format"].appears(within: Self.patience))
+        choose("Reading State", from: "Condition 1")
+        choose("Finished", from: "Condition 1 reading state")
+        XCTAssertFalse(app.buttons["Condition 1 format"].exists)
+        XCTAssertEqual(app.buttons["Match"].value as? String, "Any Condition")
+        XCTAssertEqual(app.buttons["Condition 1"].value as? String, "reading state is Finished")
+        XCTAssertEqual(app.buttons["Condition 1 reading state"].value as? String, "Finished")
+        editor.buttons["Cancel"].tap()
+        XCTAssertTrue(app.alerts["Discard your changes?"].appears(within: Self.patience))
+    }
+
     // MARK: - Add to Library
 
     /// The Add to Library sheet reads its title, Cancel, "Open Book…" with the
@@ -126,10 +160,10 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Rewind on resume unit",
             "Text",
             "End of book behavior",
-            "Close sleep timer sheet after setting a timer", "Shake to restart the timer",
+            "Close sleep timer sheet after setting a timer", "Shake to restart the timer", "Enable restart-timer gesture",
             "Move VoiceOver to the spoken paragraph", "Highlight each word", "Play from VoiceOver's place",
             "Ask before opening web links", "Use the book's style",
-            "Book content height", "Hide skip buttons from VoiceOver",
+            "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
             // Transcription's language row and the Mac's offer switch, after Pictures (FU54, DR27).
             "Transcription language", "Offer to transcribe after importing an audiobook",
@@ -137,6 +171,15 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Reading Statistics",
             "Version", "Share Logs…",
         ], in: elements)
+        // Storage's counts are individual facts. Its original audio day
+        // control must expose its unit on the same element as its label.
+        assertOrder([
+            "Confirm before removing a book", "Library Statistics", "Books", "Folders", "TMB Packages",
+            "Find duplicate books", "Redo text extraction", "Original audio", "Days to keep an original",
+            "Preview filters before applying", "Play half a second after each move", "Filter Presets…",
+            "Reading Statistics",
+        ], in: elements)
+        XCTAssertEqual(elements.first { $0.label == "Days to keep an original" }?.value, "1 day", Self.describe(elements))
         // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular,
         // after the braille rows and before the removal setting: its switches, its choice row, and its three steppers,
         // each in its place. Checked in a list of its own: a section added between the braille rows and Feeds goes in
@@ -155,6 +198,62 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             let stepper = elements.first { $0.label == label }
             XCTAssertEqual(stepper?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
+    }
+
+    /// Open the actual sheet without selecting a cue or pressing Preview.
+    /// Distinct label and value checks catch a combined form row that hides
+    /// either the choice or the second button from a braille display. One
+    /// choice is opened and cancelled: a list with the sound in force marked,
+    /// not a pop-up menu, which would lose VoiceOver's place as it closes.
+    func testSoundsOffersEachChoiceAndPreviewInReadingOrder() throws {
+        let app = try launch(sendingTheBook: false)
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let row = app.buttons["Sounds"]
+        try scrollToTheRun(from: row, through: row, in: app)
+        XCTAssertEqual(row.value as? String, "On")
+        let sheet = app.navigationBars["Sounds"]
+        tap(row, until: sheet, in: app, what: "Sounds")
+        // The sheet's bar comes before its list has rows. Read the sheet once the volume is there: a swipe made
+        // before then could carry the top of the list out of the tree before it was read. A slider that never
+        // comes shows the whole tree, so the failure tells a missing slider from one with another name.
+        let volume = app.sliders["Sound effect volume"]
+        XCTAssertTrue(volume.appears(within: Self.patience), "Sounds has no Sound effect volume slider:\n\(app.debugDescription)")
+        let elements = try elementsScrolling(in: app)
+        let events = [
+            ("Play", "Two notes up"), ("Pause", "Two notes down"),
+            ("Skip Forward", "Three notes up"), ("Skip Backward", "Three notes down"),
+            ("Where Am I (Start)", "High notes up"), ("Where Am I (End)", "High notes down"),
+        ]
+        var labels = ["Sounds", "Done", "Enable Sound Effects", "Sound effect volume"]
+        // The slider itself, not the first element with its label: the row that holds it can carry the same
+        // label (a form row's own element comes before its content in the tree) and has no value of its own.
+        // What shares the label is named in the message, so a failure says which element it met.
+        let volumes = elements.filter { $0.label == "Sound effect volume" }
+        XCTAssertEqual(
+            volumes.first { $0.type == .slider }?.value, "50 percent",
+            "The volume slider does not say its value; elements labelled so: \(volumes.map { "\($0.type.rawValue): \($0.value ?? "no value")" }); "
+                + "all: \(Self.describe(elements))"
+        )
+        for (event, value) in events {
+            let label = "\(event) sound"
+            labels += [label, "Preview " + label]
+            XCTAssertEqual(elements.first { $0.label == label }?.value, value, label)
+        }
+        assertOrder(labels + ["Reset all sound effects to defaults"], in: elements)
+
+        let last = "Where Am I (End) sound"
+        tap(app.buttons[last], until: app.navigationBars[last], in: app, what: last)
+        assertOrder([
+            last, "Cancel", "None", "Two notes up", "Two notes down", "Three notes up", "Three notes down",
+            "High notes up", "High notes down",
+        ], in: try elementsOfSheet(titled: last, in: app))
+        XCTAssertTrue(app.buttons["High notes down"].isSelected, "The sound in force is not marked selected")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars[last].waitForNonExistence(timeout: Self.patience), "Cancel left the list open")
+        XCTAssertEqual(app.buttons[last].value as? String, "High notes down", "Cancel changed the sound")
+
+        sheet.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done left Sounds open")
     }
 
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.

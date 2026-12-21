@@ -786,7 +786,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// the request runs.
     func testHostedWindowStaysHiddenWhenVoiceOverFocusIsRequested() {
         let target = Button("Target") {}
-            .modifier(InitialVoiceOverFocusModifier(isTarget: true, delay: 0.05))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true))
 
         withHostedView(target, until: { _ in true }) { hostingView in
             let window = hostingView.window

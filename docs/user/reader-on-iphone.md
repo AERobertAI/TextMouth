@@ -5,9 +5,13 @@ Part of [TextMouth's documentation](../../README.md).
 The Mac's reader windows are in [Reader windows](reader-windows.md); this page says how the iPhone's reader is laid out and what VoiceOver reads there.
 
 ## What VoiceOver passes, in order
-<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
+<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift -->
 
-After Back and the title, VoiceOver passes these, one swipe each:
+When you open a book, VoiceOver goes to Play once the controls are ready.
+When you open Headings, it goes to the current heading or, if that heading isn't listed, the first one.
+If you used the Headings button, closing the sheet takes you back to it.
+
+If you start at Back and swipe past the title, VoiceOver passes these, one swipe each:
 
 - Book content.
 - Skip backward, Play, and Skip forward.
@@ -19,8 +23,14 @@ After Back and the title, VoiceOver passes these, one swipe each:
 - Previous in Reading List and Next in Reading List, only for a book opened from the Reading List.
 - Show text as, last.
 
-Play is adjustable: swipe up or down on it to move forward or back by the navigation unit, which can be a heading, so the reader has no Previous Heading or Next Heading buttons.
-Skip backward and Skip forward make the same moves.
+Swipe up on Play for Skip forward or down for Skip backward.
+Each has its own unit, so you can go forward 30 seconds and back 10, or move by heading in either direction.
+The lock screen, Control Center, and AirPods use the same two units.
+In Settings, under Navigation, "Navigation unit for text books" and "Navigation unit for audiobooks" each open a sheet with Skip Forward and Skip Backward, then a heading "Second skip" with a second Skip Forward and Skip Backward, 30 seconds each until you choose, and Done.
+The second pair applies to every book of that kind, and has no choice per book.
+A skip button's VoiceOver actions include the second step, and touching and holding the button opens a menu with it.
+On a keyboard, add Shift to a skip shortcut for the second step, unless that combination already has a shortcut of its own.
+When you change a step while VoiceOver is on its button, it says the new step, and for the second pair it begins "Second skip".
 Settings has a switch, Hide skip buttons from VoiceOver, which is off; turn it on and VoiceOver passes over the skips, which stay for touch, Voice Control, and Switch Control.
 
 ## Moving to another book
@@ -54,7 +64,7 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 - While the book plays, a new passage replaces the text about every 10 seconds, under the same rules.
 
 ## Book Actions and the Sleep Timer
-<!-- id: iphone-reader-book-actions; keys: menu, Sleep Timer, Reset Timer, Cancel Timer, shake, Search in Book, Voice, focus; src: TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift -->
+<!-- id: iphone-reader-book-actions; keys: menu, Sleep Timer, Reset Timer, Cancel Timer, shake, Search in Book, Voice, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift -->
 
 - Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
@@ -63,15 +73,27 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 - Speak Info and Speak Full Info are the menu's last two items, for every book, and are also actions of the Book Actions button: swipe up or down on it to one of them, then double tap.
   Each says the book's summary and opens nothing.
   With VoiceOver on, it speaks behind VoiceOver's own speech while the book goes on playing; with VoiceOver off, it speaks in TextMouth's voice, with the book paused until the summary ends (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
-- Search in Book has two switches after its status line, Match Case and Use regular expression, both off until you turn them on; each change searches again.
+- Search in Book opens on the Search text field.
+  After the status line are two switches, Match Case and Use regular expression.
+  Both start off, and each change searches again.
+  In a text book, Display after them chooses whether each result says its place as a percentage, a time or, where the book has several pages, a page.
+  It starts at Percentage each time you open the sheet.
+- VoiceOver's rotor lists the headings in Headings, the results in Search in Book and the bookmarks in Bookmarks.
+  Turn it to Heading Levels, Search Results or Bookmarks, then swipe up or down.
   To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
+- [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.
+  The book stays open.
+  When the sheet closes, VoiceOver returns to Book Actions; after a move it says where the episode went.
 - Edit Audio… follows Export this book, for the audiobooks whose Library row offers it and by the same rule; Describe Pictures…, for a book with pictures to describe, comes after them.
   Neither opens a sheet of the reader's.
   Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
-- Edit Text… and Edit Manifest… come next, just before Speak Info and Speak Full Info, each only for a book the Mac offers its command for: Edit Text… for a text book that is no feed's article and has no password, and for a transcribed audiobook; Edit Manifest… for an audiobook of tracks.
+- Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
+  Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
+- Just before Speak Info, [Speak Import Progress](import-progress-and-errors.md#cancel-and-speaking-the-overlay) appears while files are being copied or imported, and Speak Download Progress while a feed download runs.
+  VoiceOver reads the latest progress after the menu closes.
 - While a timer runs, the Sleep Timer shows after Skip forward with the time left.
   Double tap it to open the Sleep Timer sheet, or choose one of its actions first:
   - Reset Timer starts it again at its full length and plays the book, and VoiceOver's focus stays on the control;
@@ -261,9 +283,9 @@ Today's limits:
   - how many swipes it takes to go from the text to Play in a long chapter.
 
 ## Settings for the reader
-<!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer, Follow in Braille, Reading; src: TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
+<!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer, Follow in Braille, Reading; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift, TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Settings has these rows for the reader, the first seven under Reading:
+Settings has these rows for the reader, the first eight under Reading:
 - Move VoiceOver to the spoken paragraph, off.
   While VoiceOver is in the book's text, it moves on with the speech: in the formatted text, VoiceOver goes to each new paragraph; in the plain text, the text moves on under VoiceOver, as the switch's earlier name, Follow in Braille, did.
   Once VoiceOver leaves the text, it stays where you put it.
@@ -277,7 +299,16 @@ Settings has these rows for the reader, the first seven under Reading:
   Its caption names those four kinds of book and ends "What is read aloud stays the same."
 - Book content height, Short, Medium, or Tall: about 6, 12, or 18 lines of text, Medium until you choose, and never more than 55% of the screen.
 - Hide skip buttons from VoiceOver.
+- Sounds, the short sounds for Where Am I?, Play, Pause, and the skips (see [Sound effects](reader-speech-problems.md#sound-effects)).
 - Shake to restart the timer, under Sleep Timer.
+- Enable restart-timer gesture, under Sleep Timer, is off at first.
+  Turn it on to [restart the timer from headphones](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer).
+  Under Gesture pattern, choose the command for each step, as in "Step 1".
+  To take it out, use the next button, "Remove step 1".
+  Add gesture step follows the steps, then Current pattern and the Gesture time window slider, from half a second to ten seconds.
+  You can have one to eight steps.
+  VoiceOver stays on Add or on the next step's Remove button and reads the pattern.
+  Remove the last step and focus goes to the step before it instead.
 - Text, in its own section after Punctuation Pauses: the rules that change what the voice says, and Repeated Symbols (see [Text rules on the iPhone](settings.md#text-rules-on-the-iphone)).
 
 This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word, Play from VoiceOver's place, Ask before opening web links, and Use the book's style travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).

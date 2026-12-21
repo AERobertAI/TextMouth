@@ -20,26 +20,35 @@ enum PhoneLibraryFolderSheet: Hashable {
 /// A sheet a Library screen presents.
 enum PhoneLibrarySheet: Identifiable {
     /// Library view's choices.
-    case libraryView
+    case libraryView(LibraryViewDefinitionList)
     /// Sort's choices.
-    case sort
+    case sort(PhoneLibraryChoices.SortOffer)
     /// The Reading List's options (FR88).
     case readingListOptions
+    /// The local list of books still recoverable on this phone.
+    case recentlyDeleted
     /// The Book Info sheet of the book with this ID.
     case bookInfo(UUID)
     /// One of the folder sheets.
     case folder(PhoneLibraryFolderSheet)
+    /// Edit Mode keeps the original request while sync changes the list.
+    case moveSelection(PhoneFolderSheetModel)
     /// The Export sheet of the book with this ID.
     case export(UUID)
     /// The Export sheet of every book in the folder at this path and below it.
     case exportFolder(String)
+    /// Keep the named books even when the list changes under Export.
+    case exportSelection([Book])
 
     /// One sheet at a time, told apart by what it is for.
     var id: String {
         switch self {
+        case .moveSelection: "moveSelection"
+        case .exportSelection: "exportSelection"
         case .libraryView: "libraryView"
         case .sort: "sort"
         case .readingListOptions: "readingListOptions"
+        case .recentlyDeleted: "recentlyDeleted"
         case .bookInfo(let bookID): "bookInfo-\(bookID.uuidString)"
         case .folder(let sheet): "folder-\(sheet.hashValue)"
         case .export(let bookID): "export-\(bookID.uuidString)"

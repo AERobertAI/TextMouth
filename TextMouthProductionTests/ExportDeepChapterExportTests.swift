@@ -703,6 +703,86 @@ final class ExportDeepChapterExportTests: XCTestCase {
         XCTAssertEqual(longer.buttons.last?.keyEquivalent, "\u{1b}")
     }
 
+    /// Cancel can be in a different language from macOS. Its position and
+    /// title must never put Escape on Save or Discard.
+    func testEscapeIsIndependentOfTheCancelButtonsLanguage() {
+        let alert = NSAlert()
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Discard")
+        let cancel = alert.addEscapeButton(withTitle: "Annuler")
+
+        XCTAssertEqual(cancel.keyEquivalent, "\u{1b}")
+        XCTAssertTrue(cancel.keyEquivalentModifierMask.isEmpty)
+        XCTAssertEqual(alert.buttons.filter { $0.keyEquivalent == "\u{1b}" }, [cancel])
+        XCTAssertNil(alert.accessoryView)
+    }
+
+    /// Interface Text can call Discard “Cancel” and Cancel “Keep Editing”.
+    /// Leave AppKit's automatic assignment in place until the safe button is added.
+    func testEscapeCannotDiscardWhenDiscardIsTitledCancel() {
+        let alert = NSAlert()
+        let save = alert.addButton(withTitle: "Save")
+        let discard = alert.addButton(withTitle: "Cancel")
+        let keep = alert.addEscapeButton(withTitle: "Keep Editing")
+
+        XCTAssertEqual(save.keyEquivalent, "\r")
+        XCTAssertTrue(discard.keyEquivalent.isEmpty)
+        XCTAssertEqual(alert.buttons.filter { $0.keyEquivalent == "\u{1b}" }, [keep])
+        XCTAssertTrue(keep.keyEquivalentModifierMask.isEmpty)
+    }
+
+    /// The library lease question needs an explicit answer. Removing an
+    /// accidental bare Escape leaves a different key combination intact.
+    func testARequiredChoiceHasNoBareEscape() {
+        let alert = NSAlert()
+        let first = alert.addButton(withTitle: "Continue")
+        first.keyEquivalent = "\u{1b}"
+        first.keyEquivalentModifierMask = []
+        let quit = alert.addButton(withTitle: "Quit")
+        quit.keyEquivalent = "\u{1b}"
+        quit.keyEquivalentModifierMask = .option
+        alert.reserveEscape(for: nil)
+
+        XCTAssertEqual(first.keyEquivalent, "\r")
+        XCTAssertTrue(first.keyEquivalentModifierMask.isEmpty)
+        XCTAssertEqual(quit.keyEquivalent, "\u{1b}")
+        XCTAssertEqual(quit.keyEquivalentModifierMask, .option)
+        XCTAssertNil(alert.accessoryView)
+    }
+
+    /// An alert whose safe answer is the default keeps Return too. Use
+    /// a test target instead of opening the alert or launching Finder.
+    func testEscapePressesOnlyTheDefaultAcknowledgement() throws {
+        let alert = NSAlert()
+        let ok = alert.addButton(withTitle: "OK")
+        // The later Show in Finder button could itself be named Cancel.
+        // Reproduce the collision even on a Mac in another language.
+        let show = alert.addButton(withTitle: "Cancel")
+        show.keyEquivalent = "\u{1b}"
+        show.keyEquivalentModifierMask = []
+        alert.reserveEscape(for: ok)
+        let pressed = Acknowledgement()
+        ok.target = pressed
+        ok.action = #selector(Acknowledgement.press)
+        let key = try XCTUnwrap(alert.accessoryView as? SilentKeyEquivalentView)
+        let event = try XCTUnwrap(keyDown(.escape, in: alert.window))
+
+        XCTAssertEqual(alert.buttons.count, 2)
+        XCTAssertEqual(ok.keyEquivalent, "\r")
+        XCTAssertTrue(show.keyEquivalent.isEmpty)
+        XCTAssertFalse(key.isAccessibilityElement())
+        XCTAssertTrue(key.performKeyEquivalent(with: event))
+        XCTAssertEqual(pressed.count, 1)
+    }
+
+    /// Counts only the test alert's OK button.
+    @MainActor private final class Acknowledgement: NSObject {
+        private(set) var count = 0
+
+        /// AppKit calls this on a click or an equivalent key.
+        @objc func press() { count += 1 }
+    }
+
     /// Each button's response is its answer, by position, and anything else,
     /// such as the alert being taken down by Stop, is Cancel Export.
     func testTheAlertsResponsesAreAnswers() {

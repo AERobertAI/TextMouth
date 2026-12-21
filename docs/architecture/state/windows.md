@@ -58,14 +58,11 @@ A reader window's book changing in place (0.2.5): listening goes on to the next 
   The new view registers the same NSWindow in onWindowFound, and registerReaderWindow(_:openReader:) replaces any earlier entry for a window, so an ordinary close unregisters as always. markBookOpened runs in the new view's onAppear, and reader windows are still not restored.
   The teardown of the old reader is its own.
   NowPlayingService, the media coordinator, and the window's SleepTimerService key everything by readerID, so the old reader's close() clears, pauses, and unregisters only itself, and stops the window's timer only if it still owns it (the reader that took the window over owns it already).
-  A switched window is the same window, which nothing announces, so the reader that takes it over:
-  - claims the switch request in attach(to:) once its window is found (a reader made for a new window finds none)
-  - and sees to the window's focus once its book has loaded (placeFocusAfterSwitchIfDue(), through windowAwaitingFocusAfterLoad):
-    - SwitchedWindowFocus.place(in:) notes StandardVoiceOverFocusTriggerView.focusPostCount(of:) as the load ends,
-    - and 1.6 seconds later (checkDelay) acts only in the key window and only when no trigger posted in that window since the load (shouldPlace(postsAtTheLoad:postsNow:windowIsKey:)),
-    - finding the element marked voiceOverFocusID and placing focus once (placeFocus).
-
-  The play button's own trigger does the same when it runs, so VoiceOver is never told twice; that a switched window's focus lands as a new window's does has not been checked by hand with VoiceOver.
+- The new reader claims the switch in `attach(to:)` when it finds its window.
+  When the book loads, `SwitchedWindowFocus.place(in:)` notes the window's count of [VoiceOver arrivals](voiceover-landing.md#where-voiceover-lands).
+  SwiftUI can reuse the controls, so the window may get no new arrival.
+  After 1.6 seconds the fallback asks for the marked control only if the window is still in front and the count has not changed.
+  A key, a click, another landing or a sheet opening cancels the fallback.
 
 ### The registry of open readers and when it publishes
 <!-- id: open-readers-registry-publish; keys: openBookIDs, isBookOpenNow, openBookIDsNow, openReaderCounts, StateObject, AttributeGraph, B22, publish; src: TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouthProductionTests/RunLoopWaiting.swift -->

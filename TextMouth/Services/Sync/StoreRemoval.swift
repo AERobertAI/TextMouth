@@ -263,7 +263,7 @@ struct StoreRemoval: Sendable {
         } catch SyncProblem.damaged(let path) {
             throw SyncRemovalRefusal.changedHere(path)
         }
-        return files.filter { StoreBackup.role(of: $0.path) == "content" }.map { file in
+        return files.filter { $0.role == "content" }.map { file in
             let size = (try? file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let attributes = try? FileManager.default.attributesOfItem(atPath: file.url.path)
             return OwnFile(
@@ -334,6 +334,7 @@ struct StoreRemoval: Sendable {
         let byPath = Dictionary(manifest.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         for file in files {
             guard let entry = byPath[file.path], entry.size == file.size,
+                  !PackageFileNames.isKeptCopy(file.path) || entry.reservedContent,
                   (try? FileDigest.sha256(of: file.url)) == entry.sha256 else { throw SyncRemovalRefusal.changedHere(file.path) }
         }
     }
@@ -390,10 +391,10 @@ struct StoreRemoval: Sendable {
     /// atomically, after the proof and before any file goes.
     private func writePointer(for manifest: StoreManifest, manifestName: String, in package: URL, previous: StorePointer) throws {
         let files = manifest.files.map { file -> StorePointer.File in
-            let isOwn = StoreBackup.role(of: file.path) == "content"
+            let isOwn = file.isBookFile
             let here = !isOwn && FileManager.default.fileExists(atPath: package.appendingPathComponent(file.path).path)
             let modified = previous.files.first { $0.path == file.path }?.modified ?? 0
-            return StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: modified, onThisDevice: here)
+            return file.pointerEntry(here: here, modified: modified)
         }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,

@@ -29,12 +29,23 @@ struct BookSearchTiming: BookSearchTimes {
     /// time (`ReaderViewModel.audioCharsPerSecond` characters a second), so a
     /// chapter begins where the lengths of those before it add up.
     static func forTranscript(_ transcript: TranscriptText, audioChapters: [Chapter]) -> BookSearchTiming {
+        BookSearchTiming(
+            transcript: transcript,
+            chapterStarts: chapterStarts(textLengths: audioChapters.map(\.text.utf16Length))
+        )
+    }
+
+    /// Where each audio chapter begins, in seconds from the start of the
+    /// book, given each chapter's text length in UTF-16 units: the one rule
+    /// for the loaded book (`forTranscript`) and for a stored index, which
+    /// records the same lengths (`LibrarySearchAudioPlaces`).
+    static func chapterStarts(textLengths: [Int]) -> [TimeInterval] {
         var starts: [TimeInterval] = []
         var elapsed: TimeInterval = 0
-        for chapter in audioChapters {
+        for length in textLengths {
             starts.append(elapsed)
-            elapsed += AudioBookParser.time(forCharacterOffset: chapter.text.utf16Length)
+            elapsed += AudioBookParser.time(forCharacterOffset: length)
         }
-        return BookSearchTiming(transcript: transcript, chapterStarts: starts)
+        return starts
     }
 }

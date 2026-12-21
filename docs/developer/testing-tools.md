@@ -23,11 +23,12 @@ The tests in the first five bullets are not load-sensitive, each made to wait fo
 - Still load-sensitive, by design: the performance baselines and the audiobook-open benchmark; the other classes that count body runs after fixed warm-ups keep the same risk (Q56).
 
 ## The build train
-<!-- id: build-train; keys: train, queue, TestBuild, train/base, hung test, request, GitHub Actions, wait-for-result; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py, Scripts/agents/heavy_lock.py, Scripts/agents/github_run.py, Scripts/test/run-area.py, TextMouthProductionTests/ContentIndexValidationTests.swift -->
+<!-- id: build-train; keys: train, queue, TestBuild, train/base, hung test, request, GitHub Actions, wait-for-result; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py, Scripts/agents/heavy_lock.py, Scripts/agents/github_run.py, Scripts/test/source_rules.py, Scripts/test/run-area.py, TextMouthProductionTests/ContentIndexValidationTests.swift -->
 
 The build train, `Scripts/agents/build-train.py`, is how agents build.
 Agents do not build on their own, since their builds froze the Mac.
 An agent commits its work on its branch and asks the train to test it (`build-train.py request --agent SLUG --branch BRANCH [--classes A,B] [--areas x,y] [--note TEXT] [--now]`), and one scheduled build every hour, on the hour (`build-train.py loop`, or `run` for one), pools every waiting request.
+`request` checks the [source rules](#check-the-lines-a-branch-adds) on the commit it will queue and refuses a breach unless you give `--anyway` for a deliberate break.
 A test that hangs doesn't hold the train: when a run writes nothing to its log for 15 minutes, the train kills its test host, which fails that test as a crash, and the run goes on with the tests after it.
 That watches only the train's own copy of the app.
 
@@ -135,24 +136,30 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
   The whole suite, `all`, took about 16 minutes of test time when it was last measured.
 
 ## Check the lines a branch adds
-<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
+<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/source_rules.py, Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
 
-Check the lines a branch adds, without building, in seconds.
-They compare against `main`; `LINT_BASE=REF` on the `make` line compares against another branch point.
+The checks on added lines compare against `main` unless you set `LINT_BASE=REF` on the `make` line.
 
 - `make lint-tests` runs
+  - `source_rules.py`, which checks the whole working tree against rules from the Swift tests, including where shared code may name iPhone types, which helpers tests use and how imports carry the Reading List choice.
+    Run it before asking for a train, to fix the lines without waiting for the hosted tests.
+    `make check` and the merge script run it.
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
-  - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, a loop that goes on querying the app after its condition holds.
+    Its `async-blocking-wait` rule, an error, also reads the iPhone's unit tests: an `async` test that waits by blocking, itself or in a helper of its file, holds the main actor that should do the work.
+    Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)` there.
+  - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, which goes on querying the app after its condition holds.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
-    It reports its findings, and takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
-  - `test-diff.py`, which lists what the branch did to tests that already existed: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out test code, or changed a fixture.
+    It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
+  - `test-diff.py`, which lists what the branch did to existing tests: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out code, or changed a fixture.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
-  It passes when the function holding the line silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
+  It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
   It fails a bare `PhoneAppModel()` too.
   Why, and what it cannot see: [Speech a hosted test makes](../architecture/state/hosted-test-sandbox.md#speech-a-hosted-test-makes).
 - The `real-sound-effects` rule is an error for a `SoundEffectService` made without a player of the test's own, a `SystemSoundEffectPlayer`, or a bare `PhoneAppModel()`, unless the test is kept to GitHub.
 - The `real-alert-sound` rule is an error for a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view, since AppKit plays the alert sound for a key no view takes; use `SilentTestWindow`.
-- `make lint-a11y` runs `a11y-lint.py`, which flags SwiftUI lines that VoiceOver or the keyboard cannot use: a control with no VoiceOver label or action, a tap with no VoiceOver action, a drag with no keyboard alternative, and the like.
+- `make lint-a11y` runs `a11y-lint.py` for unnamed controls, taps without actions and drags without keys.
+  `section-sheet` finds sheets and alerts on a `Section` or `ForEach` where each row would present one.
+  `sheet-escape` finds new Mac sheets without Escape.
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check` on the catalog, as its first step.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The engine over the stand-in drive (FR43, sections 4 and 6): a device's
 /// identity, what it keeps in its outbox, what an exchange copies, and what
@@ -23,6 +24,34 @@ final class SyncEngineTests: XCTestCase {
     private func makeDrive(_ sandbox: URL) -> (drive: SyncTestDrive, folder: SyncFolder) {
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
         return (drive, SyncFolder(root: drive.root, access: drive))
+    }
+
+    /// The upload waits across a removal, both before and after its mark arrives.
+    func testLateBackupCannotOutrankRemoval() async throws {
+        let files = local(try makeSandboxDirectory("late-backup"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        let row = SyncTestFixtures.book()
+        let content = SyncTestFixtures.content(of: row)
+        try await engine.record(library: SyncTestFixtures.library(books: [row]))
+        let scan = await engine.beginBackup()
+        let removed = SyncTestFixtures.entry(.book(row.id, .presence), .null, wall: scan.wall + 1)
+        let sent = try await engine.recordContent(content, for: row.id, replacing: nil, scanned: scan)
+        XCTAssertTrue(sent)
+        let entry = await engine.entry(for: .book(row.id, .content))
+        XCTAssertEqual(entry?.stamp, scan)
+        XCTAssertEqual(entry?.bringsBack(from: removed), false)
+
+        try await engine.record(library: Library())
+        let replaced = try await engine.recordContent(content, for: row.id, replacing: content.manifest, scanned: scan)
+        XCTAssertFalse(replaced)
+        let other = SyncTestFixtures.book()
+        try await engine.record(library: SyncTestFixtures.library(books: [other]))
+        let first = await engine.beginBackup()
+        try await engine.record(library: Library())
+        let accepted = try await engine.recordContent(SyncTestFixtures.content(of: other), for: other.id, replacing: nil, scanned: first)
+        XCTAssertFalse(accepted)
+        let late = await engine.entry(for: .book(other.id, .content))
+        XCTAssertNil(late)
     }
 
     // MARK: - Identity
@@ -119,6 +148,210 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(drive.copiedNames.count, 2, "the change file and the snapshot")
     }
 
+    /// Losing the baseline cannot turn a stale title into a new edit,
+    /// even after a backup has written content into the empty file.
+    /// The date on a newer place still counts (B109).
+    func testLostBaselineDefersToKnownTitleAndKeepsNewerPlace() async throws {
+        let files = local(try makeSandboxDirectory("lost-title"), "a")
+        var row = SyncTestFixtures.book(title: "A")
+        var place = ReadingPosition(characterOffset: 1)
+        place.lastUpdated = Date(timeIntervalSince1970: 1_000)
+        row.readingPosition = place
+        let original = try SyncEngine(local: files, identity: identity())
+        try await original.record(library: SyncTestFixtures.library(books: [row]))
+        try files.saveBaseline(SyncProjection())
+        let reopened = try SyncEngine(local: files, identity: identity())
+        try await reopened.recordContent(SyncTestFixtures.content(of: row), for: row.id)
+        row.title = "Z"
+        place.characterOffset = 42
+        place.lastUpdated = Date(timeIntervalSince1970: 2_000)
+        row.readingPosition = place
+        let library = SyncTestFixtures.library(books: [row])
+        try await reopened.record(library: library)
+        let again = try await reopened.record(library: library)
+        XCTAssertEqual(again.recorded, 0)
+        let applied = await reopened.application(for: library, voices: nil)
+        XCTAssertEqual(applied.library.books.first?.title, "A")
+        XCTAssertEqual(applied.library.books.first?.readingPosition, place)
+        let entry = await reopened.entry(for: .book(row.id, .position))
+        XCTAssertEqual(entry?.stamp.wall, 2_000_000)
+    }
+
+    /// A feed can finish loading after the first library record. A
+    /// stale copy then must not revive a deleted subscription (B109).
+    func testLostBaselineAlsoCoversFeedsLoadedLater() async throws {
+        let files = local(try makeSandboxDirectory("lost-feed"), "a")
+        let original = try SyncEngine(local: files, identity: identity())
+        let address = try XCTUnwrap(URL(string: "https://example.com/program.xml"))
+        let feed = Feed(feedURL: address, folderID: UUID(), subscribedDate: Date(timeIntervalSince1970: 1_000))
+        try await original.record(library: Library(), feeds: [feed])
+        try await original.record(library: Library(), feeds: [])
+        try files.saveBaseline(SyncProjection())
+        let reopened = try SyncEngine(local: files, identity: identity())
+        try await reopened.record(library: Library())
+        try await reopened.record(library: Library(), feeds: [feed])
+        let applied = await reopened.application(for: Library(), feeds: [feed], voices: nil)
+        XCTAssertEqual(applied.feeds.feedsToRemove, [feed.id])
+    }
+
+    /// With both index and baseline gone, invented folder IDs would
+    /// duplicate a folder renamed elsewhere. Recover the original ID.
+    func testRebuildWithDamagedBaselineUsesTheLocalRegisters() async throws {
+        let root = try makeSandboxDirectory("lost-both")
+        let store = UUID()
+        let preferences = makeSandboxedPreferences("lost-both")
+        SyncPreferences.bookmark.write(Data([1]), to: preferences)
+        SyncPreferences.storeID.write(store, to: preferences)
+        let files = SyncLocalFiles(dataDirectory: root, storeID: store)
+        let engine = try SyncEngine(local: files, identity: identity())
+        let shelf = BookFolder(name: "Talks")
+        let row = SyncTestFixtures.book(folderPath: shelf.fullPath)
+        var original = SyncTestFixtures.library(books: [row], folders: [shelf])
+        original.readingList = ReadingList(bookIDs: [row.id], continuation: .stop)
+        try await engine.record(library: original)
+        try Data([0]).write(to: files.baselineURL)
+        let saved = try XCTUnwrap(SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences))
+        let rebuilt = SyncTestFixtures.library(books: [row], folders: [BookFolder(name: shelf.name)])
+        let restored = saved.restoringArrangement(of: rebuilt, readingList: true)
+        XCTAssertEqual(restored.folders.map(\.id), [shelf.id])
+        XCTAssertEqual(restored.readingList, original.readingList)
+        XCTAssertFalse(files.loadBaseline().hasLibraryRecord)
+    }
+
+    /// A recovery from a package that missed the latest save must not
+    /// send a cleared place, missing bookmark or old speed to the store,
+    /// nor bring back a bookmark deleted since.
+    func testRecoveryOfAnOlderRecordKeepsItsNewerReadingState() async throws {
+        let files = local(try makeSandboxDirectory("older-record"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        var older = SyncTestFixtures.book()
+        var newer = older
+        var place = ReadingPosition(characterOffset: 89)
+        place.lastUpdated = Date(timeIntervalSince1970: 9_000)
+        newer.readingPosition = place
+        newer.lastOpened = place.lastUpdated
+        newer.localWPM = 275
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 12)
+        let deleted = Bookmark(number: 1, chapterIndex: 0, characterOffset: 34)
+        older.bookmarks = [deleted]
+        try await engine.record(library: SyncTestFixtures.library(books: [older]))
+        newer.bookmarks = [mark]
+        try await engine.record(library: SyncTestFixtures.library(books: [newer]))
+        let rebuilt = SyncTestFixtures.library(books: [older])
+        let first = try await engine.record(library: rebuilt, readAgain: true)
+        let second = try await engine.record(library: rebuilt)
+        XCTAssertEqual([first.recorded, second.recorded], [0, 0])
+        let applied = await engine.application(for: rebuilt, voices: nil)
+        let restored = try XCTUnwrap(applied.library.books.first)
+        XCTAssertEqual(restored.readingPosition, place)
+        XCTAssertEqual(restored.lastOpened, newer.lastOpened)
+        XCTAssertEqual(restored.bookmarks.map(\.id), [mark.id])
+        XCTAssertEqual(restored.localWPM, 275)
+    }
+
+    // MARK: - Keys of a later TextMouth
+
+    /// A device with a recorded library, to whose own files a later TextMouth then added keys before the listener went
+    /// back to this version.
+    private struct DeviceWithLaterKeys {
+        let files: SyncLocalFiles
+        let library: Library
+        /// What the files held before those keys came.
+        let registers: SyncRegisters, baseline: SyncProjection
+        /// The items added, each with its file and the list it is in.
+        let added: [(file: URL, list: String, items: [JSONValue])]
+    }
+
+    /// Such a device. The keys are of a kind never heard of here, and for a field of the book that was edited by hand.
+    private func makeDeviceWithLaterKeys(_ name: String) async throws -> DeviceWithLaterKeys {
+        let files = local(try makeSandboxDirectory(name), "a")
+        let shelf = BookFolder(name: "Talks")
+        var row = SyncTestFixtures.book(folderPath: shelf.fullPath)
+        row.markEditedByHand([.author])
+        var library = SyncTestFixtures.library(books: [row], folders: [shelf])
+        library.readingList = ReadingList(bookIDs: [row.id], continuation: .stop)
+        let engine = try SyncEngine(local: files, identity: identity())
+        try await engine.record(library: library)
+        let registers = files.loadRegisters(), baseline = files.loadBaseline()
+
+        let values: [(key: String, value: JSONValue)] = [
+            ("laterKind/0a1b2c", .bool(true)),
+            ("book/\(row.id.uuidString.lowercased())/laterField", .object(["pace": .number(1.5), "since": .unsigned(.max)])),
+        ]
+        let stamp = JSONValue.object(["wall": .integer(1), "counter": .integer(0), "device": .string("dev-b")])
+        let added: [(file: URL, list: String, items: [JSONValue])] = [
+            (files.registersURL, "entries", values.map {
+                .object(["key": .string($0.key), "value": $0.value, "stamp": stamp, "byHand": .bool(true)])
+            }),
+            (files.baselineURL, "values", values.map { .object(["key": .string($0.key), "value": $0.value]) }),
+            (files.baselineURL, "byHand", [.string(values[1].key)]),
+        ]
+        for (file, list, items) in added {
+            guard case .object(var members) = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file)),
+                  case .array(let known)? = members[list] else {
+                XCTFail("\(file.lastPathComponent) has no list \(list)")
+                continue
+            }
+            // In front, as no order may matter to the reader.
+            members[list] = .array(items + known)
+            try SyncFormats.encode(JSONValue.object(members)).write(to: file)
+        }
+        return DeviceWithLaterKeys(files: files, library: library, registers: registers, baseline: baseline, added: added)
+    }
+
+    /// A later TextMouth's keys in this device's own files lose nothing else of those files. So the library is as it was
+    /// recorded, and nothing of it is sent as a new change (B119).
+    func testALaterTextMouthsKeysInOwnFilesSendNothing() async throws {
+        let device = try await makeDeviceWithLaterKeys("later-keys")
+        let registers = device.files.loadRegisters(), baseline = device.files.loadBaseline()
+        XCTAssertEqual(registers.entries, device.registers.entries)
+        XCTAssertEqual(registers.throughSeq, device.registers.throughSeq)
+        XCTAssertEqual(baseline.values, device.baseline.values)
+        XCTAssertEqual(baseline.byHand, device.baseline.byHand)
+
+        let sent = device.files.loadDevice()?.lastSeq
+        let reopened = try SyncEngine(local: device.files, identity: identity())
+        let again = try await reopened.record(library: device.library)
+        XCTAssertEqual(again.recorded, 0)
+        XCTAssertEqual(device.files.loadDevice()?.lastSeq, sent, "no new file for the other devices")
+        let applied = await reopened.application(for: device.library, voices: nil)
+        XCTAssertEqual(applied.library, device.library)
+    }
+
+    /// Those keys stay in both files as they were through this version's own saves: after the next update, a baseline
+    /// without them would take the library's old values for changes made just now. And what the listener changed before
+    /// the first record is still a new change, which it would not be after a lost baseline (B119).
+    func testALaterTextMouthsKeysStayInOwnFiles() async throws {
+        let device = try await makeDeviceWithLaterKeys("later-keys-stay")
+        let reopened = try SyncEngine(local: device.files, identity: identity())
+        var library = device.library
+        library.books[0].title = "Another Title"
+        let edited = try await reopened.record(library: library)
+        XCTAssertEqual(edited.recorded, 1)
+        let key = SyncKey.book(library.books[0].id, .title)
+        XCTAssertEqual(device.files.loadRegisters().entries[key]?.value, .string("Another Title"), "this version's own save")
+        XCTAssertEqual(device.files.loadBaseline().values[key], .string("Another Title"))
+        for (file, list, items) in device.added {
+            let saved = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))[list]
+            guard case .array(let all)? = saved else {
+                XCTFail("\(file.lastPathComponent) has no list \(list)")
+                continue
+            }
+            XCTAssertEqual(all.filter(items.contains), items, "\(list) in \(file.lastPathComponent)")
+        }
+    }
+
+    /// The debug log says how many such keys a file holds and of which kinds, never an ID or a value. A key in two
+    /// lists counts once.
+    func testTheLogNamesTheKindsOfALaterTextMouthsKeys() async throws {
+        let files = try await makeDeviceWithLaterKeys("later-keys-log").files
+        XCTAssertEqual(
+            SyncLocalFiles.line(aboutLaterItems: files.loadBaseline().laterItems, in: files.baselineURL),
+            "SYNC_RUN: baseline.json holds keys of a later TextMouth, passed by and kept: 1 book/laterField, 1 laterKind"
+        )
+        XCTAssertNil(SyncLocalFiles.line(aboutLaterItems: [], in: files.baselineURL))
+    }
+
     // MARK: - A book missing at launch (R7)
 
     /// A book missing at launch is not recorded as removed, however many times the library is recorded
@@ -183,6 +416,170 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertNotEqual(restoredAfter, originalID)
         let published = try FileManager.default.contentsOfDirectory(atPath: folder.deviceFolder(restoredAfter).path)
         XCTAssertTrue(published.contains(SyncNames.changeFile(seq: 1, kind: .snapshot)), "a snapshot under the new identity")
+    }
+
+    /// A held batch stays off this device through merges and a restart.
+    /// A missing neighbour without a request still comes back. Recovering
+    /// nearly all of the batch cannot confirm the remaining request.
+    func testHeldBooksWaitForConfirmationAcrossLaunchAndApply() async throws {
+        let files = local(try makeSandboxDirectory("sync-held-requests"), "a")
+        let writer = try SyncEngine(local: files, identity: identity())
+        let missing = SyncTestFixtures.book()
+        let batch = (0...SyncEngine.massRemovalLimit).map { _ in SyncTestFixtures.book() }
+        let last = try XCTUnwrap(batch.last)
+        let full = SyncTestFixtures.library(books: batch + [missing])
+        try await writer.record(library: full)
+        for book in full.books {
+            try await writer.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        }
+        for book in batch { try files.removing(book.id, at: Date()) {} }
+        let engine = try SyncEngine(local: files, identity: identity())
+        let empty = Library()
+        let result = try await engine.record(library: empty, removalIDs: files.removalIDs())
+        XCTAssertEqual(result.heldRemovals, batch.count)
+        let merge = await engine.application(for: empty, voices: nil)
+        XCTAssertEqual(merge.addedBookIDs, [missing.id])
+        try await engine.didApply(merge, keys: merge.appliedKeys)
+        let after = SyncTestFixtures.library(books: [missing])
+        try await engine.settleLaunch(library: after)
+        let still = try await engine.record(library: after, removalIDs: files.removalIDs())
+        XCTAssertEqual(still.heldRemovals, batch.count)
+
+        let reopened = try SyncEngine(local: files, identity: identity())
+        var recovered = full
+        recovered.removeBook(id: last.id)
+        let waiting = try await reopened.record(library: recovered, removalIDs: files.removalIDs())
+        XCTAssertEqual(waiting.heldRemovals, 1)
+        let before = await reopened.entry(for: .book(last.id, .presence))
+        XCTAssertEqual(before?.value, .bool(true))
+        let next = await reopened.application(for: recovered, voices: nil)
+        XCTAssertTrue(next.addedBookIDs.isEmpty)
+        await reopened.confirmHeldRemovals()
+        let sent = try await reopened.record(library: recovered, removalIDs: files.removalIDs())
+        XCTAssertEqual(sent.heldRemovals, 0)
+        XCTAssertTrue(try files.removalIDs().isEmpty)
+        let registers = files.loadRegisters()
+        for book in full.books {
+            XCTAssertEqual(registers.entries[.book(book.id, .presence)]?.value, book.id == last.id ? .null : .bool(true))
+        }
+    }
+
+    /// A title edited just before the removal, whose record was under way as the book went, is stamped after the
+    /// receipt. It must not count as a later word on the book: the removal follows it.
+    func testARemovalFollowsAnEditStillBeingRecorded() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-follows-edit"), "a")
+        let gone = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        var library = SyncTestFixtures.library(books: [gone, kept])
+        let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        try await first.record(library: library, removalIDs: [])
+
+        library.edit(gone.id) { $0.title = "Corrected" }
+        let before = try files.removalIDs()
+        try files.removing(gone.id, at: Date(timeIntervalSince1970: 200)) {}
+        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
+        try await engine.record(library: library, removalIDs: before)
+        library.removeBook(id: gone.id)
+        try await engine.record(library: library, removalIDs: files.removalIDs())
+
+        let presence = await engine.entry(for: .book(gone.id, .presence)), title = await engine.entry(for: .book(gone.id, .title))
+        let mark = try XCTUnwrap(presence), edit = try XCTUnwrap(title)
+        XCTAssertEqual(edit.value, .string("Corrected"))
+        XCTAssertEqual(mark.value, .null)
+        XCTAssertFalse(edit.bringsBack(from: mark))
+        let merge = await engine.application(for: library, voices: nil)
+        XCTAssertTrue(merge.addedBookIDs.isEmpty)
+    }
+
+    /// A receipt that a stop left behind, and an index lost at the next launch, must never remove a book that was
+    /// recovered in between.
+    func testALeftoverReceiptDoesNotOutrankARecovery() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-leftover"), "a")
+        let book = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        let full = SyncTestFixtures.library(books: [book, kept]), without = SyncTestFixtures.library(books: [kept])
+        let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        try await first.record(library: full, removalIDs: [])
+        try files.removing(book.id, at: Date(timeIntervalSince1970: 200)) {}
+        let receipt = files.root.appendingPathComponent("Removals/\(try XCTUnwrap(files.removalIDs().first).uuidString)")
+        let leftover = try Data(contentsOf: receipt)
+        let second = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
+        try await second.record(library: without, removalIDs: files.removalIDs())
+        try await second.record(library: full, removalIDs: files.removalIDs())
+        let recovered = await second.entry(for: .book(book.id, .presence))
+        XCTAssertEqual(recovered?.value, .bool(true))
+        var edited = full
+        edited.edit(book.id) { $0.title = "Corrected" }
+        try await second.record(library: edited, removalIDs: files.removalIDs())
+
+        try leftover.write(to: receipt)
+        let third = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 400) })
+        try await third.record(library: without, removalIDs: files.removalIDs())
+        let presence = await third.entry(for: .book(book.id, .presence))
+        XCTAssertEqual(presence?.value, .bool(true))
+    }
+
+    /// While a batch waits for its answer, one book removed later is no part of it, and goes on every device as ever.
+    func testOneRemovalIsSentWhileABatchIsHeld() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-beside-held"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        let batch = (0...SyncEngine.massRemovalLimit).map { _ in SyncTestFixtures.book() }
+        let one = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        var library = SyncTestFixtures.library(books: batch + [one, kept])
+        try await engine.record(library: library, removalIDs: [])
+        for book in batch {
+            try files.removing(book.id, at: Date()) {}
+            library.removeBook(id: book.id)
+        }
+        let held = try await engine.record(library: library, removalIDs: files.removalIDs())
+        XCTAssertEqual(held.heldRemovals, batch.count)
+
+        try files.removing(one.id, at: Date()) {}
+        library.removeBook(id: one.id)
+        let next = try await engine.record(library: library, removalIDs: files.removalIDs())
+        XCTAssertEqual(next.heldRemovals, batch.count)
+        let registers = files.loadRegisters()
+        XCTAssertEqual(registers.entries[.book(one.id, .presence)]?.value, .null)
+        for book in batch + [kept] {
+            XCTAssertEqual(registers.entries[.book(book.id, .presence)]?.value, .bool(true))
+        }
+    }
+
+    /// A held removal is dated by the Sync Now that sends it. A book read on another device while the batch waited is
+    /// removed with the rest.
+    func testAHeldRemovalIsDatedWhenItIsConfirmed() async throws {
+        let files = local(try makeSandboxDirectory("sync-held-confirmed-later"), "a")
+        let books = (0..<6).map { _ in SyncTestFixtures.book() }
+        let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        try await first.record(library: SyncTestFixtures.library(books: books), removalIDs: [])
+        for book in books { try files.removing(book.id, at: Date(timeIntervalSince1970: 200)) {} }
+
+        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 400) })
+        let held = try await engine.record(library: Library(), removalIDs: files.removalIDs())
+        XCTAssertEqual(held.heldRemovals, books.count)
+        await engine.confirmHeldRemovals()
+        try await engine.record(library: Library(), removalIDs: files.removalIDs())
+
+        let meanwhile = SyncTestFixtures.entry(.book(books[0].id, .title), .string("Corrected"), wall: 300_000, device: "b")
+        let presence = await engine.entry(for: .book(books[0].id, .presence))
+        let mark = try XCTUnwrap(presence)
+        XCTAssertEqual(mark.value, .null)
+        XCTAssertFalse(meanwhile.bringsBack(from: mark))
+    }
+
+    /// A full disk refuses the receipt, and is when a person deletes books. The removal goes ahead, and is noted once
+    /// the package has made room.
+    func testAFullDiskDoesNotRefuseARemoval() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-full-disk"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        let gone = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        try await engine.record(library: SyncTestFixtures.library(books: [gone, kept]), removalIDs: [])
+        var isFull = true
+        try files.removing(gone.id, at: Date(), write: { data, file in
+            if isFull { throw CocoaError(.fileWriteOutOfSpace) }
+            try data.write(to: file, options: .atomic)
+        }, perform: { isFull = false })
+        try await engine.record(library: SyncTestFixtures.library(books: [kept]), removalIDs: files.removalIDs())
+        let mark = await engine.entry(for: .book(gone.id, .presence))
+        XCTAssertEqual(mark?.value, .null)
     }
 
     /// A mass removal, as index recovery makes, is held back and reported, not sent.

@@ -55,6 +55,10 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         // Search Library's file access, as on the Mac, before the model is first made: it reaches books' files as
         // maintenance does, never downloading one (FR02).
         LibrarySearchFiles.install(MaintenanceFileAccess.live)
+        #if DEBUG
+        // A UI test of the index recovery (B98) has the library start with an index that can't be read.
+        PhoneLaunchRequest.damageIndex(at: TextMouthPaths.libraryIndexFile, ProcessInfo.processInfo.environment)
+        #endif
         let model = Self.model
         model.lifeCycle.beginHold = { name in
             Self.beginBackgroundTask(named: name)
@@ -65,6 +69,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         // ended, or the person closed, goes on from them. Older ones, and any other leftover, are removed now, off the main
         // thread, unless an export has already begun.
         SpeechExportStore.sweepInBackground()
+        // Reclaim large temporary files left by a terminated share sheet.
+        DispatchQueue.global(qos: .utility).async { KeptCopyShares.current.removeEarlierShares() }
         return true
     }
 
@@ -77,6 +83,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the import copier (Slice 3), which takes the files other apps hand
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
+    /// - the short sounds (B49), whose previews ask the audio session, which
+    ///   hears each return to the screen on their account;
     /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
     ///   decides how a summary is said, the audio session's answer, and what
     ///   pauses a playing book while the app's voice speaks;
@@ -102,6 +110,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             PlaybackMemoryGuard.mayRenderAhead()
         }
         PhoneBackgroundWork.install(on: model)
+        model.soundEffects.previewMayStart = { PhoneAudioSession.shared.previewMayStart() }
+        model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }
         PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
         PhoneSpeakInfo.shared.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }
@@ -109,6 +119,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
+        PhoneFeedsHub.shared.install(on: model)
         PhoneFeedBackgroundRefresh.install(on: model)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)

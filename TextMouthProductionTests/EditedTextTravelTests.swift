@@ -105,6 +105,24 @@ final class EditedTextTravelTests: XCTestCase {
         guard case .nothing = await reconcile(committed) else { return XCTFail("the edit taken was not settled") }
     }
 
+    /// A text saved with a byte order mark in front, as some editors write one, arrives with it: without it the other
+    /// device would hold other bytes than the digest says, and take the same edit again at every look.
+    @MainActor
+    func testAnEditKeepsItsByteOrderMarkOnTheWay() async throws {
+        let world = try makeIntegrationWorld("Edited Text Keeps Its Mark")
+        let marked = "\u{FEFF}" + Self.edited
+        let first = try await takeEditSavedWhileClosed(of: try importMarkdown(Self.original, named: "Pilot Notes One.md", into: world), to: marked)
+        guard case .published = await reconcile(first) else { return XCTFail("the edit was not written to travel") }
+        let envelope = try XCTUnwrap(EditedTextTravel.read(in: first.tmbDirectory))
+
+        let second = try importMarkdown(Self.original + "\n\nA line only this copy has.", named: "Pilot Notes Two.md", into: world)
+        try EditedTextTravel.write(envelope, in: second.tmbDirectory)
+        guard case .taken(let committed, _, _) = await reconcile(second) else { return XCTFail("the traveling edit was not taken") }
+
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: second)), Data(marked.utf8))
+        XCTAssertEqual(committed.editedText?.cacheDigest, envelope.digest, "the same bytes on both devices")
+    }
+
     /// Both devices edited the book. The later edit wins: the device that holds the earlier one
     /// takes it, keeping its own text as a copy beside the new one; the device that holds the
     /// later one writes its own over the file.
@@ -145,6 +163,37 @@ final class EditedTextTravelTests: XCTestCase {
 
         guard case .refused = await reconcile(book) else { return XCTFail("a text with nothing in it was taken") }
         XCTAssertEqual(try text(of: book), before)
+    }
+
+    /// A save arrives after the traveling text lands, just as the read
+    /// that would accept it is refused. Neither rollback nor removal of
+    /// a first reading may take that save with it (B124).
+    @MainActor
+    func testAnInterveningSaveSurvivesARollbackAndAFirstReading() async throws {
+        let world = try makeIntegrationWorld("Traveling text rollback")
+        let read = try importMarkdown(Self.original, named: "Pilot schedule.md", into: world)
+        let fetched = try world.bookFromAnotherDevice(named: "Pilot roster", fileText: Self.original)
+        let earlier = try text(of: read)
+        let incoming = Data(Self.edited.utf8)
+        let later = Data(Self.otherEdit.utf8)
+        for book in [read, fetched] {
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            try EditedTextTravel.write(EditedTextEnvelope(takenAt: Date(), digest: "x", text: Self.edited), in: book.tmbDirectory)
+            let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+                guard url == cache, (try? Data(contentsOf: url)) == incoming else { return false }
+                try? later.write(to: cache, options: .atomic)
+                return true
+            })
+            let outcome = await OffMainWork.run { EditedTextTravel.reconcile(book, access: access) }
+            guard case .waits = outcome else { return XCTFail("The read of the incoming edit was not refused") }
+            XCTAssertEqual(try Data(contentsOf: cache), later)
+            let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+            if book.id == read.id {
+                XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), Data(earlier.utf8))
+            } else {
+                XCTAssertTrue(copies.isEmpty, "there was no earlier reading to keep")
+            }
+        }
     }
 
     /// A drop leaves this device's text as it is; an edit made after the drop is written to travel again.

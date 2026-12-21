@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Device's Own Sync Files (FR43)
 
@@ -45,6 +46,11 @@ struct SyncLocalFiles: Sendable {
         root = syncFolder.appendingPathComponent(SyncNames.id(storeID), isDirectory: true)
     }
 
+    /// The files of the store `storeID` in the data directory `dataDirectory`.
+    init(dataDirectory: URL, storeID: UUID) {
+        self.init(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
+    }
+
     /// The files kept in `root`, for tests that make their own folder.
     init(root: URL) {
         self.root = root
@@ -68,6 +74,95 @@ struct SyncLocalFiles: Sendable {
     var outboxIndexURL: URL { root.appendingPathComponent("outbox.json") }
     /// `Staging/`: files being made, moved in when whole.
     var stagingFolder: URL { root.appendingPathComponent("Staging", isDirectory: true) }
+
+    // MARK: Book removals pending the recorder (B136)
+
+    /// Private to this installation. Older versions ignore this directory.
+    /// Each request has its own name so completing an older snapshot cannot
+    /// discard a second removal of a book recovered in the meantime.
+    struct Removal: Codable, Sendable {
+        let id: UUID
+        let book: UUID
+        let incarnation: UUID
+        let stamp: SyncStamp
+        /// Once held, recovering another book cannot confirm this one.
+        var held = false
+    }
+
+    private var removals: URL { root.appendingPathComponent("Removals", isDirectory: true) }
+
+    /// Snapshot the names together with the library on the main actor.
+    /// Reading the records themselves is the engine's work.
+    func removalIDs() throws -> Set<UUID> {
+        do {
+            let names = try FileManager.default.contentsOfDirectory(atPath: removals.path)
+            return Set(names.compactMap(UUID.init(uuidString:)))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    /// Require the identity and file name to match before accepting a receipt.
+    func removal(_ id: UUID, device: SyncDeviceState) -> Removal? {
+        guard let request = read(Removal.self, at: removals.appendingPathComponent(id.uuidString)),
+              request.id == id, request.incarnation == device.incarnation,
+              request.stamp.device == device.deviceID else { return nil }
+        return request
+    }
+
+    /// Keep the hold across launches even if enough books come back
+    /// that what remains would fit below the threshold.
+    func hold(_ request: Removal) throws {
+        guard !request.held else { return }
+        var held = request
+        held.held = true
+        try SyncFormats.encode(held).write(to: removals.appendingPathComponent(held.id.uuidString), options: .atomic)
+    }
+
+    /// Only a file this device wrote is retired. A leftover keeps its original
+    /// stamp, so replay cannot override a later recovery.
+    func finishRemoval(_ id: UUID) {
+        try? FileManager.default.removeItem(at: removals.appendingPathComponent(id.uuidString))
+    }
+
+    /// Takes back the removals held for a Sync Now that never came. Once this store is joined again, their books are put
+    /// back, as any book is that is missing here.
+    func forgetHeldRemovals() {
+        guard let device = loadDevice(), let requests = try? removalIDs() else { return }
+        for id in requests where removal(id, device: device)?.held == true { finishRemoval(id) }
+    }
+
+    /// Put the person's request on disk before touching the package. The
+    /// local clock dates it now even if the app next opens several days later.
+    ///
+    /// The removal never waits for its receipt: a full disk refuses the file, and is a reason to delete books. The
+    /// receipt is then written once the package is gone. A device with no state has recorded nothing to take back.
+    /// - Parameter write: writes the receipt; a test gives its own.
+    func removing<T>(
+        _ book: UUID, at date: Date, write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) },
+        perform: () throws -> T
+    ) throws -> T {
+        guard let device = loadDevice() else { return try perform() }
+        var clock = loadClock(device: device.deviceID)
+        let request = Removal(id: UUID(), book: book, incarnation: device.incarnation, stamp: clock.next(at: date))
+        func writeReceipt() throws {
+            try FileManager.default.createDirectory(at: removals, withIntermediateDirectories: true)
+            try write(SyncFormats.encode(request), removals.appendingPathComponent(request.id.uuidString))
+        }
+        let isWritten = (try? writeReceipt()) != nil
+        do {
+            let result = try perform()
+            if !isWritten {
+                do { try writeReceipt() } catch {
+                    DiagnosticLog.event(.storage, "SYNC_RUN: the removal of \(book) could not be noted, so sync will not send it: \(error)") // l10n: no (debug log text)
+                }
+            }
+            return result
+        } catch {
+            finishRemoval(request.id)
+            throw error
+        }
+    }
 
     // MARK: Reading and writing
 
@@ -106,12 +201,48 @@ struct SyncLocalFiles: Sendable {
     func saveCursors(_ cursors: SyncCursors) throws { try write(cursors, to: cursorsURL) }
 
     /// The registers, empty before the first merge.
-    func loadRegisters() -> SyncRegisters { read(SyncRegisters.self, at: registersURL) ?? SyncRegisters() }
+    func loadRegisters() -> SyncRegisters {
+        let registers = read(SyncRegisters.self, at: registersURL) ?? SyncRegisters()
+        log(laterItems: registers.laterEntries, in: registersURL)
+        return registers
+    }
     /// Saves the registers.
     func saveRegisters(_ registers: SyncRegisters) throws { try write(registers, to: registersURL) }
 
     /// The baseline, empty before the first record.
-    func loadBaseline() -> SyncProjection { read(SyncProjection.self, at: baselineURL) ?? SyncProjection() }
+    func loadBaseline() -> SyncProjection {
+        let baseline = read(SyncProjection.self, at: baselineURL) ?? SyncProjection()
+        log(laterItems: baseline.laterItems, in: baselineURL)
+        return baseline
+    }
+
+    /// Says in the debug log that `file` holds `items` of a later TextMouth, if it does.
+    private func log(laterItems items: [JSONValue], in file: URL) {
+        if let line = Self.line(aboutLaterItems: items, in: file) { DiagnosticLog.event(.storage, line) }
+    }
+
+    /// The debug log's line about `items`, which a later TextMouth left in `file` (`SyncOwnList`): how many keys, and
+    /// of which kinds. Nil when there are none.
+    static func line(aboutLaterItems items: [JSONValue], in file: URL) -> String? {
+        items.isEmpty ? nil : "SYNC_RUN: \(file.lastPathComponent) holds keys of a later TextMouth, passed by and kept: \(SyncKey.kinds(of: items))" // l10n: no (debug log text)
+    }
+
+    /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
+    /// device joined. Nil while sync is off, when nothing is read (R1), and before the first record.
+    static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
+        guard SyncPreferences.bookmark.read(from: preferences) != nil,
+              let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
+        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+        return files.recordedArrangement()
+    }
+
+    /// The recovery source for an already selected store. A missing
+    /// baseline can still leave the local registers intact.
+    func recordedArrangement() -> SyncProjection? {
+        let baseline = loadBaseline()
+        if baseline.hasLibraryRecord { return baseline }
+        return SyncProjection.arrangement(from: loadRegisters())
+    }
     /// Saves the baseline.
     func saveBaseline(_ baseline: SyncProjection) throws { try write(baseline, to: baselineURL) }
 }

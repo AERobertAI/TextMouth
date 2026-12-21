@@ -51,6 +51,10 @@ The package such a row names is left alone by the library's repairs:
 - though Delete Feed… still removes the packages of a feed's kept books.
 
 A sort that a later TextMouth saved by a field this one does not know reads as the default sort and is written back as it was until you choose another.
+Entries and options of the Reading List, a book's bookmarks and settings, and a feed's own choices that this TextMouth can't read are kept the same way, and the standard option applies meanwhile.
+Your own choice takes the place of a kept one.
+A Reading List that can't be read at all shows as empty, and the books you add start a new list in its place.
+Sync takes nothing it can't read for a removal, so your other devices keep those books on their lists.
 A feed's index is read the same way.
 An index that is cut short or is not JSON at all, or whose folders, or whose list of books, are in a layout this TextMouth cannot read, is still unreadable as a whole (below).
 
@@ -64,10 +68,15 @@ It names those books, so that a launch after a crash takes their newer positions
 <!-- id: library-json-unreadable-copies-rebuild; keys: Recovery Options, damaged index, corrupt library.json, quarantine; src: TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift, TextMouth/Services/LibraryLoadResult.swift -->
 
 library.json.unreadable- followed by a date and time: a preserved copy of an index that could not be read.
-When library.json cannot be read, TextMouth never overwrites it, and the Library window's Recovery Options… offer Try Again and Rebuild Library Index, which rebuilds the index from the books on disk.
-Rebuild Library Index keeps your reading list and the sort settings of your folders and views: those TextMouth held when the index became unreadable, or else those it can still read in the unreadable file itself, each on its own.
-When neither gives one, as when the file was cut short, the Rebuild choice says so, and so does its result, as in "TextMouth could not read the reading list or the sort settings in the previous index.", as does Try Again when the unreadable file has gone and it saves the rebuilt library instead.
-The preserved copy keeps them.
+If TextMouth can't read library.json, it offers Try Again and Rebuild Library Index on both devices.
+Rebuild Library Index saves a copy of the unreadable file before replacing it.
+The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
+TextMouth first looks for your Reading List, sort settings and folders in the library it had open, then in what it can read of the damaged file.
+A folder recovered this way keeps its Folder Settings and its link to a feed.
+With sync on, TextMouth can also match folders by name and path to the ones this device last synced.
+If it needs to restore the Reading List from sync, it gets the books back without the episodes and articles.
+The Rebuild choice and the result tell you when this happens, or when the list or sort settings could not be read.
+If a feed says "Folder missing", choose its folder again in Feed Info so downloads can resume.
 
 ### Older TextMouths find the index unreadable
 <!-- id: older-textmouths-find-index-unreadable; keys: older version, downgrade, compatibility, new format names; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift -->
@@ -105,7 +114,10 @@ TextMouth remembers the identifier it expects, so a folder that only has the rig
 
 Sync: present only once you have set up sync (see [Syncing your library between your devices](syncing-your-library.md)).
 It holds a folder for the sync folder's store, with this device's own files: who it is in the store, its clock, what it has merged from each other device, the latest value of each synced setting, and an Outbox of changes not yet uploaded.
-These stay on this Mac and are never in iCloud Drive; Stop Syncing leaves them where they are.
+The Removals folder keeps a note of each book you ask to remove until sync records the change.
+That way TextMouth remembers what you removed even if it closes before the next sync.
+These files stay on this Mac.
+Stop Syncing clears the notes for [removals held for your confirmation](syncing-your-library.md#a-large-removal-is-held).
 A copy of the library made while sync is on is told from the original, and takes a new identity of its own at its first sync.
 [Library sync](../architecture/state/library-sync.md) says what each file holds.
 

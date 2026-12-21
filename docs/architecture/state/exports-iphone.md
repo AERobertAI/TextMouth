@@ -67,7 +67,7 @@ The iPhone's sheet reads the shared `BookExportModel` and gives it these at its 
 - `finishedWords` keeps the end's sentence for the sheet, which stays open after an export; the Mac's dialog closes.
 
 ## Spoken audio and the session
-<!-- id: export-iphone-spoken-audio; keys: PhoneExportSession, PhoneExportBackgroundTask, BGContinuedProcessingTask, PhoneExportTaskMirror, PhoneExportProgressCard, SpeechExportStore, RunningClock, wordsBeforeTheEnd; src: TextMouth/Phone/PhoneExportSession.swift, TextMouth/Phone/PhoneExportTaskMirror.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Platform/iOS/Views/Library/PhoneExportProgressCard.swift, TextMouth/Platform/iOS/Views/Export/PhoneSpeechExportRows.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift, TextMouth/Services/SpeechExport/SpeechExportStore.swift, Scripts/ios/sync-info-plist.py, TextMouthProductionTests/PhoneExportSpeechTests.swift -->
+<!-- id: export-iphone-spoken-audio; keys: PhoneExportSession, PhoneExportBackgroundTask, BGContinuedProcessingTask, PhoneExportTaskMirror, PhoneExportProgressCard, SpeechExportStore, RunningClock, wordsBeforeTheEnd; src: TextMouth/Phone/PhoneExportSession.swift, TextMouth/Phone/PhoneExportTaskMirror.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Platform/iOS/Views/Library/PhoneExportProgressCard.swift, TextMouth/Platform/iOS/Views/Export/PhoneSpeechExportRows.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift, TextMouth/Services/SpeechExport/SpeechExportStore.swift, Scripts/ios/sync-info-plist.py, TextMouthProductionTests/PhoneExportSpeechTests.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
 
 The speech export is the Mac's code: `SpeechExportJob` speaks with `AVSpeechSynthesizer.write(_:toBufferCallback:)` and encodes through the audio editor's renderer.
 What differs is how it keeps running, who stops it, and what it says.
@@ -82,7 +82,10 @@ What differs is how it keeps running, who stops it, and what it says.
   The session ends the task with the export, a success only when every file was written.
 - The expiration handler, from iOS or from Cancel in the Live Activity, is `stopBySystem(_:)`: it sets `BookExportModel.wordsBeforeTheEnd` and stops, so the end begins "iOS stopped this export." and then says what is kept for a week.
   An export that finished before the stop took effect does not begin so.
-- The card's focus has one owner (`PhoneExportCardFocus`): the dismissal of the sheet that closed on the card gives it the card's title, the end moves focus only off the card's Stop, and closing it goes to the Library's first row.
+- The Library decides [where VoiceOver goes](voiceover-landing.md#where-voiceover-lands) when the sheet closes.
+  If a card appeared, its title takes focus except in Edit Mode, which returns to Book Actions.
+  When the export ends, `PhoneExportCardFocus` moves focus to the title only if it was on Stop.
+  Closing the card takes focus to the first row if there is one.
   A new export that replaces an ended card asks for no focus (the `replaced` event), so focus stays in the new sheet; the card has an identifier the list scrolls to.
   The session clears iOS's words (`wordsBeforeTheEnd`) at every end, so they never begin the next export's.
 - The sheet may close only while the audio file is made for a folder (`BookExportModel.goesOnWithoutItsSheet`); a share keeps Stop in the bar, since only its sheet can open the share sheet.

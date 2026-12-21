@@ -44,12 +44,18 @@ enum LibraryIndexQuarantine {
 
     /// The copies already preserved next to `indexURL` under `marker`,
     /// oldest first: their timestamps sort chronologically.
-    static func existingCopies(of indexURL: URL, marker: String = nameMarker) -> [URL] {
+    static func existingCopies(of indexURL: URL, marker: String = nameMarker, source: String? = nil) -> [URL] {
         let directory = indexURL.deletingLastPathComponent()
         let prefix = indexURL.lastPathComponent + marker
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return names
-            .filter { $0.hasPrefix(prefix) }
+        let matches = names.filter { $0.hasPrefix(prefix) }
+        // An equal source is not an independent backup of an edit.
+        let recorded = marker == PackageFileNames.keptTextCopyMarker && !matches.isEmpty
+            ? source ?? StoredBookRecord.sourceName(in: directory) : nil
+        let original = recorded == SyncPlaceholder.defaultContentName && SyncActivity.isOn
+            ? StoreFetch.sourceName(in: directory, recorded: recorded) : recorded
+        return matches
+            .filter { !PackageFileNames.isSource($0, of: original) }
             .sortedStably()
             .map { directory.appendingPathComponent($0) }
     }

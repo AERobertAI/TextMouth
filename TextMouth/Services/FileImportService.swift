@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import ZIPFoundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthExport
 import TextMouthArchives
 
 enum TMBPackageImportError: LocalizedError, LogDescribing {
@@ -266,7 +267,7 @@ struct ImportedFileMetadata {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
-        case .slides: return true
+        case .slides, .webVTT, .subRip: return true
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
@@ -278,6 +279,9 @@ struct ImportedFileMetadata {
     var author = Book.unknownAuthor
     /// Everything an EPUB's package document says about the book.
     var epub: EPUBMetadata?
+    /// Caption books can name a language without any EPUB metadata.
+    var captionLanguage: String? = nil
+    var language: String? { captionLanguage ?? epub?.language }
     /// Audio tags, for an audio file.
     var audioAlbum: String?
     var audioGenre: String?
@@ -308,7 +312,7 @@ struct ImportedFileMetadata {
         // Refresh and reconstruction can always fall back to the file name.
         let title = fallbackTitle ?? url.deletingPathExtension().lastPathComponent
         return (try? readForImport(
-            from: url, format: format, fallbackTitle: title,
+            from: url, format: format, fallbackTitle: fallbackTitle,
             readingTextutilNames: readingTextutilNames, brailleReading: brailleReading
         )) ?? ImportedFileMetadata(title: title)
     }
@@ -442,11 +446,55 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
+        case .webVTT, .subRip:
+            metadata.readCaptionHeader(at: url, format: format, usingFileName: fallbackTitle == nil)
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv,
              .iworkPages, .iworkKeynote, .iworkNumbers:
             break
         }
         return metadata
+    }
+
+    /// A suffix such as .en or .pt-BR is a hint. Do not mistake arbitrary
+    /// initials, a version or a track number for a language.
+    private static let languageCodes = Set(Locale.LanguageCode.isoLanguageCodes.map { $0.identifier.lowercased() })
+
+    /// A caption's leading Title and Language fields take precedence over
+    /// the name. Never scan into cue text or read the whole file for metadata.
+    private mutating func readCaptionHeader(at url: URL, format: BookFormat, usingFileName: Bool) {
+        let stem = url.deletingPathExtension()
+        if let tag = ExportBookDetails.languageTag(stem.pathExtension),
+           let code = tag.split(separator: "-").first, Self.languageCodes.contains(code.lowercased()) {
+            captionLanguage = tag
+            if usingFileName { title = stem.deletingPathExtension().lastPathComponent }
+        }
+        guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let handle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? handle.close() }
+        guard var bytes = try? handle.read(upToCount: 4096) else { return }
+        // A sample ending inside a UTF-8 character would make the decoder
+        // fall back for the entire header. Stop at a complete line in
+        // byte-oriented text. Leave UTF-16 and UTF-32 code units intact.
+        if !bytes.contains(0), let end = bytes.lastIndex(where: { $0 == 10 || $0 == 13 }) {
+            bytes = bytes.prefix(through: end)
+        }
+        guard let header = try? TextFileDecoder.decode(bytes, fileName: url.lastPathComponent, format: format) else { return }
+        // A final partial line may end in the middle of a field. A valid
+        // header always has a line ending before the first timing line.
+        let lines = header.text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+        for line in lines.dropFirst(format == .webVTT ? 1 : 0) {
+            if line.allSatisfy(\.isWhitespace) || line.contains("-->") { break }
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let value = TimedTextCue.plainText(line[line.index(after: colon)...])
+            switch line[..<colon].lowercased() {
+            case "language":
+                if let tag = ExportBookDetails.languageTag(value) { captionLanguage = tag }
+            case "title" where !value.isEmpty && value.count <= 256:
+                title = value
+            default:
+                break
+            }
+        }
     }
 
     /// The common metadata tags of the audio file at `url`, read through
@@ -1189,6 +1237,7 @@ enum FileImportService {
             }
 
             try run.begin(.readingSource)
+            try checkCaptionSize(at: sourceURL, format: format)
             let package = try daisyPackage(of: sourceURL, format: format)
             let hash = try checksum ?? importHash(of: sourceURL, package: package)
             // A braille book's table and braille file characters, decided
@@ -1246,7 +1295,7 @@ enum FileImportService {
                 epubPublisher: metadata.epub?.publisher,
                 epubPublicationDate: metadata.epub?.publicationDate,
                 epubISBN: metadata.epub?.isbn,
-                epubLanguage: metadata.epub?.language,
+                epubLanguage: metadata.language,
                 epubIdentifier: metadata.epub?.identifier,
                 epubVersion: metadata.epub?.epubVersion,
                 metadataReaderVersion: ImportedFileMetadata.readerVersion(for: format),
@@ -1425,7 +1474,20 @@ enum FileImportService {
     /// - Throws: when the source cannot be read, or is a folder that is not
     ///   one DAISY book.
     static func importHash(of source: URL) throws -> String {
-        try importHash(of: source, package: daisyPackage(of: source, format: BookFormat.detect(from: source)))
+        let format = BookFormat.detect(from: source)
+        try checkCaptionSize(at: source, format: format)
+        return try importHash(of: source, package: daisyPackage(of: source, format: format))
+    }
+
+    /// Reject oversized captions before hashing or staging, including in
+    /// batches. TextFileDecoder checks again when it reads the actual bytes.
+    private static func checkCaptionSize(at url: URL, format: BookFormat?) throws {
+        guard let caption = format?.captionFormat else { return }
+        let values = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true else { throw TimedTextError.notTimedText(caption) }
+        if let size = values.fileSize, size > TimedTextLimits.localFileBytes {
+            throw TimedTextError.tooLarge(byteLimit: TimedTextLimits.localFileBytes)
+        }
     }
 
     /// The checksum a book imported from `source` is known by, when
@@ -1540,10 +1602,15 @@ enum FileImportService {
     /// `.ebrl`, so the one extension tells every eBraille book's file
     /// (`BrailleBookReader.isEBraille(_:)`).
     static func stagedFileName(for source: URL, format: BookFormat? = nil) -> String {
-        if format == .braille, BrailleBookReader.isNamedLikeAnEPUB(source) {
-            return source.deletingPathExtension().lastPathComponent + "." + EBraillePackage.fileExtension
+        // Rename only the staged copy. Even a device predating the
+        // source exception must see ordinary content on its next backup.
+        let staged = format == .braille && BrailleBookReader.isNamedLikeAnEPUB(source)
+            ? source.deletingPathExtension().appendingPathExtension(EBraillePackage.fileExtension) : source
+        let name = staged.lastPathComponent
+        if PackageFileNames.isKeptCopy(name) {
+            return PackageFileNames.isKeptDownload(name) || staged.pathExtension.isEmpty
+                ? "book" : "book." + staged.pathExtension // l10n: no (package file name)
         }
-        let name = source.lastPathComponent
         let cacheName = TextMouthPaths.contentMarkdownFileName
         guard name.caseInsensitiveCompare(cacheName) == .orderedSame else { return name }
         let cacheBaseName = (cacheName as NSString).deletingPathExtension
@@ -1589,14 +1656,14 @@ enum FileImportService {
             // it) is staged beside it, for the conversion to find.
             if !isText, let companion = OwnAudioConverter.companion(of: source) {
                 try FileManager.default.copyItem(
-                    at: companion, to: directory.appendingPathComponent(companion.lastPathComponent))
+                    at: companion, to: stagedFile.deletingPathExtension().appendingPathExtension(companion.pathExtension))
             }
             // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
             if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
             return stagedFile
         }
         logShortfalls(of: package)
-        return try package.copyFiles(into: directory)
+        return try package.copyFiles(into: directory, namingEntry: stagedFileName(for: package.entryURL))
     }
 
     /// Removes every symbolic link anywhere inside the folder `item` (an
@@ -1906,6 +1973,9 @@ enum FileImportService {
             guard !parsed.isStreaming else { throw PlaylistImportError.streaming }
             guard !parsed.listsOnlyWebAddresses else { throw PlaylistImportError.onlyWebAddresses }
             let (tracks, skipped) = distinctTracks(of: parsed.resolve(inFolder: folder))
+            #if os(iOS)
+            try PhoneImportRefusal.requireTracks(skipped)
+            #endif
             guard !tracks.isEmpty else { throw PlaylistImportError.noTrack(skipped: skipped) }
 
             let bookTitle = parsed.title ?? playlist.deletingPathExtension().lastPathComponent
@@ -2016,7 +2086,8 @@ enum FileImportService {
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
-            let file = staging.directory.appendingPathComponent(fileName)
+            let proposed = staging.directory.appendingPathComponent(fileName)
+            let file = staging.directory.appendingPathComponent(stagedFileName(for: proposed))
             try text.write(to: file, atomically: true, encoding: .utf8)
             let hash = try md5Hash(of: file)
 
@@ -2150,7 +2221,7 @@ enum FileImportService {
     /// none. A slide deck (FMT33, FMT36) with no slide to read, an empty
     /// deck or one whose slides are all hidden, is refused the same way.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
-        .txt, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
         .slides,
         .spreadsheet, .csv,
     ]
@@ -2603,6 +2674,13 @@ enum FileImportService {
             } else {
                 found.nonBookFiles.add(url)
             }
+        }
+        // A mixed ZIP is imported file by file. Each audio file will find
+        // its own transcript, exactly as when both were picked together.
+        let sources = TranscriptPairing.bookSources(found.books)
+        found.books = sources.books
+        for unused in sources.unmatched {
+            found.failures.append(ZipImportFailure(fileName: unused.lastPathComponent, message: TranscriptionWording.howToAttach()))
         }
         found.books.sortStably { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         found.failures.sortStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
@@ -3401,7 +3479,10 @@ enum FileImportService {
                 staging: staging,
                 source: source
             )
-            var imported = try publishReadableBook(staged, from: staging, run: &run, pairingTranscripts: .inFolder(transcriptFolder))
+            let pairing = TranscriptPairing.inFolder(
+                transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
+            )
+            var imported = try publishReadableBook(staged, from: staging, run: &run, pairingTranscripts: pairing)
             imported.notice = joinedNotices(imported.notice, sheetNotice)
             return imported
         }
@@ -3443,7 +3524,7 @@ enum FileImportService {
 
     /// Supported UTTypes for file import dialogs
     static var supportedTypes: [UTType] {
-        var types: [UTType] = [.plainText, .html]
+        var types: [UTType] = [.plainText, .html] + TranscriptAttachments.fileTypes
         if let epub = UTType("org.idpf.epub-container") {
             types.append(epub)
         }
@@ -3613,13 +3694,14 @@ enum FileImportService {
         if let daisy = UTType("com.textmouth.daisy-book") {
             types.append(daisy)
         }
-        // NLS BARD braille books (FMT56): a .bopf package file, which macOS
-        // declares no type for; the app imports one in Info.plist. The
-        // iPhone's picker copies only the file picked, so a .bopf chosen alone
-        // would arrive without its volumes: it offers the ZIP a BARD download
-        // is, and a folder is chosen with Import Folder.
-        #if os(macOS)
+        // A BARD index alone gets the same folder advice as an EPUB index.
         types.append(UTType(importedAs: "com.textmouth.bopf-package", conformingTo: .xml))
+        #if os(iOS)
+        // Offer corrections alongside WavPack, and explicitly declare both
+        // playlist types for providers that cannot infer them by extension.
+        types.append(UTType(importedAs: "com.textmouth.wavpack-correction", conformingTo: .data))
+        types.append(UTType(importedAs: "com.textmouth.pls-playlist", conformingTo: .plainText))
+        types.append(UTType(importedAs: "com.textmouth.xspf-playlist", conformingTo: .xml))
         #endif
         types.append(.zip)
         types.append(contentsOf: [UTType("public.text")].compactMap { $0 })
@@ -3700,8 +3782,11 @@ enum FileImportService {
         // (e.g. sitting at root when they should be in a subfolder)
         relocateMisplacedTMBPackages(library: &library)
 
-        // Adopt any orphaned .tmb packages found on disk
-        adoptOrphanedTMBPackages(library: &library)
+        // As at launch, a row that followed its package needs the
+        // folder and its parents in the list before the next save.
+        if adoptOrphanedTMBPackages(library: &library) > 0 {
+            adoptLibraryFolders(library: &library, includingFoldersOnDisk: false)
+        }
 
         // Clean up empty subdirectories left behind by folder removal
         removeEmptyLibrarySubdirectories(library: library)
@@ -3911,9 +3996,7 @@ enum FileImportService {
                   !book.folderPath.isEmpty
             else { continue }
 
-            let expectedDir = libraryDirectory
-                .appendingPathComponent(book.folderPath, isDirectory: true)
-                .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
+            let expectedDir = packagePlace(of: book, in: libraryDirectory)
             let rootDir = libraryDirectory
                 .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
 
@@ -3942,6 +4025,21 @@ enum FileImportService {
                     skips?.record(book)
                     continue
                 }
+            }
+
+            // A package with a record can be a Finder copy, another
+            // book, or a move to the top cut off before publication.
+            // Unless this row itself names the file here, let adoption
+            // compare all the records. Older packages can lack a record.
+            let record = TextMouthPaths.bookInfoPath(in: rootDir)
+            if access.isInCloud(record) {
+                skips?.record(book)
+                continue
+            }
+            if access.presence(of: record) == .present {
+                guard book.bookFileURL.deletingLastPathComponent().standardizedFileURL.path == rootDir.standardizedFileURL.path,
+                      let info = try? access.read(record, { try StoredBookRecord.read(from: rootDir).info }),
+                      info.metadata.bookID == book.id else { continue }
             }
 
             do {
@@ -4166,10 +4264,21 @@ enum FileImportService {
 
     /// Scan the library directory for .tmb packages that exist on disk but are not
     /// tracked in the library. Reconstructs Book objects from their bookInfo.json
-    /// and adds them to the library. Returns the number of adopted books.
+    /// and adds them to the library. Returns the number of adopted books and
+    /// of rows that followed their packages (below).
     ///
     /// This handles cases where the app was quit or crashed during import before
     /// the book could be saved to library.json, leaving orphaned .tmb packages.
+    ///
+    /// A row whose package is gone from its folder follows it to the folder
+    /// the walk finds it in: the package of the row's own name, whose record
+    /// names the row's book. A folder edit moves its packages first and saves
+    /// the index after all of them (`LibraryTransitionDiskWork`), so one cut
+    /// off in between, by a crash or by iOS ending an app it had suspended,
+    /// leaves rows that name the old folder, and nothing else looks for the
+    /// files of those books. The package stays where it is: in a library two
+    /// Macs share, the other one may have moved it, with its library.json
+    /// still on the way.
     ///
     /// A package whose book was taken out with Remove from Library Only is not
     /// an orphan: its `RemovedFromLibraryMarker` keeps it out at startup,
@@ -4212,9 +4321,11 @@ enum FileImportService {
     ///
     /// The walk and every check run with dataless files left in the cloud
     /// (FR02). A folder that cannot be listed without downloading is passed
-    /// over, and a package whose folder, record, removal marker, or book file
-    /// is in the cloud is neither adopted nor rewritten: it is counted in
-    /// `skips`, and adopted at a launch that finds it on this Mac. A package
+    /// over, and a package whose folder, record, or removal marker is in the
+    /// cloud, or whose book file can't be looked for without a download, is
+    /// neither adopted nor rewritten: it is counted in `skips`, and adopted at
+    /// a launch that finds it on this Mac. A book file that is there, only not
+    /// downloaded, keeps no package out. A package
     /// holding a duplicate question's marker is likewise counted, and not
     /// recorded in `unanswered`, while its folder or the marker is in the
     /// cloud, where another Mac sharing the library may still be asking its
@@ -4230,14 +4341,27 @@ enum FileImportService {
         let fm = FileManager.default
         let libraryDir = libraryDirectory
 
-        // Collect all .tmb directory names currently tracked in the library
-        let knownTMBNames = Set(library.books.map { $0.tmbDirectoryName })
+        // The rows currently tracked in the library, by their .tmb directory names
+        let rowsByPackage = Dictionary(grouping: library.books.indices) { library.books[$0].tmbDirectoryName }
+        /// Whether the package of `book`, one of the library's own, is gone from where its row says it is.
+        func isAstray(_ book: Book) -> Bool {
+            guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }
+            // One place in the whole library. A walk of a single folder in it
+            // (`libraryDirectory`) still finds its books in their own places.
+            // Only a package certainly gone lets a copy of it take over, never
+            // one in a folder that can't be reached now.
+            return Set([packagePlace(of: book, in: libraryDir), book.tmbDirectory]).allSatisfy(access.isGone)
+        }
         // The packages of the rows kept unshown (V03), owned by those rows.
         let keptPackages = library.keptRowPackages
 
         return DatalessFiles.withoutDownloading { () -> Int in
             // Walk the library directory tree to find all .tmb packages on disk
             var adopted = 0
+            // A Finder copy and the moved package can have the same name
+            // and book ID. As for an unlisted book, decide by record time
+            // after the walk, before rewriting any record.
+            var moved: [Int: (book: Book, written: Int64, needsFix: Bool)] = [:]
             // The books this walk adopted, by ID: the package each came from
             // and when its record was written.
             var adoptedHere: [UUID: (package: String, recordWritten: Int64)] = [:]
@@ -4260,8 +4384,18 @@ enum FileImportService {
                 // Don't recurse into .tmb packages
                 enumerator.skipDescendants()
 
-                // Skip if already tracked in the library
-                if knownTMBNames.contains(url.lastPathComponent) { continue }
+                // Skip if already tracked in the library: a package where its
+                // row says it is, or one elsewhere whose name's rows all have
+                // their own. The walk's level tells how many of the path's
+                // last parts are library folders, so the disk is asked only
+                // about a package found elsewhere.
+                var missing: Book?
+                if let rows = rowsByPackage[url.lastPathComponent] {
+                    let folder = url.pathComponents.dropLast().suffix(enumerator.level - 1).joined(separator: "/")
+                    guard !rows.contains(where: { library.books[$0].folderPath == folder }),
+                          let astray = rows.first(where: { isAstray(library.books[$0]) }) else { continue }
+                    missing = library.books[astray]
+                }
 
                 // Skip if a kept row owns it: adopting it would show the
                 // book twice once a newer TextMouth reads that row.
@@ -4274,7 +4408,7 @@ enum FileImportService {
                 // never answered: adopting it would keep a copy the listener
                 // never chose to keep. The launch's repair discards it once no
                 // question waits for it; one in the cloud decides nothing.
-                if passesOverUnansweredDuplicate(at: url, access: access, skips: skips, unanswered: unanswered) {
+                if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
                     continue
                 }
 
@@ -4286,7 +4420,27 @@ enum FileImportService {
                     orphan = found
                 } catch {
                     // Only a refusal: part of the package is in the cloud.
-                    skips?.record(package: url)
+                    skips?.record(package: url, of: missing)
+                    continue
+                }
+
+                // Look only among this name's rows. A move of the whole
+                // library should not scan the whole index for each package.
+                if let rows = rowsByPackage[url.lastPathComponent],
+                   let row = rows.first(where: { library.books[$0].id == orphan.book.id }) {
+                    // A Finder copy beyond the library's folder limit
+                    // cannot be listed. It must not displace a usable one.
+                    let path = orphan.book.folderPath
+                    guard BookFolder.isValidLibraryPath(path),
+                          path.split(separator: "/").count <= BookFolder.maxDepth else { continue }
+                    let written = recordWrittenTime(inPackageAt: url)
+                    if let prior = moved[row] {
+                        // Break ties consistently even if enumeration changes.
+                        if prior.written > written || (prior.written == written && prior.book.folderPath <= orphan.book.folderPath) {
+                            continue
+                        }
+                    }
+                    moved[row] = (orphan.book, written, orphan.recordedFolderPath != orphan.book.folderPath)
                     continue
                 }
 
@@ -4331,8 +4485,28 @@ enum FileImportService {
                     }
                 }
             }
+            for (row, candidate) in moved where isAstray(library.books[row]) {
+                let book = candidate.book
+                let package = packagePlace(of: book, in: libraryDir)
+                guard recordWrittenTime(inPackageAt: package) == candidate.written,
+                      candidate.written != .min else { continue }
+                library.books[row].fileLocation = book.fileLocation
+                adopted += 1
+                if candidate.needsFix { folderPathFixes[book.id] = book }
+                DiagnosticLog.event(
+                    .storage,
+                    "PACKAGE_FOLLOWED: \(book.tmbDirectoryName): its row named a place it had been moved from"
+                )
+            }
+            // Another Mac may have saved a place or notes during the walk.
+            // Amend only the folder of the current record in this library.
             for book in folderPathFixes.values {
-                try? book.saveBookInfoThrowing()
+                let package = packagePlace(of: book, in: libraryDir)
+                guard var record = try? StoredBookRecord.read(from: package).info,
+                      record.metadata.bookID == book.id, record.metadata.folderPath != book.folderPath else { continue }
+                record.metadata.folderPath = book.folderPath
+                record.state.revision = BookState.revision(after: record.state.revision ?? 0)
+                _ = try? record.saveRecord(to: package)
             }
 
             if adopted > 0 {
@@ -4350,9 +4524,11 @@ enum FileImportService {
     /// the cloud, another Mac sharing the library may still be asking that
     /// question, so it is counted in `skips` instead and decided at a launch
     /// that finds it here (FR02); a marker that cannot be looked for without
-    /// a download counts so too, as the record would.
+    /// a download counts so too, as the record would. `book` is the book
+    /// whose row names the package, if any, by which it is counted.
     private static func passesOverUnansweredDuplicate(
         at url: URL,
+        of book: Book?,
         access: MaintenanceFileAccess,
         skips: CloudSkips?,
         unanswered: UnansweredDuplicates?
@@ -4360,11 +4536,17 @@ enum FileImportService {
         let marker = DuplicateQuestionMarker.url(in: url)
         guard access.presence(of: marker) != .absent else { return false }
         if access.isInCloud(url) || access.isInCloud(marker) {
-            skips?.record(package: url)
+            skips?.record(package: url, of: book)
         } else {
             unanswered?.record(url)
         }
         return true
+    }
+
+    /// Where `book`'s package belongs in the library folder `libraryDir`, as its row says.
+    private static func packagePlace(of book: Book, in libraryDir: URL) -> URL {
+        libraryDir.appendingPathComponent(book.folderPath, isDirectory: true)
+            .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
     }
 
     /// When the record in the package at `url` was last written, in
@@ -4392,8 +4574,9 @@ enum FileImportService {
     /// record cannot be read, its book was taken out with Remove from Library
     /// Only, or it has no book file.
     /// - Throws: a download refusal (`DatalessFiles.isDownloadRefusal`) when
-    ///   the package, its record, its removal marker, or its book file is in
-    ///   the cloud (FR02), so nothing is decided about the package.
+    ///   the package, its record, or its removal marker is in the cloud, or
+    ///   its book file can't be looked for without a download (FR02), so
+    ///   nothing is decided about the package.
     private static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
@@ -4431,8 +4614,14 @@ enum FileImportService {
         } catch {
             tmbContents = []
         }
-        let recordedName = info.metadata.originalFileName
-        let bookFileName = tmbContents.contains(recordedName) && isPackageContentName(recordedName)
+        // A stopped first download may have saved its pointer before
+        // the record changed from the placeholder to the real name.
+        let recordedName = StoreFetch.sourceName(in: url, recorded: info.metadata.originalFileName)
+            ?? info.metadata.originalFileName
+        // A reserved spelling cannot disqualify the very file named by
+        // the record. Keep all the other exclusions, including content.md.
+        let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)
+        let bookFileName = tmbContents.contains(recordedName) && canBeSource
             ? recordedName
             : tmbContents.first(where: isPackageContentName)
 
@@ -4440,7 +4629,7 @@ enum FileImportService {
         // another device has, not fetched yet (FR43): it is kept as a
         // placeholder, its file named as its record names it.
         let isPlaceholder = bookFileName == nil
-            && isPackageContentName(recordedName)
+            && canBeSource
             && StoreFetch.pointer(in: url) != nil
         guard let fileName = bookFileName ?? (isPlaceholder ? recordedName : nil) else { return nil }
         let bookFile = url.appendingPathComponent(fileName)

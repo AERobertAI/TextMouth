@@ -53,6 +53,8 @@ struct PhoneLibrarySearchView: View {
     /// Whether the screen has appeared before: a later appearance is a
     /// return from a book.
     @State private var hasAppeared = false
+    /// Whether the sheet of places to search shows (DR02).
+    @State private var isChoosingScope = false
     /// The result's row left for its book, which focus returns to.
     @State private var rowLeft: String?
     /// The book whose Show All was pressed, with how many matches the list
@@ -74,6 +76,12 @@ struct PhoneLibrarySearchView: View {
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
             .modifier(LibrarySearchRotors(sections: sections))
+            .voiceOverLands(on: model.query.isEmpty ? PhoneLibrarySearchElement.field : nil, $focus)
+            .background(VoiceOverArrivalRunner {
+                if model.query.isEmpty, focus == nil || focus == PhoneLibrarySearchElement.field {
+                    fieldHasKeyboard = true
+                }
+            }.accessibilityHidden(true))
             .onAppear {
                 scroller = proxy
                 arrive()
@@ -100,6 +108,37 @@ struct PhoneLibrarySearchView: View {
         }
     }
 
+    // MARK: Search in
+
+    /// The Search in row: its name and the place searched, said as a
+    /// button's label and value, opening the sheet of places. Focus comes
+    /// back to the row as the sheet goes, which a sheet does not do by
+    /// itself (`PhoneListFocus`).
+    private var searchInRow: some View {
+        let value = model.scope.title(showing: model.shownPlace)
+        return Button {
+            isChoosingScope = true
+        } label: {
+            PhoneValueRow(name: LibrarySearchWording.searchIn, value: value)
+        }
+        .accessibilityLabel(LibrarySearchWording.searchIn)
+        .accessibilityValue(value)
+        .accessibilityHint(LibrarySearchWording.searchInHint)
+        .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.searchIn)
+        .sheet(
+            isPresented: $isChoosingScope,
+            onDismiss: { PhoneListFocus.focus(PhoneLibrarySearchElement.searchIn, state: $focus) }
+        ) {
+            PhoneChoiceSheet(
+                title: LibrarySearchWording.searchIn,
+                choices: PhoneLibrarySearchChoices.scopes(showing: model.shownPlace),
+                selected: model.scope
+            ) { scope in
+                model.scope = scope
+            }
+        }
+    }
+
     // MARK: The field, the status, the switches, and Stop
 
     /// The field, the line that says what the search found, the two
@@ -109,11 +148,12 @@ struct PhoneLibrarySearchView: View {
     @ViewBuilder
     private var searchControls: some View {
         Section {
-            TextField(LibrarySearchWording.fieldPrompt, text: $model.query)
+            TextField(model.fieldPrompt, text: $model.query)
                 .focused($fieldHasKeyboard)
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.field)
+                .accessibilityIdentifier(voiceOverFocusID)
                 .accessibilityLabel(LibrarySearchWording.fieldLabel)
-                .accessibilityHint(LibrarySearchWording.fieldHint)
+                .accessibilityHint(model.fieldHint)
                 .submitLabel(.search)
                 // A search is for words as they are written: no capital
                 // letter or correction is put in the listener's text.
@@ -124,7 +164,7 @@ struct PhoneLibrarySearchView: View {
             // place; each finished search also says it (`PhoneAnnouncer`).
             // An invalid pattern says so in words, in the same color: red
             // alone would tell VoiceOver nothing.
-            Text(model.status.text)
+            Text(model.statusLine).phoneWholeWords()
                 .phoneSecondaryText()
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.status)
                 // Named for the scroller, so focus sent here (`endLeftToFocus()`)
@@ -138,6 +178,15 @@ struct PhoneLibrarySearchView: View {
                 .accessibilityHint(LibrarySearchWording.regexHint)
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.regularExpression)
                 .phonePrimaryText()
+            // Where to search (DR02) and whether feeds are searched (DR03):
+            // a row that opens the phone's sheet of choices (no menu, which
+            // does not give VoiceOver's focus back: `PhoneChoiceSheet`), and
+            // a switch, each growing with the text size.
+            searchInRow
+            Toggle(isOn: $model.includesFeeds) {
+                Text(LibrarySearchWording.includeFeeds).phonePrimaryText().phoneWholeWords()
+            }
+            .accessibilityHint(LibrarySearchWording.includeFeedsHint)
             if case .searching(let tally) = model.status, tally.booksGiven > 0 {
                 ProgressView(value: Double(tally.booksDone), total: Double(tally.booksGiven))
                     .accessibilityLabel(LibrarySearchWording.progressLabel)
@@ -160,7 +209,7 @@ struct PhoneLibrarySearchView: View {
             }
             moreRow(of: section)
         } header: {
-            Text(section.group.heading)
+            Text(section.group.heading).phoneWholeWords()
                 .phoneSecondaryText()
                 .accessibilityAddTraits(.isHeader)
         }
@@ -176,8 +225,8 @@ struct PhoneLibrarySearchView: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.match.contextSnippet).phonePrimaryText()
-                if let location = row.match.locationTitle {
-                    Text(location).phoneSecondaryText()
+                if let location = row.placeLine {
+                    Text(location).phoneSecondaryText().phoneWholeWords()
                 }
             }
         }
@@ -234,28 +283,12 @@ struct PhoneLibrarySearchView: View {
         model.screenOpened()
         guard hasAppeared else {
             hasAppeared = true
-            if model.query.isEmpty {
-                focusField()
-            }
             return
         }
         guard let left = rowLeft else { return }
         rowLeft = nil
         if let row = PhoneListFocus.row(left, in: PhoneLibrarySearchRows.ids(in: model.sections), fallback: nil) {
             requestFocus(row)
-        }
-    }
-
-    /// Puts the keyboard and VoiceOver's focus in the field a moment after
-    /// the screen appears (`PhoneFocusPolicy.screenChangedDelay`, since a
-    /// request made at once is lost to the screen's arrival), unless the
-    /// listener has already moved to one of the screen's elements.
-    private func focusField() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            guard focus == nil else { return }
-            fieldHasKeyboard = true
-            focus = PhoneLibrarySearchElement.field
         }
     }
 

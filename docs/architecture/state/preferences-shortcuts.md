@@ -134,3 +134,15 @@ A change of either in the store reaches the manager through its PreferenceObserv
   The Record window does the same for its buttons (RecordingWindowView, through StoredKeyEquivalents).
   Each hint ends with the button's key in force, in those words (RecordingWording.recordHint(device:key:), pauseHint(key:), resumeHint(key:), and stopHint(key:)), or with nothing while the button has no key.
   The Bookmarks menu (App/MenuCommands.swift) titles each of its items from its ShortcutAction raw value, so the menu, the Shortcuts tab, and config.json cannot name a command differently.
+
+## A hardware keyboard on iPhone
+<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
+
+`PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
+The shared `ShortcutPressDispatcher` handles double presses.
+A Shift fallback on a skip asks for the second step.
+The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
+`PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
+Command-Slash ends title typing before showing help.
+`MagicTapWindow` gives a key back to its gate (`PhoneKeyPresses`) on the release that comes up the responder chain, since no press passed through `sendEvent` on GitHub's simulator, and a key whose release went unseen was refused until the window was left.
+Escape doesn't close the help list (FU78): on GitHub's simulator it never reached `MagicTapWindow.pressesBegan` while the list showed, and neither a key equivalent on the list's Close button nor an Escape key command offered by the window ran.

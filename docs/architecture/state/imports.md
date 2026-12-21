@@ -118,14 +118,40 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
 - `ListenerPlace` (`away`, `library`, `elsewhere`) says where the words are heard.
   `wordsWait` holds them while it is `away`, and, in the `library`, while the alert is up or an import asks.
   `bringWhatWaitsOnceClosed()` brings the next alert and the words 0.6 seconds (`VoiceOverAnnouncer.afterSheetDelay`) after an alert, a question, or the last import has gone, and as the listener arrives (`observeTheListenersPlace(in:)`).
-- `say(_:)` posts the combined announcement.
-  On an iPhone, while VoiceOver runs, `VoiceOverAnnouncer.whenDone(saying:_:)` tells how it ended one, capped at 60 seconds.
-  `isSayingWords` holds later messages until completion.
-  `ImportWordsToTell.putBack(_:)` moves interrupted messages to the front while `ImportEndWords.sayingsLeft` permits another attempt.
+- The iPhone submits import results to the [shared announcement queue](../platforms-phone-interface.md#the-announcement-priorities-on-ios).
+  A question can hold the remaining sentences without repeating the ones already heard.
 - `tellEnd(_:isToldOtherwise:)` skips a deferred single-book announcement when the reader opens or the book joins the Reading List.
-  An immediate one still goes out, with `sayingsLeft` set to one.
+  An immediate one still goes out.
   Otherwise `announcement` groups simple successes into a count and removes repeated sentences.
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
+
+## Files chosen together on the iPhone
+<!-- id: phone-import-companions; keys: PhoneImportCopyPlan, Open in, Files, playlist, CUE, WavPack, scratch; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
+
+Each selection in Files or delivery from another app gets one `PhoneImportCopyRun`.
+For a multiple selection with a playlist, CUE sheet or correction, `PhoneImportWording.starting` counts files because the number of books depends on their contents.
+
+- `copyPlaces` pairs a correction with the first WavPack recording of the same stem and source folder.
+  A different audio format with the same stem cannot take the correction.
+- `scratchFolders` mirrors selected lists, audio and companions under the outermost selected list's parent in a fresh scratch directory.
+  Only the selected paths determine where copies go.
+  The copier refuses a symbolic link in place of a picked file.
+- After all downloads and copies finish, `bookCopies` resolves lists on the work queue with `M3UPlaylist` and `CueSheetArrangement`, without measuring audio.
+  Tracks the lists use stay beside them with their captions and corrections.
+  Other tracks keep their places in the import queue.
+  A correction left on its own reaches `importChosenFile` and fails with `PhoneImportRefusal.correctionFile`.
+- The importer calls `PhoneImportRefusal.requireTracks` before staging a playlist or measuring a selected sheet.
+  A missing or outside entry after resolution stops that book and the refusal gives the count and first name.
+  This check does not apply to a sheet found inside a folder or ZIP.
+- Cancellation during resolution discards the result.
+  The copier replaces the request's provisional entries in `importing.json` with the paths handed to the library so grouped tracks cannot appear as interrupted imports.
+
+## An interrupted archive on the iPhone
+<!-- id: phone-archive-result; keys: PhoneImport, importing.json, finished; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
+
+An entry in `PhoneImport/importing.json` can hold `finished` with counts for `imported`, `skipped` and `failed`.
+If a folder question outlives the process, startup can report that result and exclude completed copies from the request to add missing files again.
+Older records omit the field.
 
 ## Packages and originals
 <!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift -->

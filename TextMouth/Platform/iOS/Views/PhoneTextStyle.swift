@@ -114,6 +114,27 @@ struct PhoneActionButton: View {
     }
 }
 
+/// The words of a menu that is a row of a list, as wide as the row.
+///
+/// A menu takes presses on its words alone. VoiceOver presses the middle of the row, which short words don't reach: under it
+/// the menu of "Folders" never opened (run 50652592310).
+struct PhoneMenuRowLabel: View {
+    /// What the row is about.
+    let title: String
+    /// A second line, if the row has one.
+    var detail: String?
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(title).phonePrimaryText()
+            if let detail { Text(detail).phoneSecondaryText() }
+        }
+        .phoneWholeWords()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
 /// A row of a list or form that shows a name and its value, in place of
 /// `LabeledContent(name, value:)`, whose value iOS draws in gray: the name
 /// takes `PhoneTextColor.primary` (it is a button's label in a choice row),

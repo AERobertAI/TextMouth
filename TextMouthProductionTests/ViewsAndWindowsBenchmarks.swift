@@ -39,18 +39,8 @@ final class ViewsAndWindowsBenchmarks: XCTestCase {
     /// removed, so the request gives up safely in every version of the app.
     func testFocusRequestAndClosedWindow() throws {
         try requireOptIn()
-        let kinds: [(String, () -> NSView)] = [
-            ("standard", {
-                let trigger = StandardVoiceOverFocusTriggerView()
-                trigger.focusDelay = 1.0
-                return trigger
-            }),
-            ("sheet", {
-                let trigger = VoiceOverFocusTriggerView()
-                trigger.focusDelay = 1.0
-                return trigger
-            }),
-        ]
+        // One kind since B104: every marked control has the same hidden view.
+        let kinds: [(String, () -> NSView)] = [("marked", { VoiceOverFocusTriggerView() })]
         for (kind, makeTrigger) in kinds {
             weak var closedWindow: NSWindow?
             autoreleasepool {
@@ -64,7 +54,7 @@ final class ViewsAndWindowsBenchmarks: XCTestCase {
                 window.title = "Views and windows benchmark"
                 let content = NSView()
                 window.contentView = content
-                // Joining the window schedules the request, a second away.
+                // Joining the window schedules the view's turn.
                 content.addSubview(makeTrigger())
                 window.contentView = NSView()
                 window.close()

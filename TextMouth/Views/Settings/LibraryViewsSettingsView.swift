@@ -90,7 +90,7 @@ struct LibraryViewsSettingsView: View {
         .sheet(item: $editor) { model in
             LibraryViewEditorSheet(
                 model: model,
-                folders: folderChoices,
+                folders: LibraryFolderChoices(in: libraryViewModel.library),
                 count: { actions.countSentence(for: model) },
                 onCancel: { editor = nil },
                 onSave: { save(model) }
@@ -120,9 +120,10 @@ struct LibraryViewsSettingsView: View {
     /// The views in order, one row each, selectable, filling the room left.
     private var list: some View {
         let views = store.list.views
+        let folders = LibraryFolderChoices(in: libraryViewModel.library)
         return List(selection: $selection) {
             ForEach(Array(views.enumerated()), id: \.element.id) { index, view in
-                row(view, number: index + 1, count: views.count)
+                row(view, number: index + 1, count: views.count, folders: folders)
                     .tag(view.id)
             }
         }
@@ -145,7 +146,7 @@ struct LibraryViewsSettingsView: View {
 
     /// The kind and visibility a row shows beside a view's name: "built in,
     /// always". Each part is the library wording's own word for it.
-    private static func kindAndVisibility(_ view: LibraryViewDefinition) -> String {
+    static func kindAndVisibility(_ view: LibraryViewDefinition) -> String {
         // Translators: The right side of a row in the Library views settings: whether the view is built in or custom, then when it shows. %1$@ is built in or custom and %2$@ is its visibility, such as "always".
         InterfaceText.line("sentence.commaJoined", "\(view.isBuiltIn ? Wording.builtIn : Wording.custom), \(Wording.visibilityWord(view.visibility))")
     }
@@ -153,7 +154,7 @@ struct LibraryViewsSettingsView: View {
     /// One view's row: its name, then its kind and visibility, read as one
     /// element, "Reading List, built in, always, 5 of 6", with the view's
     /// commands as its VoiceOver actions.
-    private func row(_ view: LibraryViewDefinition, number: Int, count: Int) -> some View {
+    private func row(_ view: LibraryViewDefinition, number: Int, count: Int, folders: LibraryFolderChoices) -> some View {
         HStack {
             Text(view.name)
             Spacer()
@@ -168,7 +169,7 @@ struct LibraryViewsSettingsView: View {
             number: number,
             count: count
         ))
-        .accessibilityHint(Self.rowHint(of: view, folderName: { LibraryFolderChoice.name(of: $0, among: folderChoices) }))
+        .accessibilityHint(Self.rowHint(of: view, folderName: folders.name(of:)))
         .voiceOverActions(actions.commands(for: view).map { command in
             VoiceOverAction(command.title) { perform(command, on: view) }
         })
@@ -299,11 +300,6 @@ struct LibraryViewsSettingsView: View {
         )
     }
 
-    /// The folders a Folder condition can name, in tree order.
-    private var folderChoices: [LibraryFolderChoice] {
-        LibraryFolderChoice.choices(in: libraryViewModel.library)
-    }
-
     /// The row hint of `view`: what Folders and the Reading List show, and
     /// a filter view's filter described, its folders named by `folderName`
     /// (`LibraryViewEditorWording.description(of:folderName:)`).
@@ -359,34 +355,14 @@ struct LibraryViewsSettingsView: View {
     /// through their questions or their own steps.
     private func perform(_ command: LibraryViewsSettingsCommand, on view: LibraryViewDefinition) {
         selection = view.id
-        switch command {
-        case .edit:
-            editor = LibraryViewEditorModel(editing: view, sort: actions.shownSortSetting(of: view))
-        case .moveUp, .moveDown:
-            if let announcement = actions.move(view, by: command == .moveUp ? -1 : 1) {
-                VoiceOverAnnouncer.announce(announcement)
-            }
-        case .show(let visibility):
-            // A row's action and the context menu say nothing themselves
-            // (review of October 31, 2026, finding 12).
-            if let announcement = actions.setVisibilitySaying(visibility, of: view) {
-                VoiceOverAnnouncer.announce(announcement)
-            }
-        case .duplicate:
-            if let made = actions.duplicate(view) {
-                selection = made.id
-                VoiceOverAnnouncer.announce(made.announcement)
-            }
-        case .delete:
-            pendingDelete = view
-        case .restoreDefault:
-            // When another view has the shipped name, say so at once and
-            // ask nothing (review of October 31, 2026, finding 5).
-            if let shipped = LibraryViewDefinition.shipped(view.id), store.list.isNameTaken(shipped.name, except: view.id) {
-                VoiceOverAnnouncer.announce(Wording.restoreNameTaken(name: shipped.name))
-            } else {
-                pendingRestore = view
-            }
+        switch actions.perform(command, on: view.id) {
+        case .edit(let draft): editor = draft
+        case .askToDelete(let target): pendingDelete = target
+        case .askToRestore(let target): pendingRestore = target
+        case .report(let words, let id):
+            selection = id
+            VoiceOverAnnouncer.announce(words)
+        case nil: break
         }
     }
 

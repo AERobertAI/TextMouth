@@ -9,6 +9,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 Both apps call `LaunchSeams.install()` first, before anything logs: TextMouthApp's initializer on the Mac, `application(_:didFinishLaunchingWithOptions:)` on the iPhone.
 It gives each library what only the app can do ([The libraries](libraries.md#what-stays-in-the-apps-and-the-seams)), and `InterfaceText.reportProblemsToDiagnosticLog()` follows it.
 A line logged before the log's sink is installed is held in memory and written when it is.
+It also arranges to [check watched preferences](state/preferences.md#how-a-stored-change-reaches-its-observers) when the app becomes active.
 Each app installs Search Library's file access, `LibrarySearchFiles.install`, in the same launch code.
 
 ## Cloud services at app start
@@ -54,6 +55,7 @@ Loading reads library.json and every feed's own index, the feeds' rows onto the 
 - stale file paths are fixed;
 - legacy books move into packages;
 - packages that two books shared are separated;
+- a package found after an interrupted folder move can supply its row's new location (`PACKAGE_FOLLOWED`);
 - misplaced packages move into their folders;
 - packages missing from the index are adopted;
   - one whose record names the ID of a book the library lists is left as it is, unadopted and unwritten, as the old copy Replace Existing sent to the Trash is once Finder puts it back, with one ORPHAN_ID_LISTED line (ST04, in [Imports: duplicates](state/imports-duplicates.md));
@@ -65,6 +67,30 @@ One MAINTENANCE_SKIPPED_IN_CLOUD line counts the books left as they were.
 The look for a removal marker, which is almost always absent, stops at the first folder above it that is there and not dataless, the package itself, rather than asking every folder up to the data directory.
 An unreadable index skips all of this and enters recovery instead (see [Index-write suspension](state/library-index.md)).
 - Library sync: once the library is loaded, LibraryViewModel hands SyncCenter the library (install(host:dataDirectory:)); with no sync folder set up it does nothing, and otherwise it starts the launch sync ([Library sync](state/library-sync.md)).
+
+## Recently Deleted
+<!-- id: phone-removal-receipts; keys: removing.json, entry.json, deleting.json, recover; src: TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+Only the phone installs `RecentlyDeletedBooks`.
+Each removal owns a new directory under `RecentlyDeleted`, even for a book removed twice.
+`removing.json` records the book, folder ID, path within the package and deadline before the rename.
+A successful index save for the batch lets the store commit the receipt as `entry.json`.
+A failed save leaves a pending receipt for retry before recovery or erasure.
+Recovery records the return path before moving the package and publishes the same book ID.
+A listed ID blocks recovery even for a shelved feed item, but a matching file hash alone does not.
+The original folder follows its ID through renames, falling back to the root.
+A receipt is rewritten by a draft beside the copies and a rename, so a stop halfway never leaves a copy that can only be erased.
+Permanent deletion uses `deleting.json`.
+Erasure runs off the main actor, and automatic expiry waits while the list is open.
+One look at the clock erases nothing: the first sweep past a deadline notes its date in the receipt (`dueSince`), and a sweep at least a week later erases the copy.
+The present choice can lengthen a copy's deadline, never shorten it (`RecentlyDeleted.keeping`).
+
+## Interrupted removals on the iPhone
+<!-- id: launch-removed-books; keys: Recently Deleted, receipts; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/RecentlyDeleted.swift -->
+
+`migrateOldBooksIfNeeded` reconciles [removal and recovery receipts](#recently-deleted) before adopting unlisted packages.
+It waits for checkpoint repair and a successful index save outside index recovery before finishing the receipts.
+Saving earlier could clear another reader's journal.
 
 ## Background book maintenance
 <!-- id: background-book-maintenance; keys: Books Finished, metadata refresh, text anchors, statistics, hand-edited title, caches; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ReadingStatsService.swift -->

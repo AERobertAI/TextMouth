@@ -255,6 +255,23 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   "The file “Moby-Dick.txt” is set to be read as “x-cp1999”, a text encoding this version of TextMouth can't read.
   Choose another in Book Information."
 
+## Caption files as books
+<!-- id: caption-files-as-books; keys: WebVTT, SubRip, .vtt, .srt, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+
+- A WebVTT (.vtt) or SubRip (.srt) file added on its own is a book, on the Mac and the iPhone.
+  It is read as text: the words of its cues, without the times, in paragraphs.
+  A file chosen with the audio it belongs to is that audio's transcript instead (see [A transcript chosen with its audio](adding-books.md#a-transcript-chosen-with-its-audio)).
+- For rolling captions, TextMouth skips lines repeated from the previous display when it can tell they overlap.
+  It splits long passages at sentence ends where possible.
+  Japanese and Chinese words are not split by added spaces.
+- TextMouth looks for Title and Language in the header before the captions.
+  A title of up to 256 characters replaces the title taken from the file name.
+  For example, talk.fr.vtt gives a book called talk in French unless the header supplies a different title or language.
+  The Text Encoding pop-up in Book Information works as for other text files.
+- It can be searched and edited like any text book.
+- Update TextMouth on every device first: an older version hides a caption book, and after going back to an older version, sync can drop it from the Reading List.
+  See [Syncing your library](syncing-your-library.md).
+
 ## Safari web archives
 <!-- id: safari-web-archives; keys: .webarchive, WebKit, main resource, subresources, property list; src: TextMouth/Parsers/WebArchiveReader.swift -->
 

@@ -2,12 +2,15 @@ import SwiftUI
 
 /// The import question an import waits on, rebuilt for the phone (the spec's
 /// "Import questions"): the Mac's title in the navigation bar, the Mac's
-/// question, where focus lands, the folder name field for a ZIP archive's
-/// books, then the Mac's choices as a vertical list, each with its hint.
+/// question, where focus lands (`PhoneImportQuestion.sendsVoiceOver`), the
+/// folder name field for a ZIP archive's books, then the Mac's choices as a
+/// vertical list, each with its hint.
 ///
-/// It can't be swiped away: only an answer settles it, and its Cancel is the
-/// question's own (`interactiveDismissDisabled`). What it shows is decided by
-/// `PhoneImportQuestion`; this view only lays it out and passes the answer.
+/// Neither a swipe nor VoiceOver's two-finger scrub closes it: only an answer
+/// settles it, and its Cancel, which discards a duplicate's new copy, is the
+/// question's own (`interactiveDismissDisabled`, `PhoneEscapePolicy`). What it
+/// shows is decided by `PhoneImportQuestion`; this view only lays it out and
+/// passes the answer.
 ///
 /// An answer can take a while (Replace Existing reads a long braille book
 /// again, off the main actor): the choices are dimmed until it is done, so
@@ -58,7 +61,7 @@ struct PhoneImportQuestionSheet: View {
                 Section {
                     Text(question.message)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityFocused($isMessageFocused)
+                        .openingControl($isMessageFocused)
                 }
                 if question.suggestedFolderName != nil {
                     Section {
@@ -72,7 +75,7 @@ struct PhoneImportQuestionSheet: View {
                         SheetWorkIndicator(label: workLabel)
                     }
                     ForEach(question.choices) { choice in
-                        Button(choice.words.title) {
+                        PhoneActionButton(title: choice.words.title) {
                             give(choice.answer(folderName: folderName))
                         }
                         .disabled(isAnswering || !question.isEnabled(choice, folderName: folderName))
@@ -81,6 +84,11 @@ struct PhoneImportQuestionSheet: View {
                     }
                 }
             }
+            // Not at once: VoiceOver begins to speak within 0.35 seconds of landing, and a request before that was
+            // sometimes followed in silence.
+            .voiceOverLands(
+                on: $isMessageFocused, enabled: question.sendsVoiceOver, identity: question.decisionID, settling: 0.35
+            )
             .navigationTitle(question.title)
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -88,11 +96,11 @@ struct PhoneImportQuestionSheet: View {
         // A failure is for the name it was given: a new name clears it.
         .onChange(of: folderName) { failureMessage = nil }
         .task(id: question.decisionID) {
-            // A moment for the sheet to slide in, then VoiceOver reads the
-            // question itself rather than the sheet's first element.
-            try? await Task.sleep(for: .milliseconds(600))
+            // A question that leaves focus to iOS still queues its own words.
+            guard !question.sendsVoiceOver else { return }
+            try? await Task.sleep(for: .seconds(VoiceOverAnnouncer.sheetOpeningDelay))
             guard !Task.isCancelled else { return }
-            isMessageFocused = true
+            VoiceOverAnnouncer.announce(question.message, priority: .low)
         }
     }
 }

@@ -74,6 +74,7 @@ final class OnDiskContractTests: XCTestCase {
                 "slides",
                 "spreadsheet", "csv",
                 "iworkPages", "iworkKeynote", "iworkNumbers",
+                "webVTT", "subRip",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )
@@ -508,7 +509,10 @@ final class OnDiskContractTests: XCTestCase {
                 "the option is lost for every Mac that shares the library, and a key added is dropped by an older TextMouth at its next write"
             )
         )
-        XCTAssertEqual(Self.propertyNames(of: list), expected, Self.unset("a reading list option"))
+        // The preservation state has no key of its own. The exact JSON
+        // key set above still guards against accidentally writing one.
+        XCTAssertEqual(Self.propertyNames(of: list), expected.union(["unreadable"]), Self.unset("a reading list option"))
+        XCTAssertTrue(list.unreadable.isEmpty)
     }
 
     /// The choice to keep the reading list's books on this Mac (November 13,
@@ -710,7 +714,7 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             withoutPages,
             // Pages keeps no pages in its file, and a Numbers sheet is a heading.
-            ["markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers"],
+            ["markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers", "webVTT", "subRip"],
             Self.because("the formats without pages", forces)
         )
     }

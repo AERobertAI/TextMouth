@@ -77,7 +77,7 @@ A feed's listening options (FR19): how listening goes on from one of its episode
   - and, since 0.2.5, nextBookWindow, an optional NextBookWindow (This Window or A New Window; nil is "Use the global setting", which follows the Playback tab's Open the next book in, in [Windows](windows.md)),
   - which an older TextMouth ignores and drops when it next saves the feed or folder.
   Nil is the standard options, which are never stored, so a feed left as it was has a record exactly as it was.
-  The field is read through decodeIfPresent, and ListeningOptions itself reads leniently, a value that is no object as the standard options and a missing or unknown key as its default, so options can never make a feed's record, or the library index, unreadable.
+  `ListeningOptions` preserves unfamiliar values in `UnreadableFields` until the listener replaces them.
   A plain folder keeps its own the same way, in BookFolder.listeningOptions, in library.json.
   They follow the folder when it is renamed or moved, which change its name and parentPath in place, and Library.mergeEquivalentFolders gives a surviving folder the first duplicate's options when it has none of its own.
 - Who may write it: FeedCenter.setListeningOptions(_:of:), which stores nil for standard options and writes the record only when its durable form changed, from Feed Info (FeedInfoModel.episodeEnd, nextEpisodeWindow, skipsFinishedEpisodes, and predownloadsNextEpisode).
@@ -224,9 +224,10 @@ Searching the podcast directory (FR03): the Add Feed sheet's search.
 ## New items arriving: alert and notifications
 <!-- id: new-items-arriving-alert-notifications; keys: FeedArrivals, new episodes alert, UNUserNotificationCenter, notification, pendingAlert; src: TextMouth/Views/Feeds/FeedArrivals.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Services/Feeds/FeedRefresher.swift -->
 
-New items arriving: the alert and the notifications (FR03).
+The Mac owns the window alert below.
+See [iPhone delivery](../platforms-phone-feeds.md#automatic-feed-alerts-and-notification-taps).
 
-- Owner: FeedArrivals.shared, on the main actor: the alert waiting to be shown (pendingAlert, a FeedArrivalAlert), and the Library window showing it (alertWindow).
+- Owner on Mac: FeedArrivals.shared, on the main actor: the alert waiting to be shown (pendingAlert, a FeedArrivalAlert), and the Library window showing it (alertWindow).
 - Who may write it: FeedArrivals itself, from FeedCenter.events.
   A refresh of every feed that TextMouth made by itself (FeedRefreshOrigin.isDiscretionary: at launch or on the interval) and that brought new items makes the alert, while feedRefreshAlert is on.
   It posts a notification for each feed through its FeedNotifying, while feedNotifications is on and notifications are allowed.

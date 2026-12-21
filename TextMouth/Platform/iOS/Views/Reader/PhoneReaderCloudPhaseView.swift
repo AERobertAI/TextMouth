@@ -53,16 +53,13 @@ struct PhoneReaderCloudPhaseView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // The screen settles before focus is asked for; a request made at once is lost (`PhoneListFocus`).
-        // Once per kind of phase: a download's progress changes the phase again and again, and focus is not asked for each time.
+        // Ask once per phase, never for a download's progress ticks.
         .task(id: Self.kind(of: phase)) {
-            // Both flags are cleared first, so that asking for the next target is a change, whichever was the last.
-            barFocused = false
-            reasonFocused = false
-            try? await Task.sleep(for: .milliseconds(350))
-            // The screen may be gone by now (the download ended): focus is the controls' then, not this view's.
-            guard !Task.isCancelled else { return }
-            if case .downloading = phase { barFocused = true } else { reasonFocused = true }
+            if case .downloading = phase {
+                PhoneListFocus.focus($barFocused)
+            } else {
+                PhoneListFocus.focus($reasonFocused)
+            }
         }
     }
 

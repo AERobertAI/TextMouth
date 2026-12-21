@@ -66,16 +66,15 @@ struct CompareLibrariesSheet: View {
                 } else {
                     Button(LibraryComparisonWording.doneLabel) { dismiss() }
                         .keyboardShortcut(.defaultAction)
+                        // Escape must reach Done even with the results list
+                        // focused. While comparing it belongs to Stop.
+                        .background(SilentKeyEquivalent(key: .escape, action: { dismiss() }))
                 }
             }
         }
         .padding(20)
         .frame(minWidth: 520, idealWidth: 620, minHeight: 320)
         .onAppear { model.start() }
-        #if os(macOS)
-        // Escape closes the finished sheet; while it works Stop has it.
-        .onExitCommand { if model.phase == .finished { dismiss() } }
-        #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel(LibraryComparisonWording.sheetLabel)
     }

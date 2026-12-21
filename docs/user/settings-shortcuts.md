@@ -1,9 +1,9 @@
 # Settings: the Shortcuts tab
-<!-- id: settings-shortcuts-tab; keys: keyboard shortcuts, hotkeys, key bindings, Settings window; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift; status: incomplete; issues: FR92 -->
+<!-- id: settings-shortcuts-tab; keys: keyboard shortcuts, hotkeys, key bindings, Settings window; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-The iPhone has no Shortcuts settings and no keyboard shortcuts yet, except the audio editor's keys on a hardware keyboard (see [Editing audio](editing-audio.md#on-the-iphone)); the rest are not built for it yet.
+The iPhone supports a hardware keyboard, in the reader, the Library, recording, and the audio editor; see [On the iPhone](#on-the-iphone), below.
 
 ## Shortcuts tab: changing keys
 <!-- id: shortcuts-tab-changing-keys; keys: keyboardShortcuts, customKeyboardBindings, hotkeys, reserved keys, macOS menu keys, one press; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
@@ -126,7 +126,10 @@ Shift-J and Shift-L, and Shift with Command-Left Arrow or Command-Right Arrow, s
 No other shortcut answers its key with Shift added, so outside an audio editor's window Shift-W and Shift-Command-Delete trigger no shortcut unless you give them to an action.
 A Shift shortcut of its own, such as a Shift-R you gave Release Media Controls, always wins; Shift never reaches a shortcut this way from a text field; and an audio editor's window matches only its own Shift keys, so there Shift-J and Shift-L are its own ten-second moves.
 In a Library window J and L are not shortcuts, so Shift-J and Shift-L fall back to nothing there.
-While a sheet or an alert is in front, no shortcut takes Return, the keypad's Enter, Escape, or Command-Period, which press its buttons.
+While a sheet or an alert is in front, its buttons keep Return, the keypad's Enter, Escape and Command-Period.
+On the Mac, Escape presses Cancel, Close or Done in a sheet.
+If you are naming a new folder or renaming a marker, Escape cancels that edit first.
+During a book export, Escape presses Stop.
 
 ### Go to View 1 to Go to View 9
 <!-- id: go-view-1-go-view; keys: Command-1, Go to View submenu, view shortcuts, Library menu; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/App/MenuCommands.swift -->
@@ -173,3 +176,23 @@ Command-A selects the field's text rather than every book.
 Command-Left Arrow and Command-Right Arrow move to the ends of the line rather than skipping.
 Every other shortcut with Command or Control works from a field, such as Command-I for Book Info, and a key with neither types in the field, as it always has.
 Leave the field, with Tab, to use those keys as shortcuts.
+
+## On the iPhone
+<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
+
+- With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
+  A key that does what a button on the screen does works only while that button is there and not dimmed.
+  A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
+- Command-Slash opens a list of the shortcuts the screen has.
+  Holding Command alone does not open TextMouth's list.
+  Use Close to leave the list.
+  Escape doesn't close it yet.
+- In Settings, under Navigation, "Shortcuts" opens the list, grouped as on the Mac, where each action is a row that opens its own form to record or reset keys.
+  At the top are the notes on keys that are not free, the double-press time, and "Try a Double Press"; "Reset to Defaults" is last.
+- TextMouth reserves Command-Slash for help and refuses Control-Option, Command-Space and Command-Tab.
+  VoiceOver may use Caps Lock, Quick Nav may take letters and arrows, and Full Keyboard Access may take Space.
+  Try another key if one of these doesn't reach TextMouth.
+- Some commands work with a key alone, including playback, moving through a book, opening the selected book and hearing information.
+  To cut, trim, mark or record in the audio editor, include Command or Control.
+  In the Library a letter alone types the beginning of a title (see [Letter keys and Speak Info](library-typing-and-speak-info.md#letter-keys-on-the-iphone)).
+- A choice the Mac made, such as a key kept for a window the iPhone doesn't have, stays saved; the form offers a scope that works here, and keeps your key.

@@ -97,7 +97,7 @@ final class KeyboardShortcutManager: ObservableObject {
         self.startTimer = startTimer ?? { delay, fire in MainQueuePressTimer(delay: delay, fire: fire) }
         let stored = Self.storedEdits(in: userDefaults)
         edits = stored
-        bindings = stored.effectiveBindings(defaults: ShortcutAction.defaultBindings)
+        bindings = Self.activeBindings(stored)
         doublePressTime = Self.doublePressTimePreference.read(from: userDefaults)
         let observedKeys = [Self.editsPreference.key, Self.doublePressTimePreference.key]
         storeObserver = PreferenceObserver(keys: observedKeys, in: userDefaults) { [weak self] key in
@@ -197,6 +197,22 @@ final class KeyboardShortcutManager: ObservableObject {
         Self.doublePressTimePreference.write(seconds, to: userDefaults)
     }
 
+    /// Keep the stored record portable. On iPhone show and dispatch only
+    /// usable keys, including when an edit came from another device.
+    private static func activeBindings(_ record: ShortcutEdits) -> [ShortcutAction: [KeyBinding]] {
+        let active = record.effectiveBindings(defaults: ShortcutAction.defaultBindings)
+        #if os(iOS)
+        return active.reduce(into: [:]) { result, pair in
+            let (action, keys) = pair
+            let scope = record.scope(of: action)
+            result[action] = PhoneShortcuts.repairScope(for: action, current: scope) == nil
+                ? keys.filter { PhoneShortcuts.admits($0, for: action, scope: scope) } : []
+        }
+        #else
+        return active
+        #endif
+    }
+
     /// Makes `newEdits` the record in force, with its keys, publishing once
     /// when it differs from the one in force; key presses go by the new keys
     /// at once.
@@ -204,7 +220,7 @@ final class KeyboardShortcutManager: ObservableObject {
         guard newEdits != edits else { return }
         objectWillChange.send()
         edits = newEdits
-        bindings = newEdits.effectiveBindings(defaults: ShortcutAction.defaultBindings)
+        bindings = Self.activeBindings(newEdits)
         dispatcher.rebuild(from: bindings, scopes: newEdits.scopesInForce)
     }
 
@@ -270,7 +286,14 @@ final class KeyboardShortcutManager: ObservableObject {
     func setScope(_ scope: ShortcutScope, for action: ShortcutAction) {
         guard action.availableScopes.contains(scope), scope != self.scope(of: action) else { return }
         var changed = edits
-        changed.setScope(scope, for: action, keys: bindingsFor(action))
+        #if os(iOS)
+        // A scope change keeps the saved keys, even if this screen
+        // could not display them in the previous scope.
+        let keys = edits.keys(of: action) ?? bindingsFor(action)
+        #else
+        let keys = bindingsFor(action)
+        #endif
+        changed.setScope(scope, for: action, keys: keys)
         save(changed)
     }
 
@@ -570,6 +593,28 @@ final class KeyboardShortcutManager: ObservableObject {
         trial.start()
     }
 
+    #if os(iOS)
+    /// Keep edits to commands the phone cannot show, even on Reset All.
+    func resetPhoneShortcuts(_ actions: [ShortcutAction]) {
+        var changed = edits
+        for action in actions { changed.reset(action) }
+        save(changed)
+    }
+
+    /// The iPhone's trial listens only on its Settings screen.
+    func tryPhoneKey(_ key: KeyBinding, at time: TimeInterval) {
+        if key.key == "escape" { endPhoneTrial() }
+        else { trial?.take(key, at: time, isRepeat: false) }
+    }
+
+    /// A dismissal cancels the trial without speaking over the next screen.
+    func endPhoneTrial() {
+        guard let trial else { return }
+        trial.cancel()
+        self.trial = nil
+    }
+    #endif
+
     // MARK: - Event Monitoring
 
 #if os(macOS)
@@ -611,6 +656,9 @@ final class KeyboardShortcutManager: ObservableObject {
         // below; AppKit raises an exception for them on any other event.
         // While the Shortcuts tab records a key, every press is its.
         guard event.type == .keyDown, !isRecordingShortcut else { return false }
+        // A sheet's field that waits for VoiceOver to arrive before it takes the keyboard takes it with this key, so
+        // that the key is typing in it, not a shortcut of the window beneath (B104).
+        let firstResponder = VoiceOverLanding.shared.keyComes(in: keyWindow) ? keyWindow?.firstResponder : firstResponder
         let stroke = KeyBinding.from(event: event)
         // While Try a Double Press runs, the presses it measures are its.
         if let trial {

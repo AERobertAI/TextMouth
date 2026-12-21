@@ -65,3 +65,58 @@ struct PhoneImportProgressCard: View {
         .accessibilityLabel(PhoneImportWording.cardSummary(copying: copier.copyStatus, state: state, at: now))
     }
 }
+
+extension PhoneProgressCommand {
+    /// Both menus report the app's live copy and this library's two cards.
+    func announceAfterMenu(in library: LibraryViewModel) {
+        announceAfterMenu(
+            importing: { PhoneImportCopier.shared.isUnderWay },
+            copying: { PhoneImportCopier.shared.copyStatus },
+            progress: library.importProgress,
+            // A feed may have disappeared or stopped waiting for room
+            // since the last progress event. Refresh as the Mac command does.
+            downloadStatus: { library.feeds.downloads.spokenProgress() }
+        )
+    }
+}
+
+/// Only this toolbar button observes progress. Keep its space when idle so
+/// starting or ending work never shifts the title, Back or a Settings row.
+struct PhoneProgressMenu: View {
+    let library: LibraryViewModel
+    @ObservedObject var downloads: FeedDownloadProgress
+    @ObservedObject private var copier = PhoneImportCopier.shared
+
+    @AccessibilityFocusState private var hasFocus: Bool
+    @State private var choices = PhoneProgressChoices()
+    @State private var showing = false
+    @State private var selected: PhoneProgressCommand?
+
+    var body: some View {
+        let live = PhoneProgressCommand.offered(importing: copier.isUnderWay, downloading: downloads.state.isRunning)
+        let hidden = choices.commands(live: live).isEmpty
+        Button {
+            choices.open(live: live)
+            showing = !choices.opened.isEmpty
+        } label: {
+            Label(AudioEditorWording.progressLabel, systemImage: "chart.bar")
+        }
+        .disabled(hidden)
+        .opacity(hidden ? 0 : 1)
+        .accessibilityHidden(hidden)
+        .accessibilityFocused($hasFocus)
+        .onChange(of: hasFocus) { _, focused in choices.focusChanged(focused, live: live) }
+        .sheet(isPresented: $showing, onDismiss: {
+            choices.close()
+            selected?.announceAfterMenu(in: library)
+            selected = nil
+        }) {
+            // No selected row, so iOS chooses where VoiceOver lands.
+            PhoneChoiceSheet(
+                title: AudioEditorWording.progressLabel,
+                choices: choices.opened.map { PhoneChoice(id: $0, label: $0.title) },
+                selected: nil
+            ) { selected = $0 }
+        }
+    }
+}

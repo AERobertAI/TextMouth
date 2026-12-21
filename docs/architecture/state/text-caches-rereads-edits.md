@@ -117,8 +117,9 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
   It is there from before the re-read replaces content.md until the record is written or everything is put back.
   LibraryViewModel.settleStoppedRereads(access:) runs first in updateContentCachesAndStatistics, before any pass or reader looks at a book's text.
   For each journal a stop left (RereadJournal.leftovers, never one of a re-read under way), recover(_:access:) asks the record: when its fingerprint of content.md is that of the content.md there, the book is whole and only the journal goes.
-  For a batch, recovery also leaves a later edit intact when the text on disk differs from `Record.batchDigest`.
-  Otherwise both files are put back (PackageFileBeforeInstall.putBackWhateverIsThere), and the copies of the old text kept for the places since the journal began go with them (PlaceSnapshot), so no place is moved to a text that is gone.
+  A single reread and a batch both record the digest they intend to install in `Record.batchDigest`.
+  An absent file or a matching write permits rollback of text and index.
+  Different bytes or an old journal without that digest leave the current text in place and preserve the earlier text beside it.
   A journal stays when the text or the record is only in the cloud, and when its book is not in the library that opened.
   A batch journals local text before replacing it and rolls back on a failed record save.
   `RereadJournal.leftovers()` orders interrupted writes newest first so each recovery sees the text the next write replaced.
@@ -213,7 +214,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   A transcribed audiobook's edit is rebuilt over once TranscriptTextLoader has kept it beside content.md (see [Transcripts](package-records-places-and-files.md)).
 
 ### The iPhone's editor
-<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift -->
+<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift -->
 
 The iPhone edits content.md, manifest.json, and interface_text.json in one screen (FR84).
 - Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
@@ -225,4 +226,20 @@ The iPhone edits content.md, manifest.json, and interface_text.json in one scree
 - A session `pauseEditing(of:)` ended begins again at the next Save; a replaced book refuses it with `BookTextEditWording.stoppedBookReplaced`.
 - The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit found outside the editor, as the Mac's does (FR18).
 - `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
+- Clearing the model starts dismissal, while the editor still covers the control that opened it.
+  Once the cover has gone, `PhoneFileEditorHub.screenDismissed()` notifies the opener to [return VoiceOver](voiceover-landing.md#where-voiceover-lands) and queues any words from Save.
 - `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.
+
+## Putting back an earlier text on the iPhone
+<!-- id: phone-restore-text; keys: Kept Copies, Put Back; src: TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
+
+On return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
+Closing the list returns to Kept Copies in Book Information if that row remains.
+The row presents the list, so the row stays as it is while the list shows, even after the last copy is deleted.
+`KeptCopiesUITests` puts a copy back and deletes the rest through the list.
+
+`PhoneKeptCopy` excludes the active source and checks the selected file's identity again at use.
+`PhoneBookTextEditing` takes Put Back through the edit session so transcript checks and reader relocation still run.
+Before the atomic write it preserves the exact previous bytes, checking the session and those bytes both before and after preservation.
+A newer save stops the replacement.
+See [Copies that stay on one device](library-sync-store.md#copies-that-stay-on-one-device).

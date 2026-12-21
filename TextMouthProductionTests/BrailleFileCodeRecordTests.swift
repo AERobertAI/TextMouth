@@ -118,7 +118,10 @@ final class BrailleFileCodeRecordTests: XCTestCase {
     /// A row written before the key existed decodes with no code; so does
     /// one whose value cannot be read (a number, a list, an object, a
     /// truth value), which keeps every other field of the book, so the
-    /// whole library never fails over one damaged field.
+    /// whole library never fails over one damaged field. The value itself
+    /// stays with the row and is written back as it came, since a later
+    /// TextMouth on another device may read it (B98), until someone
+    /// chooses a code or none.
     func testARowWithoutTheKeyOrWithADamagedValueDecodesWithNone() throws {
         let original = book(code: "unicode")
         let expected = book(original, withCode: nil)
@@ -130,7 +133,12 @@ final class BrailleFileCodeRecordTests: XCTestCase {
         for damaged in [17, ["ascii-na"], ["code": "ascii-na"], true] as [Any] {
             var damagedRow = try row(of: original)
             damagedRow["brailleFileCode"] = damaged
-            XCTAssertEqual(try decoded(damagedRow), expected, "\(damaged)")
+            var repaired = try decoded(damagedRow)
+            XCTAssertNil(repaired.brailleFileCode, "\(damaged)")
+            XCTAssertEqual(try row(of: repaired) as NSDictionary, damagedRow as NSDictionary, "\(damaged)")
+
+            repaired.brailleFileCode = nil
+            XCTAssertEqual(repaired, expected, "\(damaged)")
         }
     }
 

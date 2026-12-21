@@ -1,0 +1,224 @@
+"""TL88 checks the Swift tests' own examples and small working trees without Xcode."""
+import ast
+import contextlib
+import io
+import re
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "Scripts/test"))
+import source_rules as rules
+
+TESTS = ROOT / rules.TESTS
+
+
+def sample(test):
+    """Read the same multiline literal the Swift scanner sees."""
+    return textwrap.dedent(rules.required(test, r'let sample = """\n(.*?)\n *"""'))
+
+
+class SourceTree:
+    """A small passing tree shared by the lint and the train's request tests."""
+
+    def write_sources(self):
+        """Copy the policies, reducing only file counts and the sample import table."""
+        for name in (rules.IOS, "SourceScanTestSupport.swift", *(item[0] for item in rules.MAKERS)):
+            self.write(f"{rules.TESTS}/{name}", (TESTS / name).read_text().replace("51", "1"))
+        self.write("TextMouthiOSTests/Example.swift", "")
+        self.write("TextMouthiOSUITests/Example.swift", "")
+        self.write("TextMouth/View.swift", "add(books,\n  to: shown.list)")
+        self.concurrency = (ROOT / rules.CONCURRENCY).read_text()
+        self.write(rules.CONCURRENCY, re.sub(r'(\.\w+: )\d+,', r'\g<1>0,', self.concurrency))
+        # Exercise the same assertion forms in a tiny tree. The real checkout
+        # supplies each method's spelling and every literal we look for.
+        self.examples = []
+        for filename, method, variable in rules.LITERALS:
+            test = (TESTS / filename).read_text()
+            body = rules.test_body(test, method)
+            path = rules.source_path(body, variable)
+            self.write(f"{rules.TESTS}/{filename}", test)
+            self.write(f"TextMouth/{path}", (ROOT / "TextMouth" / path).read_text())
+            self.examples.append((method, path, "XCTAssertFalse(" + variable in body))
+        self.write(f"{rules.TESTS}/{rules.INDEX}", '''
+    func testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo() throws {
+        let service = try source("Service.swift")
+        XCTAssertTrue(service.contains("ask()"))
+        let model = try source("Queue.swift")
+        let asks = "if chosen {\\n" + String(repeating: " ", count: 4) + "ask()"
+        let queued = try XCTUnwrap(model.range(of: asks))
+        let directly = try XCTUnwrap(model.range(of: "func queue("))
+    }
+        ''')
+        self.write("TextMouth/Service.swift", "ask()")
+        self.write(f"{rules.TESTS}/{rules.ANSWERS}", (TESTS / rules.ANSWERS).read_text())
+        for path in ("Views/Library/ImportDecisionPresenter.swift", "Platform/iOS/Services/PhoneImportCopier.swift"):
+            self.write(f"TextMouth/{path}", "model.answerImportDecisionOffMain(choice)")
+        self.write("TextMouth/Queue.swift", "func queue() {\nif chosen {\n    ask()\n}\n}")
+        self.write(f"{rules.TESTS}/{rules.IMPORT}", '''
+            let routes = [
+                ("View.swift", ["add(books, to: shown.list)"])
+            ]
+            for (path, arguments) in routes {
+        ''')
+
+    def write(self, path, text):
+        """Add one source, possibly in a new subfolder."""
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+
+
+class SourceRulesTests(SourceTree, unittest.TestCase):
+    def setUp(self):
+        """Keep each edited copy in its own folder."""
+        folder = tempfile.TemporaryDirectory(prefix="astra-tl88-")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.write_sources()
+
+    def run_lint(self, expected=0):
+        """Check the exit code as well as what the agent would read."""
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            status = rules.main(self.root)
+        self.assertEqual(status, expected, errors.getvalue())
+        return errors.getvalue().splitlines()
+
+    def test_swift_branch_sample(self):
+        """The kept lines and their numbers must match both Swift expectations."""
+        test = (TESTS / rules.IOS).read_text()
+        kept = list(rules.outside_ios(sample(test)))
+        for label, values in zip(("number", "line"), zip(*kept)):
+            expected = rules.required(test, rf'kept.map \{{ \$0\.{label}.*?\}}, (\[.*?\])')
+            self.assertEqual(list(values), ast.literal_eval(expected))
+        self.assertTrue(kept)
+
+    def test_branch_boundaries(self):
+        """Honor nested exclusions, #elseif, comments, and both iPhone folders."""
+        for folder in ("Phone", "Platform/iOS"):
+            self.write(f"TextMouth/{folder}/View.swift", "PhoneView()")
+        self.write("TextMouth/Shared.swift", """// PhoneView()
+#if !os(iOS)
+let ok = MyPhoneView()
+#else
+#if DEBUG
+PhoneView()
+#endif
+#endif
+#if DEBUG
+#elseif os(iOS)
+PhoneView()
+#else
+PhoneName()
+#endif""")
+        finding, = self.run_lint(1)
+        self.assertIn("TextMouth/Shared.swift:13:", finding)
+        self.assertIn("PhoneName inside #if os(iOS)", finding)
+
+    def test_constructor_samples(self):
+        """Use the Swift placeholders, substitutions, and expected line numbers."""
+        for fixture, _ in rules.MAKERS:
+            test = (TESTS / fixture).read_text()
+            helper = rules.required(test, r'"make each [^"]+ with ([^,]+),')
+            old, first, second = re.search(r'replacingOccurrences\(of: "(\w+)", with: "(\w+)" \+ "(\w+)"', test).groups()
+            expected = ast.literal_eval(rules.required(test, r'Makings\(in: sample\), (\[.*?\])'))
+            path = "TextMouthiOSTests/More/Example.swift"
+            self.write(path, sample(test).replace(old, first + second))
+            errors = self.run_lint(1)
+            self.assertEqual([int(line.split(":")[1]) for line in errors], expected)
+            self.assertTrue(all(line.startswith(path) and helper in line for line in errors))
+            self.write(path, f"let value = {helper}")
+            self.assertEqual(self.run_lint(), [])
+
+    def test_single_maker(self):
+        """A single maker can be named directly, as in the Mac-only helper test."""
+        path = self.root / rules.TESTS / rules.MAKERS[0][0]
+        path.write_text(path.read_text().replace('!makers.contains(source.name)', 'source.name != "Only.swift"'))
+        self.write("TextMouthiOSTests/Only.swift", "FeedCenter(environment: env)")
+        self.write("TextMouthiOSTests/FeedTestSupport.swift", "FeedCenter(environment: env)")
+        finding, = self.run_lint(1)
+        self.assertIn("FeedTestSupport.swift:1:", finding)
+
+    def test_exemptions_use_the_right_path(self):
+        """Only config compares the full path. Engines compare the basename."""
+        fixture = next(name for name, field in rules.MAKERS if field == "allowed")
+        helper = next(path for path in rules.array((TESTS / fixture).read_text(), "allowed")
+                      if Path(path).name != fixture)
+        self.write("TextMouthiOSUITests/FeedTestSupport.swift", "FeedCenter(environment: env)")
+        self.write(helper, "ConfigService(fileURL: url)")
+        self.assertEqual(self.run_lint(), [])
+        other = f"TextMouthiOSUITests/{Path(helper).name}"
+        self.write(other, "ConfigService(fileURL: url)")
+        finding, = self.run_lint(1)
+        self.assertIn(f"{other}:1:", finding)
+
+    def test_import_ignores_spaces_and_names_the_missing_argument(self):
+        """Removing an argument can still compile. Its call site should be reported."""
+        self.assertEqual(self.run_lint(), [])
+        self.write("TextMouth/View.swift", "// comment\nadd(books)")
+        finding, = self.run_lint(1)
+        self.assertIn("TextMouth/View.swift:2:", finding)
+        self.assertIn("to: shown.list", finding)
+
+    def test_moved_fixture_fails_closed(self):
+        """A renamed table must never produce an empty pass."""
+        self.write(f"{rules.TESTS}/{rules.IMPORT}", "let other = []")
+        finding, = self.run_lint(1)
+        self.assertIn(rules.IMPORT, finding)
+        self.assertIn("routes", finding)
+
+    def test_missing_fixture_still_fails_the_working_tree_lint(self):
+        """Only the request command accepts commits from before a rule existed."""
+        (self.root / rules.TESTS / rules.IMPORT).rename(self.root / "Moved.swift")
+        finding, = self.run_lint(1)
+        self.assertIn(f"{rules.TESTS}/{rules.IMPORT}:1:", finding)
+
+    def test_literal_checks(self):
+        """Break each historical literal assertion in the relevant file."""
+        self.assertEqual(self.run_lint(), [])
+        for method, path, negative in self.examples:
+            self.write(f"TextMouth/{path}", "// PhoneLaunchRequest" if negative else "")
+        errors = self.run_lint(1)
+        for method, path, _ in self.examples:
+            self.assertTrue(any(path in line and method in line for line in errors), method)
+
+    def test_queued_import(self):
+        """The service must ask and the model must do so after the entry point."""
+        self.assertEqual(self.run_lint(), [])
+        self.write("TextMouth/Service.swift", "")
+        self.write("TextMouth/Queue.swift", "if chosen {\n    ask()\n}\nfunc queue() {}")
+        service, model = self.run_lint(1)
+        self.assertIn("Service.swift:1:", service)
+        self.assertIn("Queue.swift:1:", model)
+
+    def test_sheet_answers(self):
+        """A nearby automatic answer only excuses its own synchronous call."""
+        path = "TextMouth/Platform/iOS/Services/PhoneImportCopier.swift"
+        answer = "model.answerImportDecisionOffMain(choice)\n"
+        automatic = "PhoneImportQuestion.automaticAnswer(for: q)\nmodel.answerImportDecision(choice)\n"
+        self.write(path, answer + automatic)
+        self.assertEqual(self.run_lint(), [])
+        self.write(path, automatic + " " * 300 + "model.answerImportDecision(choice)\nmodel.answerCurrentImportDecision()")
+        missing, manual, current = self.run_lint(1)
+        self.assertIn("restore", missing)
+        self.assertIn(f"{path}:3:", manual)
+        self.assertIn(f"{path}:4:", current)
+
+    def test_concurrency_counts(self):
+        """Check the declaration lines and kinds against Swift's sample, then break both pins."""
+        text = sample(self.concurrency)
+        names = dict(re.findall(r'case (\w+) = "([^"]+)"', self.concurrency))
+        found = [f"{path}:{line}: {names[key]}" for path, line, key in
+                 rules.declarations({"Sample.swift": text}, self.concurrency)]
+        expected = ast.literal_eval(rules.required(self.concurrency, r'found.map\(\\\.description\), (\[.*?\])'))
+        self.assertEqual(found, expected)
+        self.write("TextMouth/Sample.swift", text)
+        errors = self.run_lint(1)
+        self.assertEqual(len(errors), len(names))
+        self.assertTrue(all("update pinnedCounts" in line for line in errors))
+        self.write("TextMouth/Sample.swift", '// @unchecked Sendable\nlet label = "nonisolated(unsafe)"')
+        self.assertEqual(self.run_lint(), [])

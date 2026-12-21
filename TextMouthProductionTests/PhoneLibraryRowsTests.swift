@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Small libraries for the iPhone Library's tests, held in memory: nothing is
 /// read from or written to a disk, and no book is ever opened.
@@ -82,6 +83,18 @@ enum PhoneLibraryFixture {
 /// change under a listener while a book plays (the engineering review's F11).
 @MainActor
 final class PhoneLibraryRowsTests: XCTestCase {
+    /// Back returns to an existing screen. Its location has no didSet
+    /// when the child goes away, but its Search Library button is current.
+    func testSearchLibraryUsesTheParentAfterLeavingASubfolder() {
+        let model = PhoneLibraryFixture.model(books: [])
+        let parent = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: "Talks"))
+        let child = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: "Talks/June"))
+        child.prepareLibrarySearch()
+        XCTAssertEqual(model.librarySearchSource.shownPlace()?.name, "June")
+        parent.prepareLibrarySearch()
+        XCTAssertEqual(model.librarySearchSource.shownPlace()?.name, "Talks")
+    }
+
     // MARK: - A Book's Row
 
     /// A book's row says exactly what the Mac's row says, title first.
@@ -342,6 +355,64 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.label, "No books match.")
     }
 
+    /// XCUIVoiceOverService cannot turn a rotor. Alongside the entry
+    /// tests, catch a detached modifier or a list missing its scroll ID.
+    func testPhoneRotorsAreAttachedToTheListsWithTheirScrollTargets() throws {
+        let views = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views")
+        let lists = [
+            ("Library/PhoneLibraryView", "LibraryRotors.phone(rows", ".id(PhoneLibraryFocus.row(row.id))", "proxy.scrollTo"),
+            ("Reader/PhoneHeadingsSheet", "ListRotor.headings(rows", ".id(Focus.heading(row.id))", "proxy: proxy"),
+            ("Reader/PhoneBookmarksSheet", "ListRotor.bookmarks(model.rows", ".id(Focus.bookmark(row.id))", "proxy: proxy"),
+            ("Reader/PhoneSearchSheet", "ListRotor.searchResults(model.results", "ForEach(model.results)", "proxy: proxy"),
+        ]
+        for (path, modifier, target, scroll) in lists {
+            let source = try String(contentsOf: views.appendingPathComponent(path + ".swift"), encoding: .utf8)
+            XCTAssertTrue(source.contains(target), "\(path) lost its destination")
+            let line = source.split(separator: "\n").first { $0.contains(".modifier(" + modifier) }
+            XCTAssertTrue(line?.contains(scroll) == true, "\(path) lost its rotor or scroll proxy")
+        }
+    }
+
+    /// Turning Folders must not build Books. The list can change between
+    /// turns, even in Edit Mode, and a note is never a destination.
+    func testRotorsDeferWorkAndFollowSearchEditAndViewChanges() {
+        let folder = BookFolder(name: "Letters")
+        let inside = PhoneLibraryFixture.book("Letters from home", in: folder.name)
+        let outside = PhoneLibraryFixture.book("Accounts")
+        let library = PhoneLibraryFixture.model(books: [inside, outside], folders: [folder])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        var requested: [PhoneRowID] = []
+        var scrolled: [PhoneRowID] = []
+        let rotors = LibraryRotors.phone(rows, target: { id in
+            requested.append(id)
+            return id
+        }, prepare: { scrolled.append($0) })
+        XCTAssertTrue(requested.isEmpty)
+        let shown = LibraryFeedFolders.following(library.feeds).folderRows([folder], at: rows.location)
+        XCTAssertEqual(shown.shown, [folder])
+        XCTAssertTrue(shown.rotorEntries.isEmpty, "Listing folders must not also build the rotor")
+        XCTAssertEqual(rotors.folders().map(\.id), [.folder(folder.id)])
+        XCTAssertEqual(requested, [.folder(folder.id)])
+        XCTAssertTrue(scrolled.isEmpty)
+        if let target = rotors.folders().first { rotors.prepare(target.id) }
+        XCTAssertEqual(scrolled, [.folder(folder.id)])
+        XCTAssertEqual(rotors.books().map(\.id), [.book(outside.id)])
+
+        rows.toggleEditing(selecting: outside.id)
+        rows.search(for: "letters")
+        XCTAssertEqual(rotors.books(), [ListRotorEntry(label: inside.title, id: .book(inside.id))])
+        XCTAssertEqual(rotors.folders().map(\.label), rows.sections.first?.rows.map(\.label))
+        rows.search(for: "absent")
+        XCTAssertTrue(rotors.books().isEmpty)
+        XCTAssertTrue(rotors.folders().isEmpty)
+
+        rows.search(for: "")
+        rows.show(LibraryLocation(category: .allItems, folderPath: ""))
+        XCTAssertTrue(rotors.folders().isEmpty)
+        XCTAssertEqual(rotors.books().map(\.id), rows.rowIDs)
+        XCTAssertEqual(Set(rows.rowIDs), [.book(outside.id), .book(inside.id)])
+    }
+
     // MARK: - Letters
 
     /// More than 30 books sorted by title have the books' heading, then a
@@ -560,5 +631,46 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let drained = expectation(description: "the main queue ran")
         DispatchQueue.main.async { drained.fulfill() } // lint-ok: one block, so fulfilled once
         wait(for: [drained], timeout: 5)
+    }
+}
+
+extension PhoneLibraryRowsTests {
+    /// The rebuilt list and search speak and file exactly what they show.
+    /// Authors keep their initial even when titles break an author tie.
+    func testLeadingArticlesReachTheIndexSpokenTitlesSearchAndTies() throws {
+        let store = TextMouthRuntime.current.preferences
+        preservePreferences([LeadingArticles.preference.key], in: store)
+        LeadingArticles.preference.write(.ignoredWhenTyping, to: store)
+        var german = PhoneLibraryFixture.book("Die Verwandlung")
+        german.epubLanguage = "de"
+        let hobbit = PhoneLibraryFixture.book("The Hobbit")
+        let books = (1...29).map { PhoneLibraryFixture.book("Ivanhoe \($0)") }
+        let model = PhoneLibraryFixture.model(books: books + [german, hobbit])
+        let rows = PhoneLibraryFixture.rows(of: model)
+        XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["D", "I", "T"])
+        rows.toggleEditing(selecting: hobbit.id)
+        LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
+        XCTAssertEqual(rows.editSelection, [hobbit.id])
+        XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["H", "I", "V"])
+        let first = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
+        let rotors = LibraryRotors.phone(rows, target: { $0 })
+        XCTAssertEqual(rotors.books().map(\.id), rows.rowIDs)
+        XCTAssertEqual(rotors.books().first?.label, "Hobbit, The")
+        XCTAssertEqual(rotors.books().last?.label, "Verwandlung, Die")
+        XCTAssertEqual(first.title, "Hobbit, The")
+        XCTAssertTrue(first.label.hasPrefix("Hobbit, The,"), first.label)
+        XCTAssertEqual(rows.sections.flatMap(\.rows).last?.title, "Verwandlung, Die")
+        model.library.folderSortSettings[""] = FolderSortSetting(sortField: .author, sortAscending: true)
+        rows.rebuild()
+        XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["O"])
+        XCTAssertEqual(rows.rowIDs.first, .book(hobbit.id))
+        XCTAssertEqual(rows.rowIDs.last, .book(german.id))
+        rows.search(for: "hobbit, the")
+        XCTAssertEqual(rows.rowIDs, [.book(hobbit.id)])
+        XCTAssertEqual(model.library.books.last?.title, "The Hobbit")
+        LeadingArticles.preference.write(.partOfTitle, to: store)
+        XCTAssertTrue(rows.isSearching)
+        XCTAssertEqual(rows.rowIDs, [.note(.noMatches)])
+        XCTAssertEqual(rows.editSelection, [])
     }
 }

@@ -24,6 +24,7 @@ Part of [TextMouth's documentation](../../README.md).
   - The search field, "Search the library", with the hint "Type to search the text of every book in the library".
     Its placeholder is "Text to find in every book".
   - The status line, which VoiceOver reads in place and hears once, as a search ends.
+  - The pop-up button "Search in" and the checkbox Include feeds, described under Where to search.
   - The checkboxes Match Case and Regular Expression.
   - Close, which Escape presses.
     Its hint is "Closes Search Library; results stay for next time".
@@ -48,16 +49,39 @@ Part of [TextMouth's documentation](../../README.md).
   On the iPhone both are switches, which VoiceOver reads with "on" or "off".
 
 ## What is searched
-<!-- id: library-search-what-searched; keys: Markdown marks, feed items, audiobook transcript, cloud books, unreadable books; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/ViewModels/LibrarySearchModel.swift; status: incomplete; issues: DR03, DR06 -->
+<!-- id: library-search-what-searched; keys: Markdown marks, feed items, audiobook transcript, cloud books, unreadable books; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/ViewModels/LibrarySearchModel.swift -->
 
 - Search Library searches the text of each book as the reader shows it: the words of its chapters, without the Markdown marks, the links' addresses, or the page and chapter markers that the book's text file holds.
   A match is therefore a phrase the reader would speak, and opening it goes to those words.
 - It searches the books of the library, in the order of their titles.
-  A feed's articles and episodes are not searched, as the Library's lists leave them out.
+  A feed's downloaded articles and episodes are searched only when Include feeds is on.
   An audiobook is searched only when it has text, such as a transcript.
 - A book whose text is only in the cloud is not searched, and never downloaded for the search.
   The status says how many were left out.
 - A book whose text cannot be read is left out too, and the status says so.
+
+## Where to search
+<!-- id: library-search-scope; keys: Search in, Whole library, Include feeds, folder search, view search, scope, DR02, DR03; src: TextMouth/ViewModels/LibrarySearchScope.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowView.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift -->
+
+- "Search in" chooses between "Whole library", which is the choice until you change it, and the folder or view the Library shows when you choose.
+  A folder is searched with its subfolders.
+  The choice reads "Folder Trees and its subfolders" or "View Unopened", with the name of the place.
+  On the Mac it is a pop-up button after the status line; on the iPhone it is a row, which opens a sheet of choices, after the two switches.
+- With several Library windows open, the place is the one in the window that moved last.
+  The place is read again each time a search starts, so a folder you renamed or emptied is searched as it is now.
+- A search kept to a place says so: "In Trees: 12 matches in 3 books".
+  Before anything is typed it says "Type text to find in Trees.", and an empty place says "No book in Trees has text to search."
+- At the top of Folders, and in the Feeds view, the Library shows nothing to keep a search to.
+  The choice then reads "Folder or view the Library shows", and choosing it searches the whole library and says first "The Library shows no folder or view to search in, so the whole library was searched."
+- "Include feeds" is off until you turn it on.
+  A checkbox on the Mac and a switch on the iPhone, it adds the downloaded articles and episodes of feeds.
+  A view's feed items are searched only with it on.
+  In a folder search an episode or article belongs to its feed's folder.
+- A feed item's heading and rows say "Episode 12, from Orchard Radio".
+  Its match opens like a book's; when the feed has been deleted, the result says the book is gone.
+- Changing "Search in" or Include feeds clears the results and starts the search again.
+  Coming back from a result keeps your place, even in Unopened.
+  If you limited the search to a place and changed folders or views on the Mac, returning searches the new place.
 
 ## The status line
 <!-- id: library-search-status-line; keys: Searching, Searched, Preparing books, No matches, Stopped after, More than 41,000 matches; src: TextMouth/Models/LibrarySearchWording.swift, TextMouth/ViewModels/LibrarySearchModel.swift -->
@@ -131,6 +155,8 @@ Part of [TextMouth's documentation](../../README.md).
   - The search field, "Search the library".
   - The status line.
   - The switches Match Case and Regular Expression.
+  - The row "Search in", which opens its sheet of choices, and the switch Include feeds.
+    When the sheet closes, VoiceOver returns to the row.
   - While a search runs, "Search progress" and Stop.
   - Each book's heading, which the Headings rotor reaches, then its matches, each a button, then "Show all 212 matches in The Long Road" when the list shows fewer.
 - Searching begins when you stop typing for a second, as in the iPhone's Search in Book, so a count is never said between letters.
@@ -148,9 +174,11 @@ Part of [TextMouth's documentation](../../README.md).
   A book whose text is only in iCloud is not searched and not downloaded, and the status counts it, as on the Mac.
 
 ## What Search Library does not do
-<!-- id: library-search-limits; keys: not searched, folder search, transcribed audiobook, limitations; src: TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift; status: incomplete; issues: DR02, DR04, DR05 -->
+<!-- id: library-search-limits; keys: not searched, cloud books, transcribed audiobook, audio time, limitations; src: TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Services/LibrarySearchAudioPlaces.swift, TextMouth/Search/LibrarySearchText.swift; status: incomplete; issues: DR06 -->
 
-- It does not search a feed's articles or episodes, or the text of a book in the cloud that is not on this Mac or iPhone.
-- It searches the whole library; a search of one folder or view is not built.
-- A match in a transcribed audiobook is named by the transcript chapter's own title and gives no time, where Search in Book names the audio chapter and gives the time.
-  Opening it moves the reader to the sentence that holds it, as Search in Book does.
+- It does not search the text of a book in the cloud that is not on this Mac or iPhone.
+- A match in a transcribed audiobook names its audio chapter and gives its time, as Search in Book does: "at 1 hour, 3 minutes, 45 seconds".
+  The row shows the place and the clock time, and opening it moves the audio to that time.
+- It gives the chapter's title and no time when the transcript or its text has changed, or an audio file's size or date has changed, since the book's index was made, and for a book whose index is of an older format.
+  A search reads and never repairs: when only an audio file's date changed, opening the book once brings the times back.
+  A track that is only in the cloud is trusted.

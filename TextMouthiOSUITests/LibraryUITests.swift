@@ -1,8 +1,23 @@
 import XCTest
 
+extension TextMouthUITestCase {
+    /// The index recovery sheet's button named `name`, scrolled to where a finger reaches it: the sheet is longer than
+    /// the display.
+    func recoveryButton(_ name: String, in app: XCUIApplication) throws -> XCUIElement {
+        let button = app.buttons[name]
+        XCTAssertTrue(button.appears(within: Self.patience), "No \(name) on the sheet:\n\(app.debugDescription)")
+        try Self.repeatUntil(button.isHittable, atMost: 6) {
+            app.swipeUp()
+            try waitUntilStill(app)
+        }
+        return button
+    }
+}
+
 /// The Library, as XCUITest reads it in the simulator: its words, their order
 /// (the spec, under "The Library's top"), and Apple's accessibility audit,
-/// empty and with a book. Nothing is pressed but a book's row and Back.
+/// empty, with a book, and with an index that can't be read (B98). Nothing is
+/// pressed but a book's row, Back, and the index recovery's choices.
 final class LibraryUITests: TextMouthUITestCase {
 
     /// The empty Library says what it is and what to do, and its bar at the
@@ -80,5 +95,74 @@ final class LibraryUITests: TextMouthUITestCase {
         // `LargeTextUITests` audits that row in place at the largest size,
         // and fails on it until the cause is found.
         try audit(app, screen: "Library with a book", informing: .dynamicType, accepting: Self.systemParts)
+    }
+
+    // MARK: - An Index That Can't Be Read (B98)
+
+    /// The launch variable that has the library start with an index that can't be read (`PhoneLaunchRequest`).
+    static let damagedIndex = ["TEXTMOUTH_UI_DAMAGED_INDEX": "1"]
+    /// The recovery sheet's heading.
+    static let recoveryTitle = "Library Index Could Not Be Read"
+
+    /// The first element whose label begins with `start`, whatever its kind: the sheet joins a label and its value.
+    private func element(beginning start: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    /// The recovery sheet is up as the Library first shows, with its words and choices in order. Try Again, which fails
+    /// here, says so on the sheet. The book that another app sent opens once Continue Reading has closed the sheet,
+    /// and over it the Library keeps the notice, whose button brings the sheet back. Rebuild Library Index asks, says
+    /// what it did, and leaves the Library without the notice and with the book.
+    func testAnIndexThatCannotBeReadIsRecovered() throws {
+        let app = try launch(sendingBookAt: Self.bookPath(), environment: Self.damagedIndex)
+        let title = app.staticTexts[Self.recoveryTitle]
+        XCTAssertTrue(title.waitForExistence(timeout: Self.patience), "No recovery sheet:\n\(app.debugDescription)")
+        assertOrder([
+            Self.recoveryTitle, "TextMouth could not read its library index…", "Reason…", "Unreadable file…", "Saved copy…",
+            "Try Again", "Reads the file again…", "Rebuild Library Index", "Saves the temporary library…",
+            "Continue Reading", "Closes these options…",
+        ], in: try elementsOfSheet(titled: Self.recoveryTitle, in: app))
+        keepScreenshot(of: app, named: "Index recovery, at launch")
+
+        try recoveryButton("Try Again", in: app).tap()
+        XCTAssertTrue(
+            element(beginning: "Last attempt", in: app).appears(within: Self.patience), "Nothing says Try Again failed:\n\(app.debugDescription)"
+        )
+        XCTAssertFalse(readersOwnButton(in: app).exists, "The book sent opened under the sheet:\n\(app.debugDescription)")
+
+        try recoveryButton("Continue Reading", in: app).tap()
+        XCTAssertTrue(readersOwnButton(in: app).appears(within: Self.patience), "The book sent never opened:\n\(app.debugDescription)")
+        let options = app.buttons["Recovery Options..."]
+        // The Library and its button are still there while the book slides in; `tap(_:until:)` would take them for the way back.
+        XCTAssertTrue(options.waitForNonExistence(timeout: Self.patience), "The Library never left the screen:\n\(app.debugDescription)")
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: options, in: app, what: "Back to the Library and its notice")
+        let rowStart = "\(Self.bookTitle), by \(Self.bookAuthor)"
+        assertOrder(
+            ["Library", "The library index could not be read…", "Recovery Options...", "Library view", "\(rowStart)…"],
+            in: try elementsInOrder(of: app)
+        )
+        keepScreenshot(of: app, named: "Index recovery, the Library's notice")
+
+        tap(options, until: title, in: app, what: "Recovery Options")
+        let question = app.alerts["Rebuild Library Index"]
+        tap(try recoveryButton("Rebuild Library Index", in: app), until: question, in: app, what: "Rebuild Library Index")
+        question.buttons["Rebuild Library Index"].tap()
+        XCTAssertTrue(
+            element(beginning: "The library index was rebuilt with 1 book.", in: app).appears(within: Self.patience),
+            "Nothing says the index was rebuilt:\n\(app.debugDescription)"
+        )
+        app.buttons["Close"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", rowStart)).firstMatch
+        XCTAssertTrue(row.appears(within: Self.patience), "No row for the book after the rebuild:\n\(app.debugDescription)")
+        XCTAssertFalse(options.exists, "The notice is still there after the rebuild")
+    }
+
+    /// The recovery sheet passes Apple's audit. Dynamic Type is reported and not failed, as for the Library with a book.
+    func testTheIndexRecoverySheetPassesTheAudit() throws {
+        let app = try launch(sendingBookAt: nil, environment: Self.damagedIndex)
+        XCTAssertTrue(
+            app.staticTexts[Self.recoveryTitle].waitForExistence(timeout: Self.patience), "No recovery sheet:\n\(app.debugDescription)"
+        )
+        try audit(app, screen: "index recovery sheet", informing: .dynamicType, acceptingTextCutByTheScroll: true)
     }
 }

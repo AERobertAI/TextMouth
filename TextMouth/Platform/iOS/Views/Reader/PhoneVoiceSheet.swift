@@ -326,12 +326,7 @@ struct PhoneVoiceSheet: View {
     /// choice said is said after.
     private func afterChoosing() {
         let target = lastChoosing
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            focus = nil
-            await Task.yield()
-            focus = target
-        }
+        if let target { PhoneListFocus.focus(target, state: $focus) }
         choiceFarewell.sheetDidClose()
     }
 

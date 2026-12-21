@@ -26,6 +26,15 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     static func < (lhs: SyncStamp, rhs: SyncStamp) -> Bool {
         (lhs.wall, lhs.counter, lhs.device) < (rhs.wall, rhs.counter, rhs.device)
     }
+
+    /// The first stamp after this one, made by `device`: for an entry that is to win over the one stamped with
+    /// this, and over nothing that was made later. The next millisecond takes over from a spent counter (never in
+    /// practice).
+    func next(by device: String) -> SyncStamp {
+        counter < UInt32.max
+            ? SyncStamp(wall: wall, counter: counter + 1, device: device)
+            : SyncStamp(wall: wall + 1, counter: 0, device: device)
+    }
 }
 
 /// A device's hybrid logical clock: stamps its changes, and moves past each
@@ -47,12 +56,9 @@ struct SyncClock: Codable, Sendable {
         if milliseconds > last.wall {
             // The clock moved on: a fresh millisecond starts its counter again.
             last = SyncStamp(wall: milliseconds, counter: 0, device: last.device)
-        } else if last.counter == UInt32.max {
-            // The counter is spent (never in practice): the next millisecond takes over.
-            last = SyncStamp(wall: last.wall + 1, counter: 0, device: last.device)
         } else {
             // The same millisecond, or a clock set back: the counter orders the change.
-            last = SyncStamp(wall: last.wall, counter: last.counter + 1, device: last.device)
+            last = last.next(by: last.device)
         }
         return last
     }
@@ -149,6 +155,9 @@ enum SyncKey: Hashable, Codable, Sendable {
     case folder(UUID, SyncFolderField), readingList(book: UUID), readingListOption(SyncListOption)
     /// A feed's field (FR56). A TextMouth before it knows no `feed/` key and leaves its entries out.
     case feed(UUID, SyncFeedField)
+    /// A receipt (FR99), separate from subscription fields so learning
+    /// about an episode never revives a deleted subscription.
+    case feedSeen(address: String, item: String)
     /// A book's shared value, by its name (FU25, `BookSharedValues`): a per-book choice that no typed
     /// field carries. A TextMouth before it knows no `bookValue/` key and leaves its entries out; this
     /// one keeps an entry whose name it does not know, a later TextMouth's, and applies it to nothing.
@@ -167,6 +176,7 @@ enum SyncKey: Hashable, Codable, Sendable {
         case .readingList(let book): return "readingList/\(Self.text(of: book))"
         case .readingListOption(let option): return "readingListOption/\(option.rawValue)"
         case .feed(let id, let field): return "feed/\(Self.text(of: id))/\(field.rawValue)"
+        case .feedSeen(let address, let item): return "feedSeen/\(address)/\(item)"
         case .bookValue(let id, let name): return "bookValue/\(Self.text(of: id))/\(name)"
         }
     }
@@ -194,6 +204,9 @@ enum SyncKey: Hashable, Codable, Sendable {
         case ("feed", 3):
             guard let id = UUID(uuidString: parts[1]), let field = SyncFeedField(rawValue: parts[2]) else { return nil }
             self = .feed(id, field)
+        case ("feedSeen", 3):
+            guard SyncNames.isDigest(parts[1]), SyncNames.isDigest(parts[2]) else { return nil }
+            self = .feedSeen(address: parts[1], item: parts[2])
         case ("bookValue", 3):
             guard let id = UUID(uuidString: parts[1]), BookSharedValues.isName(parts[2]) else { return nil }
             self = .bookValue(id, name: parts[2])
@@ -241,12 +254,86 @@ struct SyncEntry: Codable, Equatable, Sendable {
         if stamp != other.stamp { return stamp > other.stamp }
         return SyncValueCoding.canonicalText(of: value) > SyncValueCoding.canonicalText(of: other.value)
     }
+
+    /// Whether this entry, of the same row, is a later word on it than its removal `mark`, so that the row lives.
+    func bringsBack(from mark: SyncEntry) -> Bool {
+        if case .book(_, .presence) = key { return false }
+        // Only keeping a book is a sign it is wanted; stopping to keep it is not.
+        if case .book(_, .keep) = key, value != .bool(true) { return false }
+        // A bookmark or list place that was only removed is no sign the book lives. A Keep on
+        // All Devices that came later is one: a person wanted the book.
+        return !key.marksRemoval(value) && stamp > mark.stamp
+    }
+}
+
+// MARK: - Keys of a Later TextMouth in This Device's Own Files
+
+/// A list in one of this device's own sync files (`registers.json`, `baseline.json`). It keeps apart the items under
+/// keys this TextMouth does not know, which a later one wrote before the listener went back to this version.
+///
+/// Such an item takes no part in recording or merging, as in another device's file (`SyncFormats.decodeChangeFile`).
+/// It is kept: every save writes it back as it was, behind the items known here. The later TextMouth needs it after the
+/// next update, as a baseline without it would take the library's value, by then perhaps an old one, for a change made
+/// just now. Only this device's snapshots are without it until then. While such a key was an error (0.6.9 and earlier),
+/// the whole file read as nothing, and the whole library went out as new changes.
+struct SyncOwnList<Item: Codable> {
+    /// The items whose keys this TextMouth knows.
+    var known: [Item]
+    /// The items of a later TextMouth, each as the JSON it is.
+    var later: [JSONValue]
+}
+
+extension SyncOwnList: Codable {
+    /// Reads the list. An item that does not read for any reason but an unknown key is damage, and the list's error.
+    init(from decoder: Decoder) throws {
+        var list = try decoder.unkeyedContainer()
+        known = []
+        later = []
+        while !list.isAtEnd {
+            do {
+                known.append(try list.decode(Item.self))
+            } catch {
+                // After an error the list still stands at the same item.
+                let item = try list.decode(JSONValue.self)
+                guard let key = SyncKey.text(in: item), SyncKey(text: key) == nil else { throw error }
+                later.append(item)
+            }
+        }
+    }
+
+    /// Writes the known items, then the later TextMouth's.
+    func encode(to encoder: Encoder) throws {
+        var list = encoder.unkeyedContainer()
+        try list.encode(contentsOf: known)
+        try list.encode(contentsOf: later)
+    }
+}
+
+extension SyncKey {
+    /// The text of the key that `item`, of a list in a sync file, is under: its `key`, or the item itself in a list of keys.
+    fileprivate static func text(in item: JSONValue) -> String? { item["key"]?.stringValue ?? item.stringValue }
+
+    /// How many keys of each kind `items` are under, for the debug log, as in `1 book/voice, 12 feedSeen`. A kind is a
+    /// key's first word, with the field's name where the key is known to end in one. No ID, digest, or value is named.
+    static func kinds(of items: [JSONValue]) -> String {
+        var counts: [String: Int] = [:]
+        // A key with a value and a hand-edit mark is in two lists, and still one key.
+        for key in Set(items.compactMap(text(in:))) {
+            let words = key.split(separator: "/")
+            guard let first = words.first, let last = words.last else { continue }
+            let endsInAField = ["book", "folder", "feed", "readingListOption"].contains(first)
+            counts[endsInAField ? "\(first)/\(last)" : String(first), default: 0] += 1
+        }
+        return counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
+    }
 }
 
 /// Every key's winning entry, and the last outbox file merged into them.
 struct SyncRegisters: Codable, Equatable, Sendable {
     /// The winning entry of each key.
     private(set) var entries: [SyncKey: SyncEntry]
+    /// The entries a later TextMouth left in the file (`SyncOwnList`): no merge sees them, and they are written back.
+    private(set) var laterEntries: [JSONValue] = []
     /// The last outbox file (`seq`) in these registers.
     var throughSeq: Int
 
@@ -277,8 +364,9 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     /// Reads the entry list into the dictionary.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let list = try container.decode([SyncEntry].self, forKey: .entries)
-        entries = Dictionary(list.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        let list = try container.decode(SyncOwnList<SyncEntry>.self, forKey: .entries)
+        entries = Dictionary(list.known.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        laterEntries = list.later
         throughSeq = try container.decode(Int.self, forKey: .throughSeq)
     }
 
@@ -286,7 +374,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         let list = entries.values.sorted { ($0.stamp, "\($0.key)") < ($1.stamp, "\($1.key)") }
-        try container.encode(list, forKey: .entries)
+        try container.encode(SyncOwnList(known: list, later: laterEntries), forKey: .entries)
         try container.encode(throughSeq, forKey: .throughSeq)
     }
 }
@@ -324,7 +412,9 @@ struct SyncApplication: Sendable {
     var booksToRemove: [UUID]
     /// True when packages move, so the change goes through `performLibraryTransition`.
     var movesPackages: Bool
-    /// Entries to record, as same-named folders are folded.
+    /// Entries to record, the merge's own marks: a same-named folder was folded into another, or a later change
+    /// brought back a book or a feed that was removed. Each is stamped right after what it answers
+    /// (`SyncEngine.didApply`), so it never wins over what a person has done since on another device.
     var entriesToRecord: [SyncKey: JSONValue]
     var appliedKeys: Set<SyncKey>
     /// What the merge does to the feeds (FR56); nothing for a merge made without them.
@@ -341,6 +431,16 @@ struct SyncApplication: Sendable {
     /// book's own here (FU25), in the library's order. None of their keys is in `appliedKeys`: the host
     /// carries each out, by reading the book again where it must (`SyncLibraryHost.syncApplySharedValue`).
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    /// The books this device lacks and the merge adds, however their files come.
+    var addedBookIDs: Set<UUID> { Set(booksToAdd.map(\.book.id)).union(webBooksToAdd.map(\.id)) }
+    /// The path changes for this device's sort choices (B111).
+    var sortPaths = FolderSortPaths()
+    /// What this device holds once the merge is in it, under each key where that is not the winner's value: the
+    /// folder that a book, a folder, or a feed landed in because the one it names is gone or was folded into
+    /// another, and, for a row new here, what it holds in place of a value that could not land (no voice, where
+    /// this device lacks the one chosen; the top level, until the book's folder has arrived). The baseline takes
+    /// these values (`SyncProjection.absorbApplied`), so none is ever sent as a change made here.
+    var ownValues: [SyncKey: JSONValue] = [:]
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to
@@ -419,6 +519,9 @@ struct StorePointer: Codable, Equatable, Sendable {
         var path, sha256: String
         var size, modified: Int64
         var onThisDevice: Bool
+        /// Only for a content file with a reserved spelling. The local
+        /// record can still name a placeholder during a stopped fetch.
+        var reservedContent: Bool?
     }
     var formatVersion: Int
     var storeID, bookID: UUID

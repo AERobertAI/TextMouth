@@ -133,7 +133,9 @@ final class RecordingWindowController: NSObject, NSWindowDelegate {
             service: RecordingService.system(),
             catalog: SystemRecordingInputCatalog(),
             store: TextMouthRuntime.current.preferences,
-            saver: RecordingWindowModel.librarySaver(library),
+            saver: RecordingWindowModel.librarySaver(library) {
+                LibraryWindowRouter.shared.route(.goToLibrary)
+            },
             folderPaths: { [weak library] in
                 library.map(RecordingWindowModel.libraryFolderPaths) ?? []
             },
@@ -234,8 +236,8 @@ final class RecordingWindowController: NSObject, NSWindowDelegate {
     }
 
     /// The close question as AppKit's sheet on `window`: the save answer
-    /// first, the default, which Return chooses, then Discard, then Cancel,
-    /// to which AppKit gives the Escape key, as the button titled Cancel.
+    /// first, the default, which Return chooses, then Discard, then Cancel
+    /// on Escape in every language.
     static func askWithSheet(
         _ question: CloseQuestion,
         window: NSWindow,
@@ -247,7 +249,7 @@ final class RecordingWindowController: NSObject, NSWindowDelegate {
         alert.informativeText = question.explanation
         alert.addButton(withTitle: question.saveButton)
         alert.addButton(withTitle: RecordingWording.discardButton)
-        alert.addButton(withTitle: RecordingWording.cancelButton)
+        alert.addEscapeButton(withTitle: RecordingWording.cancelButton)
         alert.beginSheetModal(for: window) { response in
             Task { @MainActor in answered(CloseAnswer(response)) }
         }

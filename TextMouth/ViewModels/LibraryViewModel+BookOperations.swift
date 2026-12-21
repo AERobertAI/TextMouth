@@ -31,6 +31,15 @@ extension LibraryViewModel {
         }
     }
 
+    /// Deletion and Remove from Library Only both need the package's
+    /// current path. Until publication, the old path can look empty, so
+    /// neither deletion nor its removal marker would reach the package.
+    private func removalRefusalWhileMoving(_ book: Book) -> String? {
+        guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
+              bookUpdates.isPackageMoving(book.id) else { return nil }
+        return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
+    }
+
     /// Remove books from the library index only, keeping each .tmb package
     /// and its content file on disk for a later re-import (TODO S06). Each
     /// package is retired before its row is removed
@@ -49,6 +58,10 @@ extension LibraryViewModel {
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
             guard let book = bookByID(requested.id) else { continue }
+            if let refusal = removalRefusalWhileMoving(book) {
+                refused.append(refusal)
+                continue
+            }
             // A feed item stays in its feed while its file is here, and
             // retiring its package would delete its record, with its place
             // and bookmarks (FR11, branch A2): Delete Download removes it.
@@ -57,7 +70,9 @@ extension LibraryViewModel {
                 continue
             }
             do {
-                let retirement = try LibraryPersistenceService.retirePackage(of: book)
+                let retirement = try SyncCenter.shared.removing(book.id, from: self) {
+                    try LibraryPersistenceService.retirePackage(of: book)
+                }
                 if let error = retirement.recordDeletionError {
                     recordsLeft.append("\(book.title): \(error.localizedDescription)")
                 }
@@ -68,9 +83,7 @@ extension LibraryViewModel {
             library.removeBook(id: book.id)
             removedAny = true
         }
-        if removedAny {
-            save()
-        }
+        if removedAny { saveRemoval([]) }
         if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
             presentAlert(message)
         }
@@ -114,9 +127,10 @@ extension LibraryViewModel {
     /// which books stayed and why.
     func removeBooksAndDeleteReturningOutcome(
         _ books: [Book],
+        fromSync: Bool = false,
         deletePackage: ((Book) throws -> Void)? = nil
     ) -> OperationOutcome {
-        removeBooksReturningOutcome(books, deletingPackages: true, deletePackage: deletePackage)
+        removeBooksReturningOutcome(books, deletingPackages: true, fromSync: fromSync, deletePackage: deletePackage)
     }
 
     /// Internal helper to remove books with optional .tmb deletion. Books
@@ -152,19 +166,30 @@ extension LibraryViewModel {
     /// confirmation or a sheet may have captured it before a data-directory
     /// move published, or before another change, and its package is where
     /// the library says now (TODO S04). A book no longer listed needs
-    /// nothing. Removals run on the main actor, as a move's copy and
-    /// publication do, so the two never interleave.
+    /// nothing. Removals run on the main actor, as a data-directory move's
+    /// copy and publication do, so the two never interleave. A folder edit
+    /// moves its packages off it (PERF14), so a book on the move then stays.
     private func removeBooksReturningOutcome(
         _ books: [Book],
         deletingPackages: Bool,
+        fromSync: Bool = false,
         deletePackage: ((Book) throws -> Void)?
     ) -> OperationOutcome {
-        let deletePackage = deletePackage ?? { book in
-            try FileImportService.deleteBookPackage(book)
-        }
+        var pending: [UUID] = []
         var removed: [Book] = []
         var failures: [String] = []
-        for book in books.compactMap({ bookByID($0.id) }) {
+        // Leave a refused book open. Close the others before reading
+        // their rows, since a reader saves its place as it closes.
+        let shared = deletingPackages ? sharedPhonePackages() : []
+        let allowed = books.filter { book in
+            if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? phoneRemovalRefusal(book, shared: shared) : nil) {
+                failures.append(refusal)
+                return false
+            }
+            return true
+        }
+        allowed.forEach { readerCloser($0.id) }
+        for book in allowed.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
             // listener's place, bookmarks, settings, or transcript.
@@ -177,20 +202,28 @@ extension LibraryViewModel {
                 }
                 continue
             }
-            if deletingPackages {
-                do {
-                    try deletePackage(book)
-                } catch {
-                    failures.append("\(book.title): \(error.localizedDescription)")
-                    continue
+            do {
+                // A synced removal already has its own stamp. Reissuing it
+                // here could outweigh a later recovery on the other device.
+                if fromSync {
+                    try takePackage(book, pending: &pending)
+                } else {
+                    try SyncCenter.shared.removing(book.id, from: self) {
+                        guard deletingPackages else { return }
+                        if let deletePackage { try deletePackage(book) }
+                        else { try takePackage(book, pending: &pending) }
+                    }
                 }
-                removeDeletedBook(book)
-            } else {
-                library.removeBook(id: book.id)
+            } catch {
+                failures.append("\(book.title): \(error.localizedDescription)")
+                continue
             }
+            if deletingPackages { removeDeletedBook(book) }
+            else { library.removeBook(id: book.id) }
             removed.append(book)
         }
-        save()
+        if fromSync, recentlyDeleted == nil { save() }
+        else { saveRemoval(pending) }
         guard deletingPackages else { return .success(nil) }
 
         let mode = removalPreferences.deletionMode
@@ -204,9 +237,10 @@ extension LibraryViewModel {
             },
             uniquingKeysWith: { first, _ in first }
         )
-        let completion = Self.removalCompletion(removed, mode: mode, kept: kept)
+        let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty)
         guard !failures.isEmpty else { return .success(completion) }
-        let report = [completion, mode.failureMessage(failures)].compactMap { $0 }
+        let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
+        let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
     }
 
@@ -217,11 +251,14 @@ extension LibraryViewModel {
     /// on their feeds' shelves, what each package still holds and nothing
     /// more: "Moved “Notes” to the Trash. Moved the download of “Ep. 368” to
     /// the Trash. Its place and bookmarks are kept."
-    nonisolated static func removalCompletion(_ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts]) -> String? {
+    nonisolated static func removalCompletion(
+        _ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts], retained: Bool = false
+    ) -> String? {
         let books = removed.filter { !$0.isFeedItem }
         let downloads = removed.filter(\.isFeedItem)
+        let wording = RemovalWording(mode, books: books)
         let sentences = [
-            books.isEmpty ? nil : RemovalWording(mode, books: books).completionMessage,
+            books.isEmpty ? nil : retained ? RecentlyDeletedWording.moved(wording.subject) : wording.completionMessage,
             downloads.isEmpty ? nil : FeedDownloadRemovalWording(mode, items: downloads)
                 .completionMessage(kept: downloads.compactMap { kept[$0.id] }),
         ].compactMap { $0 }
@@ -281,7 +318,11 @@ extension LibraryViewModel {
     /// to say: the Move sheet's owner once the sheet has closed, so its
     /// closing never cuts the words off (REV11 F6), and so a mixed
     /// selection's move never closes as if every item had moved.
-    func moveBooksReturningOutcome(_ books: [Book], toFolder path: String) async -> OperationOutcome {
+    /// The phone's edit bar reports even small moves after dismissal. Let
+    /// it suppress the immediate announcement of a large move too.
+    func moveBooksReturningOutcome(
+        _ books: [Book], toFolder path: String, announceCompletion: Bool = true
+    ) async -> OperationOutcome {
         let left = books.filter(\.isFeedItem)
         var proposed = library
         let ids = Set(books.filter { !$0.isFeedItem }.map(\.id))
@@ -290,7 +331,7 @@ extension LibraryViewModel {
         }
         do {
             if !ids.isEmpty {
-                try await performLibraryTransition(proposed, affectedBookIDs: ids)
+                try await performLibraryTransition(proposed, affectedBookIDs: ids, announceCompletion: announceCompletion)
                 lastMovedFolderPath = path
             }
             return .success(LibraryTransitionWording.feedItemsLeft(titles: left.map(\.title)))
@@ -346,7 +387,10 @@ extension LibraryViewModel {
     /// text extractions, and analyses started meanwhile wait until it is
     /// done, so none writes into a package as it moves; those already under
     /// way finish first, VoiceOver hearing what it waits for; and the saves
-    /// already queued are written before anything moves. Throws
+    /// already queued are written before anything moves. The new index is on
+    /// disk when this returns, and the iPhone app is held until then
+    /// (`beginHold`): ended in between, TextMouth would find the packages
+    /// where no row says they are. Throws
     /// `StorageBusyError` while another operation holds the storage work,
     /// saying which (#673): a data-directory move, Rebuild Directory, or
     /// another folder edit. A transition that moves no package and rewrites
@@ -371,9 +415,13 @@ extension LibraryViewModel {
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence = .library,
         disk: LibraryTransitionDisk = .system,
+        sortPaths: FolderSortPaths? = nil,
+        announceCompletion: Bool = true,
         beforeMovingPackages: () throws -> Void = {}
     ) async throws {
-        let plan = try planLibraryTransition(proposedLibrary, affectedBookIDs: affectedBookIDs, equivalence: equivalence)
+        var transition = try planLibraryTransition(proposedLibrary, affectedBookIDs: affectedBookIDs, equivalence: equivalence)
+        transition.sortPaths = sortPaths
+        let plan = transition
         guard !plan.moves.isEmpty else {
             // No package moves and no record is rewritten, as for an empty
             // folder: only folders are made, at once, which no storage work
@@ -388,6 +436,8 @@ extension LibraryViewModel {
         await hold.waitForWorkUnderWay { work in
             VoiceOverAnnouncer.announce(work.waitingMessage)
         }
+        let endHold = beginHold("Moving books between folders") // l10n: no (a background task's name, in the system's diagnostics only)
+        defer { endHold() }
         LibraryPersistenceService.flushPendingSave()
         try beforeMovingPackages()
 
@@ -401,10 +451,12 @@ extension LibraryViewModel {
             saveRowsChanged(during: plan)
             throw error
         }
-        if let announcement = LibraryTransitionWording.completion(movingPackagesOf: plan.movingBookIDs.count) {
+        if announceCompletion, let announcement = LibraryTransitionWording.completion(movingPackagesOf: plan.movingBookIDs.count) {
             VoiceOverAnnouncer.announce(announcement)
         }
         publish(plan)
+        // Not left to the save's half-second wait, and off the main actor.
+        await OffMainWork.run { LibraryPersistenceService.flushPendingSave() }
     }
 
     /// Plans the transition to `proposedLibrary`: checks the paths it
@@ -553,7 +605,8 @@ extension LibraryViewModel {
             into: current.folders,
             key: \.id
         )
-        merged.folderSortSettings = mergedChanges(
+        // A sort chosen while a sync moved packages belongs at the new path too.
+        merged.folderSortSettings = plan.sortPaths?.applying(to: current.folderSortSettings) ?? mergedChanges(
             from: original.folderSortSettings,
             to: plan.proposed.folderSortSettings,
             into: current.folderSortSettings
@@ -1086,6 +1139,8 @@ struct LibraryTransitionPlan: Sendable {
     let moves: [LibraryTransitionMove]
     /// The folders the proposed library holds that the original did not.
     let changedFolders: [BookFolder]
+    /// A sync knows how a fold changes paths even when folder IDs change.
+    var sortPaths: FolderSortPaths? = nil
 
     /// The books whose packages move on disk, which open readers are told
     /// about before and after.
@@ -1263,6 +1318,11 @@ enum LibraryTransitionWording {
     /// `announcedPackageCount`.
     static func completion(movingPackagesOf count: Int) -> String? {
         guard count >= announcedPackageCount else { return nil }
+        return movedBooks(count)
+    }
+
+    /// When a sheet reports its own result, even a single move is spoken.
+    static func movedBooks(_ count: Int) -> String {
         // Translators: VoiceOver announcement when a move of many books to a folder finishes. %lld is how many books were moved.
         return InterfaceText.line("libraryTransition.completion", "Done. Moved \(number: count) books.")
     }

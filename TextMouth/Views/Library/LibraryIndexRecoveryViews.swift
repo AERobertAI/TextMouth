@@ -82,12 +82,12 @@ enum LibraryIndexRecoveryText {
     }
 
     static var unreadableFileLabel: String {
-        // Translators: Label of the path of the unreadable library index file, on the library index recovery sheet.
+        // Translators: Label of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.
         InterfaceText.line("libraryIndexRecovery.unreadableFileLabel", "Unreadable file")
     }
 
     static var savedCopyLabel: String {
-        // Translators: Label of the path of the saved copy of the unreadable library index file, on the library index recovery sheet.
+        // Translators: Label of the saved copy of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.
         InterfaceText.line("libraryIndexRecovery.savedCopyLabel", "Saved copy")
     }
 
@@ -96,19 +96,25 @@ enum LibraryIndexRecoveryText {
         InterfaceText.line("libraryIndexRecovery.lastAttemptLabel", "Last attempt")
     }
 
-    static var tryAgain: String {
+    /// What Try Again does, and when it helps. On an iPhone nobody can reach
+    /// the file itself, so the last sentence names updating TextMouth alone.
+    static func tryAgain(isPhone: Bool = ThisDevice.isPhone) -> String {
         SentenceWording.joined([
             // Translators: First sentence of what Try Again does on the library index recovery sheet.
             InterfaceText.line("libraryIndexRecovery.tryAgain.reads", "Reads the file again."),
-            // Translators: Last sentence of what Try Again does on the library index recovery sheet: when to use it.
-            InterfaceText.line("libraryIndexRecovery.tryAgain.restoring", "Use this after restoring the file from a backup, fixing its permissions, or updating TextMouth to the version that saved it."),
+            isPhone
+                // Translators: Last sentence of what Try Again does on the iPhone's library index recovery sheet: when to use it.
+                ? InterfaceText.line("libraryIndexRecovery.tryAgain.updatingPhone", "Use this after updating TextMouth to the version that saved the file.")
+                // Translators: Last sentence of what Try Again does on the library index recovery sheet: when to use it.
+                : InterfaceText.line("libraryIndexRecovery.tryAgain.restoring", "Use this after restoring the file from a backup, fixing its permissions, or updating TextMouth to the version that saved it."),
         ])
     }
 
     /// What Rebuild Library Index keeps and loses, and where the old data
     /// stays: it keeps the reading list and the sort settings the temporary
     /// library began with (FR09), and names those of them, `notKept`, that
-    /// could not be read in the unreadable index.
+    /// could not be read in the unreadable index, or came back from the sync
+    /// without their episodes and articles.
     static func rebuild(savedCopy: URL?, notKept: LibraryIndexArrangement = []) -> String {
         var sentences = [
             // Translators: First sentence of what Rebuild Library Index does on the library index recovery sheet.
@@ -116,12 +122,10 @@ enum LibraryIndexRecoveryText {
             // Translators: Second sentence of what Rebuild Library Index does: what is lost.
             InterfaceText.line("libraryIndexRecovery.rebuild.placement", "Folder placement and manual order that were stored only in the unreadable index are lost from the library."),
         ]
-        if let notRead = notKept.notReadSentence(in: .unreadable) {
-            sentences.append(notRead)
-        }
+        sentences += [notKept.notReadSentence(in: .unreadable), notKept.restoredFromSyncSentence].compactMap { $0 }
         if let savedCopy {
-            // Translators: Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path.
-            sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.saved", "The saved copy at \(savedCopy.path) keeps the old data."))
+            // Translators: Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path on a Mac, and its name on an iPhone.
+            sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.saved", "The saved copy at \(LibraryIndexReadFailure.name(of: savedCopy)) keeps the old data."))
         } else {
             // Translators: Last sentence of what Rebuild Library Index does when no copy has been saved yet: it saves one first.
             sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.cannot", "TextMouth first saves a copy of the old file, and does not rebuild if it cannot."))
@@ -193,23 +197,65 @@ struct LibraryIndexRecoverySheet: View {
     let onTryAgain: () -> Void
     let onRebuild: () -> Void
     let onContinue: () -> Void
-    let onQuit: () -> Void
+    var onQuit: (() -> Void)?
 
+    #if os(iOS)
+    /// Incremented for every failure, including a repeated one.
+    var attempt = 0
+    private enum Focus: Hashable, Sendable { case lastAttempt }
+    @AccessibilityFocusState private var focus: Focus?
+    @State private var confirmingRebuild = false
+    #endif
+
+    /// The Mac's window supplies its own width. The phone gives every
+    /// sentence the width on offer and scrolls even at the largest size.
     var body: some View {
+        #if os(iOS)
+        ScrollViewReader { proxy in
+            ScrollView { contents }
+                .onChange(of: attempt) { _, count in
+                    guard count > 0 else { return }
+                    PhoneListFocus.focus(Focus.lastAttempt, proxy: proxy, state: $focus)
+                }
+        }
+        .accessibilityAction(.escape) { onContinue() }
+        .alert(LibraryIndexRecoveryText.rebuildTitle, isPresented: $confirmingRebuild) {
+            Button(PhoneAppWording.cancel, role: .cancel) {}
+            Button(LibraryIndexRecoveryText.rebuildTitle, role: .destructive, action: onRebuild)
+        } message: {
+            Text(rebuildDescription)
+        }
+        #else
+        contents.frame(width: 560)
+        #endif
+    }
+
+    /// The same warning on the sheet and before confirming a rebuild.
+    private var rebuildDescription: String {
+        LibraryIndexRecoveryText.rebuild(
+            savedCopy: recovery.failure.quarantineURL, notKept: recovery.arrangementNotKept
+        )
+    }
+
+    /// Keep the reading order and the choices together on both platforms.
+    private var contents: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(LibraryIndexRecoveryText.title)
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
+                #if os(iOS)
+                .phoneWholeWords()
+                #else
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                #endif
 
             paragraph(LibraryIndexRecoveryText.summary)
 
             detail(LibraryIndexRecoveryText.reasonLabel, recovery.failure.reason)
-            detail(LibraryIndexRecoveryText.unreadableFileLabel, recovery.failure.indexURL.path)
+            detail(LibraryIndexRecoveryText.unreadableFileLabel, LibraryIndexReadFailure.name(of: recovery.failure.indexURL))
             if let savedCopy = recovery.failure.quarantineURL {
-                detail(LibraryIndexRecoveryText.savedCopyLabel, savedCopy.path)
-                // Finder is the Mac's; the saved copy's path is already
-                // shown on the line above, so iOS has no button here.
+                detail(LibraryIndexRecoveryText.savedCopyLabel, LibraryIndexReadFailure.name(of: savedCopy))
+                // Nothing on an iPhone can show a file in the app's own folder.
                 #if os(macOS)
                 Button(LibraryIndexRecoveryText.showSavedCopyTitle) {
                     NSWorkspace.shared.activateFileViewerSelecting([savedCopy])
@@ -223,23 +269,24 @@ struct LibraryIndexRecoverySheet: View {
             // Try Again that still failed. VoiceOver also announces it.
             if let lastAttempt = recovery.lastAttempt {
                 detail(LibraryIndexRecoveryText.lastAttemptLabel, lastAttempt.message)
+                    #if os(iOS)
+                    .accessibilityFocused($focus, equals: .lastAttempt)
+                    .id(Focus.lastAttempt)
+                    #endif
             }
 
             Divider()
 
             option(
                 LibraryIndexRecoveryText.tryAgainTitle,
-                description: LibraryIndexRecoveryText.tryAgain,
+                description: LibraryIndexRecoveryText.tryAgain(),
                 shortcut: .defaultAction,
                 action: onTryAgain
             )
             option(
                 LibraryIndexRecoveryText.rebuildTitle,
-                description: LibraryIndexRecoveryText.rebuild(
-                    savedCopy: recovery.failure.quarantineURL,
-                    notKept: recovery.arrangementNotKept
-                ),
-                action: onRebuild
+                description: rebuildDescription,
+                action: requestRebuild
             )
             option(
                 LibraryIndexRecoveryText.continueReadingTitle,
@@ -247,33 +294,44 @@ struct LibraryIndexRecoverySheet: View {
                 shortcut: .cancelAction,
                 action: onContinue
             )
-            option(
-                LibraryIndexRecoveryText.quitTitle,
-                description: LibraryIndexRecoveryText.quit,
-                action: onQuit
-            )
+            if let onQuit {
+                option(
+                    LibraryIndexRecoveryText.quitTitle,
+                    description: LibraryIndexRecoveryText.quit,
+                    action: onQuit
+                )
+            }
         }
         .padding(24)
-        .frame(width: 560)
+    }
+
+    /// A listener navigating by buttons can skip the loss warning.
+    /// Repeat it before the destructive action on the phone.
+    private func requestRebuild() {
+        #if os(iOS)
+        confirmingRebuild = true
+        #else
+        onRebuild()
+        #endif
     }
 
     /// Body text that wraps instead of being truncated.
     private func paragraph(_ text: String) -> some View {
-        Text(text)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).wholeWords()
     }
 
-    /// A labelled value, such as the reason or a file path, read by VoiceOver
-    /// as one element ("Reason, The file is empty."). The value can be
-    /// selected and copied; Show Saved Copy in Finder reaches the saved copy
-    /// without selecting or typing its path.
+    /// A labelled value, such as the reason or a file, read by VoiceOver as
+    /// one element ("Reason, The file is empty."). The value can be selected
+    /// and copied; Show Saved Copy in Finder reaches the saved copy without
+    /// selecting or typing its path.
     private func detail(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.headline)
+                .wholeWords()
             Text(value)
                 .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+                .wholeWords()
         }
         .accessibilityElement(children: .combine)
     }
@@ -286,13 +344,41 @@ struct LibraryIndexRecoverySheet: View {
         action: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            #if os(iOS)
+            Button(action: action) {
+                Text(title)
+                    .phonePrimaryText()
+                    .phoneWholeWords()
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .keyboardShortcut(shortcut)
+            #else
             Button(title, action: action)
                 .keyboardShortcut(shortcut)
+            #endif
             Text(description)
                 .font(.callout)
+                #if os(iOS)
+                .phoneSecondaryText()
+                #else
                 .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                #endif
+                .wholeWords()
         }
+    }
+}
+
+private extension View {
+    /// Lets words wrap to as many lines as they need, never cut. On the
+    /// iPhone they also get the spare room without which its accessibility
+    /// audit calls them clipped in some runs (`phoneWholeWords()`).
+    func wholeWords() -> some View {
+        #if os(iOS)
+        phoneWholeWords()
+        #else
+        fixedSize(horizontal: false, vertical: true)
+        #endif
     }
 }
 

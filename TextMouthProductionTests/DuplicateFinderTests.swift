@@ -101,6 +101,34 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(DuplicateFinderWording.libraryRoot, "Library Root")
     }
 
+    /// Deleting is for good on the iPhone, so a duplicate's row there also
+    /// says which copy is the one being read: what the Library's rows say of
+    /// the reading list, the open book, its files, and its progress, after
+    /// the Mac's row. A copy never opened is "New".
+    func testThePhonesRowSaysWhichCopyIsBeingRead() {
+        let added = Date(timeIntervalSince1970: 1_790_000_000)
+        func copy(opened: Bool, at offset: Int?) -> Book {
+            Book(
+                title: "Atlas", author: "Dorothy Vance", format: .epub, filePath: "/nowhere/atlas.epub", md5Hash: "atlas",
+                dateAdded: added, lastOpened: opened ? added : nil,
+                readingPosition: offset.map { ReadingPosition(chapterIndex: 0, characterOffset: $0, globalCharacterOffset: $0) },
+                totalCharacterCount: 1_000
+            )
+        }
+        let macRow = "Atlas, by Dorothy Vance, EPUB, in Library Root, added \(added.formatted(date: .long, time: .omitted))"
+        func phoneRow(_ book: Book, inList: Bool = false, open: Bool = false, cloud: BookCloudState? = nil) -> String {
+            DuplicateFinderWording.phoneBookLabel(book, isInReadingList: inList, isOpen: open, cloudState: cloud)
+        }
+
+        XCTAssertEqual(phoneRow(copy(opened: false, at: nil)), macRow + ", New")
+        XCTAssertEqual(phoneRow(copy(opened: true, at: nil)), macRow)
+        XCTAssertEqual(
+            phoneRow(copy(opened: true, at: 420), inList: true, open: true), macRow + ", In reading list, Now Reading, 42 percent"
+        )
+        XCTAssertEqual(phoneRow(copy(opened: true, at: 420), cloud: .inCloud), macRow + ", In Cloud, 42 percent")
+        XCTAssertEqual(phoneRow(copy(opened: true, at: 1_000)), macRow + ", Finished")
+    }
+
     /// What a scan found is said in the right number, and spoken when the
     /// scan ends, as the removal's outcome is; until October 6, 2026 one
     /// group was "1 duplicate groups found" and a scan said nothing.
@@ -320,6 +348,79 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(cache.booksToRead(in: [first, second]).map(\.id), [second.id])
         cache.update(keeping: [second], read: [second], isbns: [second.id: "978-1"])
         XCTAssertEqual(cache.isbns, [second.id: "978-1"])
+    }
+
+    // MARK: - The Question Before a Removal (FR91)
+
+    /// A selection that takes every copy of a book is told first, by the
+    /// group's heading, and one that empties several groups by their number.
+    /// A group that keeps a copy is never named.
+    func testTheQuestionSaysFirstThatNoCopyStays() throws {
+        let atlas = [makeBook(title: "Atlas", author: "One", hash: "a"), makeBook(title: "Atlas", author: "One", hash: "a")]
+        let primer = [makeBook(title: "Primer", author: "Two", hash: "b"), makeBook(title: "Primer", author: "Two", hash: "b")]
+        let books = atlas + primer
+        let groups = DuplicateFinderEngine.findDuplicates(books: books, filters: [.md5Hash], isbnCache: [:])
+        XCTAssertEqual(groups.map(\.matchKey), ["Atlas", "Primer"])
+
+        /// The question for removing `selected`, on the Mac and on the iPhone.
+        func questions(removing selected: [Book]) -> [String] {
+            let emptied = DuplicateRemoval.emptiedGroups(
+                by: Set(selected.map(\.id)), among: groups, present: Set(books.map(\.id))
+            )
+            return [false, true].map { isPhone in
+                DuplicateRemoval.question(
+                    for: RemovalWording(.deletePermanently, books: selected), emptying: emptied, syncIsOn: false, isPhone: isPhone
+                )
+            }
+        }
+
+        for question in questions(removing: atlas + primer.prefix(1)) {
+            XCTAssertTrue(
+                question.hasPrefix("You selected every book in the group “Atlas”, so none of them stays in your library.\n"),
+                question
+            )
+            XCTAssertFalse(question.contains("Primer"), question)
+        }
+        for question in questions(removing: books) {
+            XCTAssertTrue(
+                question.hasPrefix("You selected every book in 2 groups, so none of them stays in your library.\n"),
+                question
+            )
+        }
+        for question in questions(removing: [try XCTUnwrap(atlas.first), try XCTUnwrap(primer.first)]) {
+            XCTAssertFalse(question.contains("You selected every book"), question)
+        }
+    }
+
+    /// A copy that has left the library since the scan is no copy that
+    /// stays: the one still there is the last.
+    func testACopyRemovedElsewhereDoesNotCountAsOneThatStays() throws {
+        let left = makeBook(title: "Atlas", author: "One", hash: "a")
+        let gone = makeBook(title: "Atlas", author: "One", hash: "a")
+        let groups = DuplicateFinderEngine.findDuplicates(books: [left, gone], filters: [.md5Hash], isbnCache: [:])
+
+        XCTAssertEqual(
+            DuplicateRemoval.emptiedGroups(by: [left.id], among: groups, present: [left.id]).map(\.matchKey),
+            ["Atlas"]
+        )
+        XCTAssertTrue(DuplicateRemoval.emptiedGroups(by: [left.id], among: groups, present: [left.id, gone.id]).isEmpty)
+        // Nothing of a group left in the library, or nothing of it selected: no removal of ours empties it.
+        XCTAssertTrue(DuplicateRemoval.emptiedGroups(by: [left.id], among: groups, present: []).isEmpty)
+        XCTAssertTrue(DuplicateRemoval.emptiedGroups(by: [], among: groups, present: [left.id]).isEmpty)
+    }
+
+    /// The Mac's question says that sync deletes the books elsewhere too,
+    /// as its Remove question does, and is as it was while sync is off.
+    func testTheMacsQuestionNamesTheOtherDevicesWhileSyncIsOn() {
+        let wording = RemovalWording(.moveToTrash, books: [makeBook(title: "Atlas", author: "One"), makeBook(title: "Primer", author: "Two")])
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: false, isPhone: false),
+            wording.confirmationMessage
+        )
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: true, isPhone: false),
+            wording.confirmationMessage + " Sync is on, so what you remove here is also deleted on your other devices."
+        )
     }
 
     private func makeBook(

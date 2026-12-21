@@ -287,6 +287,7 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 ### A transcript beside the audio at import
 <!-- id: transcript-beside-audio-at-import; keys: sidecar, TranscriptPairing, ZIP, playlist, import notice; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Parsers/TimedText.swift -->
 
+- To read captions without the audio, [add the caption file alone](reads-text-files.md#caption-files-as-books).
 - When you import an audiobook, TextMouth looks for a transcript file named as a track is: lecture.vtt beside lecture.m4a, or 03.vtt beside 03.mp3.
   It looks in a single file's folder, a folder of tracks, a ZIP, or a playlist's folder.
 - WebVTT is preferred when both a .vtt and an .srt are there.

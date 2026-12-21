@@ -314,9 +314,12 @@ This is how the iPhone team builds and runs the app there.
   - Afterward run `xcrun simctl shutdown all`, since the Mac has 8 GB of memory.
 - **The `SIMCTL_CHILD_` launch variables.**
   - `xcrun simctl launch` passes an environment variable to the app when its name starts with `SIMCTL_CHILD_`, and drops that prefix.
-  - The app reads three variables, `TEXTMOUTH_UI_TEST`, `TEXTMOUTH_OPEN_AT_LAUNCH`, and `TEXTMOUTH_EXPORT_TO` (an absolute path the Export sheet uses as its folder, with no picker), in Debug builds only.
-    Both are described in PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md).
-    A Release build does not hold the type or the variable names, so no environment variable can steer it.
+  - [PhoneLaunchRequest](../architecture/platforms.md#phonelaunchrequest) reads seven Debug variables, including the sandbox and open requests below.
+    - `TEXTMOUTH_EXPORT_TO` gives Export an absolute folder path instead of a picker.
+    - `TEXTMOUTH_UI_FEED_EPISODE` supplies an absolute audio file path for the test feed.
+    - In the sandbox, `TEXTMOUTH_UI_SPEECH_MODEL=missing` simulates a model awaiting download.
+    - `TEXTMOUTH_UI_TEXT_DRAFT` supplies nonempty text for a sandbox draft.
+    - `TEXTMOUTH_UI_DAMAGED_INDEX=1` gives the sandbox an unreadable index before library startup.
   - The placement probe's variable, `TEXTMOUTH_PROBE_SYSTEM_PLACEMENT`, is gone, with the probe test.
     Setting it now does nothing.
   - `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1` gives the launch a library of its own, in a sandbox.

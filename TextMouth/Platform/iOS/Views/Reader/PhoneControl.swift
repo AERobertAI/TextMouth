@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 import UIKit
 
 /// One of the reader's controls: a small UIKit button in the SwiftUI layout
@@ -203,8 +204,8 @@ final class PhoneControlButton: UIButton {
         }
     }
 
-    /// Gives the button a menu that opens at a touch or VoiceOver's double
-    /// tap, its items asked for each time it opens (an uncached deferred
+    /// A button with its own activation opens the menu only on hold.
+    /// The items are asked for each time it opens (an uncached deferred
     /// element), or takes the menu away for nil. The menu is made once; only
     /// the items' maker is replaced on later calls.
     func setMenuItems(_ items: (@MainActor () -> [UIMenuElement])?) {
@@ -214,6 +215,7 @@ final class PhoneControlButton: UIButton {
             showsMenuAsPrimaryAction = false
             return
         }
+        showsMenuAsPrimaryAction = activate == nil
         guard menu == nil else { return }
         let deferred = UIDeferredMenuElement.uncached { [weak self] completion in
             MainActor.assumeIsolated {
@@ -221,7 +223,6 @@ final class PhoneControlButton: UIButton {
             }
         }
         menu = UIMenu(children: [deferred])
-        showsMenuAsPrimaryAction = true
     }
 
     /// Hides the button and its title from VoiceOver while VoiceOver runs and
@@ -269,11 +270,38 @@ final class PhoneControlButton: UIButton {
         refreshTitle()
     }
 
+    /// The last words drawn for a skip. A change while focused speaks the
+    /// replacement once without sending focus anywhere or repeating on ticks.
+    private var lastSkip: PhoneControlDescription?
+
+    /// Return only the changed part, primary first when both changed.
+    /// Second-skip changes name "Second skip" so they never sound like the primary step.
+    func changedSkipWords(_ current: PhoneControlDescription, focused: Bool) -> [String] {
+        defer { lastSkip = current }
+        guard focused, let previous = lastSkip else { return [] }
+        var words: [String] = []
+        if previous.label != current.label { words.append(current.label) }
+        if previous.actions != current.actions {
+            words += current.actions.map { action in
+                if case .secondSkip = action {
+                    return SentenceWording.commaJoined([PhoneSettingsWording.secondSkip, action.name])
+                }
+                return action.name
+            }
+        }
+        return words
+    }
+
     /// Sets the visible title from the moment's words: the label, and the
     /// value too where `showsValue` says. It's for sight alone: VoiceOver
     /// reads the getters below, so setting it pushes nothing to VoiceOver.
     func refreshTitle() {
         guard let description = describe() else { return }
+        if case .secondSkip = description.actions.first, !description.traits.contains(.adjustable),
+           description != lastSkip {
+            let words = changedSkipWords(description, focused: accessibilityElementIsFocused())
+            if !words.isEmpty { PhoneAnnouncer.say(inOrder: words) }
+        }
         let name = description.visibleTitle ?? description.label
         let title = showsValue && !description.value.isEmpty
             ? "\(name): \(description.value)"
@@ -335,7 +363,7 @@ final class PhoneControlButton: UIButton {
     /// the element handled the activation.
     override func accessibilityActivate() -> Bool {
         // A menu button opens its menu as UIKit's own button does.
-        if menu != nil { return super.accessibilityActivate() }
+        if showsMenuAsPrimaryAction { return super.accessibilityActivate() }
         guard let activate else { return false }
         activate()
         refreshTitle()

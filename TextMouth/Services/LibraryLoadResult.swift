@@ -45,6 +45,15 @@ struct LibraryIndexReadFailure {
         self.reason = Self.plainLanguageReason(for: error, byteCount: byteCount)
     }
 
+    /// How the recovery's sentences name one of its files. On the Mac that
+    /// is its path, where a person finds it in the Finder. On the iPhone it
+    /// is its name alone: the library's folder there is hidden from the
+    /// Files app (`TextMouthPaths.defaultRoot(in:)`), so the long path would
+    /// lead nowhere, and VoiceOver would read all of it.
+    static func name(of file: URL, isPhone: Bool = ThisDevice.isPhone) -> String {
+        isPhone ? file.lastPathComponent : file.path
+    }
+
     /// Explains `error` without programming jargon. Decoding errors say where
     /// in the file the problem is, in words ("books, item 3, format") that
     /// VoiceOver and a braille display render naturally, not bracket notation.
@@ -110,16 +119,28 @@ enum LibraryIndexRecoveryError: LocalizedError {
     case indexReadableAgain
 
     var errorDescription: String? {
+        description(isPhone: ThisDevice.isPhone)
+    }
+
+    /// Why the operation was refused, and what to do about it on the device
+    /// it was refused on: an iPhone when `isPhone`, else a Mac.
+    func description(isPhone: Bool) -> String {
         switch self {
         case .indexUnreadable:
             // Translators: Why a command that acts on the library index was refused: the index can't be read yet. Try Again and Rebuild Library Index are button names in the Library window.
             return InterfaceText.line("libraryIndexRecoveryError.indexUnreadable", "The library index can't be read. Choose Try Again or Rebuild Library Index in the Library window first.")
         case .couldNotPreserve(let url):
+            let file = LibraryIndexReadFailure.name(of: url, isPhone: isPhone)
             return SentenceWording.joined([
-                // Translators: First sentence of why Rebuild Library Index replaced nothing. %@ is the file's path.
-                InterfaceText.line("libraryIndexRecoveryError.couldNotPreserve", "TextMouth could not save a copy of \(url.path), so it left that file unchanged."),
-                // Translators: Last sentence of why Rebuild Library Index replaced nothing: what to do.
-                InterfaceText.line("libraryIndexRecoveryError.couldNotPreserveFix", "Make sure its folder can be written to, then try again."),
+                // Translators: First sentence of why Rebuild Library Index replaced nothing. %@ is the file's path on a Mac, and its name on an iPhone.
+                InterfaceText.line("libraryIndexRecoveryError.couldNotPreserve", "TextMouth could not save a copy of \(file), so it left that file unchanged."),
+                // Only TextMouth writes in its folder on an iPhone, so what
+                // stops a copy there is a full iPhone.
+                isPhone
+                    // Translators: Last sentence of why Rebuild Library Index replaced nothing on an iPhone: what to do.
+                    ? InterfaceText.line("libraryIndexRecoveryError.freeSpacePhone", "Free some space on this iPhone, then try again.")
+                    // Translators: Last sentence of why Rebuild Library Index replaced nothing: what to do.
+                    : InterfaceText.line("libraryIndexRecoveryError.couldNotPreserveFix", "Make sure its folder can be written to, then try again."),
             ])
         case .indexReadableAgain:
             // Said after "The library index was not rebuilt." (the recovery

@@ -18,6 +18,215 @@ import XCTest
 @MainActor
 final class PhoneValueRowTests: XCTestCase {
 
+    /// Use the actual list action without ever delivering onDismiss. Losing
+    /// the presenter must not lose an edit, even when nil means Library Root.
+    func testChoosingWritesBeforeDismissalAndNeverReplaysAnOldSelection() {
+        let folder = UUID()
+        var selected: UUID? = folder
+        var writes = 0
+        let picker = ChoicePicker(
+            "Folder", selection: Binding(get: { selected }, set: { selected = $0; writes += 1 }),
+            choices: LibraryFolderChoices([LibraryFolderChoice(id: folder, path: "Talks")]).options(selected: folder)
+        )
+        let list = picker.phoneRow.list
+        XCTAssertEqual(list.selected, .some(folder))
+        // Another writer selects Root while the list is up. A redraw marks
+        // that value. Choosing the old folder explicitly must still take.
+        selected = nil
+        XCTAssertEqual(picker.phoneRow.list.selected, .some(nil))
+        XCTAssertEqual(writes, 0)
+        list.onChoose(folder)
+        XCTAssertEqual(selected, folder)
+        XCTAssertEqual(writes, 1)
+        picker.phoneRow.list.onChoose(nil)
+        XCTAssertNil(selected)
+        XCTAssertEqual(writes, 2)
+    }
+
+    /// Five closed Folder controls need only their five names. Making the
+    /// sheet should build one list with all choices, including Library Root.
+    func testClosedFolderRowsNeverBuildTheList() {
+        let folders = LibraryFolderChoices([LibraryFolderChoice(id: UUID(), path: "Talks")])
+        var lists = 0
+        let picker = ChoicePicker("Folder", selection: .constant(nil), name: folders.name(of:)) { id in
+            lists += 1
+            return folders.options(selected: id)
+        }
+        for _ in 0..<5 {
+            XCTAssertEqual(picker.phoneRow.value, "Library Root")
+        }
+        XCTAssertEqual(lists, 0)
+        XCTAssertEqual(picker.phoneRow.list.groups.first?.choices.map(\.label), ["Library Root", "Talks"])
+        XCTAssertEqual(lists, 1)
+    }
+
+    /// A form owns the runner, separate from its lazy rows. A new callback supplied by
+    /// SwiftUI when the field is redrawn must not replay the opening on a return.
+    func testAFormRunnerCannotReplayTheOpening() {
+        var starts = 0
+        let controller = VoiceOverArrivalRunner.Controller(.init(asItBegins: true) { starts += 1 })
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        XCTAssertEqual(starts, 1)
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
+        controller.appeared = { XCTFail("A returning form repeated the opening") }
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        XCTAssertEqual(starts, 1)
+    }
+
+    /// Search needs the keyboard after attachment but before the title lands.
+    /// Returning from Display or redrawing a row must leave a listener's new focus alone.
+    func testOpeningKeyboardRunsOnceBetweenListeningAndPresentation() {
+        typealias Runner = VoiceOverArrivalRunner
+        var actions: [String] = []
+        let listener = Runner.Controller(.init(asItBegins: true) { actions.append("listen") })
+        let keyboard = Runner.Controller(PhoneSearchSheet.openingKeyboard { actions.append("keyboard") })
+        let ordinary = Runner.Controller(.init { actions.append("presented") })
+        let openings = [listener, keyboard, ordinary]
+
+        for controller in openings { controller.reached(.willAppear) }
+        XCTAssertEqual(actions, ["listen"])
+        for controller in openings { controller.reached(.isAppearing) }
+        XCTAssertEqual(actions, ["listen", "keyboard"])
+        keyboard.appeared = { XCTFail("Search took the keyboard again") }
+        for controller in openings { controller.reached(.didAppear) }
+        for phase in [Runner.Phase.willAppear, .isAppearing, .didAppear] {
+            for controller in openings { controller.reached(phase) }
+        }
+        XCTAssertEqual(actions, ["listen", "keyboard", "presented"])
+    }
+
+    /// A key or touch can supersede a waiting row without a new focus notification.
+    /// Neither cancellation nor a second input may release speech or repeat cleanup.
+    func testListenerInputEndsOnlyThePendingArrival() {
+        let landing = VoiceOverLanding.shared
+        let saved = VoiceOverLanding.voiceOverRuns
+        defer {
+            landing.listenerActed()
+            VoiceOverLanding.voiceOverRuns = saved
+        }
+        VoiceOverLanding.voiceOverRuns = { true }
+        var cleanups = 0
+        let target = VoiceOverLanding.Target(holds: { _ in false }, ask: { XCTFail("Unexpected move") })
+        // Replace the first arrival, then interrupt the second before any deadline.
+        let words: @MainActor () -> Void = { XCTFail("Unexpected words") }
+        landing.arrive(at: target, waitForLanding: true, onLanding: words, whenOver: { cleanups += 1 })
+        XCTAssertEqual(cleanups, 0)
+        landing.arrive(at: target, waitForLanding: true, onLanding: words, whenOver: { cleanups += 1 })
+        XCTAssertEqual(cleanups, 1)
+        landing.listenerActed()
+        landing.listenerActed()
+        XCTAssertEqual(cleanups, 2)
+    }
+
+    /// Replacing a sheet over the same presenter changes the place. Neither a covered
+    /// control nor a control in another window can count as a landing in the new sheet.
+    func testAPlaceChecksTheTopControllerAndWindow() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let other = UIWindow(windowScene: scene)
+        let root = UIView()
+        let first = UIViewController()
+        let next = UIViewController()
+        window.addSubview(root)
+        window.addSubview(first.view)
+        other.addSubview(next.view)
+        let place = VoiceOverLanding.Place(window: window, top: first, root: root, covered: [.init(view: root)])
+        var replacement = place
+        replacement.top = next
+        XCTAssertTrue(place.matches(place, active: true))
+        XCTAssertFalse(place.matches(place, active: false))
+        XCTAssertFalse(place.matches(replacement, active: true))
+        XCTAssertTrue(place.holds(first.view))
+        XCTAssertFalse(place.holds(root))
+        XCTAssertFalse(place.holds(next.view))
+    }
+
+    /// A return started from an alert over a sheet must wait for that sheet. Another
+    /// sheet at the same depth cannot inherit the request. No controller is presented.
+    func testAnAlertCallbackBelongsToItsPresenterOnlyAfterDismissal() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        let sheet = UIViewController()
+        let alert = UIAlertController(title: nil, message: nil, preferredStyle: .alert)
+        let stack = [root, sheet, alert]
+        typealias Place = VoiceOverLanding.Place
+        let destination = Place.place(in: window, showing: stack, forArrival: true)
+        XCTAssertTrue(destination.leaving === alert)
+        XCTAssertFalse(destination.canInspectOnArrival(waitForLanding: false))
+        // After dismissal the reader can once again inspect its current element immediately.
+        let returned = Place.place(in: window, showing: [root, sheet], forArrival: true)
+        XCTAssertTrue(returned.canInspectOnArrival(waitForLanding: false))
+        XCTAssertFalse(returned.canInspectOnArrival(waitForLanding: true))
+        XCTAssertTrue(destination.matches(returned, active: true))
+        XCTAssertFalse(destination.matches(Place.place(in: window, showing: stack, forArrival: false), active: true))
+        XCTAssertTrue(destination.matches(Place.place(in: window, showing: [root, sheet], forArrival: false), active: true))
+        XCTAssertFalse(destination.matches(Place.place(in: window, showing: [root], forArrival: false), active: true))
+    }
+
+    /// Add Bookmark is a bar destination even when the sheet opened on a real bookmark.
+    func testAnEmptyBookmarkListReturnsToTheMarkedBarControl() {
+        XCTAssertEqual(PhoneBookmarksSheet.Focus.addButton.barIdentifier, PhoneBookmarksSheet.addIdentifier)
+        XCTAssertNil(PhoneBookmarksSheet.Focus.bookmark(UUID()).barIdentifier)
+    }
+
+    /// The empty list may target its own navigation title. A matching mark must win over
+    /// the general rule treating navigation headers as the system's late title.
+    func testAMarkedTitleCanBeTheDestination() {
+        let bar = UINavigationBar()
+        let title = UILabel()
+        bar.addSubview(title)
+        title.accessibilityTraits = .header
+        title.accessibilityIdentifier = "kept-copies-title"
+        let target = VoiceOverLanding.Target.marked("kept-copies-title", value: true) { _ in XCTFail("Unexpected write") }
+        XCTAssertEqual(VoiceOverLanding.position(title, for: target), .target)
+        title.accessibilityIdentifier = nil
+        XCTAssertEqual(VoiceOverLanding.position(title, for: target), .title)
+    }
+
+    /// A navigation title may arrive late after a request. The same trait on a list heading
+    /// means that the listener moved and the pending retry must stop.
+    func testOnlyNavigationHeadersAreLateTitles() {
+        let bar = UINavigationBar()
+        let list = UIView()
+        let title = UIAccessibilityElement(accessibilityContainer: bar)
+        title.accessibilityTraits = .header
+        XCTAssertTrue(VoiceOverLanding.isTitle(title))
+        let heading = UIAccessibilityElement(accessibilityContainer: list)
+        heading.accessibilityTraits = .header
+        XCTAssertFalse(VoiceOverLanding.isTitle(heading))
+        title.accessibilityTraits = .button
+        XCTAssertFalse(VoiceOverLanding.isTitle(title))
+
+        // The old row can still be in the binding when UIKit returns to Back.
+        let row = PhoneListFocus.Row<Int>(wanted: { 2 }, read: { 2 }, write: { _ in XCTFail("Unexpected write") })
+        let target = VoiceOverLanding.Target.row(row)
+        XCTAssertFalse(target.holds(title))
+        XCTAssertTrue(target.holds(heading))
+    }
+
+    /// WebKit reports a child of the text view. A request for the whole view after that
+    /// landing would take VoiceOver away from the paragraph it reached.
+    func testAParagraphCountsAsALandingInsideTheTextView() {
+        let text = UIView()
+        let child = UIView()
+        text.addSubview(child)
+        let paragraph = UIAccessibilityElement(accessibilityContainer: child)
+        let target = VoiceOverLanding.Target.view { text }
+        XCTAssertTrue(target.holds(paragraph))
+        XCTAssertFalse(target.holds(UIView()))
+    }
+
+    /// A recovery launch keeps the identity of the take. An ordinary opening keeps Microphone.
+    func testRecordingOpensOnExactlyTheNamedRow() {
+        let take = URL(fileURLWithPath: "/recordings/take")
+        XCTAssertEqual(PhoneRecordElement.opening(nil), .microphone)
+        XCTAssertEqual(PhoneRecordElement.opening(take), .recovered(take))
+    }
+
     // MARK: - Fixtures
 
     /// A narrow phone's row, in points: a Form's rows are inset from the

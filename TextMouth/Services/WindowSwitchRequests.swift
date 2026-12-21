@@ -7,8 +7,8 @@ import Foundation
 /// its window to this book (0.2.5, `ReaderViewModel.showNextBook`).
 ///
 /// A window opened for a book gets its first focus from the views it makes
-/// (the play button's `StandardVoiceOverFocus`, `InitialVoiceOverFocusModifier`
-/// on the loading and error states), and the system announces the new window.
+/// (`InitialVoiceOverFocusModifier` on the play button and on the loading and
+/// error states), and the system announces the new window.
 /// A window switched to another book is the same window, and nothing
 /// announces it, so the reader made for the switch claims this request once
 /// its window is found and sees to the focus (`SwitchedWindowFocus`). A

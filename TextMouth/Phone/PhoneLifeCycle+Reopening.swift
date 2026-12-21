@@ -6,7 +6,7 @@ import TextMouthBase
 /// its place, with its reader's screen pushed only if that screen was showing as
 /// the app left, and VoiceOver then says the book's title with low priority,
 /// after Play, where the reader's screen puts focus as it arrives
-/// (`PhoneFocusPolicy`). The crash guard's sentence is said instead when the app
+/// (`VoiceOverArrival`). The crash guard's sentence is said instead when the app
 /// ended while opening a book. A file opened from another app at launch wins
 /// over reopening.
 ///
@@ -17,7 +17,8 @@ extension PhoneLifeCycle {
     /// What reopening at launch did, for the screen to finish: whether the
     /// reader's screen was pushed, and what VoiceOver says, with low priority.
     struct LaunchReopened: Equatable, Sendable {
-        /// Whether the reader's screen was pushed over the Library.
+        /// Whether the reader's screen was pushed over the Library, or will
+        /// be once the index recovery sheet closes (`PhoneAppModel.showReader()`).
         let showsReader: Bool
         /// What VoiceOver says with low priority, `wordsDelay` seconds later:
         /// the crash guard's sentence; nil for nothing. (A reopened reader's
@@ -28,11 +29,7 @@ extension PhoneLifeCycle {
         static let nothing = LaunchReopened(showsReader: false, lowPriorityWords: nil)
     }
 
-    /// How long after reopening the words wait, in seconds: past the reader
-    /// screen's first focus post (`PhoneFocusPolicy.screenChangedDelay`), so
-    /// that VoiceOver is speaking Play when they are posted, and a low-priority
-    /// announcement, which UIKit's header says is "queued and spoken when other
-    /// speech utterances have completed", follows it rather than goes first.
+    /// The crash guard's original speech delay, independent of a successful reader arrival.
     nonisolated static let wordsDelay: TimeInterval = 0.6
 
     /// Opens again the book open when the app last ended, as the session

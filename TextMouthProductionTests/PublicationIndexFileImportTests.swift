@@ -281,7 +281,7 @@ final class PublicationIndexFileImportTests: XCTestCase {
         XCTAssertTrue(service.contains("#if os(iOS)\n        let onPhone = true\n        #else\n        let onPhone = false\n        #endif"))
         XCTAssertTrue(service.contains("#if os(iOS)\n                throw PhoneImportRefusal.indexFile\n                #else"))
         let model = try source("ViewModels/LibraryViewModel+Import.swift")
-        let asks = "if asksIfIndexFile {\n" + String(repeating: " ", count: 20) + "imported = try FileImportService.importChosenFile(from: url,"
+        let asks = "if asksIfIndexFile && captions.isEmpty {\n" + String(repeating: " ", count: 24) + "imported = try FileImportService.importChosenFile(from: source,"
         let queued = try XCTUnwrap(model.range(of: asks), "the queued import no longer asks")
         let directly = try XCTUnwrap(model.range(of: "func importSingleFileAsync("))
         XCTAssertLessThan(directly.lowerBound, queued.lowerBound)

@@ -188,20 +188,23 @@ final class SettingsPolicyTests: XCTestCase {
 
     // MARK: - Keyed preferences
 
-    /// Sound assignments keep only the playback events TextMouth knows, each
-    /// with a sound the Sounds settings offer, named as they name it.
-    func testSoundAssignmentRuleKeepsKnownEventsAndOfferedSounds() {
+    /// Sound assignments keep only the playback events TextMouth knows, including
+    /// choices only available on another device.
+    func testSoundAssignmentRuleKeepsKnownEventsAndForeignSounds() {
         let rule = SettingsPolicy.soundEffectAssignments
 
         XCTAssertEqual(
             rule.requestedValues(fromConfig: [
                 "Play": "glass", "Pause": "none", "Fanfare": "Glass", "Skip Forward": "Pope",
             ]),
-            [.play: "Glass", .pause: "None"]
+            [.play: "Glass", .pause: "None", .skipForward: "Pope"]
         )
         XCTAssertEqual(rule.validatedConfigValue("PURR"), "Purr")
-        XCTAssertNil(rule.validatedConfigValue("Pope"))
+        XCTAssertEqual(rule.validatedConfigValue("  glass  "), "Glass")
+        XCTAssertEqual(rule.validatedConfigValue("  none  "), "None")
+        XCTAssertEqual(rule.validatedConfigValue("Pope"), "Pope")
         XCTAssertNil(rule.validatedConfigValue(""))
+        XCTAssertNil(rule.validatedConfigValue("   "))
         XCTAssertTrue(rule.names("Where Am I (Start)"))
         XCTAssertFalse(rule.names("where am i (start)"), "event names are case-sensitive")
         XCTAssertEqual(

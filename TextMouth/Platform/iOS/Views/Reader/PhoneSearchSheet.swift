@@ -7,7 +7,7 @@ import TextMouthSearch
 /// search (`BookSearchModel`, `BookSearchEngine`).
 ///
 /// VoiceOver's order is the title, Back to Book, the field, the status line,
-/// Match Case, Use regular expression, the "Search results" heading, and the
+/// Match Case, Use regular expression, Display for text, "Search results", then the
 /// results in the order they lie in the book, the Mac's order. Each switch is
 /// one element that reads its name and whether it is on (DR01). Focus lands in the field a moment after the sheet opens,
 /// as it does in every sheet with one field. Each completed search says its
@@ -58,15 +58,19 @@ struct PhoneSearchSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                searchControls
-                if !model.results.isEmpty {
-                    resultRows
+            ScrollViewReader { proxy in
+                List {
+                    searchControls
+                    if !model.results.isEmpty {
+                        resultRows
+                    }
                 }
+                .modifier(ListRotor.searchResults(model.results, proxy: proxy))
             }
             // Scrolling the results puts the keyboard away, so it never
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
+            .voiceOverLands(on: $fieldHasVoiceOver)
             .navigationTitle(PhoneBookSearchVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -74,16 +78,7 @@ struct PhoneSearchSheet: View {
                     dismiss()
                 }
             }
-            .task {
-                // A sheet with one field: focus lands in it, a moment after
-                // the sheet appears, unless the listener has moved first
-                // (the request holds a ticket, as the reader's returns do).
-                let ticket = PhoneFocusRegistry.shared.beginRequest()
-                try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-                guard PhoneFocusRegistry.shared.claimRequest(ticket) else { return }
-                fieldHasKeyboard = true
-                fieldHasVoiceOver = true
-            }
+            .background(Self.openingKeyboard { fieldHasKeyboard = true }.accessibilityHidden(true))
             // Closing the sheet stops its search, so nothing is said after
             // it is gone.
             .onDisappear { model.cancelSearch() }
@@ -91,6 +86,14 @@ struct PhoneSearchSheet: View {
     }
 
     // MARK: The field, the status, and the switches
+
+    /// In run 50682808942 all five retries followed a request made before
+    /// viewDidAppear and a keyboard opening after it. Start editing as soon
+    /// as the sheet is in the window, ahead of the title's landing. Keep this
+    /// on the sheet so a recycled field cannot take the keyboard back.
+    static func openingKeyboard(_ takeKeyboard: @escaping @MainActor () -> Void) -> VoiceOverArrivalRunner {
+        VoiceOverArrivalRunner(at: .isAppearing, appeared: takeKeyboard)
+    }
 
     /// The field, the line that says what the search found, the switch that
     /// makes a match need the text's capital and small letters, and the one
@@ -100,7 +103,7 @@ struct PhoneSearchSheet: View {
         Section {
             TextField(BookSearchWording.fieldLabel, text: $model.query)
                 .focused($fieldHasKeyboard)
-                .accessibilityFocused($fieldHasVoiceOver)
+                .openingControl($fieldHasVoiceOver)
                 .accessibilityLabel(BookSearchWording.fieldLabel)
                 .accessibilityHint(source.isTranscript ? BookSearchWording.transcriptFieldHint : BookSearchWording.fieldHint)
                 .submitLabel(.search)
@@ -121,6 +124,8 @@ struct PhoneSearchSheet: View {
             Toggle(BookSearchWording.regexLabel, isOn: $model.useRegex)
                 .accessibilityHint(BookSearchWording.regexHint)
                 .phonePrimaryText()
+            // The choice sheet returns to this row with its new value.
+            BookSearchDisplayPicker(isTimed: source.isTranscript, pages: source.pages, selection: $model.displayMode)
         }
     }
 
@@ -131,7 +136,7 @@ struct PhoneSearchSheet: View {
     private var resultRows: some View {
         Section {
             ForEach(model.results) { result in
-                resultRow(source.row(for: result), result: result)
+                resultRow(source.row(for: result, displayMode: model.displayMode), result: result)
             }
         } header: {
             Text(BookSearchWording.resultsLabel)

@@ -11,7 +11,9 @@ import TextMouthBase
 /// Whenever a question appears, the next one in a sheet already open
 /// included, keyboard focus and VoiceOver move to its first control, and
 /// VoiceOver then announces the question, so it is heard in full however the
-/// user answered the one before. A question that appears while the user is
+/// user answered the one before. The launch's question about unsaved text is
+/// announced too, but moves neither: the user names each new place VoiceOver
+/// is sent to (B104). A question that appears while the user is
 /// in another window moves neither, and is not announced
 /// (`ImportDecisionPresenter.userIsIn(_:)`). Return and Escape choose the
 /// marked choices; deleting a file is never on a key. An answer that fails
@@ -107,7 +109,7 @@ struct ImportDecisionSheet: View {
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.keepBoth, shortcut: .defaultAction, answer: .keepBoth)
-                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
                 choiceButton(.replaceExisting(acrossKinds: wording.replacesAcrossKinds), answer: .replaceExisting)
                 Spacer()
                 choiceButton(.cancelDuplicate, shortcut: .cancelAction, answer: .cancel)
@@ -116,7 +118,7 @@ struct ImportDecisionSheet: View {
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.keepOriginal, shortcut: .cancelAction, answer: .cancel)
-                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
                 Spacer()
                 if let deletion = wording.originalFile {
                     choiceButton(.deleteOriginal(deletion), role: .destructive, answer: .deleteOriginal)
@@ -126,7 +128,7 @@ struct ImportDecisionSheet: View {
             TextField(ImportDecisionChoiceWording.folderNameLabel, text: $folderName)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel(ImportDecisionChoiceWording.folderNameLabel)
-                .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.createFolder, shortcut: .defaultAction, answer: .createFolder(named: folderName))
@@ -134,11 +136,17 @@ struct ImportDecisionSheet: View {
                 Spacer()
                 choiceButton(.declineFolder, shortcut: .cancelAction, answer: .cancel)
             }
+        case .textDrafts:
+            HStack {
+                choiceButton(.continueDrafts, shortcut: .defaultAction, answer: .continueDrafts)
+                Spacer()
+                choiceButton(.laterDrafts, shortcut: .cancelAction, answer: .cancel)
+            }
         case .transcriptionOffer:
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.transcribe, shortcut: .defaultAction, answer: .transcribe)
-                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
                 Spacer()
                 choiceButton(.notNow, shortcut: .cancelAction, answer: .cancel)
             }
@@ -230,6 +238,24 @@ struct ImportDecisionChoiceWording: Equatable {
     let title: String
     /// What choosing it does.
     let hint: String
+
+    /// Launch recovery opens the editors without submitting any books.
+    static var continueDrafts: ImportDecisionChoiceWording {
+        ImportDecisionChoiceWording(
+            title: BookTextEditWording.continueTitle,
+            // Translators: VoiceOver hint of Continue after TextMouth finds unsaved books typed or pasted in New from Text.
+            hint: InterfaceText.line("textInput.continueHint", "Opens your drafts, newest first.")
+        )
+    }
+
+    /// Escape leaves every file intact.
+    static var laterDrafts: ImportDecisionChoiceWording {
+        ImportDecisionChoiceWording(
+            title: TranscriptionWording.offerNotNowTitle,
+            // Translators: VoiceOver hint of Not Now when offered unsaved text at launch.
+            hint: InterfaceText.line("textInput.laterHint", "Asks again next time TextMouth opens.")
+        )
+    }
 
     /// A duplicate: keep both copies.
     static var keepBoth: ImportDecisionChoiceWording {
@@ -340,14 +366,9 @@ extension ImportDecision.ZipBatch {
 
 private extension View {
     /// Marks the sheet's first control: keyboard focus goes to it when a
-    /// question appears, and, when `movesVoiceOver`, VoiceOver moves to it
-    /// after `delay`.
-    func firstQuestionControl(
-        _ focus: FocusState<Bool>.Binding,
-        movingVoiceOver movesVoiceOver: Bool,
-        after delay: TimeInterval
-    ) -> some View {
+    /// question appears, and, when `movesVoiceOver`, VoiceOver lands on it.
+    func firstQuestionControl(_ focus: FocusState<Bool>.Binding, movingVoiceOver movesVoiceOver: Bool) -> some View {
         focused(focus)
-            .modifier(InitialVoiceOverFocusModifier(isTarget: movesVoiceOver, delay: delay))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: movesVoiceOver))
     }
 }

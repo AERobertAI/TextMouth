@@ -69,17 +69,22 @@ Library search requests (libsearch): the move to a match that Search Library ope
 - Shared with the Mac's window, not copied:
   - `LibrarySearchRotors` and `LibrarySearchRotorEntry` (Books and Matches);
   - `LibrarySearchSection.showAllRowID`;
-  - `LibrarySearchModel.screenOpened(preparation:)` and `screenClosed(preparation:)`, which stop a search as the screen goes and run it again as it shows.
+  - `LibrarySearchModel.screenOpened(preparation:)` and `screenClosed(preparation:)`, which restart an interrupted search on return.
+    See [Scope, feed items and audio times](search-library.md#scope-feed-items-and-audio-times).
     The view calls them from `onAppear` and `onDisappear`, so a book pushed over the screen stops the search too; `PhoneAppModel` calls them as the app leaves and returns (`PhoneRoute.showsLibrarySearch`).
     `screenClosed` also stops a Show All, and a run again keeps the rows listed until it reaches each book (`keepsTheRowsListed`).
 - `PhoneLibrarySearchOpener.open(_:query:options:)` makes the `LibrarySearchJumpRequest`, opens the book in the session, counts it as opened (`PhoneSession.noteBookEngaged()`), and shows the reader.
   - A book the session refuses has its request discarded.
   - The book counts as opened so that Back to the results does not close it as one opened by mistake.
-- Focus is a `String?`: a control's name (`PhoneLibrarySearchElement`) or a row's ID, which the rotors and the scroller use too.
-  `PhoneLibrarySearchRows` decides the row; the view moves focus in four cases only, each after the listener's own step (the view's comment lists them).
-  `focusReadsTheEnd`, `endsLeftToFocus` and `movedOffShowAll` keep it from saying an end twice or taking focus back to Show All.
-- The reader says a jump's words `ReaderViewModel.libraryJumpWordsDelay` after its claim: 0.6 seconds on the Mac, and on iOS 0.3 seconds after `PhoneFocusPolicy.layoutChangedDelay`, at low priority, so they follow VoiceOver's reading of the reader's screen.
-  The 0.3 seconds is a guess until a phone is checked by hand.
+- An empty search starts on the field.
+  Closing Search In returns to its button.
+  Back from a book returns to the match if it is still listed.
+  The rotors, the scroller and [VoiceOver](voiceover-landing.md#where-voiceover-lands) use the same row IDs.
+  `focusReadsTheEnd`, `endsLeftToFocus` and `movedOffShowAll` keep the result from being spoken twice or focus moving back to Show All.
+- `ReaderViewModel.libraryJumpWordsDelay` gives the reader time to appear before it says where the search took it.
+  The Mac uses its usual delay after a sheet closes.
+  On the iPhone the delay is 1.5 seconds, an estimate independent of the focus request.
+  A change of reader or reading position cancels the words.
 - `LibrarySearchPreparation` runs on iOS only while the screen shows (`onlyWhileSearchShows`), and a search's preparing budget there is 16 MB (see [Search Library's search texts](search-library.md)).
 - Tests: `PhoneLibrarySearchTests` and `LibrarySearchModelTests` (both bundles), `PhoneAppModelTests`, `PhoneRouteTests`, `LibrarySearchPreparationTests`, `PhoneLibrarySearchMemoryTests` (iPhone, GitHub only), `PhoneTextFieldScalingTests`, and `LibrarySearchUITests`.
 

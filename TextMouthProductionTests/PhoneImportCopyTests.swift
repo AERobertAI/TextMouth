@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -108,6 +109,7 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: "Dune.epub"))
         XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: ".icloud"))
         XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: ".hidden"))
+        XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: "....icloud"))
     }
 
     /// A file inside a folder is told apart from the folder itself and from
@@ -120,6 +122,21 @@ final class PhoneImportCopyTests: XCTestCase {
     }
 
     // MARK: - The Stall Limit
+
+    /// A file that grows as it downloads is seen to, asked twice through the
+    /// same item: a `URL` would give its first answer again, and a download of
+    /// more than two minutes would read as stalled.
+    func testTheMarkerSeesAFileGrow() throws {
+        let file = try makeSandboxDirectory("growing").appendingPathComponent("The Long Crossing.m4b")
+        try Data(count: 4_096).write(to: file)
+        let item = try PhoneImportCopyItem.plan(for: file)
+        let first = item.marker()
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(count: 1_000_000))
+        try handle.close()
+        XCTAssertGreaterThanOrEqual(item.marker().localBytes, first.localBytes + 1_000_000)
+    }
 
     /// No change in the marker for two minutes is a stall; any change starts
     /// the count again; the first marker is only the baseline.
@@ -284,18 +301,290 @@ final class PhoneImportCopyTests: XCTestCase {
         PhoneImportCopyPlan.copyPlaces(forItemsNamed: names).map(\.name)
     }
 
-    /// Starts `run`, cancelling it at once when asked, and waits up to ten
-    /// seconds for its one outcome; nil if none came.
+    /// Starts `run`, cancelling it at once when asked, and waits up to the
+    /// download stall limit for its one outcome; nil if none came.
     private func waitForOutcome(of run: PhoneImportCopyRun, cancellingAtOnce: Bool = false) -> PhoneImportCopyRun.Outcome? {
         let ended = expectation(description: "The run ends")
         ended.assertForOverFulfill = true
         var outcome: PhoneImportCopyRun.Outcome?
         run.start { result in
+            guard outcome == nil else { return XCTFail("A copy finished twice") }
             outcome = result
             ended.fulfill()
         }
         if cancellingAtOnce { run.cancel() }
-        wait(for: [ended], timeout: 10)
+        wait(for: [ended], timeout: PhoneImportStallWatch.limit)
         return outcome
     }
 }
+
+extension PhoneImportCopyTests {
+    /// Language suffixes do not select a transcript. Only the exact stem
+    /// from this track's folder may be copied as its matching companion.
+    func testCaptionSelectionKeepsItsOriginalNeighbors() {
+        let names = ["01.vtt", "01.mp3", "01.en.srt", "01.fr.srt", "01.SRT"]
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { index in
+            URL(fileURLWithPath: index == 0 ? "/Other/01.vtt" : "/Lesson/item", isDirectory: false)
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 1, 1, 1, 1])
+        XCTAssertEqual(places.map(\.name), ["01.vtt", "01.mp3", "01.en.srt", "01.fr.srt", "01.srt"])
+    }
+
+    /// Put both caption types beside their track on a case-sensitive disk.
+    /// A duplicate never overwrites the first, and a Kindle book of the same
+    /// name still gets only its own page file.
+    func testPickedCaptionsShareTheirAudioFolderAndKeepStandaloneNames() {
+        let names = ["roll.SRT", "Roll.mobi", "Roll.M4A", "ROLL.Vtt", "roll.vtt", "roll.apnx", "Solo.SRT"]
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names)
+        XCTAssertEqual(places.map(\.folder), [2, 1, 2, 2, 4, 1, 6])
+        XCTAssertEqual(places.map(\.name), ["Roll.srt", "Roll.mobi", "Roll.M4A", "Roll.vtt", "roll.vtt", "Roll.apnx", "Solo.SRT"])
+    }
+}
+
+extension PhoneImportCopyTests {
+    /// Use the real coordinated run that both the Files picker and Open In start.
+    private func scratchCopies(_ files: [URL], in sandbox: URL) throws -> [URL] {
+        let run = PhoneImportCopyRun(
+            sources: files, temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true),
+            availableBytes: { _ in .max })
+        guard case .copied(let copies) = waitForOutcome(of: run) else { throw CocoaError(.fileReadUnknown) }
+        return copies
+    }
+
+    /// The readers see only what was picked. Two lists may share the same track.
+    func testListsSeeTracksOnlyWhenPickedTogether() throws {
+        let sandbox = try makeSandboxDirectory("PhoneLists")
+        let list = sandbox.appendingPathComponent("Book.m3u")
+        let sheet = sandbox.appendingPathComponent("Book.cue")
+        let track = sandbox.appendingPathComponent("01.mp3")
+        try Data("01.mp3".utf8).write(to: list)
+        try Data("FILE \"01.mp3\" MP3\n TRACK 01 AUDIO\n INDEX 01 00:00:00".utf8).write(to: sheet)
+        try Data([1]).write(to: track)
+        for selection in [[list, sheet], [track, sheet, list]] {
+            let copies = try scratchCopies(selection, in: sandbox)
+            let playlist = try XCTUnwrap(copies.first(where: M3UPlaylist.isPlaylist))
+            let cue = try XCTUnwrap(copies.first(where: CueSheet.isCueSheet))
+            let resolution = try M3UPlaylist.read(at: playlist).resolve(inFolder: playlist.deletingLastPathComponent())
+            let files = try CueSheetArrangement.resolvedFiles(of: CueSheet.read(at: cue), at: cue)
+            XCTAssertEqual(copies.count, 2)
+            if selection.contains(track) {
+                XCTAssertEqual(resolution.tracks.map(\.path), ["01.mp3"])
+                let arranged = try CueSheetArrangement.arranging(sheetAt: cue, measure: { _ in [:] })
+                XCTAssertEqual(arranged.files.map(\.path), ["01.mp3"])
+                XCTAssertEqual(arranged.segments.count, 1)
+            } else {
+                XCTAssertEqual(resolution.skipped.map(\.reason), [.missing])
+                XCTAssertEqual(files.skipped.map(\.reason), [.missing])
+            }
+        }
+    }
+
+    /// A late download in a subfolder, the same title in another location,
+    /// and a traversal attempt. Neither a sibling nor an unlisted track is lost.
+    func testPlaylistTreesPreserveOrderAndKeepOtherBooksSeparate() throws {
+        let sandbox = try makeSandboxDirectory("PhonePlaylistTrees")
+        let first = sandbox.appendingPathComponent("A/Book.m3u8")
+        let second = sandbox.appendingPathComponent("B/Book.m3u8")
+        let track = sandbox.appendingPathComponent("A/Disc 2/01.mp3")
+        let other = sandbox.appendingPathComponent("B/Disc 2/01.mp3")
+        let extra = sandbox.appendingPathComponent("A/extra.mp3")
+        let start = sandbox.appendingPathComponent("A/start.mp3")
+        for file in [track, other] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        try Data("Disc%202/01.mp3\n#EXTINF:5,Return\nstart.mp3".utf8).write(to: first)
+        try Data("Disc 2/01.mp3\n%2e%2e/A/extra.mp3".utf8).write(to: second)
+        try Data([1]).write(to: track)
+        try Data([2]).write(to: other)
+        try Data([3]).write(to: extra)
+        try Data([4]).write(to: start)
+        let copies = try scratchCopies([other, start, first, extra, second, track], in: sandbox)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Book.m3u8", "extra.mp3", "Book.m3u8"])
+        let a = try XCTUnwrap(copies.first)
+        let b = try XCTUnwrap(copies.last)
+        let one = try M3UPlaylist.read(at: a).resolve(inFolder: a.deletingLastPathComponent())
+        let two = try M3UPlaylist.read(at: b).resolve(inFolder: b.deletingLastPathComponent())
+        XCTAssertEqual(one.tracks.map(\.path), ["Disc 2/01.mp3", "start.mp3"])
+        XCTAssertEqual(one.tracks.last?.title, "Return")
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(one.tracks.first).url), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(two.tracks.first).url), Data([2]))
+        XCTAssertEqual(two.skipped.map(\.reason), [.outsideFolder])
+    }
+
+    /// PLS and XSPF use the same resolver. A stream must not claim audio.
+    func testOtherListsUseSharedReadersAndLeaveUnrelatedTracks() throws {
+        let sandbox = try makeSandboxDirectory("PhoneOtherLists")
+        let files = ["list.pls", "list.xspf", "live.m3u8", "a.mp3", "b.mp3", "c.mp3"].map {
+            sandbox.appendingPathComponent($0)
+        }
+        let contents = [
+            "[playlist]\nFile1=a.mp3", "<playlist xmlns=\"http://xspf.org/ns/0/\"><trackList><track><location>b.mp3</location></track></trackList></playlist>",
+            "#EXT-X-VERSION:3\nc.mp3", "a", "b", "c"
+        ]
+        for (file, content) in zip(files, contents) { try Data(content.utf8).write(to: file) }
+        let copies = try scratchCopies(files, in: sandbox)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["list.pls", "list.xspf", "live.m3u8", "c.mp3"])
+    }
+}
+
+extension PhoneImportCopyTests {
+    /// Reject missing tracks before an import stages a shortened book. Both
+    /// readers use the same advice and keep duplicates out of the count.
+    func testAnIncompleteListNamesTheGapAndBothWaysToRetry() throws {
+        let sandbox = try makeSandboxDirectory("PhoneMissingTracks")
+        let list = sandbox.appendingPathComponent("Parts.m3u")
+        let track = sandbox.appendingPathComponent("one.mp3")
+        let cue = sandbox.appendingPathComponent("Parts.cue")
+        try Data("one.mp3\none.mp3\ntwo.mp3\nthree.mp3".utf8).write(to: list)
+        try Data([1]).write(to: track)
+        try Data("FILE two.mp3 MP3\n TRACK 01 AUDIO\n INDEX 01 00:00:00".utf8).write(to: cue)
+        XCTAssertEqual(PhoneImportWording.starting([list, track]), "Importing 2 files")
+        let copies = try scratchCopies([list, track, cue], in: sandbox)
+        let copied = try XCTUnwrap(copies.first)
+        let sheet = try XCTUnwrap(copies.last)
+        let skipped = try M3UPlaylist.read(at: copied).resolve(inFolder: copied.deletingLastPathComponent()).skipped
+        XCTAssertThrowsError(try PhoneImportRefusal.requireTracks(skipped)) { error in
+            XCTAssertEqual(error as? PhoneImportRefusal, .missingTracks(count: 2, first: "two.mp3"))
+        }
+        XCTAssertNoThrow(try PhoneImportRefusal.requireTracks(skipped.filter { $0.reason == .listedBefore }))
+        XCTAssertThrowsError(try CueSheetArrangement.arranging(
+            sheetAt: sheet, checkingFiles: PhoneImportRefusal.requireTracks, measure: { _ in [:] }
+        )) { error in
+            XCTAssertEqual(error as? PhoneImportRefusal, .missingTracks(count: 1, first: "two.mp3"))
+        }
+        let advice = PhoneImportRefusal.missingTracks(count: 1, first: "two.mp3").sentence(naming: "Parts")
+        XCTAssertEqual(advice, "“Parts” is missing 1 file, starting with “two.mp3”. To add the whole book, choose all its files together or use Import Folder…")
+        #if os(iOS)
+        for url in copies {
+            XCTAssertThrowsError(try FileImportService.importChosenFile(from: url, toFolder: "", observer: nil)) { error in
+                XCTAssertTrue(error.localizedDescription.contains("two.mp3"), error.localizedDescription)
+                XCTAssertTrue(error.localizedDescription.contains("Import Folder…"), error.localizedDescription)
+            }
+        }
+        #endif
+    }
+}
+
+extension PhoneImportCopyTests {
+    /// A correction can arrive first. Never give it to an MP3, to a
+    /// different folder's book, or a second time to the import queue.
+    func testCorrectionFollowsOnlyItsWavPackFile() throws {
+        let sandbox = try makeSandboxDirectory("PhoneCorrection")
+        let other = try makeSandboxDirectory("PhoneOtherCorrection")
+        let wv = sandbox.appendingPathComponent("Interview.wv")
+        let mp3 = sandbox.appendingPathComponent("Interview.mp3")
+        let correction = sandbox.appendingPathComponent("interview.WVC")
+        let orphan = other.appendingPathComponent("Interview.wvc")
+        for file in [wv, mp3, correction, orphan] { try Data([1]).write(to: file) }
+        let copies = try scratchCopies([correction, mp3, orphan, wv], in: sandbox)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Interview.mp3", "Interview.wvc", "Interview.wv"])
+        let audio = try XCTUnwrap(copies.last)
+        let companion = try XCTUnwrap(OwnAudioConverter.companion(of: audio))
+        XCTAssertEqual(companion.lastPathComponent, "Interview.wvc")
+        XCTAssertFalse(copies.contains(companion))
+        let alone = try XCTUnwrap(copies.first { $0.pathExtension == "wvc" })
+        XCTAssertEqual(PhoneImportWording.starting([wv, correction]), "Importing 2 files")
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.wvc", "X.wv", "X.WVC"]), [1, 1, 2])
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.mp3", "X.wvc"]), [0, 1])
+        #if os(iOS)
+        XCTAssertThrowsError(try FileImportService.importChosenFile(from: alone, toFolder: "", observer: nil)) {
+            XCTAssertEqual($0.localizedDescription, "“Interview” is a correction file. Choose it together with the .wv file of the same name.")
+        }
+        #else
+        XCTAssertNotEqual(companion, alone)
+        #endif
+    }
+}
+
+extension PhoneImportCopyTests {
+    /// The same scratch copies reach importChosenFile from the picker and
+    /// Open In. Keep a standalone web page readable even when named index.
+    func testLonePackageIndexesExplainImportFolderButOrdinaryHTMLStillOpens() throws {
+        let sandbox = try makeSandboxDirectory("PhoneIndexes")
+        let files = [
+            ("Book.bopf", "<package/>"),
+            ("package.opf", "<package xmlns=\"http://www.idpf.org/2007/opf\"><manifest/></package>"),
+            ("index.html", "<html><head><link rel=publication href=package.opf></head></html>")
+        ]
+        let sources = try files.map { name, contents in
+            let url = sandbox.appendingPathComponent(name)
+            try Data(contents.utf8).write(to: url)
+            return url
+        }
+        let copies = try scratchCopies(sources, in: sandbox)
+        XCTAssertEqual(copies.count, files.count)
+        for file in copies {
+            XCTAssertEqual(FileImportService.indexFileAction(for: file, onPhone: true), .refuseChooseTheFolder)
+            #if os(iOS)
+            XCTAssertThrowsError(try FileImportService.importChosenFile(from: file, toFolder: "", observer: nil)) {
+                XCTAssertTrue($0.localizedDescription.contains("Import Folder…"), $0.localizedDescription)
+            }
+            #endif
+        }
+        let index = try XCTUnwrap(copies.last)
+        try Data("<html><body>Reading hours</body></html>".utf8).write(to: index)
+        XCTAssertEqual(FileImportService.indexFileAction(for: index, onPhone: true), .importAsFile)
+    }
+
+    #if os(iOS)
+    /// The Files picker asks for the types the iPhone registers for Open In.
+    func testPickerOffersCompanionsAndLists() {
+        let offered = Set(FileImportService.supportedTypes.map(\.identifier))
+        for identifier in ["com.textmouth.bopf-package", "com.textmouth.wavpack-correction",
+                           "com.textmouth.pls-playlist", "com.textmouth.xspf-playlist",
+                           "com.textmouth.cue-sheet", "com.textmouth.opf-package", "public.html", "public.m3u-playlist"] {
+            XCTAssertTrue(offered.contains(identifier), identifier)
+        }
+    }
+    #endif
+}
+
+#if os(iOS)
+extension PhoneImportCopyTests {
+    /// Follow a real selection into the library and an Open In request into
+    /// the reader recorder. The chapter names must come from the lists.
+    func testPickerAndOpenInPublishOnlyTheListedBooksWithTheirChapters() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        defer {
+            sandbox.restore()
+            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        let opened = OpenedBooks(recordingFor: model)
+        let folder = try makeSandboxDirectory("PhoneListChapters")
+        let first = folder.appendingPathComponent("one.wav")
+        let second = folder.appendingPathComponent("two.wav")
+        try ToneWriting.writeWAVE([.silence(2)], to: first, sampleRate: 44_100)
+        try ToneWriting.writeWAVE([.silence(1)], to: second, sampleRate: 44_100)
+        let list = folder.appendingPathComponent("Parts.m3u")
+        try Data("#EXTM3U\n#EXTINF:1,Intro\ntwo.wav\n#EXTINF:2,Interview\none.wav\n".utf8).write(to: list)
+        let picked = try scratchCopies([first, list, second], in: folder)
+        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: .readingList, folderPath: ""))
+        PhoneImportCopier.handOver(picked, protected: [], to: .library(request), into: model) {}
+        waitForQueuedImports(in: model)
+        XCTAssertEqual(model.library.books.count, 1, model.errorMessage ?? "")
+        let playlistBook = try XCTUnwrap(model.readingListBooks.first)
+        XCTAssertEqual(try BookContentAnalysisService.load(book: playlistBook).content.chapters.map(\.title), ["Intro", "Interview"])
+        XCTAssertTrue(opened.ids.isEmpty)
+
+        let cue = folder.appendingPathComponent("Interview.cue")
+        try Data("""
+        FILE "one.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "Question"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Answer"
+            INDEX 01 00:01:00
+        """.utf8).write(to: cue)
+        let sent = try scratchCopies([cue, first], in: folder)
+        PhoneImportCopier.handOver(sent, protected: [], to: .opened(.importAndOpen), into: model) {}
+        waitForQueuedImports(in: model)
+        XCTAssertEqual(model.library.books.count, 2, model.errorMessage ?? "")
+        let cueBook = try XCTUnwrap(model.library.books.first { $0.id != playlistBook.id })
+        XCTAssertEqual(opened.ids, [cueBook.id])
+        XCTAssertEqual(try BookContentAnalysisService.load(book: cueBook).content.chapters.map(\.title), ["Question", "Answer"])
+    }
+}
+#endif

@@ -487,24 +487,31 @@ struct BookRereadPopUp<Model: BookRereadChoosing>: View {
     /// The pop-up's hint, which VoiceOver speaks after its label.
     let hint: String
 
-    var body: some View {
-        Picker(
-            label,
-            selection: Binding(get: { model.selection }, set: { item in Task { await model.choose(item) } })
-        ) {
-            ForEach(model.items, id: \.self) { item in
-                Text(model.name(of: item)).tag(item)
+    /// On iPhone the list is gone when the binding receives the choice.
+    /// Let focus settle on its opener before the confirmation appears,
+    /// just as for the phone's other re-read rows.
+    private var selection: Binding<Model.Item> {
+        Binding(get: { model.selection }, set: { item in
+            Task {
+                #if os(iOS)
+                try? await Task.sleep(for: PhoneBookRereadChoices.waitAfterListCloses)
+                #endif
+                await model.choose(item)
             }
-        }
-        .pickerStyle(.menu)
-        // The label is spoken from the control itself: a pop-up button takes
-        // no label from the picker's title.
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
-        .disabled(!model.isEnabled)
-        // The confirmation asked before the book is read again with the
-        // choice, the one both apps show (`rereadConfirmation(of:)`).
-        .rereadConfirmation(of: model)
+        })
+    }
+
+    var body: some View {
+        ChoicePicker(label, selection: selection, values: model.items, asksForConfirmation: true, named: model.name(of:))
+            .pickerStyle(.menu)
+            // The label is spoken from the control itself: a pop-up button takes
+            // no label from the picker's title.
+            .accessibilityLabel(label)
+            .accessibilityHint(hint)
+            .disabled(!model.isEnabled)
+            // The confirmation asked before the book is read again with the
+            // choice, the one both apps show (`rereadConfirmation(of:)`).
+            .rereadConfirmation(of: model)
     }
 }
 
@@ -908,7 +915,9 @@ struct LibraryFolderPicker: View {
                     // the picker, and the first button in view order with
                     // a key takes it.
                     Button(Self.cancelNewFolderTitle, action: cancelNewFolder)
-                        .keyboardShortcut(.cancelAction)
+                        // A subscription or import disables the fields.
+                        // Give Escape back to the sheet for that interval.
+                        .keyboardShortcut(isDisabled ? nil : KeyboardShortcut.cancelAction)
                         .accessibilityHint(Self.cancelNewFolderHint)
                     Spacer()
                     // Return presses Create while the fields are shown; the

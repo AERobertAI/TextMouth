@@ -270,10 +270,8 @@ struct ImportEndWords: Equatable {
     /// words are then for a listener in another window of the Mac's, such as
     /// a reader's, where neither is heard to come up.
     var isToldInLibrary = false
-    /// How often it may still be said. An iPhone says it again when VoiceOver
-    /// was cut off in it (`LibraryViewModel.say(_:)`), but not forever to a
-    /// listener who moves on each time.
-    var sayingsLeft = 3
+    /// Only this folder question can stand in for a short archive's words.
+    var folderQuestion: ImportDecision.ID?
 }
 
 extension [ImportEndWords] {
@@ -307,8 +305,12 @@ struct ImportWordsToTell {
     /// What waits, in the order it arose.
     private var left: [ImportEndWords] = []
 
+    /// A question or leaving the app interrupted a result. Keep the
+    /// unsaid part and its remaining tries until the next arrival.
+    var resume: AnnouncementResults.Work?
+
     /// Whether nothing is left to tell.
-    var isEmpty: Bool { left.isEmpty }
+    var isEmpty: Bool { left.isEmpty && resume == nil }
 
     /// Adds the end of an import, such as "Finished importing “Dune.epub”.",
     /// or what else the listener needs to hear of one, such as where Replace
@@ -317,14 +319,16 @@ struct ImportWordsToTell {
         left.append(words)
     }
 
-    /// Puts back `told`, which VoiceOver was cut off in, in front of the
-    /// rest, but for what has been said as often as it may be.
-    mutating func putBack(_ told: [ImportEndWords]) {
-        left = told.compactMap { words in
-            var again = words
-            again.sayingsLeft -= 1
-            return again.sayingsLeft > 0 ? again : nil
-        } + left
+    /// Restore the original counts for a question Cancel withdrew (B116).
+    /// One pass even for many archives. An end already heard in another
+    /// window is no longer here, so it cannot be repeated.
+    mutating func restoreEnds(for withdrawn: [ImportDecision]) {
+        let ids = Set(withdrawn.map(\.id))
+        for index in left.indices {
+            if let id = left[index].folderQuestion, ids.contains(id) {
+                left[index].isToldInLibrary = false
+            }
+        }
     }
 
     /// Takes everything left to tell. A listener who is in the library, as
@@ -395,16 +399,14 @@ final class ImportProgress: ObservableObject {
     #if os(iOS)
     /// Whether a book plays now, which the phone's import sets: while one
     /// does, the quarters of a batch are not said over it (the spec's
-    /// "Progress").
+    /// "Progress"), and a book another app sent doesn't open in its place.
     var isBookPlaying: @MainActor () -> Bool = { false }
     #endif
 
     /// How urgent what an import says unasked is: it waits for VoiceOver's
     /// own speech, and for what was said before it, and never cuts into
-    /// either (the engineering review's F18). Medium does that on the Mac.
-    /// On the phone only low does: iOS speaks medium words over the speech
-    /// under way (`VoiceOverAnnouncer.postThroughAccessibility`), so two
-    /// posted together would leave only the second heard (B85).
+    /// either (the engineering review's F18). Keep B85's explicit low
+    /// priority on the phone. Medium now also queues there.
     #if os(iOS)
     private static let unaskedPriority = NSAccessibilityPriorityLevel.low
     #else
@@ -414,7 +416,7 @@ final class ImportProgress: ObservableObject {
     /// Has VoiceOver say `words`, what an import tells of itself without
     /// being asked: a quarter of its books, how it ended, or what it kept.
     static func announceUnasked(_ words: String) {
-        VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
+        VoiceOverAnnouncer.announceProgress(words, priority: unaskedPriority)
     }
 
     /// Shows `message` alone, under a bar that only spins: an import

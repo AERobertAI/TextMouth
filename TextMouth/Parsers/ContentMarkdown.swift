@@ -211,6 +211,16 @@ package enum ContentMarkdown {
         return text
     }
 
+    /// The text whose UTF-8 is `bytes`, byte for byte; nil when they are not
+    /// UTF-8. A leading byte-order mark stays, which `cacheText(from:at:)`
+    /// drops: a text that is written again, or compared by its digest, must
+    /// give the same bytes.
+    package static func exactText(of bytes: Data) -> String? {
+        let text = String(decoding: bytes, as: UTF8.self)
+        // Bytes that are not UTF-8 were replaced, so the text's differ.
+        return text.utf8.elementsEqual(bytes) ? text : nil
+    }
+
     // MARK: - Multi-Chapter Markdown Parsing
 
     /// Parse a cached Markdown file that may contain chapter markers into DocumentContent.

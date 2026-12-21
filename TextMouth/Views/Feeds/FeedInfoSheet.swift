@@ -3,6 +3,7 @@ import AppKit
 #else
 import UIKit
 #endif
+import Combine
 import SwiftUI
 import TextMouthBase
 import TextMouthParsers
@@ -23,6 +24,9 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     let library: LibraryViewModel
     /// The preferences the global "When book ends" is read from.
     private let defaults: UserDefaults
+    /// Publish changes for SwiftUI. Direct callers still read defaults
+    /// synchronously, including before the main queue receives the change.
+    @Published private var lastPublishedEnd: EndOfBookBehavior = .stop
 
     /// Feed Info for the feed `feedID` of `center`, in `library`; `defaults`
     /// is where the global "When book ends" setting is read from (FR19).
@@ -31,6 +35,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
         self.center = center
         self.library = library
         self.defaults = defaults
+        EndOfBookBehavior.globalChanges(in: defaults).assign(to: &$lastPublishedEnd)
     }
 
     /// The feed as its record holds it now, subscribed or not (FR11, branch
@@ -292,7 +297,9 @@ struct FeedInfoSheet: View {
                 // Cancel New Folder takes it, as the Move sheet's Cancel
                 // does, and a second Escape presses Done (REV13 app 5).
                 Button(FeedWording.doneTitle, action: onDone)
-                    .keyboardShortcut(isMakingFolder ? nil : KeyboardShortcut.cancelAction)
+                    // A removed feed takes its picker with it. Done must
+                    // still work even if New Folder was open at the time.
+                    .keyboardShortcut(isMakingFolder && model.feed != nil ? nil : KeyboardShortcut.cancelAction)
             }
         }
         .padding()

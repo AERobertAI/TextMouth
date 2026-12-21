@@ -41,10 +41,23 @@ struct PhoneFolderSheetForm: View {
     /// Closes the sheet: with what was done after a success, or nil.
     let finish: @MainActor (PhoneFolderSheetResult?) -> Void
 
+    /// Edit Mode and its New Folder sheet leave arrival to the system.
+    @Environment(\.systemFocusOnArrival) private var systemFocus
+
     /// Whether the name field has the keyboard.
     @FocusState private var nameHasKeyboard: Bool
     /// Where VoiceOver's focus is asked to go, on arrival and on return.
     @AccessibilityFocusState private var focus: PhoneFolderFormElement?
+    @State private var openingRow = VoiceOverLandingRow()
+
+    /// The existing destination, unless the enclosing sheet leaves its arrival to iOS.
+    private var openingFocus: PhoneFolderFormElement? {
+        guard !systemFocus else { return nil }
+        switch model.arrival {
+        case .nameField: return .nameField
+        case .folderRow: return .folderRow
+        }
+    }
     /// The name field's selection, set once on arrival when the model asks.
     @State private var nameSelection: TextSelection?
     /// Whether the list of folders is showing.
@@ -95,17 +108,20 @@ struct PhoneFolderSheetForm: View {
             .sheet(isPresented: $isChoosingFolder, onDismiss: {
                 PhoneListFocus.focus(PhoneFolderFormElement.folderRow, proxy: proxy, state: $focus)
             }) {
+                let offered = model.destinationFolders
                 PhoneChoiceSheet(
                     title: model.destinationLabel ?? title,
                     choices: model.destinationChoices,
                     selected: model.destination
                 ) { path in
-                    model.destination = path
+                    model.chooseDestination(path, offeredIn: offered)
                 }
             }
-            .task {
-                arrive(proxy: proxy)
+            .onAppear { if let openingFocus { proxy.scrollTo(openingFocus) } }
+            .voiceOverLands(on: openingFocus, $focus, row: openingRow) {
+                if let openingFocus { proxy.scrollTo(openingFocus) }
             }
+            .background(VoiceOverArrivalRunner(appeared: focusName).accessibilityHidden(true))
         }
     }
 
@@ -116,6 +132,7 @@ struct PhoneFolderSheetForm: View {
             .focused($nameHasKeyboard)
             .accessibilityLabel(label)
             .accessibilityFocused($focus, equals: .nameField)
+            .voiceOverLandingRow(openingRow, isTarget: openingFocus == .nameField)
             .submitLabel(.done)
             .onSubmit { confirm() }
             .disabled(model.isWorking)
@@ -134,6 +151,7 @@ struct PhoneFolderSheetForm: View {
         .accessibilityLabel(label)
         .accessibilityValue(model.destinationValue)
         .accessibilityFocused($focus, equals: .folderRow)
+        .voiceOverLandingRow(openingRow, isTarget: openingFocus == .folderRow)
         .disabled(model.isWorking)
         .id(PhoneFolderFormElement.folderRow)
     }
@@ -183,25 +201,14 @@ struct PhoneFolderSheetForm: View {
         }
     }
 
-    /// Lands focus on what the sheet is for, once the sheet has settled
-    /// (`PhoneListFocus`): the name field, which also takes the keyboard, with
-    /// its name selected when the model asks, or else the folder row.
-    private func arrive(proxy: ScrollViewProxy) {
-        switch model.arrival {
-        case .nameField:
-            PhoneListFocus.focus(PhoneFolderFormElement.nameField, proxy: proxy, state: $focus)
-            Task {
-                try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
-                nameHasKeyboard = true
-                // A turn later, once the field holds the keyboard, so the
-                // selection is the field's (unverified until a first run).
-                await Task.yield()
-                if model.selectsNameOnArrival {
-                    nameSelection = TextSelection(range: model.name.startIndex..<model.name.endIndex)
-                }
+    /// Select only after the field has acquired the keyboard, independently of VoiceOver.
+    private func focusName() {
+        guard openingFocus == .nameField else { return }
+        nameHasKeyboard = true
+        DispatchQueue.main.async {
+            if nameHasKeyboard, model.selectsNameOnArrival {
+                nameSelection = TextSelection(range: model.name.startIndex..<model.name.endIndex)
             }
-        case .folderRow:
-            PhoneListFocus.focus(PhoneFolderFormElement.folderRow, proxy: proxy, state: $focus)
         }
     }
 }

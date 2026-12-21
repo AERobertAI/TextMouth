@@ -35,7 +35,14 @@ struct PhoneReaderSheetContent: View {
             // A sheet's content disappears as the sheet finishes closing,
             // when the reader's screen has been asked to put focus back.
             .onDisappear {
-                farewell.sheetDidClose()
+                // Timer words can start playback. Preserve that single
+                // bounded wait even if VoiceOver reports an interruption.
+                switch sheet {
+                case .headings, .search, .goTo, .bookmarks:
+                    farewell.sheetDidClose(whileCurrent: PhoneAnnouncer.atPlace(of: reader))
+                default:
+                    farewell.sheetDidClose()
+                }
             }
     }
 
@@ -86,15 +93,15 @@ struct PhoneReaderSheetContent: View {
 /// the Mac's moment after a sheet closes (`VoiceOverAnnouncer.afterSheetDelay`,
 /// longer than the reader's 0.35 seconds before returning focus), and are
 /// said at iOS's low priority, which Apple's header says is "queued and spoken
-/// when other speech utterances have completed" (`PhoneAnnouncer.say`), as one
-/// announcement so that none cuts off the next.
+/// when other speech utterances have completed" (`PhoneAnnouncer.say`).
+/// Jump and Add Bookmark results can be retried while still current.
 /// A book to start waits for that joined announcement to finish, or for
 /// `PhoneSleepTimerModel.longestWaitBeforePlaying`, whichever comes first.
 ///
 /// VoiceOver's finish notice does come for an announcement SwiftUI posted
 /// (measured on iOS 27.2, B85). Words posted that moment after a sheet closed
-/// were still cut off there as VoiceOver landed on the screen, and those of a
-/// farewell are not said again.
+/// were still cut off there as VoiceOver landed on the screen. Voice choice
+/// values already read on return and timers are deliberately single posts.
 @MainActor
 final class PhoneSheetFarewell {
     /// The words to say once the sheet has closed, in order.
@@ -114,14 +121,18 @@ final class PhoneSheetFarewell {
 
     /// The sheet has closed: says the words kept, a moment later, and then
     /// starts the book if asked. Runs once; nothing kept, nothing done.
-    func sheetDidClose() {
+    func sheetDidClose(whileCurrent isCurrent: (@MainActor () -> Bool)? = nil) {
         let words = sentences
         let start = bookStart
         sentences = []
         bookStart = nil
         guard !words.isEmpty || start != nil else { return }
         VoiceOverAnnouncer.afterSheetCloses {
-            Self.say(words, thenRun: start)
+            if start == nil, let isCurrent, let spoken = PhoneAnnouncer.joined(words) {
+                PhoneAnnouncer.sayResult(spoken, isCurrent: isCurrent)
+            } else {
+                Self.say(words, thenRun: start)
+            }
         }
     }
 

@@ -13,8 +13,8 @@ import XCTest
 /// the text grown and wrapped, nothing cut or overlapped. Any other Dynamic
 /// Type finding, such as a fixed font on either screen, fails. The size is set at launch, as the
 /// Larger Text setting would set it, so nothing here changes the simulator's
-/// own settings. Nothing is pressed but a book's Back, Settings, and Add to
-/// Library, and nothing is typed, except in the Search in Book sheet's test,
+/// own settings. Edit Mode stops at the deletion question. Nothing is
+/// typed except in the Search in Book sheet's test,
 /// which types a search (so it runs only where sound is allowed, on a GitHub
 /// runner) and measures that the sheet's text grows, in place of failing on
 /// Dynamic Type findings, which the sheet's own audit (`SearchUITests`) reports
@@ -36,6 +36,53 @@ final class LargeTextUITests: TextMouthUITestCase {
         // size: scrolled to, it is audited in place.
         app.swipeUp()
         try audit(app, screen: "Library with a book at the largest text, scrolled", types: Self.sizeFindings, accepting: LibraryUITests.systemParts + [.librarySummary, .scrolledPastTheEdge, .unnamedUnsupported, .unnamedPartlyUnsupported])
+        try checkEditMode(in: app, on: row)
+    }
+
+    /// Exercise the system's selected trait, the real bars and the destructive
+    /// question in the same launch. A tap must never open the reader here.
+    private func checkEditMode(in app: XCUIApplication, on row: XCUIElement) throws {
+        let enter = app.buttons["Enter edit mode"]
+        let done = button(beginning: "Exit edit mode", in: app)
+        let deselect = app.buttons["Deselect all books"]
+        let actions = button(beginning: "Book Actions", in: app)
+        let select = app.buttons["Select all 1 book"]
+        tap(enter, until: select, in: app, what: "Enter edit mode")
+        tap(select, until: deselect, in: app, what: "Select all")
+        // Adding the count can push this last book below the bottom bar.
+        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
+        XCTAssertTrue(row.isHittable, "The book must scroll clear of the toolbar")
+        XCTAssertTrue(row.isSelected)
+        // Both fixed buttons count the checked books, in their labels: a toolbar button's value never reaches VoiceOver.
+        let count = "1 of 1 selected"
+        XCTAssertEqual(actions.label, "Book Actions, \(count)")
+        XCTAssertEqual(done.label, "Exit edit mode, \(count)")
+        let order = try elementsInOrder(of: app)
+        assertOrder(["Exit edit mode…", "Deselect all books", "Sort books by…", "Move 1 book to folder", "Book Actions…"], in: order)
+        assertLast("Book Actions, \(count)", in: order)
+        tap(row, until: select, in: app, what: "Deselect the book")
+        XCTAssertFalse(row.isSelected)
+        tap(row, until: deselect, in: app, what: "Select the book")
+        XCTAssertTrue(row.isSelected)
+        // The existing Move form must work with the edit bar as opener.
+        let destination = app.buttons["Destination folder"]
+        tap(app.buttons["Move 1 book to folder"], until: destination, in: app, what: "Move")
+        let cancel = app.buttons["Cancel"]
+        guard cancel.waitForExistence(timeout: Self.patience) else { return XCTFail("Move has no Cancel") }
+        cancel.tap()
+        XCTAssertTrue(destination.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.isSelected)
+        let add = app.buttons["Add 1 book to the reading list"]
+        tap(actions, until: add, in: app, what: "Book Actions")
+        let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove")).firstMatch
+        let question = app.alerts["Remove Book?"]
+        tap(remove, until: question, in: app, what: "Remove from Library")
+        XCTAssertTrue(question.buttons["Remove"].exists)
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.isSelected)
+        tap(done, until: enter, in: app, what: "Exit edit mode")
+        XCTAssertFalse(row.isSelected)
     }
 
     /// How many times each of Settings' two audits at the largest size may run: Apple's clipped-text and Dynamic Type checks
@@ -109,6 +156,31 @@ final class LargeTextUITests: TextMouthUITestCase {
         assertLast("Add to Library", in: try elementsInOrder(of: app))
         tap(addToLibrary, until: app.buttons["Open Book…"], in: app, what: "Add to Library")
         try audit(app, screen: "Add to Library sheet at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Add to Library"), .barItem("Cancel")])
+    }
+
+    /// A long file name pushes the answers below the screen. Check the
+    /// accessibility order and reach every button by touch before answering.
+    func testLargeArchiveQuestionScrollsAtTheLargestText() throws {
+        let name = "Recordings of the annual meeting, morning and afternoon sessions, including questions from the audience.rar"
+        let app = try launch(sendingBookAt: nil, textSize: Self.largestText, environment: ["TEXTMOUTH_UI_LARGE_ARCHIVE": name])
+        let heading = app.staticTexts["Large Archive"]
+        XCTAssertTrue(heading.appears(within: Self.patience), "Missing archive question:\n\(app.debugDescription)")
+        let last = app.buttons["largeCollection.oneAudiobook"]
+        assertOrder(["Large Archive", "“\(name)” unpacks to …"], in: try elementsInOrder(of: app))
+        XCTAssertFalse(last.exists && last.isHittable, "The fixture must require scrolling")
+        try swipeThroughTheList(of: app, towardTheEnd: true) { last.exists && last.isHittable }
+        for id in ["largeCollection.cancel", "largeCollection.separateBooks", "largeCollection.oneAudiobook"] {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.exists && button.isHittable, "Cannot reach \(id):\n\(app.debugDescription)")
+        }
+        assertOrder(["Cancel", "Separate Books", "One Audiobook"], in: try elementsInOrder(of: app))
+        try audit(
+            app, screen: "Large Archive answers", types: Self.sizeFindings,
+            accepting: [.scrolledPastTheEdge], acceptingTextCutByTheScroll: true
+        )
+        last.tap()
+        XCTAssertTrue(last.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience))
     }
 
     // MARK: - The Search in Book sheet

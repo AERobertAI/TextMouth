@@ -81,6 +81,26 @@ final class MediaCommandPlaybackTests: XCTestCase {
         XCTAssertEqual(sounds.played, [.play, .pause], "The pause sound was not made exactly once, as the book paused")
     }
 
+    /// A book pauses as its headphones go, with the pause sound on the Mac,
+    /// as ever, and without it on the iPhone, whose own speaker would play it
+    /// for everyone to hear (B49). Both ways are taken here, by asking for each.
+    func testTheHeadphonesGoingPausesTheBookWithOrWithoutTheSound() throws {
+        for makesSound in [true, false] {
+            let label = "Media Commands Lost Route \(makesSound)"
+            let world = try makeIntegrationWorld(label)
+            let quay = openTextBook(titled: "Quay Ledger", in: world, joining: MediaSystem())
+            let sounds = RecordedSoundEffects(preferences: makeSandboxedPreferences(label), player: SilentSoundEffectPlayer())
+            quay.reader.soundEffectService = sounds
+            quay.reader.play()
+            reportWordSpoken(by: quay)
+
+            quay.reader.pauseForAudioRouteChange(playingPauseSound: makesSound)
+
+            XCTAssertTrue(quay.reader.speechService.isPaused, "The book spoke on without its headphones")
+            XCTAssertEqual(sounds.played, makesSound ? [.play, .pause] : [.play])
+        }
+    }
+
     /// A Pause that pauses nothing tells the system nothing unless the book
     /// holds the media controls: one reaching a book that never played, or
     /// one that released the controls, leaves the system as it was, so the

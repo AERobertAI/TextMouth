@@ -76,7 +76,8 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
   With `takesFocus`, which Show Description… sets, it asks once for focus `focusDelay` (0.2 seconds) after the text appears.
   `focusFirstBlock()` then lands on the first paragraph once the page is ready, and is dropped by B57's rules if the person moved; the text area took focus sooner.
 - The iPhone's notes are `PhoneFormattedTextView(isBookContent: false)`: the reader's watcher of where VoiceOver is, with no registration as Book content in `PhoneFocusRegistry` and no count of the book as read.
-  Its `takeKeyboardFocus` posts a screen change to the web view.
+  Its `takeKeyboardFocus` asks for [VoiceOver to land on the web view](state/voiceover-landing.md#where-voiceover-lands).
+  A landing on a paragraph inside the view counts, so the app leaves the paragraph alone.
   A copy of the view without the watcher pulled VoiceOver back after the person had moved on; the check removed it, and no test can show that off a device (FU46).
 - Return and Escape in Show Description…, by the code: the sheet's Close is the default action, and Escape is a `SilentKeyEquivalent`.
   The app's key monitor leaves Return to the page while a link has focus (`pageTakesReturn`), so Return asks about the link, and presses Close anywhere else.

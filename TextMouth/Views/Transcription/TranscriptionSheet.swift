@@ -34,9 +34,6 @@ struct TranscriptionSheet: View {
         }
         .padding(20)
         .frame(width: 480, alignment: .leading)
-        #if os(macOS)
-        .onExitCommand { model.escape() }
-        #endif
         .task { await model.load() }
         .task(id: model.focusTarget) { await moveFocus() }
         .onDisappear { model.sheetClosed() }
@@ -226,6 +223,9 @@ struct TranscriptionSheet: View {
             model.close()
         }
         .keyboardShortcut(.defaultAction)
+        // Only this button takes both keys. Cancel owns Escape in every
+        // other phase, including while a transcription can be stopped.
+        .background(SilentKeyEquivalent(key: .escape, action: model.escape))
         .focusing(target, first: model.focusTarget, $focused)
     }
 
@@ -254,9 +254,6 @@ extension View {
         _ focus: FocusState<Target?>.Binding
     ) -> some View {
         focused(focus, equals: target)
-            .modifier(InitialVoiceOverFocusModifier(
-                isTarget: first == target,
-                delay: TranscriptionSheet.voiceOverFocusDelay
-            ))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: first == target))
     }
 }

@@ -227,7 +227,7 @@ VoiceOver also reads it as the item after the pop-up.
 The detector also runs at import, by a stricter rule ([The guess of English Braille, American Edition](imports-braille-tables.md)).
 
 ### BARD braille books
-<!-- id: bard-braille-books-reader; keys: BARD, .bopf, braille package, volumes, spine, brl:brailleCode, volume heading, FMT56; src: TextMouth/Parsers/BardBraillePackage.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, Scripts/ios/sync-info-plist.py, TextMouthProductionTests/BardBrailleTests.swift -->
+<!-- id: bard-braille-books-reader; keys: BARD, .bopf, braille package, volumes, spine, brl:brailleCode, volume heading, FMT56; src: TextMouth/Parsers/BardBraillePackage.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService+IndexFiles.swift, Scripts/ios/sync-info-plist.py, TextMouthProductionTests/BardBrailleTests.swift -->
 
 BardBraillePackage reads a BARD braille book (FMT56): a `.bopf` package, an Open eBook package of the form of DAISY 3's OPF, and the BRF volumes it lists.
 The package file is parsed by DAISYOPFParser, which also keeps the Dublin Core description, publisher, date, language, identifier, and subjects, and every `meta` by its lowercase name (`metas`).
@@ -252,7 +252,7 @@ The files are reached through the DAISY file providers (ZIP, folder, or a packag
   `FileImportService.brailleReading(ofImported:)` stamps it with no origin, so it is never a guess; for any other code, or a table the catalog lacks, the book is read as a plain BRF is.
 - The title and author are the package's (the first creator; "Unknown" is none), and its publisher, date, language ("und" is none), and identifier become the row's EPUB metadata.
 - `contentHash()` is made by `DAISYPackageInventory.contentHash(entryDigest:files:)`, so a ZIP and its folder have one checksum and the second added is a duplicate.
-- The iPhone offers no lone `.bopf`, since its picker copies only the file chosen, which would arrive without its volumes.
-  `Scripts/ios/sync-info-plist.py` lists "NLS BARD Braille Package" in `REFUSED`, which leaves the type and its declaration out of the iOS plist ([The iOS Info.plist](../platforms.md#the-ios-infoplist)), and `FileImportService.supportedTypes` names the type under `#if os(macOS)`.
-  A BARD ZIP, and a folder chosen with Import Folder…, import there as on the Mac.
+- The [iOS plist](../platforms.md#the-ios-infoplist) and `FileImportService.supportedTypes` offer `.bopf` so the picker and Open In can explain how to bring the volumes along.
+  `indexFileAction` directs a loose package file to Import Folder…
+  A BARD ZIP or folder uses the shared reader.
 - Tests: BardBrailleTests, in the import and braille areas, builds a package of TextMouth's own text, and a private test reads a sample kept out of the repository, skipped where there is none.

@@ -27,8 +27,14 @@ package enum SubRipReader {
     ///   text; `.noCues(.subRip)` when it holds no cue that can be used; and
     ///   `.tooManyCues` as soon as it holds more than `maximumCues`.
     package static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
-        let lines = try TimedTextMarkup.lines(of: data, format: .subRip)
-        var cues = TimedTextCueList(format: .subRip, maximumCues: maximumCues)
+        try read(lines: TimedTextMarkup.lines(of: data, format: .subRip), maximumCues: maximumCues)
+    }
+
+    /// Read already decoded lines so a caption book can honor Text Encoding.
+    static func read(
+        lines: TimedTextMarkup.Lines, maximumCues: Int = TimedTextLimits.maximumCues, keepingLines: Bool = false
+    ) throws -> TimedTextDocument {
+        var cues = TimedTextCueList(format: .subRip, maximumCues: maximumCues, keepingLines: keepingLines)
         var index = 0
         while index < lines.count {
             guard TimedTextMarkup.holdsArrow(lines[index]) else {

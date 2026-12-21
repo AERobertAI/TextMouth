@@ -43,6 +43,46 @@ package enum PackageFileNames {
         name.hasPrefix(contentMarkdownFileName + keptTextCopyMarker)
     }
 
+    /// A pre-replacement record or index kept beside a later save.
+    package static func isKeptMetadataCopy(_ name: String) -> Bool {
+        name.hasPrefix(bookInfoFileName + keptTextCopyMarker)
+            || name.hasPrefix(contentIndexFileName + keptTextCopyMarker)
+    }
+
+    /// A local file that might be an edit or an earlier download. The
+    /// digest makes a second attempt reuse the same copy after a stop.
+    package static let keptDownloadPrefix = "storeCopy" + keptTextCopyMarker
+
+    /// Reserve only the exact name, never a book whose title happens
+    /// to start with the same words.
+    package static func isKeptDownload(_ name: String) -> Bool {
+        guard name.hasPrefix(keptDownloadPrefix) else { return false }
+        let digest = name.dropFirst(keptDownloadPrefix.count)
+        return digest.count == 64 && digest.allSatisfy(\.isHexDigit)
+    }
+
+    /// Whether `name`, an entry at the top of a package, is a copy kept
+    /// beside a later save of any of the book's files: its text, its
+    /// transcript, its record, its index, or a file found during download.
+    /// It goes along when another package takes the place of this one.
+    package static func isKeptCopy(_ name: String, source: String? = nil) -> Bool {
+        guard isKeptTextCopy(name) || isKeptMetadataCopy(name)
+                || name.hasPrefix(transcriptFileName + keptTextCopyMarker) || isKeptDownload(name) else { return false }
+        // A folder document owns its descendants too.
+        return !isSource(topLevelName(name), of: source)
+    }
+
+    /// Top-level name of a package entry or a manifest's relative path.
+    package static func topLevelName(_ path: String) -> String {
+        path.split(separator: "/", maxSplits: 1).first.map(String.init) ?? path
+    }
+
+    /// A row, record or manifest can name a book imported before these
+    /// names were reserved. Protect its file even on case-insensitive volumes.
+    package static func isSource(_ name: String, of source: String?) -> Bool {
+        source?.caseInsensitiveCompare(name) == .orderedSame
+    }
+
     /// Name of the transcript a cleanup replaced, kept beside it so Undo
     /// Cleanup can put it back (FR05, `TranscriptStore.cleanUp`).
     package static let transcriptBeforeCleanupFileName = transcriptFileName + ".before-cleanup"
@@ -69,12 +109,13 @@ package enum PackageFileNames {
 
     /// Whether `name`, an entry at the top of a package, is the audiobook's
     /// transcript, the transcript kept before its cleanup, or a copy kept
-    /// beside it of one that could not be used (`TranscriptStore`, as in
+    /// beside a later save or one that could not be used (`TranscriptStore`, as in
     /// "transcript.json.unreadable-20261004T101500Z"): TextMouth's own
     /// files, never part of the book (`isPackageContentName`).
-    package static func isTranscriptFile(_ name: String) -> Bool {
+    package static func isTranscriptFile(_ name: String, source: String? = nil) -> Bool {
         name == transcriptFileName || name == transcriptBeforeCleanupFileName
             || name.hasPrefix(transcriptFileName + unreadableCopyMarker)
+            || (name.hasPrefix(transcriptFileName + keptTextCopyMarker) && !isSource(name, of: source))
     }
 
     /// Name of a podcast episode's chapters, kept beside its audio in its
@@ -132,7 +173,7 @@ package enum PackageFileNames {
     /// (`isPictureDescriptionsFile`), a Kindle book's page file
     /// (`isKindlePageFile`), the cachedAudio folder,
     /// and the removal marker).
-    package static func isPackageContentName(_ name: String) -> Bool {
+    package static func isPackageContentName(_ name: String, source: String? = nil) -> Bool {
         !name.hasPrefix(".")
             && name != bookInfoFileName
             && name != contentIndexFileName
@@ -143,8 +184,8 @@ package enum PackageFileNames {
             && name != cachedAudioFolderName
             && name != removedFromLibraryMarkerName
             && name != podcastChaptersFileName
-            && !isKeptTextCopy(name)
-            && !isTranscriptFile(name)
+            && !isKeptCopy(name, source: source)
+            && !isTranscriptFile(name, source: source)
             && !isPictureDescriptionsFile(name)
             && !isKindlePageFile(name)
     }

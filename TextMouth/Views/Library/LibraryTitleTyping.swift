@@ -143,9 +143,8 @@ struct LibraryTitleTyping: ViewModifier {
     /// rows 46 to 53), as if the rows not yet drawn were shorter than they
     /// are. So the table is looked at a moment after the scroll, and again
     /// after each scroll it makes, up to `scrollLooks` times, until the
-    /// selected row shows whole. Only the Mac's list has letter navigation
-    /// (on the iPhone, `LibraryViewModel.leadingArticles` is always the
-    /// first choice), so elsewhere there is nothing to scroll.
+    /// selected row shows whole. Only the Mac's list has letter navigation,
+    /// so elsewhere there is nothing to scroll.
     private func scrollSelectedRowIntoView() async {
         #if os(macOS)
         for _ in 0..<Self.scrollLooks {

@@ -20,14 +20,17 @@ extension SyncMerge {
     ///     uploaded or took last. A book whose winning content names another manifest is listed in
     ///     `SyncApplication.contentUpdates` (B37), and so is a book this device knows no content of.
     /// - Note: In `SyncApplication.library` the books to remove are gone and
-    ///   the reading list names the books to add, whose rows the host adds
-    ///   (so the list is whole once it has). A new book's row has no
+    ///   the reading list names the books to add, whose rows the host adds,
+    ///   and still those to remove, which leave it as the host removes them
+    ///   (so the list is right once it has). A new book's row has no
     ///   package: its `filePath` and `tmbDirectoryName` are empty, for the
     ///   host to fill when it makes the placeholder.
     static func apply(
-        _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, voices: Set<String>?, held: [UUID: SyncContent] = [:]
+        _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, voices: Set<String>?,
+        held: [UUID: SyncContent] = [:], awaitingConfirmation: Set<UUID> = []
     ) -> SyncApplication {
         var applier = SyncApplier(entries: winners.entries, source: library, feeds: feeds, voices: voices, held: held)
+        applier.awaitingConfirmation = awaitingConfirmation
         return applier.run()
     }
 }
@@ -45,6 +48,9 @@ private struct SyncApplier {
     /// The library as it is being made.
     var library: Library
     var plan: SyncFolderPlan
+    /// Exclude held removals before selecting placeholders and scheduled
+    /// web books, including returns from Recently Deleted. No key lands.
+    var awaitingConfirmation: Set<UUID> = []
     var booksToAdd: [SyncNewBook] = []
     var booksToRemove: [UUID] = []
     var movesPackages = false
@@ -54,11 +60,16 @@ private struct SyncApplier {
     var contentUpdates: [SyncContentUpdate] = []
     var webBooksToAdd: [Book] = []
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
+    private var mergedFeeds: [Feed]?
 
     /// The winning entries of each book, by book.
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
     /// The winning entries of each feed, by feed and field.
     private let entriesOfFeed: [UUID: [SyncFeedField: SyncEntry]]
+
+    /// All devices' receipts grouped once for the subscriptions here.
+    private var seen: [String: Set<String>] = [:]
 
     init(entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?, held: [UUID: SyncContent]) {
         self.entries = entries
@@ -71,6 +82,9 @@ private struct SyncApplier {
         var grouped: [UUID: [SyncKey: SyncEntry]] = [:]
         var groupedFeeds: [UUID: [SyncFeedField: SyncEntry]] = [:]
         for (key, entry) in entries {
+            if case .feedSeen(let address, let item) = key, entry.value == .bool(true) {
+                seen[address, default: []].insert(item)
+            }
             if let book = key.bookID { grouped[book, default: [:]][key] = entry }
             if case .feed(let feed, let field) = key { groupedFeeds[feed, default: [:]][field] = entry }
         }
@@ -89,8 +103,27 @@ private struct SyncApplier {
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates
+            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues()
         )
+    }
+
+    /// What this device holds once the merge is in it, where that is not the winner's value
+    /// (`SyncApplication.ownValues`): asked of the merged library itself, so that no rule of the merge needs to
+    /// be named here.
+    private func ownValues() -> [SyncKey: JSONValue] {
+        var merged = library
+        let newBooks = booksToAdd.map(\.book) + webBooksToAdd
+        merged.books += newBooks
+        let newBookIDs = Set(newBooks.map(\.id)), newFeedIDs = Set(feeds.feedsToAdd.map(\.id))
+        return SyncProjection.of(merged, contents: [:], feeds: mergedFeeds).values.filter { key, value in
+            // A baseline keeps a book's place on the list as its order key, where a projection has a number.
+            if case .readingList = key { return false }
+            if appliedKeys.contains(key), let winner = entries[key] {
+                return !SyncValueCoding.isSame(value, winner.value, for: key)
+            }
+            // Under a key that did not land, a row this device had keeps what its baseline says already.
+            return key.bookID.map(newBookIDs.contains) ?? key.feedID.map(newFeedIDs.contains) ?? false
+        }
     }
 
     // MARK: - Folders
@@ -103,12 +136,7 @@ private struct SyncApplier {
         library.folders = plan.folders
         movesPackages = true
         // A folder's sort setting is named by its path, so it follows the folder.
-        var settings: [String: FolderSortSetting] = [:]
-        for (path, setting) in source.folderSortSettings {
-            if plan.removedPaths.contains(path) { continue }
-            settings[plan.renamedPaths[path] ?? path] = setting
-        }
-        library.folderSortSettings = settings
+        library.folderSortSettings = plan.sortPaths.applying(to: source.folderSortSettings)
     }
 
     // MARK: - Books
@@ -116,16 +144,7 @@ private struct SyncApplier {
     /// Whether a book's removal mark stands: it is later than every other entry of the book.
     private func isRemoved(_ id: UUID) -> Bool {
         guard let mark = entries[.book(id, .presence)], mark.value == .null else { return false }
-        let later = (entriesOfBook[id] ?? [:]).values.contains { entry in
-            if case .book(_, .presence) = entry.key { return false }
-            // Only keeping a book is a sign it is wanted; stopping to keep it is not.
-            if case .book(_, .keep) = entry.key, entry.value != .bool(true) { return false }
-            // A bookmark or list place that was only removed is no sign the book lives. A Keep on
-            // All Devices that came later is one: a person wanted the book.
-            if entry.key.marksRemoval(entry.value) { return false }
-            return entry.stamp > mark.stamp
-        }
-        return !later
+        return !(entriesOfBook[id] ?? [:]).values.contains { $0.bringsBack(from: mark) }
     }
 
     /// Removes the books that were removed, changes the others, and adds the books other devices made.
@@ -176,7 +195,8 @@ private struct SyncApplier {
     private mutating func noteSharedValueUpdates(of book: Book) {
         for shared in BookSharedValues.all {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let entry = entries[key], entry.value != .null else { continue }
+            guard let entry = entries[key], entry.value != .null,
+                  !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
             if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
                 appliedKeys.insert(key)
             } else if shared.isUsableHere(entry.value) {
@@ -202,7 +222,7 @@ private struct SyncApplier {
         let id = book.id
         // The details and settings, each only when its value differs.
         for field in SyncBookValues.rowFields {
-            guard let entry = entries[.book(id, field)] else { continue }
+            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book) else { continue }
             if field == .voice, let voice = entry.value.stringValue, let voices, !voices.contains(voice) { continue }
             if let local = SyncBookValues.value(of: field, in: book), !SyncValueCoding.isSame(local, entry.value, for: entry.key) {
                 guard SyncBookValues.set(field, to: entry.value, in: &book) else { continue }
@@ -256,8 +276,9 @@ private struct SyncApplier {
         for (place, bookmark) in book.bookmarks.enumerated() { positions[bookmark.id] = place }
         for (key, entry) in entriesOfBook[book.id] ?? [:] {
             guard case .bookmark(_, let bookmarkID) = key else { continue }
-            appliedKeys.insert(key)
             let position = positions[bookmarkID]
+            if let position, book.bookmarks[position].hasUnreadableLocation { continue }
+            appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }
                 continue
@@ -294,13 +315,15 @@ private struct SyncApplier {
 
     /// Makes a row for each live book that another device added and this library lacks.
     private mutating func addNewBooks() {
-        let known = Set(source.books.map(\.id))
+        // A row with a future bookmark already owns its ID and package.
+        // A placeholder for it would duplicate the row on the next save.
+        let known = Set(source.books.map(\.id)).union(source.unreadableBookIDs)
         let ownHashes = Set(source.books.filter { !$0.isFeedItem }.map(\.md5Hash))
         // A candidate with the keys and records applying it made, which count only if it is offered.
         var candidates: [(new: SyncNewBook, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
         // The books reloaded from the web on a schedule, which come without files (FR69).
         var webCandidates: [(book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
-        for (id, group) in entriesOfBook where !known.contains(id) {
+        for (id, group) in entriesOfBook where !known.contains(id) && !awaitingConfirmation.contains(id) {
             guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id) else { continue }
             if let source = scheduledSource(in: group, of: id) {
                 // Its files are in no backup, or no longer follow it: this device fetches the address itself.
@@ -388,7 +411,13 @@ private struct SyncApplier {
     /// Orders the reading list by the winners' keys, and sets its options. The episodes and articles on it
     /// are this device's own and no key names them, so each stays behind the book it stood behind.
     private mutating func applyReadingList() {
-        let present = Set(library.books.filter { !$0.isFeedItem }.map(\.id)).union(booksToAdd.map(\.book.id))
+        // Never replace a future representation with the shorter list
+        // this version understands or acknowledge its order (B119).
+        guard source.readingList.unreadable.isEmpty else { return }
+        // A book to remove keeps its place until the host removes it, which takes it off the list as well. It can have to
+        // wait, as an open book does: gone from the list before it goes, it would be sent as taken off the list here.
+        let leaving = booksToRemove.filter(source.readingList.contains)
+        let present = Set(library.books.filter { !$0.isFeedItem }.map(\.id)).union(booksToAdd.map(\.book.id)).union(leaving)
         var keyed: [SyncOrderKey.SortKey: UUID] = [:]
         var withEntry = Set<UUID>()
         for (key, entry) in entries {
@@ -417,24 +446,22 @@ private struct SyncApplier {
     /// holds: each behind the last book before it on that list that `order` has, or at the top with none.
     private func withFeedItemsInPlace(_ order: [UUID]) -> [UUID] {
         let feedItems = Set(source.books.filter(\.isFeedItem).map(\.id)).union(source.feedShelf.rows.map(\.id))
-        guard !feedItems.isEmpty else { return order }
-        let listed = Set(order)
-        // The feed items behind each book, in their order; under nil, the ones at the top.
-        var following: [UUID?: [UUID]] = [:]
-        var book: UUID?
-        for id in source.readingList.bookIDs {
-            if feedItems.contains(id) {
-                following[book, default: []].append(id)
-            } else if listed.contains(id) {
-                book = id
-            }
-        }
-        return (following[nil] ?? []) + order.flatMap { [$0] + (following[$0] ?? []) }
+        // Keep the list position of a row this reader cannot display.
+        let localOnly = feedItems.union(source.unreadableBookIDs)
+        return source.readingList.keeping(localOnly, in: order)
     }
 
     /// The winning value of a reading list option, noting that it was applied.
     private mutating func option(_ option: SyncListOption) -> JSONValue? {
         guard let entry = entries[.readingListOption(option)] else { return nil }
+        // Acknowledge only a value we can apply. Otherwise the next
+        // record would overwrite the new choice with our old default.
+        switch option {
+        case .continuation:
+            guard entry.value.stringValue.flatMap(ReadingList.Continuation.init(rawValue:)) != nil else { return nil }
+        case .skipsFinished, .removesFinished:
+            guard flag(in: entry.value) != nil else { return nil }
+        }
         appliedKeys.insert(entry.key)
         return entry.value
     }
@@ -453,7 +480,7 @@ private struct SyncApplier {
     /// any feed key waits.
     private mutating func applyFeeds() {
         guard let sourceFeeds else {
-            feeds.waitsForFeeds = !entriesOfFeed.isEmpty
+            feeds.waitsForFeeds = !entriesOfFeed.isEmpty || !seen.isEmpty
             return
         }
         var removed: [UUID] = []
@@ -467,7 +494,8 @@ private struct SyncApplier {
                 appliedKeys.insert(.feed(feed.id, .presence))
                 continue
             }
-            let updated = apply(group, to: feed)
+            var updated = apply(group, to: feed)
+            takeReceipts(into: &updated)
             if updated != feed {
                 feeds.feedsToChange.append(updated)
                 feeds.startFeeds[feed.id] = feed
@@ -477,6 +505,16 @@ private struct SyncApplier {
         feeds.feedsToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         feeds.feedsToChange.sort { $0.id.uuidString < $1.id.uuidString }
         addNewFeeds(besides: staying, known: Set(sourceFeeds.map(\.id)))
+        mergedFeeds = staying + feeds.feedsToAdd
+    }
+
+    /// Take receipts even for a subscription this device already had.
+    private mutating func takeReceipts(into feed: inout Feed) {
+        guard !seen.isEmpty else { return }
+        let address = feed.receiptAddress
+        guard let items = seen[address] else { return }
+        feed.rememberItems(items)
+        for item in items { appliedKeys.insert(.feedSeen(address: address, item: item)) }
     }
 
     /// Whether a feed's removal mark stands: it is later than every other entry of the feed.
@@ -490,7 +528,7 @@ private struct SyncApplier {
     /// folder plan lands it.
     private mutating func apply(_ group: [SyncFeedField: SyncEntry], to feed: Feed) -> Feed {
         var feed = feed
-        for field in SyncFeedValues.feedFields {
+        for field in SyncFeedValues.feedFields where SyncFeedValues.canSync(field, in: feed) {
             guard let entry = group[field] else { continue }
             let local = SyncFeedValues.value(of: field, in: feed)
             if !SyncValueCoding.isSame(local, entry.value, for: entry.key) {
@@ -570,6 +608,10 @@ private struct SyncApplier {
             // A later change brought the feed back: say so, so that the removal does not stand.
             if candidate.revives { entriesToRecord[.feed(candidate.feed.id, .presence)] = .bool(true) }
         }
-        feeds.feedsToAdd = offered.map(\.feed)
+        for candidate in offered {
+            var feed = candidate.feed
+            takeReceipts(into: &feed)
+            feeds.feedsToAdd.append(feed)
+        }
     }
 }

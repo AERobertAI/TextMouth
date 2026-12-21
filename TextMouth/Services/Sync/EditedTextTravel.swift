@@ -151,7 +151,7 @@ enum EditedTextTravel {
     /// - writes the traveling text as content.md and runs `BookTextEditSessions.check`, which
     ///   parses it, indexes it, commits it to the book's record with the edit's own time, and moves
     ///   the book's places by the words around them (`PlaceRelocator`), from the text it replaces;
-    /// - puts the text back as it was when the check refuses the edit.
+    /// - undoes only its own write when the check refuses the edit.
     static func reconcile(
         _ book: Book,
         access: MaintenanceFileAccess = .live,
@@ -179,7 +179,8 @@ enum EditedTextTravel {
             case .nothing, .dropped:
                 return .nothing
             case .publish:
-                guard let local, let bytes, let text = String(data: bytes, encoding: .utf8) else { return .nothing }
+                // The other devices write this text as it is, so it must give the bytes of the digest it travels with.
+                guard let local, let bytes, let text = ContentMarkdown.exactText(of: bytes) else { return .nothing }
                 let envelope = EditedTextEnvelope(takenAt: local.takenAt, digest: local.cacheDigest, text: text)
                 guard envelope != traveling else { return .nothing }
                 return (try? write(envelope, in: package)) == nil ? .nothing : .published
@@ -243,13 +244,15 @@ enum EditedTextTravel {
 
     /// Writes `newBytes` as `book`'s content.md and has the check take them as an edit made at `takenAt`
     /// against `baseline` (`BookTextEditSessions.check`), moving the places from `snapshot`. When the check
-    /// takes nothing, content.md goes back to `putBack`, or away when there was none, and the check has kept
-    /// the refused text beside it.
+    /// takes nothing, undo the write unless another save has replaced it.
     private static func install(
         _ newBytes: Data, takenAt: Date, of book: Book, against baseline: BookTextBaseline, placesFrom snapshot: PlaceSnapshot?,
         keptCopy: URL?, putBack: Data?, access: MaintenanceFileAccess, readingTexts: ReadingTextCache
     ) -> Outcome {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        // A save during the source check belongs to the reader too.
+        let before = PackageFileBeforeInstall(cacheURL)
+        guard before.isKept, before.keptBytes == putBack else { return .waits }
         do {
             try newBytes.write(to: cacheURL, options: .atomic)
         } catch {
@@ -263,12 +266,8 @@ enum EditedTextTravel {
             DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) took the text edited on another device") // l10n: no (debug log text)
             return .taken(committed: edit.committed, movedPlaces: edit.movedPlaces, keptCopy: keptCopy)
         }
-        // Not taken: the device's text goes back as it was.
-        if let putBack {
-            try? putBack.write(to: cacheURL, options: .atomic)
-        } else {
-            try? FileManager.default.removeItem(at: cacheURL)
-        }
+        // A first reading removes only the file we just wrote.
+        before.putBack(overDigest: access.hasher.digestOfData(newBytes), of: book, logTag: "SYNC_RUN") // l10n: no (debug log)
         if case .inCloud = found { return .waits }
         DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own text; the text edited on another device was not taken") // l10n: no (debug log text)
         return .refused

@@ -82,7 +82,7 @@ A decoder's crash would end the app, so the patches, the one decoding thread, an
   The first names the stall limit, or the run's whole limit when the time left cut the call.
 - **The build:** Clang modules are off for the C files (see [The FFmpeg build](../../developer/building.md#the-ffmpeg-build)), and the app installs no signal handler (FU02).
 - **The tests** are in [Formats only ffmpeg reads](../../developer/testing-formats.md#formats-only-ffmpeg-reads).
-  No test may let a real liblouis call be abandoned (B20).
+  The [braille test](../../developer/testing.md#a-test-that-may-crash-the-host) also uses a stand-in for an abandoned call.
 
 ## The audio the Mac hands to afconvert
 <!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py; status: incomplete; issues: B88, FU69 -->

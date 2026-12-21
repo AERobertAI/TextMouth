@@ -1,7 +1,8 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
-/// What the iPhone fixes and never shows, and the phone's two navigation units.
+/// What the iPhone fixes and never shows, and the phone's navigation defaults.
 ///
 /// The Mac's defaults are wrong for the phone: with the unit control mode at
 /// None, the reader ignores a book's own unit, so choosing one would seem to do
@@ -24,10 +25,10 @@ enum PhoneDefaults {
     /// audiobook's text gives sentences nothing to stop at.
     nonisolated static let audioNavigationUnitDefault = SkipUnit.seconds15
 
-    /// Sets, at every launch: one navigation unit for both directions, since the
-    /// reader has one Navigation unit control; deleting a book's files rather
-    /// than moving them to a Trash; and keeping the original of an imported
-    /// file, since the phone imports a copy. config.json is written only when
+    /// Keeps the shared reader in its one-menu mode. Phone controls resolve
+    /// both directions themselves. The phone keeps removed books in
+    /// Recently Deleted and uses no system Trash for other files. It keeps
+    /// imported originals since it imports a copy. config.json is written only when
     /// something changed.
     static func apply(to settings: SettingsViewModel, config: ConfigService) {
         if settings.playbackNavigationUnitControlMode != .shared {
@@ -60,22 +61,22 @@ enum PhoneDefaults {
 
     /// The unit a text book with none of its own moves by.
     static func textNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        storedUnit(textNavigationUnitKey, in: preferences) ?? textNavigationUnitDefault
+        unitPreference(textNavigationUnitKey).read(from: preferences) ?? textNavigationUnitDefault
     }
 
     /// The unit an audiobook with none of its own moves by.
     static func audioNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        storedUnit(audioNavigationUnitKey, in: preferences) ?? audioNavigationUnitDefault
+        unitPreference(audioNavigationUnitKey).read(from: preferences) ?? audioNavigationUnitDefault
     }
 
     /// Keeps `unit` as what text books with none of their own move by.
     static func setTextNavigationUnit(_ unit: SkipUnit, in preferences: UserDefaults) {
-        preferences.set(unit.rawValue, forKey: textNavigationUnitKey)
+        unitPreference(textNavigationUnitKey).write(unit, to: preferences)
     }
 
     /// Keeps `unit` as what audiobooks with none of their own move by.
     static func setAudioNavigationUnit(_ unit: SkipUnit, in preferences: UserDefaults) {
-        preferences.set(unit.rawValue, forKey: audioNavigationUnitKey)
+        unitPreference(audioNavigationUnitKey).write(unit, to: preferences)
     }
 
     /// The unit a book moves by: its own, else the one for its kind; and a unit
@@ -92,19 +93,77 @@ enum PhoneDefaults {
         offered: [SkipUnit],
         in preferences: UserDefaults
     ) -> SkipUnit {
+        skipPair(isAudio: isAudio, offered: offered, in: preferences, localForward: ownRawValue).forward
+    }
+
+    /// Keep the original preference as the fallback for each direction.
+    /// Changing one step never writes (or migrates) the opposite step.
+    private static func key(isAudio: Bool, forward: Bool, secondary: Bool) -> String {
+        let kind = isAudio ? audioNavigationUnitKey : textNavigationUnitKey
+        let direction = forward ? "Forward" : "Backward" // l10n: no (preference key suffix)
+        return kind + (secondary ? "Second" : "") + direction // l10n: no (preference key)
+    }
+
+    /// The lock screen uses the primary pair for each kind of book, with
+    /// its original single unit as fallback in either direction.
+    static let remoteCommandKeys = [
+        textNavigationUnitKey, audioNavigationUnitKey,
+        key(isAudio: false, forward: true, secondary: false),
+        key(isAudio: false, forward: false, secondary: false),
+        key(isAudio: true, forward: true, secondary: false),
+        key(isAudio: true, forward: false, secondary: false),
+    ]
+
+    /// Change just one of the four steps for this kind of book.
+    static func setStep(_ unit: SkipUnit, isAudio: Bool, forward: Bool, secondary: Bool, in preferences: UserDefaults) {
+        let name = key(isAudio: isAudio, forward: forward, secondary: secondary)
+        unitPreference(name).write(unit, to: preferences)
+    }
+
+    /// Resolve the pair against this book's capabilities. Settings passes the
+    /// whole list for its kind, including Page for books that have pages.
+    static func skipPair(
+        isAudio: Bool, offered: [SkipUnit], in preferences: UserDefaults,
+        secondary: Bool = false, localForward: String? = nil, localBackward: String? = nil
+    ) -> PhoneSkipPair {
         let builtIn = isAudio ? audioNavigationUnitDefault : textNavigationUnitDefault
-        let kind = isAudio ? audioNavigationUnit(in: preferences) : textNavigationUnit(in: preferences)
-        let own = ownRawValue.flatMap(SkipUnit.init(rawValue:))
-        for candidate in [own, kind, builtIn].compactMap({ $0 }) where offered.contains(candidate) {
-            return candidate
+        let legacy = isAudio ? audioNavigationUnit(in: preferences) : textNavigationUnit(in: preferences)
+
+        /// A stored Page in a book with no pages falls through in this direction only.
+        func step(forward: Bool) -> SkipUnit {
+            let key = Self.key(isAudio: isAudio, forward: forward, secondary: secondary)
+            if let unit = unitPreference(key).read(from: preferences), offered.contains(unit) { return unit }
+            if secondary {
+                return forward ? SettingsPolicy.shiftSkipForwardUnit.defaultValue : SettingsPolicy.shiftSkipBackwardUnit.defaultValue
+            }
+            return offered.contains(legacy) ? legacy : builtIn
         }
-        return builtIn
+
+        /// Ignore damaged and unavailable local values before asking the Mac's policy.
+        func available(_ raw: String?) -> String? {
+            guard let raw, let unit = SkipUnit(rawValue: raw), offered.contains(unit) else { return nil }
+            return raw
+        }
+
+        // Older records with one unit keep it both ways. Two distinct saved
+        // directions (including from a Mac) remain distinct.
+        let pair = PlaybackSkipUnitPolicy.resolve(
+            mode: secondary ? .none : .separate,
+            localForwardRawValue: available(localForward ?? localBackward),
+            localBackwardRawValue: available(localBackward ?? localForward),
+            globalForward: step(forward: true), globalBackward: step(forward: false)
+        )
+        return PhoneSkipPair(forward: pair.forward, backward: pair.backward)
     }
 
     /// The unit kept under `key`, or nil when none is, or what is kept names no
     /// unit.
-    private static func storedUnit(_ key: String, in preferences: UserDefaults) -> SkipUnit? {
-        preferences.string(forKey: key).flatMap(SkipUnit.init(rawValue:))
+    private static func unitPreference(_ key: String) -> StoredPreference<SkipUnit?> {
+        StoredPreference(
+            key: key,
+            read: { store, key in store.string(forKey: key).flatMap(SkipUnit.init(rawValue:)) },
+            write: { unit, store, key in store.set(unit?.rawValue, forKey: key) }
+        )
     }
 
     // MARK: - Book Content's Height
@@ -164,17 +223,18 @@ enum PhoneDefaults {
     /// The preference that holds whether a feed's episodes may download over
     /// cellular data (FR53, phase F3): Settings' switch under Feeds. It is
     /// this iPhone's own, never in config.json, which a Mac shares.
-    nonisolated static let downloadsFeedsOnCellularKey = "phoneDownloadsFeedsOnCellular"
+    nonisolated private static let cellular = StoredPreference.flag("phoneDownloadsFeedsOnCellular", default: false)
+    nonisolated static let downloadsFeedsOnCellularKey = cellular.key
 
     /// Whether episodes may download over cellular data: off until the
     /// listener turns it on (the user's answer of November 27), so a missing
     /// preference reads as off, and downloads wait for Wi-Fi.
     nonisolated static func downloadsFeedsOnCellular(in preferences: UserDefaults) -> Bool {
-        preferences.bool(forKey: downloadsFeedsOnCellularKey)
+        cellular.read(from: preferences)
     }
 
     /// Keeps whether episodes may download over cellular data.
     static func setDownloadsFeedsOnCellular(_ isOn: Bool, in preferences: UserDefaults) {
-        preferences.set(isOn, forKey: downloadsFeedsOnCellularKey)
+        cellular.write(isOn, to: preferences)
     }
 }

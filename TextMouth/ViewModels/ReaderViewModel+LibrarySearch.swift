@@ -280,17 +280,11 @@ extension ReaderViewModel {
     /// How long a library jump's words wait once the reader has claimed the
     /// request, in seconds, for the reader to be in front.
     ///
-    /// On the Mac it is the wait after a sheet closes
-    /// (`VoiceOverAnnouncer.afterSheetDelay`, REV11 F6). On the iPhone the
-    /// reader's screen is pushed over Search Library's, and as it arrives it
-    /// sends VoiceOver's focus to Play, at 0.35 seconds and, when that did
-    /// not land, again at 1.2 (`PhoneFocusPolicy`); words posted before the
-    /// second would be cut off by it, so they wait until just after. The 0.3
-    /// seconds past it is a guess, to be checked by hand on a phone (DR01).
-    /// On the main actor, as the Mac's delay is.
+    /// The Mac uses its usual after-sheet interval. The iPhone's existing 1.5 seconds is an
+    /// estimate for speech after a push, independent of the arrival and its retry.
     static var libraryJumpWordsDelay: TimeInterval {
         #if os(iOS)
-        return PhoneFocusPolicy.layoutChangedDelay + 0.3
+        return 1.5
         #else
         return VoiceOverAnnouncer.afterSheetDelay
         #endif
@@ -327,9 +321,23 @@ extension ReaderViewModel {
     /// words are the ones to say.
     private func afterReaderComesForward(_ announce: @escaping @MainActor (ReaderViewModel) -> Void) {
         let generation = libraryJumpGeneration
+        #if os(iOS)
+        let isCurrent = PhoneAnnouncer.atPlace(of: self)
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.libraryJumpWordsDelay) { [weak self] in
             guard let self, !self.hasClosed, self.libraryJumpGeneration == generation else { return }
+            #if os(iOS)
+            // Collect both the move and its optional transcript time,
+            // including a refusal, before the first can be interrupted.
+            let said = VoiceOverAnnouncer.collectingAnnouncements { announce(self) }
+            for result in said {
+                VoiceOverAnnouncer.results.say(result.message, isCurrent: {
+                    ListenerPlace.current != .away && isCurrent()
+                })
+            }
+            #else
             announce(self)
+            #endif
         }
     }
 }

@@ -1,0 +1,200 @@
+import Combine
+import SwiftUI
+import TextMouthBase
+
+// PhoneLibraryStorageRows.swift: what Settings' Storage section shows of the
+// library itself, as the Mac's Storage tab does (FR91): its counts, and the
+// two commands that maintain it. Each view gives the section its rows, under
+// a heading of their own.
+
+/// Library Statistics: a row for each count, which VoiceOver reads as its
+/// name and then its number. The feeds are observed beside the library, since
+/// a subscription can come or go while no book changes.
+struct PhoneLibraryStatistics: View {
+    /// The library counted.
+    @ObservedObject var library: LibraryViewModel
+    /// Its feeds.
+    @ObservedObject var feeds: FeedStore
+    @State private var showsDeleted = false
+    @AccessibilityFocusState private var onDeleted: Bool
+
+    var body: some View {
+        PhoneGroupHeading(StorageSettingsWording.libraryStatisticsHeader)
+        ForEach(LibraryStatistics(library: library.library, feedCount: feeds.records.count).lines) { line in
+            PhoneValueRow(name: line.label, value: line.value)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(line.label)
+                .accessibilityValue(line.value)
+        }
+        if let bin = library.recentlyDeleted {
+            PhoneRecentlyDeletedButton(bin: bin, alwaysShown: true) { showsDeleted = true }
+                .accessibilityFocused($onDeleted)
+                .sheet(isPresented: $showsDeleted, onDismiss: { PhoneListFocus.focus($onDeleted) }) {
+                    PhoneRecentlyDeleted(library: library, bin: bin)
+                }
+        }
+    }
+}
+
+/// Library Maintenance: Find Duplicate Books and Redo Text Extraction.
+///
+/// **For VoiceOver and braille.** Each command is a button whose hint says
+/// what it does; the caption under it says the same for the eye alone. Redo
+/// Text Extraction asks first. While TextMouth reads the books' text again,
+/// for this command or after an update, the button is dimmed and the row
+/// after it says how far the work is. What the last redo did then stands
+/// there, and VoiceOver says it. Focus returns to the button pressed as its
+/// sheet or question closes, and to Redo Text Extraction when it was on the
+/// progress as the work ended.
+struct PhoneLibraryMaintenance: View {
+    /// The library both commands work on.
+    private let library: LibraryViewModel
+    /// The work under way and what the last redo did. The library keeps
+    /// them, so they are here again when Settings is opened again.
+    @ObservedObject private var extraction: TextExtractionProgress
+    /// Whether Find Duplicate Books is open.
+    @State private var isFindingDuplicates = false
+    /// Whether the question before Redo Text Extraction is up.
+    @State private var isAskingToRedo = false
+    /// How many books hold the listener's own text, counted as the question
+    /// goes up.
+    @State private var editedBooks = 0
+    /// VoiceOver's focus, set only as something closes.
+    @AccessibilityFocusState private var focus: Target?
+
+    /// The rows focus is sent to, or asked about.
+    private enum Target: Hashable {
+        case findDuplicates
+        case redoExtraction
+        case progress
+    }
+
+    /// The Mac's words, named once.
+    private typealias Words = StorageSettingsWording
+
+    /// The commands of `library`.
+    init(library: LibraryViewModel) {
+        self.library = library
+        _extraction = ObservedObject(wrappedValue: library.textExtraction)
+    }
+
+    var body: some View {
+        PhoneGroupHeading(Words.libraryMaintenanceHeader)
+        PhoneActionButton(title: Words.findDuplicatesTitle) { isFindingDuplicates = true }
+            .accessibilityLabel(Words.findDuplicatesLabel)
+            .accessibilityHint(Words.findDuplicatesHint)
+            .accessibilityFocused($focus, equals: .findDuplicates)
+            .sheet(isPresented: $isFindingDuplicates, onDismiss: { returnFocus(to: .findDuplicates) }) {
+                PhoneDuplicateFinderView(library: library)
+            }
+        PhoneReadableCaption(Words.findDuplicatesCaption)
+            .accessibilityHidden(true)
+        redoButton
+        if extraction.isExtracting {
+            progress
+        } else {
+            PhoneReadableCaption(Words.redoExtractionCaption)
+                .accessibilityHidden(true)
+            if let lastRedo = extraction.lastRedo {
+                Text(lastRedo.message)
+                    .phonePrimaryText()
+                    .phoneWholeWords()
+            }
+        }
+    }
+
+    /// Redo Text Extraction, with its question.
+    private var redoButton: some View {
+        PhoneActionButton(title: Words.redoExtractionTitle) {
+            editedBooks = library.editedBooksRedoReplaces
+            isAskingToRedo = true
+        }
+        .accessibilityLabel(Words.redoExtractionLabel)
+        .accessibilityHint(Words.redoExtractionHint)
+        .accessibilityFocused($focus, equals: .redoExtraction)
+        .disabled(extraction.isExtracting)
+        // Over the Settings screen, so it takes its turn with the questions of an import (B101).
+        .phoneAlert(Words.redoAlertTitle, isPresented: isAsking) {
+            Button(Words.cancelTitle, role: .cancel) {}
+            Button(Words.reExtractAllTitle) { redo() }
+        } message: {
+            Text(Words.redoMessage(editedBooks: editedBooks))
+        }
+        // The progress goes as the work ends, and focus left on it would go nowhere.
+        .onChange(of: extraction.isExtracting) { _, isExtracting in
+            if !isExtracting, focus == .progress {
+                PhoneListFocus.focus(Target.redoExtraction, state: $focus)
+            }
+        }
+    }
+
+    /// How far the work is, as one element that says the books done and the
+    /// percentage.
+    private var progress: some View {
+        let line = Words.extractionProgressLabel(current: extraction.current, total: extraction.total)
+        return ProgressView(value: Double(extraction.current), total: Double(max(extraction.total, 1))) {
+            Text(line)
+                .phonePrimaryText()
+                .phoneWholeWords()
+        }
+        .progressViewStyle(.linear)
+        .accessibilityLabel(line)
+        .accessibilityFocused($focus, equals: .progress)
+    }
+
+    /// Reads every book's text again, which goes on when Settings is left,
+    /// and says what it did once VoiceOver has read the row it is on: a
+    /// small library is done before the question has gone.
+    private func redo() {
+        Task {
+            await extraction.redo(in: library) { PhoneTextRulesModel.sayOnceFocusIsBack([$0]) }
+        }
+    }
+
+    /// Whether the question is up. Focus returns as it closes, whatever the
+    /// answer.
+    private var isAsking: Binding<Bool> {
+        Binding(
+            get: { isAskingToRedo },
+            set: { isShowing in
+                isAskingToRedo = isShowing
+                if !isShowing { returnFocus(to: .redoExtraction) }
+            }
+        )
+    }
+
+    /// Asks VoiceOver's focus back to `target`. A sheet that closes doesn't
+    /// return it by itself. iOS 27.2 does after a question (run 50548322853);
+    /// iOS 26 hasn't been measured.
+    private func returnFocus(to target: Target) {
+        PhoneListFocus.focus(target, state: $focus)
+    }
+}
+
+/// The current cost stays readable even after the switch is turned off.
+/// Attach the task to a permanent row so scrolling away cancels the scan.
+struct PhoneConvertedOriginalSpace: View {
+    @ObservedObject var library: LibraryViewModel
+    @State private var size: String?
+    @State private var cloudRevision = 0
+
+    var body: some View {
+        let originals = PhoneConvertedOriginals(library: library, cloudRevision: cloudRevision)
+        let label = ConvertedOriginalWording.spaceOnPhone
+        let value = size ?? "…"
+        PhoneValueRow(name: label, value: value)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(value)
+            // Coalesce transfer updates. Recount once downloads settle, even
+            // when sync filled or evicted a package in place.
+            .onReceive(BookCloudStates.shared.objectWillChange.debounce(for: .milliseconds(500), scheduler: RunLoop.main)) {
+                cloudRevision &+= 1
+            }
+            .task(id: originals, priority: .utility) {
+                size = nil
+                guard let bytes = try? await originals.bytes(in: library.library.books), !Task.isCancelled else { return }
+                size = ImportProgressWording.size(bytes)
+            }
+    }
+}

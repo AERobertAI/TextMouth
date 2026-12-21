@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The tabs
-<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: FR87, FR91, FR92, FR93 -->
+<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift -->
 
 Settings has these tabs.
 
@@ -13,10 +13,12 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
-They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Statistics, Interface Language, About, and Sync.
+They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
+Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles choice (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
-It has no Shortcuts, Sounds, or Library settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
-The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)); the other missing settings are not built for the iPhone yet, as each tab's section or page says.
+A row that offers several choices opens them as a list, with the present one selected.
+When you choose one or leave with Cancel, VoiceOver returns to the row.
+Sounds is a row under Reading, which says On or Off and opens what the Mac has in its Sounds tab (see [Sound effects](reader-speech-problems.md#sound-effects)).
 
 Four tabs have pages of their own, and this page holds the rest:
 
@@ -253,7 +255,7 @@ The screen has been tried only in the simulator, not yet on an iPhone.
 ## Reset sound effects
 <!-- id: reset-sound-effects; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound assignments, Reset to Defaults; src: TextMouth/Views/Settings/SoundEffectsSettingsView.swift -->
 
-The Sounds tab's Reset to Defaults gives the sound assignments, the volume, and sounds on their defaults again at once, and VoiceOver says "Sound effects reset to defaults"
+Reset to Defaults, at the end of the Mac's Sounds tab and of Sounds on the iPhone, gives the sound assignments, the volume, and sounds on their defaults again at once, and VoiceOver says "Sound effects reset to defaults".
 
 ## Books Finished and listening time
 <!-- id: books-finished-listening-time; keys: reading_stats.json, streak, Recently Finished, Today, This Week, All Time, sleep; src: TextMouth/Views/Settings/ReadingStatsView.swift, TextMouth/Models/ReadingStatsTile.swift, TextMouth/Services/ReadingStatsService.swift -->
@@ -273,4 +275,5 @@ The time the Mac sleeps with a book playing is never counted as listening: not i
 ## Restart timer gesture note
 <!-- id: restart-timer-gesture-note; keys: restartTimerGestureEnabled, restartTimerGesturePattern, Restart Sleep Timer, bluetooth, media gesture, Miscellaneous tab; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift -->
 
-The Miscellaneous tab's note under the restart timer gesture names the action that does the same from the keyboard as the Shortcuts tab names it: "The keyboard shortcut for the same action is Restart Sleep Timer in the Shortcuts tab; its default is Shift + Command + R."
+The note under the restart gesture in Miscellaneous points to Restart Sleep Timer in the Shortcuts tab.
+Its default is Shift + Command + R.

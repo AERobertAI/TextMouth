@@ -53,6 +53,50 @@ final class PhoneBookSearchTests: XCTestCase {
         XCTAssertEqual(row.label, "...the ferry left late..., The Crossing, at 25.0 percent of book")
     }
 
+    /// A display change only redraws the result. The next query keeps
+    /// that choice, and the next opening starts afresh.
+    func testDisplayLastsOneSheetAndDoesNotRestartTheSearch() {
+        let source = Self.source(totalCharacters: 1_000, totalWords: 800, wordsPerMinute: 200)
+        let model = source.makeModel { _ in }
+        XCTAssertEqual(model.displayMode, .percentage)
+        XCTAssertEqual(BookSearchWording.displayTitle, "Display")
+        XCTAssertEqual(BookSearchView.DisplayMode.choices(isTimed: false, pages: .none).map(\.title), ["Percentage", "Time"])
+        XCTAssertTrue(BookSearchView.DisplayMode.choices(isTimed: true, pages: .none).isEmpty)
+
+        model.query = "ferry"
+        defer { model.cancelSearch() }
+        let generation = model.generation
+        model.displayMode = .time
+        XCTAssertEqual(model.generation, generation)
+        model.query = "late"
+        let row = source.row(for: Self.result(globalOffset: 250, location: "Pier"), displayMode: model.displayMode)
+        XCTAssertEqual(row.position, TimeFormatting.format(60))
+        XCTAssertEqual(row.label, "...the ferry left late..., Pier, at \(TimeFormatting.spoken(60)) into book")
+        XCTAssertEqual(source.makeModel { _ in }.displayMode, .percentage)
+    }
+
+    /// Search uses chapter-local offsets, including the boundary itself.
+    /// A single page adds no choice and a transcript wins over page data.
+    func testPageChoiceUsesTheBooksLabelsAndActualMatchOffset() {
+        typealias Mode = BookSearchView.DisplayMode
+        var source = Self.source(totalCharacters: 1_000)
+        let first = PageBreak(label: "iv", chapterIndex: 1, characterOffset: 4)
+        source.pages = BookPages(breaks: [first])
+        XCTAssertEqual(Mode.choices(isTimed: false, pages: source.pages), [.percentage, .time])
+        source.pages = BookPages(breaks: [first, PageBreak(label: "7", chapterIndex: 1, characterOffset: 5)])
+        XCTAssertEqual(Mode.choices(isTimed: false, pages: source.pages).map(\.title), ["Percentage", "Time", "Page"])
+        XCTAssertTrue(Mode.choices(isTimed: true, pages: source.pages).isEmpty)
+        let match = Self.result(globalOffset: 500, location: "Preface")
+        let row = source.row(for: match, displayMode: .page)
+        XCTAssertEqual(row.position, "Page iv of 7")
+        XCTAssertEqual(row.label, "...the ferry left late..., Preface, Page iv of 7")
+
+        let front = BookSearchResult(chapterIndex: 0, characterOffset: 20, matchedText: "ferry", contextSnippet: "ferry", globalOffset: 20)
+        XCTAssertEqual(source.row(for: front, displayMode: .page).label, "ferry, Before page iv")
+        let timed = Self.result(globalOffset: 500, location: nil, time: 75)
+        XCTAssertEqual(source.row(for: timed, displayMode: .page).label, timed.timedLabel)
+    }
+
     /// A result with no heading to name reads without a location.
     func testAResultWithNoHeadingReadsWithoutOne() {
         let row = Self.source(totalCharacters: 1_000).row(for: Self.result(globalOffset: 500, location: nil))
@@ -84,6 +128,19 @@ final class PhoneBookSearchTests: XCTestCase {
             XCTAssertEqual(source.row(for: result).label, mac.accessibilityDescription, "offset \(offset)")
             XCTAssertEqual(source.row(for: result).position, mac.positionText, "offset \(offset)")
         }
+    }
+
+    /// A shortened list must lose the old destinations, and an exact time
+    /// belongs to a timed entry as well as its row.
+    func testSearchRotorUsesOnlyListedMatchesAndIncludesTranscriptTimes() {
+        let matches = [Self.result(globalOffset: 10, location: "Pier")]
+        let rotor = ListRotor.searchResults(matches)
+        XCTAssertEqual(rotor.name, "Search Results")
+        XCTAssertEqual(rotor.entries().map(\.id), matches.map(\.id))
+        XCTAssertEqual(rotor.entries().map(\.label), ["...the ferry left late..., Pier"])
+        XCTAssertTrue(ListRotor.searchResults([]).entries().isEmpty)
+        let timed = Self.result(globalOffset: 10, location: nil, time: 75)
+        XCTAssertEqual(ListRotor.searchResults([timed]).entries().first?.label, "...the ferry left late..., at \(TimeFormatting.spoken(75))")
     }
 
     /// A book of no length, or no source at all, reads 0 percent and never

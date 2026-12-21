@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift; status: incomplete; issues: FR87, B104 -->
+<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Models/RemovalWording.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift -->
 
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
 - At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
@@ -15,11 +15,43 @@ Part of [TextMouth's documentation](../../README.md).
   After the [folder's facts](#the-folder-settings-sheet), choose a row under When a book ends and set the Skip finished books switch.
   Each change takes effect at once.
   Only the Mac offers Open the next book in.
-- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings.
-  Both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
-- If you opened either sheet from the bottom bar, Done can leave VoiceOver on Back (B104).
+- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings; both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
+- When you choose Done, TextMouth asks VoiceOver to return to the bottom button or the row you used to open the sheet.
+- To move by the books or the folders shown, turn VoiceOver's rotor to Books or Folders and swipe up or down.
+- To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
-- Not built for the iPhone yet: Edit Mode and Go Forward.
+- At the top right of a Library screen, after the title, are Search Library, Edit, and Go Forward.
+  VoiceOver calls Edit "Enter edit mode", with the hint "Enters edit mode, for selecting several books to move or remove."
+  After you go Back from a folder, Go Forward returns to it while the same folder is still in the same place under the same name.
+  With a keyboard, Command-] goes forward and Command-[ goes back.
+### Edit Mode on the iPhone
+<!-- id: library-edit-mode-iphone; keys: Edit Mode, select several books, Select All, Book Actions, Export 2 Books…, Download Now, checks; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+
+In Edit Mode you select several books.
+Double tap a book to check it; VoiceOver reads a checked book as selected, with no tap to open it until you leave.
+Or choose Select, the action after Book Info, on a book's row, which enters Edit Mode with that book checked.
+Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
+VoiceOver then calls the button "Exit edit mode" and adds how many books you checked, as in "2 of 40 selected".
+
+The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose name also ends in the count.
+
+- Move opens the folder sheet and counts only library books, as in "Move 2 books to folder".
+  Episodes and articles stay in their feeds, and VoiceOver says which stayed.
+  With only downloads checked, Move explains this without opening the sheet.
+  If someone removes, replaces, moves or renames the destination folder while you choose, the move stops.
+- Book Actions has, in this order:
+  - the [Reading List commands](library-reading-list.md#adding-and-removing-books);
+  - Export, as in "Export 2 Books…", with [a folder for each book](exporting-on-iphone.md#several-books-and-share); closing the sheet returns VoiceOver to Book Actions;
+  - with sync on, Download Now, Remove Download and Keep on All Devices, each counting the books it acts on (see [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone));
+  - a command to remove the selection, as in "Remove 2 books from the library", or "Delete 2 downloads" with only feed items.
+    It always asks first and names books and downloads separately.
+- Each command says what it did, and refuses with "The library changed.
+  Check your selection and try again." if the selection has gone out of date.
+
+The checks stay while you open a book or Search Library and come back, and when a call arrives.
+Changing the folder or the view clears them.
+VoiceOver's escape gesture leaves Edit Mode before it clears a search or goes Back; Command-E also toggles it.
+Each book's Actions rotor starts with the count of books checked.
 
 ## Choosing a view
 <!-- id: choosing-view; keys: View pop-up, Library view, view picker, categories, categoryPickerLabel; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/Views/Library/LibraryView.swift -->
@@ -173,9 +205,13 @@ Either way VoiceOver says which stayed, a moment after the dialog has closed whe
 368” where it is: episodes and articles stay in their feeds; Move to Library… makes one a book of your library."
 
 ### When a move fails
-<!-- id: when-move-fails; keys: move failed, sheet stays open, Delete Folder, Move Contents, rename; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/FolderOperationConflict.swift -->
+<!-- id: when-move-fails; keys: move failed, sheet stays open, Delete Folder, Move Contents, rename; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/FolderOperationConflict.swift, TextMouth/Services/FileImportService.swift -->
 
 A move, a folder's rename or move, or Delete Folder's Move Contents that fails keeps its sheet open with the reason, which VoiceOver hears once, and trying again clears that reason until the new attempt answers.
+
+If TextMouth ends in the middle of a folder move, as when iOS ends the iPhone's app, the next launch finds each book's files where the move put them, so no book is listed without them, and Rebuild Directory does the same.
+A book's reading place saved during the move comes back with it.
+Deleting a book while its files are moving is refused, saying that books are being moved; try again when the move ends.
 
 ## Book Info and Command-I
 <!-- id: book-info-command-i; keys: Info sheet, title and author, metadata editor, showBookInfo; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/KeyboardShortcut.swift -->
@@ -230,7 +266,7 @@ The count never counts a feed's episodes and articles as books: where the Feeds 
 In Recently Opened and the Reading List, which list episodes and articles beside books, it counts each kind, as in "9 books, 1 article", as the list's heading does, "Books (9), Articles (1)".
 And in a feed's folder it counts the feed's episodes instead (see Feeds in the library, under [Podcasts and article feeds](feeds.md)).
 VoiceOver hears the same words entering a folder, as in "Library, 743 books, 2 feeds", and in a folder's row, as in "Podcasts, 3 books, 2 feeds".
-Storage settings' Library Statistics count the books, then the feeds, where there are any, the folders, and the books kept in packages, and Use This Library's confirmation counts the library in use the same way.
+Storage settings' Library Statistics, on the Mac and the iPhone, count the books, then the feeds, where there are any, the folders, and the books kept in packages, and Use This Library's confirmation counts the library in use the same way.
 
 ## The Continue button
 <!-- id: continue-button; keys: Continue listening, last opened book, resume, time left; src: TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/ReaderTimeWording.swift -->

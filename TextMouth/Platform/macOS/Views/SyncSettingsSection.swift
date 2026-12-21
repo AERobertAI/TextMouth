@@ -45,6 +45,23 @@ struct SyncSettingsSection: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             .accessibilityFocused($statusIsFocused)
+            // What follows belongs to the whole section, but is attached to this one row, which is always there: SwiftUI
+            // gives a section's modifiers to each of its rows, so the question could come up once for every row.
+            .alert(stopQuestion, isPresented: $confirmingStop) {
+                // Cancel is first, so Return presses the safe choice.
+                Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+                    .keyboardShortcut(.defaultAction)
+                Button(Self.withoutEllipsis(SyncWording.stopTitle), role: .destructive) { model.stop() }
+            }
+            // The controls change when sync turns on or off; focus goes to the
+            // status line, not to nothing.
+            .onChange(of: center.status.isOn) { _, _ in statusIsFocused = true }
+            // The first run's outcome, after Set Up or Join, is said when it ends.
+            .onChange(of: center.status.isSyncing) { _, syncing in
+                guard !syncing, awaitingFirstRun, center.status.isOn else { return }
+                awaitingFirstRun = false
+                VoiceOverAnnouncer.announce(statusSentence)
+            }
 
             if let message = model.message {
                 // The words say what went wrong, so the color is never the only sign.
@@ -75,21 +92,6 @@ struct SyncSettingsSection: View {
             }
         } header: {
             Text(SyncWording.sectionTitle)
-        }
-        .alert(stopQuestion, isPresented: $confirmingStop) {
-            // Cancel is first, so Return presses the safe choice.
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
-                .keyboardShortcut(.defaultAction)
-            Button(Self.withoutEllipsis(SyncWording.stopTitle), role: .destructive) { model.stop() }
-        }
-        // The controls change when sync turns on or off; focus goes to the
-        // status line, not to nothing.
-        .onChange(of: center.status.isOn) { _, _ in statusIsFocused = true }
-        // The first run's outcome, after Set Up or Join, is said when it ends.
-        .onChange(of: center.status.isSyncing) { _, syncing in
-            guard !syncing, awaitingFirstRun, center.status.isOn else { return }
-            awaitingFirstRun = false
-            VoiceOverAnnouncer.announce(statusSentence)
         }
     }
 

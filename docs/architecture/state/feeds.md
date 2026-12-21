@@ -26,7 +26,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
   - and, in a library in the cloud, the notes of launches that found the record missing (.record-absent- followed by a Mac's ID and a launch's, FeedRecordAbsence).
 
 ### Who may write feed records
-<!-- id: feed-record-writers; keys: FeedReconciler, Delete Feed; src: TextMouth/Services/Feeds/FeedReconciler.swift -->
+<!-- id: feed-record-writers; keys: FeedReconciler, Retry; src: TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedStore.swift -->
 
 - Who may write it:
   - FeedCenter's operations (subscribing, unsubscribing and resubscribing, a feed's folder and its own settings, marking an item played or unplayed, or every item played, deleting a download or an item, and deleting the feed, below),
@@ -40,26 +40,43 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
   Each durable change is written atomically on the store's serial queue, as storage work (StorageWork.savingFeeds), so a data-directory move waits for it; a download's progress is never written, an item downloading or waiting to being written as not downloaded (FeedRecord.durable).
   While the data directory is unavailable, or after a write fails (FEED_RECORD_SAVE_FAILED), the change waits in memory, written with the feed's next change or once the data directory is back.
   A failed write is reported to PersistenceFailureCenter under feed subscriptions (feedRecords, keyed by the feed).
-  So the banner offers Retry, which writes the record as it is now on the write queue, after every write asked for before, and waits for it (retryWrite(of:failureID:)), waiting out held storage work ([saving failures](saving-failures.md)); quitting asks first.
-  The feed's next write that succeeds settles it, and removing the feed's record withdraws it (FeedStore.remove(_:), which Delete Feed… calls).
-  FeedEnvironment.failureCenter names the center, so tests use their own.
-  Delete Feed… (FeedCenter.deleteFeed(_:), Services/Feeds/FeedCenter+DeleteFeed.swift, FR14) is the one command that deletes a feed, subscribed or not, in an order whose every stopping point is safe.
-  It refuses while one of the feed's downloads is in use, open in a reader, being transcribed, or being exported (FeedLibraryHost.feedBookUse(of:); FeedDeleteError.downloadInUse(title:use:), FEED_DELETE_REFUSED).
-  Then it closes the feed's downloads (FeedDownloadManager.closeFeed(_:), below) and waits for the imports and rule removals already on the import queue (runBesideImports):
-  - removes the feed's downloads and the packages it kept for removed downloads as Delete Episode removes one, the Trash or for good as the removal setting says,
-    - every row of the feed (LibraryViewModel.everyRow(ofFeed:), ViewModels/LibraryViewModel+DeleteFeed.swift) leaving the library and its reading list and the indexes written before any file goes (FeedLibraryHost.removeFeedFiles(of:keepingPackages:remove:)),
-    - so a failed write deletes nothing (FeedDeleteError.indexNotWritten, FEED_DELETE_PUT_OFF) and a package that can't go keeps the feed with what stayed (filesStayed, FEED_DELETE_STOPPED);
-  - forgets the feed's index for good (forgetFeedIndex(of:)), so no save makes its folder anew,
-  - and removes `Feeds/<feed ID>/` (FEED_DELETE_FOLDER_LEFT when it can't, for the next launch, which finds the folder without its record and, since it holds no package, deletes it, returning nothing);
-  - removes the record and this Mac's fetch details last (FeedStore.remove(_:), FeedFetchStates.remove(_:)), since a launch that found the folder with its record gone would return the downloads as books;
-  - and removes the feed's library folder only when nothing else is in it, no book of the library's own, folder, or other feed's items (removeFolderOfDeletedFeed(_:), FEED_DELETE_FOLDER_KEPT when it can't).
-  It returns a FeedDeleteOutcome, the downloads and kept packages deleted and the folder's fate (FeedFolderFate), and writes FEED_DELETED.
-  A book without the feed's link, as an item moved into the library, stays.
+  Retry runs the current change on the serial queue after earlier writes, waiting out held storage work ([saving failures](saving-failures.md)).
+  A successful write settles the failure.
+  `FeedEnvironment.failureCenter` lets tests supply their own center.
 - How others observe it: FeedCenter republishes every change of the records and the fetch details, publishes the feeds refreshing (refreshingFeedIDs), and sends FeedEvent values:
   - a subscription, a refresh's end, the end of a refresh of every feed, a download's start, end, failure, or cancelling (downloadCancelled(feedID:itemID:)),
   - and a change of the List and download choice taking effect, itemPolicyApplied(global:feedIDs:),
   - which the interface reads ([The feed reader's interface](feeds-interface.md)).
-  A record that can't be read is preserved beside itself (SavedFile.preserveUnusable, FEED_RECORD_UNREADABLE) and its feed left out; one only in the cloud is asked of the sync service and read at the next refresh of every feed (FEED_RECORD_IN_CLOUD).
+  A corrupt record is preserved (`FEED_RECORD_UNREADABLE`).
+  Incomplete reads or cloud records block feed sync through `canSyncRecords`.
+
+### Deleting a feed
+<!-- id: feed-record-deletion; keys: Delete Feed, recordStayed, removalSaved, unsavedFeedIDs, Retry, unlink; src: TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
+
+`FeedCenter.deleteFeed` works on subscribed and unsubscribed feeds alike.
+It refuses deletion if a download is in use.
+Otherwise it closes the feed to downloads and waits for imports and rule removals already queued.
+It checks again for a download in use before removing files.
+
+1. `removeFeedFiles` writes the indexes before removing the downloads and kept packages under the listener's removal setting.
+   A failed index write leaves the packages alone.
+   A failed package removal keeps the feed with what remains.
+   An item moved to the library has no feed link and stays.
+2. Forget the feed's index and try to remove `Feeds/<feed ID>/`.
+   Removing the record first could let the next launch return the downloads as books.
+3. `FeedStore.remove` takes the row off screen and queues deletion of the record.
+   `Change.perform` uses `unlink` so a directory in the record's place survives.
+   An absent file counts as success.
+4. After `flush`, a pending deletion throws `FeedDeleteError.recordStayed`.
+   Only success proceeds to remove the fetch details and, if empty, the library folder.
+   A deletion from sync leaves the library folder to its own keys.
+
+While deletion waits or has failed, `removing` keeps the feed in memory and `feedsForSync` still includes it when records can sync.
+`unsavedFeedIDs` prevents acknowledgement and `isRemoving` blocks recreation by a merge already under way.
+An earlier write's outcome cannot settle the deletion.
+Retry and the return of the data directory repeat just the record deletion.
+Success clears the pending feed and `removalSaved` schedules recording, so only then can sync send the removal.
+Unsubscribe writes a record and keeps the feed.
 
 ## This Mac's fetch details
 <!-- id: this-mac-fetch-details; keys: ETag, Last-Modified, If-None-Match, 304, conditional request, machine-local; src: TextMouth/Services/Feeds/FeedFetchState.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
@@ -76,7 +93,8 @@ This Mac's fetch details.
   Otherwise it reads the feed whole and merges again, so a merge whose write was lost, when TextMouth quit or the data directory was unavailable, never hides its new episodes behind an unchanged check.
   A merge that changed no item keeps the record's date.
 - Who may write it: the refresher after each check, and subscribing.
-  Unsubscribe keeps them, for Resubscribe's check (FR11's branch D); Delete Feed… removes them with the feed's record (FeedFetchStates.remove(_:), FR14).
+  Unsubscribe keeps them for Resubscribe's check.
+  [Delete Feed…](#deleting-a-feed) clears them only if the record is gone when the command finishes.
 - How others observe it: the refresher's conditional requests, and FeedCenter.fetchState(of:).
 
 ## A refresh

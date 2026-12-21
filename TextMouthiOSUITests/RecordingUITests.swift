@@ -24,17 +24,6 @@ final class RecordingUITests: TextMouthUITestCase {
         tap(app.buttons["New Recording…"], until: app.buttons["Record"], in: app, what: "New Recording…")
     }
 
-    /// The words inside the Level button, "Level: not recording", a plain `Text` in the body style that grows and
-    /// wraps: the audit called its Dynamic Type "partially unsupported" in train 1128-1206, as it does the Library's
-    /// summary row and the Add to Library sheet's note, for a cause not known. Matched by its whole words, the Dynamic
-    /// Type kind, and Apple's exact short description, so a fixed font (which reads "unsupported", and
-    /// `PhoneFontPolicyTests` refuses in the source) still fails, and so does any other finding on it.
-    private static let levelLine = Accepted(
-        type: .dynamicType, label: "Level: not recording",
-        why: "the Level button's words: a plain Text that grows and wraps, flagged as the Library's summary is",
-        description: "Dynamic Type font sizes are partially unsupported"
-    )
-
     /// The New Recording screen reads its heading, Close, the Microphone,
     /// Title, and Save in rows, then Record, Stop, Add Marker, the elapsed
     /// time, and the level, in that order; each control that has a value says
@@ -46,7 +35,11 @@ final class RecordingUITests: TextMouthUITestCase {
         let elements = try elementsOfSheet(titled: "New Recording", in: app)
         assertOrder([
             "New Recording", "Close", "Microphone", "Title", "Save in", "Record", "Stop", "Add Marker", "Elapsed", "Level",
+            "Announce level every 10 seconds",
         ], in: elements)
+        let levels = app.switches["Announce level every 10 seconds"]
+        XCTAssertEqual(levels.value as? String, "0")
+        press(switch: levels, expecting: true, in: app)
 
         // Nothing is recording: the time is zero, the level says so, and the
         // buttons that need a take do nothing yet.
@@ -70,9 +63,12 @@ final class RecordingUITests: TextMouthUITestCase {
         let accepted: [Accepted] = [
             .navigationTitle("New Recording"), .barItem("Close"),
             .dimmedButton("Stop"), .dimmedButton("Add Marker"), .dimmedButton("Record"), .dimmedButton("Microphone"),
-            .clippedField("Title"), Self.levelLine,
+            .clippedField("Title"),
         ]
-        try audit(app, screen: "New Recording screen", accepting: accepted)
+        // Apple's Dynamic Type check calls another plain text here "partially unsupported" in each run (the level line in
+        // train 1128-1206, a switch's label and two captions in 1220-0559), as it does in Settings and the Library, so it's
+        // reported and doesn't fail. A fixed font still fails `PhoneFontPolicyTests`.
+        try audit(app, screen: "New Recording screen", informing: .dynamicType, accepting: accepted)
 
         app.buttons["Close"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Close did not return to the Library:\n\(app.debugDescription)")

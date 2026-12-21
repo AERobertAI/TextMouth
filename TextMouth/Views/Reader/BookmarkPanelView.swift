@@ -119,7 +119,7 @@ struct BookmarkPanelView: View {
             .navigationTitle(viewModel.book.title)
             .onAppear {
                 rebuildRows()
-                requestFocus(Self.openingFocusTarget(for: viewModel), voiceOverDelay: Self.openingVoiceOverDelay)
+                requestFocus(Self.openingFocusTarget(for: viewModel))
             }
             .onChange(of: shown.value.bookmarks) { _, _ in
                 rebuildRows()
@@ -141,7 +141,6 @@ struct BookmarkPanelView: View {
                 guard let target = focusRequest.target else { return }
                 try? await Task.sleep(for: Self.keyboardFocusDelay)
                 guard !Task.isCancelled, mode == .list else { return }
-                focusedControl = target
                 scroll(list, toShow: target)
             }
             // Keep the row with keyboard focus in view as the user moves it.
@@ -185,7 +184,8 @@ struct BookmarkPanelView: View {
                 .focused($focusedControl, equals: .addButton)
                 .modifier(RequestedVoiceOverFocus(
                     isTarget: focusRequest.target == .addButton,
-                    request: focusRequest
+                    request: focusRequest,
+                    takesKeyboard: { if mode == .list { focusedControl = .addButton } }
                 ))
 
                 Button(Self.doneTitle) { dismiss() }
@@ -222,12 +222,7 @@ struct BookmarkPanelView: View {
                         }
                     }
                 }
-                .accessibilityRotor(Self.title) {
-                    // Rotor entries speak exactly what the rows say.
-                    ForEach(rows, id: \.bookmark.id) { row in
-                        AccessibilityRotorEntry(row.bookmarkAccessibilityLabel, id: row.bookmark.id)
-                    }
-                }
+                .modifier(ListRotor.bookmarks(rows, id: \.bookmark.id, label: { $0.bookmarkAccessibilityLabel }))
             }
         }
     }
@@ -277,7 +272,8 @@ struct BookmarkPanelView: View {
             .voiceOverActions(commandActions(for: bookmark))
             .modifier(RequestedVoiceOverFocus(
                 isTarget: focusRequest.target == .bookmark(bookmark.id),
-                request: focusRequest
+                request: focusRequest,
+                takesKeyboard: { if mode == .list { focusedControl = .bookmark(bookmark.id) } }
             ))
 
             ForEach(BookmarkCommand.rowButtons, id: \.self) { command in
@@ -344,17 +340,8 @@ struct BookmarkPanelView: View {
     }
 
     /// Ask for keyboard focus and the VoiceOver cursor to move to `target`.
-    /// VoiceOver moves after `voiceOverDelay`: by default the short delay
-    /// for a panel already on screen; opening the panel passes a longer one.
-    private func requestFocus(
-        _ target: BookmarkPanelFocusTarget,
-        voiceOverDelay: TimeInterval = Self.restoringVoiceOverDelay
-    ) {
-        focusRequest = BookmarkPanelFocusRequest(
-            target: target,
-            voiceOverDelay: voiceOverDelay,
-            serial: focusRequest.serial + 1
-        )
+    private func requestFocus(_ target: BookmarkPanelFocusTarget) {
+        focusRequest = BookmarkPanelFocusRequest(target: target, serial: focusRequest.serial + 1)
     }
 
     // MARK: - Add Bookmark (Inline)
@@ -563,16 +550,6 @@ extension BookmarkPanelView {
 // MARK: - Operations
 
 extension BookmarkPanelView {
-    /// How long VoiceOver waits before moving into the panel when it opens:
-    /// the sheet must finish presenting first.
-    static let openingVoiceOverDelay: TimeInterval = 1.2
-
-    /// How long VoiceOver waits before moving after an add, edit, or delete.
-    /// The panel is already on screen, so this waits only for the redrawn
-    /// rows, and is short so that VoiceOver moves before the user is likely
-    /// to have moved on, rather than pulling them back afterwards.
-    static let restoringVoiceOverDelay: TimeInterval = 0.3
-
     /// How long keyboard focus waits before moving to a requested control:
     /// time for SwiftUI to draw it, and on opening for the sheet to present.
     static let keyboardFocusDelay: Duration = .milliseconds(150)
@@ -791,6 +768,18 @@ enum BookmarkCommand: CaseIterable {
     }
 }
 
+extension ListRotor {
+    /// Keep the list's bookmark order and each button's complete label,
+    /// including the note and the date it was added.
+    static func bookmarks<Row>(
+        _ rows: [Row], id: @escaping (Row) -> ID, label: @escaping (Row) -> String, proxy: ScrollViewProxy? = nil
+    ) -> Self {
+        Self(name: BookmarkPanelView.title, prepare: { proxy?.scrollTo($0) }) {
+            rows.map { ListRotorEntry(label: label($0), id: id($0)) }
+        }
+    }
+}
+
 struct BookmarkRow: View {
     let bookmark: Bookmark
     /// Text of the heading containing the bookmark, shown under its number
@@ -857,8 +846,6 @@ struct BookmarkRow: View {
 private struct BookmarkPanelFocusRequest: Equatable {
     /// The control to focus; nil until the panel makes its first request.
     var target: BookmarkPanelFocusTarget?
-    /// How long VoiceOver waits before moving to `target`.
-    var voiceOverDelay: TimeInterval = 0
     /// Numbers the requests, so that asking again for the control already
     /// asked for is still a new request.
     var serial = 0
@@ -877,10 +864,12 @@ private struct RequestedVoiceOverFocus: ViewModifier {
     let isTarget: Bool
     /// The panel's latest request.
     let request: BookmarkPanelFocusRequest
+    /// Gives the control the keyboard.
+    let takesKeyboard: @MainActor () -> Void
 
     func body(content: Content) -> some View {
         content
-            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget, delay: request.voiceOverDelay))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget, takesKeyboard: takesKeyboard))
             .id(isTarget ? request.serial : 0)
     }
 }

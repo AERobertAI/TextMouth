@@ -30,6 +30,50 @@ final class SyncFeedTests: XCTestCase {
         SyncMerge.apply(Fixtures.registers(entries), to: library, feeds: feeds, voices: nil)
     }
 
+    /// A record-shaped directory must never be removed recursively. The
+    /// listener can retry after fixing it. Until then this feed still
+    /// projects as present, with Unsubscribe kept separate (B128).
+    @MainActor
+    func testFeedDeletionReachesSyncOnlyAfterTheRecordGoes() async throws {
+        let root = try makeSandboxDirectory("sync-feed-unlink")
+        let folder = root.appendingPathComponent("Feeds", isDirectory: true)
+        let failures = PersistenceFailureCenter()
+        let store = FeedStore(location: .folder(folder), failureCenter: failures)
+        await store.load()
+        let subscription = feed(folderID: UUID())
+        let id = subscription.id
+        store.add(FeedRecord(feed: subscription))
+        store.update(id) { $0.feed.unsubscribedDate = Date() }
+        await store.flush()
+        let file = FeedPaths.recordFile(of: id, in: folder)
+        let original = try Data(contentsOf: file)
+        XCTAssertEqual(store.feedsForSync?.first?.isSubscribed, false)
+        let before = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
+
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let sentinel = file.appendingPathComponent("keep")
+        try original.write(to: sentinel)
+        store.remove(id)
+        XCTAssertEqual(store.feedsForSync?.map(\.id), [id], "still on the queue")
+        await store.flush()
+        XCTAssertEqual(store.unsavedFeedIDs, [id])
+        XCTAssertNotNil(store.removalProblem(id))
+        let waiting = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
+        XCTAssertTrue(SyncMerge.changes(from: before, to: waiting, atLaunch: false).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: sentinel), original)
+
+        try FileManager.default.removeItem(at: file)
+        try original.write(to: file)
+        failures.retry(.feedRecords)
+        await store.flush()
+        XCTAssertTrue(store.unsavedFeedIDs.isEmpty)
+        XCTAssertNil(store.removalProblem(id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        let after = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
+        XCTAssertEqual(SyncMerge.changes(from: before, to: after, atLaunch: false)[.feed(id, .presence)], .null)
+    }
+
     // MARK: Keys
 
     /// A feed's key reads back from its text, and a field this TextMouth doesn't know names no key.
@@ -106,6 +150,40 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertFalse(projection.values.keys.contains { $0.feedID != nil })
     }
 
+    /// Seen, played and deleted rows travel identically. Independently
+    /// subscribed copies share those receipts but unrelated feeds do not.
+    func testReceiptsSurviveSeparateSubscriptionsAndNeverReviveAFeed() throws {
+        let folder = BookFolder(name: "Show")
+        let library = Fixtures.library(folders: [folder])
+        let show = feed(folderID: folder.id)
+        let rows = ["seen", "played", "removed"].map { id in
+            var item = FeedItem(id: id, title: "Private", firstSeen: show.subscribedDate)
+            if id == "played" { item.playedDate = show.subscribedDate }
+            if id == "removed" { item.deletedDate = show.subscribedDate }
+            return item
+        }
+        let record = FeedRecord(feed: show, items: rows)
+        let projected = SyncProjection.of(library, contents: [:], feeds: [record.feed])
+        let receipts = projected.values.compactMap { key, value -> SyncEntry? in
+            guard case .feedSeen = key else { return nil }
+            XCTAssertEqual(SyncKey(text: key.text), key)
+            XCTAssertFalse(key.text.contains("example.com"))
+            XCTAssertEqual(value, .bool(true))
+            return Fixtures.entry(key, value, wall: 9)
+        }
+        XCTAssertEqual(receipts.count, 3)
+        XCTAssertNil(SyncKey(text: "feedSeen/example.com/played"))
+        var local = feed(folderID: folder.id)
+        local.rememberItems([WebFetcher.digest(ofText: "local")])
+        let result = apply(receipts, to: library, feeds: [local])
+        let updated = try XCTUnwrap(result.feeds.feedsToChange.first)
+        XCTAssertEqual(updated.seenItemDigests?.count, 4)
+        XCTAssertTrue(apply(receipts, to: library, feeds: [updated]).feeds.isEmpty)
+        XCTAssertTrue(apply(receipts, to: library, feeds: [feed(address: "https://example.org", folderID: folder.id)]).feeds.isEmpty)
+        let removal = Fixtures.entry(.feed(show.id, .presence), .null, wall: 5)
+        XCTAssertEqual(apply(receipts + [removal], to: library, feeds: [show]).feeds.feedsToRemove, [show.id])
+    }
+
     // MARK: What changed
 
     /// The baseline of `feeds` in `library`, as a device that recorded them holds it.
@@ -153,7 +231,8 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertTrue(SyncMerge.changes(from: known, to: SyncProjection.of(library, contents: [:], feeds: []), atLaunch: true).isEmpty)
     }
 
-    /// A listening option a later TextMouth added is no change here, so no copy without it is recorded (V04).
+    /// A listening option a later TextMouth added is no change here, so no copy without it is recorded (V04). It doesn't
+    /// keep the choices beside it from arriving either.
     func testLaterListeningFieldIsNoChange() {
         let folder = BookFolder(name: "Show")
         let library = Fixtures.library(folders: [folder])
@@ -169,6 +248,13 @@ final class SyncFeedTests: XCTestCase {
         let application = apply([Fixtures.entry(.feed(show.id, .listening), .object(members), wall: 2)], to: library, feeds: [show])
         XCTAssertTrue(application.feeds.feedsToChange.isEmpty)
         XCTAssertTrue(application.appliedKeys.contains(.feed(show.id, .listening)))
+
+        members["predownloadsNext"] = .bool(false)
+        let chosen = apply([Fixtures.entry(.feed(show.id, .listening), .object(members), wall: 3)], to: library, feeds: [show])
+        let options = chosen.feeds.feedsToChange.first?.listeningOptions
+        XCTAssertEqual(options, ListeningOptions(skipsFinished: false, predownloadsNext: false))
+        XCTAssertEqual(options?.unreadable.isEmpty, true, "this feed's options go on syncing")
+        XCTAssertTrue(chosen.appliedKeys.contains(.feed(show.id, .listening)))
     }
 
     /// A baseline holding feed keys saves and reads back as itself.
@@ -213,10 +299,14 @@ final class SyncFeedTests: XCTestCase {
     func testUnknownChoiceIsNotApplied() {
         let folder = BookFolder(name: "Show")
         let mine = feed(folderID: folder.id)
-        let entry = Fixtures.entry(.feed(mine.id, .itemPolicy), .object(["choice": .string("later"), "newestCount": .integer(2)]), wall: 5)
-        let application = apply([entry], to: Fixtures.library(folders: [folder]), feeds: [mine])
-        XCTAssertTrue(application.feeds.feedsToChange.isEmpty)
-        XCTAssertFalse(application.appliedKeys.contains(entry.key))
+        for entry in [
+            Fixtures.entry(.feed(mine.id, .itemPolicy), .object(["choice": .string("later"), "newestCount": .integer(2)]), wall: 5),
+            Fixtures.entry(.feed(mine.id, .listening), .object(["continuation": .string("later"), "skipsFinished": .bool(true)]), wall: 5),
+        ] {
+            let application = apply([entry], to: Fixtures.library(folders: [folder]), feeds: [mine])
+            XCTAssertTrue(application.feeds.feedsToChange.isEmpty, entry.key.text)
+            XCTAssertFalse(application.appliedKeys.contains(entry.key), entry.key.text)
+        }
     }
 
     /// Without this device's feeds nothing is applied, and the application says feed keys wait.
@@ -370,6 +460,26 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(application.feeds.feedsToChange.first).folderID, theirsID)
     }
 
+    /// What the baseline is to hold of feeds where this device ends with another value than the winner's: the
+    /// folder its own was folded into, and, for a feed new here, none of a choice this TextMouth doesn't know.
+    /// Neither is then sent as a change made here, which would replace the other device's choice.
+    func testOwnValuesOfFeeds() {
+        let mine = BookFolder(name: "Show", dateCreated: Date(timeIntervalSince1970: 50_000))
+        let theirs = BookFolder(id: Fixtures.id(60), name: "Show"), other = BookFolder(name: "Other Show")
+        let held = feed(folderID: theirs.id), new = feed(address: "https://example.com/other.xml", folderID: other.id)
+        let mark = Fixtures.entry(.folder(mine.id, .presence), SyncValueCoding.id(theirs.id), wall: 9)
+        let policy = Fixtures.entry(.feed(new.id, .itemPolicy), .object(["choice": .string("later"), "newestCount": .integer(2)]), wall: 8)
+        let application = apply(
+            [mark, Fixtures.entry(.feed(held.id, .folder), SyncValueCoding.id(mine.id), wall: 5)] + entries(of: new, wall: 5) + [policy],
+            to: Fixtures.library(folders: [theirs, other]), feeds: [held]
+        )
+        XCTAssertEqual(application.ownValues[.feed(held.id, .folder)], SyncValueCoding.id(theirs.id))
+        XCTAssertTrue(application.appliedKeys.contains(.feed(held.id, .folder)))
+        XCTAssertEqual(application.feeds.feedsToAdd.map(\.id), [new.id])
+        XCTAssertEqual(application.ownValues[policy.key], .null)
+        XCTAssertFalse(application.appliedKeys.contains(policy.key))
+    }
+
     /// A feed's folder removed on another device (Delete Folder…, or an older TextMouth's Delete
     /// Feed…) leaves the feed without a folder, as on that device: it never takes over the folder
     /// above, which holds a person's books, nor records a move there for every device to follow.
@@ -468,6 +578,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
             subscribedDate: Date(timeIntervalSince1970: 1_000)
         )
         show.itemPolicyOverride = FeedItemPolicy(choice: .onlyNewestListed, newestCount: 3)
+        show.rememberItems([WebFetcher.digest(ofText: "guid:prior")])
         try await world.mac.engine.record(library: macLibrary, feeds: [show])
         _ = try await world.mac.engine.exchange(in: world.folder)
 
@@ -480,6 +591,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let arrived = try XCTUnwrap(onPhone.feeds.feedsToAdd.first)
         XCTAssertEqual(arrived.id, show.id)
         XCTAssertEqual(arrived.folderID, folder.id)
+        XCTAssertEqual(arrived.seenItemDigests, show.seenItemDigests)
         XCTAssertEqual(arrived.itemPolicyOverride, show.itemPolicyOverride)
         try await world.phone.engine.didApply(onPhone, keys: onPhone.appliedKeys)
 
@@ -495,6 +607,38 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let onMac = await world.mac.engine.application(for: macLibrary, feeds: [show], voices: nil)
         XCTAssertEqual(onMac.feeds.feedsToChange.map(\.unsubscribedDate), [phoneFeed.unsubscribedDate])
         XCTAssertTrue(onMac.feeds.feedsToAdd.isEmpty)
+    }
+
+    /// A saved folder must not make an unsaved subscription look like a
+    /// fresh local change when the sync records the library again.
+    func testAPartlySavedMergeDoesNotPublishTheUnsavedFeed() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-partly-saved"))
+        let folder = BookFolder(name: "Interviews")
+        let library = SyncTestFixtures.library(folders: [folder])
+        let show = Feed(
+            feedURL: try XCTUnwrap(URL(string: "https://example.com/interviews.xml")), folderID: folder.id,
+            subscribedDate: Date(timeIntervalSince1970: 1_000)
+        )
+        try await world.mac.engine.record(library: library, feeds: [show])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await world.phone.engine.record(library: Library(), feeds: [])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let landing = await world.phone.engine.application(for: Library(), feeds: [], voices: nil)
+        let arrived = try XCTUnwrap(landing.feeds.feedsToAdd.first)
+        let saved = landing.appliedKeys.filter { $0.feedID == nil }
+        XCTAssertFalse(saved.isEmpty)
+        XCTAssertTrue(landing.appliedKeys.contains(.feed(show.id, .presence)))
+        try await world.phone.engine.didApply(landing, keys: saved)
+        try await world.phone.engine.settleLaunch(library: landing.library, feeds: [arrived])
+        let sent = try await world.phone.engine.record(library: landing.library, feeds: [arrived])
+        XCTAssertEqual(sent.recorded, 0, "The unsaved subscription was sent as a fresh edit")
+
+        // Only the folder survived the restart. The feed must still come in.
+        try world.restart(\.phone)
+        let restarted = try await world.phone.engine.record(library: landing.library, feeds: [])
+        XCTAssertEqual(restarted.recorded, 0)
+        let again = await world.phone.engine.application(for: landing.library, feeds: [], voices: nil)
+        XCTAssertEqual(again.feeds.feedsToAdd.map(\.id), [show.id])
     }
 
     /// One show subscribed apart on both devices is one feed on each; Delete Feed… on the Mac

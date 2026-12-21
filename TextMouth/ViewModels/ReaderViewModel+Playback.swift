@@ -352,9 +352,9 @@ extension ReaderViewModel {
     /// resume may keep using a synthesizer/engine graph bound to the old
     /// Bluetooth device, so the next resume cold-starts the backend at the
     /// saved cursor while preserving the user-facing paused state.
-    func pauseForAudioRouteChange() {
+    func pauseForAudioRouteChange(playingPauseSound: Bool = SoundEffectService.playsPauseAsHeadphonesGo) {
         invalidatePlaybackBackendForAudioRouteChange()
-        pause(playingPauseSound: true)
+        pause(playingPauseSound: playingPauseSound)
     }
 
     /// Mark retained audio state as route-stale without altering playback.

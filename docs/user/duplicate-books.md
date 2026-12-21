@@ -29,7 +29,8 @@ How books are added is in [Adding books](adding-books.md).
       Edits of its audio or of its manifest are not kept."
   - When one copy is played from a recording and the other is read aloud from its text, as a DAISY book is.
     "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings."
-  - Then one more sentence, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of Settings.
+  - On the iPhone, look for replaced edits in [Kept Copies](book-information.md#kept-copies-on-the-iphone).
+  - On the Mac, one more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of Settings.
     "The existing copy's files go to the Trash, but putting them back won't return that copy to your library." while it is on, and "The existing copy's files are deleted permanently and cannot be recovered." while it is off.
   - A copy that is missing chapters adds "The copy just imported is incomplete." and what it lacks.
 - The Replace Existing button's hint says "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings."
@@ -58,6 +59,12 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 Replace Existing makes the new copy the same book as the existing one, under the same ID, so it keeps more than the question names:
 - It keeps the existing copy's date added, its place among the books of its folder when you ordered them by hand, when it was last opened and played, the details you edited by hand in Book Info, and its own voice, speed, pitch, end-of-book choice, and skip units.
   - Everything else is the new copy's: its file and text, and its title and author where you edited neither.
+- It keeps the original audio TextMouth kept for the existing copy, though its audio edits are not kept: the files as they were before their import converted them, the audio as it was before its first edit, and a recording's original take.
+  - Export copies them out (see [Exporting books](exporting-books.md)).
+  - They stay as long as the book: the setting Original audio doesn't delete them.
+  - Where the new copy has other originals of its own, the existing copy's go into a folder beside them, with letters and digits for its name.
+  - When the two copies hold different original takes, nothing is replaced, and the reason says only that a file of that name already exists.
+    Choose Keep Both to keep the two recordings.
 
 ### Places in a text book
 <!-- id: replace-keeps-places-text; keys: bookmarks, reading position, skipped headings, PlaceRelocator, words moved; src: TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/DuplicateReplacement.swift -->
@@ -148,7 +155,10 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - while the existing copy is in use,
   - while its text is being read again in another encoding or with another braille code (see [The Library window](book-information.md)),
   - while something it would keep is only in the cloud, where nothing is downloaded for it,
+  - with sync on, while a file besides the book itself is only in the sync folder or TextMouth can't tell which files need downloading,
   - and while TextMouth moves books between folders or rebuilds its data directory.
+- After Remove Download, you can still use Replace Existing or Reload from Web if only the book's own file or tracks are away.
+  If a transcript, an edit or a saved original is away too, download the book first.
 - The question stays open, nothing has changed, and the reason appears above its buttons, which VoiceOver reads as "Error: " and the sentence, and speaks once as it appears.
 - Once the cause is gone, choose Replace Existing again.
 - With X the title of the existing copy, the sentences are:
@@ -184,6 +194,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - "TextMouth couldn't keep the edited text of the copy in your library beside the new copy's text, so it left both copies as they are."
   - "TextMouth couldn't save the library's index, so it left both copies as they are."
 - Any other failure gives the system's own reason.
+- When a replacement is undone, TextMouth puts back only the files it wrote itself: a change you saved meanwhile stays, and so do the earlier copies.
 
 ## When the replaced copy's files can't be removed
 <!-- id: when-replaced-copy-files-cant; keys: could not be moved to the Trash, Move to Trash instead of deleting, hidden name; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/RemovalWording.swift -->

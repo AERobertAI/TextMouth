@@ -29,6 +29,55 @@ import XCTest
 @MainActor
 final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
+    /// A new import uses an ordinary name in the package and leaves its
+    /// source alone. Near misses, including a non-digest, need no rename.
+    func testReservedSourceIsStagedUnderAnOrdinaryName() throws {
+        let root = try makeSandboxDirectory("reserved-import")
+        let source = root.appendingPathComponent("content.md.edited-notes.txt")
+        let words = Data("Notes from the first meeting.".utf8)
+        try words.write(to: source)
+        model.importFiles(urls: [source], toFolder: folderPath)
+        drainImports()
+        let book = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(try Data(contentsOf: source), words)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, "book.txt")
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.originalFileName, "book.txt")
+
+        for name in ["transcript.json.edited-a.MP3", "contentIndex.json.edited-a.txt",
+                     "bookInfo.json.edited-a.txt", "storeCopy.edited-" + String(repeating: "a", count: 64)] {
+            let staged = FileImportService.stagedFileName(for: root.appendingPathComponent(name))
+            XCTAssertTrue(PackageFileNames.isPackageContentName(staged), name)
+        }
+        for name in ["storeCopy.edited-notes.txt", "content.md.edited.txt", "my.edited-notes.txt"] {
+            XCTAssertEqual(FileImportService.stagedFileName(for: root.appendingPathComponent(name)), name)
+        }
+        let typed = try FileImportService.importText(
+            "A separate note.", title: "A separate note", author: "",
+            fileName: source.lastPathComponent, toFolder: folderPath
+        )
+        XCTAssertEqual(typed.book.bookFileURL.lastPathComponent, "book.txt")
+        let braille = root.appendingPathComponent("bookInfo.json.edited-a.epub")
+        XCTAssertEqual(FileImportService.stagedFileName(for: braille, format: .braille), "book.ebrl")
+    }
+
+    /// Loose DAISY imports have their own staging path. The inventory
+    /// must include the selected OPF, even with a reserved spelling.
+    func testLooseBookKeepsItsEntryUnderTheStagedName() throws {
+        let root = try makeSandboxDirectory("reserved-opf")
+        let name = "transcript.json.edited-draft.opf"
+        var files = DAISYPackageFixtures.packageBook
+        let opf = try XCTUnwrap(files.removeValue(forKey: "book.opf"))
+        files[name] = opf.replacingOccurrences(of: "book.opf", with: name)
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Source", in: root)
+        let source = folder.appendingPathComponent(name)
+        let inventory = try DAISYPackageInventory.make(for: source)
+        let staged = try inventory.copyFiles(into: root.appendingPathComponent("Copy"),
+                                             namingEntry: FileImportService.stagedFileName(for: source))
+        XCTAssertEqual(staged.lastPathComponent, "book.opf")
+        XCTAssertEqual(try Data(contentsOf: source), try Data(contentsOf: staged))
+    }
+
     /// The hosted test root's library index, put back after each test.
     private var sandbox: LibraryIndexSandbox?
     /// The library folder this test imports into, removed when it ends.
@@ -108,6 +157,36 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(opened.ids.isEmpty)
         XCTAssertEqual(model.importProgress.state, ImportProgressState())
         assertAlert(says: "“Copy” is already in your library, as “Rosters”.")
+    }
+
+    /// Only the question withdrawn by Cancel loses its ability to tell
+    /// the count. Declining the other folder normally still tells it.
+    func testWithdrawnFolderRestoresOnlyItsOwnArchiveCounts() {
+        let library = modelWhoseImportsTakeNoTime()
+        library.listenerPlace = { .away }
+        for name in ["First", "Second"] {
+            let request = name == "First"
+                ? ImportRequest(batch: library.importOperationQueue.currentCancellation)
+                : ImportRequest()
+            let books = [Self.bareBook(name + " A"), Self.bareBook(name + " B")]
+            let url = URL(fileURLWithPath: "/Users/reader/\(name).zip")
+            library.importProgress.showArchive(url.lastPathComponent)
+            library.completeZIPImport(ZipImportResult(books: books, failures: [], skippedDuplicates: 3),
+                                      originalURL: url, folderPath: "", request: request)
+        }
+        library.cancelImports()
+        XCTAssertEqual(library.library.books.count, 4)
+        XCTAssertTrue(library.answerCurrentImportDecision(.cancel).succeeded)
+        library.listenerPlace = { .library }
+        library.bringWhatWaitsOnceClosed()
+        // Cancel speaks its immediate feedback independently of the
+        // deferred outcome, even with a simulated listener away.
+        XCTAssertTrue(eventually(within: 10) { self.heard.count >= 2 })
+        let end = ImportProgressWording.finished(batch: "First.zip", imported: 2, skippedDuplicates: 3, failed: 0)
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.cancelling(.atNextStep),
+            SentenceWording.joined([end, ImportCancelled().localizedDescription])
+        ])
     }
 
     /// A ZIP can finish after a matching book joins the library. Only
@@ -522,6 +601,183 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
     }
 
+    /// Put stand-in bytes where the converter or editor kept originals.
+    /// No decoder needs to open these files.
+    @discardableResult
+    private func original(_ bytes: String, in book: Book, at path: String) throws -> URL {
+        let url = book.tmbDirectory.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(bytes.utf8).write(to: url, options: .withoutOverwriting)
+        return url
+    }
+
+    /// Remove Download leaves the originals here. Replace Existing can
+    /// use them without fetching the old book, and the next backup must
+    /// send the new bytes even at the same path, size and date (FU76).
+    func testReplaceAfterRemoveDownloadReachesAnotherDevice() async throws {
+        let sandbox = try makeSandboxDirectory("replace-removed")
+        let source = sandbox.appendingPathComponent("Departures.txt")
+        let first = Data("The train leaves at four.".utf8)
+        let revised = Data("The train leaves at five.".utf8)
+        try first.write(to: source)
+        let old = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+        model.library = Library(books: [old])
+        let kept = ImportAudioConverter.keptOriginalsFolderName + "/Disc/01.flac"
+        try original("kept bytes", in: old, at: kept)
+        let manager = FileManager.default
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: old.filePath)
+
+        // All devices start with the same package and recorded manifest.
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("Drive"))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let storeID = UUID()
+        let staging = sandbox.appendingPathComponent("Staging")
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
+        let prior = try backup.back(up: old.tmbDirectory, bookID: old.id)
+        try backup.markUploaded(package: old.tmbDirectory, bookID: old.id, result: prior)
+        let other = sandbox.appendingPathComponent("Other.tmb")
+        try manager.copyItem(at: old.tmbDirectory, to: other)
+        let removal = StoreRemoval(folder: folder, storeID: storeID, staging: staging)
+        _ = try await removal.removeDownload(of: old.tmbDirectory, bookID: old.id, mayDownload: true)
+        XCTAssertFalse(manager.fileExists(atPath: old.filePath))
+        XCTAssertTrue(StoreFetch.isMissingFiles(old.tmbDirectory))
+        XCTAssertThrowsError(try backup.back(up: old.tmbDirectory, bookID: old.id)) { error in
+            XCTAssertTrue(error is StoreBackup.FilesAreAway)
+        }
+        let removedElsewhere = sandbox.appendingPathComponent("Removed.tmb")
+        try manager.copyItem(at: old.tmbDirectory, to: removedElsewhere)
+
+        // Import a revision from the same source and answer the question
+        // through the shared Mac and iPhone path.
+        try revised.write(to: source)
+        let copy = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: copy.filePath)
+        XCTAssertFalse(model.addBookCheckingDuplicate(copy))
+        let question = try XCTUnwrap(model.importDecisions.current)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let answer = await model.answerImportDecisionOffMain(question.id, with: .replaceExisting)
+        XCTAssertTrue(answer.succeeded, answer.failureMessage ?? "")
+        let book = try XCTUnwrap(model.bookByID(old.id))
+        XCTAssertFalse(manager.fileExists(atPath: old.tmbDirectory.path))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), revised)
+        XCTAssertEqual(try Data(contentsOf: book.tmbDirectory.appendingPathComponent(kept)), Data("kept bytes".utf8))
+        XCTAssertFalse(StoreFetch.isMissingFiles(book.tmbDirectory))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.manifest, prior.manifestName)
+        XCTAssertEqual(StoreBackup.look(at: book.tmbDirectory, bookID: book.id, storeID: storeID,
+                                        recorded: prior.manifestName, held: prior.manifestName), .changed)
+
+        // The old blob stays in the store. Only the new manifest names
+        // the revised bytes, and the other device takes that version.
+        let next = try backup.back(up: book.tmbDirectory, bookID: book.id)
+        XCTAssertNotEqual(next.manifestName, prior.manifestName)
+        XCTAssertTrue(next.manifest.files.contains { $0.path == kept })
+        try backup.markUploaded(package: book.tmbDirectory, bookID: book.id, result: next)
+        let previous = try XCTUnwrap(prior.manifest.files.first { $0.role == "content" })
+        let stored = folder.bookFolder(book.id).appendingPathComponent(previous.blob)
+        XCTAssertEqual(try Data(contentsOf: stored), first)
+        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
+        let update = try await fetch.update(package: other, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(update.changedPaths, [previous.path])
+        XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent(previous.path)), revised)
+        XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent(kept)), Data("kept bytes".utf8))
+        XCTAssertEqual(StoreFetch.pointer(in: other)?.manifest, next.manifestName)
+
+        // A device that also removed its download takes the new manifest
+        // now and gets only the new source when it asks for the book.
+        _ = try await fetch.update(package: removedElsewhere, to: next.manifestName, takesDerivedText: false)
+        let pending = try XCTUnwrap(StoreFetch.pointer(in: removedElsewhere))
+        XCTAssertEqual(pending.manifest, next.manifestName)
+        XCTAssertEqual(pending.files.filter { !$0.onThisDevice }.map(\.path), [previous.path])
+        let sourceThere = removedElsewhere.appendingPathComponent(previous.path)
+        XCTAssertFalse(manager.fileExists(atPath: sourceThere.path))
+        let fetched = try await fetch.fetch(package: removedElsewhere)
+        XCTAssertEqual(fetched, previous.path)
+        XCTAssertEqual(try Data(contentsOf: sourceThere), revised)
+        XCTAssertEqual(try Data(contentsOf: removedElsewhere.appendingPathComponent(kept)), Data("kept bytes".utf8))
+        XCTAssertFalse(StoreFetch.isMissingFiles(removedElsewhere))
+    }
+
+    /// The old package really goes away after the answer. All three
+    /// original export choices must still point at the retained bytes.
+    func testReplacementKeepsOriginalAudioWithoutItsHistory() throws {
+        let sources = try makeSandboxDirectory("kept-audio")
+        try importAudiobook("Side one", in: sources)
+        let old = try XCTUnwrap(model.library.books.first)
+        let folder = ImportAudioConverter.keptOriginalsFolderName
+        let edited = AudioEditPackage.originalFile(forAudioFile: "Side one.wav")
+        try original("track", in: old, at: folder + "/Disc/01.wv")
+        try original("correction", in: old, at: folder + "/Disc/01.wvc")
+        try original("before editing", in: old, at: edited)
+        try original("take", in: old, at: BookOrigin.originalTakeFileName)
+        try original("history", in: old, at: AudioEditPackage.folderName + "/" + AudioEditPackage.historyFileName)
+        try importAudiobook("Side two", in: sources)
+        heard = []
+        XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
+
+        let replacement = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(replacement.id, old.id)
+        XCTAssertNotEqual(replacement.tmbDirectory, old.tmbDirectory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.tmbDirectory.path))
+        let offer = BookExportService.offer(for: replacement)
+        XCTAssertEqual(offer.item(.originalFile)?.files.map(\.path), ["Disc/01.wv", "Disc/01.wvc"])
+        XCTAssertNotNil(offer.item(.originalAudio))
+        XCTAssertNotNil(offer.item(.originalRecording))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: replacement.tmbDirectory).path))
+        for (path, bytes) in [(folder + "/Disc/01.wv", "track"), (folder + "/Disc/01.wvc", "correction"),
+                              (edited, "before editing"), (BookOrigin.originalTakeFileName, "take")] {
+            XCTAssertEqual(try Data(contentsOf: replacement.tmbDirectory.appendingPathComponent(path)), Data(bytes.utf8), path)
+        }
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Side two.wav")])
+    }
+
+    /// Same path and size do not establish equality. A failed commit
+    /// must leave each package exactly its own original.
+    func testOriginalCollisionsCloudRefusalAndUndo() throws {
+        let sources = try makeSandboxDirectory("colliding-originals")
+        try importAudiobook("First", in: sources)
+        try importAudiobook("Second", in: sources)
+        let question = try XCTUnwrap(model.importDecisions.current?.duplicate)
+        let old = question.existing
+        let copy = question.book
+        let path = ImportAudioConverter.keptOriginalsFolderName + "/Disc/01.flac"
+        let before = try original("first", in: old, at: path)
+        let after = try original("first", in: copy, at: path)
+        let cloud = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == "01.flac" })
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy, access: cloud)) { error in
+            XCTAssertEqual(error as? DuplicateReplacement.Refusal, .filesInCloud(title: old.title))
+        }
+        /// The originals kept in `package`, where they really are: a listing
+        /// names the Mac's temporary folder "/private/var", and the path of
+        /// the package "/var".
+        func originals(in package: URL) -> [URL] {
+            ImportAudioConverter.keptOriginals(inPackage: package).map { $0.resolvingSymlinksInPath() }
+        }
+        let same = try DuplicateReplacement.prepare(replacing: old, with: copy)
+        XCTAssertEqual(originals(in: same.movedTo), [after.resolvingSymlinksInPath()])
+        same.undo()
+
+        try Data("other".utf8).write(to: after)
+        let both = try DuplicateReplacement.prepare(replacing: old, with: copy)
+        let files = ImportAudioConverter.keptOriginals(inPackage: both.movedTo)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(try Set(files.map { try Data(contentsOf: $0) }), [Data("first".utf8), Data("other".utf8)])
+        both.undo()
+        XCTAssertEqual(originals(in: copy.tmbDirectory), [after.resolvingSymlinksInPath()])
+        XCTAssertEqual(try Data(contentsOf: before), Data("first".utf8))
+        XCTAssertEqual(try Data(contentsOf: after), Data("other".utf8))
+
+        // A second independent recording cannot use the same take slot.
+        let oldTake = try original("take A", in: old, at: BookOrigin.originalTakeFileName)
+        let newTake = try original("take B", in: copy, at: BookOrigin.originalTakeFileName)
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy))
+        XCTAssertEqual(try Data(contentsOf: oldTake), Data("take A".utf8))
+        XCTAssertEqual(try Data(contentsOf: newTake), Data("take B".utf8))
+    }
+
     // MARK: - What the Import Held
 
     /// A chapter report belongs to the pending copy. Give a small text
@@ -818,7 +1074,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// as a sheet closes, and cut off what was said of an import, so nobody
     /// heard that it had ended (B85). Where VoiceOver tells how it ended an
     /// announcement, the next waits until it has, and one it was cut off in
-    /// is said again, with what was left meanwhile. One that what follows
+    /// is said again before what was left meanwhile. One that what follows
     /// tells of too, as the opening of the book's reader does, is said once.
     func testWordsVoiceOverWasCutOffInAreSaidAgain() {
         let voice = TellingVoice(of: model)
@@ -828,13 +1084,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         voice.end(isWhole: false)
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in."])
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."])
+        voice.end(isWhole: true)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in."])
 
         voice.end(isWhole: true)
         model.tellEnd(ImportEndWords(sentence: "Three is in.", isSaidAtOnce: true, isOneBook: true), isToldOtherwise: true)
         voice.end(isWhole: false)
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in.", "Three is in."])
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in.", "Three is in."])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) })
     }
 
@@ -852,7 +1111,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.tellOfImport("Next.")
         XCTAssertEqual(heard.map(\.words), ["First."])
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["First.", "First. Next."])
+        XCTAssertEqual(heard.map(\.words), ["First.", "First."])
+        voice.end(isWhole: true)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["First.", "First.", "Next."])
         voice.end(isWhole: true)
     }
 
@@ -1244,6 +1506,98 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     #if os(iOS)
+    /// A Delete alert owns its turn even before UIKit puts it on
+    /// screen. Neither the question nor a playback error can displace
+    /// it. A screen leaving the stack gives up its waiting alert.
+    func testOtherPhoneAlertsAndQuestionsShareOneTurn() {
+        let deletion = UUID(), playback = UUID(), gone = UUID()
+        model.requestPhoneAlert(deletion, showing: true)
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        model.requestPhoneAlert(gone, showing: true)
+        model.presentAlert("First")
+        model.requestPhoneAlert(playback, showing: true)
+        model.presentAlert("Second")
+        XCTAssertEqual(model.phoneAlertPresenter, deletion)
+        XCTAssertNil(model.phoneImportSheet)
+        XCTAssertTrue(heard.isEmpty)
+        model.requestPhoneAlert(gone, showing: false)
+        model.requestPhoneAlert(deletion, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .password })
+        XCTAssertNil(model.phoneAlertPresenter)
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "First")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneAlertPresenter == playback })
+        model.tellOfImport("Done")
+        XCTAssertFalse(heard.contains { $0.words == "Done" })
+        model.requestPhoneAlert(playback, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "Second")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.heard.last?.words == "Done" })
+    }
+
+    /// The index recovery's sheet opens with TextMouth, before iOS shows it
+    /// as a cover. A question and an alert of that moment wait until the
+    /// recovery is closed, and an editor doesn't come back over it.
+    func testQuestionsAndAlertsWaitForTheIndexRecovery() {
+        model.isScreenCovered = { false }
+        model.showIndexRecoveryOptions = true
+        model.presentAlert("Later")
+        model.ask(ImportDecision(kind: .textDrafts([]), request: ImportRequest()))
+        waitForWordsAfterAnswers()
+        XCTAssertNil(model.phoneImportSheet, "asked as the recovery opened")
+        XCTAssertFalse(model.showError, "shown as the recovery opened")
+
+        model.showIndexRecoveryOptions = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .decision }, "the question went with the recovery")
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the alert went with the recovery")
+
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.canReturnToText })
+        model.showIndexRecoveryOptions = true
+        XCTAssertFalse(model.canReturnToText)
+    }
+
+    /// New episodes get a turn only after both the question and another
+    /// presenter's alert, even if the news arrived before that alert.
+    func testFeedNewsWaitsForQuestionsAndOtherAlerts() {
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        let playback = UUID()
+        model.requestFeedTurn { [weak model] in model?.presentAlert("Atlas", title: "New Episodes") }
+        model.requestPhoneAlert(playback, showing: true)
+        XCTAssertFalse(model.showError)
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneAlertPresenter == playback })
+        XCTAssertFalse(model.showError)
+        model.requestPhoneAlert(playback, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.errorMessage == "Atlas" })
+        XCTAssertEqual(model.errorTitle, "New Episodes")
+    }
+
+    /// Simulate a presented sheet replaced by another cover. A missing
+    /// sheet must receive a fresh turn with the very same decision.
+    func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {
+        model.watchesPhoneImportSheet = true
+        model.isScreenCovered = { false }
+        try importFile("Rosters")
+        try importFile("Rosters")
+        let first = try XCTUnwrap(PhoneImportQuestion.toShow(in: model))
+        model.isScreenCovered = { true }
+        model.presentAlert("After")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model), first)
+        model.isScreenCovered = { false }
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == nil })
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) == first })
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "After")
+    }
+
     /// Music or a book can keep the process alive for hours. An alert
     /// with no announcement must sleep until the next activation too.
     func testBackgroundAlertSleepsUntilActivationWithoutSpeech() {
@@ -1316,10 +1670,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         /// The voice `model` speaks with from now on.
         init(of model: LibraryViewModel) {
-            model.whenDoneSaying = { _, ended in
+            model.importResults = AnnouncementResults(reports: { true }, playing: { false }, wait: { _, ended in
                 self.tell = ended
                 return true
-            }
+            })
         }
 
         /// Ends the words under way: said to their end, or cut off.
@@ -1333,9 +1687,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// Whether VoiceOver says an announcement posted at `priority` after
     /// the speech under way rather than cutting it off
-    /// (NSAccessibilityPriorityLevel+iOS.swift): on the Mac any priority
-    /// below high, on the iPhone only low, as medium posts there at UIKit's
-    /// default, which interrupts.
+    /// (NSAccessibilityPriorityLevel+iOS.swift). Imports specifically keep
+    /// B85's low priority on the phone.
     private static func waitsForSpeechUnderWay(_ priority: NSAccessibilityPriorityLevel) -> Bool {
         #if os(iOS)
         return priority == .low
@@ -1486,5 +1839,89 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         mainQueue.assertForOverFulfill = false
         DispatchQueue.main.async { mainQueue.fulfill() }
         wait(for: [mainQueue], timeout: 10)
+    }
+}
+
+extension ImportFinishedAfterDuplicateTests {
+    /// Caption folders use the ordinary queue, retain the originals even
+    /// under Delete, and announce each name after the book reaches the library.
+    func testCaptionFolderAddsBooksInOrderAndPreservesTheOriginals() throws {
+        let folder = try makeSandboxDirectory("CaptionFolder")
+        let nested = folder.appendingPathComponent("Part 2", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let first = folder.appendingPathComponent("01.vtt")
+        let second = nested.appendingPathComponent("02.srt")
+        try Data("WEBVTT\n\n00:01 --> 00:02\nFirst.".utf8).write(to: first)
+        try Data("1\n00:01 --> 00:02\nSecond.".utf8).write(to: second)
+        try Data().write(to: folder.appendingPathComponent(".hidden.srt"))
+        useAfterImportingBehavior(.deleteAfterImport)
+        model.importDAISYFolders([folder], toFolder: folderPath)
+        drainImports()
+        XCTAssertEqual(Set(model.library.books.map(\.title)), ["01", "02"])
+        XCTAssertEqual(heard.map(\.words), [first, second].map { ImportProgressWording.finished(book: $0.lastPathComponent) })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+
+        // The same caption again prompts as any other text book does.
+        model.importFiles(urls: [second], toFolder: folderPath)
+        drainImports()
+        XCTAssertEqual(model.importDecisions.current?.duplicate?.existing.title, "02")
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+
+        // Even unrelated tracks leave the whole folder to audio pairing.
+        try Data().write(to: folder.appendingPathComponent("Other.mp3"))
+        XCTAssertTrue(TranscriptPairing.standaloneBooks(in: folder).isEmpty)
+    }
+}
+
+extension ImportFinishedAfterDuplicateTests {
+    /// A picked caption can stand alone even when the matching track
+    /// exists. When both are picked the shared importer keeps only audio.
+    func testCaptionSelectionAndMismatchedFolderNotice() throws {
+        let folder = try makeSandboxDirectory("CaptionSelection")
+        let track = folder.appendingPathComponent("Sample.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        let caption = folder.appendingPathComponent("Sample.vtt")
+        let other = folder.appendingPathComponent("Else.srt")
+        try Data("WEBVTT\n\n00:00 --> 00:00.8\nYes.".utf8).write(to: caption)
+        try Data("1\n00:00 --> 00:00.8\nNo.".utf8).write(to: other)
+        XCTAssertEqual(TranscriptPairing.bookSources([caption]).books, [caption])
+        let picked = TranscriptPairing.bookSources([caption, other, track])
+        XCTAssertEqual(picked.books, [track])
+        XCTAssertEqual(picked.unmatched, [other])
+
+        let result = try importedForTest(folder)
+        XCTAssertEqual(result.book.format, .audio)
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: result.book))
+        XCTAssertEqual(result.notice, TranscriptionWording.transcriptNotAttached(
+            fileName: "Else.srt", reason: TranscriptionWording.howToAttach()
+        ))
+    }
+
+    /// A ZIP of captions is a batch. One beside its audio in a mixed ZIP
+    /// stays a transcript, and one in another folder still becomes a book.
+    func testCaptionArchiveRoutingAndMixedBatch() throws {
+        let text = Data("WEBVTT\n\n00:00 --> 00:00.8\nYes.".utf8)
+        let subRip = Data("1\n00:00 --> 00:00.8\nNo.".utf8)
+        XCTAssertTrue(LibraryViewModel.holdsOnlyTracks(["Sample.wav", "Sample.vtt", "Other.srt"]))
+        XCTAssertFalse(LibraryViewModel.holdsOnlyTracks(["Sample.vtt", "Other.srt"]))
+        let track = try makeSandboxDirectory("CaptionZip").appendingPathComponent("Sample.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "CaptionZip", entries: [
+            "Audio/Sample.wav": try Data(contentsOf: track), "Audio/Sample.vtt": text,
+            "Audio/Unused.srt": subRip, "Separate/Other.srt": subRip, "Index.txt": Data("Notes".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        XCTAssertFalse(LibraryViewModel.isAudioZip(url: archive))
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertEqual(Set(result.books.map(\.format)), [.audio, .subRip, .txt])
+        XCTAssertEqual(result.books.count, 3)
+        let audio = try XCTUnwrap(result.books.first { $0.format == .audio })
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: audio))
+        let book = try XCTUnwrap(result.books.first { $0.format == .subRip })
+        XCTAssertEqual(try openedContent(of: book).allText, "No.")
+        XCTAssertEqual(result.failures.map(\.fileName), ["Unused.srt"])
+        XCTAssertTrue(result.keepsOriginal)
     }
 }

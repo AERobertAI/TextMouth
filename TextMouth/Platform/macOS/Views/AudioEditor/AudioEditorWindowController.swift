@@ -183,8 +183,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
 
     /// The question asked about `model`'s unsaved edits, as its window closes
     /// or TextMouth quits, explained by `explanation`: Save, the default
-    /// button, then Discard, then Cancel, which AppKit gives the Escape key
-    /// by its title.
+    /// button, then Discard, then Cancel on Escape in every language.
     private static func unsavedEditsQuestion(about model: AudioEditorModel, explanation: String) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -192,7 +191,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         alert.informativeText = explanation
         alert.addButton(withTitle: AudioEditorWording.saveButton)
         alert.addButton(withTitle: AudioEditorWording.discardButton)
-        alert.addButton(withTitle: AudioEditorWording.cancelButton)
+        alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
         return alert
     }
 

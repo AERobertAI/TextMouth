@@ -20,45 +20,157 @@ enum PhoneImportCopyPlan {
     /// import makes from it.
     static let roomFactor: Int64 = 2
 
-    /// Which scratch folder each of the items named `names` is copied into, as the index of the
-    /// item whose folder it shares: its own, except for the first page file picked with a Kindle
-    /// book (`KindlePageFile.pairing(ofItemNamed:)`), which shares the first such book's, so the
-    /// book's import finds it beside the book and keeps it (DR13). A further page file for the
-    /// same book has a folder of its own, as one picked without its book has: its copy keeps its
-    /// own name, meets no other copy, and is refused as the Mac refuses it, under its own name.
-    static func folderSharing(forItemsNamed names: [String]) -> [Int] {
-        let pairings = names.map(KindlePageFile.pairing(ofItemNamed:))
-        // The first book of each name.
-        var books: [String: Int] = [:]
-        for (index, pairing) in pairings.enumerated() {
-            if let pairing, !pairing.isPageFile, books[pairing.stem] == nil { books[pairing.stem] = index }
+    /// A companion and its book must reach the shared importer as neighbors.
+    /// Kindle and audio files with the same name have independent companions.
+    private struct Pair: Hashable {
+        let stem: String
+        let audio: Bool
+        var parent: String? = nil
+    }
+
+    /// Share the first matching book's folder with one companion of each
+    /// extension. Additional copies keep their own folders and cannot overwrite
+    /// each other. WebVTT preference is decided by TranscriptPairing as on Mac.
+    static func folderSharing(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [Int] {
+        var books: [Pair: Int] = [:]
+        var companions: [Pair: [String: Int]] = [:]
+        var firstTrack: [String: Int] = [:]
+        var wavPacks: [Pair: Int] = [:]
+        let correction = OwnAudioFormat.wavPack.companionExtension
+        for (index, name) in names.enumerated() {
+            let pair: Pair
+            let companion: String?
+            if let kindle = KindlePageFile.pairing(ofItemNamed: name) {
+                pair = Pair(stem: kindle.stem, audio: false)
+                companion = kindle.isPageFile ? KindlePageFile.fileExtension : nil
+            } else {
+                let url = URL(fileURLWithPath: name, isDirectory: false)
+                let ext = url.pathExtension.lowercased()
+                let caption = TimedTextFormat.cueFileFormat(forExtension: ext)
+                guard caption != nil || ext == correction || BookFormat.audio.fileExtensions.contains(ext) else { continue }
+                // Preserve the source parent before each copy gets its own
+                // UUID. Otherwise different folders' 01 files can pair.
+                let parent = source(index)?.deletingLastPathComponent().standardizedFileURL.path
+                pair = Pair(stem: CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), audio: true, parent: parent)
+                companion = ext == correction ? ext : caption?.fileExtension
+                if OwnAudioFormat.wavPack.fileExtensions.contains(ext), wavPacks[pair] == nil {
+                    wavPacks[pair] = index
+                }
+                if companion == nil, let parent, firstTrack[parent] == nil { firstTrack[parent] = index }
+            }
+            if let companion {
+                if companions[pair]?[companion] == nil { companions[pair, default: [:]][companion] = index }
+            } else if books[pair] == nil {
+                books[pair] = index
+            }
         }
-        // The books that have taken their page file.
-        var pagedBooks: Set<Int> = []
-        return pairings.enumerated().map { index, pairing in
-            guard let pairing, pairing.isPageFile, let book = books[pairing.stem],
-                  pagedBooks.insert(book).inserted else { return index }
-            return book
+        var folders = Array(names.indices)
+        for (pair, files) in companions {
+            // Keep an unmatched caption beside selected audio too, under
+            // its own name. The importer will explain Attach Transcript.
+            let book = books[pair] ?? pair.parent.flatMap { firstTrack[$0] }
+            for (ext, index) in files {
+                // A correction must belong to a .wv, even if the selection
+                // also holds a same-stem MP3. It never uses the caption fallback.
+                if let owner = ext == correction ? wavPacks[pair] : book { folders[index] = owner }
+            }
         }
+        return folders
     }
 
     /// Where each of the items named `names` is copied, in one pass: the item whose scratch
     /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
-    /// keeps its item's own name (a book's title comes from it), except the page file that shares
-    /// a Kindle book's folder, which takes the book's name with the extension `apnx` (FU53). The
+    /// keeps its item's own name (a book's title comes from it), except a matching caption or page
+    /// file, which takes the book's stem and a lowercase extension (FU53). The
     /// book's import looks for its page file under the book's own name with `apnx` or `APNX`
     /// only, and the iPhone's disk tells case apart, so `harbour.APNX` picked with `Harbour.azw3`
-    /// is copied as `Harbour.apnx`. No two copies meet in one folder: a folder holds one item, or
-    /// a book and its page file, whose extensions differ.
-    static func copyPlaces(forItemsNamed names: [String]) -> [(folder: Int, name: String)] {
-        folderSharing(forItemsNamed: names).enumerated().map { index, folder in
+    /// is copied as `Harbour.apnx`. A folder holds at most one companion per stem and extension.
+    static func copyPlaces(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [(folder: Int, name: String)] {
+        folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
             // Spelled as the book's import spells the page file beside the book's copy
             // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name: a name,
             // not a path, so `isDirectory` spares a look at the disk.
             let book = URL(fileURLWithPath: names[folder], isDirectory: false)
-            let pageFileName = book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent
-            return (folder, pageFileName)
+            let ext = (names[index] as NSString).pathExtension.lowercased()
+            if TimedTextFormat.cueFileFormat(forExtension: ext) != nil,
+               CompanionFiles.caseFolded((names[index] as NSString).deletingPathExtension)
+                != CompanionFiles.caseFolded(book.deletingPathExtension().lastPathComponent) {
+                return (folder, names[index])
+            }
+            return (folder, book.deletingPathExtension().appendingPathExtension(ext).lastPathComponent)
+        }
+    }
+
+    /// Mirror only picked lists, audio and their companions below the outermost
+    /// picked list's parent. Never build a destination from a playlist entry,
+    /// or enumerate the source folder. Nested lists can share one track.
+    static func scratchFolders(for items: [PhoneImportCopyItem], owners: [Int], in temporary: URL) -> [URL] {
+        var folders = items.map { _ in scratchFolder(in: temporary, id: UUID()) }
+        var roots: [[String]: URL] = [:]
+        for (index, item) in items.enumerated() where !item.isFolder {
+            guard let file = item.files.first?.source else { continue }
+            guard M3UPlaylist.isPlaylist(file) || CueSheet.isCueSheet(file) else { continue }
+            let parent = item.source.standardizedFileURL.deletingLastPathComponent().pathComponents
+            if roots[parent] == nil { roots[parent] = folders[index] }
+        }
+        if !roots.isEmpty {
+            var placed = Set<String>()
+            let audio = Set(BookFormat.audio.fileExtensions)
+            for (index, item) in items.enumerated() where !item.isFolder && owners[index] == index {
+                guard let file = item.files.first?.source else { continue }
+                guard M3UPlaylist.isPlaylist(file) || CueSheet.isCueSheet(file)
+                    || audio.contains(file.pathExtension.lowercased()) else { continue }
+                let parent = item.source.standardizedFileURL.deletingLastPathComponent()
+                // A second selection of the same file keeps its own UUID.
+                guard placed.insert(parent.appendingPathComponent(item.name, isDirectory: false).path).inserted else {
+                    folders[index] = scratchFolder(in: temporary, id: UUID())
+                    continue
+                }
+                var prefix: [String] = []
+                var destination: URL?
+                for part in parent.pathComponents {
+                    if let base = destination {
+                        destination = base.appendingPathComponent(part, isDirectory: true)
+                    } else {
+                        prefix.append(part)
+                        destination = roots[prefix]
+                    }
+                }
+                if let destination { folders[index] = destination }
+            }
+        }
+        return owners.map { folders[$0] }
+    }
+
+    /// Once the last download has finished, resolve against the scratch tree
+    /// just as the shared importer will. Leave malformed lists to that importer
+    /// for its precise error. Only the tracks actually used lose a separate row.
+    static func bookCopies(_ copies: [URL], cancellation: ImportCancellation) -> [URL] {
+        // The resolver uses realpath, while the picker may omit /private.
+        func key(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+        var used = Set<String>()
+        for copy in copies {
+            if cancellation.isCancelled { return [] }
+            guard !copy.hasDirectoryPath else { continue }
+            if M3UPlaylist.isPlaylist(copy), let list = try? M3UPlaylist.read(at: copy), !list.isStreaming {
+                let resolved = list.resolve(inFolder: copy.deletingLastPathComponent())
+                for track in FileImportService.distinctTracks(of: resolved).tracks { used.insert(key(track.url)) }
+            } else if CueSheet.isCueSheet(copy),
+                      let sheet = try? CueSheetArrangement.arranging(sheetAt: copy, measure: { _ in [:] }) {
+                for track in sheet.files { used.insert(key(track.url)) }
+            }
+        }
+        // Match before removing tracks, so a listed WavPack track takes
+        // its correction too. A lone correction stays for its own refusal.
+        let books = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            copies, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
+            companionOf: OwnAudioConverter.companion(of:))
+        guard !used.isEmpty else { return books }
+        // Keep the caption beside its track for publishTracks, without also
+        // handing it to the library as a standalone text book.
+        return TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(books).filter {
+            !used.contains(key($0))
         }
     }
 
@@ -69,8 +181,8 @@ enum PhoneImportCopyPlan {
 
     /// The scratch folder of one item: `tmp/PhoneImport/<id>`, a folder of
     /// its own, so two items with one name never meet. The copy inside keeps
-    /// the item's own name, since the book's title comes from it; only a Kindle
-    /// book's page file takes its book's name (`copyPlaces(forItemsNamed:)`).
+    /// the item's own name, since the book's title comes from it; only a
+    /// companion takes its book's name (`copyPlaces(forItemsNamed:)`).
     static func scratchFolder(in temporary: URL, id: UUID) -> URL {
         scratchRoot(in: temporary).appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -98,7 +210,8 @@ enum PhoneImportCopyPlan {
         let prefix = "."
         let suffix = ".icloud"
         guard name.hasPrefix(prefix), name.hasSuffix(suffix), name.count > prefix.count + suffix.count else { return nil }
-        return String(name.dropFirst(prefix.count).dropLast(suffix.count))
+        let file = String(name.dropFirst(prefix.count).dropLast(suffix.count))
+        return file == "." || file == ".." ? nil : file
     }
 
     /// Whether `url` lies inside `folder`, comparing their standardized,
@@ -252,8 +365,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
             if !DatalessFiles.isDataless(file.source), FileManager.default.fileExists(atPath: file.source.path) {
                 downloaded += 1
             }
-            let values = try? file.source.resourceValues(forKeys: [.fileAllocatedSizeKey])
-            localBytes += Int64(values?.fileAllocatedSize ?? 0)
+            localBytes += SyncFolderIO.allocatedBytes(of: file.source) ?? 0
         }
         return PhoneImportStallWatch.Marker(downloadedFiles: downloaded, localBytes: localBytes)
     }
@@ -276,6 +388,11 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         for (index, file) in files.enumerated() {
             guard !cancellation.isCancelled else { throw ImportCancelled() }
             let readURL = index < grantedURLs.count ? grantedURLs[index] : file.source
+            // Never put a link in a scratch tree where a later track or
+            // playlist could follow it out of the chosen files.
+            if !isFolder, try readURL.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true {
+                throw CocoaError(.fileReadNoPermission)
+            }
             let destination = isFolder ? itemCopy.appendingPathComponent(file.relativePath) : itemCopy
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try manager.copyItem(at: readURL, to: destination)
@@ -308,7 +425,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 final class PhoneImportCopyRun {
     /// How a run ended.
     enum Outcome: Equatable, Sendable {
-        /// Every item was copied: their copies, in the order given.
+        /// Every item was copied. The library receives the books in selection order.
         case copied([URL])
         /// There wasn't room for twice the items' size.
         case noRoom
@@ -438,8 +555,10 @@ final class PhoneImportCopyRun {
             // Constants, for the closure that crosses to the main thread.
             let plan = planned
             let ending = failure
+            let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: plan.map(\.name)) { plan[$0].source }
+            let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
-                run?.planned(plan, scoped: scoped, failure: ending)
+                run?.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
             }
         }
     }
@@ -455,15 +574,11 @@ final class PhoneImportCopyRun {
 
     /// Takes the plan made on the work queue: copies its first item, or ends
     /// with `failure`.
-    private func planned(_ planned: [PhoneImportCopyItem], scoped: [URL], failure: Outcome?) {
+    private func planned(_ planned: [PhoneImportCopyItem], folders: [URL], names: [String], scoped: [URL], failure: Outcome?) {
         scopedURLs = scoped
         items = planned
-        // A folder for each item, but one shared by a book and the page file picked with it,
-        // which is copied under the book's name.
-        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: planned.map(\.name))
-        copyNames = places.map(\.name)
-        let ids = planned.indices.map { _ in UUID() }
-        folders = places.map { PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: ids[$0.folder]) }
+        copyNames = names
+        self.folders = folders
         if let failure {
             finish(failure)
         } else if endingReason != nil {
@@ -481,7 +596,14 @@ final class PhoneImportCopyRun {
             return
         }
         guard index < items.count else {
-            finish(.copied(copies))
+            // Reading the lists belongs off the main thread. Keep this run
+            // active until resolution finishes, including across Cancel.
+            let copies = copies
+            let cancellation = cancellation
+            workQueue.async { [self] in
+                let books = PhoneImportCopyPlan.bookCopies(copies, cancellation: cancellation)
+                DispatchQueue.main.async { self.finish(self.endingReason ?? .copied(books)) }
+            }
             return
         }
         let item = items[index]

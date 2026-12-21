@@ -45,7 +45,7 @@ Which settings it carries, by Settings tab:
 Voice: selectedVoiceID, wordsPerMinute (50 to 650), pitchMultiplier (0.5 to 2), and selectedLanguage.
 
 ### Playback settings
-<!-- id: playback-settings; keys: skipForwardUnit, rewindSmartMode, endOfBookBehavior, nextBookWindow, sleepFadeOutDuration, showsPageInReader, asksBeforeOpeningWebLinks, usesBookStyle; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/NextBookWindow.swift -->
+<!-- id: playback-settings; keys: skipForwardUnit, rewindSmartMode, endOfBookBehavior, nextBookWindow, sleepFadeOutDuration, showsPageInReader, asksBeforeOpeningWebLinks, usesBookStyle; src: TextMouth/Phone/PhoneDefaults.swift, TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/NextBookWindow.swift -->
 
 Playback: skipForwardUnit, skipBackwardUnit, shiftSkipForwardUnit, shiftSkipBackwardUnit, rewindOnResumeUnit, rewindSmartMode, rewindSmartThreshold, punctuationPauseLevel, autoPlayOnNavigate, endOfBookBehavior,
 
@@ -56,6 +56,8 @@ Playback: skipForwardUnit, skipBackwardUnit, shiftSkipForwardUnit, shiftSkipBack
   They are the Formatted Text group's Highlight each word, Play from VoiceOver's place, Ask before opening web links, and Use the book's style.
   See [Formatted text: following the speech](settings.md#formatted-text-following-the-speech).
   The iPhone's Settings has them under Reading, and config.json holds them for both.
+
+On the iPhone, the [skip steps](reader-on-iphone.md#what-voiceover-passes-in-order) you choose in Navigation for text and audio are saved separately on that device, outside config.json.
 
 ### Audiobooks settings
 <!-- id: audiobooks-settings; keys: defaultAudioSpeed, defaultAudioPitch, audiobook speed, audiobook pitch, Audiobooks group, FR74, FR81, FU34; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Services/AudioPitch.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
@@ -145,8 +147,13 @@ It chooses the characters for books imported from then on, and the Export dialog
 Sounds: soundEffectsEnabled, soundEffectsVolume (0 to 1, in hundredths), and soundEffectAssignments, an object naming each playback event as Settings shows it, with the sound it plays; "None" plays nothing.
 An event the file leaves out keeps its sound.
 
+A sound of macOS goes by its name, such as "Glass".
+TextMouth's own go by these names on every device: "tm-twoUp", "tm-twoDown", "tm-threeUp", "tm-threeDown", "tm-highUp", "tm-highDown", "tm-lowTone", "tm-highTone", "tm-doubleTap", "tm-tripleTap", "tm-peak", and "tm-dip".
+The file keeps a name that this device has no sound for, since another device may have it.
+Here the event plays its default sound, and the debug log says so.
+
 ### Storage settings
-<!-- id: storage-settings; keys: logLocation, recordingOriginalPolicy, recordingOriginalDays, useInstalledFFmpeg, importDeleteBehavior, keepsOriginalOfConvertedAudio; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/AudioOriginalPolicy.swift -->
+<!-- id: storage-settings; keys: logLocation, recordingOriginalPolicy, recordingOriginalDays, useInstalledFFmpeg, importDeleteBehavior, keepsOriginalOfConvertedAudio; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/AudioOriginalPolicy.swift -->
 
 Storage: logLocation, where the diagnostic logs are written ("dataDirectory", the default, or "machine");
 
@@ -155,6 +162,10 @@ Storage: logLocation, where the diagnostic logs are written ("dataDirectory", th
 - useInstalledFFmpeg, whether an installed ffmpeg runs the audio editor's filters (true by default), and nothing else: the import of formats only ffmpeg reads ignores it;
 - audioEditorPreviewsFilters and audioEditorPlaysAfterMoves, whether the editor's Apply Filter previews a filter before applying it, and whether the editor plays half a second at the cursor after each move (both true by default);
 - and importDeleteBehavior ("Keep Original", "Delete After Import", or "Ask Each Time"), confirmBeforeDelete, moveToTrashInsteadOfDeleting, and keepsOriginalOfConvertedAudio (false by default), whether an import keeps the original of the audio it converts, which config.json alone keeps.
+
+The iPhone keeps [how long to retain removed books](settings-storage.md#recently-deleted-on-the-iphone) on the device, outside config.json.
+The choice for original audio in this file applies when you save a recording or edit.
+See [The original audio](editing-audio.md#the-original-audio) for what happens to earlier recordings.
 
 ### Miscellaneous settings
 <!-- id: miscellaneous-settings; keys: bluetoothMonitoringEnabled, bluetoothDisconnectDelay, restartTimerGestureEnabled, restartTimerGesturePattern, restartTimerGestureWindow; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift -->
@@ -247,7 +258,7 @@ TextMouth writes the choice in force.
 A missing or empty value, or a name that is not exactly one of these, leaves the current choice as it is.
 
 ### Feeds settings
-<!-- id: feeds-settings; keys: feedRefreshAtLaunch, feedRefreshIntervalHours, feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, feedNotifications; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/FeedSettings.swift -->
+<!-- id: feeds-settings; keys: feedRefreshAtLaunch, feedRefreshIntervalHours, feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, feedNotifications; src: TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/FeedSettings.swift -->
 
 Feeds: feedRefreshAtLaunch (true by default);
 
@@ -255,7 +266,8 @@ Feeds: feedRefreshAtLaunch (true by default);
 - feedItems, the List and download choice (see Listing and downloading, under [Podcasts and article feeds](feed-downloads.md)): "everyListedNewestDownloaded", the default, "everyListedDownloadsByHand", or "onlyNewestListed", a name TextMouth doesn't know, or none, leaving the choice as it is;
 - feedNewestCount, the number that goes with it (1 to 2,000, the default 5; a number outside reads as the nearer of the two);
 - feedDeleteDownloadsDaysAfterPlayed (0, at once, to 365, the default 1, or -1 never; any negative number reads as -1);
-- and feedRefreshAlert and feedNotifications (false by default), whether a refresh TextMouth makes by itself that brings new items shows an alert, and posts a notification for each feed.
+- and feedRefreshAlert and feedNotifications (false by default), whether an automatic refresh that finds new items shows an alert or posts notifications.
+  The Mac posts one notification per feed and the [iPhone](feeds-on-iphone.md#new-episodes-and-articles) one for the background refresh.
 
 feedKeepEntries and feedAutoDownload, which feedItems and feedNewestCount replaced, are no longer read from config.json or written to it: the first launch of the version that replaced them moved them to the choice, once, and left them in the preferences as they were.
 

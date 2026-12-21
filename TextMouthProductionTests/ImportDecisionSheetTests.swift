@@ -121,6 +121,33 @@ final class ImportDecisionSheetTests: XCTestCase {
         }
     }
 
+    /// The launch's question about unsaved text is announced like any other
+    /// and sends VoiceOver nowhere, since the user names each new place it is
+    /// sent to (B104); a duplicate's still sends it to Keep Both. Return
+    /// continues the text, and Escape is Not Now.
+    func testTheQuestionAboutUnsavedTextIsAnnouncedAndSendsVoiceOverNowhere() throws {
+        checkVoiceOverStarts(on: "Keep Both", in: makeSheet(for: Self.duplicateQuestion(), answers: CallLog()))
+
+        let draft = TextDraft(title: "Minutes", author: "", text: "Paid in full.", folderPath: "", addsToReadingList: false)
+        let decision = ImportDecision(kind: .textDrafts([draft]), request: ImportRequest())
+        let answers = CallLog<ImportDecisionAnswer>()
+        let announced = CallLog<String>()
+        let sheet = makeSheet(for: decision, answers: answers) { announced.record($0) }
+        try withHostedView(sheet, until: { $0.fittingSize.height > 0 }) { hostingView in
+            XCTAssertTrue(waitUntil(timeout: 10) { !announced.calls.isEmpty }, "the question was never announced")
+            XCTAssertEqual(announced.calls, ["New Book from Text. Continue editing your unsaved text?"])
+            // The announcement follows the moment VoiceOver would have been sent at.
+            XCTAssertEqual(descendants(of: hostingView, as: VoiceOverFocusTriggerView.self).count, 0, "VoiceOver was sent somewhere")
+            guard pressKeyEquivalent(.return, in: hostingView) else {
+                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
+            }
+            XCTAssertTrue(waitUntil { answers.calls == [.continueDrafts] }, "Return answered \(answers.calls)")
+            // Dimmed for a moment while the answer is carried out.
+            XCTAssertTrue(waitUntil { pressKeyEquivalent(.escape, in: hostingView) }, "Escape was never taken")
+            XCTAssertTrue(waitUntil { answers.calls == [.continueDrafts, .cancel] }, "Escape answered \(answers.calls)")
+        }
+    }
+
     // MARK: - Fixtures
 
     /// A duplicate's question about books that exist only in memory.
@@ -142,8 +169,12 @@ final class ImportDecisionSheetTests: XCTestCase {
     }
 
     /// The sheet for `decision`, alone and the only question, recording its
-    /// answers in `answers` and announcing nothing.
-    private func makeSheet(for decision: ImportDecision, answers: CallLog<ImportDecisionAnswer>) -> ImportDecisionSheet {
+    /// answers in `answers` and announcing through `announce`, at first nothing.
+    private func makeSheet(
+        for decision: ImportDecision,
+        answers: CallLog<ImportDecisionAnswer>,
+        announce: @escaping @MainActor (String) -> Void = { _ in }
+    ) -> ImportDecisionSheet {
         ImportDecisionSheet(
             decision: decision,
             wording: ImportDecisionWording(for: decision, position: 1, total: 1, movesToTrash: true),
@@ -152,7 +183,7 @@ final class ImportDecisionSheetTests: XCTestCase {
                 answers.record(answer)
                 return .success(nil)
             },
-            announce: { _ in }
+            announce: announce
         )
     }
 

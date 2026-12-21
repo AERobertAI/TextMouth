@@ -143,8 +143,8 @@ final class PhoneImportBranchTests: XCTestCase {
     // MARK: - What an Import Says
 
     /// What an import says unasked, a batch's quarters and how it ended, waits
-    /// for the speech under way: at low priority on iOS, where medium
-    /// interrupts, and at medium on the Mac. On iOS a quarter is said only
+    /// for the speech under way: explicitly low on iOS, medium on the
+    /// Mac. Both now queue on iOS. On iOS a quarter is said only
     /// while no book plays, and an import's end however short the import was.
     func testAnImportSpeaksSoftlyOnThePhone() throws {
         let source = try Self.source("ViewModels/ImportProgress.swift")
@@ -154,7 +154,7 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(try Self.iOSBranch(after: quarterStart, in: source).contains("guard !isBookPlaying() else { return }"))
         let quarter = try XCTUnwrap(source.components(separatedBy: quarterStart).last?.components(separatedBy: "\n    }\n").first)
         XCTAssertTrue(quarter.contains("Self.announceUnasked("))
-        XCTAssertTrue(source.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
+        XCTAssertTrue(source.contains("VoiceOverAnnouncer.announceProgress(words, priority: unaskedPriority)"))
         let isAwaited = "let isAwaited = ranLong || state.isCancelling || chapterNaming != nil"
         XCTAssertTrue(try Self.iOSBranch(after: isAwaited, in: source).contains("let saysOneBookAtOnce = true"))
         // The Mac's lines, in their #else branches.

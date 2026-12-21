@@ -35,3 +35,7 @@ audioEditor.chaptersNotReadBack
 phoneImport.onlyOnTheMacNote
 phoneImport.convertedAudioRefusal
 phoneImport.wordSixOrNinetyFiveRefusal
+audioEditingSettings.cleanup
+phoneRow.removalMessage.permanently
+phoneSettings.ignoreArticles
+recent.final

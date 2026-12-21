@@ -276,49 +276,49 @@ final class NextBookWindowTests: XCTestCase {
         XCTAssertLessThan(caption, window, "the new pop-up splits When book ends from its caption")
     }
 
-    /// A window no trigger has posted in has a post count of zero, and a
-    /// window with no marked element has nothing for a switched window's check
-    /// to place focus on: it does nothing.
+    /// A window no marked element has come into has an arrival count of
+    /// zero, and a window with no marked element has nothing for a switched
+    /// window's check to place focus on: it does nothing.
     func testAWindowNoTriggerPostedInHasNoPostsAndNoMarkedElement() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.titled], backing: .buffered, defer: true
         )
         window.isReleasedWhenClosed = false
-        XCTAssertEqual(StandardVoiceOverFocusTriggerView.focusPostCount(of: window), 0)
-        XCTAssertNil(StandardVoiceOverFocusTriggerView().findMarkedElement(in: window))
+        XCTAssertEqual(VoiceOverLanding.shared.arrivalCount(of: window), 0)
+        XCTAssertNil(VoiceOverLanding.markedElement(in: window))
         XCTAssertEqual(SwitchedWindowFocus.checkDelay, 1.6)
     }
 
-    /// A window an earlier book's trigger posted in has a non-zero count at the
-    /// load, which is no reason for the check to place focus or not to: it
-    /// places only if no trigger posted since, in the key window.
+    /// A window an earlier book's marked element came into has a non-zero
+    /// count at the load, which is no reason for the check to place focus or
+    /// not to: it places only if none came since, in the key window.
     func testASwitchedWindowPlacesFocusOnlyWhenNoTriggerPostedSinceTheLoad() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.titled], backing: .buffered, defer: true
         )
         window.isReleasedWhenClosed = false
-        StandardVoiceOverFocusTriggerView.noteFocusPost(in: window)
-        StandardVoiceOverFocusTriggerView.noteFocusPost(in: window)
-        let atTheLoad = StandardVoiceOverFocusTriggerView.focusPostCount(of: window)
+        VoiceOverLanding.shared.markedElementAppeared(in: window)
+        VoiceOverLanding.shared.markedElementAppeared(in: window)
+        let atTheLoad = VoiceOverLanding.shared.arrivalCount(of: window)
         XCTAssertEqual(atTheLoad, 2, "The earlier book's posts are not counted")
 
         XCTAssertTrue(SwitchedWindowFocus.shouldPlace(
             postsAtTheLoad: atTheLoad,
-            postsNow: StandardVoiceOverFocusTriggerView.focusPostCount(of: window),
+            postsNow: VoiceOverLanding.shared.arrivalCount(of: window),
             windowIsKey: true
         ), "Nothing posted since the load, so the check places focus")
         XCTAssertFalse(SwitchedWindowFocus.shouldPlace(
             postsAtTheLoad: atTheLoad,
-            postsNow: StandardVoiceOverFocusTriggerView.focusPostCount(of: window),
+            postsNow: VoiceOverLanding.shared.arrivalCount(of: window),
             windowIsKey: false
         ), "A window that is not key is left alone")
 
-        StandardVoiceOverFocusTriggerView.noteFocusPost(in: window)
+        VoiceOverLanding.shared.markedElementAppeared(in: window)
         XCTAssertFalse(SwitchedWindowFocus.shouldPlace(
             postsAtTheLoad: atTheLoad,
-            postsNow: StandardVoiceOverFocusTriggerView.focusPostCount(of: window),
+            postsNow: VoiceOverLanding.shared.arrivalCount(of: window),
             windowIsKey: true
         ), "The trigger posted after the load, so the check says nothing more")
     }

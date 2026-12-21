@@ -15,10 +15,7 @@ enum PhoneBookRereadChoices {
     /// How long a row waits before it acts, once its list of choices has
     /// closed or Keep This Code was pressed: the app's own wait after a
     /// sheet closes (`VoiceOverAnnouncer.afterSheetDelay`), as the library's
-    /// lists of choices wait. VoiceOver's focus is back on the row by then,
-    /// since it is returned after the shorter `PhoneListFocus.settleDelay`,
-    /// so the question that follows, or a refusal's words, come after that
-    /// landing and are not cut off by it. No time of this row's own.
+    /// lists of choices wait. This does not guarantee that an unusually late landing has finished.
     static let waitAfterListCloses: Duration = .seconds(VoiceOverAnnouncer.afterSheetDelay)
 
     /// The choices of a row whose list has no groups (Text Encoding, Braille

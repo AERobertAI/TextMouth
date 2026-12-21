@@ -84,7 +84,7 @@ final class PhoneBookManifestEditing {
     init(
         sessions: BookManifestEditSessions = .shared,
         preferences: UserDefaults = TextMouthRuntime.current.preferences,
-        announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
+        announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.sayResult($0) }
     ) {
         self.sessions = sessions
         self.preferences = preferences

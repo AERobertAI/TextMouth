@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Which element of the New Recording screen VoiceOver's focus is asked onto.
-private enum PhoneRecordElement: Hashable, Sendable {
+enum PhoneRecordElement: Hashable, Sendable {
     /// The Microphone row, where the screen opens, and where its list of
     /// microphones returns.
     case microphone
@@ -10,6 +10,11 @@ private enum PhoneRecordElement: Hashable, Sendable {
     /// One of the recordings left behind, by its file: the first is where a
     /// screen launch opened on them starts.
     case recovered(URL)
+
+    /// Only a launch recovering a take starts anywhere other than Microphone.
+    static func opening(_ recovered: URL?) -> Self {
+        recovered.map(Self.recovered) ?? .microphone
+    }
 }
 
 /// The iPhone's New Recording screen (FR53, phases R1 and R2), a sheet over
@@ -19,12 +24,12 @@ private enum PhoneRecordElement: Hashable, Sendable {
 /// left behind, when there are any, under their own heading; Microphone,
 /// Title, and Save in; Record, which becomes Pause and then Resume, Stop,
 /// which saves the audiobook, and Add Marker; the elapsed time and the level;
-/// the sentence saying what is happening; and, once saved, Open in Reader.
+/// the level switch and interval, the sentence saying what is happening; and, once saved, Open in Reader.
 ///
-/// - **Nothing speaks by itself while recording.** The elapsed time is an
+/// - **Automatic levels are opt-in.** The elapsed time is an
 ///   element whose value VoiceOver reads when the listener moves to it. The
 ///   level is a button whose value is the level, and pressing it says the
-///   level as it is at that moment. Each change of state is said once,
+///   level on a suitable route. Each change of state is said once,
 ///   through the model's announcements.
 /// - **The screen is redrawn once a second at most while recording.** The
 ///   recorder reads the time and level ten times a second; only the drawn
@@ -54,6 +59,8 @@ struct PhoneRecordSheet: View {
 
     /// Where VoiceOver's focus is asked to go.
     @AccessibilityFocusState private var focus: PhoneRecordElement?
+    @State private var openingRow = VoiceOverLandingRow()
+    private var openingFocus: PhoneRecordElement { .opening(model.recoveredTakeFocusedAtOpen) }
     /// Whether the list of microphones is showing.
     @State private var isChoosingMicrophone = false
     /// Whether the list of folders is showing.
@@ -81,6 +88,7 @@ struct PhoneRecordSheet: View {
                 }
                 // The recorder publishes its state as it is about to change:
                 // keeping the new state redraws the buttons once it has.
+                .phoneShortcuts(recordingShortcuts)
                 .onReceive(model.service.$state) { recorderState = $0 }
                 .navigationTitle(RecordingWording.windowTitle)
                 .navigationBarTitleDisplayMode(.inline)
@@ -90,6 +98,9 @@ struct PhoneRecordSheet: View {
                 }
                 // A take is never lost to a swipe: Close asks first.
                 .interactiveDismissDisabled(model.closeNeed != .nothing || model.isSettling)
+                .accessibilityAction(.escape) {
+                    if !model.isSettling, !isAskingToClose { close() }
+                }
                 .sheet(isPresented: $isChoosingMicrophone, onDismiss: {
                     PhoneListFocus.focus(PhoneRecordElement.microphone, proxy: proxy, state: $focus)
                 }) {
@@ -121,14 +132,8 @@ struct PhoneRecordSheet: View {
                 } message: { question in
                     Text(question.explanation)
                 }
-                .task {
-                    // A moment for the sheet to finish sliding in, then
-                    // VoiceOver goes to the Microphone row, or, in a screen
-                    // launch opened on recordings left behind, to the first.
-                    try? await Task.sleep(for: .milliseconds(600))
-                    guard !Task.isCancelled else { return }
-                    focus = model.recoveredTakeFocusedAtOpen.map(PhoneRecordElement.recovered) ?? .microphone
-                }
+                .onAppear { proxy.scrollTo(openingFocus) }
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow) { proxy.scrollTo(openingFocus) }
             }
         }
     }
@@ -143,6 +148,8 @@ struct PhoneRecordSheet: View {
             ForEach(model.recoveredTakes) { recovered in
                 recoveredRow(recovered)
                     .accessibilityFocused($focus, equals: .recovered(recovered.id))
+                    .voiceOverLandingRow(openingRow, isTarget: openingFocus == .recovered(recovered.id))
+                    .id(PhoneRecordElement.recovered(recovered.id))
             }
         } header: {
             Text(RecordingWording.recoveredHeading)
@@ -204,6 +211,7 @@ struct PhoneRecordSheet: View {
             .accessibilityValue(microphoneName)
             .accessibilityHint(RecordingWording.microphoneHint())
             .accessibilityFocused($focus, equals: .microphone)
+            .voiceOverLandingRow(openingRow, isTarget: openingFocus == .microphone)
             .id(PhoneRecordElement.microphone)
 
             TextField(RecordingWording.titleLabel, text: $model.title)
@@ -264,7 +272,7 @@ struct PhoneRecordSheet: View {
 
             // Its value is the level; pressing it says the level as it is now.
             Button {
-                PhoneAnnouncer.say(RecordingWording.levelAnnouncement(service.isRecording ? service.levels : nil))
+                model.speakCurrentLevel()
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(RecordingWording.levelText(model.levels))
@@ -276,6 +284,75 @@ struct PhoneRecordSheet: View {
             }
             .accessibilityLabel(RecordingWording.levelLabel)
             .accessibilityValue(RecordingWording.levelValue(model.levels))
+
+            // Also reachable with spoken hints turned off or on a braille display.
+            if model.skippedLevel {
+                PhoneReadableCaption(RecordingWording.levelSkipped)
+            }
+            PhoneSwitchRow(
+                item: PhoneSettingsSwitch(
+                    title: RecordingWording.announceLevelTitle(seconds: model.levelAnnouncementInterval),
+                    hint: RecordingWording.announceLevelPhoneHint,
+                    showsHintAsCaption: true
+                ),
+                isOn: $model.announcesLevel
+            )
+            // Like the Mac, keep the interval adjustable even with the switch off.
+            PhoneStepperRow(
+                adjustment: .levelInterval,
+                value: Binding(
+                    get: { Double(model.levelAnnouncementInterval) },
+                    set: { model.levelAnnouncementInterval = Int($0.rounded()) }
+                )
+            )
+        }
+    }
+
+    /// The controller clears its screen as dismissal begins. A queued
+    /// action belongs only to the recording sheet that received the key.
+    private var acceptsRecordingKeys: Bool {
+        RecordingWindowController.shared.screen?.model === model
+            && !isChoosingFolder && !isChoosingMicrophone && !isAskingToClose
+    }
+
+    /// The two keys for the primary button never substitute for each
+    /// other. Pause cannot accidentally start a fresh recording.
+    private var recordingShortcuts: PhoneShortcuts {
+        PhoneShortcuts(kind: .recording, actions: PhoneShortcuts.recording, available: {
+            acceptsRecordingKeys
+        }) { action in
+            guard canRun(action) else { return nil }
+            return {
+                Task { @MainActor in
+                    guard canRun(action) else { return }
+                    switch action {
+                    case .recordingRecord: await model.record()
+                    case .recordingPauseOrResume: await model.togglePause()
+                    case .recordingStop: await model.stop()
+                    case .recordingAddMarker: await model.addMarker()
+                    default: break
+                    }
+                }
+            }
+        }
+    }
+
+    /// The service may have stopped before the task gets its turn.
+    private func canRun(_ action: ShortcutAction) -> Bool {
+        Self.enabled(action, onScreen: acceptsRecordingKeys, canRecord: model.canRecord, canPause: model.canPause,
+                     canStop: model.canStop, canMark: model.canAddMarker)
+    }
+
+    /// Match each key to its own button, including the two primary states.
+    static func enabled(_ action: ShortcutAction, onScreen: Bool, canRecord: Bool,
+                        canPause: Bool, canStop: Bool, canMark: Bool) -> Bool {
+        guard onScreen else { return false }
+        return switch action {
+        case .recordingRecord: canRecord
+        case .recordingPauseOrResume: canPause
+        case .recordingStop: canStop
+        case .recordingAddMarker: canMark
+        default: false
         }
     }
 

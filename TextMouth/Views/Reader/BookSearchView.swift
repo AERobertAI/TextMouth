@@ -260,10 +260,22 @@ extension BookSearchWording {
     }
 }
 
+extension ListRotor where ID == String {
+    /// A result's context and location, including the exact transcript
+    /// time. The text result's button adds the chosen position.
+    static func searchResults(_ results: [BookSearchResult], proxy: ScrollViewProxy? = nil) -> Self {
+        Self(name: BookSearchWording.resultsRotor, prepare: { proxy?.scrollTo($0) }) {
+            results.map { ListRotorEntry(label: $0.timedLabel ?? $0.contextAndLocation, id: $0.id) }
+        }
+    }
+}
+
 struct BookSearchView: View {
     let totalCharacterCount: Int
     let totalWordCount: Int
     let currentWPM: Double
+    /// The page markers in the very text being searched.
+    let pages: BookPages
     let onNavigate: (Int, Int) -> Void  // chapterIndex, characterOffset
     /// Whether the book searched is a transcript, whose results are timed
     /// exactly: it shows no Display picker, and its rows give the time.
@@ -273,7 +285,6 @@ struct BookSearchView: View {
     /// Runs the searches: waits for typing to pause, works off the main
     /// actor, and reports each search's status.
     @StateObject private var model: BookSearchModel
-    @State private var displayMode: DisplayMode = .percentage
     @FocusState private var isSearchFieldFocused: Bool
 
     /// - Parameters:
@@ -322,12 +333,14 @@ struct BookSearchView: View {
     ///     character offset.
     init(
         corpus: BookSearchCorpus,
+        pages: BookPages = .none,
         totalCharacterCount: Int,
         totalWordCount: Int,
         currentWPM: Double,
         announce: @escaping @MainActor (String) -> Void,
         onNavigate: @escaping (Int, Int) -> Void
     ) {
+        self.pages = pages
         self.totalCharacterCount = totalCharacterCount
         self.totalWordCount = totalWordCount
         self.currentWPM = currentWPM
@@ -343,6 +356,14 @@ struct BookSearchView: View {
     enum DisplayMode: String, CaseIterable {
         case percentage = "Percentage" // l10n: no (stored id: the raw value is kept; `title` is shown)
         case time = "Time" // l10n: no (stored id: the raw value is kept; `title` is shown)
+        case page = "Page" // l10n: no (identifier only, the reader supplies the title)
+
+        /// A transcript has exact times. As in Go To, one page alone
+        /// cannot distinguish two places, so only offer Page for several.
+        static func choices(isTimed: Bool, pages: BookPages) -> [Self] {
+            guard !isTimed else { return [] }
+            return pages.count > 1 ? allCases : [.percentage, .time]
+        }
 
         /// The segment's name in the display picker, in the interface language.
         var title: String {
@@ -353,6 +374,8 @@ struct BookSearchView: View {
             case .time:
                 // Translators: A segment of the display picker in Search in Book: each result's position is shown as an estimated time into the book.
                 return InterfaceText.line("common.time", "Time")
+            case .page:
+                return ReaderPageWording.fieldLabel
             }
         }
     }
@@ -385,8 +408,7 @@ struct BookSearchView: View {
                     .focused($isSearchFieldFocused)
                     .accessibilityLabel(BookSearchWording.fieldLabel)
                     .accessibilityHint(isTimed ? BookSearchWording.transcriptFieldHint : BookSearchWording.fieldHint)
-                    .accessibilityIdentifier(voiceOverFocusID)
-                    .background(VoiceOverFocus(delay: 1.2))
+                    .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { isSearchFieldFocused = true }))
 
                 // Plain text right after the field, which VoiceOver reads in
                 // place. Each completed search also announces it, so the
@@ -411,18 +433,7 @@ struct BookSearchView: View {
 
                     Spacer()
 
-                    // A transcript's results have their exact time, so there
-                    // is no estimate to choose how to show.
-                    if !isTimed {
-                        Picker(BookSearchWording.displayTitle, selection: $displayMode) {
-                            ForEach(DisplayMode.allCases, id: \.self) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 200)
-                        .accessibilityLabel(BookSearchWording.displayModeLabel)
-                    }
+                    BookSearchDisplayPicker(isTimed: isTimed, pages: pages, selection: $model.displayMode)
                 }
             }
             .padding(.horizontal)
@@ -450,10 +461,11 @@ struct BookSearchView: View {
                             } label: {
                                 SearchResultRow(
                                     result: result,
-                                    displayMode: displayMode,
+                                    displayMode: model.displayMode,
                                     totalCharacterCount: totalCharacterCount,
                                     totalWordCount: totalWordCount,
-                                    currentWPM: currentWPM
+                                    currentWPM: currentWPM,
+                                    pages: pages
                                 )
                                 .padding(.horizontal)
                                 .padding(.vertical, 6)
@@ -477,23 +489,34 @@ struct BookSearchView: View {
                 // found" here would repeat, and misstate once the result
                 // limit is reached.
                 .accessibilityLabel(BookSearchWording.resultsLabel)
-                .accessibilityRotor(BookSearchWording.resultsRotor) {
-                    ForEach(model.results) { result in
-                        AccessibilityRotorEntry(result.timedLabel ?? result.contextAndLocation, id: result.id)
-                    }
-                }
+                .modifier(ListRotor.searchResults(model.results))
             }
         }
         .frame(width: 500, height: 450)
         .navigationTitle(BookSearchWording.sheetTitle)
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                isSearchFieldFocused = true
-            }
-        }
         // Closing the sheet stops its search, so nothing is announced after
         // it is gone.
         .onDisappear { model.cancelSearch() }
+    }
+}
+
+/// Both sheets offer the same modes. Keep the Mac's segmented control
+/// and its spoken label. On iPhone the choice list returns to Display.
+struct BookSearchDisplayPicker: View {
+    let isTimed: Bool
+    let pages: BookPages
+    @Binding var selection: BookSearchView.DisplayMode
+
+    /// A transcript's matches have exact times and need no control.
+    var body: some View {
+        let modes = BookSearchView.DisplayMode.choices(isTimed: isTimed, pages: pages)
+        if !modes.isEmpty {
+            ChoicePicker(BookSearchWording.displayTitle, selection: $selection, values: modes, named: \.title)
+                #if os(macOS)
+                .pickerStyle(.segmented)
+                .accessibilityLabel(BookSearchWording.displayModeLabel)
+                #endif
+        }
     }
 }
 
@@ -505,6 +528,8 @@ struct SearchResultRow: View {
     let totalCharacterCount: Int
     let totalWordCount: Int
     let currentWPM: Double
+    /// Shared with Go To, including nonnumeric labels and front matter.
+    var pages: BookPages = .none
 
     var body: some View {
         // Counted, so a test can tell that the list draws every row, not
@@ -548,7 +573,7 @@ struct SearchResultRow: View {
     }
 
     /// Where the row shows the match: a transcript's exact time, or the
-    /// estimate in the display mode chosen.
+    /// page or estimate in the display mode chosen.
     var positionText: String {
         if let time = result.time { return TimeFormatting.format(time) }
         switch displayMode {
@@ -557,11 +582,13 @@ struct SearchResultRow: View {
             return (percentage / 100).formatted(.percent.precision(.fractionLength(1)).locale(InterfaceLanguage.current.locale))
         case .time:
             return TimeFormatting.format(timeInSeconds)
+        case .page:
+            return pages.position(atChapter: result.chapterIndex, offset: result.characterOffset).label
         }
     }
 
     /// Spoken row label: the context and location, then the position: the
-    /// exact time for a transcript's result, else the estimate in the
+    /// exact time for a transcript's result, else the place in the
     /// selected display mode.
     var accessibilityDescription: String {
         if let timedLabel = result.timedLabel { return timedLabel }
@@ -570,6 +597,8 @@ struct SearchResultRow: View {
             return BookSearchWording.percentLabel(result.contextAndLocation, percent: percentage)
         case .time:
             return BookSearchWording.estimatedTimeLabel(result.contextAndLocation, spokenTime: TimeFormatting.spoken(timeInSeconds))
+        case .page:
+            return SentenceWording.commaJoined([result.contextAndLocation, positionText])
         }
     }
 }

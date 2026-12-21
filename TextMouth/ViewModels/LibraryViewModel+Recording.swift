@@ -27,7 +27,8 @@ extension LibraryViewModel {
         title: String,
         toFolder folderPath: String,
         policy: AudioOriginalPolicy,
-        savedAt: Date = Date()
+        savedAt: Date = Date(),
+        waitingForAnswer: @escaping @MainActor @Sendable () -> Void = {}
     ) async throws -> Book {
         let keepsTake = policy != .delete
         let origin = BookOrigin(
@@ -60,11 +61,10 @@ extension LibraryViewModel {
                     // the import's storage work ends (TODO S04).
                     DispatchQueue.main.sync {
                         progress.clear()
-                        if self.addBookCheckingDuplicate(imported.book, request: ImportRequest()) {
-                            self.save()
+                        self.addAuthoredBook(imported.book, request: ImportRequest(), waiting: waitingForAnswer) {
+                            continuation.resume(with: $0)
                         }
                     }
-                    continuation.resume(returning: imported.book)
                 } catch {
                     // After the overlay's own updates, which went before.
                     DispatchQueue.main.async { progress.clear() }

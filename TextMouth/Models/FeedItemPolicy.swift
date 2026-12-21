@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - What a Feed Lists and Downloads (FR11)
 
@@ -67,7 +68,10 @@ struct FeedItemPolicy: Equatable, Sendable {
     }
 
     /// The answer chosen.
-    var choice: Choice
+    var choice: Choice { didSet { unreadable.choose(.string(choice.rawValue), CodingKeys.choice) } }
+    /// Do not publish a fallback as the listener's own choice. What they
+    /// choose takes the place of the value kept for it.
+    private(set) var unreadable = UnreadableFields()
     /// How many of a feed's newest items the first and third answers count:
     /// always within `SettingsPolicy.feedNewestCount`'s range, a number
     /// outside it being moved to its nearest bound as it is set.
@@ -76,6 +80,7 @@ struct FeedItemPolicy: Equatable, Sendable {
             // Setting a property in its own observer stores the value given
             // here without calling the observer again.
             newestCount = SettingsPolicy.feedNewestCount.validated(newestCount)
+            unreadable.choose(.integer(Int64(newestCount)), CodingKeys.newestCount)
         }
     }
 
@@ -178,30 +183,27 @@ extension FeedItemPolicy: Codable {
     /// number outside the setting's range is moved to its nearest bound,
     /// and none, or one that is not a whole number, reads as the default.
     init(from decoder: Decoder) throws {
-        let container = try? decoder.container(keyedBy: CodingKeys.self)
-        let rawChoice = Self.leniently(String.self, .choice, in: container)
-        let count = Self.leniently(Int.self, .newestCount, in: container)
-        self.init(
-            choice: SettingsPolicy.feedItems.value(fromRaw: rawChoice),
-            newestCount: count ?? SettingsPolicy.feedNewestCount.defaultValue
-        )
+        guard let container = try? decoder.container(keyedBy: CodingKeys.self) else {
+            self = .standard
+            unreadable.whole = try JSONValue(from: decoder)
+            return
+        }
+        var kept = UnreadableFields()
+        let raw = try kept.read(String.self, .choice, in: container)
+        let count = try kept.read(Int.self, .newestCount, in: container)
+        self.init(choice: SettingsPolicy.feedItems.value(fromRaw: raw),
+                  newestCount: count ?? SettingsPolicy.feedNewestCount.defaultValue)
+        if let raw, Choice(rawValue: raw) == nil { kept.fields[CodingKeys.choice.rawValue] = .string(raw) }
+        if let count, count != newestCount { kept.fields[CodingKeys.newestCount.rawValue] = .integer(Int64(count)) }
+        try kept.keepExtras(CodingKeys.self, from: decoder)
+        unreadable = kept
     }
 
-    /// Writes the choice by its raw value, and the number.
+    /// The same two fields, retaining a future choice or number.
     func encode(to encoder: Encoder) throws {
+        if let whole = unreadable.whole { return try whole.encode(to: encoder) }
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(choice.rawValue, forKey: .choice)
-        try container.encode(newestCount, forKey: .newestCount)
-    }
-
-    /// The value of `key` in `container`, or nil when there is no container,
-    /// or the key is missing, null, or holds a value of another type.
-    private static func leniently<Value: Decodable>(
-        _ type: Value.Type,
-        _ key: CodingKeys,
-        in container: KeyedDecodingContainer<CodingKeys>?
-    ) -> Value? {
-        guard let container, let value = try? container.decodeIfPresent(type, forKey: key) else { return nil }
-        return value
+        try unreadable.write(choice.rawValue, .choice, to: &container)
+        try unreadable.write(newestCount, .newestCount, to: &container)
     }
 }

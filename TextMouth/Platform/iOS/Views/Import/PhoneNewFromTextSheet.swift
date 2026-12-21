@@ -7,10 +7,16 @@ import SwiftUI
 ///
 /// VoiceOver's order is the Mac's, after the bar: the heading "New Book from
 /// Text", Cancel, the Title field, which takes VoiceOver's focus as the
-/// screen opens, the Author field, Paste from Clipboard, the text area, the
-/// reason a paste did nothing, when there is one, and Add to Library, dimmed
-/// with the Mac's hint until there is text. Nothing moves the focus after
-/// the screen has opened.
+/// screen opens, the Author field, the folder the book goes in, Paste from
+/// Clipboard, the text area, the reason a paste did nothing, when there is
+/// one, and Add to Library, dimmed with the Mac's hint until there is text.
+/// On a screen that is back because its book could not be made (B106), the
+/// reason comes before the Title field. Nothing moves the focus after the
+/// screen has opened.
+///
+/// Typed text goes only by Cancel (B106). No swipe closes the screen over it,
+/// and VoiceOver's two-finger scrub asks first, as the text editor's does
+/// (`PhoneFileEditorView`).
 ///
 /// The Mac's Open in Editor and Reload from Editor are not here: they hand
 /// the text to another app's editor through `NSWorkspace`, and iOS lets an
@@ -30,6 +36,8 @@ struct PhoneNewFromTextSheet: View {
 
     /// Whether VoiceOver's focus is on the Title field, where it lands.
     @AccessibilityFocusState private var isTitleFocused: Bool
+    /// Whether the question a scrub asks about typed text is showing.
+    @State private var isAskingToDiscard = false
 
     /// The least height of the text area, in points: room for several lines
     /// at the default text size. The form scrolls, so a longer text is
@@ -45,14 +53,18 @@ struct PhoneNewFromTextSheet: View {
         NavigationStack {
             Form {
                 Section {
+                    // Why it is back, after a save that failed (B106), which
+                    // `TextDraftRecovery.present(in:of:)` has VoiceOver say.
+                    OperationFailureNotice(message: model.saveFailure)
                     captioned(TextInputWording.titleCaption) {
                         // On the field itself, not the caption's stack around it, which is no element of VoiceOver's.
                         field(named: MetadataEditorWording.titleField, text: $model.title)
-                            .accessibilityFocused($isTitleFocused)
+                            .openingControl($isTitleFocused)
                     }
                     captioned(TextInputWording.authorCaption) {
                         field(named: MetadataEditorWording.authorField, text: $model.author)
                     }
+                    TextDraftDestination(model: model)
                 }
                 Section {
                     PhoneActionButton(title: TextInputWording.pasteFromClipboard) {
@@ -76,6 +88,7 @@ struct PhoneNewFromTextSheet: View {
             }
             // A drag of the form puts the keyboard away, so the rows under it can be reached by sight too.
             .scrollDismissesKeyboard(.interactively)
+            .voiceOverLands(on: $isTitleFocused)
             .navigationTitle(TextInputWording.windowTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -83,12 +96,16 @@ struct PhoneNewFromTextSheet: View {
             }
             // A reason that no longer applies is never read beside new input.
             .clearingFailure($model.failureMessage, whenChanged: model.text)
-            .task {
-                // A moment for the screen to finish sliding in, then VoiceOver goes to the Title field, the first.
-                try? await Task.sleep(for: .milliseconds(600))
-                guard !Task.isCancelled else { return }
-                isTitleFocused = true
+
+            .alert(PhoneFileEditorWording.discardTitle, isPresented: $isAskingToDiscard) {
+                Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
+                Button(PhoneAppWording.cancel, role: .cancel) {}
             }
+        }
+        .interactiveDismissDisabled(model.canAdd)
+        // On the whole sheet, since the bar is no part of the form.
+        .accessibilityAction(.escape) {
+            if model.canAdd { isAskingToDiscard = true } else { onCancel() }
         }
     }
 
@@ -125,8 +142,6 @@ struct PhoneNewFromTextPresentation: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.sheet(item: $hub.model, onDismiss: { hub.screenClosed(in: library) }) { shown in
-            PhoneNewFromTextSheet(model: shown, onAdd: { hub.add(shown) }, onCancel: { hub.cancel() })
-        }
+        content.modifier(TextDraftPresentation(library: library, hub: hub, window: nil))
     }
 }

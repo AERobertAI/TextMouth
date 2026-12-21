@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// The iPhone app's one scene: it makes the window, and passes the system's
 /// calls on to the model's life cycle (`PhoneLifeCycle`), which every slice
@@ -35,6 +36,13 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // another app would at a cold launch (PhoneLaunchRequest).
         opened += PhoneLaunchRequest.filesToOpen(ProcessInfo.processInfo.environment)
         #endif
+        // A cold launch can deliver the tap here before the first activation.
+        if let response = connectionOptions.notificationResponse, response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            let request = response.notification.request
+            if let target = PhoneFeedAnnouncements.Destination(info: request.content.userInfo) {
+                PhoneFeedsHub.shared.open(target, requestID: request.identifier, in: model)
+            }
+        }
         model.lifeCycle.sceneOpened(opened)
     }
 
@@ -57,8 +65,14 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
         TextMouthAppDelegate.model.lifeCycle.sceneWillEnterForeground()
     }
 
+    /// Let an in-flight announcement finish, holding retries for return.
+    func sceneWillResignActive(_ scene: UIScene) {
+        VoiceOverAnnouncer.results.sceneResigned()
+    }
+
     /// The scene became active.
     func sceneDidBecomeActive(_ scene: UIScene) {
+        VoiceOverAnnouncer.results.sceneBecameActive()
         TextMouthAppDelegate.model.lifeCycle.sceneDidBecomeActive()
     }
 }

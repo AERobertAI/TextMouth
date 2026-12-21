@@ -10,8 +10,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   It says the low priority is queued and spoken after other speech has finished.
   - The first draft had these reversed, so every shared high or medium word cut off what VoiceOver was saying.
 - `VoiceOverAnnouncer.postThroughAccessibility` now maps the shared priorities on iOS this way:
-  - high and medium post at iOS's default priority, so they interrupt;
-  - low posts at iOS's low priority, so it waits its turn.
+  - High uses the default and can interrupt.
+  - Medium and low wait behind speech.
 - iOS's own high priority cannot be interrupted once started.
   The shared announcer never posts it.
   `PhoneAnnouncer.important` posts it by a path of its own (`VoiceOverAnnouncer.postToVoiceOver`).
@@ -28,7 +28,9 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - Words that should follow VoiceOver's speech go through `say`: the sheets' farewell words and a folder's arrival words.
 - `ImportProgress.announceUnasked(_:)` posts progress and results at low priority on the iPhone and medium on the Mac.
   Even a low-priority announcement can be cut off by another or by VoiceOver landing on a screen after a sheet closes.
-  For [import results](state/imports.md#telling-how-an-import-ended), `LibraryViewModel.say(_:)` waits for the completion notice before posting more.
+  `AnnouncementResults` serializes results across screens because a completion identifies speech by its words alone.
+  It retries an interrupted sentence only while current and drops expired results after a minute.
+  Progress and results check playback and recording before posting.
   The start and quarter announcements get no retry.
 
 ## Book content: PhonePassagePolicy
@@ -77,7 +79,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - It closes a sheet unless the sheet turned off its interactive dismissal.
 - The import question turns it off (`interactiveDismissDisabled(true)`), so only an answer settles it.
   A scrub on the question must leave it open.
-- A search is the one place where the system does not know what "back" means, so `PhoneEscapePolicy.libraryOutcome(isSearching:isFolderScreen:)` says.
+- New from Text asks before a scrub discards nonblank text.
+- The Library handles Edit Mode first, then follows `PhoneEscapePolicy`.
   It returns one of three outcomes:
   - `clearSearch`, if the search field holds text, wherever the screen is.
     The field is emptied and focus goes to it.
@@ -147,6 +150,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   Use it in place of `Button(title, action:)`.
   VoiceOver reads the same label.
   It takes an optional `ButtonRole`.
+- `PhoneMenuRowLabel` is the label of every `Menu` that is a row of a list.
+  A menu takes presses on its label alone, and VoiceOver presses the middle of the row, so the label is as wide as the row.
 - `PhoneValueRow` shows a name and its value in place of `LabeledContent(name, value:)`, whose value iOS draws in gray.
   The name takes `primary` and the value `secondary`.
   - At the accessibility text sizes (`typeSize.isAccessibilitySize`) the value goes under the name, in a `VStack`.
@@ -207,8 +212,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - Limit: the probe gave the buttons explicit labels, so the unlabeled case was not observed.
     This is written in the helper's comment.
 - `PhoneSheetButtonPlacement` has no probe: no launch variable changes the placement, and `placement` is a computed property, `.topBarTrailing`, since `ToolbarItemPlacement` is not `Sendable` and a stored one is not concurrency-safe.
-- Not verified: the order on a phone with VoiceOver, since VoiceOver does not run in the simulator.
-  The simulator's tree is what the tests read.
+- This probe read the simulator's element tree.
+  To check what a listener hears, use the [VoiceOver tests on GitHub](../developer/testing-voiceover.md).
 - A related fix from the same round: a `Slider` in the Voice sheet is labeled by its label closure alone.
   A `.accessibilityLabel` on top of it made VoiceOver read "Speed, Speed", so the extra modifier was removed.
 
@@ -222,16 +227,20 @@ Search in Book on the iPhone is in [The iPhone reader](platforms-phone-reader.md
 
 Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a sheet of its own; the model's hooks, the delivery, and the memory check are in [Exports on the iPhone](state/exports-iphone.md).
 
-- Two entry points open it:
-  - `PhoneLibraryOffer`'s `.export` command, "Export…" (`BookExportWording.commandTitle(count: 1)`), in a book's row after Move to Folder... as on the Mac;
-  - `PhoneReaderControl.export`, "Export this book", an item of Book Actions, which opens `PhoneReaderSheet.export` over the reader, so a speech refusal's report waits for it to close.
+- The Library opens Export from a book, a folder or the books checked in Edit Mode.
+  In the reader, Export this book is in Book Actions.
 - `PhoneExportSheet` is a `NavigationStack` over one `List`, its buttons placed by `PhoneSheetButton`.
   What it offers and says at each stage is decided in plain types the Mac's host tests: `PhoneExportOffer.kinds` (every kind), `Stage`, `content(stage:kindCount:)`, the `Bar`, the Stop row, the spoken audio and braille rows, `shareButton`, the card, and `folderRow(folderName:)`.
   The bar is Cancel, or Stop while exporting, or Close, then Export, called Share… while the list's first row, Share or save (FR72), says Share; Close takes Stop's place while the spoken audio file is made for a folder, and Export is dimmed while another export runs.
   Every word is the Mac's (`BookExportWording`), except the memory sentence (`PhoneExportWording`).
-- Focus lands on the first kind `PhoneFocusPolicy.screenChangedDelay` after the books are listed.
-  It returns to the opener after a Convert to list, the Share or save choices, the folder picker, or an alert closes, and to the end's words after a share's share sheet (`returnFocus(to:)`, with `@AccessibilityFocusState`).
-  When the Stop row or the progress row goes, focus moves to the progress row while the export goes on, or to the end's words once it has ended; the move picks its row when it fires, since a quick file after the audio can end the export within the wait.
+- When the choices load, [VoiceOver starts](state/voiceover-landing.md#where-voiceover-lands) on the first kind of file.
+  Edit Mode leaves the opening to iOS.
+  Closing a list of choices or the folder picker returns to its row.
+  Closing the share sheet returns to the result for an export made for sharing, or to Share… for files already saved.
+- When Close replaces Stop in the bar, the sheet asks for the Stop row.
+  With VoiceOver on, the words saying the sheet can close wait for a landing on that row.
+  If a focused row disappears, the request checks again which row has taken its place.
+  A short export can finish while VoiceOver is on its way to the progress row.
 - The folder row, drawn only for Save to a Folder, opens `fileImporter` for a folder, and `onCancellation` returns focus to the row, since a cancel never reaches `onCompletion`.
   `PhoneExportFolder.keep(_:in:)` keeps the choice (see [Exports on the iPhone](state/exports-iphone.md)).
 - While an export runs the sheet has `interactiveDismissDisabled`.
@@ -251,22 +260,24 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
 ## What is left
 <!-- id: what-left; keys: phase 1, typecheck-ios, hand check, bundle identifier, open items; src: TextMouth/Platform/PlatformApplication.swift, Makefile, Scripts/ios/typecheck.py, Scripts/ios/mac-projection.py, project.yml -->
 
-- These are not done: the rotors on Play, Book content's language, the Files drop folder, and sounds.
+- These are not done: the rotors on Play, Book content's language, and the Files drop folder.
   [The audit and its accepted findings](../developer/testing-iphone-audit.md) lists the audit findings that are still open.
 - Phase 1 left these places empty or approximate, and the first run has not settled them:
-  - the Shortcuts recorder, hardware keys, and menus, which compile but are untested on iOS;
+  - physical keyboard behavior with Quick Nav and Full Keyboard Access (see [Hardware keyboard routing](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone)),
   - the window passed through shared code, which is nil on iOS, since `PlatformApplication` names no key or main window.
 - The iOS app has a bundle identifier of its own, `com.textmouth.TextMouth.iOS`, so the question phase 0 left open is settled.
-- Everything that sounds or needs VoiceOver can be checked only on a phone, with the spec's hand-check list.
+- Check gestures and speech on a phone where the GitHub tests cannot reproduce them.
 - A change to shared code has a second check.
   Compile it for iOS with `make typecheck-ios`, and show it leaves the Mac as it was with `make mac-projection`, besides the hosted test suite, which tests the Mac only.
-  The type-checks do not compile tests (see [Testing the iPhone app](../developer/testing-iphone.md)).
+  Use the separate [test type-checks](../developer/testing-iphone.md) for the test bundles.
   Count the AppKit uses left by compiling, not by searching for `import AppKit`: SwiftUI brings AppKit's names in, and a file that imports it without using it shows no census error, so check strict mode or list the bare imports before calling the census done.
 
 ## What the iPhone's import refuses
 <!-- id: iphone-import-refusals; keys: PhoneImportRefusal, undecodedSound, PhoneImportWording, tracksLeftOut, refuseConversion, copy protection; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
 
-- PhoneImportRefusal is thrown only on iOS (`#if os(iOS)`), where the Mac would start a program the phone has no stand-in for.
+- `PhoneImportRefusal` gives the iPhone's reason and the next step.
+  - `.missingTracks` and `.correctionFile` explain [which files to choose together](state/imports.md#files-chosen-together-on-the-iphone).
+  - `.indexFile` names Import Folder… for [a book's index](state/imports-index-files.md#what-choosing-an-index-file-does).
   - No audio is refused for its format: the iPhone converts in the app what only FFmpeg reads (FMT54), what the Mac hands to afconvert (FMT55, see [The audio the Mac hands to afconvert](state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert)), and what TextMouth's own readers decode.
     `refuseConversion` throws only `FFmpegAudioConverter.Failure.copyProtected`, the Mac's own sentence, for a copy-protected file, under the conversion's step, before any file is converted.
   - `.undecodedSound` for a file of a format the Mac hands to afconvert whose codec FFmpeg does not decode, thrown by `FFmpegAudioConverter.convert`: the sentence every undecoded sound has, then the next step, naming the track.
@@ -275,3 +286,28 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
     The iPhone reads other braille books itself, a Mac's `mac:<file>` with the pack's table of that name (see [The translator on the iPhone](state/imports-braille-tables.md#the-translator-on-the-iphone)).
 - A folder, ZIP, or playlist leaves out a file named like one only FFmpeg reads whose bytes are of none, with the Mac's notice (`FFmpegImportWording.tracksLeftOutNotice`), and refuses what is left that needs converting.
   The iPhone's converter is never missing, so it leaves out no file for that.
+
+## The index recovery sheet
+<!-- id: phone-index-recovery-sheet; keys: Recovery Options, Last attempt, Continue Reading; src: TextMouth/Phone/PhoneIndexRecovery.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift, TextMouth/Phone/PhoneAppModel.swift -->
+
+`PhoneIndexRecoveryPresenter` presents the shared sheet over the root.
+The phone names files without paths and omits Quit and Show Saved Copy in Finder.
+iOS chooses opening focus.
+A failed retry focuses Last attempt, a success the result.
+Rebuild asks again because someone moving by buttons can miss the warning.
+Continue Reading, a scrub or a swipe down leaves the Library banner available.
+`indexRecoverySheetClosed` releases a waiting reader only after dismissal so its title and focus cannot interrupt recovery.
+
+## Library selection, history and views
+<!-- id: phone-library-selection; keys: Edit Mode, Go Forward, view editor; src: TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryViews.swift, TextMouth/ViewModels/LibraryViewsSettingsActions.swift -->
+
+`PhoneFolderHistory` follows folder pushes and pops only.
+Going forward checks both ID and path so another folder at the same path cannot inherit a visit.
+A reader or Search Library above the list leaves the checks intact.
+`PhoneLibraryEdit` checks the selection again when a command runs, including the destination of a move and the reach of sync at removal.
+Reading progress alone cannot invalidate a selection.
+Export asks `checkedExport` before the sheet opens and, through `BookExportModel`'s `checkSelection`, again before it writes or shares.
+A sync command runs only if `checkedCloudCommand` finds the same kind for the same books after the menu has closed.
+`PhoneLibraryEdit.announceResult` says a command's result through `AnnouncementResults`, since VoiceOver's return from the menu cuts it off; over a playing book it says it once.
+`PhoneViewTarget` compares the definition and stored sort before using a menu command.
+`PhoneViewDraft` also checks the target at save so an outdated editor cannot overwrite a newer choice.

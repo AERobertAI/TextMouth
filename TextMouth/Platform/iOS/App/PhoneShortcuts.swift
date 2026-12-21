@@ -1,0 +1,539 @@
+import SwiftUI
+import UIKit
+import TextMouthBase
+
+/// The system handles these before the app even sees a press.
+enum PhoneShortcutWording {
+    /// Speak punctuation by name, even if the listener silences symbols.
+    @MainActor static var helpKey: String {
+        ShortcutsSettingsWording.labeled(SettingsWording.shortcutsTab, PhoneShortcuts.help.accessibleDisplayString)
+    }
+
+    /// Also read before recording, where an intercepted key would leave silence.
+    static var reserved: String {
+        // Translators: Hardware keyboard help. Keep VoiceOver and the names of Apple's two keyboard navigation features recognizable.
+        InterfaceText.line("phoneShortcut.reserved", "VoiceOver may use Control-Option or Caps Lock. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. Command-Space and Command-Tab are reserved. If a key does nothing, try another shortcut.")
+    }
+}
+
+/// The commands belonging to one screen. A nil handler means the corresponding
+/// button is absent or disabled. Resolve it again even for a delayed press.
+@MainActor
+struct PhoneShortcuts {
+    typealias Handler = @MainActor () -> Void
+    /// A second press or a delayed single stays with its original book,
+    /// row and selection. Reusing the same UIView does not imply identity.
+    enum Target: Equatable {
+        case screen
+        case reader(ObjectIdentifier?)
+        case library(PhoneRowID?, Set<UUID>?, Int)
+    }
+
+    let kind: ShortcutWindowKind
+    let actions: Set<ShortcutAction>
+    let available: () -> Bool
+    var target: () -> Target = { .screen }
+    var typeTitle: ((String) -> Bool)? = nil
+    var endTyping: Handler? = nil
+    var secondarySkip: ((Bool) -> Void)? = nil
+    let handler: (ShortcutAction) -> Handler?
+
+    /// Finish any outstanding Library scroll before the sheet opens.
+    /// A delayed focus change must never land on top of the list.
+    func presentHelp(_ show: Handler?) {
+        guard available(), let show else { return }
+        endTyping?()
+        show()
+    }
+
+    /// A Shift fallback is a second skip only if the primary command works.
+    func run(_ trigger: ShortcutPressDispatcher.Trigger, for original: Target) {
+        guard available(), original == target(), actions.contains(trigger.action), let run = handler(trigger.action) else { return }
+        if trigger.shiftHeld, trigger.action == .skipForward || trigger.action == .skipBackward {
+            secondarySkip?(trigger.action == .skipForward)
+        } else {
+            run()
+        }
+    }
+
+    /// Holding Command belongs to the system, even during a long pause.
+    static let help = KeyBinding(key: "/", command: true)
+
+    /// Never advertise a chord reserved here for VoiceOver or Search.
+    static func admits(_ key: KeyBinding) -> Bool {
+        key.stroke != help && (key.key.count == 1 || KeyBinding.phoneNames.values.contains(key.key))
+            && !(key.control && key.option)
+            && !(key.command && ["space", "tab"].contains(key.key))
+    }
+
+    /// Only playback, navigation and spoken information may act on a
+    /// bare key. In particular Delete, T, M and R in the editor must not
+    /// cut, trim, add markers or record. F and B persist a book setting.
+    static func needsCommandOrControl(_ action: ShortcutAction) -> Bool {
+        switch action {
+        case .togglePlayback, .skipBackward, .skipForward, .whereAmI, .whereAmIFull,
+             .speakInfo, .speakFullInfo, .speakDownloadProgress, .speakImportProgress,
+             .openSelectedBook, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
+             .editorPlayPause, .editorStop, .editorSkipBack, .editorSkipForward,
+             .editorSkipBackLong, .editorSkipForwardLong, .editorSkipBackShort, .editorSkipForwardShort,
+             .editorGoToStart, .editorGoToEnd, .editorGoToTime, .editorPreviousChapter, .editorNextChapter,
+             .editorPreviousPause, .editorNextPause, .editorWhereAmI, .editorSpeakSelection,
+             .editorPlaySelection, .editorShowMarkers, .editorInfo, .editorClearSelection:
+            return false
+        default: return true
+        }
+    }
+
+    /// Apply the same restrictions to shipped defaults, imported edits,
+    /// recordings and double presses. Leave Tab and Escape to navigation.
+    static func admits(_ key: KeyBinding, for action: ShortcutAction, scope: ShortcutScope) -> Bool {
+        guard admits(key) else { return false }
+        if key.key == "escape" { return action == .editorClearSelection && key == KeyBinding(key: "escape") }
+        if key.key == "tab" { return action == .moveBetweenContentAndControls && KeyBinding.contentAndControlsKeys.contains(key) }
+        if key.isLetterAlone && (scope == .library || !reader.contains(action) && library.contains(action)) { return false }
+        return key.command || key.control || !needsCommandOrControl(action)
+    }
+
+    /// Check the final press count and destination as well as individual
+    /// strokes. A rejected change must never erase the previous binding.
+    static func recordingRefusal(_ key: KeyBinding, for action: ShortcutAction, scope: ShortcutScope) -> String? {
+        guard !admits(key, for: action, scope: scope) else { return nil }
+        if key.stroke == help { return PhoneShortcutWording.helpKey }
+        if key.key == "tab", key.control, !key.command, !key.option {
+            return ShortcutsSettingsWording.labeled(ShortcutAction.moveBetweenContentAndControls.title,
+                                                   key.stroke.accessibleDisplayString)
+        }
+        if !admits(key) || key.key == "tab" || key.key == "escape" { return PhoneShortcutWording.reserved }
+        if key.isLetterAlone && scope == .library { return ShortcutsSettingsWording.letterNavigationNote }
+        return needsCommandOrControl(action) ? ShortcutsSettingsWording.recordingKeyEquivalentLabel
+            : ShortcutsSettingsWording.letterNavigationNote
+    }
+
+    /// A Mac edit can target a screen where the phone has no corresponding
+    /// control. Offer a way back without requiring Reset or losing the key.
+    static func repairScope(for action: ShortcutAction, current: ShortcutScope) -> ShortcutScope? {
+        if current == .library, reader.contains(action), !library.contains(action) { return .reader }
+        if current == .reader, library.contains(action), !reader.contains(action) { return .library }
+        return nil
+    }
+
+    /// Only offer a scope choice when the command has a button on both
+    /// screens. A Library-only action must not be assigned to the reader.
+    static func scopes(for action: ShortcutAction) -> [ShortcutScope] {
+        guard reader.contains(action), library.contains(action) else { return [] }
+        return action.availableScopes
+    }
+
+    /// Keep both press counts in the list and in the dispatch index.
+    func entries(_ manager: KeyboardShortcutManager) -> [(ShortcutAction, KeyBinding)] {
+        entries(bindings: manager.bindings, scopes: manager.edits.scopesInForce)
+    }
+
+    /// Let UIKit arbitrate conflicts with text and focus navigation. Library
+    /// letters belong to title typing even when an app-wide edit uses one.
+    func entries(bindings: [ShortcutAction: [KeyBinding]], scopes: [ShortcutAction: ShortcutScope] = [:]) -> [(ShortcutAction, KeyBinding)] {
+        ShortcutAction.allCases.filter {
+            actions.contains($0) && (scopes[$0] ?? $0.defaultScope).windowKinds(of: $0).contains(kind)
+        }.flatMap { action in
+            (bindings[action] ?? []).compactMap { key -> (ShortcutAction, KeyBinding)? in
+                guard kind != .library || !key.isLetterAlone,
+                      Self.admits(key, for: action, scope: scopes[action] ?? action.defaultScope) else { return nil }
+                return (action, key)
+            }
+        }
+    }
+
+    /// Preserve the Mac's category and action order, including both press counts.
+    static func groups(_ actions: [ShortcutAction]) -> [String] {
+        var seen = Set<String>()
+        return actions.map(\.category).filter { seen.insert($0).inserted }
+    }
+}
+
+/// A non-focusable witness in the owning screen. A pushed view can remain
+/// alive, so attaching alone is insufficient to enable its commands.
+@MainActor
+final class PhoneShortcutHost: UIView {
+    static let manager = KeyboardShortcutManager()
+    var shortcuts: PhoneShortcuts? {
+        didSet {
+            // A sheet or alert may open and close inside the double-press interval.
+            // Until a press creates a dispatcher there is nothing to cancel.
+            // Asking on every view update reads the Library's search focus during layout.
+            if dispatcher != nil, shortcuts?.available() != true { dispatcher = nil }
+        }
+    }
+    var showingList: () -> Bool = { false }
+    var showList: PhoneShortcuts.Handler?
+    private var dispatcher: ShortcutPressDispatcher?
+    private var lastEdits: ShortcutEdits?
+    private var lastTarget: PhoneShortcuts.Target?
+
+    /// Keep only weak references in the window. Dismissal releases all handlers.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        dispatcher = nil
+        (window as? MagicTapWindow)?.shortcutHosts.add(self)
+    }
+
+    /// Only the top presented controller's descendants can answer, never
+    /// an underlying reader behind an alert, picker or recording sheet.
+    var acceptsKeys: Bool {
+        guard let window = window as? MagicTapWindow, window.isKeyWindow,
+              window.windowScene?.activationState == .foregroundActive,
+              !showingList(), shortcuts?.available() == true, var top = window.rootViewController else { return false }
+        while let next = top.presentedViewController { top = next }
+        return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
+            && isDescendant(of: top.view) && !window.editingText
+    }
+
+    /// Build the index once per screen and edit, without installing a Mac
+    /// event monitor or sending commands to other screens via notifications.
+    @discardableResult
+    func press(_ key: KeyBinding, at time: TimeInterval) -> Bool {
+        guard acceptsKeys, let shortcuts else { return false }
+        if key == PhoneShortcuts.help {
+            dispatcher = nil
+            shortcuts.presentHelp(showList)
+            return true
+        }
+        guard PhoneShortcuts.admits(key) else { return false }
+        // Letter navigation changes the target at every press. Skip the
+        // shortcut index and abandon any timer aimed at the previous row.
+        if shortcuts.kind == .library && key.isLetterAlone {
+            dispatcher = nil
+            return false
+        }
+        // A space joining words in a title wins over the Library's Play.
+        if key == KeyBinding(key: "space"), shortcuts.typeTitle?(" ") == true { return true }
+        let manager = Self.manager
+        let original = shortcuts.target()
+        if dispatcher == nil || lastEdits != manager.edits || lastTarget != original {
+            lastTarget = original
+            lastEdits = manager.edits
+            dispatcher = ShortcutPressDispatcher(
+                bindings: Dictionary(grouping: shortcuts.entries(manager), by: \.0).mapValues { $0.map(\.1) },
+                scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
+            ) { [weak self] trigger in
+                guard let self, acceptsKeys, lastEdits == manager.edits else { return }
+                self.shortcuts?.run(trigger, for: original)
+            }
+        }
+        guard let dispatcher else { return false }
+        if dispatcher.index.isKeyEquivalent(key, in: shortcuts.kind) {
+            guard let entry = shortcuts.entries(manager).first(where: { $0.1 == key && $0.0.isKeyEquivalent }),
+                  let run = shortcuts.handler(entry.0) else { return false }
+            // A menu action can immediately present a different screen.
+            self.dispatcher = nil
+            run()
+            return true
+        }
+        return dispatcher.handle(.init(stroke: key, time: time,
+                                       window: window, kind: shortcuts.kind, textInputIsFocused: false, isRepeat: false))
+    }
+}
+
+extension UIView {
+    /// A hardware keyboard can leave the software keyboard entirely hidden.
+    /// Look for the actual first responder, including SwiftUI's text fields.
+    var editingText: Bool {
+        if isFirstResponder, self is UIKeyInput {
+            if let text = self as? UITextView { return text.isEditable }
+            return true
+        }
+        return subviews.contains { $0.editingText }
+    }
+}
+
+/// Refresh the closures with SwiftUI's current state, without taking focus.
+private struct PhoneShortcutBridge: UIViewRepresentable {
+    let shortcuts: PhoneShortcuts
+    @Binding var showing: Bool
+    let show: PhoneShortcuts.Handler
+
+    /// The witness has neither content nor interaction.
+    func makeUIView(context: Context) -> PhoneShortcutHost {
+        let host = PhoneShortcutHost()
+        host.isUserInteractionEnabled = false
+        return host
+    }
+
+    /// A new search, question or selection changes what a press may do.
+    func updateUIView(_ host: PhoneShortcutHost, context: Context) {
+        host.shortcuts = shortcuts
+        host.showingList = { showing }
+        host.showList = show
+    }
+}
+
+/// The explicit help command leaves playback and accessibility focus to
+/// the system. On dismissal the modifier can restore a surviving opener.
+private struct PhoneShortcutList: View {
+    let shortcuts: PhoneShortcuts
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let entries = shortcuts.entries(PhoneShortcutHost.manager)
+        let byAction = Dictionary(grouping: entries, by: \.0)
+        NavigationStack {
+            List {
+                Text(PhoneShortcutWording.reserved)
+                ForEach(PhoneShortcuts.groups(entries.map(\.0)), id: \.self) { group in
+                    Section(ShortcutAction.title(ofCategory: group)) {
+                        ForEach(ShortcutAction.allCases.filter { $0.category == group }, id: \.self) { action in
+                            let keys = (byAction[action] ?? []).map(\.1)
+                            if !keys.isEmpty {
+                                VStack(alignment: .leading) {
+                                    Text(action.title)
+                                    Text(KeyBinding.accessibleDisplayString(for: keys))
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(SettingsWording.shortcutsTab)
+            .toolbar {
+                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+            }
+            .accessibilityAction(.escape) { dismiss() }
+        }
+    }
+}
+
+/// A keyboard command did not activate a toolbar button. Return to the
+/// actual element if it survived the sheet, without retaining its screen.
+@MainActor
+final class PhoneShortcutReturn {
+    private weak var opener: NSObject?
+
+    /// Remember the exact control, including SwiftUI accessibility elements.
+    init(_ opener: NSObject? = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject) {
+        self.opener = opener
+    }
+
+    /// Never substitute a guessed control, post twice, or request a return
+    /// that VoiceOver already made on its own.
+    func destination(current: NSObject?) -> NSObject? {
+        defer { opener = nil }
+        guard let opener, opener !== current else { return nil }
+        if let view = opener as? UIView, view.window == nil { return nil }
+        return opener
+    }
+
+    /// The dismissal callback runs after the sheet has left the screen.
+    func restore() {
+        guard let element = destination(current: UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject) else { return }
+        VoiceOverLanding.shared.arrive(at: .element { [weak element] in element }, waitForLanding: true, patience: PhoneListFocus.settleDelay)
+    }
+}
+
+/// Own the list in its screen so a sheet never opens from behind another.
+private struct PhoneShortcutModifier: ViewModifier {
+    let shortcuts: PhoneShortcuts
+    @State private var showing = false
+    @State private var opener: PhoneShortcutReturn?
+
+    /// Background registration leaves the screen's accessibility order alone.
+    func body(content: Content) -> some View {
+        content.background(PhoneShortcutBridge(shortcuts: shortcuts, showing: $showing) {
+            guard !showing else { return }
+            opener = PhoneShortcutReturn()
+            showing = true
+        })
+        .sheet(isPresented: $showing, onDismiss: {
+            if shortcuts.available() { opener?.restore() }
+            opener = nil
+        }) { PhoneShortcutList(shortcuts: shortcuts) }
+    }
+}
+
+extension View {
+    /// Install the commands of the visible screen.
+    func phoneShortcuts(_ shortcuts: PhoneShortcuts) -> some View {
+        modifier(PhoneShortcutModifier(shortcuts: shortcuts))
+    }
+}
+
+extension PhoneShortcuts {
+    /// Reuse the control's action, including its confirmation for a note.
+    static let controls: [ShortcutAction: PhoneReaderControl] = [
+        .togglePlayback: .play, .skipBackward: .skipBackward, .skipForward: .skipForward,
+        .searchInBook: .searchInBook, .goToPage: .goTo, .addBookmark: .addBookmark,
+        .showBookmarkList: .bookmarks, .showHeadingList: .headings, .showSleepTimer: .sleepTimer,
+        .switchBookContent: .showTextAs, .whereAmI: .whereAmI, .showBookInfo: .bookInfo,
+        .previousInFolder: .previousInFolder, .nextInFolder: .nextInFolder,
+        .previousInReadingList: .previousInReadingList, .nextInReadingList: .nextInReadingList
+    ]
+    /// Reader menu commands that have no sheet button in the grid.
+    static let bookCommands: [ShortcutAction: PhoneBookActionCommand] = [
+        .moveToLibrary: .moveToLibrary, .goToSpokenPassage: .goToSpokenPassage, .reloadFromWeb: .reloadFromWeb
+    ]
+
+    /// Shared commands that work both over the Library and in a book.
+    static let common: Set<ShortcutAction> = [
+        .speakImportProgress, .speakDownloadProgress, .syncNow, .togglePlayback
+    ]
+
+    /// Use the visible import card's summary while copying precedes import.
+    /// The shared model already has the words for an idle operation.
+    static func commonHandler(_ action: ShortcutAction, library: LibraryViewModel) -> Handler? {
+        switch action {
+        case .speakImportProgress:
+            return {
+                let copier = PhoneImportCopier.shared
+                if copier.isUnderWay {
+                    PhoneAnnouncer.say(PhoneImportWording.cardSummary(copying: copier.copyStatus, state: library.importProgress.state, at: Date()))
+                } else {
+                    library.speakImportProgress()
+                }
+            }
+        case .speakDownloadProgress: return { library.speakDownloadProgress() }
+        case .syncNow:
+            let center = SyncCenter.shared
+            guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return nil }
+            return { PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() } }
+        default: return nil
+        }
+    }
+
+    static let reader = Set(controls.keys).union(bookCommands.keys).union(common).union([
+        .releaseMediaControls, .moveBetweenContentAndControls,
+        .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
+        .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit, .whereAmIFull,
+        .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary
+    ])
+    static let editor = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
+    static let recording: Set<ShortcutAction> = Set(ShortcutAction.allCases.filter { $0.defaultScope == .recording })
+}
+
+extension PhoneShortcuts {
+    /// An action must also be present on this particular row's Actions rotor.
+    static let rowActions: [ShortcutAction: PhoneLibraryOffer.Action] = [
+        .showBookInfo: .bookInfo, .speakInfo: .spokenInfo(.brief), .speakFullInfo: .spokenInfo(.full),
+        .moveBookUp: .moveUp, .moveBookDown: .moveDown, .removeFromLibrary: .remove,
+        .moveToFolder: .moveToFolder, .moveToLibrary: .feedItem(.moveToLibrary), .reloadFromWeb: .reloadFromWeb,
+        .addToReadingList: .addToReadingList, .removeFromReadingList: .removeFromReadingList
+    ]
+    /// Command-I follows the Mac's row policy. A feed folder opens
+    /// Feed Info, and rows without an information sheet speak in full.
+    static func rowChoice(_ action: ShortcutAction, on id: PhoneRowID, feedInFolder: (UUID) -> UUID?) -> PhoneLibraryOffer.Action? {
+        guard action == .showBookInfo else { return rowActions[action] }
+        switch id {
+        case .feed: return .feed(.feedInfo)
+        case .folder(let folder): return feedInFolder(folder) == nil ? .spokenInfo(.full) : .folderSettings
+        case .feedItem: return .spokenInfo(.full)
+        case .note: return nil
+        case .book: return .bookInfo
+        }
+    }
+
+    static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
+    static let library = Set(rowActions.keys).union(common).union(imports).union(ShortcutAction.goToViewActions).union([
+        .openSelectedBook, .folderOrFeedSettings,
+        .toggleEditMode, .goBack, .goForward, .navigateUpLevel, .newFolder, .selectAll, .searchLibrary
+    ])
+}
+
+/// A list's search cursor is independent of the checks in Edit Mode.
+/// Cache the folded titles only after typing and only for one list revision.
+struct PhoneTitleNavigation {
+    private var search = TitleTypingSearch()
+    private var revision: Int?
+    private var articlePolicy: LeadingArticles?
+
+    /// A miss still needs watching until the listener moves away.
+    var hasQuery: Bool { !search.typed.isEmpty }
+
+    /// A failed continuation must never leave a prior row armed for
+    /// Return or Command-Delete while the old VoiceOver focus remains.
+    var missed: Bool { hasQuery && reached == nil }
+
+    /// The two kinds of focus that can end title typing. A nil target
+    /// can occur between rows while the list scrolls to the match.
+    struct Focus: Equatable {
+        let inSearchField: Bool
+        let target: PhoneLibraryFocus?
+    }
+
+    /// Reading either value makes the Library depend on the focus of
+    /// its own rows and toolbar as SwiftUI lays them out at launch (B140).
+    /// Defer both reads until there is a typed title to clear.
+    func observedFocus(_ read: () -> Focus) -> Focus? {
+        hasQuery ? read() : nil
+    }
+
+    /// The first observation after a key can still be the row we left.
+    /// Wait for a move, allowing focus to drop during the requested scroll.
+    func shouldEnd(from old: Focus?, to new: Focus?, scrolling: Bool) -> Bool {
+        guard let new else { return false }
+        if new.inSearchField { return true }
+        guard let old, old.target != new.target else { return false }
+        if scrolling && new.target == nil { return false }
+        return missed || new.target != reached.map(PhoneLibraryFocus.row)
+    }
+
+    /// Do not call a leading article alone a miss while it can continue.
+    var shouldSayNoMatch: Bool {
+        guard missed else { return false }
+        let query = TypedQuery(search.typed)
+        return !list.contains {
+            $0.forms.begins(with: query, showingInverted: articlePolicy?.sortsWithoutArticles == true, articleAloneCounts: true)
+        }
+    }
+    private var list: [TypedRow<PhoneRowID>] = []
+    private(set) var reached: PhoneRowID?
+
+    /// Take printable keys after UIKit has declined them. A space belongs to
+    /// a title only while some title continues with that space.
+    @MainActor
+    mutating func type(_ characters: String, at time: TimeInterval, revision: Int, selection: PhoneRowID?,
+                       articles: LeadingArticles, rows: () -> [TypedRow<PhoneRowID>]) -> Bool {
+        let interval = LibraryTitleTyping.interval
+        // Space without a search is playback. Avoid building every title.
+        if characters == " ", !search.isUnderWay(at: time, interval: interval) { return false }
+        if self.revision != revision || articlePolicy != articles {
+            articlePolicy = articles
+            self.revision = revision
+            list = rows()
+            search = TitleTypingSearch()
+            reached = nil
+        }
+        let inverted = articles.sortsWithoutArticles
+        if characters == " " {
+            guard search.isUnderWay(at: time, interval: interval),
+                  TitleTyping.spaceGoesOn(after: search.typed, in: list, showingInverted: inverted) else { return false }
+        }
+        let fresh = search.add(characters, at: time, interval: interval)
+        let current = fresh ? selection : reached ?? selection
+        reached = TitleTyping.firstRow(reachedBy: search.typed, in: list,
+                                       selection: current.map { [$0] } ?? [], isNewSearch: fresh, showingInverted: inverted)
+        return true
+    }
+
+    /// Reconstruct the original spelling of inverted titles. Folder names
+    /// and titles filed literally never lose their first word.
+    @MainActor
+    static func rows(in sections: [PhoneLibrarySection], library: LibraryViewModel, articles: LeadingArticles) -> [TypedRow<PhoneRowID>] {
+        sections.flatMap { section in
+            section.rows.compactMap { row -> TypedRow<PhoneRowID>? in
+                let title: String
+                var language: String?
+                switch row.id {
+                case .note: return nil
+                case .folder: return TypedRow(id: row.id, name: row.title)
+                case .feed(let id): title = library.feeds.store.record(of: id)?.feed.title ?? row.title
+                case .feedItem: title = row.title
+                case .book(let id):
+                    guard let book = library.bookByID(id) else { return nil }
+                    title = book.title
+                    language = book.epubLanguage
+                }
+                return articles.typesWithoutArticles
+                    ? TypedRow(id: row.id, title: title, language: language)
+                    : TypedRow(id: row.id, name: title)
+            }
+        }
+    }
+}

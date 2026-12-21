@@ -169,7 +169,7 @@ struct AudioEditorPromptSheet: View {
                 .onSubmit(take)
                 .accessibilityLabel(prompt.fieldLabel)
                 .accessibilityHint(prompt.explanation)
-                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { fieldFocused = true }))
             // What to type, for the eye; VoiceOver hears it once, as the
             // field's hint (TODO A10).
             Text(prompt.explanation)
@@ -193,7 +193,6 @@ struct AudioEditorPromptSheet: View {
         }
         .padding()
         .audioEditorSheetFrame(minWidth: 380)
-        .onAppear { fieldFocused = true }
     }
 
     /// Hands the answer on; keeps the sheet open with the reason when it

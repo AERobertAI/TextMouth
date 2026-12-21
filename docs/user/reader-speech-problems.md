@@ -147,10 +147,20 @@ If nothing was playing, it says so: "TextMouth quit on DATE AND TIME: its memory
 Your place was saved."
 
 ## Sound effects
-<!-- id: reader-sound-effects; keys: sound effect, pause sound, sounds setting, SoundEffectService, iPhone; src: TextMouth/Services/SoundEffectService.swift; status: incomplete; issues: B49 -->
+<!-- id: reader-sound-effects; keys: pause sound, skip sound, Sounds settings, Preview, silent mode, AirPods, iPhone; src: TextMouth/Services/SoundEffectService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouth/Phone/PhoneReaderModel.swift -->
 
+A short sound marks Play, Pause, a skip in either direction, and the start and the end of Where Am I?.
+In Settings, the Mac's Sounds tab, or Sounds under Reading on the iPhone, turns them on or off, sets their volume, and chooses the sound for each, with a Preview button after it.
+The iPhone also plays a sound as you choose it.
+TextMouth has twelve sounds of its own, which the Mac lists after those of macOS.
 Sound effects never hold up the window: a sound the system can't start is skipped.
-The iPhone has no Sounds settings, and TextMouth looks for its sounds only where macOS keeps them, so an iPhone most likely plays none.
+
+On the iPhone, a sound is part of the book's audio:
+- It comes through your AirPods, and at the media volume, also in silent mode.
+- It never stops another app.
+  A sound needs the iPhone's audio, which Play and Where Am I? ask for, so a skip may be silent in a book you paused before you left the app.
+  Preview is heard even then, beside whatever another app plays.
+- None plays while you record, or as your headphones disconnect, when it would come from the iPhone's speaker.
 
 ## Audio being converted from Ogg
 <!-- id: reader-audio-being-converted-from-ogg; keys: Ogg Vorbis, AAC conversion, Play refused, converted, OggConversion; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift -->
