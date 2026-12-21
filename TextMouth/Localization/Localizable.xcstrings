@@ -206948,151 +206948,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "كتاب إلكتروني يضم عناوين الكتاب الرئيسية ومحتوياته وأي أرقام صفحات، لتطبيق Apple Books وتطبيقات القراءة الأخرى. لا يحتوي على صور."
+            "value" : "كتاب إلكتروني يضم عناوين الكتاب الرئيسية ومحتوياته وأي أرقام صفحات، لتطبيق Apple Books وتطبيقات القراءة الأخرى. الكتاب المستورد من ملف EPUB يحتفظ بصوره."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "বইয়ের হেডিং, সূচি এবং পৃষ্ঠা নম্বরসহ একটি ই-বুক, Apple Books ও অন্যান্য পড়ার অ্যাপের জন্য। এতে কোনো ছবি থাকে না।"
+            "value" : "বইয়ের হেডিং, সূচি এবং পৃষ্ঠা নম্বরসহ একটি ই-বুক, Apple Books ও অন্যান্য পড়ার অ্যাপের জন্য। EPUB থেকে আমদানি করা বইয়ের ছবিগুলো থেকে যায়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ein E-Book mit den Überschriften, dem Inhalt und allen Seitenzahlen des Buchs, für Apple Books und andere Lese-Apps. Es enthält keine Bilder."
+            "value" : "Ein E-Book mit den Überschriften, dem Inhalt und allen Seitenzahlen des Buchs, für Apple Books und andere Lese-Apps. Ein aus einem EPUB importiertes Buch behält seine Bilder."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. It holds no pictures."
+            "value" : "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. A book imported from an EPUB keeps its pictures."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un libro electrónico con los encabezados, el índice y los números de página del libro, para Apple Books y otras apps de lectura. No incluye imágenes."
+            "value" : "Un libro electrónico con los encabezados, el índice y los números de página del libro, para Apple Books y otras apps de lectura. Un libro importado de un EPUB conserva sus imágenes."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یک کتاب الکترونیکی با سرفصل‌ها، فهرست مطالب و شماره صفحه‌های کتاب، برای Apple Books و دیگر برنامه‌های مطالعه. تصویری ندارد."
+            "value" : "یک کتاب الکترونیکی با سرفصل‌ها، فهرست مطالب و شماره صفحه‌های کتاب، برای Apple Books و دیگر برنامه‌های مطالعه. کتابی که از EPUB وارد شده باشد تصاویرش را حفظ می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un livre numérique avec les en-têtes, la table des matières et les éventuels numéros de page du livre, pour Apple Books et d’autres apps de lecture. Il ne contient aucune image."
+            "value" : "Un livre numérique avec les en-têtes, la table des matières et les éventuels numéros de page du livre, pour Apple Books et d’autres apps de lecture. Un livre importé d’un EPUB garde ses images."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ספר אלקטרוני עם כותרות הספר, תוכן העניינים ומספרי העמודים, בשביל Apple Books ואפליקציות קריאה אחרות. הוא לא כולל תמונות."
+            "value" : "ספר אלקטרוני עם כותרות הספר, תוכן העניינים ומספרי העמודים, בשביל Apple Books ואפליקציות קריאה אחרות. ספר שיובא מ-EPUB שומר על התמונות שלו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पुस्तक की हेडिंग, विषय-सूची और पृष्ठ संख्याओं (यदि हों) के साथ एक ई-बुक, Apple Books और अन्य रीडिंग ऐप के लिए। इसमें चित्र नहीं होते।"
+            "value" : "पुस्तक की हेडिंग, विषय-सूची और पृष्ठ संख्याओं (यदि हों) के साथ एक ई-बुक, Apple Books और अन्य रीडिंग ऐप के लिए। EPUB से आयात की गई पुस्तक के चित्र बने रहते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "E-book berisi tajuk, daftar isi, dan nomor halaman buku, untuk Apple Books dan app baca lainnya. Tanpa gambar."
+            "value" : "E-book berisi tajuk, daftar isi, dan nomor halaman buku, untuk Apple Books dan app baca lainnya. Buku yang diimpor dari EPUB tetap memuat gambarnya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un e-book con le intestazioni, l’indice e gli eventuali numeri di pagina del libro, per l’app Libri di Apple e altre app di lettura. Non contiene immagini."
+            "value" : "Un e-book con le intestazioni, l’indice e gli eventuali numeri di pagina del libro, per l’app Libri di Apple e altre app di lettura. Un libro importato da un EPUB conserva le sue immagini."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ブックの見出し、目次、ページ番号を収めた電子書籍で、Apple Books などの App で読めます。画像は含まれません。"
+            "value" : "ブックの見出し、目次、ページ番号を収めた電子書籍で、Apple Books などの App で読めます。EPUB から読み込んだブックの画像は保持されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "표제, 목차 및 페이지 번호가 있는 전자책으로, Apple Books 및 다른 독서 앱에서 사용할 수 있습니다. 이미지는 포함되지 않습니다."
+            "value" : "표제, 목차 및 페이지 번호가 있는 전자책으로, Apple Books 및 다른 독서 앱에서 사용할 수 있습니다. EPUB에서 가져온 책은 이미지가 유지됩니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Een e-boek met de koppen, de inhoudsopgave en eventuele paginanummers van het boek, voor Apple Books en andere leesapps. Het bevat geen afbeeldingen."
+            "value" : "Een e-boek met de koppen, de inhoudsopgave en eventuele paginanummers van het boek, voor Apple Books en andere leesapps. Een boek dat uit een EPUB is geïmporteerd, behoudt zijn afbeeldingen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "E-book z nagłówkami, spisem treści i numerami stron książki, dla aplikacji Apple Books i innych aplikacji do czytania. Nie zawiera obrazów."
+            "value" : "E-book z nagłówkami, spisem treści i numerami stron książki, dla aplikacji Apple Books i innych aplikacji do czytania. Książka zaimportowana z pliku EPUB zachowuje swoje obrazy."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Um e-book com os cabeçalhos, o sumário e os números de página do livro, para o Apple Books e outros apps de leitura. Não contém imagens."
+            "value" : "Um e-book com os cabeçalhos, o sumário e os números de página do livro, para o Apple Books e outros apps de leitura. Um livro importado de um EPUB mantém suas imagens."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Электронная книга с заголовками, оглавлением и номерами страниц, если они есть, для Apple Books и других приложений для чтения. Без картинок."
+            "value" : "Электронная книга с заголовками, оглавлением и номерами страниц, если они есть, для Apple Books и других приложений для чтения. Книга, импортированная из EPUB, сохраняет свои изображения."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "En e-bok med bokens rubriker, innehåll och eventuella sidnummer, för Apple Books och andra läsappar. Den innehåller inga bilder."
+            "value" : "En e-bok med bokens rubriker, innehåll och eventuella sidnummer, för Apple Books och andra läsappar. En bok som importerats från en EPUB behåller sina bilder."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หนังสืออิเล็กทรอนิกส์ที่มีหัวข้อ สารบัญ และเลขหน้าของหนังสือ สำหรับ Apple Books และแอปอ่านอื่น ๆ ไม่มีรูปภาพ"
+            "value" : "หนังสืออิเล็กทรอนิกส์ที่มีหัวข้อ สารบัญ และเลขหน้าของหนังสือ สำหรับ Apple Books และแอปอ่านอื่น ๆ หนังสือที่นำเข้าจาก EPUB จะยังมีรูปภาพอยู่"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kitabın başlıklarını, içindekilerini ve varsa sayfa numaralarını içeren, Apple Books ve diğer okuma uygulamaları için bir e-kitap. Resim içermez."
+            "value" : "Kitabın başlıklarını, içindekilerini ve varsa sayfa numaralarını içeren, Apple Books ve diğer okuma uygulamaları için bir e-kitap. EPUB'dan içe aktarılan bir kitap resimlerini korur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Електронна книга із заголовками, змістом і номерами сторінок книги, для Apple Books та інших програм для читання. Без зображень."
+            "value" : "Електронна книга із заголовками, змістом і номерами сторінок книги, для Apple Books та інших програм для читання. Книга, імпортована з EPUB, зберігає свої зображення."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب کی سرخیوں، فہرست مضامین اور صفحہ نمبروں (اگر ہوں) کے ساتھ ایک ای بک، Apple Books اور دوسری ریڈنگ ایپس کے لیے۔ اس میں تصاویر شامل نہیں ہوتیں۔"
+            "value" : "کتاب کی سرخیوں، فہرست مضامین اور صفحہ نمبروں (اگر ہوں) کے ساتھ ایک ای بک، Apple Books اور دوسری ریڈنگ ایپس کے لیے۔ EPUB سے درآمد کی گئی کتاب کی تصاویر برقرار رہتی ہیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sách điện tử có các đề mục, mục lục và số trang (nếu có) của sách, dành cho Apple Books và các ứng dụng đọc khác. Không có hình ảnh."
+            "value" : "Sách điện tử có các đề mục, mục lục và số trang (nếu có) của sách, dành cho Apple Books và các ứng dụng đọc khác. Sách được nhập từ EPUB vẫn giữ hình ảnh."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "电子书，包含图书的章节标题、目录和页码（如有），适用于 Apple 图书和其他阅读 App。不含图片。"
+            "value" : "电子书，包含图书的章节标题、目录和页码（如有），适用于 Apple 图书和其他阅读 App。从 EPUB 导入的图书会保留图片。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "電子書，含書籍的標題、目錄和頁碼（如有），適用於 Apple Books 和其他閱讀 App。不含圖片。"
+            "value" : "電子書，含書籍的標題、目錄和頁碼（如有），適用於 Apple Books 和其他閱讀 App。從 EPUB 輸入的書籍會保留圖片。"
           }
         }
       }

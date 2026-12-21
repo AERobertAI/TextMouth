@@ -52,8 +52,8 @@ enum PictureBookFixtures {
 
 // MARK: - The Tests
 
-/// The pictures an export finds in a book's own file (DR22): which file each source of the text means, and what is
-/// left out and how it is named.
+/// The pictures an export finds in a book's own file (DR22): which file each source of the text means, what is left out
+/// and how it is named, and a book exported as an EPUB from its package, as both apps do it.
 @MainActor
 final class BookExportPictureTests: XCTestCase {
     private typealias Fixtures = PictureBookFixtures
@@ -242,6 +242,162 @@ final class BookExportPictureTests: XCTestCase {
 
         XCTAssertEqual(pictures.picture(at: place("tide.png"))?.isUndescribed, true)
         XCTAssertEqual(pictures.picture(at: place("spray.gif"))?.isUndescribed, false)
+    }
+
+    // MARK: - A Book Exported
+
+    /// A book in a package of the test library holding an EPUB of `documents` and `files`, with the text TextMouth reads
+    /// from it, as an import leaves it.
+    private func makeBook(
+        documents: [(path: String, body: String)], files: [(path: String, data: Data)]
+    ) throws -> Book {
+        let made = try Fixtures.makeEPUB(documents: documents, files: files)
+        defer { try? FileManager.default.removeItem(at: made) }
+        try TextMouthPaths.ensureDirectoryStructure()
+        let name = "ExportPictures-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let file = package.appendingPathComponent("Soundings.epub")
+        try FileManager.default.copyItem(at: made, to: file)
+        let book = Book(title: "Soundings", format: .epub, filePath: file.path, md5Hash: "", tmbDirectoryName: name)
+        XCTAssertTrue(MarkdownCacheService.generateCache(for: book), "the book has no text")
+        return book
+    }
+
+    /// `book`'s text exported by `writer` into a folder of the test's own.
+    private func export<Writer: TextExportFileWriter>(
+        _ book: Book, by writer: Writer, access: MaintenanceFileAccess = .live
+    ) throws -> BookExportOutcome where Writer.Options == NoTextExportOptions {
+        BookExportService.export(
+            [BookExportService.offer(for: book)],
+            kinds: [.markdown],
+            conversions: [.markdown: .text(TextExportConversion(writer, options: NoTextExportOptions()))],
+            to: try makeSandboxDirectory("PictureExport"),
+            access: access
+        )
+    }
+
+    /// The file at `path` of the archive at `url`; nil when it holds none.
+    private func member(_ path: String, of url: URL) throws -> Data? {
+        let archive = try Archive(url: url, accessMode: .read)
+        guard let entry = archive[path] else { return nil }
+        return try ArchiveEntryReader.read(entry, in: archive).data
+    }
+
+    /// A book exported as an EPUB keeps its pictures: the author's words name one, a picture without words is there
+    /// without a name, each file is the book's own bytes, and nothing is said to be missing.
+    func testABookExportedAsAnEPUBKeepsItsPictures() throws {
+        let book = try makeBook(
+            documents: [
+                ("text/one.xhtml", "<p><img src=\"../images/tide.png\" alt=\"The low tide\"/></p>"),
+                ("text/two.xhtml", "<p>A <img src=\"../images/spray.jpg\" alt=\"\"/> wave.</p>"),
+            ],
+            files: [("images/tide.png", ExportPictureFixtures.png), ("images/spray.jpg", ExportPictureFixtures.jpeg)]
+        )
+
+        let outcome = try export(book, by: EPUBExportWriter())
+
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(outcome.pictureLosses, [])
+        let made = try XCTUnwrap(outcome.exported.first)
+        XCTAssertEqual(try member("OEBPS/images/picture-1.png", of: made), ExportPictureFixtures.png)
+        XCTAssertEqual(try member("OEBPS/images/picture-2.jpg", of: made), ExportPictureFixtures.jpeg)
+        let first = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(first.contains("<img src=\"images/picture-1.png\" alt=\"The low tide\""), first)
+        let second = String(decoding: try XCTUnwrap(member("OEBPS/chapter-2.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(second.contains("A <img src=\"images/picture-2.jpg\" alt=\"\""), second)
+        XCTAssertEqual(
+            BookExportWording.finished(outcome, folderName: "Documents"), "Exported 1 item to Documents.",
+            "nothing is missing, so nothing more is said"
+        )
+    }
+
+    /// The description Describe Pictures wrote is the picture's name in the exported book, as TextMouth reads it.
+    func testADescriptionIsThePicturesName() throws {
+        let book = try makeBook(
+            documents: [("one.xhtml", "<p><img src=\"tide.png\"/></p>")], files: [("tide.png", ExportPictureFixtures.png)]
+        )
+        let description = PictureDescription(
+            digest: BookPicture.digest(of: ExportPictureFixtures.png), chapter: 0, order: 0, source: .machine,
+            mark: "Image, described by the computer:", text: "A chart.", language: "en", tier: .facts, engine: "Vision",
+            system: "macOS", createdAt: Date(timeIntervalSince1970: 0)
+        )
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [description]), into: book.tmbDirectory)
+        XCTAssertTrue(MarkdownCacheService.generateCache(for: book))
+
+        let made = try XCTUnwrap(export(book, by: EPUBExportWriter()).exported.first)
+
+        let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(page.contains("alt=\"Image, described by the computer: A chart.\""), page)
+        XCTAssertFalse(page.contains("<!--"), "the text's own marks are left out: \(page)")
+    }
+
+    /// A picture that can't be kept leaves its alternative text as text, and the export's report names it. The dialog
+    /// then stays, so the words can be read again.
+    func testAPictureLeftOutLeavesItsWordsAndIsInTheReport() throws {
+        let book = try makeBook(
+            documents: [("one.xhtml", """
+            <p><img src="tide.png" alt="The low tide"/></p><p><img src="plan.tif" alt="The harbour plan"/></p>\
+            <p><img src="gone.png" alt="The pilot"/></p>
+            """)],
+            files: [("tide.png", ExportPictureFixtures.png), ("plan.tif", Fixtures.tiff)]
+        )
+
+        let outcome = try export(book, by: EPUBExportWriter())
+
+        XCTAssertEqual(outcome.failures, [])
+        let made = try XCTUnwrap(outcome.exported.first)
+        let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(page.contains("<p>The harbour plan</p>"), page)
+        XCTAssertTrue(page.contains("<p>The pilot</p>"), page)
+        XCTAssertEqual(page.components(separatedBy: "<img").count - 1, 1)
+        XCTAssertEqual(
+            BookExportWording.finished(outcome, folderName: "Documents"),
+            "Exported 1 item to Documents. Left 2 pictures out of \(made.lastPathComponent): plan.tif and gone.png."
+        )
+        XCTAssertFalse(BookExportModel.didEverything(outcome))
+    }
+
+    /// A book whose own file is only in the cloud is exported from its text, with its pictures' words, and the report
+    /// says why it has none.
+    func testABookWhoseFileIsInTheCloudIsExportedWithoutPictures() throws {
+        let book = try makeBook(
+            documents: [("one.xhtml", "<p><img src=\"tide.png\" alt=\"The low tide\"/></p>")],
+            files: [("tide.png", ExportPictureFixtures.png)]
+        )
+        let file = book.bookFileURL
+
+        let outcome = try export(book, by: EPUBExportWriter(), access: MaintenanceFileAccess(isDataless: { $0 == file }))
+
+        XCTAssertEqual(outcome.booksInCloud, [], "the text itself is here")
+        let made = try XCTUnwrap(outcome.exported.first)
+        XCTAssertNil(try member("OEBPS/images/picture-1.png", of: made))
+        XCTAssertEqual(
+            BookExportWording.picturesLeftOut(outcome.pictureLosses),
+            ["Left the pictures out of \(made.lastPathComponent): the book's own file isn't downloaded."]
+        )
+    }
+
+    /// Only the EPUB writer looks for pictures: another format holds the words, and says nothing of pictures. A book
+    /// without pictures never has its own file opened, even for an EPUB.
+    func testTheBooksFileIsOpenedOnlyForAPictureToKeep() throws {
+        let pictured = try makeBook(
+            documents: [("one.xhtml", "<p><img src=\"tide.png\" alt=\"The low tide\"/></p>")],
+            files: [("tide.png", ExportPictureFixtures.png)]
+        )
+        let plain = try makeBook(documents: [("one.xhtml", "<p>No picture.</p>")], files: [])
+        // Reading either book's own file is refused, so an export that opened it would say so.
+        let files = [pictured.bookFileURL, plain.bookFileURL]
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { files.contains($0) })
+
+        let page = try export(pictured, by: HTMLExportWriter(), access: access)
+        XCTAssertEqual(page.pictureLosses, [])
+        let html = try String(contentsOf: XCTUnwrap(page.exported.first), encoding: .utf8)
+        XCTAssertTrue(html.contains("The low tide"))
+        XCTAssertFalse(html.contains("<img"))
+        XCTAssertEqual(try export(plain, by: EPUBExportWriter(), access: access).pictureLosses, [])
+        XCTAssertEqual(try export(pictured, by: EPUBExportWriter(), access: access).pictureLosses.map(\.missing), [.allInCloud])
     }
 
     // MARK: - The Report's Words
