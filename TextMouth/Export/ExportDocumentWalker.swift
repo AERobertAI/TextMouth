@@ -196,8 +196,9 @@ package struct ExportWalkOptions: Equatable, Sendable {
     /// (`ExportTable.cellPages`), read where the reader reads them.
     package var keepsPageMarkers = false
     /// Whether the document keeps the book's pictures, each as a run of its
-    /// own with its alternative text (`ExportRun.picture`): the ones the
-    /// walk's finder has (`ExportPictureFinder`).
+    /// own with its alternative text (`ExportRun.picture`), in a table's cells
+    /// too (`ExportTable.pictureCells`): the ones the walk's finder has
+    /// (`ExportPictureFinder`).
     package var keepsPictures = false
 
     /// The words alone: what HTML, RTF, Word, and braille write.
@@ -319,7 +320,8 @@ private struct Walk {
     /// many the text has: what `pictures` finds a chapter's picture by.
     var chapter = 0
     var chapterCount = 1
-    /// Whether what is being walked can hold a picture (`withoutPictures(_:)`).
+    /// Whether what is being walked can hold a picture: a picture's own words
+    /// can't.
     var canHoldPictures = true
 
     /// A walk that keeps what `options` ask for, held to `limits`, with no id
@@ -707,11 +709,13 @@ private struct Walk {
     /// the table has no header row. Also the blocks to put before the table:
     /// the contents targets in its cells, and the pages in a head row that is
     /// left out. The pages that start in the other cells stay in them
-    /// (`ExportTable.cellPages`).
+    /// (`ExportTable.cellPages`), and so do pictures
+    /// (`ExportTable.pictureCells`).
     private mutating func table(of table: MarkdownNode) -> (before: [ExportBlock], table: ExportTable?) {
         var before: [ExportBlock] = []
         var rows: [[String]] = []
         var found: [ExportCellPage] = []
+        var pictureCells: [ExportPictureCell] = []
         // cmark's table holds its rows, the header row first. A table
         // without one (cmark makes none) has a head row of no cells.
         var allRows = Array(table.children)
@@ -720,15 +724,24 @@ private struct Walk {
         for (rowIndex, cells) in cellsOfRows.enumerated() {
             var texts: [String] = []
             for (column, cell) in cells.enumerated() {
-                let cellText = self.cellText(cell, hoisting: &before)
+                let runs = self.runs(of: cell)
+                let cellText = Self.cellText(runs, hoisting: &before)
                 texts.append(cellText.text)
+                if runs.contains(where: { $0.picture != nil }) {
+                    // The targets stand before the table, and nowhere else.
+                    let kept = runs.filter { $0.navigationTarget == nil }
+                    pictureCells.append(ExportPictureCell(row: rowIndex, column: column, runs: kept))
+                }
                 found += cellText.pages.map { ExportCellPage(row: rowIndex, column: column, offset: $0.offset, page: $0.page) }
             }
             rows.append(texts)
         }
         // A head row of empty cells is left out, and the rows after it move up.
-        let hasHeaderRow = rows[0].contains { !$0.isEmpty }
-        if !hasHeaderRow { rows.removeFirst() }
+        let hasHeaderRow = rows[0].contains { !$0.isEmpty } || pictureCells.first?.row == 0
+        if !hasHeaderRow {
+            rows.removeFirst()
+            for index in pictureCells.indices { pictureCells[index].row -= 1 }
+        }
         var cellPages: [ExportCellPage] = []
         for var cellPage in found {
             if hasHeaderRow {
@@ -740,21 +753,21 @@ private struct Walk {
                 cellPages.append(cellPage)
             }
         }
-        return (before, rows.isEmpty ? nil : ExportTable(rows: rows, hasHeaderRow: hasHeaderRow, cellPages: cellPages))
+        guard !rows.isEmpty else { return (before, nil) }
+        return (before, ExportTable(rows: rows, hasHeaderRow: hasHeaderRow, cellPages: cellPages, pictureCells: pictureCells))
     }
 
-    /// A cell's words as one line: its runs' plain text with every line feed
-    /// a space, trimmed. Also the pages that start in it, each with how many
-    /// Characters of the words come before it; the targets that start in it
-    /// join `hoisted`.
-    private mutating func cellText(
-        _ cell: MarkdownNode,
+    /// A cell's words as one line: the plain text of its `runs` with every
+    /// line feed a space, trimmed. Also the pages that start in it, each with
+    /// how many Characters of the words come before it; the targets that start
+    /// in it join `hoisted`.
+    private static func cellText(
+        _ runs: [ExportRun],
         hoisting hoisted: inout [ExportBlock]
     ) -> (text: String, pages: [(offset: Int, page: ExportPageBreak)]) {
         var text = ""
         var pages: [(offset: Int, page: ExportPageBreak)] = []
-        // A cell is plain text here, so a picture in one is its words.
-        for run in withoutPictures({ $0.runs(of: cell) }) {
+        for run in runs {
             if let page = run.pageBreak {
                 pages.append((text.count, page))
             } else if let target = run.navigationTarget {
@@ -892,20 +905,14 @@ private struct Walk {
         guard canHoldPictures, let pictures else { return nil }
         let place = ExportPicturePlace(source: image.destination ?? "", chapter: chapter, chapterCount: chapterCount)
         guard let picture = pictures(place) else { return nil }
-        let words = withoutPictures { $0.inlineRuns(of: image, style: style) }
+        // A picture inside these words is its own words in turn.
+        canHoldPictures = false
+        let words = inlineRuns(of: image, style: style)
+        canHoldPictures = true
         let line = words.plainText.replacingOccurrences(of: "\n", with: " ")
         var run = Self.styled(line.trimmingCharacters(in: .whitespacesAndNewlines), like: style)
         run.picture = picture
         return words.filter(\.isPlace) + [run]
-    }
-
-    /// What `body` makes while every picture is its alternative text: for a
-    /// table's cell and a picture's own words, which hold only text.
-    private mutating func withoutPictures<Value>(_ body: (inout Walk) -> Value) -> Value {
-        let couldHoldPictures = canHoldPictures
-        canHoldPictures = false
-        defer { canHoldPictures = couldHoldPictures }
-        return body(&self)
     }
 
     /// A run of `text` in the style of `style`.

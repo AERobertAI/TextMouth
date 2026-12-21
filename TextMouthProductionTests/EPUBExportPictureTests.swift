@@ -191,6 +191,25 @@ extension EPUBExportWriterTests {
 
     // MARK: - Stop and Failure
 
+    /// A picture in a table's cell is an image in that cell, beside its words and the page that starts there, and its file
+    /// is in the package; the other cells are written as they always were.
+    func testAPictureInATableCellIsAnImageInIt() throws {
+        let url = try export(
+            "| ![Tides](<a.png>) | *Head* |\n|---|---|\n| one <!-- page: 3 -->![](<a.png>) | *two* |",
+            pictures: PictureShelf(["a.png": ExportPictureFixtures.png]).finder
+        )
+        let page = "<span epub:type=\"pagebreak\" role=\"doc-pagebreak\" id=\"page_1\" aria-label=\"3\" title=\"3\"></span>"
+        XCTAssertEqual(try bodyLines("OEBPS/chapter-1.xhtml", in: url), [
+            "<table>", "<thead>",
+            "<tr><th><img src=\"images/picture-1.png\" alt=\"Tides\" style=\"max-width: 100%\"/></th><th>Head</th></tr>",
+            "</thead>", "<tbody>",
+            "<tr><td>one \(page)<img src=\"images/picture-1.png\" alt=\"\" style=\"max-width: 100%\"/></td><td>two</td></tr>",
+            "</tbody>", "</table>",
+        ])
+        XCTAssertEqual(try paths(of: url).filter { $0.hasPrefix("OEBPS/images/") }, ["OEBPS/images/picture-1.png"])
+        try assertWellFormed(url)
+    }
+
     /// A picture that can no longer be read when it is to be written, since the book's file changed meanwhile, costs the
     /// book nothing else. Its words are text wherever it stands, the other picture is there, and the package neither lists
     /// the lost one nor speaks of it: the one place it had no words is no picture without alternative text.

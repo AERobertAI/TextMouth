@@ -298,7 +298,7 @@ package enum ExportBlock: Equatable, Sendable {
     }
 
     /// Every run of `blocks` that is a picture, at any depth, in reading
-    /// order. A table's cells and code hold none.
+    /// order. Code holds none.
     package static func pictureRuns(in blocks: [ExportBlock]) -> [ExportRun] {
         blocks.flatMap { block -> [ExportRun] in
             switch block {
@@ -310,7 +310,9 @@ package enum ExportBlock: Equatable, Sendable {
                 return pictureRuns(in: quoted)
             case .list(let list):
                 return list.items.flatMap { pictureRuns(in: $0.blocks) }
-            case .codeBlock, .thematicBreak, .table, .pageBreak, .navigationTarget:
+            case .table(let table):
+                return table.pictureCells.flatMap(\.runs).filter { $0.picture != nil }
+            case .codeBlock, .thematicBreak, .pageBreak, .navigationTarget:
                 return []
             }
         }
@@ -423,7 +425,8 @@ package struct ExportListItem: Equatable, Sendable {
     }
 }
 
-/// A table of an exported document, its cells as plain text.
+/// A table of an exported document, its cells as plain text, but for those
+/// that hold a picture.
 package struct ExportTable: Equatable, Sendable {
     /// The rows, in order, each its cells' plain text: the header row first
     /// when there is one.
@@ -433,13 +436,30 @@ package struct ExportTable: Equatable, Sendable {
     /// The pages that start inside a cell's words, in reading order (S3):
     /// only in a document walked with `ExportWalkOptions.keepsPageMarkers`.
     package var cellPages: [ExportCellPage]
+    /// The cells that hold a picture, in reading order, as runs: `rows` has
+    /// their text, and `cellPages` their pages, as for any other cell.
+    package var pictureCells: [ExportPictureCell]
 
-    /// A table of `rows`, with the pages that start in its cells.
-    package init(rows: [[String]], hasHeaderRow: Bool, cellPages: [ExportCellPage] = []) {
+    /// A table of `rows`, with the pages that start in its cells, and the
+    /// cells that hold a picture.
+    package init(
+        rows: [[String]], hasHeaderRow: Bool, cellPages: [ExportCellPage] = [], pictureCells: [ExportPictureCell] = []
+    ) {
         self.rows = rows
         self.hasHeaderRow = hasHeaderRow
         self.cellPages = cellPages
+        self.pictureCells = pictureCells
     }
+}
+
+/// A table cell that holds a picture.
+package struct ExportPictureCell: Equatable, Sendable {
+    /// The cell's row, an index into `ExportTable.rows`.
+    package var row: Int
+    /// The cell's column.
+    package var column: Int
+    /// The cell's words, its pictures, and the pages that start in it.
+    package var runs: [ExportRun]
 }
 
 /// The start of a page inside a table cell's words.

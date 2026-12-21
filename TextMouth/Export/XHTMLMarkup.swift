@@ -120,8 +120,10 @@ package struct XHTMLMarkup {
         var body: [String] = []
         for (index, cells) in table.rows.enumerated() {
             let isHeader = table.hasHeaderRow && index == 0
-            let pages = table.cellPages.filter { $0.row == index }
-            let line = rowLine(cells, cellTag: isHeader ? "th" : "td", pages: pages)
+            let line = rowLine(
+                cells, cellTag: isHeader ? "th" : "td", pages: table.cellPages.filter { $0.row == index },
+                pictureCells: table.pictureCells.filter { $0.row == index }
+            )
             if isHeader {
                 lines += ["<thead>", line, "</thead>"]
             } else {
@@ -136,10 +138,15 @@ package struct XHTMLMarkup {
     }
 
     /// One table row as a line, with the cells it has, each in `cellTag`;
-    /// `pages` are the pages that start in the row's cells.
-    private func rowLine(_ cells: [String], cellTag: String, pages: [ExportCellPage]) -> String {
+    /// `pages` are the pages that start in the row's cells, and
+    /// `pictureCells` those of the cells that hold a picture.
+    private func rowLine(
+        _ cells: [String], cellTag: String, pages: [ExportCellPage], pictureCells: [ExportPictureCell]
+    ) -> String {
         let markup = cells.enumerated().map { column, text in
-            "<\(cellTag)\(blockAttributes)>\(cellMarkup(text, pages: pages.filter { $0.column == column }))</\(cellTag)>"
+            let words = pictureCells.first { $0.column == column }.map { runsMarkup($0.runs) }
+                ?? cellMarkup(text, pages: pages.filter { $0.column == column })
+            return "<\(cellTag)\(blockAttributes)>\(words)</\(cellTag)>"
         }.joined()
         return "<tr>\(markup)</tr>"
     }

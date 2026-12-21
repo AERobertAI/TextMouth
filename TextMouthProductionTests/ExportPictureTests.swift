@@ -207,13 +207,38 @@ final class ExportPictureTests: XCTestCase {
         XCTAssertEqual(shelf.places, [])
     }
 
-    /// A picture in a table's cell, whose text is plain, is its words, and is not asked for: a finder counts no
-    /// picture, and names none as lost, that could not have been kept.
-    func testAPictureInATableCellIsItsWords() throws {
-        let markdown = "| A | B |\n|---|---|\n| ![Tides](<tide.png>) | y |"
-        let shelf = tideShelf()
-        XCTAssertEqual(try walk(markdown, shelf), try walk(markdown, nil))
-        XCTAssertEqual(shelf.places, [])
+    /// A picture in a table's cell stays in it: that cell has runs, beside the text every cell has, with the page that
+    /// starts there. A place the contents point at goes before the table, once, as from any cell.
+    func testAPictureInATableCellStaysInIt() throws {
+        let page = ExportPageBreak(label: "3", id: "page_1")
+        let aside = MarkdownHeadingAnnotation(level: 2, text: "Aside").markdown
+        let document = try walk(
+            "| A | B |\n|---|---|\n| *See* ![Tides](<tide.png>)<!-- page: 3 -->\(aside) now | ![Lost](<lost.png>) |", tideShelf()
+        )
+        guard case .navigationTarget(let target)? = document.blocks.first else { return XCTFail("\(document.blocks)") }
+        XCTAssertEqual(target.text, "Aside")
+        XCTAssertEqual(Array(document.blocks.dropFirst()), [.table(ExportTable(
+            rows: [["A", "B"], ["See Tides now", "Lost"]],
+            hasHeaderRow: true,
+            cellPages: [ExportCellPage(row: 1, column: 0, offset: 9, page: page)],
+            pictureCells: [ExportPictureCell(row: 1, column: 0, runs: [
+                ExportRun("See", isEmphasis: true), ExportRun(" "), run("Tides"), ExportRun("", pageBreak: page), ExportRun(" now"),
+            ])]
+        ))])
+        XCTAssertEqual(document.pictureRuns, [run("Tides")])
+    }
+
+    /// Pictures with no words are enough to keep a table's head row, which is left out when it holds nothing; the rows
+    /// then move up, and the pictures in them too.
+    func testAHeadRowOfPicturesIsKeptAndPicturesMoveUpWithTheirRow() throws {
+        let kept = try walk("| ![](<tide.png>) | |\n|---|---|\n| a | b |", tideShelf())
+        XCTAssertEqual(kept.blocks, [.table(ExportTable(
+            rows: [["", ""], ["a", "b"]], hasHeaderRow: true, pictureCells: [ExportPictureCell(row: 0, column: 0, runs: [run("")])]
+        ))])
+        let moved = try walk("| | |\n|---|---|\n| a | ![](<tide.png>) |", tideShelf())
+        XCTAssertEqual(moved.blocks, [.table(ExportTable(
+            rows: [["a", ""]], hasHeaderRow: false, pictureCells: [ExportPictureCell(row: 0, column: 1, runs: [run("")])]
+        ))])
     }
 
     /// A picture inside another's alternative text is its words: an image has only one line of text.
