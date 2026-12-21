@@ -712,10 +712,8 @@ enum DuplicateReplacement {
     ) throws -> Carried {
         let old = OldPackage(book: existing, access: access)
         try old.requireOnThisMac(old.package)
-        // A sync placeholder can lack the entire originals folder. Its
-        // first backup after replacement must not drop those files.
-        if SyncActivity.isOn && StoreFetch.isMissingFiles(old.package) { throw old.refusal }
         let names = try old.read(old.package) { try FeedItemPackage.listedEntryNames(of: old.package) }
+        try old.requireFilesForReplacement(in: names)
         var carried = Carried()
 
         // The copies kept beside a save, each of which may be the only copy of an edit.
@@ -839,6 +837,27 @@ enum DuplicateReplacement {
         /// Throws the refusal when the item at `url` is only in the cloud.
         func requireOnThisMac(_ url: URL) throws {
             if access.isInCloud(url) { throw refusal }
+        }
+
+        /// Remove Download leaves the book's own file or tracks away. The
+        /// new copy supplies those, but its first backup would drop any
+        /// other missing file from every device, even a whole originals
+        /// folder that the package listing cannot show (B125, FU76).
+        func requireFilesForReplacement(in names: [String]) throws {
+            // A listed pointer that won't read gives no more proof than
+            // a placeholder whose manifest hasn't supplied its files yet.
+            guard SyncActivity.isOn, names.contains(StorePointer.fileName) else { return }
+            let url = package.appendingPathComponent(StorePointer.fileName)
+            try requireOnThisMac(url)
+            let pointer = try read(url) { StoreFetch.pointer(in: package) }
+            guard let pointer, pointer.bookID == book.id, !pointer.manifest.isEmpty,
+                  !pointer.files.isEmpty else { throw refusal }
+            for file in pointer.files where !file.onThisDevice {
+                // Only a source named like a kept copy has this exception
+                // (B135). A bad flag must never turn a transcript into content.
+                guard !file.path.isEmpty, file.role == "content",
+                      file.reservedContent != true || PackageFileNames.isKeptCopy(file.path) else { throw refusal }
+            }
         }
 
         /// What `body` reads at `url`, with dataless files left in the cloud.

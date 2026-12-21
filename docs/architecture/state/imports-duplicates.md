@@ -124,7 +124,8 @@ It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
 - while its audio is edited in the audio editor or saved from it (.audioBeingEdited, AudioEditActivity.isBeingEdited);
 - while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:), and is asked last, since a re-read ends by itself in a moment);
 - and when the old package or a file carried over is only in the cloud (.filesInCloud), which a replacement never downloads.
-  While sync is on, so is a package whose pointer names a file that is away (`StoreFetch.isMissingFiles`): the new copy's first backup would drop that file from every device (B125).
+  While sync is on, `OldPackage.requireFilesForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
+  Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.
 
 Reading a book again in another encoding is in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md).
 

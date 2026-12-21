@@ -611,6 +611,79 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         return url
     }
 
+    /// Remove Download leaves the originals here. Replace Existing can
+    /// use them without fetching the old book, and the next backup must
+    /// send the new bytes even at the same path, size and date (FU76).
+    func testReplaceAfterRemoveDownloadReachesAnotherDevice() async throws {
+        let sandbox = try makeSandboxDirectory("replace-removed")
+        let source = sandbox.appendingPathComponent("Departures.txt")
+        let first = Data("The train leaves at four.".utf8)
+        let revised = Data("The train leaves at five.".utf8)
+        try first.write(to: source)
+        let old = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+        model.library = Library(books: [old])
+        let kept = ImportAudioConverter.keptOriginalsFolderName + "/Disc/01.flac"
+        try original("kept bytes", in: old, at: kept)
+        let manager = FileManager.default
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: old.filePath)
+
+        // Both devices start with the same package and recorded manifest.
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("Drive"))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let storeID = UUID()
+        let staging = sandbox.appendingPathComponent("Staging")
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
+        let prior = try backup.back(up: old.tmbDirectory, bookID: old.id)
+        try backup.markUploaded(package: old.tmbDirectory, bookID: old.id, result: prior)
+        let other = sandbox.appendingPathComponent("Other.tmb")
+        try manager.copyItem(at: old.tmbDirectory, to: other)
+        let removal = StoreRemoval(folder: folder, storeID: storeID, staging: staging)
+        _ = try await removal.removeDownload(of: old.tmbDirectory, bookID: old.id, mayDownload: true)
+        XCTAssertFalse(manager.fileExists(atPath: old.filePath))
+        XCTAssertTrue(StoreFetch.isMissingFiles(old.tmbDirectory))
+        XCTAssertThrowsError(try backup.back(up: old.tmbDirectory, bookID: old.id)) { error in
+            XCTAssertTrue(error is StoreBackup.FilesAreAway)
+        }
+
+        // Import a revision from the same source and answer the question
+        // through the shared Mac and iPhone path.
+        try revised.write(to: source)
+        let copy = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: copy.filePath)
+        XCTAssertFalse(model.addBookCheckingDuplicate(copy))
+        let question = try XCTUnwrap(model.importDecisions.current)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let answer = await model.answerImportDecisionOffMain(question.id, with: .replaceExisting)
+        XCTAssertTrue(answer.succeeded, answer.failureMessage ?? "")
+        let book = try XCTUnwrap(model.bookByID(old.id))
+        XCTAssertFalse(manager.fileExists(atPath: old.tmbDirectory.path))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), revised)
+        XCTAssertEqual(try Data(contentsOf: book.tmbDirectory.appendingPathComponent(kept)), Data("kept bytes".utf8))
+        XCTAssertFalse(StoreFetch.isMissingFiles(book.tmbDirectory))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.manifest, prior.manifestName)
+        XCTAssertEqual(StoreBackup.look(at: book.tmbDirectory, bookID: book.id, storeID: storeID,
+                                        recorded: prior.manifestName, held: prior.manifestName), .changed)
+
+        // The old blob stays in the store. Only the new manifest names
+        // the revised bytes, and the other device takes that version.
+        let next = try backup.back(up: book.tmbDirectory, bookID: book.id)
+        XCTAssertNotEqual(next.manifestName, prior.manifestName)
+        XCTAssertTrue(next.manifest.files.contains { $0.path == kept })
+        try backup.markUploaded(package: book.tmbDirectory, bookID: book.id, result: next)
+        let previous = try XCTUnwrap(prior.manifest.files.first { $0.role == "content" })
+        let stored = folder.bookFolder(book.id).appendingPathComponent(previous.blob)
+        XCTAssertEqual(try Data(contentsOf: stored), first)
+        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
+        let update = try await fetch.update(package: other, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(update.changedPaths, [previous.path])
+        XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent(previous.path)), revised)
+        XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent(kept)), Data("kept bytes".utf8))
+        XCTAssertEqual(StoreFetch.pointer(in: other)?.manifest, next.manifestName)
+    }
+
     /// The old package really goes away after the answer. All three
     /// original export choices must still point at the retained bytes.
     func testReplacementKeepsOriginalAudioWithoutItsHistory() throws {

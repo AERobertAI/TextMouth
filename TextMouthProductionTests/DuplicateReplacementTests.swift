@@ -460,6 +460,105 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
     }
 
+    /// A partly fetched book can lack even the folder where an original
+    /// would be found. Each refusal must leave both packages as they were,
+    /// including the pointer and the new copy's own text (FU76).
+    func testReplacementWaitsForAnythingAwayBesidesTheBooksOwnFiles() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        /// Both imports have only top-level files. Include hidden ones.
+        func contents(_ book: Book) throws -> [String: Data] {
+            let package = book.tmbDirectory
+            var files: [String: Data] = [:]
+            for name in try entries(of: package) {
+                files[name] = try Data(contentsOf: package.appendingPathComponent(name))
+            }
+            return files
+        }
+
+        /// Check the exact refusal, so a failed read or move cannot pass.
+        func assertRefused(_ reason: String) throws {
+            let before = try contents(existing)
+            let published = try contents(copy)
+            XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy), reason) { error in
+                XCTAssertEqual(error as? DuplicateReplacement.Refusal, .filesInCloud(title: existing.title), reason)
+            }
+            XCTAssertEqual(try contents(existing), before, reason)
+            XCTAssertEqual(try contents(copy), published, reason)
+            XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName], reason)
+        }
+
+        let digest = String(repeating: "a", count: 64)
+        let content = StorePointer.File(path: existing.bookFileURL.lastPathComponent, sha256: digest,
+                                        size: 10, modified: 0, onThisDevice: false)
+        try FileManager.default.removeItem(at: existing.bookFileURL)
+        var pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: existing.id,
+                                   manifest: SyncNames.manifestName(sha256: digest), uploaded: nil, files: [])
+        try StoreFetch.write(pointer, in: existing.tmbDirectory)
+        try assertRefused("only the manifest knows the files")
+
+        // A missing file can follow a missing track. Even an unfamiliar
+        // sidecar must stop the replacement.
+        for path in [TextMouthPaths.transcriptFileName, EditedTextTravel.fileName,
+                     ImportAudioConverter.keptOriginalsFolderName + "/Disc/01.flac",
+                     AudioEditPackage.originalFile(forAudioFile: "01.wav"), BookOrigin.originalTakeFileName,
+                     TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.bookInfoFileName,
+                     TextMouthPaths.contentMarkdownFileName, "Atlas.apnx", ".unknown", ""] {
+            var other = content
+            other.path = path
+            pointer.files = [content, other]
+            try StoreFetch.write(pointer, in: existing.tmbDirectory)
+            try assertRefused(path)
+        }
+        // A transcript alone is enough, even with a damaged marker.
+        try Data(Self.oldWords.utf8).write(to: existing.bookFileURL)
+        var transcript = content
+        transcript.path = TextMouthPaths.transcriptFileName
+        pointer.files = [transcript]
+        try StoreFetch.write(pointer, in: existing.tmbDirectory)
+        try assertRefused("only the transcript is away")
+        transcript.reservedContent = true
+        pointer.files = [transcript]
+        try StoreFetch.write(pointer, in: existing.tmbDirectory)
+        try assertRefused("a bad reserved-content flag")
+
+        pointer.files = [content]
+        pointer.bookID = copy.id
+        try StoreFetch.write(pointer, in: existing.tmbDirectory)
+        try assertRefused("another book's pointer")
+
+        let url = existing.tmbDirectory.appendingPathComponent(StorePointer.fileName)
+        try Data("{".utf8).write(to: url)
+        try assertRefused("a damaged pointer")
+    }
+
+    /// An ordinary local book can be replaced while sync is on. A library
+    /// with sync off ignores even a pointer left by an earlier sync (R1).
+    func testReplacementNeedsNoPointerAndIgnoresOneWhileSyncIsOff() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        let local = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertEqual(local.book.id, existing.id)
+        XCTAssertFalse(try entries(of: local.movedTo).contains(StorePointer.fileName))
+        local.undo()
+
+        SyncActivity.set(false)
+        try Data("{".utf8).write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        let offline = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertFalse(try entries(of: offline.movedTo).contains(StorePointer.fileName))
+        offline.undo()
+    }
+
     /// A copy of the old originals that stops partway, as on a full disk,
     /// takes its part away again: beside the originals the new copy's own
     /// import kept there is no cut-off file that Export would offer as an
