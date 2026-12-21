@@ -1,8 +1,7 @@
 import XCTest
 @testable import TextMouth
 
-/// `PhoneEscapePolicy`: what the two-finger scrub does on a Library screen,
-/// and what it leaves alone.
+/// How the Library and sheets answer the two-finger scrub and Escape.
 final class PhoneEscapePolicyTests: XCTestCase {
     /// A search in progress is cleared first, at the top and in a folder.
     func testASearchIsClearedFirst() {
@@ -27,9 +26,47 @@ final class PhoneEscapePolicyTests: XCTestCase {
         let sheet = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift")
         let source = try String(contentsOf: sheet, encoding: .utf8)
         XCTAssertTrue(source.contains(".interactiveDismissDisabled(model.canAdd)"))
+        XCTAssertTrue(source.contains(".phoneSheetEscape {"), "The key and the scrub must ask the same question")
         XCTAssertTrue(source.contains("if model.canAdd { isAskingToDiscard = true } else { onCancel() }"))
         let shared = AppSourceFile.folder.appendingPathComponent("Views/Library/TextInputView.swift")
         XCTAssertFalse(try String(contentsOf: shared, encoding: .utf8).contains(".accessibilityAction(.escape)"))
+    }
+
+    /// A sheet that must ask a question or stop work cannot rely on the
+    /// system's default dismissal. Its toolbar is outside the form, so the
+    /// scrub belongs on the stack that contains both. XCTest cannot place
+    /// VoiceOver on a toolbar item and scrub. Check the attachment in source.
+    func testScrubCoversTheToolbarAsWellAsTheForm() throws {
+        let screens = [
+            ("Platform/iOS/Views/Recording/PhoneRecordSheet.swift", "close"),
+            ("Platform/iOS/Views/Editor/PhoneFileEditorView.swift", "cancel"),
+            ("Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift", "leave"),
+            ("Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift", "leave"),
+            ("Platform/iOS/Views/Feeds/PhoneOPMLImportSheet.swift", "leave"),
+            ("Views/Settings/LibraryViewEditorSheet.swift", "leave")
+        ]
+        for (path, action) in screens {
+            let source = try String(contentsOf: AppSourceFile.folder.appendingPathComponent(path), encoding: .utf8)
+            let lines = source.split(separator: "\n")
+            // The closing brace at the stack's own indentation ends its content.
+            let stack = try XCTUnwrap(lines.firstIndex { $0.hasSuffix("NavigationStack {") }, path)
+            let indent = lines[stack].prefix(while: \.isWhitespace)
+            let content = lines[(stack + 1)...]
+            let end = try XCTUnwrap(content.firstIndex { $0 == "\(indent)}" }, path)
+            XCTAssertTrue(content[..<end].contains { $0.contains(".toolbar") }, path)
+            let modifier = lines.dropFirst(end + 1).first.map(String.init)
+            XCTAssertEqual(modifier, "\(indent).phoneSheetEscape(perform: \(action))", path)
+        }
+    }
+
+    /// A focused view used to run its own closure even during the window's
+    /// VoiceOver modifier guard. Only a scrub may invoke the action directly.
+    func testFocusedContentHasNoSeparateEscapeKeyHandler() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/PhoneSheetButton.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains("accessibilityAction(.escape)"))
+        XCTAssertTrue(source.contains("PhoneSheetEscape(action: action)"))
+        XCTAssertFalse(source.contains(".onKeyPress(.escape"), "The window must check every hardware Escape")
     }
 
     /// A scrub closes a sheet unless the sheet turned off its interactive
@@ -42,5 +79,6 @@ final class PhoneEscapePolicyTests: XCTestCase {
         let source = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(source.contains(".interactiveDismissDisabled(true)"))
         XCTAssertFalse(source.contains(".accessibilityAction(.escape)"), "A scrub answers the question")
+        XCTAssertFalse(source.contains(".phoneSheetEscape"), "A hardware Escape answers the question")
     }
 }
