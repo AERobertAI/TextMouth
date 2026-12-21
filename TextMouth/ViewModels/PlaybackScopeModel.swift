@@ -4,8 +4,7 @@ import TextMouthBase
 
 // PlaybackScopeModel.swift: what Feed Info, Folder Settings, and the Reading
 // List's settings show and change of a place's own voice, speed, and pitch
-// (FR23), on both apps. The Mac's `PlaybackScopeControls` and the iPhone's
-// `PhonePlaybackScopeSections` draw it.
+// (FR23), on both apps. `PlaybackScopeControls` draws it.
 
 /// A speed or a pitch that a place can have of its own, as its slider: one
 /// place for the words, limits, and steps, which are those of the same slider
@@ -105,6 +104,11 @@ final class PlaybackScopeModel: ObservableObject {
     let library: LibraryViewModel
     /// The global settings, which count where no place chooses.
     @Published private var globals: [PlaybackKind: PlaybackChoices]
+    /// The installed voices, in the catalog's order: a list of the model's
+    /// own, so a slider's every step doesn't describe them all again.
+    @Published var voices: [PhoneVoiceOption]
+    /// The language the listener chose to list voices of; nil until they do.
+    @Published private var chosenLanguage: String?
     /// Whether books lost settings of their own here, so that the button that
     /// did it stays, dimmed, under VoiceOver's cursor.
     @Published private(set) var hasRemovedAny = false
@@ -114,11 +118,16 @@ final class PlaybackScopeModel: ObservableObject {
     private var setAside: [PlaybackKind: PlaybackChoices] = [:]
     /// Says something once the question it answers has closed; tests listen.
     var announceAfterClosing: @MainActor (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
+    /// Where the installed voices are listed.
+    private let catalog: VoiceCatalog
 
-    /// The settings of `place` in `library`; `defaults` holds the global ones.
-    init(place: PlaybackPlace, library: LibraryViewModel, defaults: UserDefaults) {
+    /// The settings of `place` in `library`; `defaults` holds the global ones,
+    /// and `catalog` the installed voices.
+    init(place: PlaybackPlace, library: LibraryViewModel, defaults: UserDefaults, catalog: VoiceCatalog = .shared) {
         self.place = place
         self.library = library
+        self.catalog = catalog
+        voices = Self.voices(in: catalog)
         globals = Self.globals(in: defaults)
         // Settings can stay open beside the sheet, and may save from any queue.
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
@@ -126,6 +135,8 @@ final class PlaybackScopeModel: ObservableObject {
             .map { _ in Self.globals(in: defaults) }
             .removeDuplicates()
             .assign(to: &$globals)
+        catalog.didList.map { Self.voices(in: catalog) }.assign(to: &$voices)
+        catalog.loadIfNeeded()
     }
 
     /// The global voice, speed, and pitch that `defaults` holds, for each
@@ -138,6 +149,12 @@ final class PlaybackScopeModel: ObservableObject {
             globals[slider.kind, default: PlaybackChoices()][keyPath: slider.choice] = slider.rule.storedValue(in: defaults)
         }
         return globals
+    }
+
+    /// The voices of `catalog` a place can be given: on the iPhone no Personal
+    /// Voice, which the app can't speak with there.
+    private static func voices(in catalog: VoiceCatalog) -> [PhoneVoiceOption] {
+        catalog.voices.map(PhoneVoiceOption.init).filter { !ThisDevice.isPhone || !$0.isPersonalVoice }
     }
 
     // MARK: - The Switches
@@ -220,36 +237,48 @@ final class PlaybackScopeModel: ObservableObject {
         }
     }
 
-    /// The voice of `installed` that reads where the place has none of its
-    /// own, and the place that sets it; no voice where none was chosen or the
-    /// one chosen is not installed, and the system's own reads.
-    private func outerVoice(among installed: [PhoneVoiceOption]) -> (voice: PhoneVoiceOption?, layer: PlaybackLayer?) {
+    /// Whether the installed voices are known: until they are, the voice
+    /// chosen can't be told from one that isn't installed.
+    var knowsVoices: Bool { catalog.isLoaded }
+
+    /// The installed voice that reads where the place has none of its own,
+    /// and the place that sets it; no voice where none was chosen or the one
+    /// chosen is not installed, and the system's own reads.
+    private var outerVoice: (voice: PhoneVoiceOption?, layer: PlaybackLayer?) {
         for layer in library.playbackLayers(outside: place, for: .speech) {
             // One that isn't installed here is passed over, as a reader does.
-            if let voice = installed.first(where: { $0.identifier == layer.choices.voiceID }) { return (voice, layer) }
+            if let voice = voices.first(where: { $0.identifier == layer.choices.voiceID }) { return (voice, layer) }
         }
-        return (installed.first { $0.identifier == globals[.speech]?.voiceID }, nil)
+        return (voices.first { $0.identifier == globals[.speech]?.voiceID }, nil)
     }
 
-    /// The language the voices are first listed for, by its two letters: that
-    /// of the voice that reads here, or "", every language, when none is known.
-    func openingLanguage(among installed: [PhoneVoiceOption]) -> String {
-        let reads = installed.first { $0.identifier == voiceID } ?? outerVoice(among: installed).voice
-        return PhoneVoiceModel.openingLanguage(currentVoiceLanguage: reads?.language)
+    /// The language the voices are listed for, by its two letters, or "" for
+    /// every one: the voice's that reads here, until the listener chooses.
+    var language: String {
+        get {
+            let reads = voices.first { $0.identifier == voiceID } ?? outerVoice.voice
+            return chosenLanguage ?? PhoneVoiceModel.openingLanguage(currentVoiceLanguage: reads?.language)
+        }
+        set { chosenLanguage = newValue }
+    }
+
+    /// The Language choices, as a book's own sheet has them.
+    var languageChoices: [PhoneChoice<String>] {
+        PhoneVoiceModel(installed: voices, selectedLanguage: language).languageChoices()
     }
 
     /// The Voice choices: first no voice of the place's own, naming the one
-    /// that reads then, and after it the voices of `installed` in `language`,
-    /// "" for all. The place's own is always among them, so the control never
-    /// stands on nothing.
-    func voiceChoices(in language: String, among installed: [PhoneVoiceOption]) -> [PhoneChoice<String?>] {
-        let (outer, layer) = outerVoice(among: installed)
+    /// that reads then, and after it the voices of `language`. The place's
+    /// own is always among them, so the control never stands on nothing.
+    var voiceChoices: [PhoneChoice<String?>] {
+        let (outer, layer) = outerVoice
         let unset = PlaybackScopeWording.unsetVoice(outer?.name ?? PlaybackScopeWording.systemVoice, setBy: layer)
         var choices = [PhoneChoice<String?>(id: nil, label: unset)]
-        if let voiceID, !installed.contains(where: { $0.identifier == voiceID }) {
+        if let voiceID, !voices.contains(where: { $0.identifier == voiceID }) {
             choices.append(PhoneChoice(id: voiceID, label: PlaybackScopeWording.missingVoice))
         }
-        for voice in installed where voice.language.hasPrefix(language) || voice.identifier == voiceID {
+        let language = self.language
+        for voice in voices where voice.language.hasPrefix(language) || voice.identifier == voiceID {
             choices.append(PhoneChoice(id: voice.identifier, label: voice.choiceLabel))
         }
         return choices

@@ -24,8 +24,13 @@ final class PlaybackScopeModelTests: XCTestCase {
         defaults.set(1.2, forKey: SettingsPolicy.defaultAudioSpeed.key)
         defaults.set(0.9, forKey: SettingsPolicy.defaultAudioPitch.key)
         defaults.set("voice.orla", forKey: SpeechExportVoiceSettings.globalVoiceKey)
-        return PlaybackScopeModel(place: place, library: shelf.library, defaults: defaults)
+        let model = PlaybackScopeModel(place: place, library: shelf.library, defaults: defaults, catalog: Self.noVoices)
+        model.voices = Self.voices
+        return model
     }
+
+    /// A catalog that lists nothing, so no test asks the speech service.
+    private static let noVoices = VoiceCatalog(listVoices: { [] })
 
     /// Adds a folder inside "Fiction" with the settings `scope`.
     private func addSeries(_ scope: PlaybackScope, to shelf: PlaybackScopeShelf) -> PlaybackPlace {
@@ -126,7 +131,9 @@ final class PlaybackScopeModelTests: XCTestCase {
     func testTheGlobalSettingsAreFollowed() async throws {
         let shelf = try PlaybackScopeShelf(self, scope: PlaybackScope(speech: PlaybackChoices()))
         let defaults = makeSandboxedPreferences("PlaybackScopeModelGlobals")
-        let model = PlaybackScopeModel(place: shelf.place, library: shelf.library, defaults: defaults)
+        let model = PlaybackScopeModel(
+            place: shelf.place, library: shelf.library, defaults: defaults, catalog: Self.noVoices
+        )
         XCTAssertEqual(model.words(of: .speed), "200 words per minute, the global setting")
         defaults.set(250, forKey: SettingsPolicy.wordsPerMinute.key)
         await drainMainQueue()
@@ -146,20 +153,23 @@ final class PlaybackScopeModelTests: XCTestCase {
     /// reads then; the others are the voices of the language chosen.
     func testTheVoiceChoicesStartWithTheGlobalVoice() throws {
         let (shelf, model) = try makeModel(PlaybackScope(speech: PlaybackChoices()))
-        XCTAssertEqual(model.openingLanguage(among: Self.voices), "en", "the global voice's")
+        XCTAssertEqual(model.language, "en", "the global voice's")
+        XCTAssertEqual(model.languageChoices.map(\.id), ["", "de", "en"])
         XCTAssertEqual(
-            model.voiceChoices(in: "en", among: Self.voices).map(\.label),
+            model.voiceChoices.map(\.label),
             ["Use the global setting (Orla)", "Orla, Enhanced quality", "Tamsin, Premium quality"]
         )
-        XCTAssertEqual(model.voiceChoices(in: "", among: Self.voices).map(\.id), [nil, "voice.nils", "voice.orla", "voice.tamsin"])
 
         model.voiceID = "voice.nils"
         XCTAssertEqual(shelf.library.playbackScope(of: shelf.place)?.speech?.voiceID, "voice.nils")
-        XCTAssertEqual(model.openingLanguage(among: Self.voices), "de")
+        XCTAssertEqual(model.language, "de", "until the listener chooses one, that of the voice that reads")
+        model.language = "en"
         XCTAssertEqual(
-            model.voiceChoices(in: "en", among: Self.voices).map(\.id), [nil, "voice.nils", "voice.orla", "voice.tamsin"],
+            model.voiceChoices.map(\.id), [nil, "voice.nils", "voice.orla", "voice.tamsin"],
             "the voice chosen is offered whatever the language"
         )
+        model.language = ""
+        XCTAssertEqual(model.voiceChoices.count, 4, "every voice")
         model.voiceID = nil
         XCTAssertNil(shelf.library.playbackScope(of: shelf.place)?.speech?.voiceID)
     }
@@ -168,12 +178,12 @@ final class PlaybackScopeModelTests: XCTestCase {
     /// first choice says when it can't name the voice that reads.
     func testAVoiceThatIsNotInstalledIsStillTheChoice() throws {
         let (_, model) = try makeModel(PlaybackScope(speech: PlaybackChoices(voiceID: "voice.elsewhere")))
-        let choices = model.voiceChoices(in: "de", among: [Self.voices[0]])
-        XCTAssertEqual(choices.map(\.id), [nil, "voice.elsewhere", "voice.nils"])
-        XCTAssertEqual(choices.map(\.label), [
+        model.voices = [Self.voices[0]]
+        XCTAssertEqual(model.language, "", "no voice that reads is known, so every language")
+        XCTAssertEqual(model.voiceChoices.map(\.id), [nil, "voice.elsewhere", "voice.nils"])
+        XCTAssertEqual(model.voiceChoices.map(\.label), [
             "Use the global setting (the system's default voice)", "A voice that isn't installed here", "Nils, Standard quality"
         ])
-        XCTAssertEqual(model.openingLanguage(among: [Self.voices[0]]), "", "no voice known, so every language")
     }
 
     /// A folder inside another names the outer folder's voice as the one that
@@ -181,10 +191,10 @@ final class PlaybackScopeModelTests: XCTestCase {
     func testTheVoiceSetFurtherOutIsNamedWithItsPlace() throws {
         let shelf = try PlaybackScopeShelf(self, scope: PlaybackScope(speech: PlaybackChoices(voiceID: "voice.tamsin")))
         let series = model(of: addSeries(PlaybackScope(speech: PlaybackChoices()), to: shelf), in: shelf)
-        XCTAssertEqual(series.voiceChoices(in: "en", among: Self.voices).first?.label, "Use the voice of the folder Fiction (Tamsin)")
+        XCTAssertEqual(series.voiceChoices.first?.label, "Use the voice of the folder Fiction (Tamsin)")
+        series.voices = [Self.voices[1]]
         XCTAssertEqual(
-            series.voiceChoices(in: "en", among: [Self.voices[1]]).first?.label, "Use the global setting (Orla)",
-            "a reader passes over a voice that isn't installed"
+            series.voiceChoices.first?.label, "Use the global setting (Orla)", "a reader passes over a voice that isn't installed"
         )
     }
 
