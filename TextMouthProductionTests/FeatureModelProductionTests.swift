@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthSearch
 @testable import TextMouthParsers
 
@@ -257,8 +258,42 @@ final class FeatureModelProductionTests: XCTestCase {
         )
     }
 
+    /// The author and the percent are copied in the interface's language and
+    /// the region's form, as the rest of the line is (B94); they were English
+    /// in every language.
+    func testCopyPositionIsInTheInterfaceLanguage() {
+        InterfaceLanguage.withScope(language: "es", region: "ES") {
+            let summary = ReaderViewModel.readingPositionSummary(
+                bookTitle: "The Great Gatsby",
+                author: "F. Scott Fitzgerald",
+                locationTitle: "Part 3",
+                headingPosition: HeadingPosition(in: [], chapterIndex: 0, characterOffset: 0),
+                percentComplete: 33.3,
+                formattedTimeRemaining: "2:15:00"
+            )
+            let parts = summary.components(separatedBy: " | ")
+            XCTAssertEqual(parts.count, 5, summary)
+            XCTAssertEqual(Array(parts.prefix(3)), ["The Great Gatsby", "de F. Scott Fitzgerald", "Part 3"])
+            XCTAssertEqual(parts[safe: 3]?.replacingOccurrences(of: "\u{A0}", with: " "), "33,3 % del libro")
+        }
+    }
+
+    /// The placeholder for an author no one named is left out, in every
+    /// language's words for it.
     func testCopyPositionOmitsUnknownAuthor() {
         XCTAssertEqual(ReaderViewModel.readingPositionSummary(parts: ["My Book", "by Unknown"]), "My Book")
+        InterfaceLanguage.withScope(language: "es", region: "ES") {
+            let summary = ReaderViewModel.readingPositionSummary(
+                bookTitle: "My Book",
+                author: Book.unknownAuthor,
+                locationTitle: nil,
+                headingPosition: HeadingPosition(in: [], chapterIndex: 0, characterOffset: 0),
+                percentComplete: 0,
+                formattedTimeRemaining: "0:30"
+            )
+            XCTAssertFalse(summary.contains(Book.unknownAuthor), summary)
+            XCTAssertTrue(summary.hasPrefix("My Book | 0,0"), summary)
+        }
     }
 
     /// Missing authors, headings, and heading numbers leave no empty fields.

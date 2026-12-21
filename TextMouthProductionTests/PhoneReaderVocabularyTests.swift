@@ -53,7 +53,8 @@ final class PhoneReaderVocabularyTests: XCTestCase {
         let shared = try Self.source("ViewModels/ReaderViewModel+WhereAmI.swift")
 
         XCTAssertEqual(PhoneReaderVocabulary.percent(29.6), "30 percent")
-        XCTAssertTrue(shared.contains("String(format: \"%.0f percent\", percentComplete)"))
+        XCTAssertEqual(PhoneReaderVocabulary.percent(29.6), ReaderTimeWording.wholePercent(29.6))
+        XCTAssertTrue(shared.contains("ReaderTimeWording.wholePercent(percentComplete)"))
         XCTAssertEqual(PhoneReaderVocabulary.remaining(10_800, speed: nil), "3 hours remaining")
         XCTAssertTrue(shared.contains(
             "ReaderTimeWording.remainingSpoken(TimeFormatting.spoken(timeRemaining), speed: speed)"

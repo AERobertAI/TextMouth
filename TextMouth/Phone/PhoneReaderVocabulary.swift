@@ -66,10 +66,7 @@ enum PhoneReaderVocabulary {
 
     /// The brief summary's percent: "30 percent".
     static func percent(_ percentComplete: Double) -> String {
-        // Rounded half to even, as the format "%.0f" the Mac's summaries use does.
-        let rounded = Int(percentComplete.rounded(.toNearestOrEven))
-        // Translators: Part of the iPhone reader's brief Where Am I? summary: how far through the book the place is. %lld is the whole percent.
-        return InterfaceText.line("common.countPercent", "\(number: rounded) percent")
+        ReaderTimeWording.wholePercent(percentComplete)
     }
 
     /// The summaries' time left in the book, with the speed it counts at when

@@ -126,7 +126,8 @@ enum ReaderTimeWording {
 
     /// How far through its book a place is, as the screen and the braille
     /// display show it, in the region's form: "47.0%" with one decimal place
-    /// (the status row and Headings), "42%" with none (a library row).
+    /// (the status row, Headings, and Copy Reading Position), "42%" with none
+    /// (a library row).
     static func shownPercent(_ percent: Double, fractionDigits: Int) -> String {
         rounded(percent, fractionDigits: fractionDigits).interfacePercent(fractionDigits: fractionDigits)
     }
@@ -137,6 +138,22 @@ enum ReaderTimeWording {
         let number = rounded(percent, fractionDigits: fractionDigits).interfaceFormatted(fractionDigits: fractionDigits)
         // Translators: How far through a book a place is, as VoiceOver says it: a book's reading progress in the library, or a heading's place in the Headings sheet. %@ is the number, already formatted, such as 42 or 47.0.
         return InterfaceText.line("librarySubview.spokenPercent", "\(number) percent")
+    }
+
+    /// A place's nearest whole percent as Where Am I? says it: "30 percent".
+    /// A half rounds to the even percent, as the format "%.0f" rounds one.
+    static func wholePercent(_ percent: Double) -> String {
+        // A number no whole one holds says 0, so no announcement can trap.
+        let whole = Int(exactly: percent.rounded(.toNearestOrEven)) ?? 0
+        // Translators: Part of the Where Am I? summary: how far through the book the place is. %lld is the whole percent.
+        return InterfaceText.line("common.countPercent", "\(number: whole) percent")
+    }
+
+    /// The percent in the text Copy Reading Position copies, to a tenth:
+    /// "30.0% through".
+    static func copiedPercent(_ percent: Double) -> String {
+        // Translators: Part of the text Copy Reading Position copies: how far through the book the place is. %@ is the percent, already formatted, such as 22.9%.
+        InterfaceText.line("readerTime.copiedPercent", "\(shownPercent(percent, fractionDigits: 1)) through")
     }
 
     /// `percent` rounded to `fractionDigits` decimal places by its exact

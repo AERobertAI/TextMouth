@@ -171,9 +171,10 @@ enum LibrarySubviewWording {
         InterfaceText.line("librarySubview.selected", "Selected")
     }
 
-    /// The row's author part.
+    /// The row's author part, and the author in the text Copy Reading
+    /// Position copies.
     static func byAuthor(_ author: String) -> String {
-        // Translators: Part of a book's spoken row label, after the title. %@ is the author's name, or Unknown.
+        // Translators: Part of a book's spoken row label, after the title, and of the text Copy Reading Position copies. %@ is the author's name, or Unknown.
         InterfaceText.line("librarySubview.byAuthor", "by \(author)")
     }
 

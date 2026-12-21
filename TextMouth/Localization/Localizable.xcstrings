@@ -138482,7 +138482,7 @@
       }
     },
     "common.countPercent" : {
-      "comment" : "Part of the iPhone reader's brief Where Am I? summary: how far through the book the place is. %lld is the whole percent.\nSaid at each quarter of a long save or export in the audio editor. %lld is how much is done, from 0 to 100.\nVoiceOver value of the move's progress bar while the library is copied. %lld is the percent done, from 0 to 100.\nVoiceOver value of the sound effects volume slider. %lld is the volume as a percentage from 0 to 100.",
+      "comment" : "Part of the Where Am I? summary: how far through the book the place is. %lld is the whole percent.\nSaid at each quarter of a long save or export in the audio editor. %lld is how much is done, from 0 to 100.\nVoiceOver value of the move's progress bar while the library is copied. %lld is the percent done, from 0 to 100.\nVoiceOver value of the sound effects volume slider. %lld is the volume as a percentage from 0 to 100.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -334201,6 +334201,162 @@
         }
       }
     },
+    "headingNavigatorView.timeIn" : {
+      "comment" : "Detail VoiceOver says after a heading's name and level in the headings list, while the list shows when each heading begins. %@ is the time from the start of the book, in words, such as \"1 hour, 2 minutes\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بعد %@ من البداية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শুরু থেকে %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "nach %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ desde el inicio"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ از ابتدا"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ depuis le début"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ מההתחלה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "शुरू से %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ dari awal"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ dall’inizio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開始から%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 지점"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ vanaf het begin"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ od początku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ desde o início"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ от начала"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ från början"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ จากจุดเริ่มต้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "başlangıçtan %@ sonra"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ від початку"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آغاز سے %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ từ đầu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "距开头 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "距離開頭 %@"
+          }
+        }
+      }
+    },
     "headingPosition.label.before" : {
       "comment" : "Where the reader is when it precedes the first heading of a book. %lld is the number of headings in the book.",
       "extractionState" : "manual",
@@ -466298,7 +466454,7 @@
       }
     },
     "librarySubview.byAuthor" : {
-      "comment" : "Part of a book's spoken row label, after the title. %@ is the author's name, or Unknown.",
+      "comment" : "Part of a book's spoken row label, after the title, and of the text Copy Reading Position copies. %@ is the author's name, or Unknown.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -472982,7 +473138,7 @@
       }
     },
     "librarySubview.spokenPercent" : {
-      "comment" : "A book's reading progress as VoiceOver says it. %@ is a whole number, such as 42.",
+      "comment" : "How far through a book a place is, as VoiceOver says it: a book's reading progress in the library, or a heading's place in the Headings sheet. %@ is the number, already formatted, such as 42 or 47.0.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -620365,6 +620521,162 @@
         }
       }
     },
+    "readerTime.copiedPercent" : {
+      "comment" : "Part of the text Copy Reading Position copies: how far through the book the place is. %@ is the percent, already formatted, such as 22.9%.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ من الكتاب"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের %@ পর্যন্ত"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ im Buch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ through"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ del libro"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ از کتاب گذشته است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ du livre"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ מהספר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक का %@ पूरा"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ dari buku"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ del libro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックの%@の位置"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 %@ 지점"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ van het boek"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postęp w książce: %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ do livro"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ книги"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ av boken"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitapta %@ ilerleme"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пройдено %@ книги"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کا %@ مکمل"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã đọc %@ của sách"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "图书进度 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已讀至書籍的 %@"
+          }
+        }
+      }
+    },
     "readerTime.copiedPlace.recording" : {
       "comment" : "Part of the text Copy Reading Position copies, for an audiobook. %1$@ is the time reached and %2$@ the recording's length, both written as clock times such as 2:13:05.",
       "extractionState" : "manual",
@@ -628706,7 +629018,7 @@
       }
     },
     "readerView.throughTheBook" : {
-      "comment" : "What VoiceOver says for the reader's percent button. %@ is the percent, such as 22.9%.",
+      "comment" : "What VoiceOver says for the reader's percent button, and part of the full Where Am I? summary. %@ is the percent, such as 22.9%, or in words, such as 30 percent.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
