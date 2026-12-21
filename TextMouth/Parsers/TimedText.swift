@@ -167,7 +167,7 @@ package struct TimedTextCue: Equatable, Sendable {
         // A caption book needs physical lines until rolling repeats are removed.
         var lineBreak = false
         for character in raw {
-            if character.isWhitespace || (followsWhiteSpace && joinsASpace(character)) {
+            if character.isWhitespace {
                 // White space at the start puts nothing in; elsewhere it
                 // waits to see whether a word follows it.
                 followsWhiteSpace = !plain.isEmpty
@@ -191,14 +191,6 @@ package struct TimedTextCue: Equatable, Sendable {
             }
         }
         return (plain, false)
-    }
-
-    /// Whether `character` would be one character with a space before it, as
-    /// an accent alone after a tab would: it goes with the white space there,
-    /// as one after a space does, so finished text is finished once and for
-    /// all.
-    private static func joinsASpace(_ character: Character) -> Bool {
-        !character.isASCII && (" " + String(character)).count == 1
     }
 
     /// `text`, which was cut at its end, cut back to the end of the last

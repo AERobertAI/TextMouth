@@ -85,9 +85,13 @@ final class TimedTextModelTests: XCTestCase {
         )
         XCTAssertEqual(TimedTextCue.plainText(" \t\n\u{00A0} "), "")
         XCTAssertEqual(TimedTextCue.plainText("Already plain."), "Already plain.")
-        // An accent alone goes with the white space before it, of any kind.
-        for space in [" ", "\t", "\n"] {
-            XCTAssertEqual(TimedTextCue.plainText("a\(space)\u{0301}\u{200D}b"), "a b", space.debugDescription)
+        // A sign that begins a line, as a Thai vowel does where a caption
+        // breaks inside a word, is a letter a listener would miss.
+        for space in ["\t", "\n"] {
+            XCTAssertEqual(
+                TimedTextCue.plainText("\u{0E19}\u{0E49}\(space)\u{0E33}\u{0E15}\u{0E32}\u{0E25}"),
+                "\u{0E19}\u{0E49} \u{0E33}\u{0E15}\u{0E32}\u{0E25}", space.debugDescription
+            )
         }
     }
 
