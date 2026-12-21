@@ -227,6 +227,26 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Position"].exists)
     }
 
+    /// A marker's new name is kept by Save Name alone: Cancel, in the same row of the list, leaves the marker as it was. The
+    /// name is typed, which sounds.
+    func testCancelLeavesAMarkersNameAsItWas() throws {
+        try requireSound("Typing a marker's name")
+        let app = try launchIntoTheEditor()
+        app.buttons["Add Marker"].tap()
+        let rename = app.buttons["Rename Marker 1"]
+        tap(app.buttons["Markers and Pauses…"], until: rename, in: app, what: "Markers and Pauses…")
+        let field = app.textFields["Name Marker 1"]
+        for (button, row) in [("Cancel", "Marker 1, at 0 seconds."), ("Save Name", "Marker 1, Buoy, at 0 seconds.")] {
+            tap(rename, until: field, in: app, what: "Rename Marker 1")
+            try type("Buoy", into: field, named: "marker's name field", in: app)
+            app.buttons[button].tap()
+            XCTAssertTrue(
+                app.descendants(matching: .any)[row].appears(within: Self.patience),
+                "\(button) didn't leave \"\(row)\":\n\(app.debugDescription)"
+            )
+        }
+    }
+
     // MARK: - Export
 
     /// Export… exports the audio into the folder the launch names, under the book's name, as a new file, and the

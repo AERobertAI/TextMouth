@@ -298,6 +298,7 @@ struct AudioEditorRenameRow: View {
                 .keyboardShortcut(.cancelAction)
                 #endif
         }
+        .listRowButtonStyle()
         .onAppear { fieldFocused = true }
     }
 }
