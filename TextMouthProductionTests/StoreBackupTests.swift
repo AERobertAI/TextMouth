@@ -166,12 +166,24 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(upgraded.manifest.contentPath, name)
         try backup.markUploaded(package: older, bookID: bookID, result: upgraded)
         let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+
+        // A failed safety copy must leave the book and pointer in place.
+        let saved = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: file))
+        let kept = current.appendingPathComponent(saved)
+        try Data("A different file".utf8).write(to: kept)
+        do {
+            _ = try await fetch.update(package: current, to: upgraded.manifestName, takesDerivedText: false)
+            XCTFail("an unverified copy allowed the update to replace the plain EPUB")
+        } catch is StoreFetch.UpdateDeferred {}
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertEqual(StoreFetch.pointer(in: current)?.manifest, removed.manifestName)
+        try FileManager.default.removeItem(at: kept)
+
         _ = try await fetch.update(package: current, to: upgraded.manifestName, takesDerivedText: false)
         let copies = try FileManager.default.contentsOfDirectory(atPath: current.path).filter(PackageFileNames.isKeptDownload)
-        XCTAssertEqual(copies.count, 1)
-        let saved = try XCTUnwrap(copies.first)
-        let kept = try Data(contentsOf: current.appendingPathComponent(saved))
-        XCTAssertEqual(Set([try Data(contentsOf: file), kept]), Set([bytes, encrypted]))
+        XCTAssertEqual(copies, [saved])
+        XCTAssertEqual(try Data(contentsOf: kept), bytes)
+        XCTAssertEqual(try Data(contentsOf: file), encrypted)
         XCTAssertEqual(try Data(contentsOf: current.appendingPathComponent(descriptions)), Data("New descriptions".utf8))
     }
 

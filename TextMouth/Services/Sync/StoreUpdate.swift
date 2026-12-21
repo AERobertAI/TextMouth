@@ -116,17 +116,13 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 if file.isBookFile { plan.changedContent = true }
                 continue
             }
-            switch try local(file.path) {
+            let current = try local(file.path)
+            let mayBeOlderDownload = unchecked && (known?.sha256 != file.sha256 || known?.modified == 0)
+            switch current {
             case .holding(let sha256) where sha256 == file.sha256:
                 // Already the new version: an update that stopped part way goes on from here.
                 plan.present.append(file)
-            case .holding(let sha256) where unchecked && (known?.sha256 != file.sha256 || known?.modified == 0):
-                // The manifest wins on upgrade, but the bytes left here
-                // could be a genuine revision on the older device.
-                plan.keepLocal[file.path] = sha256
-                plan.fetch.append(file)
-                plan.changedContent = true
-            case .holding(let sha256) where sha256 != known?.sha256:
+            case .holding(let sha256) where sha256 != known?.sha256 && !mayBeOlderDownload:
                 // Changed here and not uploaded: kept, under the new version's entry, whose digest it does not
                 // match, so the backup finds it and uploads it.
                 if file.cacheSourceMark == true, known?.sha256 != file.sha256 { plan.keepIncoming.append(file) }
@@ -136,6 +132,13 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 plan.entries.append(away(file))
                 if file.isBookFile { plan.changedContent = true }
             default:
+                // Even a marked upload can be stale. An older protected
+                // backup could forget the source altogether, so upgrading
+                // that device can send its encrypted file as new. As in
+                // fetch, keep differing bytes before installing over them.
+                if file.cacheSourceMark == true, case .holding(let digest) = current {
+                    plan.keepLocal[file.path] = digest
+                }
                 plan.fetch.append(file)
                 if file.isBookFile { plan.changedContent = true }
             }
