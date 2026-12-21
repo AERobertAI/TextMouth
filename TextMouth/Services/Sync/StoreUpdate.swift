@@ -248,12 +248,7 @@ extension StoreFetch {
                 entry.onThisDevice = true
             }
             guard entry.onThisDevice else { return nil }
-            // Only a content.md.* source with no mark keeps its time: there
-            // no time (0) means that the file may be an older download, which
-            // an update sets aside (`StoreUpdatePlan.make`). It is read again
-            // too, by the update the next look asks for (`needsSourceCheck`).
-            let isUnmarked = entry.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(entry.path)
-            if !isUnmarked { entry.modified = 0 }
+            entry.modified = 0
             return entry
         }
         if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
