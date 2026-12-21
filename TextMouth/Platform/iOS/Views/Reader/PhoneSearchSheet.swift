@@ -78,8 +78,7 @@ struct PhoneSearchSheet: View {
                     dismiss()
                 }
             }
-            // Keyboard focus still follows presentation even when VoiceOver is off.
-            .background(VoiceOverArrivalRunner { fieldHasKeyboard = true }.accessibilityHidden(true))
+            .background(Self.openingKeyboard { fieldHasKeyboard = true }.accessibilityHidden(true))
             // Closing the sheet stops its search, so nothing is said after
             // it is gone.
             .onDisappear { model.cancelSearch() }
@@ -87,6 +86,14 @@ struct PhoneSearchSheet: View {
     }
 
     // MARK: The field, the status, and the switches
+
+    /// In run 50682808942 all five retries followed a request made before
+    /// viewDidAppear and a keyboard opening after it. Start editing as soon
+    /// as the sheet is in the window, ahead of the title's landing. Keep this
+    /// on the sheet so a recycled field cannot take the keyboard back.
+    static func openingKeyboard(_ takeKeyboard: @escaping @MainActor () -> Void) -> VoiceOverArrivalRunner {
+        VoiceOverArrivalRunner(at: .isAppearing, appeared: takeKeyboard)
+    }
 
     /// The field, the line that says what the search found, the switch that
     /// makes a match need the text's capital and small letters, and the one

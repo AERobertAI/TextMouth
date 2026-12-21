@@ -64,8 +64,7 @@ final class PhoneValueRowTests: XCTestCase {
     /// SwiftUI when the field is redrawn must not replay the opening on a return.
     func testAFormRunnerCannotReplayTheOpening() {
         var starts = 0
-        let controller = VoiceOverArrivalRunner.Controller { starts += 1 }
-        controller.asItBegins = true
+        let controller = VoiceOverArrivalRunner.Controller(.init(asItBegins: true) { starts += 1 })
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
         XCTAssertEqual(starts, 1)
@@ -75,6 +74,28 @@ final class PhoneValueRowTests: XCTestCase {
         controller.beginAppearanceTransition(true, animated: false)
         controller.endAppearanceTransition()
         XCTAssertEqual(starts, 1)
+    }
+
+    /// Search needs the keyboard after attachment but before the title lands.
+    /// Returning from Display or redrawing a row must leave a listener's new focus alone.
+    func testOpeningKeyboardRunsOnceBetweenListeningAndPresentation() {
+        typealias Runner = VoiceOverArrivalRunner
+        var actions: [String] = []
+        let listener = Runner.Controller(.init(asItBegins: true) { actions.append("listen") })
+        let keyboard = Runner.Controller(PhoneSearchSheet.openingKeyboard { actions.append("keyboard") })
+        let ordinary = Runner.Controller(.init { actions.append("presented") })
+        let openings = [listener, keyboard, ordinary]
+
+        for controller in openings { controller.reached(.willAppear) }
+        XCTAssertEqual(actions, ["listen"])
+        for controller in openings { controller.reached(.isAppearing) }
+        XCTAssertEqual(actions, ["listen", "keyboard"])
+        keyboard.appeared = { XCTFail("Search took the keyboard again") }
+        for controller in openings { controller.reached(.didAppear) }
+        for phase in [Runner.Phase.willAppear, .isAppearing, .didAppear] {
+            for controller in openings { controller.reached(phase) }
+        }
+        XCTAssertEqual(actions, ["listen", "keyboard", "presented"])
     }
 
     /// A key or touch can supersede a waiting row without a new focus notification.
