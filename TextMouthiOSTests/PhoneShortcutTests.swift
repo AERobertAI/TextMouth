@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -35,6 +36,17 @@ final class PhoneShortcutTests: XCTestCase {
         keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 2.4)
         XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 2.5))
         XCTAssertFalse(keys.take(.keyboardEscape, flags: [], at: 2.5), "The fallback repeated the window's action")
+    }
+
+    /// A SwiftUI button must not take the same Escape a second time.
+    /// Command-Period stays available. During a rename it belongs only
+    /// to Cancel, so it cannot also close the marker list.
+    func testCancelButtonsLeaveEscapeToTheWindow() {
+        let alternate = KeyboardShortcut(".", modifiers: .command)
+        XCTAssertEqual(KeyboardShortcut.phoneCancelButton, alternate)
+        XCTAssertNotEqual(KeyboardShortcut.phoneCancelButton, .cancelAction)
+        XCTAssertNil(AudioEditorMarkersSheet.closeShortcut(whileRenaming: true))
+        XCTAssertEqual(AudioEditorMarkersSheet.closeShortcut(whileRenaming: false), alternate)
     }
 
     /// The Mac's Clear Selection must not advertise or record the

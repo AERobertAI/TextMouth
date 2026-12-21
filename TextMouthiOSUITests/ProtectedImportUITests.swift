@@ -44,6 +44,20 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         importLocked(in: app)
     }
 
+    /// The reader's password prompt is an overlay. Escape in its field
+    /// must return to the Library just like its Cancel button.
+    func testEscapeLeavesTheLockedReader() throws {
+        try requireSound("Sending Escape to the password field")
+        let app = try launchSendingAProtectedBook()
+        importLocked(in: app)
+        let heading = app.staticTexts[Self.readersHeading]
+        try waitUntilStill(app)
+        XCTAssertTrue(heading.exists)
+        try pressHardwareEscape()
+        XCTAssertTrue(heading.waitForNonExistence(timeout: Self.patience), "Escape left the password prompt open")
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Cancel did not return to the Library")
+    }
+
     /// At the largest text, with the keyboard up, the sheet scrolls to every answer.
     func testTheAnswersAreReachedAtTheLargestText() throws {
         let app = try launchSendingAProtectedBook(textSize: Self.largestText)

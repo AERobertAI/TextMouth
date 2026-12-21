@@ -118,7 +118,7 @@ struct LibraryViewEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(Wording.cancel, systemImage: "xmark", action: leave)
-                        .keyboardShortcut(.cancelAction)
+                        .keyboardShortcut(.phoneCancelButton)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(Wording.save, systemImage: "checkmark", action: onSave)

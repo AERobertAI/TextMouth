@@ -88,7 +88,11 @@ struct AudioEditorMarkersSheet: View {
     /// when Escape cancels the renaming instead (`AudioEditorRenameRow`),
     /// the list staying open.
     static func closeShortcut(whileRenaming: Bool) -> KeyboardShortcut? {
+        #if os(iOS)
+        whileRenaming ? nil : .phoneCancelButton
+        #else
         whileRenaming ? nil : .cancelAction
+        #endif
     }
 
     // MARK: - Markers
@@ -289,7 +293,11 @@ struct AudioEditorRenameRow: View {
             Button(AudioEditorWording.saveNameButton, action: save)
                 .keyboardShortcut(.defaultAction)
             Button(AudioEditorWording.cancelButton, action: cancel)
+                #if os(iOS)
+                .keyboardShortcut(.phoneCancelButton)
+                #else
                 .keyboardShortcut(.cancelAction)
+                #endif
         }
         .onAppear { fieldFocused = true }
     }

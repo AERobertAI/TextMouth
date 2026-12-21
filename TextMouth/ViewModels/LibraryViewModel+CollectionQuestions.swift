@@ -293,7 +293,11 @@ struct LargeCollectionPanel: View {
     /// Keep the same shortcuts and suggested answer in both layouts.
     @ViewBuilder private var buttons: some View {
         Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
+            #if os(iOS)
+            .keyboardShortcut(.phoneCancelButton)
+            #else
             .keyboardShortcut(.cancelAction)
+            #endif
             .accessibilityIdentifier("largeCollection.cancel")
         answer(.separateBooks, CollectionWording.separateBooks, identifier: "largeCollection.separateBooks")
         answer(.oneAudiobook, CollectionWording.oneAudiobook, identifier: "largeCollection.oneAudiobook")

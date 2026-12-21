@@ -352,7 +352,7 @@ struct LibraryIndexRecoverySheet: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .keyboardShortcut(shortcut)
+            .keyboardShortcut(shortcut == .cancelAction ? .phoneCancelButton : shortcut)
             #else
             Button(title, action: action)
                 .keyboardShortcut(shortcut)

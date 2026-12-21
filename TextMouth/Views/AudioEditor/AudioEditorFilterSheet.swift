@@ -86,7 +86,11 @@ struct AudioEditorFilterSheet: View {
                     model.endFilterPreview()
                     model.sheet = nil
                 }
+                #if os(iOS)
+                .keyboardShortcut(.phoneCancelButton)
+                #else
                 .keyboardShortcut(.cancelAction)
+                #endif
                 // With no preset to list there is no pop-up to start on.
                 .modifier(InitialVoiceOverFocusModifier(isTarget: presets.presets.isEmpty))
                 Button(AudioEditorWording.applyButton) {

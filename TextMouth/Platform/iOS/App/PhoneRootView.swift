@@ -184,7 +184,7 @@ private struct PhoneIndexRecoveryContents: View {
                         .phoneWholeWords()
                         .accessibilityFocused($focus, equals: .result)
                     PhoneActionButton(title: PhoneAppWording.close, action: close)
-                        .keyboardShortcut(.cancelAction)
+                        .keyboardShortcut(.phoneCancelButton)
                 }
                 .padding()
             }

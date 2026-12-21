@@ -57,6 +57,15 @@ struct PhoneSheetButton: ToolbarContent {
     }
 }
 
+extension KeyboardShortcut {
+    /// SwiftUI's cancelAction can claim Escape independently of the
+    /// window. Keep the buttons' Command-Period equivalent and leave
+    /// bare Escape to the sheet's one guarded action.
+    static var phoneCancelButton: KeyboardShortcut {
+        KeyboardShortcut(".", modifiers: .command)
+    }
+}
+
 extension View {
     /// Give the sheet's own answer to both a scrub and a plain Escape.
     /// A field keeps its focus. Only the window can accept a physical
