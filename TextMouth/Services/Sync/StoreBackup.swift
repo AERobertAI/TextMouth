@@ -309,9 +309,8 @@ struct StoreBackup: Sendable {
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
         var modified: [String: Int64] = [:]
-        // Every clone goes, however this ends.
-        var clones: [URL] = []
-        defer { for clone in clones { try? FileManager.default.removeItem(at: clone) } }
+        // Nothing stays in staging, however this ends.
+        defer { for item in staged { try? FileManager.default.removeItem(at: item.url) } }
         for file in files {
             let pathExtension = (file.path as NSString).pathExtension
             // A file as the pointer recorded it, whose blob the folder holds, is the same bytes: not read again.
@@ -327,7 +326,9 @@ struct StoreBackup: Sendable {
             // the next look finds changed, never one that passes for the bytes copied.
             modified[file.path] = StoreFetch.modified(file.url)
             let copy = staging.appendingPathComponent(UUID().uuidString.lowercased())
-            clones.append(copy)
+            // One that isn't to be sent goes at once: on a drive that can't clone, it is a whole copy of the file.
+            var isToBeSent = false
+            defer { if !isToBeSent { try? FileManager.default.removeItem(at: copy) } }
             do { try FileManager.default.copyItem(at: file.url, to: copy) } catch {
                 // Deleted since the package was listed: the next backup lists it as it is then (B38).
                 guard FileManager.default.fileExists(atPath: file.url.path) else { throw FilesAreAway() }
@@ -337,7 +338,8 @@ struct StoreBackup: Sendable {
             let size = (try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let blob = SyncNames.blobName(sha256: digest, pathExtension: pathExtension)
             entries.append(file.entry(digest: digest, blob: blob, size: size))
-            if !present.contains(blob), !staged.contains(where: { $0.blob == blob }) { staged.append((blob, copy, size)) }
+            isToBeSent = !present.contains(blob) && !staged.contains { $0.blob == blob }
+            if isToBeSent { staged.append((blob, copy, size)) }
         }
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
@@ -461,7 +463,7 @@ struct StoreBackup: Sendable {
     ///
     /// A file of the manifest that isn't found was deleted here while the copy uploaded, and is still listed as on
     /// this device: that is how the next look finds the deletion and uploads it (`looksChanged`). Listed as away, it
-    /// would hold back every upload of the book, and the next download would bring it back (B38). Two are away:
+    /// would hold back every upload of the book, and the next download would bring it back (B38). Two kinds are away:
     /// - a file the package's pointer says is away already, as Remove Download leaves the book's own;
     /// - the book's own files when none of them is left, since a book without a file is no version to upload.
     /// - Parameter times: each file's modification time in milliseconds when it was copied, which tells a later
