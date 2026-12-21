@@ -25,6 +25,7 @@ look at the modifiers around a hit (a SwiftUI view's accessibility modifiers
 sit on the lines after it).
 """
 
+from enum import Enum, auto
 from functools import lru_cache
 import os
 from pathlib import Path
@@ -379,14 +380,19 @@ def presents_from_one_view(lines, index):
 PRESENTATION = r"\.(?:sheet|popover|fullScreenCover)\s*\(\s*(?:(?:item|isPresented)\s*:|$)"
 SHEET = re.compile(PRESENTATION + r"|\bstruct\s+(\w+Sheet)\b[^:{]*:\s*(?:SwiftUI\.)?(?:View|SheetOverOneReader)\b")
 VIEW = re.compile(r"\bstruct\s+(\w+)(?:<[^{}]*?>)?\s*:\s*(?:SwiftUI\.)?(?:View|SheetOverOneReader)\b[^{]*\{")
-VIEW_HELPER = re.compile(r"\b(?:var|func)\s+(\w+)[^{}=\n]*?(?:->|:)\s*some\s+View\s*\{")
+VIEW_HELPER = re.compile(r"\b(?:var|func)\s+(\w+)[^{}=\n]*?(?:->|:)\s*some\s+(?:SwiftUI\.)?View\s*\{")
+KEY_HELPER = re.compile(r"\b(?:var|func)\s+(\w+)[^{}=\n]*?(?:->|:)\s*KeyboardShortcut\??\s*\{")
+ESCAPE_KEY = (r"(?:(?:KeyboardShortcut)?\.cancelAction\b|"
+              r"(?:KeyboardShortcut\s*\(\s*)?\.escape\s*,\s*modifiers:\s*\[\s*\])")
 ESCAPE = re.compile(
-    # A folder picker takes the key from the sheet while creating a folder.
-    r"\.keyboardShortcut\s*\(\s*(?:[^(){}]*?\?\s*(?:nil\s*:\s*)?)?"
-    r"(?:(?:KeyboardShortcut)?\.cancelAction\b|(?:KeyboardShortcut\s*\(\s*)?\.escape\s*,\s*modifiers:\s*\[\s*\])"
+    r"\.keyboardShortcut\s*\(\s*" + ESCAPE_KEY +
     r"|\bSilentKeyEquivalent\s*\(\s*key:\s*\.escape\b|\.onExitCommand\s*[{(]"
-    r"|\bshortcut:\s*\.cancelAction\b"  # ImportDecisionSheet and LibraryIndexRecoverySheet pass it to their buttons.
-    r"|->\s*KeyboardShortcut\?\s*\{[^{}]*\.cancelAction\b")  # Close gives Escape to Rename while editing.
+    r"|\bshortcut:\s*\.cancelAction\b")  # Import and recovery pass the key to a button builder.
+OPTIONAL_ESCAPE = re.compile(r"\.keyboardShortcut\s*\(\s*([^(){}?]*)\?\s*(?:(nil)\s*:\s*)?" + ESCAPE_KEY)
+BRANCH = re.compile(r"(?<!#)\b(if|switch)\s+[^{}]*\{")
+ELSE = re.compile(r"\s*else\s*(?:(if)\s+[^{}]*)?\{")
+FLAG = re.compile(r"if\s+(!?)\s*(\w+(?:\.\w+)*)\s*\{")
+CASE_OR_BRACE = re.compile(r"\b(?:case\s+[^{}:]+|(?:@unknown\s+)?default)\s*:|[{}]")
 
 
 def mac_lines(lines):
@@ -403,64 +409,179 @@ def mac_lines(lines):
         yield "" if False in branches else line
 
 
+def after_brace(code, start):
+    """Find the end of a Swift block, starting immediately inside its opening brace."""
+    depth = 1
+    for brace in re.finditer(r"[{}]", code[start:]):
+        depth += 1 if brace.group() == "{" else -1
+        if not depth:
+            return start + brace.end()
+    return len(code)
+
+
 def view_bodies(code, pattern):
-    """Read each declaration up to its matching brace, never into a neighbour's Cancel button."""
+    """Stop at each declaration's closing brace, before a neighbour's Cancel button."""
     for match in pattern.finditer(code):
-        depth = 1
-        for brace in re.finditer(r"[{}]", code[match.end():]):
-            depth += 1 if brace.group() == "{" else -1
-            if depth == 0:
-                yield match[1], code[match.end():match.end() + brace.start()]
+        yield match[1], code[match.end():after_brace(code, match.end()) - 1]
+
+
+def switch_cases(body):
+    """Separate a switch's rendered alternatives, leaving nested switches inside their own cases."""
+    depth = 0
+    start = None
+    for token in CASE_OR_BRACE.finditer(body):
+        if token.group() == "{":
+            depth += 1
+        elif token.group() == "}":
+            depth -= 1
+        elif depth == 0:
+            if start is not None:
+                yield body[start:token.start()]
+            start = token.end()
+    if start is not None:
+        yield body[start:]
+
+
+def view_branches(body):
+    """Separate always-present content from each group of mutually exclusive views."""
+    siblings, alternatives = [], []
+    flags = {}
+    start = 0
+    while match := BRANCH.search(body, start):
+        siblings.append(body[start:match.start()])
+        start = after_brace(body, match.end())
+        inside = body[match.end():start - 1]
+        if match[1] == "switch":
+            alternatives.append(list(switch_cases(inside)))
+            continue
+        arms = [inside]
+        while other := ELSE.match(body, start):
+            start = after_brace(body, other.end())
+            arms.append(body[other.end():start - 1])
+            if not other[1]:  # The final else completes this chain.
                 break
+        else:
+            # Separate 'if editing' and 'if !editing' can supply the same
+            # two alternatives as a single if/else.
+            flag = FLAG.fullmatch(match.group())
+            if flag and len(arms) == 1:
+                pair = flags.setdefault(flag[2], [[], []])
+                pair[bool(flag[1])].append(inside)
+                continue
+            # An optional binding can guard the entire sheet's content,
+            # as in index recovery. A conditional footer alone cannot.
+            before = body[:match.start()].rsplit("{", 1)[-1].strip()
+            after = body[start:].lstrip()
+            whole_content = not before and (not after or after.startswith("}"))
+            if not whole_content or not re.match(r"if\s+let\b", match.group()):
+                arms.append("")
+        alternatives.append(arms)
+    siblings.append(body[start:])
+    for pair in flags.values():
+        alternatives.append(["\n".join(parts) for parts in pair])
+    return "\n".join(siblings), alternatives
+
+
+class Escape(Enum):
+    """How much of a view a binding covers, as far as source inspection can tell."""
+    NONE = auto()
+    SOME = auto()         # At least one branch is missing a binding.
+    CONDITIONAL = auto()  # A shortcut that can be nil needs a second handler.
+    ALWAYS = auto()
+
+    @classmethod
+    def alternatives(cls, arms):
+        """Every arm needs a route. A partial route may complement a sibling's conditional key."""
+        if not arms or all(arm == cls.NONE for arm in arms):
+            return cls.NONE
+        if cls.NONE in arms or cls.SOME in arms:
+            return cls.SOME
+        return cls.CONDITIONAL if cls.CONDITIONAL in arms else cls.ALWAYS
+
+    @classmethod
+    def siblings(cls, parts):
+        """One footer serves the whole stack. A conditional key alone cannot serve it."""
+        bindings = [part for part in parts if part != cls.NONE]
+        if cls.ALWAYS in bindings or (cls.CONDITIONAL in bindings and len(bindings) > 1):
+            return cls.ALWAYS
+        return bindings[0] if bindings else cls.NONE
 
 
 @lru_cache(maxsize=1)
 def mac_views():
-    """Index the Mac views once, only when checking a sheet. The presenter often lives in another file."""
+    """Index named views once, including the collection questions that live beside their model."""
     root = Path(__file__).resolve().parents[2] / "TextMouth"
     bodies = {}
-    for folder in ("Views", "Platform/macOS/Views"):
+    for folder in ("Views", "Platform/macOS/Views", "ViewModels"):
         for path in sorted((root / folder).rglob("*.swift")):
-            lines = difflint.mask_swift(path.read_text(encoding="utf-8")).code
-            bodies.update(view_bodies("\n".join(mac_lines(lines)), VIEW))
+            source = path.read_text(encoding="utf-8")
+            if VIEW.search(source):
+                lines = difflint.mask_swift(source).code
+                bodies.update(view_bodies("\n".join(mac_lines(lines)), VIEW))
     return bodies
 
 
 def sheet_has_escape(lines, index):
-    """Look in the presented content, including a named view, wrapper or local view builder (FU78)."""
+    """Start at the presentation or view body. Unused helpers cannot close a sheet (FU78)."""
     match = SHEET.search(lines[index])
     if not match:  # An iPhone-only presentation in shared code.
         return True
     code = "\n".join(lines)
     views = {**mac_views(), **dict(view_bodies(code, VIEW))}
-    helpers = dict(view_bodies(code, VIEW_HELPER))
 
-    def handles(body, seen):
-        """Check each alternative of a switch. Follow only view constructors, not arbitrary Swift calls."""
-        # A sheet can itself present a sheet. Its child's Cancel can
-        # never take Escape for it, even when both buttons are inline.
-        for child in reversed(list(re.finditer(PRESENTATION, body, re.MULTILINE))):
-            call, _ = statement_extent(body[child.start():].split("\n"), 0)
-            body = body[:child.start()] + body[child.start() + len(call):]
-        if ESCAPE.search(body):
-            return True
-        names = {name for name in re.findall(r"\b([A-Z]\w*)\s*(?:\(|\.sheet\()", body) if name in views}
-        if names:
-            return all(name not in seen and handles_view(name, seen) for name in names)
-        # Some presentations just say 'searchSheet' or 'editor(shown)'.
-        return any(name not in seen and name != "body" and name in helpers and handles(helpers[name], seen | {name})
-                   for name in re.findall(r"\b\w+\b", body))
+    def named_view(name, seen):
+        """Follow a child once per path. The uncancellable audio writer closes itself."""
+        if name not in views or name in seen:
+            return Escape.NONE
+        if name == "AudioEditorProgressSheet" and not CONTROL_CALL.search(views[name]):
+            return Escape.ALWAYS
+        return rendered(views[name], seen | {name})
 
-    def handles_view(name, seen):
-        """The audio writer alone has no button or interruption. It closes the progress sheet when done."""
-        if name == "AudioEditorProgressSheet" and name in views and not CONTROL_CALL.search(views[name]):
-            return True
-        return name in views and handles(views[name], seen | {name})
+    def rendered(declarations, seen, content=None):
+        """A view owns its own helpers. Follow only those reached from the rendered content."""
+        # A nested view has its own 'body'. Index it as a child, without
+        # letting its declaration replace the parent's entry point.
+        if content is None:
+            while nested := VIEW.search(declarations):
+                declarations = declarations[:nested.start()] + declarations[after_brace(declarations, nested.end()):]
+        helpers = dict(view_bodies(declarations, VIEW_HELPER))
+        keys = dict(view_bodies(declarations, KEY_HELPER))
+
+        def scan(body, active):
+            """Combine simultaneous children separately from alternate branches."""
+            # A child sheet's Cancel can never close its parent.
+            for child in reversed(list(re.finditer(PRESENTATION, body, re.MULTILINE))):
+                call, _ = statement_extent(body[child.start():].split("\n"), 0)
+                body = body[:child.start()] + body[child.start() + len(call):]
+            plain, choices = view_branches(body)
+            if ESCAPE.search(plain):
+                return Escape.ALWAYS
+            # Two shortcuts withheld by the same condition still leave a gap.
+            guards = {(test.strip(), nil) for test, nil in OPTIONAL_ESCAPE.findall(plain)}
+            parts = [Escape.CONDITIONAL] * len(guards)
+            # The marker sheet computes its shortcut in a function while renaming.
+            for key in re.findall(r"\.keyboardShortcut\(\s*(?:Self\.|self\.)?(\w+)", plain):
+                if key in keys and re.search(ESCAPE_KEY, keys[key]):
+                    parts.append(Escape.CONDITIONAL if "nil" in keys[key] else Escape.ALWAYS)
+            for arms in choices:
+                parts.append(Escape.alternatives([scan(arm, active) for arm in arms]))
+            # A named view can be initialized with a trailing closure alone.
+            for name in set(re.findall(r"\b([A-Z]\w*)\s*(?:[({]|\.sheet\()", plain)):
+                if name in views:
+                    parts.append(named_view(name, seen))
+            # 'footer' and 'self.footer' are local references. A member
+            # of some other value ('model.footer') is not.
+            references = set(re.findall(r"(?<![.\w])(?:self\.)?(\w+)", plain))
+            for name in (references & helpers.keys()) - active:
+                parts.append(scan(helpers[name], active | {name}))
+            return Escape.siblings(parts)
+
+        return scan(content if content is not None else helpers.get("body", ""), {"body"})
 
     if match[1]:
-        return handles_view(match[1], set())
+        return named_view(match[1], set()) == Escape.ALWAYS
     statement, _ = statement_extent(lines, index, match.start())
-    return handles(statement[1:], set())  # Skip this modifier's dot so only its children are removed.
+    return rendered(code, set(), statement[1:]) == Escape.ALWAYS  # Omit the presenting modifier's dot.
 
 
 # Words and signs that point at something by sight or by a gesture, which
@@ -601,7 +722,40 @@ SELFTEST_CASES = [
     ("sheet-escape", 'v.sheet(isPresented: $open) { Text(x).accessibilityAction(.escape) { leave() } }',
      '#if os(iOS)\nv.sheet(isPresented: $open) { Text(x) }\n#endif'),
     ("sheet-escape", 'v.sheet(isPresented: $one) { Text(x).sheet(isPresented: $two) { Button(title) {}.keyboardShortcut(.cancelAction) } }',
-     'v.sheet(isPresented: $one) { Button(title) {}.keyboardShortcut(editing ? nil : KeyboardShortcut.cancelAction) }'),
+     'v.sheet(isPresented: $one) { VStack { Header(); Footer() } }\n'
+     'struct Header: View { var body: some View { Text(title) } }\n'
+     'struct Footer: View { var body: some View { Button(title) {}.keyboardShortcut(.cancelAction) } }'),
+    ("sheet-escape", 'v.sheet(isPresented: $one) { Button(title) {}.keyboardShortcut(editing ? nil : KeyboardShortcut.cancelAction) }',
+     'v.sheet(isPresented: $one) { if editing { Button(cancel) {}.keyboardShortcut(.cancelAction) }\n'
+     'Button(done) {}.keyboardShortcut(editing ? nil : KeyboardShortcut.cancelAction) }'),
+    ("sheet-escape", 'v.sheet(item: $item) { x in if x.busy { Text(title) } else { Button(title) {}.keyboardShortcut(.cancelAction) } }',
+     'v.sheet(item: $item) { x in if x.busy { Button(stop) {}.keyboardShortcut(.cancelAction) } '
+     'else { Button(done) {}.keyboardShortcut(.escape, modifiers: []) } }'),
+    ("sheet-escape", 'struct EditSheet: View { var body: some View { Text(title) }\n'
+     'private var footer: some View { Button(done) {}.keyboardShortcut(.cancelAction) } }',
+     'struct EditSheet: View { var body: some View { VStack { Text(title); footer } }\n'
+     'private var footer: some View { Button(done) {}.keyboardShortcut(.cancelAction) } }'),
+    ("sheet-escape", 'v.sheet(item: $item) { x in switch x { case .one: Button(done) {}.keyboardShortcut(.cancelAction)\n'
+     'default: Text(title) } }',
+     'v.sheet(item: $item) { x in switch x { case .one: Text(title)\ndefault: Text(detail) }\n'
+     'Button(done) {}.keyboardShortcut(.cancelAction) }'),
+    ("sheet-escape", 'v.sheet(isPresented: $one) { Button(title) {}.keyboardShortcut(editing ? .cancelAction : nil) }',
+     'v.sheet(isPresented: $one) { Button(title) {}.keyboardShortcut(editing ? .cancelAction : nil)\n'
+     'Button(done) {}.keyboardShortcut(editing ? nil : .cancelAction) }'),
+    ("sheet-escape", 'struct EditSheet: View { var body: some View { Text(title) }\n'
+     'struct Unused: View { var body: some View { Button(title) {}.keyboardShortcut(.cancelAction) } } }',
+     'struct EditSheet: View { var body: some View { self.footer }\n'
+     'private var footer: some View { Button(done) {}.keyboardShortcut(.cancelAction) } }'),
+    ("sheet-escape", 'v.sheet(isPresented: $open) { Text(title)\nif let draft { Button(cancel) {}.keyboardShortcut(.cancelAction) } }',
+     'v.sheet(isPresented: $open) { if let draft { Button(cancel) {}.keyboardShortcut(.cancelAction) } }'),
+    ("sheet-escape", 'v.sheet(isPresented: $open) { Button(cancel) {}.keyboardShortcut(editing ? nil : .cancelAction)\n'
+     'Button(done) {}.keyboardShortcut(editing ? nil : .cancelAction) }',
+     'v.sheet(isPresented: $open) { if editing { Button(cancel) {}.keyboardShortcut(.cancelAction) }\n'
+     'if !editing { Button(done) {}.keyboardShortcut(.cancelAction) } }'),
+    ("sheet-escape", 'struct RenameSheet: View { var body: some View { Button(done) {}.keyboardShortcut(key) }\n'
+     'var key: KeyboardShortcut? { editing ? nil : .cancelAction } }',
+     'struct RenameSheet: View { var body: some View { if editing { Button(cancel) {}.keyboardShortcut(.cancelAction) }\n'
+     'Button(done) {}.keyboardShortcut(key) }\nvar key: KeyboardShortcut? { editing ? nil : .cancelAction } }'),
     ("section-sheet", "Section {\n    a()\n    b()\n}\n.task { load() }\n.sheet(isPresented: $shows) {\n    Copies()\n}",
      "Section {\n    Button(\"Copies\") { shows = true }\n        .sheet(isPresented: $shows) { Copies() }\n}"),
     ("section-sheet", "Section {\n    a()\n} header: {\n    Text(title)\n}\n.alert(question, isPresented: $asks) {\n    answers()\n}",
