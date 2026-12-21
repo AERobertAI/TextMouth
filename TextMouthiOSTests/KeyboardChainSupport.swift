@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import XCTest
 import os
+@testable import TextMouth
 
 // What the tests and the probe of the keyboard freeze share (B145).
 //
@@ -9,8 +10,9 @@ import os
 // out, UIKit climbs from the text field to the app, asking each responder for
 // the `next`, while it holds Core Animation's lock. SwiftUI's ScrollView
 // answers only once it has SwiftUI's lock. SwiftUI's drawing thread holds that
-// one for each frame of an animation, and needs Core Animation's to show the
-// frame. When the two meet, neither ever goes on.
+// one for each frame of an animation, and needs Core Animation's for a frame
+// that changes a layer itself, as glass that changes its shape does. When the
+// two meet, neither ever goes on.
 
 // MARK: - Holding SwiftUI's Lock
 
@@ -22,6 +24,10 @@ import os
 /// the animation is asked for its path within the frame, on that thread. So a
 /// path that takes its time keeps the lock for as long. `PulsingMark` is a view
 /// with such a shape.
+///
+/// With `asksForCoreAnimation`, a path that kept the lock then asks for Core
+/// Animation's, as a frame does that changes a layer itself. A test that holds
+/// that lock meanwhile, and waits for SwiftUI's, never goes on.
 final class RendererHold: Sendable {
     /// The paths asked for so far, and what the next one does.
     private struct State {
@@ -33,8 +39,6 @@ final class RendererHold: Sendable {
         var isArmed = false
         /// Whether a path keeps the lock now.
         var isHeld = false
-        /// How long every other path on the drawing thread takes, in seconds.
-        var stall: TimeInterval = 0
     }
 
     /// The longest a path keeps the lock, in seconds. The main thread never
@@ -44,6 +48,11 @@ final class RendererHold: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     /// Signalled to let the path go that keeps the lock.
     private let release = DispatchSemaphore(value: 0)
+    private let asksForCoreAnimation: Bool
+
+    init(asksForCoreAnimation: Bool = false) {
+        self.asksForCoreAnimation = asksForCoreAnimation
+    }
 
     /// Whether a path keeps the lock now.
     var isHeld: Bool { state.withLock { $0.isHeld } }
@@ -51,16 +60,10 @@ final class RendererHold: Sendable {
     /// How many paths were asked for on the drawing thread, and on the main one.
     var paths: (offMain: Int, onMain: Int) { state.withLock { ($0.drawnOffMain, $0.drawnOnMain) } }
 
-    /// Makes every path on the drawing thread take `seconds`, so that the
-    /// thread holds the lock for more of each frame.
-    func stallEveryPath(for seconds: TimeInterval) {
-        state.withLock { $0.stall = seconds }
-    }
-
     /// Waits until the drawing thread keeps the lock. Called on the main
     /// thread, whose run loop does not run meanwhile. False when the drawing
     /// thread asked for no path within `limit` seconds.
-    func takeHold(within limit: TimeInterval = 3) -> Bool {
+    func takeHold(within limit: TimeInterval) -> Bool {
         // A signal left over from the last hold would end this one at once.
         while release.wait(timeout: .now()) == .success {}
         state.withLock { $0.isArmed = true }
@@ -75,6 +78,18 @@ final class RendererHold: Sendable {
         }
     }
 
+    /// `takeHold`, tried again until it holds. SwiftUI hands a frame to the
+    /// main thread now and then, and the drawing thread goes on only after that
+    /// one, so the main run loop turns for a moment between two tries.
+    @MainActor
+    func takeHoldBetweenTurns() throws {
+        let deadline = Date().addingTimeInterval(10)
+        while !takeHold(within: 0.25) {
+            guard Date() < deadline else { throw DrawingThreadIsIdle(paths: paths) }
+            _ = runMainLoop(for: 0.05) { false }
+        }
+    }
+
     /// Lets the path go that keeps the lock, if one does.
     func letGo() {
         release.signal()
@@ -86,20 +101,19 @@ final class RendererHold: Sendable {
             state.withLock { $0.drawnOnMain += 1 }
             return
         }
-        let (keepsLock, stall) = state.withLock { state in
+        let keepsLock = state.withLock { state in
             state.drawnOffMain += 1
-            let keepsLock = state.isArmed
-            if keepsLock {
-                state.isArmed = false
-                state.isHeld = true
-            }
-            return (keepsLock, state.stall)
+            guard state.isArmed else { return false }
+            state.isArmed = false
+            state.isHeld = true
+            return true
         }
-        if keepsLock {
-            _ = release.wait(timeout: .now() + Self.longestHold)
-            state.withLock { $0.isHeld = false }
-        } else if stall > 0 {
-            Thread.sleep(forTimeInterval: stall)
+        guard keepsLock else { return }
+        _ = release.wait(timeout: .now() + Self.longestHold)
+        state.withLock { $0.isHeld = false }
+        if asksForCoreAnimation {
+            CATransaction.lock()
+            CATransaction.unlock()
         }
     }
 }
@@ -109,15 +123,24 @@ final class RendererHold: Sendable {
 struct PulsingMark: View {
     /// Told of every path the dot is asked for.
     let hold: RendererHold
+    /// Whether glass changes its shape along with the dot, in the same frames.
+    var hasGlass = false
     @State private var isSmall = false
 
     var body: some View {
-        PulsingDot(shrinking: isSmall ? 1 : 0, hold: hold)
-            .frame(width: 40, height: 40)
-            .accessibilityHidden(true)
-            .onAppear {
-                withAnimation(.linear(duration: 1).repeatForever(autoreverses: true)) { isSmall = true }
+        ZStack {
+            PulsingDot(shrinking: isSmall ? 1 : 0, hold: hold)
+            if hasGlass {
+                Color.clear
+                    .frame(width: isSmall ? 20 : 40, height: 20)
+                    .glassEffect()
             }
+        }
+        .frame(width: 40, height: 40)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.linear(duration: 1).repeatForever(autoreverses: true)) { isSmall = true }
+        }
     }
 }
 
@@ -182,7 +205,7 @@ enum ResponderChain {
             // Asked again when the lock was let go meanwhile: a machine that
             // stood still for a moment does that once, a wait every time.
             for _ in 0..<3 where waits {
-                guard hold.isHeld || hold.takeHold() else { throw DrawingThreadIsIdle(paths: hold.paths) }
+                if !hold.isHeld { try hold.takeHoldBetweenTurns() }
                 next = responder.next
                 waits = !hold.isHeld
             }
@@ -212,10 +235,103 @@ enum ResponderChain {
         return NSStringFromClass(owner)
     }
 
+    /// Every view under `root` that `matches`, `root` too.
+    static func views(under root: UIView, where matches: (UIView) -> Bool) -> [UIView] {
+        (matches(root) ? [root] : []) + root.subviews.flatMap { views(under: $0, where: matches) }
+    }
+
     /// Every text field and text view under `root`, `root` too.
     static func textInputs(under root: UIView) -> [UIView] {
-        let own = root is UITextField || root is UITextView ? [root] : []
-        return own + root.subviews.flatMap { textInputs(under: $0) }
+        views(under: root) { $0 is UITextField || $0 is UITextView }
+    }
+}
+
+// MARK: - The Containers
+
+/// The containers a text field is tried in.
+enum FieldContainer: String, CaseIterable, CustomStringConvertible {
+    /// The app's own password panel.
+    case panel
+    /// SwiftUI's scroll view, in which the keyboard can freeze the app.
+    case scrollView
+    /// The app's own container for a panel with a field.
+    case fieldScrollView
+    /// The same words, field, and buttons in the other containers.
+    case list, form, plainStack
+    /// A field that grows, which UIKit draws as a text view, in a form.
+    case growingFieldInAForm
+    /// A list with a search field in its bar.
+    case searchable
+    /// A form in a sheet, as most of the app's screens with fields are.
+    case formInASheet
+    /// The same, opened from inside a scroll view.
+    case formInASheetFromAScrollView
+
+    var description: String { rawValue }
+
+    /// The container with its field, which asks for the keyboard as it comes
+    /// up only if `asksForKeyboard`. The app's own panel always asks.
+    @MainActor
+    func view(asksForKeyboard: Bool = false) -> AnyView {
+        let prompt = StandInPrompt(asksForKeyboard: asksForKeyboard)
+        let sheet = NavigationStack { Form { prompt } }
+        return switch self {
+        case .panel:
+            AnyView(UnlockBookPanel(title: "Harbour Dues", state: UnlockPromptState(), onUnlock: { _ in }, onCancel: {}))
+        case .scrollView:
+            AnyView(ScrollView { prompt })
+        case .fieldScrollView:
+            AnyView(PhoneFieldScrollView { prompt })
+        case .list:
+            AnyView(List { prompt })
+        case .form:
+            AnyView(Form { prompt })
+        case .plainStack:
+            AnyView(prompt)
+        case .growingFieldInAForm:
+            AnyView(Form { TextField("Notes", text: .constant("Fog at the pier"), axis: .vertical) })
+        case .searchable:
+            AnyView(NavigationStack {
+                List { Text(verbatim: "Harbour Dues") }
+                    .searchable(text: .constant(""), placement: .navigationBarDrawer(displayMode: .always))
+            })
+        case .formInASheet:
+            AnyView(Color.clear.sheet(isPresented: .constant(true)) { sheet })
+        case .formInASheetFromAScrollView:
+            AnyView(ScrollView { Text(verbatim: "Library").sheet(isPresented: .constant(true)) { sheet } })
+        }
+    }
+}
+
+/// The password panel without its container: its words, the password field with
+/// the same settings, its switches, and its buttons.
+private struct StandInPrompt: View {
+    let asksForKeyboard: Bool
+    @State private var typed = ""
+    @State private var isOn = true
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(ProtectionWording.heading(title: "Harbour Dues")).font(.title2)
+            Text(ProtectionWording.explanation)
+            SecureField(ProtectionWording.passwordLabel, text: $typed)
+                .focused($isFocused)
+                .textContentType(.password)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Toggle(ProtectionWording.showPassword, isOn: $isOn)
+            Toggle(ProtectionWording.remember, isOn: $isOn)
+            Toggle(ProtectionWording.removePassword, isOn: $isOn)
+            Button(ProtectionWording.cancel, role: .cancel) {}
+            Button(ProtectionWording.unlock) {}
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(20)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity)
+        // As the app's panel asks.
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { isFocused = asksForKeyboard } }
     }
 }
 
@@ -253,11 +369,14 @@ final class PhoneTestWindows {
     }
 
     /// Shows a `PulsingMark` in a small window of its own, over the others, so
-    /// that SwiftUI's drawing thread is at work whatever the test's screen does.
-    func showPulsingMark(_ hold: RendererHold) throws {
-        let controller = try show(PulsingMark(hold: hold), frame: CGRect(x: 0, y: 200, width: 40, height: 40))
+    /// that SwiftUI's drawing thread is at work whatever the test's screen does,
+    /// and waits until it is: an animation's first frames are the main thread's.
+    func showPulsingMark(_ hold: RendererHold, hasGlass: Bool = false) throws {
+        let mark = PulsingMark(hold: hold, hasGlass: hasGlass)
+        let controller = try show(mark, frame: CGRect(x: 0, y: 200, width: 40, height: 40))
         controller.view.window?.windowLevel = .alert
         controller.view.window?.isUserInteractionEnabled = false
+        guard runMainLoop(for: 10, until: { hold.paths.offMain > 2 }) else { throw DrawingThreadIsIdle(paths: hold.paths) }
     }
 
     /// Takes the window down that was shown last.

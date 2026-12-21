@@ -79,11 +79,6 @@ enum ThreadStacks {
     /// The start of the names SwiftUI gives its own threads.
     private static let swiftUIPrefix = "com.apple.SwiftUI"
 
-    /// The names of the threads that have one.
-    static func names() -> [String] {
-        threads().compactMap(name(of:))
-    }
-
     /// The call stacks of the main thread and of SwiftUI's own threads, the
     /// innermost call first, as lines to print.
     static func lines(main: thread_act_t) -> [String] {
