@@ -1,6 +1,7 @@
 #if os(macOS)
 import Combine
 import PDFKit
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
@@ -319,6 +320,49 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertEqual(opened.ids, books.map(\.id))
     }
 
+    /// The two kinds of question an import asks have a sheet each in the Library window, which shows one at a time. One that
+    /// arises while the other is up comes up once that has its answer, whichever was first, so no question is lost behind
+    /// another (Q30). On GitHub only, since the sheets open on screen.
+    func testTheQuestionsOfOneWindowFollowEachOther() throws {
+        try TestMachine.skipUnlessGitHubRunner("Its sheets open on screen")
+        try prepare()
+        let locked = try lockedPDF()
+        let library = LibraryViewModel(initializeServices: false)
+        let router = LibraryWindowRouter()
+        let aboutABook = ImportDecision(
+            kind: .transcriptionOffer(.init(bookID: UUID(), bookTitle: "Weir Log", audioSeconds: nil)), request: ImportRequest()
+        )
+
+        try withHostedView(QuestionSheets(library: library, router: router), until: { $0.window != nil }) { hostingView in
+            let window = try XCTUnwrap(hostingView.window)
+            window.orderFrontRegardless()
+            router.register(window) { _ in }
+            /// The sheet that takes the place of `last`, once it has come up.
+            @MainActor func sheet(after last: NSWindow?, _ question: String) throws -> NSWindow {
+                XCTAssertTrue(
+                    waitUntil(timeout: 10) { window.attachedSheet != nil && window.attachedSheet !== last }, "\(question) never came up"
+                )
+                return try XCTUnwrap(window.attachedSheet)
+            }
+
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
+            let password = try sheet(after: nil, "the password's question")
+            library.ask(aboutABook)
+            settleHostedView(hostingView)
+            XCTAssertTrue(window.attachedSheet === password, "the book's question took the window from the password's")
+            library.cancelImportSheet()
+            let decision = try sheet(after: password, "the book's question")
+
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
+            settleHostedView(hostingView)
+            XCTAssertTrue(window.attachedSheet === decision, "the password's question took the window from the book's")
+            library.answerCurrentImportDecision(.cancel)
+            _ = try sheet(after: decision, "the second password's question")
+            library.cancelImportSheet()
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "a question's sheet stayed up")
+        }
+    }
+
     // MARK: - Adding
 
     /// A locked PDF comes in locked: its file's name is its title, no cache or index of text is written, and its package holds none of its words.
@@ -436,6 +480,24 @@ final class ProtectedImportTests: XCTestCase {
         let imported = try FileImportService.importFileWithReport(from: source)
         XCTAssertFalse(imported.book.isLocked)
         XCTAssertTrue(try files(in: imported.book.tmbDirectory).contains { $0.hasSuffix("content.md") })
+    }
+}
+
+/// A stand-in for the Library window with the sheets of its import questions, in `ContentView`'s order.
+private struct QuestionSheets: View {
+    /// The library that asks.
+    let library: LibraryViewModel
+    /// Knows this window as the one Library window.
+    let router: LibraryWindowRouter
+    /// The window the view is in, once it is known.
+    @State private var window: NSWindow?
+
+    var body: some View {
+        Text("Library")
+            .frame(width: 400, height: 300)
+            .background(WindowAccessor(onWindowFound: { window = $0 }))
+            .importDecisionSheet(for: library, in: window, router: router)
+            .importPasswordSheet(for: library)
     }
 }
 #endif
