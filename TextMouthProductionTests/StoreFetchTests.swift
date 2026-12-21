@@ -69,9 +69,11 @@ final class StoreFetchTests: XCTestCase {
     }
 
     /// A device that skipped the book's update backs up new descriptions
-    /// with the source as it first was. 0.6.9 calls a kept name "other",
+    /// with its own source, possibly revised. 0.6.9 calls a kept name "other",
     /// but both 0.6.9 and 0.6.10 call content.md.notes.txt "content".
-    private func publishFromOlderVersion(_ count: Int, named name: String, in world: World, role: String? = "other") throws -> String {
+    private func publishFromOlderVersion(
+        _ count: Int, named name: String, in world: World, role: String? = "other", revision: Data? = nil
+    ) throws -> String {
         let folder = world.fetch.folder.bookFolder(bookID)
         let original = try Data(contentsOf: folder.appendingPathComponent(world.backup.manifestName))
         var listed = try JSONDecoder().decode(EarlierManifest.self, from: original)
@@ -80,6 +82,12 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(listed.files[index].role, "content")
         if let role {
             listed.files[index].role = role
+            if let revision {
+                let digest = SHA256.hash(data: revision).map { String(format: "%02x", $0) }.joined()
+                let blob = SyncNames.blobName(sha256: digest, pathExtension: (name as NSString).pathExtension)
+                try world.drive.write(revision, to: folder.appendingPathComponent(blob), replacing: false)
+                listed.files[index] = EarlierManifest.File(path: name, sha256: digest, blob: blob, role: role, size: Int64(revision.count))
+            }
         } else {
             listed.files.removeAll { $0.path == name }
         }
@@ -94,6 +102,104 @@ final class StoreFetchTests: XCTestCase {
         try world.drive.write(change, to: folder.appendingPathComponent(blob), replacing: false)
         try world.drive.write(bytes, to: folder.appendingPathComponent(manifestName), replacing: false)
         return manifestName
+    }
+
+    /// 0.6.10 advances the pointer to another device's manifest but
+    /// keeps its own digest and time for a file it thinks is derived.
+    private func missUpdate(on package: URL, named name: String, to manifest: String) throws {
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        let file = package.appendingPathComponent(name)
+        let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == name })
+        pointer.files[index] = StorePointer.File(path: name, sha256: try FileDigest.sha256(of: file),
+                                                 size: StoreBackup.size(of: file), modified: StoreFetch.modified(file), onThisDevice: true)
+        pointer.manifest = manifest
+        pointer.uploaded = manifest
+        try StoreFetch.write(pointer, in: package)
+        let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
+                        md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: package)
+    }
+
+    /// 0.6.10 can send a real replacement along with its descriptions.
+    /// Before restoring the known version, keep the other writer's bytes
+    /// where the reader can recover them, even on a later retry (B141).
+    func testRevisionSentByAnOlderWriterSurvivesTheNextMarkedBackup() async throws {
+        let name = "content.md.notes.txt"
+        let world = try makeWorld(named: name)
+        let package = world.original
+        let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        let revision = Data("The new minutes written on the older Mac.".utf8)
+        let first = try publishFromOlderVersion(1, named: name, in: world, role: "content", revision: revision)
+        let old = try Data(contentsOf: package.appendingPathComponent(name))
+        let digest = SHA256.hash(data: revision).map { String(format: "%02x", $0) }.joined()
+        let copy = package.appendingPathComponent(PackageFileNames.keptDownloadPrefix + digest)
+
+        // A failed copy must stop the update before it advances the pointer.
+        try Data("Another file".utf8).write(to: copy)
+        do {
+            _ = try await world.fetch.update(package: package, to: first, takesDerivedText: false)
+            XCTFail("the revision was passed over without a recoverable copy")
+        } catch is StoreFetch.UpdateDeferred {}
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.manifest, world.backup.manifestName)
+        try FileManager.default.removeItem(at: copy)
+        _ = try await world.fetch.update(package: package, to: first, takesDerivedText: false)
+        XCTAssertEqual(try Data(contentsOf: copy), revision)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(name)), old)
+        let restored = try backup.back(up: package, bookID: bookID, source: name)
+        try backup.markUploaded(package: package, bookID: bookID, result: restored)
+        XCTAssertFalse(restored.manifest.files.contains { $0.path == copy.lastPathComponent })
+
+        // The older writer takes that version without taking its bytes.
+        // If it upgrades just as another update comes, its edit survives too.
+        let folder = world.fetch.folder.bookFolder(bookID)
+        let manifest = try SyncFormats.decodeManifest(Data(contentsOf: folder.appendingPathComponent(first)), named: first)
+        try StoreFetch.write(StoreFetch.placeholderPointer(storeID: backup.storeID, manifestName: first, manifest: manifest),
+                             in: world.placeholder)
+        try await downloadWithOlderVersion(world)
+        XCTAssertEqual(try Data(contentsOf: world.placeholder.appendingPathComponent(name)), revision)
+        try missUpdate(on: world.placeholder, named: name, to: restored.manifestName)
+        try Data("More descriptions".utf8).write(to: package.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+        let latest = try backup.back(up: package, bookID: bookID, source: name)
+        _ = try await world.fetch.update(package: world.placeholder, to: latest.manifestName, takesDerivedText: false)
+        XCTAssertEqual(try Data(contentsOf: world.placeholder.appendingPathComponent(copy.lastPathComponent)), revision)
+        XCTAssertEqual(try Data(contentsOf: world.placeholder.appendingPathComponent(name)), old)
+    }
+
+    /// Advancing the version alone leaves a stale digest on the older
+    /// device. After upgrading, unrelated changes must never publish
+    /// those stale bytes as a new revision, even from a full fetch.
+    func testUpgradeChecksTheNamedManifestBeforeSendingAnOlderDownload() async throws {
+        for fullFetch in [false, true] {
+            let name = "content.md.notes.txt"
+            let world = try makeWorld(named: name)
+            try await downloadWithOlderVersion(world)
+            let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+            let revised = Data("A new edition from the other device.".utf8)
+            try revised.write(to: world.original.appendingPathComponent(name))
+            let next = try backup.back(up: world.original, bookID: bookID, source: name)
+            let package = world.placeholder
+            try missUpdate(on: package, named: name, to: next.manifestName)
+            let local = package.appendingPathComponent(name)
+            let older = try Data(contentsOf: local)
+            let digest = try FileDigest.sha256(of: local)
+            let copy = package.appendingPathComponent(PackageFileNames.keptDownloadPrefix + digest)
+            try Data("descriptions".utf8).write(to: package.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+            if fullFetch {
+                try await world.fetch.fetch(package: package)
+            } else {
+                XCTAssertEqual(StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: next.manifestName,
+                                                held: next.manifestName, source: name), .holdsAnotherVersion)
+                let update = try await world.fetch.update(package: package, to: next.manifestName, takesDerivedText: false)
+                XCTAssertTrue(update.changedContent)
+            }
+            XCTAssertEqual(try Data(contentsOf: local), revised)
+            XCTAssertEqual(try Data(contentsOf: copy), older)
+            XCTAssertEqual(StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: next.manifestName,
+                                            held: next.manifestName, source: name), .changed)
+            let sent = try backup.back(up: package, bookID: bookID, source: name)
+            XCTAssertEqual(sent.manifest.files.first { $0.path == name }?.sha256, next.manifest.files.first { $0.path == name }?.sha256)
+            XCTAssertFalse(sent.manifest.files.contains { $0.path == copy.lastPathComponent })
+        }
     }
 
     /// Downloads what Remove Download sent away from the sync folder, as

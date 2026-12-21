@@ -79,6 +79,50 @@ final class StoreBackupTests: XCTestCase {
                        result.manifest.files.map(\.path))
     }
 
+    /// 0.6.10 omitted a protected source from its backup. On seeing
+    /// Remove Password from another device, it wrote the new digest
+    /// with time zero and left the encrypted file in place (B141).
+    func testUpgradeDoesNotUndoPasswordRemovalWithAZeroTimePointer() async throws {
+        let sandbox = try makeSandboxDirectory("protected-missed-update")
+        let (backup, _) = makeBackup(sandbox)
+        let package = try makeProtectedPackage(in: sandbox)
+        let name = "content.md.notes.epub"
+        let local = package.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: package.appendingPathComponent("book.epub"), to: local)
+        let encrypted = try Data(contentsOf: local)
+        let oldDigest = try FileDigest.sha256(of: local)
+        let omitted = try backup.back(up: package, bookID: bookID)
+        XCTAssertEqual(omitted.manifest.files.map(\.path), ["bookInfo.json"])
+        let book = Book(id: bookID, title: "Notes", format: .epub, filePath: local.path,
+                        md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: package)
+
+        // The other device now holds the plain EPUB.
+        let other = sandbox.appendingPathComponent("Other.tmb")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let plain = try makeTemporaryZip(prefix: "plain", entries: ["a.txt": Data("words".utf8)])
+        let bytes = try Data(contentsOf: plain)
+        try FileManager.default.moveItem(at: plain, to: other.appendingPathComponent(name))
+        let next = try backup.back(up: other, bookID: bookID, source: name)
+        let source = try XCTUnwrap(next.manifest.files.first { $0.path == name })
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        pointer.manifest = next.manifestName
+        pointer.uploaded = next.manifestName
+        pointer.files.append(StorePointer.File(path: name, sha256: source.sha256, size: source.size, modified: 0, onThisDevice: true))
+        try StoreFetch.write(pointer, in: package)
+
+        XCTAssertEqual(StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: next.manifestName,
+                                        held: next.manifestName, source: name), .holdsAnotherVersion)
+        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+        let update = try await fetch.update(package: package, to: next.manifestName, takesDerivedText: false)
+        XCTAssertTrue(update.changedContent)
+        XCTAssertEqual(try Data(contentsOf: local), bytes)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(PackageFileNames.keptDownloadPrefix + oldDigest)), encrypted)
+        let check = try backup.back(up: package, bookID: bookID, source: name)
+        XCTAssertEqual(check.manifestName, next.manifestName)
+        XCTAssertEqual(check.manifest.files.first { $0.path == name }?.sha256, source.sha256)
+    }
+
     /// The copies a device keeps for itself never go into the manifest (question 53 of November 30): the
     /// descriptions a describing run replaced, and the copies kept of a transcript, of descriptions, and of an
     /// edit history it could not use. A new copy is no change to the book; the files beside them travel.

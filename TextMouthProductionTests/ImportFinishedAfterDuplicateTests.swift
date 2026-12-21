@@ -631,12 +631,30 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// A file with another extension after content.md can be the whole
     /// book. No other change can trigger the second backup here (B141).
     func testReplacingContentMarkdownNamedSourceReachesAnotherDevice() async throws {
+        try await checkContentMarkdownReplacement(racingRevision: false)
+    }
+
+    /// An update to the old name can come between Replace Existing and
+    /// the first upload. Both devices must then open the replacement.
+    func testReplacingAnOlderImportKeepsAConcurrentRevisionSeparately() async throws {
+        try await checkContentMarkdownReplacement(racingRevision: true)
+    }
+
+    /// Exercise the real duplicate decision on a new import and on a
+    /// package whose original file and record still use the 0.6.10 name.
+    private func checkContentMarkdownReplacement(racingRevision: Bool) async throws {
         let sandbox = try makeSandboxDirectory("replace-content-md")
         let source = sandbox.appendingPathComponent("content.md.edited.txt")
         let first = Data("The meeting opens at ten.".utf8)
         let revised = Data("The meeting opens at eleven in room four.".utf8)
         try first.write(to: source)
-        let old = try FileImportService.importFile(from: source, toFolder: folderPath)
+        var old = try FileImportService.importFile(from: source, toFolder: folderPath)
+        if racingRevision {
+            let file = old.tmbDirectory.appendingPathComponent(source.lastPathComponent)
+            try FileManager.default.moveItem(at: old.bookFileURL, to: file)
+            old.filePath = file.path
+            try old.makeBookInfo().saveRecord(to: old.tmbDirectory)
+        }
         model.library = Library(books: [old])
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("Drive"))
         let folder = SyncFolder(root: drive.root, access: drive)
@@ -661,12 +679,29 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(StoreBackup.look(at: book.tmbDirectory, bookID: book.id, storeID: backup.storeID,
                                         recorded: prior.manifestName, held: prior.manifestName, source: name), .changed)
 
+        let fetch = StoreFetch(folder: folder, storeID: backup.storeID, staging: backup.staging)
+        if racingRevision {
+            let concurrent = Data("The meeting has been postponed.".utf8)
+            let file = other.appendingPathComponent(source.lastPathComponent)
+            try concurrent.write(to: file)
+            let peer = try backup.back(up: other, bookID: book.id, source: source.lastPathComponent)
+            try backup.markUploaded(package: other, bookID: book.id, result: peer)
+            let outcome = try await fetch.update(package: book.tmbDirectory, to: peer.manifestName, takesDerivedText: false)
+            let content = SyncContent(manifest: peer.manifestName, format: old.format, dateAdded: old.dateAdded, md5Hash: old.md5Hash)
+            model.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
+            XCTAssertEqual(model.bookByID(book.id)?.bookFileURL.lastPathComponent, name)
+            XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
+            let kept = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: file))
+            XCTAssertEqual(try Data(contentsOf: book.tmbDirectory.appendingPathComponent(kept)), concurrent)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.appendingPathComponent(source.lastPathComponent).path))
+        }
+
         // Check the blob and the other device's copy, not just the scan.
         let next = try backup.back(up: book.tmbDirectory, bookID: book.id, source: name)
         XCTAssertNotEqual(next.manifestName, prior.manifestName)
+        XCTAssertFalse(next.manifest.files.contains { $0.path == source.lastPathComponent || PackageFileNames.isKeptDownload($0.path) })
         let entry = try XCTUnwrap(next.manifest.files.first { $0.path == name })
         XCTAssertEqual(try Data(contentsOf: folder.bookFolder(book.id).appendingPathComponent(entry.blob)), revised)
-        let fetch = StoreFetch(folder: folder, storeID: backup.storeID, staging: backup.staging)
         let update = try await fetch.update(package: other, to: next.manifestName, takesDerivedText: false)
         XCTAssertTrue(update.changedContent)
         XCTAssertEqual(update.contentPath, name)
