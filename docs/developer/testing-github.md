@@ -115,7 +115,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 
    The run fails if any shard failed or reported nothing.
    The iPhone build never decides that: it is shown beside the verdict.
-7. **The Mac** finds the run by its commit's SHA, waits for it (up to 140 minutes), downloads that artifact into the train's folder, and reports from it as for a local train.
+7. **The Mac** finds the run by its commit's SHA, waits for it (up to 300 minutes), downloads that artifact into the train's folder, and reports from it as for a local train.
    A lost connection is a missed poll, and the next train collects a run this one could not ([how](testing-tools.md#a-remote-train-and-a-lost-connection)).
    The result file of each agent carries
    - a line "Run on GitHub" with the run's link,

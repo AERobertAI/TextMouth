@@ -79,7 +79,7 @@ GH = "gh"
 PRIVATE_PREFIXES = ("build/", "humanQuestions/", "humanReports/")
 # How long a push waits for the runs already on TestBuild to end before it gives up, in minutes: as long
 # as one run may take (RUN_LIMIT_MINUTES), since the run in front may be a full suite.
-IDLE_WAIT_MINUTES = 140
+IDLE_WAIT_MINUTES = 300
 # How often a push waiting its turn asks GitHub whether TestBuild is idle.
 IDLE_POLL_SECONDS = 30
 # How long to wait for GitHub to start the run a push caused.
@@ -90,7 +90,11 @@ RUN_APPEARS_SECONDS = 5 * 60
 # 80 minutes, so a run really ends within about 100. This adds a wait of 10 for a runner to the 130 (test_github_run.py
 # checks it against tests.yml). No fixed limit holds the one plan of 6 macOS jobs (plan_shards.py: a full suite with a size
 # job), whose sixth job waits for another to end.
-RUN_LIMIT_MINUTES = 140
+# Nor does it hold a run of more jobs than GitHub runs at once: it starts at most five macOS jobs, and the
+# iPhone's jobs run on macOS too. A full train of 16 jobs (4 Mac shards, the size job, 11 iPhone jobs) took
+# 145 minutes (run 50697333043, December 20), and a measurement of 11 jobs 140, so 140 cut both off just as
+# they ended. 300 leaves room for a slower day; GitHub's own job limits still end any run.
+RUN_LIMIT_MINUTES = 300
 # How often to ask GitHub how the run is going.
 POLL_SECONDS = 30
 # The lock every push holds (see `push`): its file's name, in the repository's common git folder, which all worktrees share.
