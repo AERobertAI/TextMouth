@@ -287,7 +287,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// Retranscribe Audio…: the same sheet for an audiobook with a
     /// transcript, under the name that says the transcript is replaced.
     case retranscribe
-    /// Attach Transcript…: asks for a WebVTT or SubRip file in the Files
+    /// Attach Transcript…: asks for a transcript file in the Files
     /// app's picker to make the audiobook's transcript.
     case attachTranscript
     /// Delete Transcript…: asks, then deletes a transcribed audiobook's

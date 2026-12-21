@@ -30,8 +30,8 @@ final class TranscriptAttachTests: XCTestCase {
         XCTAssertEqual(TranscriptionWording.attachCommandTitle, "Attach Transcript…")
         XCTAssertEqual(
             TranscriptionWording.attachPanelMessage(bookTitle: "Four Tones"),
-            "Choose a WebVTT (.vtt) or SubRip (.srt) transcript of Four Tones, "
-                + "timed from the start of its audio."
+            "Choose a transcript of Four Tones, timed from the start of its audio. "
+                + "TextMouth attaches WebVTT (.vtt), SubRip (.srt), TTML (.ttml), and LRC (.lrc) files."
         )
         XCTAssertEqual(TranscriptionWording.attachPanelPrompt, "Attach")
         XCTAssertEqual(TranscriptionWording.attachNoticeTitle, "Attach Transcript")
@@ -39,7 +39,6 @@ final class TranscriptAttachTests: XCTestCase {
             TranscriptionWording.attachWhileTranscribing(bookTitle: "Four Tones"),
             "Four Tones is being transcribed. Cancel it, or attach the transcript once it finishes."
         )
-        XCTAssertEqual(TranscriptionWording.attachUnknownFormat, "TextMouth attaches WebVTT (.vtt) and SubRip (.srt) files.")
         XCTAssertEqual(
             TranscriptionWording.attachFailed(fileName: "tone4.vtt", bookTitle: "Four Tones", reason: "The file is damaged."),
             "“tone4.vtt” wasn't attached to Four Tones: The file is damaged."
@@ -164,13 +163,16 @@ final class TranscriptAttachTests: XCTestCase {
 
     // MARK: - The Open Panel
 
-    /// The Open panel offers WebVTT and SubRip files, each by its extension.
-    func testTheOpenPanelOffersWebVTTAndSubRipFiles() {
-        let extensions = TranscriptAttachments.fileTypes.map { $0.tags[.filenameExtension] ?? [] }
+    /// The Open panel offers every kind of transcript file, by each of its
+    /// extensions, and no type twice.
+    func testTheOpenPanelOffersEveryKindOfTranscriptFile() {
+        let types = TranscriptAttachments.fileTypes
+        let extensions = types.flatMap { $0.tags[.filenameExtension] ?? [] }
 
-        XCTAssertEqual(extensions.count, 2)
-        XCTAssertTrue(extensions.first?.contains("vtt") == true, "\(extensions)")
-        XCTAssertTrue(extensions.last?.contains("srt") == true, "\(extensions)")
+        for fileExtension in ["vtt", "srt", "ttml", "dfxp", "itt", "lrc"] {
+            XCTAssertTrue(extensions.contains(fileExtension), "\(fileExtension) is not among \(extensions)")
+        }
+        XCTAssertEqual(Set(types).count, types.count, "\(types)")
     }
 
     /// The Open panel starts where the book was imported from: the folder of
@@ -236,6 +238,37 @@ final class TranscriptAttachTests: XCTestCase {
         )
         XCTAssertFalse(TranscriptAttachments.shared.bookIDs.contains(book.id), "the book is still being attached to")
         XCTAssertTrue(transcribedBooks.contains(book.id), "the row does not say the book is transcribed")
+    }
+
+    /// The word-by-word LRC sample attached to the same audiobook times its
+    /// words, and the TTML sample, named .dfxp as an older file is, names its
+    /// speakers. A line that would outlast the audio ends with it.
+    func testAttachingAnLRCFileAndATTMLFile() async throws {
+        let world = try makeIntegrationWorld("Attach Transcript Kinds")
+        let presenter = TranscriptionPresenter(services: { self.makeSheetServices() })
+        /// The sentences of the sample `name`, attached as `copyName` to an audiobook of its own.
+        func attached(_ name: String, named copyName: String, format: TimedTextFormat) async throws -> [TranscriptSentence] {
+            let book = try world.makeSilentAudioFileBook(title: format.name, duration: 4)
+            await presenter.attachTranscript(
+                fileAt: try copyOfFormatSample(name, named: copyName), to: book, library: world.library, window: nil
+            )
+            XCTAssertNil(presenter.notice, presenter.notice?.message ?? "")
+            guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else {
+                XCTFail("no transcript of \(copyName) was saved")
+                return []
+            }
+            XCTAssertEqual(transcript.source, TranscriptSource(origin: .attached, format: format, fileName: copyName))
+            return transcript.files.first?.sentences ?? []
+        }
+
+        let lyrics = try await attached("lrc/enhanced.lrc", named: "enhanced.lrc", format: .lrc)
+        XCTAssertEqual(lyrics.first?.text, "This sentence belongs to the first tone, 440 hertz.")
+        XCTAssertEqual(lyrics.first?.words.map(\.startMilliseconds), [0, 90, 180, 270, 360, 440, 530, 620, 710])
+        XCTAssertEqual(lyrics.map(\.endMilliseconds).max(), 4_000)
+
+        let captions = try await attached("ttml/tone4.ttml", named: "tone4.dfxp", format: .ttml)
+        XCTAssertEqual(captions.map(\.startMilliseconds), [0, 1_000, 2_000, 3_000])
+        XCTAssertEqual(captions.last?.text, "Ben: The fourth, 880 hertz (offset-time, with a line break).")
     }
 
     /// One SubRip file times a book of two 2-second tracks across both, as
@@ -500,7 +533,8 @@ final class TranscriptAttachTests: XCTestCase {
         XCTAssertEqual(presenter.notice?.title, "Attach Transcript")
         XCTAssertEqual(
             presenter.notice?.message,
-            "“tone4.txt” wasn't attached to Four Tones: TextMouth attaches WebVTT (.vtt) and SubRip (.srt) files."
+            "“tone4.txt” wasn't attached to Four Tones: "
+                + "TextMouth attaches WebVTT (.vtt), SubRip (.srt), TTML (.ttml), and LRC (.lrc) files."
         )
         assertNothingAttached(to: book, by: presenter)
     }

@@ -60,7 +60,8 @@ final class TimedTextReaderTests: XCTestCase {
     /// `TimedTextError`, and fails in no other way. `label` names the case.
     private func assertReadsOrRefuses(_ data: Data, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let readers: [(format: TimedTextFormat, read: (Data, Int) throws -> TimedTextDocument)] = [
-            (.webVTT, WebVTTReader.read), (.subRip, SubRipReader.read),
+            (.webVTT, WebVTTReader.read), (.subRip, SubRipReader.read), (.lrc, LRCReader.read),
+            (.ttml, { try TTMLReader.read($0, maximumCues: $1) }),
         ]
         for reader in readers {
             do {
@@ -910,11 +911,14 @@ final class TimedTextReaderTests: XCTestCase {
 
     // MARK: - Robustness
 
+    /// The samples the robustness tests cut and damage.
+    private static let damagedSamples = ["vtt/tone4.vtt", "srt/tone4.srt", "lrc/enhanced.lrc", "ttml/tone4.ttml"]
+
     /// Every prefix of each sample, cut every 5 bytes (inside a timing line,
     /// a tag, a reference, or the two bytes of an "é"), either reads or is
-    /// refused with a `TimedTextError`, by either reader.
+    /// refused with a `TimedTextError`, by every reader.
     func testEveryPrefixOfTheSamplesReadsOrIsRefused() throws {
-        for samplePath in ["vtt/tone4.vtt", "srt/tone4.srt"] {
+        for samplePath in Self.damagedSamples {
             let bytes = try Data(contentsOf: copyOfFormatSample(samplePath))
             for length in stride(from: 0, through: bytes.count, by: 5) {
                 assertReadsOrRefuses(bytes.prefix(length), "\(samplePath) cut at \(length)")
@@ -923,7 +927,7 @@ final class TimedTextReaderTests: XCTestCase {
     }
 
     /// Random bytes, a few kilobytes at a time from a fixed seed, either
-    /// read or are refused with a `TimedTextError`, by either reader; half
+    /// read or are refused with a `TimedTextError`, by every reader; half
     /// of them follow a signature line, so the WebVTT reader reads past it
     /// into the noise.
     func testRandomBytesReadOrAreRefused() {
@@ -941,13 +945,13 @@ final class TimedTextReaderTests: XCTestCase {
     /// Text made of the formats' own pieces in a random order from a fixed
     /// seed (arrows, times, tags open and closed, references whole and cut,
     /// overrides, digits, line breaks, a combining mark) either reads or is
-    /// refused with a `TimedTextError`, by either reader: noise of the kind
+    /// refused with a `TimedTextError`, by every reader: noise of the kind
     /// that takes every path through the markup.
     func testScrambledMarkupReadsOrIsRefused() {
         let pieces = [
             "<", ">", "&", ";", "#", "x", "{", "\\", "}", "-->", " --> ", "0", "1", "5", "9", ":", ".", ",",
             "\n", "\n\n", " ", "\t", "v", "<v ", "NOTE", "WEBVTT\n", "é", "\u{0301}", "&#", "&amp;", "<v Ana>",
-            "00:00:01.000", "00:01,500", "\r", "\u{FEFF}",
+            "00:00:01.000", "00:01,500", "\r", "\u{FEFF}", "[", "]", "[00:01.00]", "<00:01.50>", "[offset:-9]",
         ]
         var generator = SeededBytes(seed: 0x5C2A_4B1E)
         for round in 0..<160 {
@@ -962,12 +966,12 @@ final class TimedTextReaderTests: XCTestCase {
     /// Each sample, damaged at random from a fixed seed (up to six bytes
     /// changed, added, or removed; 300 times each), either reads into a
     /// document whose sentences a transcript trusts or is refused with a
-    /// `TimedTextError`, by either reader: the damage a truncated download
+    /// `TimedTextError`, by every reader: the damage a truncated download
     /// or a bad disk does inside a tag, a time, a reference, or a
     /// multi-byte character.
     func testRandomlyDamagedSamplesReadOrAreRefused() throws {
         var generator = SeededGenerator(state: 0xD43A6E)
-        for samplePath in ["vtt/tone4.vtt", "srt/tone4.srt"] {
+        for samplePath in Self.damagedSamples {
             let bytes = try Data(contentsOf: copyOfFormatSample(samplePath))
             for round in 0..<300 {
                 assertReadsOrRefuses(damaged(bytes, using: &generator), "\(samplePath), damage round \(round)")

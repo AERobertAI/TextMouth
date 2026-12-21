@@ -64,6 +64,8 @@ final class OnDiskContractTests: XCTestCase {
     /// which 0.2.1 to 0.6.2 open without. "iworkPages", "iworkKeynote", and
     /// "iworkNumbers" (November 28, 2026) were added after those, for the
     /// same reason: 0.2.1 to 0.6.2 open a library that holds one without it.
+    /// "lrc" and "ttml" (FMT37, December 21, 2026) were added at the end for
+    /// that reason too: 0.2.1 to 0.6.10 open one without them.
     /// "fictionBook" (FMT26, December 21, 2026) was added last, and 0.2.1 to
     /// 0.6.10 open without it.
     func testEveryBookFormatIsSavedUnderItsOwnName() {
@@ -76,7 +78,7 @@ final class OnDiskContractTests: XCTestCase {
                 "slides",
                 "spreadsheet", "csv",
                 "iworkPages", "iworkKeynote", "iworkNumbers",
-                "webVTT", "subRip",
+                "webVTT", "subRip", "lrc", "ttml",
                 "fictionBook",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
@@ -717,7 +719,10 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             withoutPages,
             // Pages keeps no pages in its file, and a Numbers sheet is a heading.
-            ["markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers", "webVTT", "subRip", "fictionBook"],
+            [
+                "markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers", "webVTT", "subRip",
+                "lrc", "ttml", "fictionBook",
+            ],
             Self.because("the formats without pages", forces)
         )
     }

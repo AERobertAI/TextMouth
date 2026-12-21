@@ -41,6 +41,9 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         Declaration(name: "Web Archive", extensions: ["webarchive"], contentTypes: ["com.apple.webarchive"]),
         Declaration(name: "WebVTT Transcript", extensions: ["vtt"], contentTypes: ["org.w3.webvtt"]),
         Declaration(name: "SubRip Transcript", extensions: ["srt"], contentTypes: ["com.textmouth.subrip"]),
+        // The W3C gives TTML no identifier (FMT37): this one is TextMouth's own choice, like WebVTT's and SSML's.
+        Declaration(name: "TTML Transcript", extensions: ["ttml", "dfxp", "itt"], contentTypes: ["org.w3.ttml"]),
+        Declaration(name: "LRC Lyrics", extensions: ["lrc"], contentTypes: ["com.textmouth.lrc"]),
         Declaration(name: "SSML Document", extensions: ["ssml"], contentTypes: ["org.w3.ssml"]),
         Declaration(name: "BRF Braille File", extensions: ["brf"], contentTypes: ["com.textmouth.brf"]),
         Declaration(name: "BRL Braille File", extensions: ["brl"], contentTypes: ["com.textmouth.brl"]),

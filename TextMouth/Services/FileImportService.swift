@@ -267,7 +267,7 @@ struct ImportedFileMetadata {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
-        case .slides, .webVTT, .subRip, .fictionBook: return true
+        case .slides, .webVTT, .subRip, .lrc, .ttml, .fictionBook: return true
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
@@ -455,7 +455,7 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .webVTT, .subRip:
+        case .webVTT, .subRip, .lrc, .ttml:
             metadata.readCaptionHeader(at: url, format: format, usingFileName: fallbackTitle == nil)
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv,
              .iworkPages, .iworkKeynote, .iworkNumbers:
@@ -468,7 +468,8 @@ struct ImportedFileMetadata {
     /// initials, a version or a track number for a language.
     private static let languageCodes = Set(Locale.LanguageCode.isoLanguageCodes.map { $0.identifier.lowercased() })
 
-    /// A caption's leading Title and Language fields take precedence over
+    /// A caption's leading Title and Language fields, an LRC file's title and
+    /// artist tags, and a TTML file's title and language take precedence over
     /// the name. Never scan into cue text or read the whole file for metadata.
     private mutating func readCaptionHeader(at url: URL, format: BookFormat, usingFileName: Bool) {
         let stem = url.deletingPathExtension()
@@ -481,6 +482,10 @@ struct ImportedFileMetadata {
               let handle = try? FileHandle(forReadingFrom: url) else { return }
         defer { try? handle.close() }
         guard var bytes = try? handle.read(upToCount: 4096) else { return }
+        if format == .ttml {
+            let header = TTMLReader.header(of: bytes)
+            return adoptCaption(title: header.title, language: header.language)
+        }
         // A sample ending inside a UTF-8 character would make the decoder
         // fall back for the entire header. Stop at a complete line in
         // byte-oriented text. Leave UTF-16 and UTF-32 code units intact.
@@ -488,6 +493,10 @@ struct ImportedFileMetadata {
             bytes = bytes.prefix(through: end)
         }
         guard let header = try? TextFileDecoder.decode(bytes, fileName: url.lastPathComponent, format: format) else { return }
+        if format == .lrc {
+            let tags = LRCReader.header(of: header.text)
+            return adoptCaption(title: tags.title, author: tags.artist)
+        }
         // A final partial line may end in the middle of a field. A valid
         // header always has a line ending before the first timing line.
         let lines = header.text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
@@ -496,14 +505,20 @@ struct ImportedFileMetadata {
             guard let colon = line.firstIndex(of: ":") else { continue }
             let value = TimedTextCue.plainText(line[line.index(after: colon)...])
             switch line[..<colon].lowercased() {
-            case "language":
-                if let tag = ExportBookDetails.languageTag(value) { captionLanguage = tag }
-            case "title" where !value.isEmpty && value.count <= 256:
-                title = value
-            default:
-                break
+            case "language": adoptCaption(language: value)
+            case "title": adoptCaption(title: value)
+            default: break
             }
         }
+    }
+
+    /// Adopts what a caption's header says, except a title or an author that
+    /// is empty, or too long to be a name, and a language that is none.
+    private mutating func adoptCaption(title: String? = nil, author: String? = nil, language: String? = nil) {
+        let nameLength = 1...256
+        if let title, nameLength.contains(title.count) { self.title = title }
+        if let author, nameLength.contains(author.count) { self.author = author }
+        if let tag = language.flatMap(ExportBookDetails.languageTag) { captionLanguage = tag }
     }
 
     /// The common metadata tags of the audio file at `url`, read through
@@ -2230,7 +2245,7 @@ enum FileImportService {
     /// none. A slide deck (FMT33, FMT36) with no slide to read, an empty
     /// deck or one whose slides are all hidden, is refused the same way.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
-        .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .txt, .webVTT, .subRip, .lrc, .ttml, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
         .slides,
         .spreadsheet, .csv,
     ]
@@ -3443,7 +3458,7 @@ enum FileImportService {
     /// reader's discovery rules (wrapper folders count; Finder metadata
     /// named like audio does not), so a folder with no playable track fails
     /// there, and the book is published once it reads as the reader will.
-    /// A WebVTT or SubRip file named as a track is, found in
+    /// A transcript file named as a track is, found in
     /// `transcriptFolder`, the folder the tracks' paths lead from (the
     /// archive's extraction, the folder chosen, or the playlist's own
     /// folder), becomes the book's transcript (`TranscriptPairing.inFolder`,
