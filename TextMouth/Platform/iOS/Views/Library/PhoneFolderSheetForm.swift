@@ -41,6 +41,8 @@ struct PhoneFolderSheetForm: View {
     /// Closes the sheet: with what was done after a success, or nil.
     let finish: @MainActor (PhoneFolderSheetResult?) -> Void
 
+    /// Pop Move Contents back to the question that owns the sheet.
+    @Environment(\.dismiss) private var dismiss
     /// Edit Mode and its New Folder sheet leave arrival to the system.
     @Environment(\.systemFocusOnArrival) private var systemFocus
 
@@ -97,6 +99,7 @@ struct PhoneFolderSheetForm: View {
                     }
                 }
             }
+            .phoneSheetEscape(perform: cancel)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarButtons }
@@ -185,11 +188,16 @@ struct PhoneFolderSheetForm: View {
     @ToolbarContentBuilder
     private var toolbarButtons: some ToolbarContent {
         if showsCancel {
-            PhoneSheetButton(title: model.cancelTitle, hint: model.cancelHint ?? "", isEnabled: !model.isWorking) {
-                finish(nil)
-            }
+            PhoneSheetButton(title: model.cancelTitle, hint: model.cancelHint ?? "", isEnabled: !model.isWorking, action: cancel)
         }
         PhoneSheetButton(title: model.confirmTitle, isEnabled: model.canConfirm, action: confirm)
+    }
+
+    /// Back on Move Contents, Cancel on the other screens. Neither can
+    /// abandon a move that has already started.
+    private func cancel() {
+        guard !model.isWorking else { return }
+        if showsCancel { finish(nil) } else { dismiss() }
     }
 
     /// Does the sheet's work, and closes the sheet once it has worked. After a

@@ -61,7 +61,7 @@ struct PhoneFolderSettingsSheet: View {
                 PhoneSheetButton(title: FolderSettingsWording.done) { dismiss() }
             }
         }
-        .accessibilityAction(.escape) { dismiss() }
+        .phoneSheetEscape { dismiss() }
     }
 }
 
