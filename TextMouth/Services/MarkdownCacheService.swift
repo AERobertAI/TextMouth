@@ -576,7 +576,7 @@ enum MarkdownCacheService {
             let oldBytes = try DatalessFiles.withoutDownloading { try Data(contentsOf: cacheURL) }
             guard oldBytes != newBytes else { return nil }
             let record = PlaceSnapshot.Record(
-                bookID: book.id, title: book.title, author: book.author,
+                bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReading,
                 places: book.relocatablePlaces, takenAt: Date()
             )
             return try PlaceSnapshot.keep(textAt: cacheURL, record: record)
@@ -818,7 +818,7 @@ enum MarkdownCacheService {
         contentIndex: BookContentIndex? = nil
     ) throws -> DocumentContent {
         let url = cacheURL(for: book)
-        let markdown = try cacheText(from: Data(contentsOf: url), at: url)
+        let markdown = try cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
 
         return parseMultiChapterMarkdown(
             markdown,
@@ -1037,9 +1037,9 @@ enum MarkdownCacheService {
         ContentMarkdown.chapterMarker(title: title)
     }
 
-    /// `ContentMarkdown.cacheText(from:at:)`.
-    static func cacheText(from bytes: Data, at url: URL) throws -> String {
-        try ContentMarkdown.cacheText(from: bytes, at: url)
+    /// `ContentMarkdown.cacheText(from:at:tables:)`.
+    static func cacheText(from bytes: Data, at url: URL, tables: TableReading?) throws -> String {
+        try ContentMarkdown.cacheText(from: bytes, at: url, tables: tables)
     }
 
     /// `ContentMarkdown.parseMultiChapterMarkdown(_:bookTitle:bookAuthor:contentIndex:)`.

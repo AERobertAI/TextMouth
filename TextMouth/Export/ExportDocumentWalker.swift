@@ -20,7 +20,7 @@ import TextMouthParsers
 package enum ExportDocumentWalker {
     /// The document of the content.md whose bytes, read from `url`, are
     /// `bytes`, decoded as the reader decodes them
-    /// (`ContentMarkdown.cacheText(from:at:)`). Bytes that are not UTF-8
+    /// (`ContentMarkdown.cacheText(from:at:tables:)`). Bytes that are not UTF-8
     /// throw the error reading the file as text throws; cancelling stops the
     /// walk with `CancellationError`
     /// (`document(fromMarkdown:book:options:deepChapters:cancellation:)`).
@@ -32,7 +32,8 @@ package enum ExportDocumentWalker {
         deepChapters: ExportDeepChapterDecider? = nil,
         cancellation: BookExportCancellation? = nil
     ) throws -> ExportDocument {
-        let markdown = try ContentMarkdown.cacheText(from: bytes, at: url)
+        // A table is exported as a table, however its cells are read aloud.
+        let markdown = try ContentMarkdown.cacheText(from: bytes, at: url, tables: nil)
         return try document(
             fromMarkdown: markdown, book: book, options: options, deepChapters: deepChapters, cancellation: cancellation
         )

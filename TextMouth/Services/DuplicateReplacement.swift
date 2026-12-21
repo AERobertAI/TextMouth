@@ -784,7 +784,7 @@ enum DuplicateReplacement {
                 // (`BookTextEditSessions.movedPlaces`): from a save no edit
                 // took, they are found in the new text by their words alone.
                 guard let oldTextBytes, oldTextIsWritten else { throw CocoaError(.fileReadCorruptFile) }
-                return try parsedText(oldTextBytes, at: oldTextURL, title: existing.title, author: existing.author)
+                return try parsedText(oldTextBytes, at: oldTextURL, of: existing)
             },
             newText: { newText(of: copy, carrying: existing) },
             // An index only in the cloud, or unreadable, moves no place: the
@@ -1214,18 +1214,17 @@ enum DuplicateReplacement {
         guard let bytes = try? Data(contentsOf: url) else { return nil }
         var listed = copy
         listed.keepHandEditedMetadata(of: existing)
-        guard var text = try? parsedText(bytes, at: url, title: listed.title, author: listed.author) else { return nil }
+        guard var text = try? parsedText(bytes, at: url, of: listed) else { return nil }
         if existing.format.isSpreadsheet, existing.saysColumnNames != copy.saysColumnNames {
             text.sheetCells = MarkdownCacheService.sheetCells(of: copy, in: text)
         }
         return text
     }
 
-    /// The content.md `bytes`, read from `url`, as a reader reads them for
-    /// the book titled `title` by `author`.
-    private static func parsedText(_ bytes: Data, at url: URL, title: String, author: String) throws -> DocumentContent {
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url)
-        return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: author)
+    /// The content.md `bytes`, read from `url`, as a reader reads them for `book`.
+    private static func parsedText(_ bytes: Data, at url: URL, of book: Book) throws -> DocumentContent {
+        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url, tables: book.tableReading)
+        return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: book.author)
     }
 
     /// Writes `carried` into the new package at `package`: the copies kept

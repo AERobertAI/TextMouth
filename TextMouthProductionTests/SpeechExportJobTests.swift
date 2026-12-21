@@ -765,7 +765,7 @@ final class SpeechExportJobTests: XCTestCase {
 
     /// The book as the reader reads it, as the job reads it.
     private func content(in sandbox: Sandbox) throws -> DocumentContent {
-        try BookExportService.readingContent(fromMarkdown: Data(Self.markdown.utf8), at: sandbox.source, title: Self.bookTitle)
+        try BookExportService.readingContent(fromMarkdown: Data(Self.markdown.utf8), at: sandbox.source, title: Self.bookTitle, tables: nil)
     }
 
     /// The chapters an export of `request` speaks, read as the job reads

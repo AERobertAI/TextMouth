@@ -193,7 +193,9 @@ package struct TableRowMarkdown {
 /// read again (FMT16). A book that records none reads each row's cells
 /// joined by one space, as every book was read before B26, unless its
 /// content.md begins with the marker (`ContentMarkdown.tableMarker`), which
-/// records the same reading for the one copy it begins. A spreadsheet that
+/// records the same reading for the one copy it begins. A copy that lost the
+/// marker reads as its book records (`ContentMarkdown.cacheText(from:at:tables:)`,
+/// B92). A spreadsheet that
 /// records none reads as `.commas` does, as spreadsheets always have.
 package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// Each row's cells joined by a comma and a space, as the spreadsheet
@@ -244,20 +246,31 @@ package enum ContentMarkdown {
         "\(chapterMarkerPrefix)\(title)\(chapterMarkerSuffix)"
     }
 
-    /// The text of a content.md whose bytes, read from `url`, are `bytes`.
-    /// They are decoded as UTF-8 exactly as reading the file as a string
-    /// decodes it, a leading byte-order mark dropped, so a load that needs
-    /// the bytes for their digest reads the file once. Bytes that are not
-    /// UTF-8 throw the error that reading the file as a string throws.
-    package static func cacheText(from bytes: Data, at url: URL) throws -> String {
+    /// The text of a content.md whose bytes, read from `url`, are `bytes`, to
+    /// be parsed. They are decoded as UTF-8 exactly as reading the file as a
+    /// string decodes it, a leading byte-order mark dropped, so a load that
+    /// needs the bytes for their digest reads the file once. Bytes that are
+    /// not UTF-8 throw the error that reading the file as a string throws.
+    ///
+    /// Everything that parses content.md for its reading text takes it from
+    /// here, so that all of them count the same characters.
+    /// - Parameter tables: How the book records that its tables are read
+    ///   (`Book.tableReading`), nil for a book that records nothing and for
+    ///   a reader the cells' separator doesn't concern. A book that records
+    ///   a reading keeps it when the file has lost its marker (B92): the
+    ///   marker is the first line of the text Edit Text opens, so a listener
+    ///   may well delete it, and their tables would be read with spaces
+    ///   again. The text then has the marker in front, and the file stays as
+    ///   the listener saved it.
+    package static func cacheText(from bytes: Data, at url: URL, tables: TableReading?) throws -> String {
         guard let text = String(data: bytes, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
-        return text
+        return tables == nil || text.hasPrefix(tableMarker) ? text : tableMarker + text
     }
 
     /// The text whose UTF-8 is `bytes`, byte for byte; nil when they are not
-    /// UTF-8. A leading byte-order mark stays, which `cacheText(from:at:)`
+    /// UTF-8. A leading byte-order mark stays, which `cacheText(from:at:tables:)`
     /// drops: a text that is written again, or compared by its digest, must
     /// give the same bytes.
     package static func exactText(of bytes: Data) -> String? {

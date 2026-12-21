@@ -1349,7 +1349,9 @@ enum BookExportService {
                 try memoryGuard?(plainTextGuardID, planned.file.byteCount)
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     let bytes = try access.read(markdown) { try Data(contentsOf: markdown) }
-                    let text = try plainText(fromMarkdown: bytes, at: markdown, title: planned.book.title)
+                    let text = try plainText(
+                        fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: planned.book.tableReading
+                    )
                     try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
                 }
             case .spoken:
@@ -1810,25 +1812,28 @@ enum BookExportService {
     // MARK: Reading Text
 
     /// The reading text of the book `title` whose text cache holds `bytes`,
-    /// read from `url`: its chapters and headings as the reader parses them,
+    /// read from `url`, and which records `tables` as the reading of its
+    /// tables: its chapters and headings as the reader parses them,
     /// a book without chapter markers being one chapter named after the
     /// book. The plain text export reads the book through it, and so does a
     /// speech export (FMT43), so that it speaks the reader's text and finds
     /// the headings the reader shows.
     /// - Throws: the error reading content.md as text throws, for bytes
     ///   that are not UTF-8.
-    static func readingContent(fromMarkdown bytes: Data, at url: URL, title: String) throws -> DocumentContent {
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url)
+    static func readingContent(
+        fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?
+    ) throws -> DocumentContent {
+        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url, tables: tables)
         return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: "")
     }
 
     /// The reading text of the book `title` whose text cache holds `bytes`,
-    /// read from `url` (`readingContent(fromMarkdown:at:title:)`), as plain
+    /// read from `url` (`readingContent(fromMarkdown:at:title:tables:)`), as plain
     /// text (`plainText(of:)`).
     /// - Throws: the error reading content.md as text throws, for bytes
     ///   that are not UTF-8.
-    static func plainText(fromMarkdown bytes: Data, at url: URL, title: String) throws -> String {
-        try plainText(of: readingContent(fromMarkdown: bytes, at: url, title: title).chapters)
+    static func plainText(fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?) throws -> String {
+        try plainText(of: readingContent(fromMarkdown: bytes, at: url, title: title, tables: tables).chapters)
     }
 
     /// `chapters` as plain text, as TextMouth reads them: each chapter's

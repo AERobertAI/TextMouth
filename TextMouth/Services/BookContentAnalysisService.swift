@@ -315,7 +315,10 @@ enum BookContentAnalysisService {
         // by that record's digest of content.md and by its identity now.
         let readingTextKey: ReadingTextKey? = {
             guard verified, let fingerprint, let cacheIdentity else { return nil }
-            return ReadingTextKey(contentDigest: fingerprint.cache.digest, content: cacheIdentity, bookTitle: book.title)
+            return ReadingTextKey(
+                contentDigest: fingerprint.cache.digest, content: cacheIdentity,
+                bookTitle: book.title, tableReading: book.tableReading
+            )
         }()
         // The reading text kept for exactly that, when the book is large
         // enough to be kept and the saved index was measured from the same
@@ -327,7 +330,7 @@ enum BookContentAnalysisService {
         }
 
         var content = MarkdownCacheService.parseMultiChapterMarkdown(
-            try MarkdownCacheService.cacheText(from: try cacheBytes(), at: cacheURL),
+            try MarkdownCacheService.cacheText(from: try cacheBytes(), at: cacheURL, tables: book.tableReading),
             bookTitle: book.title,
             bookAuthor: book.author,
             contentIndex: saved
