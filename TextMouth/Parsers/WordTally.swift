@@ -17,6 +17,12 @@ import TextMouthBase
 /// 21, 2026, optimized, on an M3). And a book's record keeps its counts,
 /// which another system's dictionaries would then make look wrong.
 struct WordTally {
+    /// The number of this rule, which an index keeps with its counts
+    /// (`BookContentIndex.wordRule`). Raise it whenever the count of some
+    /// text changes: each book's words are then counted again at its next
+    /// load, and nothing else of the book is read anew.
+    static let rule = 1
+
     /// The words of the runs that have ended.
     private var endedWords = 0
     /// The run that the last Character belongs to; empty after white space.

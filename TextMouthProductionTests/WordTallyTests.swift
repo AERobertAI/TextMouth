@@ -144,6 +144,26 @@ final class WordTallyTests: XCTestCase {
         }
     }
 
+    /// An index says which rule counted its words. One that names none, as every record from before B95, or an older
+    /// one has them counted again from its text; the counts of a newer TextMouth stand.
+    func testAnIndexHasTheWordsOfAnOlderRuleCountedAgain() throws {
+        let chapters = UnspacedProse.all.map { Chapter(title: $0.language, text: $0.text) }
+        let counted = BookContentIndex.build(fromChapters: chapters, format: .epub)
+        var old = counted
+        old.wordRule = nil
+        for position in old.chapters.indices { old.chapters[position].wordCount = 1 }
+        old.totalWordCount = old.chapters.count
+
+        var stored = try JSONDecoder().decode(BookContentIndex.self, from: JSONEncoder().encode(old))
+        XCTAssertTrue(stored.recountWords(in: chapters))
+        XCTAssertEqual(stored, counted)
+        XCTAssertFalse(stored.recountWords(in: chapters), "counted twice")
+
+        old.wordRule = WordTally.rule + 1
+        XCTAssertFalse(old.recountWords(in: chapters), "a newer rule's counts were taken for old ones")
+        XCTAssertFalse(BookContentIndex.build(fromChapters: chapters, format: .audio).holdsOldWordCounts, "audio has no words")
+    }
+
     /// An article in Chinese or Japanese is whole enough at 200 words, as any other: its web page is fetched only for
     /// a summary. Counted by its paragraphs, every one was a summary.
     func testAnArticleOfManyWordsIsNoSummary() async throws {
