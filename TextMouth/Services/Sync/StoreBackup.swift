@@ -102,8 +102,8 @@ struct StoreBackup: Sendable {
     static func role(of relativePath: String, source: String? = nil) -> String {
         let top = PackageFileNames.topLevelName(relativePath)
         if relativePath == TextMouthPaths.bookInfoFileName { return "record" }
-        // A peer keeps a prior content.md.* file when the replacement
-        // arrives as book.txt. Never open or remove that loose file as
+        // A peer can keep a prior content.md.* file when a replacement
+        // arrives under a new name. Never open or remove that loose file as
         // the book once the row names its replacement.
         if PackageFileNames.hasTextCachePrefix(top), let source, source != SyncPlaceholder.defaultContentName,
            !PackageFileNames.isSource(top, of: source) { return "other" }
@@ -123,13 +123,17 @@ struct StoreBackup: Sendable {
         PackageFileNames.hasTextCachePrefix(path) && role(of: path) == "content"
     }
 
-    /// 0.6.9 and 0.6.10 can leave the old top-level file beside a
-    /// replacement. Only the name an import gives that very file can
-    /// identify it this way. Leave other package members alone.
-    static func isReplacedSource(_ url: URL, by source: String?) -> Bool {
-        guard let source, source != SyncPlaceholder.defaultContentName,
-              couldBeCacheNamedSource(url.lastPathComponent) else { return false }
-        return PackageFileNames.isSource(FileImportService.stagedFileName(for: url), of: source)
+    /// A replacement can change both name and format. Only an ordinary
+    /// top-level book file can take the place of a cache-named source.
+    static func isOrdinarySource(_ path: String) -> Bool {
+        path != SyncPlaceholder.defaultContentName && !path.contains("/") && role(of: path) == "content" && travels(path)
+    }
+
+    /// The row, record or incoming manifest identifies the replacement.
+    /// Never retire a file because its own name differs only in case.
+    static func isReplacedSource(_ path: String, by source: String?) -> Bool {
+        guard let source, isOrdinarySource(source), !path.contains("/"), couldBeCacheNamedSource(path) else { return false }
+        return !PackageFileNames.isSource(path, of: source)
     }
 
     /// Whether the file at `relativePath` is the text or the index a device reads from the book's own file,
@@ -231,7 +235,7 @@ struct StoreBackup: Sendable {
                 let named = candidate && PackageFileNames.isSource(PackageFileNames.topLevelName(path), of: bookFile)
                 // A loose predecessor must not go into every subsequent
                 // download as "other". Never delete it during a scan.
-                if candidate, !named, !path.contains("/"), isReplacedSource(url, by: bookFile) { continue }
+                if candidate, isReplacedSource(path, by: bookFile) { continue }
                 found.append(PackageFile(path: path, url: url, role: role(of: path, source: bookFile), cacheNamedSource: named))
             }
         }

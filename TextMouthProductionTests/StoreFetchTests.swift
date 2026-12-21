@@ -411,6 +411,9 @@ final class StoreFetchTests: XCTestCase {
         for localEdit in [false, true] {
             try await checkReplacement(named: "notes.txt", localEdit: localEdit)
         }
+        // On a case-insensitive volume retiring the old spelling
+        // here would also delete the file named by the record.
+        XCTAssertFalse(StoreBackup.isReplacedSource("content.md.notes.txt", by: "Content.md.notes.txt"))
     }
 
     /// An older download is checked on upgrade before the replacement

@@ -431,21 +431,21 @@ struct StoreFetch: Sendable {
         // its placeholder name after a stop. The pointer then tells us
         // which ordinary name the last backup had to put back.
         lazy var replacement = pointer.files.first { file in
-            file.path.hasPrefix("book.") && !file.path.contains("/")
-                && (file.cacheNamedSource == false || PackageFileNames.isSource(file.path, of: source))
+            (file.cacheNamedSource == false || PackageFileNames.isSource(file.path, of: source))
+                && StoreBackup.isOrdinarySource(file.path)
         }
         // Replace Existing carries the old pointer into a package with
         // a new source. Until the first backup that source is here but
         // unlisted. A peer can have revised the old name in the meantime.
         lazy var hasReplacement: Bool = {
-            guard !pointer.files.isEmpty, let source, source != SyncPlaceholder.defaultContentName,
-                  !source.contains("/"), Self.isSafePackagePath(source), known[source] == nil,
-                  StoreBackup.travels(source) else { return false }
+            guard !pointer.files.isEmpty, let source, StoreBackup.isOrdinarySource(source),
+                  Self.isSafePackagePath(source), known[source] == nil else { return false }
             return FileManager.default.fileExists(atPath: package.appendingPathComponent(source).path)
         }()
         var conflicts: [StoreManifest.File] = []
         manifest.files = try manifest.files.compactMap { file in
-            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path), hasReplacement {
+            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path), hasReplacement,
+               StoreBackup.isReplacedSource(file.path, by: source) {
                 // Save the peer's version without giving the book two
                 // sources or pointing its row away from the replacement.
                 conflicts.append(file)
@@ -455,9 +455,8 @@ struct StoreFetch: Sendable {
             // lists just the former name, so dropping the ordinary one
             // as a deletion would leave no book. Keep its checked entry
             // even after Remove Download, and restore it on the next backup.
-            if file.role == "content", !file.path.contains("/"), StoreBackup.couldBeCacheNamedSource(file.path),
-               sources.count == 1, let prior = replacement,
-               StoreBackup.isReplacedSource(package.appendingPathComponent(file.path), by: prior.path) {
+            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path),
+               sources.count == 1, let prior = replacement, StoreBackup.isReplacedSource(file.path, by: prior.path) {
                 if prior.sha256 != file.sha256 { conflicts.append(file) }
                 return try Self.recoveredSource(prior)
             }

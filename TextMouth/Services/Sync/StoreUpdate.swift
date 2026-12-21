@@ -196,7 +196,7 @@ extension StoreFetch {
         guard var carried = pointer else { return }
         let partial = carried.files.contains { !$0.onThisDevice }
         carried.files = carried.files.compactMap { file in
-            // A replacement now uses book.<extension>. Claiming the old
+            // A replacement can have a different name. Claiming the old
             // source was still here let a racing update reinstall it and
             // switch the row back before the first upload (B141).
             if StoreBackup.couldBeCacheNamedSource(file.path),
@@ -251,7 +251,7 @@ extension StoreFetch {
                 && (file.isCacheNamedSource || PackageFileNames.isSource(file.path, of: original))
         }), !manifest.files.contains(where: { $0.path == prior.path }) else { return nil }
         let old = package.appendingPathComponent(prior.path)
-        guard let name = manifest.contentPath, StoreBackup.isReplacedSource(old, by: name),
+        guard let name = manifest.contentPath, StoreBackup.isReplacedSource(prior.path, by: name),
               let new = manifest.files.first(where: { $0.path == name }),
               try Self.localFile(at: name, in: package) == .holding(sha256: new.sha256) else { return nil }
         guard case .holding(let digest) = try Self.localFile(at: prior.path, in: package) else { return prior.path }
