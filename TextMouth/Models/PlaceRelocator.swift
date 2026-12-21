@@ -1284,6 +1284,7 @@ extension PlaceRelocator {
             }
         }
         let stood = zip(places.skippedHeadings, standing).compactMap { skip, heading in heading.map { (skip, $0) } }
+        let unmoved: [HeadingResult?] = stood.map { HeadingResult(heading: $1, finding: .unchanged) }
 
         var regrouped = places
         regrouped.skippedHeadings = stood.map(\.0) + found.places.skippedHeadings
@@ -1294,7 +1295,7 @@ extension PlaceRelocator {
                 found.places.position.map { result(saved, in: $0, found.positionFinding ?? .unchanged) }
             },
             bookmarks: zip(places.bookmarks, zip(found.places.bookmarks, found.bookmarkFindings)).map { result($0, in: $1.0, $1.1) },
-            skips: stood.map { HeadingResult(heading: $1, finding: .unchanged) } + named,
+            skips: unmoved + named,
             in: new,
             headings: headings,
             movedAt: date
