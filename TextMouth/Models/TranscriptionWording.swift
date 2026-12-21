@@ -249,8 +249,9 @@ enum TranscriptionWording {
     /// Where a transcript from outside came from, as one sentence ending with
     /// `day`, the day the book was given it: attached from a file, named
     /// when one file was read and otherwise by its format; found when the
-    /// book was imported; or the podcast's own. An origin a later TextMouth
-    /// wrote, which this one cannot name, is said only to be attached.
+    /// book was imported; the podcast's own; or a narrated EPUB's text. An
+    /// origin a later TextMouth wrote, which this one cannot name, is said
+    /// only to be attached.
     private static func cameFrom(_ source: TranscriptSource, on day: String) -> String {
         let fileName = source.fileName
         let formatName = source.knownFormat?.name
@@ -286,6 +287,9 @@ enum TranscriptionWording {
         case .podcast:
             // Translators: Sentence saying a podcast episode's transcript is the one the podcast published. %@ is a date.
             return InterfaceText.line("transcription.cameFrom.podcast", "The podcast's own transcript, downloaded with the episode on \(day).")
+        case .narration:
+            // Translators: Sentence saying an audiobook's transcript is the text of the EPUB book it was imported from, which the publisher's recorded narration reads. %@ is a date, such as "October 30, 2026".
+            return InterfaceText.line("transcription.cameFrom.narration", "The book's own text, imported with its narration on \(day).")
         case nil:
             // Translators: Sentence saying when a transcript was attached, when its origin is not known. %@ is a date.
             return InterfaceText.line("transcription.cameFrom.nil", "Attached on \(day).")

@@ -29,6 +29,9 @@ final class OutsideTranscriptTests: XCTestCase {
             #"{"fileName":"lecture.vtt","format":"webvtt","origin":"attached"}"#
         )
         XCTAssertEqual(try Self.sortedJSON(Self.podcastSource), #"{"format":"podcast-json","origin":"podcast"}"#)
+        XCTAssertEqual(
+            try Self.sortedJSON(TranscriptSource.narration), #"{"format":"epub-media-overlays","origin":"narration"}"#
+        )
         XCTAssertEqual(Self.lectureSource.knownOrigin, .attached)
         XCTAssertEqual(Self.lectureSource.knownFormat, .webVTT)
         XCTAssertEqual(Self.podcastSource.knownOrigin, .podcast)
@@ -713,6 +716,10 @@ final class OutsideTranscriptTests: XCTestCase {
             "The podcast's own transcript, downloaded with the episode on \(day). Transcribing again replaces this transcript."
         )
         XCTAssertEqual(line(.podcast, .webVTT, "episode.vtt"), line(.podcast, .podcastJSON))
+        XCTAssertEqual(
+            TranscriptionWording.outsideTranscript(.narration, on: date),
+            "The book's own text, imported with its narration on \(day). Transcribing again replaces this transcript."
+        )
         XCTAssertEqual(
             try lineOfStored(Self.laterSourceJSON),
             "Attached on \(day). Transcribing again replaces this transcript."
