@@ -7,8 +7,9 @@ import XCTest
 
 /// Book content's text view on an audiobook with a transcript, over a reader held in memory: it shows the transcript at
 /// the sentence heard, and a turned page and Listen from Here take the book to the time of a sentence, since an
-/// audiobook's place counts time, not characters. Nothing is read from disk, played, or said. What the text holds of a
-/// text book, and when it changes, is the shared tests' (`PhonePassagePolicyTests`).
+/// audiobook's place counts time, not characters. No sentence ends in a full stop, as many captions have none, so only
+/// the transcript tells one from the next. Nothing is read from disk, played, or said. What the text holds of a text
+/// book, and when it changes, is the shared tests' (`PhonePassagePolicyTests`).
 @MainActor
 final class PhoneBookTextViewTests: XCTestCase {
     /// How many sentences the transcript has, each heard for one second: more text than one passage holds.
@@ -23,7 +24,7 @@ final class PhoneBookTextViewTests: XCTestCase {
 
     /// The sentence heard `second` seconds into the recording. `place` is a word the tests change.
     private func sentence(_ second: Int, place: String = "harbour") -> String {
-        "Boat \(1_000 + second) is back in the \(place)."
+        "Boat \(1_000 + second) is back in the \(place)"
     }
 
     /// A transcript of the sentences, naming `place`, whose text has the digest `digest`.

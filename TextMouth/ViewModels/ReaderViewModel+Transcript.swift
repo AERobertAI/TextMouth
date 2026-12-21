@@ -64,6 +64,17 @@ extension ReaderViewModel {
         content.transcript?.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex) ?? textOffset
     }
 
+    /// Where the sentence at `textOffset` in chapter `chapterIndex` begins, the
+    /// one `cursorOffset(of:chapterIndex:textOffset:)` gives the time of, as
+    /// the transcript shown there divides its text: captions may have no mark
+    /// at a sentence's end. The chapter's heading goes with its first
+    /// sentence. Nil in any text but a transcript's.
+    nonisolated static func transcriptSentenceStart(in content: DocumentContent, chapterIndex: Int, textOffset: Int) -> Int? {
+        guard let sentences = content.transcript?.index.chapter(chapterIndex)?.sentences, !sentences.isEmpty else { return nil }
+        let index = sentences.firstIndex { $0.characterEnd > textOffset } ?? sentences.count - 1
+        return index == 0 ? 0 : sentences[index].characterOffset
+    }
+
     /// What tells the text shown from any other: the digest of the content.md
     /// it was read from, which changes as an open book is edited, or as its
     /// transcript is made, cleaned up, or deleted. Nil with no such file.

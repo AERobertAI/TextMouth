@@ -1012,6 +1012,11 @@ final class TranscriptTextTests: XCTestCase {
             ReaderViewModel.cursorOffset(of: transcribed, chapterIndex: 0, textOffset: 45), 24,
             "a place inside the second sentence is not the time it begins"
         )
+        XCTAssertEqual(
+            [2, 20, 45, 77].map { ReaderViewModel.transcriptSentenceStart(in: transcribed, chapterIndex: 0, textOffset: $0) },
+            [0, 0, 39, 78],
+            "the heading goes with the first sentence, and the space after one with the next"
+        )
 
         let before = PhoneReaderSnapshot(of: reader)
         reader.showTranscript(nil)

@@ -243,7 +243,14 @@ final class PhoneBookTextView: UITextView {
                       hasWords: { ReaderViewModel.hasSpeakableText(Self.text(of: content, chapter: $0)) }
                   ) {
             let text = Self.text(of: content, chapter: place.chapter)
-            let range = PhonePassagePolicy.passage(in: text, at: place.offset, maximumLength: ReaderViewModel.maxDisplayChars)
+            let range = PhonePassagePolicy.passage(
+                in: text,
+                at: place.offset,
+                sentenceStart: ReaderViewModel.transcriptSentenceStart(
+                    in: content, chapterIndex: place.chapter, textOffset: place.offset
+                ),
+                maximumLength: ReaderViewModel.maxDisplayChars
+            )
             next = Shown(bookID: reader.book.id, chapter: place.chapter, range: range, text: Self.substring(of: text, range))
         } else {
             return

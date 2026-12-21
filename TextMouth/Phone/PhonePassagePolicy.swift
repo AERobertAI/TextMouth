@@ -161,12 +161,14 @@ enum PhonePassagePolicy {
 
     /// The passage of `text` for a reading position at `offset`, as UTF-16
     /// offsets: from the start of the sentence holding `offset`, at most
-    /// `maximumLength` long, ending on a whole word.
-    static func passage(in text: String, at offset: Int, maximumLength: Int) -> Range<Int> {
+    /// `maximumLength` long, ending on a whole word. That start is
+    /// `sentenceStart` in a text that knows its sentences, as a transcript
+    /// does, and is found by the marks between sentences in any other.
+    static func passage(in text: String, at offset: Int, sentenceStart: Int? = nil, maximumLength: Int) -> Range<Int> {
         let length = text.utf16Length
         guard length > 0, maximumLength > 0 else { return 0..<0 }
         let place = min(max(offset, 0), length)
-        let start = ReaderViewModel.sentenceStart(in: text, before: place)
+        let start = sentenceStart ?? ReaderViewModel.sentenceStart(in: text, before: place)
         guard length - start > maximumLength else { return start..<length }
         // The Mac's window, cut from the passage's start: a window around its
         // first character begins there, and its end moves back to a whole
