@@ -63,9 +63,16 @@ extension StorePointer {
     /// stays known, so a later version finds older bytes here, never a change made here that would go out over the
     /// newer ones. Without the mark, the next backup finds the file unlisted where the record does name it.
     func entriesToKeep(besides named: Set<String>) -> [File] {
-        files.filter { $0.onThisDevice && !named.contains($0.path) && PackageFileNames.isKeptCopy($0.path) }.map { file in
+        files.compactMap { file in
+            guard file.onThisDevice, !named.contains(file.path) else { return nil }
             var entry = file
-            entry.reservedContent = nil
+            if PackageFileNames.isKeptCopy(file.path) {
+                entry.reservedContent = nil
+            } else if StoreBackup.couldBeCacheNamedSource(file.path) {
+                // An old writer skipped a replacement. Keep the digest
+                // for comparison but let the next scan restore the source.
+                entry.cacheNamedSource = false
+            } else { return nil }
             return entry
         }
     }
@@ -366,29 +373,45 @@ struct StoreFetch: Sendable {
         // It calls the safety copies it doesn't know content, too, on a
         // device someone went back to it on: those are told by their names.
         lazy var source = package.flatMap { StoredBookRecord.sourceName(in: $0) }
+        lazy var known = Dictionary((package.flatMap { Self.pointer(in: $0) }?.files ?? []).map { ($0.path, $0) },
+                                    uniquingKeysWith: { first, _ in first })
         manifest.files = manifest.files.compactMap { file in
+            // 0.6.9 and 0.6.10 can send the old bytes with unrelated
+            // changes such as new descriptions. A fresh fetch can take
+            // them, but they must never displace a known revision.
+            if file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
+               let prior = known[file.path], prior.sha256 != file.sha256,
+               prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) {
+                return Self.source(file, knownAs: prior)
+            }
             guard PackageFileNames.isKeptCopy(file.path) else { return file }
             let isRecorded = !PackageFileNames.isKeptCopy(file.path, source: source)
             if file.role == "content" { return isRecorded || !Self.isNamedAsKeptHere(file.path) ? file : nil }
             guard isRecorded else { return nil }
-            return Self.source(file, knownAs: package.flatMap { Self.pointer(in: $0) }?.files.first { $0.path == file.path })
+            return Self.source(file, knownAs: known[file.path])
+        }
+        // A protected book's old backup can omit the source altogether.
+        // Never drop the only reference to its blob after Remove Download.
+        // An ordinary replacement naming its own source still takes over.
+        if !manifest.files.contains(where: { $0.role == "content" }) {
+            for prior in known.values where !prior.onThisDevice && prior.isCacheNamedSource {
+                guard !manifest.files.contains(where: { $0.path == prior.path }) else { continue }
+                let entry = prior.manifestEntry
+                guard Self.isSafe(entry) else { throw SyncProblem.damaged(file: entry.path) }
+                manifest.files.append(entry)
+            }
         }
         return manifest
     }
 
-    /// The book's own file `file`, which 0.6.9 listed under a reserved name as "other". That version neither sends
-    /// nor takes a change of such a file, so the bytes it lists can be older than the ones the pointer here knows
-    /// (`known`), and never replace them: a file on this device is left out, so it stays, and the next backup lists
-    /// it as the book's own; one that is away keeps its digest. With nothing known, what is listed is taken.
+    /// Older versions can list stale bytes of a book with a reserved
+    /// name. Leave a local copy in place for the next backup. A file
+    /// that is away keeps its digest. With no prior copy, take the one
+    /// the manifest lists.
     private static func source(_ file: StoreManifest.File, knownAs known: StorePointer.File?) -> StoreManifest.File? {
         if known?.onThisDevice == true { return nil }
-        var own = file
+        var own = known?.manifestEntry ?? file
         own.role = "content"
-        if let known {
-            own.sha256 = known.sha256
-            own.size = known.size
-            own.blob = SyncNames.blobName(sha256: known.sha256, pathExtension: (file.path as NSString).pathExtension)
-        }
         return own
     }
 

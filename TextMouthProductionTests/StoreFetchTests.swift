@@ -56,20 +56,37 @@ final class StoreFetchTests: XCTestCase {
         try StoreFetch.write(theirs, in: world.placeholder)
     }
 
-    /// Publishes what 0.6.9 has of the book `world` began with, `count`
-    /// times changed: the file `name` as it first was, as "other".
-    private func publishFromOlderVersion(_ count: Int, named name: String, in world: World) throws -> String {
+    /// Decode and write exactly the fields both earlier releases knew.
+    /// In particular they must still see the source under its usual role.
+    private struct EarlierManifest: Codable {
+        struct File: Codable {
+            var path, sha256, blob, role: String
+            var size: Int64
+        }
+        var formatVersion: Int
+        var bookID: UUID
+        var files: [File]
+    }
+
+    /// A device that skipped the book's update backs up new descriptions
+    /// with the source as it first was. 0.6.9 calls a kept name "other",
+    /// but both 0.6.9 and 0.6.10 call content.md.notes.txt "content".
+    private func publishFromOlderVersion(_ count: Int, named name: String, in world: World, role: String? = "other") throws -> String {
         let folder = world.fetch.folder.bookFolder(bookID)
-        var listed = world.backup.manifest
-        listed.files = listed.files.map { file in
-            var file = file
-            if file.path == name { file.role = "other" }
-            return file
+        let original = try Data(contentsOf: folder.appendingPathComponent(world.backup.manifestName))
+        var listed = try JSONDecoder().decode(EarlierManifest.self, from: original)
+        XCTAssertEqual(listed.formatVersion, 1)
+        let index = try XCTUnwrap(listed.files.firstIndex { $0.path == name })
+        XCTAssertEqual(listed.files[index].role, "content")
+        if let role {
+            listed.files[index].role = role
+        } else {
+            listed.files.removeAll { $0.path == name }
         }
         let change = Data("descriptions \(count)".utf8)
         let digest = SHA256.hash(data: change).map { String(format: "%02x", $0) }.joined()
         let blob = SyncNames.blobName(sha256: digest, pathExtension: "json")
-        listed.files.append(StoreManifest.File(
+        listed.files.append(EarlierManifest.File(
             path: TextMouthPaths.pictureDescriptionsFileName, sha256: digest, blob: blob, role: "other", size: Int64(change.count)
         ))
         let bytes = try SyncFormats.encode(listed)
@@ -282,7 +299,24 @@ final class StoreFetchTests: XCTestCase {
     /// here or away; nor do those bytes pass for that device's own change
     /// once it is updated itself (B135).
     func testAnOlderCopyFromAnOlderVersionNeverReplacesTheBook() async throws {
-        let name = "content.md.edited-notes.txt"
+        try await checkOlderCopy(named: "content.md.edited-notes.txt", role: "other")
+    }
+
+    /// 0.6.9 and 0.6.10 both call this file content, but neither
+    /// downloads a change to it while taking an update (B141).
+    func testOlderDevicesCannotUndoARevisionToAContentMarkdownSource() async throws {
+        try await checkOlderCopy(named: "content.md.edited.txt", role: "content")
+    }
+
+    /// The old filter for a protected book omitted the source completely.
+    /// A peer that freed its own copy still needs a working download.
+    func testAnOlderBackupOmittingTheSourceCannotHideTheDownload() async throws {
+        try await checkOlderCopy(named: "content.md.notes.txt", role: nil)
+    }
+
+    /// A device which missed the revision sends its old bytes with
+    /// new descriptions, both before and after Remove Download.
+    private func checkOlderCopy(named name: String, role: String?) async throws {
         let world = try makeWorld(named: name)
         let folder = world.fetch.folder
         let backup = StoreBackup(folder: folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
@@ -298,25 +332,28 @@ final class StoreFetchTests: XCTestCase {
         try backup.markUploaded(package: world.original, bookID: bookID, result: newer)
 
         // The file is here: it stays, and the next backup gives it back to every device as the book's own.
-        let first = try publishFromOlderVersion(1, named: name, in: world)
-        _ = try await world.fetch.update(package: world.original, to: first, takesDerivedText: false)
+        let first = try publishFromOlderVersion(1, named: name, in: world, role: role)
+        let changed = try await world.fetch.update(package: world.original, to: first, takesDerivedText: false)
+        XCTAssertEqual(changed.changedPaths, [TextMouthPaths.pictureDescriptionsFileName])
         XCTAssertEqual(try Data(contentsOf: source), revised)
+        XCTAssertTrue(StoreBackup.looksChanged(world.original, since: try XCTUnwrap(StoreFetch.pointer(in: world.original))))
         let again = try backup.back(up: world.original, bookID: bookID, source: name)
         XCTAssertEqual(again.manifest.contentPath, name)
+        XCTAssertNotEqual(again.manifestName, first)
         XCTAssertEqual(again.manifest.files.first { $0.path == name }?.sha256, newer.manifest.files.first { $0.path == name }?.sha256)
         try backup.markUploaded(package: world.original, bookID: bookID, result: again)
 
         // Its download is removed: the next download brings the newer file back.
         _ = try await removal.removeDownload(of: world.original, bookID: bookID, mayDownload: true)
         try letTheDriveDownloadAgain(world)
-        let second = try publishFromOlderVersion(2, named: name, in: world)
+        let second = try publishFromOlderVersion(2, named: name, in: world, role: role)
         _ = try await world.fetch.update(package: world.original, to: second, takesDerivedText: false)
         XCTAssertTrue(StoreFetch.isMissingFiles(world.original))
         try await world.fetch.fetch(package: world.original)
         XCTAssertEqual(try Data(contentsOf: source), revised)
 
         // The other device is updated, takes a version the older one published, and then the newer file.
-        let third = try publishFromOlderVersion(3, named: name, in: world)
+        let third = try publishFromOlderVersion(3, named: name, in: world, role: role)
         _ = try await world.fetch.update(package: world.placeholder, to: third, takesDerivedText: false)
         let outcome = try await world.fetch.update(package: world.placeholder, to: again.manifestName, takesDerivedText: false)
         XCTAssertFalse(outcome.keptLocalChanges)
