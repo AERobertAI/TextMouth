@@ -3463,6 +3463,9 @@ extension ReaderViewModel {
         let request = autoplayRequests.consume(for: book.id)
         autoplayRequests.release(for: book.id)
         guard let request else { return }
+        // It starts by itself, which takes back no other book's play: a timer's
+        // did as it was asked for, and a finished book's was not chosen.
+        hasBeenStarted = true
         guard !request.isForSleepTimer else {
             DiagnosticLog.trace(.playback, "a sleep timer was set while this book loaded: starting it")
             playUnlessUnderWay()
@@ -3615,6 +3618,7 @@ extension ReaderViewModel {
     /// download can take longer than the timer.
     private func playForSleepTimerOnceLoaded() {
         sleepTimerService.pauseCountdown(by: readerID)
+        takeBackPlaysOfOtherTimers()
         // One that ran out on its way here, from another window, would keep
         // the book from starting (`claimSleepTimerHandOver()`), as for a
         // listener asleep. This listener has just set another.

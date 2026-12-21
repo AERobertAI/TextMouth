@@ -148,6 +148,11 @@ final class ReaderRequestStore<Request: ReaderRequest> {
         waiting.removeValue(forKey: bookID)
     }
 
+    /// Throws away every waiting request that `isUnwanted`, whatever its age.
+    func discard(where isUnwanted: (Request) -> Bool) {
+        waiting = waiting.filter { !isUnwanted($0.value) }
+    }
+
     // MARK: Holding Requests While a Book Downloads (FR02)
 
     /// Keeps every request for `bookID`, the one waiting and any made later,

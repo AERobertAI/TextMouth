@@ -948,6 +948,51 @@ final class ContinueToNextBookTests: XCTestCase {
         }
     }
 
+    /// The play a timer asked for gives way to a book the listener starts since
+    /// in another window, which it would pause. A book that played before, and
+    /// is resumed, as the AirPods do, takes nothing back, nor does one that a
+    /// finished book goes on to: it would play on with no timer.
+    func testThePlayOfATimerGivesWayToABookStartedSince() throws {
+        enum Way: CaseIterable { case started, resumed, wentOnTo }
+        for way in Way.allCases {
+            let book = try makeAudioBook(title: "Second Volume")
+            let otherBook = try makeAudioBook(title: "Third Volume")
+            let world = try makeWorld(books: [book, otherBook])
+            let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+            let other = makeReader(for: otherBook, in: world, nowPlaying: media)
+            waitUntilLoaded(other)
+            if way == .resumed {
+                other.play()
+                other.pause(playingPauseSound: false)
+            }
+            let reader = makeReader(for: book, in: world, nowPlaying: media)
+            reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+
+            if way == .wentOnTo { world.requests.request(for: otherBook.id, from: UUID()) }
+            if way == .wentOnTo { other.claimAutoplayRequest() } else { other.togglePlayPause() }
+
+            XCTAssertTrue(other.audioPlaybackService.isPlaying, "\(way): the other book does not play")
+            XCTAssertTrue(reader.isLoading, "\(way): the book had loaded already")
+            waitUntilLoaded(reader)
+            XCTAssertEqual(reader.audioPlaybackService.isPlaying, way != .started, "\(way)")
+            XCTAssertEqual(other.isPlaybackUnderWay, way == .started, "\(way): the other book")
+            [reader, other].forEach { $0.close() }
+        }
+    }
+
+    /// Of two books that load with a timer each, only the one whose timer was
+    /// set last asks to play, so it does whichever loads first.
+    func testOnlyTheLastOfTwoTimersSetWhileBooksLoadAsksForAPlay() throws {
+        let books = [try makeAudioBook(title: "Second Volume"), try makeAudioBook(title: "Third Volume")]
+        let world = try makeWorld(books: books)
+        let readers = books.map { makeReader(for: $0, in: world) }
+
+        readers.forEach { $0.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true) }
+
+        XCTAssertEqual(books.map { world.requests.hasRequest(for: $0.id) }, [false, true])
+        readers.forEach { $0.close() }
+    }
+
     /// A timer set once the book's download has failed or was cancelled asks
     /// for no play: Try Again or Download, perhaps hours later, only opens the
     /// book. The reader counts as loading all that time, and the timer stands

@@ -250,6 +250,13 @@ extension ReaderViewModel {
         }
     }
 
+    /// Takes back every play that a sleep timer asked for in another window,
+    /// whose book still loads (B148), as the listener chooses this book since:
+    /// once loaded, that one would pause it.
+    func takeBackPlaysOfOtherTimers() {
+        autoplayRequests.discard { $0.isForSleepTimer && $0.bookID != book.id }
+    }
+
     /// Claims playback for this reader as its book starts: every other reader
     /// that plays is paused (`NowPlayingService.activateRemoteCommandsIfNeeded()`),
     /// and a sleep timer that is another reader's comes along (B68), as on the
@@ -271,7 +278,15 @@ extension ReaderViewModel {
     ///
     /// A timer fading out ends instead, as it does with Next in Folder, and
     /// the listener, who did not ask to cancel it, is told.
+    ///
+    /// The book's first start takes back the plays that wait in other windows
+    /// (`takeBackPlaysOfOtherTimers()`). One that was started before, and is
+    /// paused and resumed, as the AirPods do, takes nothing back.
     func claimPlayback() {
+        if !hasBeenStarted {
+            hasBeenStarted = true
+            takeBackPlaysOfOtherTimers()
+        }
         let timer = sleepTimerService
         // Read first: the pause of the reader that owns the timer ends its fade.
         let endsAnothersFade = timer.isFadingOut && !sleepTimerIsFadingOutHere
