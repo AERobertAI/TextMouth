@@ -103,6 +103,27 @@ final class PhoneCleanupRulesEditingTests: XCTestCase {
         XCTAssertEqual(document.notice, TranscriptCleanupWording.userCopyUnusable(reason: "it is not valid JSON"))
     }
 
+    /// While the library's folder is unavailable a copy there looks like none,
+    /// so nothing opens, and an editor opened before it went neither writes nor
+    /// removes the copy.
+    func testTheCopyIsLeftAloneWhileTheLibraryIsUnavailable() async throws {
+        let root = try makeCurrentDataDirectory("Cleanup Rules Away")
+        let url = TextMouthPaths.transcriptCleanupRulesFile
+        try Data(Self.oneRule.utf8).write(to: url)
+        let document = try await open(url)
+        DataDirectoryGate.close(root)
+
+        let saved = await document.save(Self.oneRule.replacingOccurrences(of: "pier", with: "jetty"))
+        let emptied = await document.save("")
+        let unopened = await refusal(at: url)
+
+        let reason = DataDirectoryUnavailableError(root: TextMouthPaths.root).localizedDescription
+        XCTAssertEqual(saved, .refused("Couldn't save your rules file: " + reason))
+        XCTAssertEqual(emptied, saved)
+        XCTAssertEqual(unopened, "The library isn't available, so the rules can't be opened now.")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), Self.oneRule)
+    }
+
     /// A copy that can't be shown is refused with why, and one that can't be
     /// written says so and keeps the editor open.
     func testWhatCantBeReadOrWrittenSaysWhy() async throws {

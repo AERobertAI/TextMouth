@@ -29,7 +29,12 @@ enum PhoneCleanupRulesEditing {
         reader: @escaping @Sendable (URL) throws -> Data = SavedFile.readWithoutDownloading,
         builtInBytes: Data? = TranscriptCleanupRuleFile.builtInBytes()
     ) async -> Result<PhoneFileEditorDocument, PhoneFileEditorRefusal> {
-        await OffMainWork.run { opening(of: SavedFile.read(url, using: reader), orElse: builtInBytes) }.map { opening in
+        // A copy in a data folder the library found unavailable (FR02) would
+        // look like none, and TextMouth's own rules be saved over it.
+        guard !TextMouthPaths.isDataDirectoryUnavailable else {
+            return .failure(PhoneFileEditorRefusal(TranscriptCleanupError.libraryUnavailable.localizedDescription))
+        }
+        return await OffMainWork.run { opening(of: SavedFile.read(url, using: reader), orElse: builtInBytes) }.map { opening in
             PhoneFileEditorDocument(
                 kind: .cleanupRules,
                 title: PhoneFileEditorWording.cleanupRulesTitle,
@@ -82,7 +87,8 @@ enum PhoneCleanupRulesEditing {
 
     /// Saves `text` as the user's copy at `url`, in one step, as storage work,
     /// or removes the copy when `text` is empty or only white space. A text
-    /// that can't be used as rules is refused, and nothing is written.
+    /// that can't be used as rules is refused, and so is any while the data
+    /// folder is unavailable; nothing is written or removed then.
     private nonisolated static func save(_ text: String, at url: URL) -> PhoneFileEditorSaveOutcome {
         let bytes = Data(text.utf8)
         let isEmptied = text.allSatisfy(\.isWhitespace)
@@ -91,6 +97,7 @@ enum PhoneCleanupRulesEditing {
         }
         do {
             try StorageBoundary.shared.perform(.textExtraction) { _ in
+                guard !TextMouthPaths.isDataDirectoryUnavailable else { throw DataDirectoryUnavailableError(root: TextMouthPaths.root) }
                 if isEmptied {
                     try FileManager.default.removeItem(at: url)
                 } else {
