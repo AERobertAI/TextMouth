@@ -55,6 +55,7 @@ private struct OfferedVoiceOverActions: ViewModifier {
     @Environment(\.shortcutKeys) private var keys
 
     func body(content: Content) -> some View {
+        let _ = ViewBodyCounter.record("OfferedVoiceOverActions")
         content.accessibilityActions {
             ForEach(Array(VoiceOverAction.definitionOrder(of: actions).enumerated()), id: \.offset) { _, action in
                 Button(keys.title(action.name, naming: action.shortcut), action: action.perform)

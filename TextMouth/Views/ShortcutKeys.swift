@@ -139,6 +139,7 @@ private struct MenuItemKeys: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
+        let _ = ViewBodyCounter.record("MenuItemKeys")
         let named = isEnabled ? keys ?? windowKeys : ShortcutKeys()
         let keyEquivalent = named.keyEquivalent(for: action)
         let words = keyEquivalent == nil ? named.words(for: action) : nil
