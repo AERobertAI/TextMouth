@@ -220,7 +220,14 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             ("Where Am I (Start)", "High notes up"), ("Where Am I (End)", "High notes down"),
         ]
         var labels = ["Sounds", "Done", "Enable Sound Effects", "Sound effect volume"]
-        XCTAssertEqual(elements.first { $0.label == "Sound effect volume" }?.value, "50 percent")
+        // The slider itself, not the first element with its label: the row that holds it can carry the same
+        // label (a form row's own element comes before its content in the tree) and has no value of its own.
+        // What shares the label is named in the message, so a failure says which element it met.
+        let volumes = elements.filter { $0.label == "Sound effect volume" }
+        XCTAssertEqual(
+            volumes.first { $0.type == .slider }?.value, "50 percent",
+            "The volume slider does not say its value; elements labelled so: \(volumes.map { "\($0.type.rawValue): \($0.value ?? "no value")" })"
+        )
         for (event, value) in events {
             let label = "\(event) sound"
             labels += [label, "Preview " + label]
