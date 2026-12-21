@@ -228,6 +228,11 @@ package enum ContentMarkdown {
     /// and adds no words when an older app reads it.
     package static let tableMarker = "<!-- TextMouth: table commas -->\n\n" // l10n: no (cache marker)
 
+    /// `markdown` without the marker it begins with, if it does.
+    package static func withoutTableMarker(_ markdown: String) -> String {
+        markdown.hasPrefix(tableMarker) ? String(markdown.dropFirst(tableMarker.count)) : markdown
+    }
+
     /// The comment prefix used to separate chapters in the cached Markdown file.
     /// Each chapter begins with <!-- chapter: Title --> on its own line.
     private static let chapterMarkerPrefix = "<!-- chapter: "

@@ -264,6 +264,26 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), bytes)
     }
 
+    /// A Markdown file that begins with the marker, as a copy of another
+    /// book's content.md does, says nothing by it (B92): a new import reads
+    /// its table with commas and is marked once, a book read before B26 keeps
+    /// its spaces, and a book with no table records no reading.
+    func testAMarkdownFilesOwnMarkerDoesNotDecideItsReading() throws {
+        let table = "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n"
+        let book = try importBook(writingMarkdown: ContentMarkdown.tableMarker + table)
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        XCTAssertEqual(book.tableReading, .commas)
+        XCTAssertEqual(try String(contentsOf: cacheURL, encoding: .utf8), ContentMarkdown.tableMarker + table)
+
+        let old = try TextPipelineFixtures.asReadBeforeB26(book)
+        let rebuilt = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: old))
+        XCTAssertEqual(rebuilt.content.chapters.first?.text, "Port Fee\n\nAlder Quay 4.2")
+        XCTAssertEqual(try String(contentsOf: cacheURL, encoding: .utf8), table)
+
+        let plain = try importBook(writingMarkdown: ContentMarkdown.tableMarker + "Ferries leave the north pier at dawn.\n")
+        XCTAssertNil(plain.tableReading)
+    }
+
     /// A new import's tables read with commas whatever becomes of its
     /// content.md (B26): lost or emptied, the text is read again from the
     /// book's file with commas, byte for byte as before, since the book

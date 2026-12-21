@@ -888,10 +888,12 @@ enum MarkdownCacheService {
             // Read as text, never as SSML for the speech engine (see BookParser).
             markdown = try HTMLToMarkdownConverter.convert(SSMLReader.html(from: url), includesPages: includesPages)
         case .markdown:
-            // Already Markdown — use the decoded text as-is
+            // Already Markdown — use the decoded text as-is. Only a marker of
+            // ours that it begins with, as a copy of a content.md does, is left
+            // out: how the tables are read is the book's to say (B92).
             let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
             guessedEncoding = decoded.guessedEncodingIdentifier
-            markdown = decoded.text
+            markdown = ContentMarkdown.withoutTableMarker(decoded.text)
         case .webVTT, .subRip:
             let caption = try TimedTextReader.bookMarkdown(at: url, format: format, policy: encodingPolicy)
             return ExtractedCache(markdown: caption.markdown, guessedEncoding: caption.guessedEncoding)
