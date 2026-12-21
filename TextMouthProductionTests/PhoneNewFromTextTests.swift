@@ -529,6 +529,57 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertEqual(kept, [draft])
     }
 
+    #if os(macOS)
+    /// New from Text never waits for another Library window, where it would
+    /// seem to do nothing (Q30): while the screen that Not Now opened there
+    /// is up, or a question is asked there, it opens at once. The text left
+    /// for later is offered again once neither is.
+    func testNewFromTextWaitsForNoOtherWindow() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftWindows"))
+        let draft = TextDraft(title: "A", author: "", text: "A", folderPath: "Notes", addsToReadingList: false)
+        let library = await libraryLeavingForLater(draft, in: store)
+        let (here, there) = (NewFromTextHub(), NewFromTextHub())
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: there, of: library) }
+        defer { token.cancel() }
+        /// Chooses New from Text in the window of `hub`.
+        @MainActor func choose(in hub: NewFromTextHub) {
+            hub.request(folderPath: "Notes", addsToReadingList: false)
+            hub.showRequested(in: library)
+        }
+        /// Chooses it here, where it must open at once, and closes the screen.
+        @MainActor func expectItToOpenHere(beside what: String, questions: Int) async {
+            choose(in: here)
+            let opened = await eventually(timeout: 5) { here.model != nil }
+            XCTAssertTrue(opened, "New from Text waited for \(what) in the other window")
+            XCTAssertEqual(library.importDecisions.waiting.count, questions, "The text was offered behind \(what)")
+            here.cancel()
+            here.screenClosed(in: library)
+        }
+
+        choose(in: there)
+        let asked = await eventually(timeout: 5) { !library.importDecisions.isEmpty }
+        XCTAssertTrue(asked, "New from Text did not offer the text")
+        library.answerCurrentImportDecision(.cancel)
+        await expectItToOpenHere(beside: "the screen about to open", questions: 0)
+        let openedThere = await eventually(timeout: 5) { there.model != nil }
+        XCTAssertTrue(openedThere, "Not Now opened no screen")
+        await expectItToOpenHere(beside: "the screen", questions: 0)
+        there.cancel()
+        there.screenClosed(in: library)
+
+        library.ask(ImportDecision(
+            kind: .transcriptionOffer(.init(bookID: UUID(), bookTitle: "Earlier", audioSeconds: nil)), request: ImportRequest()
+        ))
+        await expectItToOpenHere(beside: "a question", questions: 1)
+        library.answerCurrentImportDecision(.cancel)
+
+        choose(in: here)
+        let offeredAgain = await eventually(timeout: 5) { !library.importDecisions.isEmpty }
+        XCTAssertTrue(offeredAgain, "The text was forgotten")
+        XCTAssertNil(here.model)
+    }
+    #endif
+
     /// A text left for later that is gone since, as when another copy of
     /// TextMouth discarded it, is not offered: New from Text opens at once.
     func testNewFromTextOffersNoTextThatIsGone() async throws {

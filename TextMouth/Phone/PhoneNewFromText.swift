@@ -293,15 +293,30 @@ final class TextDraftRecovery {
 
     /// Offers the texts that Not Now left for later, as New from Text is
     /// chosen in the window of `origin` (Q30), before `screen`, the empty one
-    /// it was chosen for. With none left, `open` opens that at once.
+    /// it was chosen for. With none left, or while another window would keep
+    /// the offer waiting (`waitsForAnotherWindow(in:)`), `open` opens that at
+    /// once, and the texts stay for the next time.
     func offerAgain(
         before screen: NewFromTextModel, from origin: ImportOrigin?, in library: LibraryViewModel,
         otherwise open: @escaping @MainActor () -> Void
     ) {
-        guard !leftForLater.isEmpty else { return open() }
+        guard !leftForLater.isEmpty, !waitsForAnotherWindow(in: library) else { return open() }
         let ids = leftForLater
         leftForLater = []
         offer(ids, before: screen, from: origin, in: library, otherwise: open)
+    }
+
+    /// Whether an offer made now, or the screen its answer opens, would wait
+    /// for what may be in another Library window: a question ahead of it, or
+    /// a text screen that an answer opened there, since those come one at a
+    /// time. New from Text would seem to do nothing. The iPhone has one
+    /// window, where the listener sees what goes first.
+    private func waitsForAnotherWindow(in library: LibraryViewModel) -> Bool {
+        #if os(macOS)
+        return !library.importDecisions.isEmpty || showing != nil || !pending.isEmpty
+        #else
+        return false
+        #endif
     }
 
     /// Asks one question about all the drafts, or those of `ids`, newest
