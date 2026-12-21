@@ -12,6 +12,9 @@ import XCTest
 final class PhoneSessionTests: XCTestCase {
     /// Subscriptions a test keeps until it ends.
     private var subscriptions = Set<AnyCancellable>()
+    /// The queue the next reader loads its book on: nil, the app's own, until
+    /// a test holds the load (`holdLoads()`).
+    private var loadQueue: DispatchQueue?
 
     // MARK: - Opening
 
@@ -1299,30 +1302,66 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// A timer cancelled while the book it is to play still loads takes that
+    /// play back, as on the Mac, and the first book plays on. A press of Play
+    /// is the listener's own, and is kept.
+    func testCancellingTheTimerWhileABookLoadsTakesBackOnlyItsOwnPlay() throws {
+        preserveSleepTimers()
+        for isTheTimers in [true, false] {
+            let context = isTheTimers ? "the timer's play" : "the listener's press"
+            let pair = try makePlayingPair("PhoneTimerCancelled\(isTheTimers)")
+            let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+            _ = startTimer(in: loading)
+            if isTheTimers {
+                PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: loading)
+            } else {
+                pair.session.togglePlayPause()
+            }
+
+            loading.cancelSleepTimer()
+
+            XCTAssertTrue(loading.isLoading, "\(context): the load should still be under way")
+            XCTAssertEqual(pair.session.playWhenLoaded, !isTheTimers, context)
+            waitForReaderToLoad(loading)
+            XCTAssertEqual(eventually(within: isTheTimers ? 0.2 : 30) { pair.first.hasClosed }, !isTheTimers, context)
+            let heard = isTheTimers ? pair.first : loading
+            XCTAssertTrue(heard.isPlaybackActivelyAdvancing, "\(context): \(heard.book.title) does not play")
+            pair.session.closeReader()
+        }
+    }
+
     /// A timer that runs out, or begins to fade out, while the book pressed to
     /// play still loads has ended listening, as before the next book of a move
     /// starts: once loaded, the book doesn't play to a listener asleep. A
-    /// listener who presses Play during the fade is awake, and it plays.
+    /// listener who presses Play during the fade is awake, and it plays, even
+    /// when the fade is over before the book has loaded.
     func testATimerThatEndsWhileABookLoadsKeepsThatBookFromPlaying() throws {
         preserveSleepTimers()
-        // Each fade is longer than any test runs.
+        // Longer than any test runs.
+        let endless: TimeInterval = 600
         let ways: [(name: String, fade: TimeInterval, isPressedLast: Bool, said: String?)] = [
             ("run out since the press", 0, false, ReaderViewModel.sleepTimerExpiredAnnouncement),
-            ("fading out since the press", 600, false, nil),
-            ("fading out before the press", 600, true, SleepTimerHandOverWording.fadeEndedByTheMove),
+            ("fading out since the press", endless, false, nil),
+            ("fading out before the press", endless, true, SleepTimerHandOverWording.fadeEndedByTheMove),
+            ("faded out by the load's end", 0.1, true, ReaderViewModel.sleepTimerExpiredAnnouncement),
         ]
         for (index, way) in ways.enumerated() {
+            loadQueue = nil
             let pair = try makePlayingPair("PhoneTimerEndsLoading\(index)")
             let timer = startTimer(in: pair.first)
             timer.fadeOutDuration = way.fade
+            let loads = holdLoads()
+            loadQueue = loads.queue
             let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
 
             let recorder = recordingAnnouncements {
                 if way.isPressedLast { timer._expireForTesting() }
                 pair.session.togglePlayPause()
                 if !way.isPressedLast { timer._expireForTesting() }
+                if way.fade < endless { XCTAssertTrue(eventually { !timer.isActive }, "\(way.name): the timer never ran out") }
+                XCTAssertTrue(loading.isLoading, "\(way.name): the load was not held")
                 XCTAssertEqual(pair.session.playWhenLoaded, way.isPressedLast, way.name)
-                XCTAssertTrue(loading.isLoading, "\(way.name): the load should still be under way")
+                loads.letRead()
                 waitForReaderToLoad(loading)
                 XCTAssertEqual(
                     eventually(within: way.isPressedLast ? 30 : 0.2) { loading.isPlaybackUnderWay }, way.isPressedLast, way.name
@@ -1498,7 +1537,9 @@ final class PhoneSessionTests: XCTestCase {
             notificationCenter: world.notifications,
             autoplayRequests: world.autoplayRequests,
             preferences: preferences ?? makeSandboxedPreferences("Session"),
-            makeReader: { book in world.openReader(for: book, nowPlaying: media, sleepTimer: phoneTimer) }
+            makeReader: { [weak self] book in
+                world.openReader(for: book, nowPlaying: media, loadQueue: self?.loadQueue, sleepTimer: phoneTimer)
+            }
         )
         addTeardownBlock { session.closeReader() }
         return session

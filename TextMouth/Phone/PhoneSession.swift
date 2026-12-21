@@ -657,9 +657,10 @@ final class PhoneSession: ObservableObject {
         }
     }
 
-    /// Plays the book on screen, as a remote Play does, and the Sleep Timer
-    /// sheet over it: now, or once it has loaded; a book playing is left as it
-    /// is.
+    /// Plays the book on screen for the sleep timer, whose sheet, Reset Timer
+    /// action, and restart by shaking play the book: now, or once it has
+    /// loaded, unless the timer is cancelled first; a book playing is left as
+    /// it is.
     ///
     /// A sleep timer set in a book that can't play yet, or couldn't load, is
     /// meanwhile for the book behind, which plays on, and comes along as this
@@ -669,7 +670,7 @@ final class PhoneSession: ObservableObject {
         guard let current else { return }
         let reader = current.reader
         if reader.isLoading {
-            playOnceLoaded()
+            playOnceLoaded(goingWithTimer: reader.sleepTimerService.isActive)
         } else {
             reader.playOrResume()
         }
@@ -682,9 +683,12 @@ final class PhoneSession: ObservableObject {
 
     /// Keeps a press of Play for the end of the load of the book on screen,
     /// which the listener engages with by it.
-    private func playOnceLoaded() {
+    ///
+    /// - Parameter goingWithTimer: Whether the sleep timer asked for the play,
+    ///   which goes with it when it is cancelled.
+    private func playOnceLoaded(goingWithTimer: Bool = false) {
         guard let current else { return }
-        waitingPlay = WaitingPlay(timer: current.reader.sleepTimerService)
+        waitingPlay = WaitingPlay(timer: current.reader.sleepTimerService, goesWithTimer: goingWithTimer)
         engage(current)
     }
 
@@ -1021,20 +1025,25 @@ private struct WaitingPlay {
     private let timer: SleepTimerService
     /// When it had last ended by itself.
     private let endedBefore: ContinuousClock.Instant?
-    /// Whether it was fading out: a listener who presses Play then is awake.
+    /// Whether it was fading out.
     private let wasFadingOut: Bool
+    /// Whether the timer asked for the play, which then goes with it.
+    private let goesWithTimer: Bool
 
     /// A press made now.
-    init(timer: SleepTimerService) {
+    init(timer: SleepTimerService, goesWithTimer: Bool) {
         self.timer = timer
+        self.goesWithTimer = goesWithTimer
         endedBefore = timer.endedByItselfAt
         wasFadingOut = timer.isFadingOut
     }
 
-    /// Whether the timer has not ended listening since the press.
+    /// Whether the press still is to play the book.
     var isWanted: Bool {
-        if let ended = timer.endedByItselfAt, ended != endedBefore { return false }
-        return wasFadingOut || !timer.isFadingOut
+        // A listener who presses Play as the sound fades is awake.
+        if wasFadingOut { return true }
+        if timer.isFadingOut || (goesWithTimer && !timer.isActive) { return false }
+        return timer.endedByItselfAt == nil || timer.endedByItselfAt == endedBefore
     }
 }
 
