@@ -225242,7 +225242,7 @@
       }
     },
     "feed.deleteFeedRefused.downloadInUse" : {
-      "comment" : "The next step after a refusal to delete a feed whose download is in use: \"Close it, then choose Delete Feed… again.\" %@ is the name of the Delete Feed command. Lower case, without a full stop, to follow \"then\".",
+      "comment" : "The next step after a refusal that names the command the listener chose: \"Close it, then choose Delete Feed… again.\" %@ is the command's name, such as Delete Feed… or Replace Existing. Lower case, without a full stop, to follow \"then\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -279782,7 +279782,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس کا ڈاؤن لوڈ حذف کرنا"
+            "value" : "اس کا ڈاؤن لوڈ حذف کرنے"
           }
         },
         "vi" : {
@@ -280581,6 +280581,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "等到轉錄結束，或取消它"
+          }
+        }
+      }
+    },
+    "feedBookUse.replacingIt" : {
+      "comment" : "What the listener tried, inside the sentence that says why Replace Existing waits: \"is being transcribed, and replacing it now would lose the transcript\". \"It\" is the book, the library's copy. Written as a phrase that can follow \"and\" and start a clause.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استبداله"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি প্রতিস্থাপন করা"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "das Ersetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "replacing it"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "reemplazarlo"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جایگزینی آن"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "le remplacer"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "החלפתו"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसे बदलना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "menggantinya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "sostituirlo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "置き換え"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "대체하면"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "het vervangen ervan"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "zastąpienie jej"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "substituí-lo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "замена книги"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "att ersätta den"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแทนที่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "onu değiştirmek"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "замінення книги"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسے تبدیل کرنے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "thay thế nó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "替换它"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "取代它"
           }
         }
       }

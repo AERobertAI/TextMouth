@@ -1099,9 +1099,7 @@ extension FeedWording {
     static func deleteFeedRefused(_ error: FeedDeleteError, title: String, mode: RemovalMode) -> String {
         switch error {
         case let .downloadInUse(download, use):
-            // Translators: The next step after a refusal to delete a feed whose download is in use: "Close it, then choose Delete Feed… again." %@ is the name of the Delete Feed command. Lower case, without a full stop, to follow "then".
-            let again = InterfaceText.line("feed.deleteFeedRefused.downloadInUse", "choose \(deleteFeedTitle) again")
-            return use.refusal(of: RemovalText.quoted(download), retry: again)
+            return use.refusal(of: RemovalText.quoted(download), retry: FeedBookUse.chooseAgain(deleteFeedTitle))
         case .indexNotWritten:
             // Translators: Why Delete Feed did nothing: the library could not be saved first. %@ is the feed's title.
             return InterfaceText.line("feed.deleteFeedRefused.indexNotWritten", "TextMouth couldn't save the library before deleting the feed “\(title)”, so nothing was deleted.")

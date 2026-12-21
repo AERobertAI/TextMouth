@@ -332,6 +332,36 @@ final class DuplicateReplacementTests: XCTestCase {
         )
     }
 
+    /// A refusal names the button to choose again as the question's sheet does, and what choosing it now would cost, in
+    /// the interface's language (B150). Until December 21, 2026 both stayed English inside the translated sentences, so
+    /// the button a refusal named was on no sheet.
+    func testRefusalsNameTheButtonAsTheQuestionDoes() {
+        typealias Refusal = DuplicateReplacement.Refusal
+        let title = "Atlas of Tides"
+        let refusals: [Refusal] = [
+            .inUse(.openInReader, title: title), .inUse(.transcribing, title: title), .inUse(.exporting, title: title),
+            .audioBeingEdited(title: title), .filesInCloud(title: title),
+            .storageBusy(.movingBooksBetweenFolders), .storageBusy(.rebuildingDirectory),
+        ]
+        for (language, region) in [("ar", "EG"), ("de", "DE"), ("ja", "JP"), ("ru", "RU")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let button = ImportDecisionChoiceWording.replaceExisting.title
+                XCTAssertNotEqual(button, "Replace Existing", language)
+                for refusal in refusals {
+                    XCTAssertTrue(refusal.sentence.contains(button), "\(language): \(refusal.sentence)")
+                    XCTAssertFalse(refusal.sentence.contains("replacing it"), "\(language): \(refusal.sentence)")
+                }
+            }
+        }
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(
+                Refusal.inUse(.transcribing, title: title).sentence,
+                "„Atlas of Tides“ wird gerade transkribiert, und das Ersetzen würde jetzt zum Verlust des Transkripts führen. "
+                    + "Warte, bis die Transkription endet, oder brich sie ab, dann wähle Vorhandenes ersetzen erneut."
+            )
+        }
+    }
+
     // MARK: - Preparing the New Copy's Package
 
     /// The new copy's package moves into the old copy's folder, with every

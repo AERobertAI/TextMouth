@@ -73,14 +73,9 @@ import TextMouthParsers
 enum DuplicateReplacement {
     /// The name of the button that answers a duplicate question by replacing
     /// the library's copy, as the question's sheet shows it. The sentences
-    /// below name it by this, so they agree with the button. It stays English
-    /// until the import area converts `ImportDecisionSheet`, whose literal it
-    /// copies.
-    static let replaceExistingName = "Replace Existing" // l10n: no (the button's English name in ImportDecisionSheet until the import area converts)
-
-    /// What a refusal asks the user to do once its cause is gone, as
-    /// `FeedBookUse`'s English sentences end with it.
-    static let retry = "choose \(replaceExistingName) again" // l10n: no (inside FeedBookUse's English sentences until the feeds area converts)
+    /// below name it by this, so they agree with the button in every
+    /// language.
+    static var replaceExistingName: String { ImportDecisionChoiceWording.replaceExisting.title }
 
     // MARK: Refusals
 
@@ -125,7 +120,11 @@ enum DuplicateReplacement {
             case .readingAgain(let sentence), .copyNotReadAgain(let sentence):
                 return sentence
             case .inUse(let use, let title):
-                return use.refusal(of: "“\(title)”", doing: "replacing it", retry: DuplicateReplacement.retry) // l10n: no (inside FeedBookUse's English sentences until the feeds area converts)
+                return use.refusal(
+                    of: RemovalText.quoted(title),
+                    doing: FeedBookUse.replacingIt,
+                    retry: FeedBookUse.chooseAgain(DuplicateReplacement.replaceExistingName)
+                )
             case .audioBeingEdited(let title):
                 // Translators: Why Replace Existing waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
                 return InterfaceText.line("refusal.sentence.audioBeingEdited", "The audio of “\(title)” is being edited. Close the audio editor or wait for it to save, then choose \(DuplicateReplacement.replaceExistingName) again.")
