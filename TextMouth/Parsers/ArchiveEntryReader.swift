@@ -253,6 +253,25 @@ extension Entry {
     }
 }
 
+// MARK: - Checksums
+
+extension Entry {
+    /// Whether `checksum`, of the bytes read from the entry, is the one the
+    /// archive stores for it.
+    ///
+    /// ZIPFoundation's `extract` returns the checksum of what it read without
+    /// comparing the two, so a reader that does not ask takes damaged bytes
+    /// for sound ones: text reads garbled, and audio plays as noise. A stored
+    /// 0 cannot judge the bytes, and passes: ZIPFoundation reports 0 for an
+    /// entry whose data descriptor it could not read. (Empty data's own
+    /// checksum is 0 as well, and it has nothing to verify.) A reader refuses
+    /// bytes that fail with `Archive.ArchiveError.invalidCRC32`, which
+    /// `ArchiveEntryReader.unreadableReason` puts into words.
+    package func matches(_ checksum: CRC32) -> Bool {
+        self.checksum == 0 || checksum == self.checksum
+    }
+}
+
 // MARK: - Reading
 
 /// The one way TextMouth takes an entry's bytes out of a ZIP archive,
@@ -276,12 +295,15 @@ package enum ArchiveEntryReader {
         // name and no absolute path, which the log policy allows.
         let member = entry.path
         DiagnosticLog.event(.import, "\(tag): \(member): \(String(describing: error))")
+        if case Archive.ArchiveError.invalidCRC32 = error {
+            return "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
+        }
         return entry.isCompressed ? "its compressed data could not be decoded" : "its data could not be read" // l10n: no (a parser's damage reason)
     }
 
     /// Reads `entry` of `archive` wholly into memory and returns its bytes
-    /// with the checksum of the bytes read, which the caller may compare
-    /// with the one the archive stores (`Entry.checksum`).
+    /// with the checksum of the bytes read, which the caller may hold to
+    /// the one the archive stores (`Entry.matches(_:)`).
     /// - Parameters:
     ///   - limit: The most bytes the entry may hold; by default the limit
     ///     `ArchiveEntryLimits.current` sets for its path. An entry that

@@ -664,8 +664,8 @@ final class DAISYMalformedXMLTests: XCTestCase {
         }
         XCTAssertEqual(
             thrown?.localizedDescription,
-            "The file “\(marker)” in this book is damaged or incomplete: its compressed data could not be decoded. "
-                + "Get a fresh copy of the book, then import it again."
+            "The file “\(marker)” in this book is damaged or incomplete: its contents do not match the checksum stored "
+                + "with them. Get a fresh copy of the book, then import it again."
         )
         XCTAssertEqual(
             lines.filter { $0.contains("DAISY_ZIP_ERROR: \(marker): invalidCRC32") }.count, 1,
