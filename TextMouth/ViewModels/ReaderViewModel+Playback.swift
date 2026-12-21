@@ -3599,6 +3599,10 @@ extension ReaderViewModel {
     /// download can take longer than the timer.
     private func playForSleepTimerOnceLoaded() {
         sleepTimerService.pauseCountdown(by: readerID)
+        // One that ran out on its way here, from another window, would keep
+        // the book from starting (`claimSleepTimerHandOver()`), as for a
+        // listener asleep. This listener has just set another.
+        _ = sleepTimers.consumeExpiredWhileHeld(forBook: book.id)
         let isAskedFor = autoplayRequests.hasRequest(for: book.id)
         // Kept however long the load takes, whose end releases it.
         autoplayRequests.hold(for: book.id)

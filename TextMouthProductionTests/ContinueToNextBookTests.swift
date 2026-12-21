@@ -859,6 +859,24 @@ final class ContinueToNextBookTests: XCTestCase {
         XCTAssertEqual(timer.remainingSeconds, left - 1, "The timer stands still while its book plays")
     }
 
+    /// A timer that ran out on its way to this book from another window keeps
+    /// the book from starting, for a listener asleep. One who has set another
+    /// here since is awake, and the book plays.
+    func testATimerSetAfterOneRanOutOnItsWayPlaysTheBook() throws {
+        let book = try makeAudioBook(title: "Second Volume")
+        let world = try makeWorld(books: [book])
+        let reader = makeReader(for: book, in: world)
+        let (earlier, earlierReader) = (SleepTimerService(), UUID())
+        earlier.start(duration: .minutes(1), ownerID: earlierReader, onExpire: {})
+        XCTAssertTrue(earlier.hold(forBook: book.id, from: earlierReader))
+        earlier._expireForTesting()
+
+        reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+        waitUntilLoaded(reader)
+
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying)
+    }
+
     /// The play a timer asked for while its book loaded ends with the timer,
     /// cancelled or closed with its window, and with a load that fails. The
     /// book doesn't play then, nor when it is opened again, though that
