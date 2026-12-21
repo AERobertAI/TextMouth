@@ -354,11 +354,11 @@ class MeasuredLinesTests(BuildCase):
             lines = self.measured()
         app, link_map = self.root / mac_size.APP, self.root / mac_size.LINK_MAP
         measure.assert_called_once_with(app, link_map=link_map)
-        expected = app_size.summary_lines(app_size.measure_app(app, link_map=link_map), label="Mac app")
+        expected = app_size.summary_lines(app_size.measure_app(app, link_map=link_map), label="Mac app", profile="full")
         # The executable's architectures come first among the details (ArchitectureTests reads them).
         expected.insert(1, "Size detail: the executable is for arm64 alone.")
         self.assertEqual(lines[:-1], expected)
-        self.assertTrue(lines[0].startswith("Size: Mac app: "), lines[0])
+        self.assertTrue(lines[0].startswith("Size: Mac app (full build): "), lines[0])
         self.assertIn("in 2 files, within the 30 MB limit.", lines[0])
         self.assertRegex(lines[-1], r"^Size detail: the Mac app's build and the measuring took \d+\.\d minutes\.$")
         self.assertIn("==> Building TextMouth (Release)...", (self.out / mac_size.BUILD_LOG_FILE).read_text())
@@ -367,7 +367,7 @@ class MeasuredLinesTests(BuildCase):
         universal = fat_header([(X86_64, 22_474_576), (ARM64, 16_157_520)])
         self.builds(BUILDS_THE_APP, str(mac_size.APP), str(mac_size.LINK_MAP), LINK_MAP_TEXT, universal.hex())
         lines = self.measured()
-        self.assertTrue(lines[0].startswith("Size: Mac app: "), lines[0])
+        self.assertTrue(lines[0].startswith("Size: Mac app (full build): "), lines[0])
         self.assertEqual(lines[1], "Size detail: the executable is universal, a whole copy of the code for each of 2 "
                                    "architectures: x86_64 22.5 MB (22,474,576 bytes), arm64 16.2 MB (16,157,520 bytes); "
                                    "the link map, and so the executable's split below, covers arm64 alone.")
@@ -375,7 +375,7 @@ class MeasuredLinesTests(BuildCase):
     def test_an_app_built_without_a_link_map_is_measured_and_the_lines_say_why_it_is_not_split(self):
         self.builds(BUILDS_THE_APP, str(mac_size.APP), "", "")
         lines = self.measured()
-        self.assertTrue(lines[0].startswith("Size: Mac app: "), lines[0])
+        self.assertTrue(lines[0].startswith("Size: Mac app (full build): "), lines[0])
         self.assertIn(f"Size detail: the build wrote no link map at {mac_size.LINK_MAP}, so the executable is not split "
                       f"by library.", lines)
         self.assertFalse(any("by library (" in line for line in lines), lines)
@@ -420,7 +420,7 @@ class MeasuredLinesTests(BuildCase):
         # The Makefile's build rule writes xcodebuild's log; the stand-in build prints make's own lines alone.
         log = self.root / mac_size.XCODEBUILD_LOG
         log.write_text("Ld TextMouth normal (in target 'TextMouth' from project 'TextMouth')\n")
-        self.assertTrue(self.measured()[0].startswith("Size: Mac app: "), "measured as before")
+        self.assertTrue(self.measured()[0].startswith("Size: Mac app (full build): "), "measured as before")
         kept = self.out / mac_size.FILES_FOLDER
         self.assertEqual(sorted(path.name for path in kept.iterdir()),
                          sorted([mac_size.APP_NAME, mac_size.LINK_MAP.name, mac_size.XCODEBUILD_LOG.name]))

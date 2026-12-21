@@ -53,6 +53,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Scripts"))
 sys.path.insert(0, str(ROOT / "Scripts" / "ios"))
 import iphone_release  # noqa: E402
+import size_settings  # noqa: E402
 
 # One megabyte, as Scripts/check.sh counts it.
 MEGABYTE = 1_000_000
@@ -463,13 +464,20 @@ def verdict(byte_count):
     return f"within the {LIMIT_MB} MB limit"
 
 
-def format_report(result, label="App"):
+def build_label(label, profile=None):
+    """`label` with the build's size-settings profile when known, such as "iPhone app (light build)" or "Mac app (full build)"."""
+    return f"{label} ({profile} build)" if profile else label
+
+
+def format_report(result, label="App", profile=None):
     """The measurement as lines of text, each a whole sentence a reader hears on its own (no table needed). `label`
-    names the app, such as "iPhone app"."""
-    lines = [f"{label}: {describe(result['app_bytes'])} in {result['file_count']} files, {verdict(result['app_bytes'])}."]
+    names the app, such as "iPhone app". When `profile` (or `result["profile"]`) is set, each size line names the build
+    it measured ("light build" or "full build")."""
+    name = build_label(label, profile if profile is not None else result.get("profile"))
+    lines = [f"{name}: {describe(result['app_bytes'])} in {result['file_count']} files, {verdict(result['app_bytes'])}."]
     if "ipa_bytes" in result:
-        lines.append(f"{label} IPA: {describe(result['ipa_bytes'])}.")
-        lines.append(f"{label} App Store download, estimated (Mach-O files at full size): {describe(result['store_bytes'])}, "
+        lines.append(f"{name} IPA: {describe(result['ipa_bytes'])}.")
+        lines.append(f"{name} App Store download, estimated (Mach-O files at full size): {describe(result['store_bytes'])}, "
                      f"{verdict(result['store_bytes'])}.")
     for path, size in result["top_files"]:
         lines.append(f"  {describe(size)}  {path}")
@@ -530,10 +538,10 @@ SUMMARY_PREFIX = "Size: "
 SUMMARY_DETAIL_PREFIX = "Size detail: "
 
 
-def summary_lines(result, label="iPhone app"):
+def summary_lines(result, label="iPhone app", profile=None):
     """The measurement as the lines a run's ios-summary.txt carries: the headlines (what format_report says first),
     each starting SUMMARY_PREFIX, then each file and library line starting SUMMARY_DETAIL_PREFIX."""
-    lines = format_report(result, label)
+    lines = format_report(result, label, profile=profile)
     headlines = 3 if "ipa_bytes" in result else 1
     return ([SUMMARY_PREFIX + line for line in lines[:headlines]]
             + [SUMMARY_DETAIL_PREFIX + line.strip() for line in lines[headlines:]])
@@ -546,16 +554,16 @@ def find_link_map(derived_data):
     return found[0] if found else None
 
 
-def build_command(derived_data):
+def build_command(derived_data, profile=size_settings.AUTO):
     """The argv of the device build: Release of the target TextMouthiOS for the iphoneos SDK, arm64, unsigned, small code
-    (-Osize and the size settings of Scripts/size_settings.py's profile "auto": every one on GitHub Actions, only the light ones on a Mac, as the Makefile's development builds take them), no coverage, a link map, and the strip an archive does
+    (-Osize and the size settings of Scripts/size_settings.py's profile, "auto" by default: every one on GitHub Actions, only the light ones on a Mac, as the Makefile's development builds take them), no coverage, a link map, and the strip an archive does
     (DEPLOYMENT_POSTPROCESSING=YES: a plain build leaves the symbol table in the executable, 14.1 MB of the iPhone app's
     27.5 MB on November 16, 2026, and the App Store's app is archived; the target's own STRIP_INSTALLED_PRODUCT=YES and
     STRIP_STYLE=all then apply, and the Mac app's Release settings in project.yml say the same)."""
     return ["xcodebuild", "build", "-project", "TextMouth.xcodeproj", "-target", TARGET, "-configuration", "Release",
             "-sdk", SDK, "-clonedSourcePackagesDirPath", f"{derived_data}/SourcePackages",
             f"SYMROOT={derived_data}/Build/Products", f"OBJROOT={derived_data}/Build/Intermediates.noindex",
-            f"MODULE_CACHE_DIR={derived_data}/ModuleCache.noindex", *iphone_release.release_settings(),
+            f"MODULE_CACHE_DIR={derived_data}/ModuleCache.noindex", *iphone_release.release_settings(profile=profile),
             "CODE_SIGNING_ALLOWED=NO", "LD_GENERATE_MAP_FILE=YES"]
 
 
@@ -595,6 +603,8 @@ def main(argv=None):
     measure.add_argument("--ipa-out", help="keep the .ipa at this path (implies --ipa)")
     measure.add_argument("--link-map", help="a linker map to split the executable by library")
     measure.add_argument("--top", type=int, default=DEFAULT_TOP)
+    measure.add_argument("--profile", choices=(size_settings.FULL, size_settings.LIGHT), default=None,
+                         help="name the size-settings profile that built the app (light or full)")
     measure.add_argument("--json", action="store_true")
     measure.add_argument("--summary", action="store_true", help="print the lines a run's ios-summary.txt carries")
     measure.add_argument("--check", action="store_true", help="exit 3 when the app is over the strict limit")
@@ -610,6 +620,7 @@ def main(argv=None):
     if args.selftest:
         return selftest()
     if args.command == "build":
+        profile = size_settings.resolved()
         started = time.monotonic()
         args.derived_data = absolute_derived_data(args.derived_data)
         status = run_build(args.derived_data, args.limit_minutes)
@@ -621,6 +632,7 @@ def main(argv=None):
         label = "iPhone app"
         build_minutes = (time.monotonic() - started) / 60
     elif args.command == "measure":
+        profile = args.profile
         app = Path(args.app)
         result_args = dict(want_ipa=args.ipa, ipa_out=args.ipa_out, link_map=args.link_map, top=args.top)
         label = "App"
@@ -632,6 +644,8 @@ def main(argv=None):
         print(f"app-size: no app at {app}", file=sys.stderr)
         return 1
     result = measure_app(app, **result_args)
+    if profile is not None:
+        result["profile"] = profile
     if build_minutes is not None:
         result["build_minutes"] = round(build_minutes, 1)
     if args.json:
@@ -853,6 +867,15 @@ def selftest():
     check(len([line for line in lines if line.startswith(SUMMARY_PREFIX)]) == 3, f"headline lines were {lines}")
     check(all(line.startswith((SUMMARY_PREFIX, SUMMARY_DETAIL_PREFIX)) for line in lines), f"a line has no prefix: {lines}")
     check(any(line.startswith(SUMMARY_DETAIL_PREFIX) and "libmp3lame.a" in line for line in lines), "no library detail line")
+    # Every size line names the build profile when one is given or carried in the measurement (TL90).
+    for profile in (size_settings.LIGHT, size_settings.FULL):
+        named = summary_lines({**result, **with_map}, "iPhone app", profile=profile)
+        check(named[0].startswith(f"Size: iPhone app ({profile} build): "), f"{profile} app line was {named[0]}")
+        check(named[1].startswith(f"Size: iPhone app ({profile} build) IPA: "), f"{profile} IPA line was {named[1]}")
+        check(named[2].startswith(f"Size: iPhone app ({profile} build) App Store download, estimated"),
+              f"{profile} download line was {named[2]}")
+        from_result = format_report({**result, "profile": profile}, "iPhone app")
+        check(from_result[0].startswith(f"iPhone app ({profile} build): "), f"{profile} from result was {from_result[0]}")
     # The limits' words.
     check(f"within the {LIMIT_MB} MB limit" == verdict(LIMIT_MB * MEGABYTE), "30 MB itself is within the limit")
     check(f"over the {LIMIT_MB} MB limit" in verdict(LIMIT_MB * MEGABYTE + 1), "30 MB and a byte is over the limit")
