@@ -1,11 +1,13 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Every decimal and percent the interface shows or speaks is written as its language and region write one (B94, R15): the
-/// decimal mark, the digits, and the side the percent sign stands on; so is every time, on a clock and in words (B151).
-/// English in the United States reads as it always has. Pure: no window, no audio.
+/// decimal mark, the digits, and the side the percent sign stands on; so is every time, on a clock and in words (B151), and
+/// every size and date (B152). English in the United States reads as it always has. Pure: no window, no audio.
 final class InterfaceNumberTests: XCTestCase {
 
     // MARK: - The Shared Formatter
@@ -194,6 +196,89 @@ final class InterfaceNumberTests: XCTestCase {
             let spoken = InterfaceLanguage.withScope(language: language, region: region) { TimeFormatting.spoken(3_825) }
             for part in parts { XCTAssertTrue(spoken.contains(part), "\(spoken) lacks \(part)") }
             XCTAssertFalse(spoken.contains(","), spoken)
+        }
+    }
+
+    // MARK: - Sizes and Dates
+
+    /// English writes a size as `ByteCountFormatter` did, which had no locale to set: "Zero KB", 999 bytes in bytes, "KB" with
+    /// a capital, and an exact half sent up, "3 KB" for 2,500 bytes.
+    func testEnglishSizesReadAsTheyDid() {
+        let inFigures = ByteCountFormatter()
+        inFigures.countStyle = .file
+        inFigures.allowsNonnumericFormatting = false
+        let sizes: [Int64] = [
+            0, 1, 2, 512, 999, 1_000, 1_499, 1_500, 2_499, 2_500, 12_345, 999_400, 999_500, 1_000_000, 1_249_999, 1_250_000,
+            61_234_567, 999_950_000, 5_124_999_999, 5_125_000_000, 1_234_567_890_123
+        ]
+        for bytes in sizes {
+            XCTAssertEqual(bytes.interfaceFileSize(), ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+            XCTAssertEqual(bytes.interfaceFileSize(spellsOutZero: false), inFigures.string(fromByteCount: bytes))
+        }
+        XCTAssertEqual(
+            [0, 999, 2_500, 12_345, 1_250_000].map { $0.interfaceFileSize() }, ["Zero KB", "999 bytes", "3 KB", "12 KB", "1.3 MB"]
+        )
+        XCTAssertEqual(0.interfaceFileSize(spellsOutZero: false), "0 bytes")
+    }
+
+    /// Every message that gives a size gives it in the interface's language, "61,2 Mo" in France, where it kept the language
+    /// TextMouth was opened in. The debug log has the bytes themselves.
+    func testSizesAreInTheInterfaceLanguage() {
+        let bytes: Int64 = 61_234_567
+        InterfaceLanguage.withScope(language: "fr", region: "FR") {
+            let messages: [String?] = [
+                ArchiveFigures.size(bytes),
+                StorageWording.size(bytes),
+                ImportProgressWording.size(bytes),
+                WebSourceWording.noRoom(bytes: bytes),
+                PhoneFileEditorWording.tooLarge(bytes: Int(bytes), limit: 8_000_000),
+                PhoneFileEditorWording.tooLarge(bytes: 90_000_000, limit: Int(bytes)),
+                FeedDownloadWait.room(bytes: bytes).reason(isPhone: true),
+                FeedDownloadWait.room(bytes: bytes).reason(isPhone: false),
+                FeedDownloadError.notEnoughSpace(bytes: bytes).message(about: "Tide Tables", isPhone: true),
+                FeedDownloadError.notEnoughSpace(bytes: bytes).message(about: "Tide Tables", isPhone: false),
+                SpeechExportError.notEnoughSpace(needed: bytes).errorDescription,
+                BookExportWording.choiceLabel(
+                    kind: .audio, bookCount: 1, availableItemCount: 1, fileCount: 12, byteCount: bytes, inCloudCount: 0
+                )
+            ]
+            for message in messages {
+                XCTAssertEqual(message.map { plain($0).contains("61,2 Mo") }, true, message ?? "nothing")
+            }
+            XCTAssertEqual(FeedDownloadError.notEnoughSpace(bytes: bytes).logName, "no room for 61234567 bytes")
+            XCTAssertEqual(FeedDownloadWait.room(bytes: bytes).logName, "it needs room for 61234567 bytes on this Mac")
+        }
+    }
+
+    /// A date and a time of day are in the interface's language wherever TextMouth tells one: sync's last run, a copy the sync
+    /// service set aside, the day of the clean-up rules, a quit that protected the Mac, and the line under an article's title.
+    func testDatesAreInTheInterfaceLanguage() throws {
+        // An afternoon in the machine's own time zone: "15:46" is no part of "3:46 PM".
+        let afternoon = DateComponents(year: 2026, month: 10, day: 4, hour: 15, minute: 46)
+        let date = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: afternoon))
+        /// `date` in German, as the messages have it.
+        func german(_ day: Date.FormatStyle.DateStyle, _ time: Date.FormatStyle.TimeStyle) -> String {
+            date.formatted(Date.FormatStyle(date: day, time: time, locale: Locale(identifier: "de_DE")))
+        }
+        let feed = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/tides.xml")), folderID: UUID(), subscribedDate: date)
+        let article = FeedItem(id: "tides", title: "Tides", published: date, firstSeen: date)
+        let version = ConflictVersion(computerName: nil, modified: date)
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            let messages = [
+                (SyncStatusLine.text(for: SyncStatus(isOn: true, lastSynced: date), isPhone: false), german(.omitted, .shortened)),
+                (
+                    SyncStatusLine.detailLines(for: SyncStatus(isOn: true, lastHeard: ["Study Mac": date]), isPhone: false).joined(),
+                    german(.omitted, .shortened)
+                ),
+                (
+                    ConflictCopyWording.versionSentence(service: "iCloud Drive", subject: .libraryIndex, file: "library.json", version: version),
+                    german(.abbreviated, .shortened)
+                ),
+                (MemoryQuitMarker(date: date, footprint: 1 << 32, bookTitle: nil).announcement(), german(.long, .shortened)),
+                (FeedEpisodeImporter.articleHTML(for: article, of: feed, body: ""), german(.long, .omitted))
+            ]
+            for (message, expected) in messages { XCTAssertTrue(message.contains(expected), "\(message) lacks \(expected)") }
+            XCTAssertEqual(TranscriptCleanupRuleSet.dayName("2026-10-04"), "4. Oktober 2026")
         }
     }
 

@@ -196,9 +196,9 @@ struct MemoryQuitMarker: Codable, Equatable, Sendable {
     /// was playing. Your place was saved."
     ///
     /// - Parameters:
-    ///   - locale: The locale the date is written in: the listener's own.
+    ///   - locale: The locale the date is written in: the interface's.
     ///   - timeZone: The time zone it is written in: the Mac's.
-    func announcement(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+    func announcement(locale: Locale = InterfaceLanguage.current.locale, timeZone: TimeZone = .current) -> String {
         var style = Date.FormatStyle(date: .long, time: .shortened)
         style.locale = locale
         style.timeZone = timeZone

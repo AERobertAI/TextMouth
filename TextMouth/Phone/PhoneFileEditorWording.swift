@@ -87,8 +87,8 @@ enum PhoneFileEditorWording {
     /// "Couldn't open the text of Harbour Pilots: It is 9 MB, and the
     /// editor on iPhone takes up to 8 MB."
     static func tooLarge(bytes: Int, limit: Int) -> String {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        let most = ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)
+        let size = bytes.interfaceFileSize()
+        let most = limit.interfaceFileSize()
         // Translators: Why the iPhone's editor did not open a text, said after a sentence that names the text. The first %@ is the text's size, such as "9 MB"; the second is the largest size the editor opens.
         return InterfaceText.line("phoneFileEditor.tooLarge", "It is \(size), and the editor on iPhone takes up to \(most).")
     }

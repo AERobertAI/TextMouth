@@ -9,6 +9,22 @@ extension BinaryInteger {
     package func interfaceFormatted() -> String {
         formatted(IntegerFormatStyle<Self>().locale(InterfaceLanguage.current.locale))
     }
+
+    /// This many bytes as the size of a file, in decimal units as Finder counts them: "61.2 MB" in the United States,
+    /// "61,2 Mo" in France. None are "Zero KB", or "0 bytes" without `spellsOutZero`, for a size that counts up from nothing.
+    package func interfaceFileSize(spellsOutZero: Bool = true) -> String {
+        let interface = InterfaceLanguage.current
+        var bytes = Int64(clamping: self), units = ByteCountFormatStyle.Units.all
+        // The format style is the system's one writer of sizes that takes a locale, and it differs from Finder in three things.
+        // It makes a kilobyte of 999 bytes, so fewer than a thousand are counted in bytes. It rounds an exact half to the
+        // even figure, 2,500 bytes to 2 KB, so an even size gets one byte more, which sends a half up; all that then differs
+        // is the last two bytes before a larger unit (999,498 are 1 MB). And it writes "kB", where English has Finder's "KB".
+        if bytes >= 1_000 { bytes |= 1 } else if bytes > 0 { units = .bytes }
+        let size = bytes.formatted(
+            ByteCountFormatStyle(style: .file, allowedUnits: units, spellsOutZero: spellsOutZero, locale: interface.locale)
+        )
+        return interface.language == "en" ? size.replacingOccurrences(of: "kB", with: "KB") : size
+    }
 }
 
 extension InterfaceLanguage {

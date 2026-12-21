@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - A Rule
 
@@ -195,6 +196,8 @@ struct TranscriptCleanupRuleSet: Codable, Equatable, Sendable {
     /// words: "October 4, 2026"; `text` itself when it names no day.
     static func dayName(_ text: String) -> String {
         guard let day = day(text) else { return text }
-        return day.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: TimeZone(identifier: "UTC") ?? .gmt))
+        return day.formatted(Date.FormatStyle(
+            date: .long, time: .omitted, locale: InterfaceLanguage.current.locale, timeZone: TimeZone(identifier: "UTC") ?? .gmt
+        ))
     }
 }

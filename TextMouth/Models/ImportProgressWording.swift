@@ -68,12 +68,7 @@ enum ImportProgressWording {
     /// start: "0 bytes" rather than "Zero KB", since the size counts up
     /// from nothing. VoiceOver reads "1.2 GB" as gigabytes.
     static func size(_ bytes: Int64) -> String {
-        // A formatter of its own each time: formatting is rare enough, at
-        // most a few hundred times an archive, and nothing is shared.
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowsNonnumericFormatting = false
-        return formatter.string(fromByteCount: bytes)
+        bytes.interfaceFileSize(spellsOutZero: false)
     }
 
     /// The book a ZIP batch is importing and the step it is at: "Book 3 of
