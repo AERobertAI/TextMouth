@@ -460,6 +460,9 @@ struct StoreFetch: Sendable {
                     conflicts.append(file)
                     return nil
                 }
+                // A marked source is the book its writer holds, even where
+                // it took the place of an ordinary file.
+                guard isUnmarked else { return file }
                 // The same race can end after our upload. An old writer
                 // lists just the former name, so dropping the ordinary one
                 // as a deletion would leave no book. Keep its checked entry
@@ -468,7 +471,7 @@ struct StoreFetch: Sendable {
                     if prior.sha256 != file.sha256 { conflicts.append(file) }
                     return try Self.recoveredSource(prior)
                 }
-                guard isUnmarked, let prior = known[file.path],
+                guard let prior = known[file.path],
                       prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) else { return file }
                 // A checked pointer wins over an older writer. A pointer
                 // from that writer is itself suspect: take the manifest

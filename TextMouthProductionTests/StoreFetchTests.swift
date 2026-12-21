@@ -679,6 +679,42 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// A book can also be replaced the other way round, notes.txt with a
+    /// file named like the text cache. Its mark tells it from the late
+    /// listing of a former file, so it takes the ordinary file's place,
+    /// here or away (B141).
+    func testAMarkedSourceTakesThePlaceOfAnOrdinaryFile() async throws {
+        for away in [false, true] {
+            let name = "notes.txt", newName = "content.md.notes.txt"
+            let world = try makeWorld(named: name)
+            let peer = world.placeholder
+            try await world.fetch.fetch(package: peer)
+            try saveRecord(naming: peer.appendingPathComponent(name))
+            if away {
+                let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+                _ = try await removal.removeDownload(of: peer, bookID: bookID, mayDownload: true)
+                try letTheDriveDownloadAgain(world)
+            }
+            let revised = Data("The new edition.".utf8)
+            let file = world.original.appendingPathComponent(newName)
+            try FileManager.default.removeItem(at: world.original.appendingPathComponent(name))
+            try revised.write(to: file)
+            try saveRecord(naming: file)
+            let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+            let next = try backup.back(up: world.original, bookID: bookID, source: newName)
+
+            let update = try await world.fetch.update(package: peer, to: next.manifestName, takesDerivedText: false)
+            XCTAssertEqual(update.contentPath, newName)
+            XCTAssertTrue(update.changedContent)
+            XCTAssertEqual(StoreFetch.isMissingFiles(peer), away)
+            if away { try await world.fetch.fetch(package: peer) }
+            XCTAssertEqual(try Data(contentsOf: peer.appendingPathComponent(newName)), revised)
+            let names = try FileManager.default.contentsOfDirectory(atPath: peer.path)
+            XCTAssertFalse(names.contains(name), "\(names)")
+            XCTAssertFalse(names.contains(where: PackageFileNames.isKeptDownload), "\(names)")
+        }
+    }
+
     /// On a device someone went back to 0.6.9 on, that version lists the
     /// safety copies it finds as the book's own files. Their names sort
     /// before "zebra.txt", so a device taking that version of the book
