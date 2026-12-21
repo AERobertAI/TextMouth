@@ -6,15 +6,42 @@ import TextMouthBase
 /// HTML-based reader (including chapters of EPUBs) passes through the same
 /// converter. Scope the choice to that extraction, leaving concurrent legacy
 /// rebuilds, comparisons, and direct reads of protected books alone.
+///
+/// A spreadsheet's rows read as this extraction says too (FR58): with their
+/// columns' names, or, as they read without any extraction, as their cells
+/// alone (`SheetRowLines`).
 package final class TableExtraction: Sendable {
     @TaskLocal package static var current: TableExtraction?
 
     /// Only mark a file whose converter encountered a table or whose source
     /// can hold a Markdown table. Keep every other cache byte for byte.
     private let flattened = OSAllocatedUnfairLock(initialState: false)
+    /// Whether a spreadsheet's cells follow their columns' names.
+    private let namesColumns: Bool
+    /// The rows of the spreadsheet read so far, kept only for a book whose
+    /// places are to be carried from one reading to the other; nil otherwise.
+    private let rows: OSAllocatedUnfairLock<[SheetRow]>?
 
-    /// Begin an extraction without any flattened rows.
-    package init() {}
+    /// Begin an extraction without any flattened rows, which reads tables as
+    /// `reading` says. With `keepingSheetRows` it keeps each row of a
+    /// spreadsheet in both its readings (`sheetRows`).
+    package init(reading: TableReading = .commas, keepingSheetRows: Bool = false) {
+        namesColumns = reading == .columnNames
+        rows = keepingSheetRows ? OSAllocatedUnfairLock(initialState: []) : nil
+    }
+
+    /// Whether a spreadsheet's rows need their columns' names, to be read
+    /// with them or to be kept both ways.
+    var readsSheetsByColumn: Bool { namesColumns || rows != nil }
+
+    /// The line `row` reads as here, once it is kept where rows are.
+    func line(of row: SheetRow) -> String {
+        rows?.withLock { $0.append(row) }
+        return namesColumns ? row.named : row.alone
+    }
+
+    /// The rows kept, in the order they were read; nil when none are.
+    var sheetRows: [SheetRow]? { rows?.withLock { $0 } }
 
     /// Remember the rule even if conversion removes every trace of the table.
     func noteTable() {
@@ -158,11 +185,16 @@ package struct TableRowMarkdown {
 /// read again (FMT16). A book that records none reads each row's cells
 /// joined by one space, as every book was read before B26, unless its
 /// content.md begins with the marker (`ContentMarkdown.tableMarker`), which
-/// records the same reading for the one copy it begins.
+/// records the same reading for the one copy it begins. A spreadsheet that
+/// records none reads as `.commas` does, as spreadsheets always have.
 package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// Each row's cells joined by a comma and a space, as the spreadsheet
     /// readers join them (`SheetBookWriter.cellSeparator`).
     case commas
+    /// A spreadsheet's cells each after its column's name, as in "Amount: 40
+    /// metres" (FR58, `SheetRowLines`): only a spreadsheet records it, and a
+    /// table of any other book would read as with `.commas`.
+    case columnNames
 
     /// The reading the content.md text `markdown` records for itself: commas
     /// when it begins with the marker (`ContentMarkdown.tableMarker`), as an

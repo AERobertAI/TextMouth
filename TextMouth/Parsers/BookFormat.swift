@@ -359,6 +359,11 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// encoding means nothing to them.
     package var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv || captionFormat != nil }
 
+    /// Whether the book is a spreadsheet, whose rows can be read with their
+    /// columns' names (`TableReading.columnNames`, FR58): an Excel or
+    /// OpenDocument one, delimited text, or a Numbers one.
+    package var isSpreadsheet: Bool { self == .spreadsheet || self == .csv || self == .iworkNumbers }
+
     /// Whether the reader of this format checks for an import's Cancel as it
     /// reads the book's text, so Cancel stops the book at once and it is not
     /// imported (`ImportCancellation.throwIfCancelled()`): the readers that
