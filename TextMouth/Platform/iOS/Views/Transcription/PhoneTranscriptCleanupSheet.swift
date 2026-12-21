@@ -6,7 +6,8 @@ import SwiftUI
 ///
 /// VoiceOver's order: the title (a heading), the bar's buttons (Cancel, then Apply; or OK, or Close, in a sheet that
 /// only says why), then the lines about the rules with Edit Rules…, what the rules would change with Undo Cleanup, and
-/// each rule's changes, one element per rule.
+/// each rule's changes, one element per rule. A scrub and a keyboard's Escape do what the bar's closing button does, and
+/// nothing while a cleanup or its undo is saved, when Cancel is dimmed.
 ///
 /// Nothing is said as the sheet opens but what VoiceOver reads of it. Edit Rules… opens the person's copy in TextMouth's
 /// own editor over this sheet (`PhoneCleanupRulesEditing`). As it closes, VoiceOver returns to the button, as from every
@@ -32,6 +33,7 @@ struct PhoneTranscriptCleanupSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { bar }
         }
+        .phoneSheetEscape { if model.isIdle { model.close() } }
         .phoneFileEditorPresentations(overCleanUpSheet: true)
         // Closed meanwhile, the sheet could not say that the work failed.
         .interactiveDismissDisabled(!model.isIdle)

@@ -5,8 +5,8 @@ import XCTest
 /// each closes to what was under it. Rules typed there change the text the reader shows, and Undo Cleanup puts it back.
 ///
 /// The book is a silent recording with a transcript beside it, sent as a folder, in the app's own sandbox
-/// (TEXTMOUTH_UI_TEST). Only the test that types makes sound (the keyboard's clicks), and it skips where sound isn't
-/// allowed. What the sheet says in every state, and what a cleanup saves, are the shared tests'
+/// (TEXTMOUTH_UI_TEST). The tests that type or press a key make sound (the keyboard's clicks), and skip where sound
+/// isn't allowed. What the sheet says in every state, and what a cleanup saves, are the shared tests'
 /// (`TranscriptCleanupSheetTests`, `PhoneCleanupRulesEditingTests`).
 @MainActor
 final class CleanUpTranscriptUITests: TextMouthUITestCase {
@@ -101,6 +101,25 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
 
         sheet.buttons["Cancel"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "The reader is not under the sheet:\n\(app.debugDescription)")
+    }
+
+    /// A keyboard's Escape leaves one screen at a time: the rules for the sheet, and the sheet for the reader.
+    func testEscapeLeavesTheRulesAndThenTheSheet() throws {
+        try requireSound("Sending Escape to the Clean Up sheet")
+        let app = try launchIntoATranscribedBook()
+        let sheet = openTheSheet(in: app)
+        let editor = openTheRules(in: app)
+        assertStaysOpen(editor, in: app)
+
+        try pressHardwareEscape()
+
+        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Escape left the editor open:\n\(app.debugDescription)")
+        assertStaysOpen(sheet, in: app)
+
+        try pressHardwareEscape()
+
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left the sheet open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "The reader is not under the sheet:\n\(app.debugDescription)")
     }
 
