@@ -161,6 +161,12 @@ final class ShortcutKeysTests: XCTestCase {
         try withHostedView(row, size: NSSize(width: 200, height: 40), until: { ShownMenuKeys.contextMenu(in: $0) != nil }) { hosting in
             let others = ["Up (Shift + Command + Up Arrow)", "Select"]
             XCTAssertEqual(ShownMenuKeys.contextMenuItems(in: hosting), ["Edit [⌘E]"] + others)
+            // What VoiceOver is given for each: its name, then the words of
+            // its keys, once. AppKit gives it a key equivalent apart.
+            XCTAssertEqual(
+                ShownMenuKeys.contextMenu(in: hosting)?.items.map { $0.accessibilityLabel() },
+                ["Edit", "Up, Shift + Command + Up Arrow", "Select"]
+            )
             // The key shown is the one that acts, on every keyboard and in a
             // right-to-left language.
             let edit = try XCTUnwrap(ShownMenuKeys.contextMenu(in: hosting)?.items.first)
@@ -179,6 +185,33 @@ final class ShortcutKeysTests: XCTestCase {
                 XCTAssertTrue(
                     waitUntil(timeout: 5) { ShownMenuKeys.contextMenuItems(in: hosting) == [shown] + others },
                     "the menu shows \(ShownMenuKeys.contextMenuItems(in: hosting)) in place of \(shown)"
+                )
+            }
+        }
+    }
+
+    /// A dimmed item does nothing, so it names no key, neither one the Mac
+    /// shows nor one said in words, whether the item or the whole menu is
+    /// dimmed; the items beside it name theirs. It names its key as soon as it
+    /// can be chosen.
+    func testADimmedItemNamesNoKey() throws {
+        let manager = makeManager("dimmed")
+        let menu = DimmedMenu()
+        let size = NSSize(width: 200, height: 40)
+        let row = DimmedMenuRow(menu: menu, keys: manager.keys(in: .library))
+            .frame(width: size.width, height: size.height)
+            .namesShortcutKeys(of: manager, in: .library)
+        try withHostedView(row, size: size, until: { ShownMenuKeys.contextMenu(in: $0) != nil }) { hosting in
+            let states: [(dims: DimmedMenu.Part, shown: [String])] = [
+                (.items, ["Edit", "Up", "Down", "Info [⌘I]"]),
+                (.nothing, ["Edit [⌘E]", "Up (Shift + Command + Up Arrow)", "Down (Shift + Command + Down Arrow)", "Info [⌘I]"]),
+                (.everything, ["Edit", "Up", "Down", "Info"]),
+            ]
+            for (dims, shown) in states {
+                menu.dims = dims
+                XCTAssertTrue(
+                    waitUntil(timeout: 5) { ShownMenuKeys.contextMenuItems(in: hosting) == shown },
+                    "\(dims) dimmed, the menu shows \(ShownMenuKeys.contextMenuItems(in: hosting))"
                 )
             }
         }
@@ -327,5 +360,38 @@ final class ShortcutKeysTests: XCTestCase {
             installsEventMonitor: false,
             notificationCenter: NotificationCenter()
         )
+    }
+}
+
+// MARK: - A Menu Whose Items Can Be Dimmed
+
+/// Which items of `DimmedMenuRow`'s menu are dimmed now.
+private final class DimmedMenu: ObservableObject {
+    /// What is dimmed: nothing, three items one by one, or the whole menu.
+    enum Part {
+        case nothing, items, everything
+    }
+
+    @Published var dims = Part.items
+}
+
+/// A row whose context menu has items of both kinds, the row's own and the
+/// menu bar's, three of which `menu` dims, and one that only the whole menu
+/// dims.
+private struct DimmedMenuRow: View {
+    @ObservedObject var menu: DimmedMenu
+    /// The keys the menu bar's item is given.
+    let keys: ShortcutKeys
+
+    var body: some View {
+        Text("A row").contextMenu {
+            Group {
+                Button("Edit") {}.menuKey(.toggleEditMode).disabled(menu.dims == .items)
+                Button("Up") {}.menuKey(.moveBookUp).disabled(menu.dims == .items)
+                ShortcutMenuItem(.moveBookDown, titled: "Down", keys: keys).disabled(menu.dims == .items)
+                Button("Info") {}.menuKey(.showBookInfo)
+            }
+            .disabled(menu.dims == .everything)
+        }
     }
 }

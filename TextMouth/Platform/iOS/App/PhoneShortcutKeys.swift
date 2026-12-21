@@ -115,9 +115,10 @@ extension View {
 // MARK: - A Menu's Item
 
 /// A menu's item for a command: its name and, as the item's second line, the
-/// keys that run it on this screen, which VoiceOver reads after the name. The
-/// keys are read as the item is drawn, so the menu follows a changed key
-/// though what opens it is not drawn again.
+/// keys that run it on this screen, which VoiceOver reads after the name. A
+/// dimmed item, whose command does nothing now, names none. The keys are read
+/// as the item is drawn, so the menu follows a changed key though what opens
+/// it is not drawn again.
 struct PhoneMenuItem: View {
     /// The command's name.
     let title: String
@@ -130,7 +131,14 @@ struct PhoneMenuItem: View {
     /// Does the command.
     let perform: () -> Void
     /// The screen's keys (`View.phoneShortcuts(_:)`).
-    @Environment(\.shortcutKeys) private var keys
+    @Environment(\.shortcutKeys) private var screenKeys
+    /// Whether the item can be chosen now.
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// The keys the item names its own from.
+    private var keys: ShortcutKeys {
+        isEnabled ? screenKeys : ShortcutKeys()
+    }
 
     /// The item named `title`, for the command `shortcut`'s keys run;
     /// VoiceOver says `spoken` in place of the name when it is given.

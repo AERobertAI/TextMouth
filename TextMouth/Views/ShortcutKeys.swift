@@ -106,39 +106,43 @@ extension View {
         modifier(WindowShortcutKeys(shortcuts: shortcuts, kind: kind))
     }
 
-    /// Shows the keys that run `action`, of those `keys` gives, at the right
-    /// of a menu item (FR22), where VoiceOver reads them after the item's
-    /// name: the way the Mac shows a key when it can
-    /// (`ShortcutKeys.keyEquivalent(for:)`), and otherwise in the Shortcuts
-    /// tab's words, as a badge, which says "W twice", "Space or K", or a key
-    /// that must stay a text field's, and never acts. An item shows one or
-    /// the other, so no key is said twice, and nothing for a command no key
-    /// runs. The Mac's alone: the iPhone's menus show neither, and say their
-    /// keys in a second line (`PhoneMenuItem`).
-    func menuKey(_ action: ShortcutAction?, in keys: ShortcutKeys) -> some View {
-        let keyEquivalent = keys.keyEquivalent(for: action)
-        let words = keyEquivalent == nil ? keys.words(for: action) : nil
-        return keyboardShortcut(keyEquivalent).badge(words.map { Text(verbatim: $0) })
-    }
-
-    /// `menuKey(_:in:)` for a context menu's item, with its window's keys
-    /// (`EnvironmentValues.shortcutKeys`).
-    func menuKey(_ action: ShortcutAction?) -> some View {
-        modifier(WindowMenuKey(action: action))
+    /// Shows the keys that run `action` at the right of a menu item (FR22),
+    /// where VoiceOver reads them after the item's name: the way the Mac
+    /// shows a key when it can (`ShortcutKeys.keyEquivalent(for:)`), and
+    /// otherwise in the Shortcuts tab's words, as a badge, which says "W
+    /// twice", "Space or K", or a key that must stay a text field's, and
+    /// never acts. An item shows one or the other, so no key is said twice,
+    /// and nothing for a command no key runs. A dimmed item, which does
+    /// nothing now, names no key either, so `disabled(_:)` goes after this,
+    /// where the item sees it. The Mac's alone: the iPhone's menus show
+    /// neither, and say their keys in a second line (`PhoneMenuItem`).
+    /// - Parameter keys: The keys in force, for a menu bar item, which
+    ///   belongs to no window; nil, for a context menu's item, takes its
+    ///   window's (`EnvironmentValues.shortcutKeys`).
+    func menuKey(_ action: ShortcutAction?, in keys: ShortcutKeys? = nil) -> some View {
+        modifier(MenuItemKeys(action: action, keys: keys))
     }
 }
 
-/// Shows a context menu's item's keys, read from the window it opens in, so
-/// the menu follows a changed key though the row it belongs to is not drawn
-/// again (`LibraryBookListRow` compares only what it shows).
-private struct WindowMenuKey: ViewModifier {
+/// Shows a menu item's keys (`View.menuKey(_:in:)`). What surrounds the item
+/// is read as the menu is made, so a context menu follows a changed key
+/// though the row it belongs to is not drawn again (`LibraryBookListRow`
+/// compares only what it shows).
+private struct MenuItemKeys: ViewModifier {
     /// The action the item's command is, or nil for one no key can run.
     let action: ShortcutAction?
+    /// The keys in force the item was given, or nil for its window's.
+    let keys: ShortcutKeys?
     /// The window's keys in force.
-    @Environment(\.shortcutKeys) private var keys
+    @Environment(\.shortcutKeys) private var windowKeys
+    /// Whether the item can be chosen now.
+    @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
-        content.menuKey(action, in: keys)
+        let named = isEnabled ? keys ?? windowKeys : ShortcutKeys()
+        let keyEquivalent = named.keyEquivalent(for: action)
+        let words = keyEquivalent == nil ? named.words(for: action) : nil
+        content.keyboardShortcut(keyEquivalent).badge(words.map { Text(verbatim: $0) })
     }
 }
 

@@ -630,10 +630,11 @@ final class MenuKeyShortcutTests: XCTestCase {
     /// The Playback, Navigate, Bookmarks, and Book menus name their commands'
     /// keys while a reader is in front, and the Library menu its own while a
     /// Library window is: each key the shortcut manager takes, once, the way
-    /// `ShortcutKeys` says, which `ShortcutKeysTests` checks. With any other
-    /// window in front, or none, they name none, since the items of a hidden
-    /// menu still answer their key equivalents. The running app's menu bar is
-    /// only read. Skipped when this run's has no Library menu.
+    /// `ShortcutKeys` says, which `ShortcutKeysTests` checks. A dimmed item
+    /// names none, as Go to Page… is with no reader's pages to go to. With any
+    /// other window in front, or none, they name none, since the items of a
+    /// hidden menu still answer their key equivalents. The running app's menu
+    /// bar is only read. Skipped when this run's has no Library menu.
     func testTheWindowMenusNameTheirKeysWhileTheirWindowIsInFront() throws {
         guard Self.menu(titled: "Library") != nil else {
             throw XCTSkip("This run's menu bar has no Library menu")
@@ -649,6 +650,7 @@ final class MenuKeyShortcutTests: XCTestCase {
             (.reader, "Navigate", ShortcutAction.goBack.title, "[⌘[]"),
             (.reader, "Navigate", ShortcutAction.nextHeading.title, "(Option + Command + Down Arrow)"),
             (.reader, "Navigate", ShortcutAction.nextInFolder.title, ""),
+            (.reader, "Navigate", ShortcutAction.goToPage.title, ""),
             (.reader, "Bookmarks", ShortcutAction.previousBookmark.title, "[⌥⌘B]"),
             (.reader, "Book", ShortcutAction.reloadFromWeb.title, ""),
             (.library, "Library", ShortcutAction.speakInfo.title, "[⇧⌘I]"),
@@ -672,6 +674,32 @@ final class MenuKeyShortcutTests: XCTestCase {
                     "\(example.menu) > \(example.title) with \(name) in front"
                 )
             }
+        }
+        let goToPage = try XCTUnwrap(Self.menu(titled: "Navigate").flatMap { Self.item(ShortcutAction.goToPage.title, in: $0) })
+        XCTAssertFalse(goToPage.isEnabled, "Go to Page… is not dimmed, so it showed nothing about a dimmed item")
+        XCTAssertFalse(manager.bindingsFor(.goToPage).isEmpty, "Go to Page… has no key to leave out")
+    }
+
+    /// What VoiceOver is given for a window menu's item that says its keys in
+    /// words: its name, then the words, once. A key equivalent is no part of
+    /// it, since AppKit gives VoiceOver that apart. Skipped when this run's
+    /// menu bar has no Library menu.
+    func testAWindowMenusItemGivesVoiceOverItsNameThenItsKeys() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        putInFront(.library)
+        let expected: [(action: ShortcutAction, label: String)] = [
+            (.moveBookUp, "Move Book Up, Shift + Command + Up Arrow"),
+            (.speakFullInfo, "Speak Full Info, Shift + Command + I twice"),
+            (.speakInfo, "Speak Info"),
+        ]
+        for (action, label) in expected {
+            /// What the item gives VoiceOver now.
+            func given() -> String? {
+                Self.menu(titled: "Library").flatMap { Self.item(action.title, in: $0) }?.accessibilityLabel()
+            }
+            XCTAssertTrue(waitUntil(timeout: 5) { given() == label }, "\(String(describing: given())) in place of \(label)")
         }
     }
 
@@ -1008,15 +1036,17 @@ final class MenuKeyShortcutTests: XCTestCase {
     }
 
     /// Every item of the window menus that shows other keys than `manager`
-    /// has in force for its command, with a window of kind `front` in front:
-    /// what it shows, and what it should. A menu command's item is left out,
-    /// since it shows its own key (`View.menuCommandKey`).
+    /// has in force for its command, with a window of kind `front` in front,
+    /// or that shows any while it is dimmed: what it shows, and what it
+    /// should. A menu command's item is left out, since it shows its own key
+    /// (`View.menuCommandKey`).
     private static func wronglyKeyedItems(under manager: KeyboardShortcutManager, front: ShortcutWindowKind?) -> [String] {
         var wrong: [String] = []
         for (title, kind) in windowMenus {
-            let keys = manager.menuKeys(in: kind, front: front)
             for action in ShortcutAction.allCases where !action.isKeyEquivalent {
-                guard let shown = shownKeys(of: action.title, in: title) else { continue }
+                guard let item = Self.menu(titled: title).flatMap({ Self.item(action.title, in: $0) }) else { continue }
+                let shown = ShownMenuKeys.text(of: item)
+                let keys = item.isEnabled ? manager.menuKeys(in: kind, front: front) : ShortcutKeys()
                 let words = keys.words(for: action).map { "(\($0))" } ?? ""
                 let isKeyEquivalent = keys.keyEquivalent(for: action) != nil
                 let expected = isKeyEquivalent ? "[\(manager.bindingsFor(action)[0].displayString)]" : words
