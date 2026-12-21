@@ -681,6 +681,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         let fetch = StoreFetch(folder: folder, storeID: backup.storeID, staging: backup.staging)
         if racingRevision {
+            let carried = try XCTUnwrap(StoreFetch.pointer(in: book.tmbDirectory))
+            XCTAssertFalse(carried.files.contains { $0.path == source.lastPathComponent })
             let concurrent = Data("The meeting has been postponed.".utf8)
             let file = other.appendingPathComponent(source.lastPathComponent)
             try concurrent.write(to: file)

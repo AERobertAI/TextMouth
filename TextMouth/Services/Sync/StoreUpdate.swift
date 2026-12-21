@@ -193,6 +193,13 @@ extension StoreFetch {
         guard var carried = pointer else { return }
         let partial = carried.files.contains { !$0.onThisDevice }
         carried.files = carried.files.compactMap { file in
+            // A replacement now uses book.<extension>. Claiming the old
+            // source was still here let a racing update reinstall it and
+            // switch the row back before the first upload (B141).
+            if StoreBackup.couldBeCacheNamedSource(file.path),
+               !Self.isSafePackagePath(file.path) || !FileManager.default.fileExists(atPath: new.appendingPathComponent(file.path).path) {
+                return nil
+            }
             guard partial, file.role == "content" else { return file.onThisDevice ? file : nil }
             // A source with a reserved name goes (B135): once a version
             // left it out, its entry would be kept as a kept copy's.

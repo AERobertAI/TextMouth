@@ -422,8 +422,23 @@ struct StoreFetch: Sendable {
         lazy var source = recorded ?? StoredBookRecord.sourceName(in: package)
         lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
                                     uniquingKeysWith: { first, _ in first })
+        // Replace Existing carries the old pointer into a package with
+        // a new source. Until the first backup that source is here but
+        // unlisted. A peer can have revised the old name in the meantime.
+        lazy var hasReplacement: Bool = {
+            guard !pointer.files.isEmpty, let source, source != SyncPlaceholder.defaultContentName,
+                  !source.contains("/"), Self.isSafePackagePath(source), known[source] == nil,
+                  StoreBackup.travels(source) else { return false }
+            return FileManager.default.fileExists(atPath: package.appendingPathComponent(source).path)
+        }()
         var conflicts: [StoreManifest.File] = []
         manifest.files = try manifest.files.compactMap { file in
+            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path), hasReplacement {
+                // Save the peer's version without giving the book two
+                // sources or pointing its row away from the replacement.
+                conflicts.append(file)
+                return nil
+            }
             if file.role == "content", file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
                let prior = known[file.path],
                prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) {
