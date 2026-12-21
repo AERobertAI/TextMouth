@@ -17,6 +17,10 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
+    /// Escape can answer a sheet that has no other shortcuts. A text
+    /// field need not resign first, and the window keeps no sheet alive.
+    let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
+
     /// Pushed screens and screens under sheets cannot answer.
     private var shortcutHost: PhoneShortcutHost? {
         shortcutHosts.allObjects.first { $0.acceptsKeys }
@@ -36,7 +40,15 @@ final class MagicTapWindow: UIWindow {
     /// original modifiers, or reinterpret a cached command on a new screen.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
-            guard let key = press.key, permits(press), let host = shortcutHost else { return true }
+            guard let key = press.key, permits(press) else { return true }
+            // Offer a plain Escape to the front sheet alone. Even if its
+            // handler opens a question, this same press can go no further.
+            if PhoneKeyPresses.isSheetEscape(key.keyCode, flags: key.modifierFlags),
+               let answer = escapeHosts.allObjects.first(where: { $0.belongsToFrontScreen })?.action {
+                answer()
+                return false
+            }
+            guard let host = shortcutHost else { return true }
             if let binding = KeyBinding.phoneKey(key),
                host.press(binding, at: press.timestamp) { return false }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,
@@ -187,6 +199,11 @@ struct PhoneKeyPresses {
     private var held = Set<UIKeyboardHIDUsage>()
     private var taken = Set<UIKeyboardHIDUsage>()
     private var protectedUntil: TimeInterval = -.infinity
+
+    /// Do not turn a shortcut or a VoiceOver command into a dismissal.
+    static func isSheetEscape(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags) -> Bool {
+        code == .keyboardEscape && flags.isEmpty
+    }
 
     /// Recognize both VoiceOver modifiers even when UIKit reports no flags
     /// on the letter. A plain Control or Option remains usable by itself.

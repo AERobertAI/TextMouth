@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Where every sheet puts its buttons, and how it names them: the one place
 /// the placement is decided, so changing it back is one line.
@@ -53,5 +54,44 @@ struct PhoneSheetButton: ToolbarContent {
                 .accessibilityHint(hint)
                 .disabled(!isEnabled)
         }
+    }
+}
+
+extension View {
+    /// Give the sheet's own answer to both a scrub and a plain Escape.
+    /// The title bar needs no extra button, and a field keeps its focus.
+    func phoneSheetEscape(perform action: @escaping @MainActor () -> Void) -> some View {
+        accessibilityAction(.escape) { action() }
+            .background(PhoneSheetEscape(action: action).frame(width: 0, height: 0))
+    }
+}
+
+/// Tell the window which screen can still answer. An obscured screen
+/// may remain mounted until the sheet above it has disappeared.
+private struct PhoneSheetEscape: UIViewRepresentable {
+    let action: @MainActor () -> Void
+
+    /// A witness has neither a target for touches nor an accessibility element.
+    func makeUIView(context: Context) -> PhoneSheetEscapeHost {
+        let host = PhoneSheetEscapeHost()
+        host.isUserInteractionEnabled = false
+        host.isAccessibilityElement = false
+        return host
+    }
+
+    /// The answer changes while a recording, edit or export is under way.
+    func updateUIView(_ host: PhoneSheetEscapeHost, context: Context) {
+        host.action = action
+    }
+}
+
+/// The app's window holds the witness weakly. SwiftUI owns its lifetime.
+final class PhoneSheetEscapeHost: UIView {
+    var action: (@MainActor () -> Void)?
+
+    /// Bind only while present. Never leave a second action on a dismissed screen.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        (window as? MagicTapWindow)?.escapeHosts.add(self)
     }
 }

@@ -6,6 +6,21 @@ import XCTest
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
 final class PhoneShortcutTests: XCTestCase {
+    /// Only a new, unmodified Escape may reach a sheet. A repeat can
+    /// never remove its parent, even if the first press closed the child.
+    func testSheetEscapeLeavesOtherKeysAndModifiersAlone() {
+        XCTAssertTrue(PhoneKeyPresses.isSheetEscape(.keyboardEscape, flags: []))
+        XCTAssertFalse(PhoneKeyPresses.isSheetEscape(.keyboardReturnOrEnter, flags: []))
+        for flag: UIKeyModifierFlags in [.alphaShift, .control, .alternate, .command, .shift, [.control, .alternate]] {
+            XCTAssertFalse(PhoneKeyPresses.isSheetEscape(.keyboardEscape, flags: flag))
+        }
+        var keys = PhoneKeyPresses()
+        XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 1))
+        XCTAssertFalse(keys.take(.keyboardEscape, flags: [], at: 2))
+        keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 3)
+        XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 4))
+    }
+
     /// Help has a dedicated chord that cannot be stolen by a recorded key.
     func testHelpRequiresExplicitCommand() {
         XCTAssertEqual(PhoneShortcuts.help, KeyBinding(key: "/", command: true))

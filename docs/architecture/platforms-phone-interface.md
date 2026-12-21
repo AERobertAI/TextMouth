@@ -72,11 +72,16 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The height is twelve lines at the text size, at most 55% of the reader's scrolling column (`PhoneReaderControls.bookContentHeight`), so Play stays on the first screen and a finger has something outside the text to scroll by.
 
 ## PhoneEscapePolicy
-<!-- id: phone-escape-policy; keys: two-finger scrub, escape gesture, import question, navigation Back, search field; src: TextMouth/Phone/PhoneEscapePolicy.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Import/PhoneImportQuestionSheet.swift, TextMouthProductionTests/PhoneEscapePolicyTests.swift -->
+<!-- id: phone-escape-policy; keys: two-finger scrub, escape gesture, import question, navigation Back, search field; src: TextMouth/Phone/PhoneEscapePolicy.swift, TextMouth/Platform/iOS/Views/PhoneSheetButton.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Import/PhoneImportQuestionSheet.swift, TextMouthProductionTests/PhoneEscapePolicyTests.swift -->
 
 - VoiceOver's escape gesture is the two-finger scrub.
   - The system already pops a pushed screen (the reader, a folder) through the navigation stack's Back.
   - It closes a sheet unless the sheet turned off its interactive dismissal.
+- `phoneSheetEscape` takes one action for the scrub and a hardware keyboard's Escape.
+  A view in the background, `PhoneSheetEscapeHost`, gives `MagicTapWindow` the action without taking keyboard or VoiceOver focus.
+  The window holds these views weakly and asks only one in the front controller after its presentation has finished.
+  A sheet or an alert above it keeps the key.
+  The same check protects the [screen's other keys](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone).
 - The import question turns it off (`interactiveDismissDisabled(true)`), so only an answer settles it.
   A scrub on the question must leave it open.
 - New from Text asks before a scrub discards nonblank text.

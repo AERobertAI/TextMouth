@@ -179,12 +179,7 @@ final class PhoneShortcutHost: UIView {
     /// Only the top presented controller's descendants can answer, never
     /// an underlying reader behind an alert, picker or recording sheet.
     var acceptsKeys: Bool {
-        guard let window = window as? MagicTapWindow, window.isKeyWindow,
-              window.windowScene?.activationState == .foregroundActive,
-              !showingList(), shortcuts?.available() == true, var top = window.rootViewController else { return false }
-        while let next = top.presentedViewController { top = next }
-        return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
-            && isDescendant(of: top.view) && !window.editingText
+        belongsToFrontScreen && !showingList() && shortcuts?.available() == true && window?.editingText == false
     }
 
     /// Build the index once per screen and edit, without installing a Mac
@@ -234,6 +229,17 @@ final class PhoneShortcutHost: UIView {
 }
 
 extension UIView {
+    /// A pending modal presentation or dismissal takes the old screen
+    /// out of the responder chain before SwiftUI removes its views.
+    var belongsToFrontScreen: Bool {
+        guard let window = window as? MagicTapWindow, window.isKeyWindow,
+              window.windowScene?.activationState == .foregroundActive,
+              var top = window.rootViewController else { return false }
+        while let next = top.presentedViewController { top = next }
+        return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
+            && isDescendant(of: top.view)
+    }
+
     /// A hardware keyboard can leave the software keyboard entirely hidden.
     /// Look for the actual first responder, including SwiftUI's text fields.
     var editingText: Bool {
@@ -297,7 +303,7 @@ private struct PhoneShortcutList: View {
             .toolbar {
                 PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
             }
-            .accessibilityAction(.escape) { dismiss() }
+            .phoneSheetEscape { dismiss() }
         }
     }
 }

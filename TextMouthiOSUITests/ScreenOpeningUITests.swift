@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Opens the screens that no other interface test opens, and leaves each again. One that only compiled and passed its
@@ -68,10 +69,35 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(deselect.exists, "The book is no longer checked:\n\(app.debugDescription)")
     }
 
-    /// A hardware keyboard's Command-slash lists the Library's shortcuts, and the list's Close button closes it. Escape
-    /// doesn't yet (FU78): it never reached the app while the list showed (run 50678983438). Command-slash works a
-    /// second time: the window once missed every key's release, and refused a key it had taken before.
+    /// Three different panel buttons have the same key. The reader and its
+    /// shortcuts must be ready again after each presentation, including
+    /// when Escape has already been pressed once in this launch.
+    func testEscapeReturnsToTheReaderFromThreeKeyboardOpenedSheets() throws {
+        try requireSound("Sending the reader's keyboard shortcuts")
+        let app = try launchIntoTheReader()
+
+        /// Wait for both transitions. A sheet that vanished as it opened
+        /// would otherwise make a broken shortcut look as if it worked.
+        func openAndClose(_ title: String, key: String, button: String) throws {
+            try waitUntilStill(app)
+            app.typeKey(key, modifierFlags: [.command, .shift])
+            let bar = app.navigationBars[title]
+            assertStaysOpen(bar, in: app)
+            XCTAssertTrue(bar.buttons[button].exists, "Missing \(button) in \(title)")
+            try pressHardwareEscape()
+            XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience), "Escape left \(title) open:\n\(app.debugDescription)")
+            XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "Leaving \(title) closed the reader")
+        }
+
+        try openAndClose("Sleep Timer", key: "t", button: "Close")
+        try openAndClose("Headings", key: "h", button: "Back to Book")
+        try openAndClose("Bookmarks", key: "b", button: "Done")
+    }
+
+    /// Close and Escape both leave the shortcuts. Command-slash must work
+    /// again after its first release, even in the same launch.
     func testCommandSlashListsTheShortcuts() throws {
+        try requireSound("Sending the Library's keyboard shortcuts")
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "No Library:\n\(app.debugDescription)")
         app.typeKey("/", modifierFlags: .command)
@@ -84,8 +110,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         app.typeKey("/", modifierFlags: .command)
         XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "A second Command-slash did nothing:\n\(app.debugDescription)")
-        list.buttons["Close"].tap()
-        XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Close left the list open:\n\(app.debugDescription)")
+        try pressHardwareEscape()
+        XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Escape left the list open:\n\(app.debugDescription)")
     }
 }
 
@@ -94,5 +120,48 @@ extension TextMouthUITestCase {
     func assertStaysOpen(_ bar: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(bar.appears(within: Self.patience), "The screen never opened:\n\(app.debugDescription)", file: file, line: line)
         XCTAssertFalse(bar.waitForNonExistence(timeout: 3), "The screen closed by itself:\n\(app.debugDescription)", file: file, line: line)
+    }
+}
+
+/// XCTest's typeKey(.escape) reported a press but sent no key to the app
+/// on iOS 27.2 (run 50719219487). Send the keyboard usage itself, as
+/// WebDriverAgent does for device buttons. The two selectors are private
+/// to the test runner. Neither the app nor a framework it ships uses them.
+@objc private protocol KeyboardTestEvent {
+    /// Ask XCTest to make a hardware event, independent of text input.
+    @objc(deviceEventWithPage:usage:duration:)
+    optional func makeTestKey(page: UInt32, usage: UInt32, duration: TimeInterval) -> NSObject
+
+    /// Deliver the event through the same device as the rest of the interface test.
+    @objc(performDeviceEvent:error:)
+    optional func performTestKey(_ event: NSObject, error: AutoreleasingUnsafeMutablePointer<NSError?>) -> Bool
+}
+
+extension TextMouthUITestCase {
+    /// Decline an unavailable or changed test interface before sending
+    /// either selector. The type encoding's offset numbers vary by ABI.
+    private func testKeySignature(_ method: Method?) -> String? {
+        guard let method, let types = method_getTypeEncoding(method) else { return nil }
+        return String(cString: types).filter { !$0.isNumber }
+    }
+
+    /// The keyboard usage page is 7. A single down and up of usage 41
+    /// is bare Escape. Check both the runner's answer and the screen.
+    func pressHardwareEscape() throws {
+        try requireSound("Sending a keyboard Escape")
+        let type: AnyClass = try XCTUnwrap(NSClassFromString("XCDeviceEvent"))
+        let create = #selector(KeyboardTestEvent.makeTestKey(page:usage:duration:))
+        let deliver = #selector(KeyboardTestEvent.performTestKey(_:error:))
+        let factorySignature = testKeySignature(class_getClassMethod(type, create))
+        let sendSignature = testKeySignature(class_getInstanceMethod(XCUIDevice.self, deliver))
+        guard factorySignature == "@@:IId", sendSignature == "B@:@^@" || sendSignature == "c@:@^@" else {
+            XCTFail("XCTest's device key interface changed (\(factorySignature ?? "missing"), \(sendSignature ?? "missing"))")
+            return
+        }
+        let usage = UInt32(UIKeyboardHIDUsage.keyboardEscape.rawValue)
+        let event = try XCTUnwrap((type as AnyObject).makeTestKey?(page: 7, usage: usage, duration: 0.1))
+        var reason: NSError?
+        let sent = (XCUIDevice.shared as AnyObject).performTestKey?(event, error: &reason)
+        XCTAssertEqual(sent, true, "Sending Escape failed. \(reason?.localizedDescription ?? "No response from XCTest.")")
     }
 }

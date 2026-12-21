@@ -108,6 +108,7 @@ struct PhoneBookmarksSheet: View {
                     noteSheetView(sheet)
                 }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneBookmarksVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -344,18 +345,22 @@ private struct PhoneBookmarkNoteSheet: View {
                     .openingControl($fieldHasVoiceOver)
                     .accessibilityLabel(PhoneBookmarksVocabulary.noteLabel)
                     .accessibilityHint(hint ?? "")
-                Button(PhoneBookmarksVocabulary.cancel) {
-                    onCancel()
-                    dismiss()
-                }
+                Button(PhoneBookmarksVocabulary.cancel, action: cancel)
                 Button(doneTitle, action: finish)
             }
             .voiceOverLands(on: $fieldHasVoiceOver)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .phoneSheetEscape(perform: cancel)
             .onAppear { note = startingNote }
             .background(VoiceOverArrivalRunner { fieldHasKeyboard = true }.accessibilityHidden(true))
         }
+    }
+
+    /// Return to the note's opener without applying the draft.
+    private func cancel() {
+        onCancel()
+        dismiss()
     }
 
     /// Keeps the note and closes the sheet.

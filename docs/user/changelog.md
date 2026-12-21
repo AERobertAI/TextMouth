@@ -4,6 +4,12 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.11 (date to come)
+
+### Keyboard and VoiceOver on the iPhone
+
+- On the iPhone, a hardware keyboard's Escape closes the list of shortcuts, Sleep Timer, Headings and Bookmarks.
+
 ## 0.6.10 (date to come)
 
 Update TextMouth on every device together.

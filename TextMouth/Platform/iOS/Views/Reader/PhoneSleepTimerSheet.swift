@@ -67,6 +67,7 @@ struct PhoneSleepTimerSheet: View {
                 .onAppear { proxy.scrollTo(openingFocus) }
                 .voiceOverLands(on: openingFocus, $focus, row: openingRow) { proxy.scrollTo(openingFocus) }
             }
+            .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneSleepTimerVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
