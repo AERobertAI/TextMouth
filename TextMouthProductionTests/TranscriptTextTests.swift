@@ -993,7 +993,8 @@ final class TranscriptTextTests: XCTestCase {
     /// The iPhone's Book content turns the cursor, which counts time in a
     /// transcribed audiobook, into a place in the text shown, and a place
     /// there into the time its sentence was heard. Once the transcript is
-    /// gone the two are one count, as in a text book.
+    /// gone the two are one count, as in a text book, and the snapshot the
+    /// screen follows tells the one text from the other.
     func testTheCursorIsAPlaceInTheTextShownAndBack() throws {
         let world = try makeIntegrationWorld("Transcript Places")
         let book = try world.makeSilentAudioBook(
@@ -1012,8 +1013,10 @@ final class TranscriptTextTests: XCTestCase {
             "a place inside the second sentence is not the time it begins"
         )
 
+        let before = PhoneReaderSnapshot(of: reader)
         reader.showTranscript(nil)
 
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before, "Book content is not told that its text has gone")
         XCTAssertEqual(reader.cursorInShownText, 30)
         XCTAssertEqual(ReaderViewModel.cursorOffset(of: try XCTUnwrap(reader.content), chapterIndex: 0, textOffset: 45), 45)
     }

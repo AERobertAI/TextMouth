@@ -21,16 +21,16 @@ final class PhoneBookTextViewTests: XCTestCase {
     /// How many times the model asked the session to play.
     private var plays = 0
 
-    /// The sentence heard `second` seconds into the recording.
-    private func sentence(_ second: Int) -> String {
-        "Boat \(1_000 + second) is back in the harbour."
+    /// The sentence heard `second` seconds into the recording. `place` is a word the tests change.
+    private func sentence(_ second: Int, place: String = "harbour") -> String {
+        "Boat \(1_000 + second) is back in the \(place)."
     }
 
-    /// A transcript of the sentences.
-    private func transcript() -> TranscriptText {
+    /// A transcript of the sentences, naming `place`, whose text has the digest `digest`.
+    private func transcript(place: String = "harbour", digest: String = "first") -> TranscriptText {
         var text = ""
         let sentences = (0..<Self.sentenceCount).map { second in
-            let words = sentence(second)
+            let words = sentence(second, place: place)
             defer { text += words + " " }
             return BookContentSentenceIndex(
                 characterOffset: text.utf16.count, characterCount: words.utf16.count,
@@ -39,7 +39,7 @@ final class PhoneBookTextViewTests: XCTestCase {
         }
         let chapters = [Chapter(title: "Harbour Survey", text: text)]
         let reading = BookContentIndex.build(fromChapters: chapters, format: .markdown)
-        let file = FileFingerprint(stamp: FileStamp(byteCount: 1, modificationTimeNanoseconds: 1), digest: "first")
+        let file = FileFingerprint(stamp: FileStamp(byteCount: 1, modificationTimeNanoseconds: 1), digest: digest)
         return TranscriptText(chapters: chapters, index: BookContentTranscriptIndex(
             version: BookContentTranscriptIndex.currentVersion,
             transcript: TranscriptNote(version: 1, locale: "en-US", createdAt: Date(timeIntervalSince1970: 1_790_000_000)),
@@ -91,11 +91,17 @@ final class PhoneBookTextViewTests: XCTestCase {
         XCTAssertTrue(view.text.hasPrefix(words), "Book content begins \"\(view.text.prefix(60))\"", line: line)
     }
 
-    /// The text begins at the sentence heard.
-    func testItShowsTheTranscriptAtTheSentenceHeard() {
-        let (view, _) = makeView()
+    /// The text begins at the sentence heard, and a transcript that takes the place of another, as a cleanup's does, is
+    /// shown at once, at the same sentence.
+    func testItShowsTheTranscriptAtTheSentenceHeardAndThenTheNewOne() {
+        let (view, reader) = makeView()
 
         assertBegins(view, with: sentence(3))
+
+        reader.showTranscript(transcript(place: "marina", digest: "second"))
+        view.snapshotChanged(to: PhoneReaderSnapshot(of: reader))
+
+        assertBegins(view, with: sentence(3, place: "marina"))
     }
 
     /// A page turned while the book is paused, as VoiceOver's Read All turns it, takes the book to the time the page's

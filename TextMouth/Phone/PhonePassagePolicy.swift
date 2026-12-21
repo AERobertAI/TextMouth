@@ -14,7 +14,8 @@ import Foundation
 enum PhonePassagePolicy {
     /// What happened, that may change the passage.
     enum Event: Equatable, Sendable {
-        /// The book has loaded.
+        /// The book has loaded, or its text was replaced while it is open:
+        /// edited, or an audiobook's transcript made, cleaned up, or deleted.
         case loaded
         /// The book paused or stopped: the passage starts at the sentence just
         /// spoken.

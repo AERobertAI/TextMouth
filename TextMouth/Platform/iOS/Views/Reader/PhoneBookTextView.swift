@@ -186,12 +186,14 @@ final class PhoneBookTextView: UITextView {
 
     // MARK: - What Changes the Text
 
-    /// A new snapshot: the book loaded, paused, or changed to the next one.
+    /// A new snapshot: the book loaded, paused, or changed to the next one, or
+    /// its text was replaced.
     func snapshotChanged(to snapshot: PhoneReaderSnapshot?) {
         let previous = lastSnapshot
         lastSnapshot = snapshot
         guard let snapshot else { return }
-        if previous?.bookID != snapshot.bookID || previous?.isLoading != snapshot.isLoading || shown == nil {
+        if previous?.bookID != snapshot.bookID || previous?.isLoading != snapshot.isLoading
+            || previous?.textDigest != snapshot.textDigest || shown == nil {
             passageEvent(.loaded)
         } else if previous?.isPlaying == true, !snapshot.isPlaying {
             passageEvent(.paused)

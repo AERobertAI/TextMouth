@@ -345,6 +345,7 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         var closed = false
         model.onClose = { closed = true }
         await model.load()
+        let before = PhoneReaderSnapshot(of: reader)
 
         await model.apply()
 
@@ -358,6 +359,7 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(saved.cleanedUp?.corrections, 2)
         XCTAssertEqual(saved.cleanedUp?.rules, "built-in")
         XCTAssertEqual(reader.content?.transcript?.chapterText(0)?.contains("jetty"), true, "the reader shows the text from before")
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before, "the iPhone's Book content is not told of the new text")
     }
 
     /// A cleaned transcript's sheet says when it was cleaned up, offers Undo

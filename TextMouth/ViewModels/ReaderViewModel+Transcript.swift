@@ -63,4 +63,11 @@ extension ReaderViewModel {
     nonisolated static func cursorOffset(of content: DocumentContent, chapterIndex: Int, textOffset: Int) -> Int {
         content.transcript?.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex) ?? textOffset
     }
+
+    /// What tells the text shown from any other: the digest of the content.md
+    /// it was read from, which changes as an open book is edited, or as its
+    /// transcript is made, cleaned up, or deleted. Nil with no such file.
+    var shownTextDigest: String? {
+        (content?.transcript?.index.textCacheFingerprint ?? content?.contentIndex.textCacheFingerprint)?.cache.digest
+    }
 }
