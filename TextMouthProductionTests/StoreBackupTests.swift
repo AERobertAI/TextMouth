@@ -565,11 +565,13 @@ final class StoreBackupTests: XCTestCase {
     }
 
     /// 0.6.9 can leave a former file of the book in its package, one named like the text cache, which its pointer calls
-    /// the book's. That file is no version of the book: with the real one gone, nothing goes up.
+    /// the book's. Its name comes first here, so the look for the book's files finds it and stops. It is no version of
+    /// the book, though: with the real file gone, nothing goes up.
     func testAFormerFileDoesNotGoUpInPlaceOfTheLostOne() throws {
         let sandbox = try makeSandboxDirectory("store-backup-lost-beside-a-former-file")
         let package = try makePackage(in: sandbox)
-        let file = package.appendingPathComponent("book.epub"), former = package.appendingPathComponent("content.md.notes.txt")
+        let file = package.appendingPathComponent("notes.epub"), former = package.appendingPathComponent("content.md.notes.txt")
+        try FileManager.default.moveItem(at: package.appendingPathComponent("book.epub"), to: file)
         let book = Book(id: bookID, title: "T", format: .epub, filePath: file.path, md5Hash: "t", tmbDirectoryName: package.lastPathComponent)
         try book.makeBookInfo().saveRecord(to: package)
         let (backup, drive) = makeBackup(sandbox)
@@ -582,8 +584,10 @@ final class StoreBackupTests: XCTestCase {
             path: former.lastPathComponent, sha256: try FileDigest.sha256(of: former), size: 18,
             modified: StoreFetch.modified(former), onThisDevice: true
         ))
+        pointer.files.sort { $0.path < $1.path }
         try StoreFetch.write(pointer, in: package)
         try FileManager.default.removeItem(at: file)
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
         XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
         XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
     }

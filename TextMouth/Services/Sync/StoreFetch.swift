@@ -87,19 +87,20 @@ extension StorePointer {
         return !FileManager.default.fileExists(atPath: package.appendingPathComponent(original).path)
     }
 
-    /// This pointer with the book's own files away, when it says that all of them are here and every one is gone:
-    /// someone deleted them outside TextMouth, and a download brings them back. While one is left, the ones gone are
+    /// This pointer with the book's own files away, when it says that all of them are here and none is left: someone
+    /// deleted them outside TextMouth, and a download brings them back. While one is left, the ones gone are
     /// deletions, which the book's next version uploads (B38). So is one gone from a book whose others are away
     /// already: it was deleted before Remove Download took them.
     ///
-    /// Every read of a pointer asks, so a book that is whole costs one look, however many tracks it has.
+    /// Every read of a pointer asks, so a book whose first file is there costs that one look, however many it has.
     /// - Parameters:
-    ///   - isGone: Whether the package certainly lacks the file at a path. Asked of each own file until one is there.
-    ///   - holdsAnother: Whether the package holds a file of the book's own under a name this pointer doesn't know, as
-    ///     after Replace Existing. Asked last, and only with every file gone.
-    func markingDeletedBookAway(isGone: (String) -> Bool, holdsAnother: () -> Bool) -> StorePointer {
+    ///   - isGone: Whether the package certainly lacks the file at a path. Asked of the first of the book's own.
+    ///   - holdsBookFile: Whether the package holds any file of the book's own, also one this pointer doesn't name, as
+    ///     after Replace Existing. Asked only when the first is gone.
+    func markingDeletedBookAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool) -> StorePointer {
+        guard let first = files.first(where: { $0.role == "content" }), first.onThisDevice, isGone(first.path) else { return self }
         let own = files.indices.filter { files[$0].role == "content" }
-        guard !own.isEmpty, own.allSatisfy({ files[$0].onThisDevice && isGone(files[$0].path) }), !holdsAnother() else { return self }
+        guard own.allSatisfy({ files[$0].onThisDevice }), !holdsBookFile() else { return self }
         var pointer = self
         for index in own { pointer.files[index].onThisDevice = false }
         return pointer
@@ -187,7 +188,7 @@ struct StoreFetch: Sendable {
         }
         return pointer.markingDeletedBookAway(
             isGone: { MaintenanceFileAccess.live.isGone(package.appendingPathComponent($0)) },
-            holdsAnother: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
+            holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
         )
     }
 

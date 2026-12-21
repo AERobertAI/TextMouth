@@ -1378,10 +1378,9 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
-    /// Every read of a pointer looks whether the book's files are there, so the look stops at the first one found: one
-    /// for a whole book, however many tracks it has, and never two of one track. The package is listed once, and only
-    /// when none is there.
-    func testLookingForABooksFilesStopsAtTheFirstOneFound() throws {
+    /// Every read of a pointer looks whether the book's files are there. A book whose first file is costs that one look,
+    /// however many tracks it has. Only one whose first file is gone has its package listed, once.
+    func testABookWhoseFirstFileIsHereCostsOneLook() throws {
         let tracks = (1...200).map { "audio/\($0).mp3" }
         let whole = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: bookID, manifest: "m", uploaded: "m",
@@ -1389,33 +1388,30 @@ final class StoreFetchTests: XCTestCase {
                 StorePointer.File(path: $0, sha256: "", size: 1, modified: 1, onThisDevice: true)
             }
         )
-        /// Reads `pointer` with only the files `here` in the package, and with `another` one it doesn't know.
-        func read(_ pointer: StorePointer, here: [String], another: Bool = false) -> (pointer: StorePointer, asked: [String], listings: Int) {
-            var asked: [String] = [], listings = 0
+        /// Reads `pointer` with only the files `here` in the package: the pointer, the looks, and the listings.
+        func read(_ pointer: StorePointer, here: [String]) -> (pointer: StorePointer, looks: Int, listings: Int) {
+            var looks = 0, listings = 0
             let read = pointer.markingDeletedBookAway(
-                isGone: { asked.append($0); return !here.contains($0) },
-                holdsAnother: { listings += 1; return another }
+                isGone: { looks += 1; return !here.contains($0) },
+                holdsBookFile: { listings += 1; return !here.isEmpty }
             )
-            return (read, asked, listings)
+            return (read, looks, listings)
         }
-        let first = try XCTUnwrap(tracks.first), last = try XCTUnwrap(tracks.last)
-        for (here, asked) in [(tracks, [first]), ([last], tracks)] {
+        // The last case holds a file under a name the pointer doesn't know.
+        for (here, listings) in [(tracks, 0), (Array(tracks.dropFirst()), 1), (["audio/new.mp3"], 1)] {
             let look = read(whole, here: here)
             XCTAssertEqual(look.pointer, whole)
-            XCTAssertEqual(look.asked, asked)
-            XCTAssertEqual(look.listings, 0)
+            XCTAssertEqual(look.looks, 1)
+            XCTAssertEqual(look.listings, listings)
         }
-        let renamed = read(whole, here: [], another: true)
-        XCTAssertEqual(renamed.pointer, whole, "a file under a new name is the book's own")
-
         let deleted = read(whole, here: [])
         XCTAssertEqual(deleted.pointer.files.filter { !$0.onThisDevice }.map(\.path), tracks)
-        XCTAssertEqual(deleted.asked, tracks)
+        XCTAssertEqual(deleted.looks, 1)
         XCTAssertEqual(deleted.listings, 1)
         // Now the tracks are away, as Remove Download leaves them: nothing is looked for.
         let away = read(deleted.pointer, here: [])
         XCTAssertEqual(away.pointer, deleted.pointer)
-        XCTAssertTrue(away.asked.isEmpty)
+        XCTAssertEqual(away.looks, 0)
         XCTAssertEqual(away.listings, 0)
     }
 

@@ -359,11 +359,12 @@ final class StoreRemovalTests: XCTestCase {
     }
 
     /// A transcript or a track deleted here, whose deletion has yet to go up, stays deleted when the book's download is
-    /// removed and brought back, and then goes up. Marked away with the files a removal takes, it came back (B38).
+    /// removed and brought back, and then goes up. Marked away with the files a removal takes, it came back (B38). The
+    /// track is the first, where the look for the book's files begins (B149).
     func testAFileDeletedHereStaysDeletedThroughARemovalAndADownload() async throws {
-        let deleted = ["transcript.json", "audio/02.mp3"]
+        let deleted = ["transcript.json", "audio/01.mp3"]
         let world = try makeWorld(content: [
-            "audio/01.mp3": text, "audio/02.mp3": Data("the second track".utf8), "transcript.json": Data("{}".utf8),
+            "audio/01.mp3": Data("the first track".utf8), "audio/02.mp3": text, "transcript.json": Data("{}".utf8),
             "bookInfo.json": Data("{\"title\":\"Mine\"}".utf8),
         ])
         for path in deleted { try FileManager.default.removeItem(at: world.file(path)) }
@@ -373,12 +374,12 @@ final class StoreRemovalTests: XCTestCase {
         world.letTheCopyArrive()
         let fetch = StoreFetch(folder: world.folder, storeID: world.storeID, staging: world.staging)
         try await fetch.fetch(package: world.package)
-        XCTAssertEqual(try Data(contentsOf: world.file("audio/01.mp3")), text)
+        XCTAssertEqual(try Data(contentsOf: world.file("audio/02.mp3")), text)
         for path in deleted { XCTAssertFalse(FileManager.default.fileExists(atPath: world.file(path).path), "\(path) came back") }
         XCTAssertTrue(StoreBackup.looksChanged(world.package, since: try XCTUnwrap(StoreFetch.pointer(in: world.package))))
         let backup = StoreBackup(folder: world.folder, storeID: world.storeID, staging: world.staging)
         let next = try backup.back(up: world.package, bookID: bookID)
-        XCTAssertEqual(next.manifest.files.map(\.path), ["audio/01.mp3", "bookInfo.json"])
+        XCTAssertEqual(next.manifest.files.map(\.path), ["audio/02.mp3", "bookInfo.json"])
     }
 
     /// A book the backup still has queued, or whose upload is awaited, or that the registers do not hold, is not freed.
