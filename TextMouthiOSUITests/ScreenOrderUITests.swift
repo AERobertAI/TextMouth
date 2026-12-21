@@ -18,6 +18,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     /// A choice replaces the value controls under Condition 1. The editor
     /// must keep its other unsaved edits and read the updated test as a whole.
+    /// Each list starts VoiceOver on the choice in force (FR109).
     func testViewEditorKeepsTheDraftAcrossChoiceSheets() throws {
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
@@ -25,23 +26,29 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         let editor = app.navigationBars["New View"]
         tap(app.buttons["New View…"], until: editor, in: app, what: "New View…")
 
+        // The choice that TextMouth marks to send VoiceOver to, by the app's `voiceOverFocusID`. Without VoiceOver only the
+        // mark shows; that VoiceOver follows it is `PhoneChoicesVoiceOverUITests`'s.
+        let start = app.buttons["vo-focus-target"]
+
         /// A navigation bar with the row's title distinguishes the list
         /// from a pop-up. Wait for the presenter to finish dismissing it.
-        func choose(_ value: String, from row: String) {
+        /// The list starts on `current`, nil where no choice is in force.
+        func choose(_ value: String, from row: String, startingOn current: String?) {
             let bar = app.navigationBars[row]
             tap(app.buttons[row], until: bar, in: app, what: row)
             let option = app.buttons[value]
             XCTAssertTrue(option.appears(within: Self.patience))
+            XCTAssertEqual(start.exists ? start.label : nil, current, "The start of \(row)'s list")
             option.tap()
             XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
             XCTAssertTrue(editor.appears(within: Self.patience))
         }
 
-        choose("Any Condition", from: "Match")
-        choose("Format", from: "Add Condition")
+        choose("Any Condition", from: "Match", startingOn: "All Conditions")
+        choose("Format", from: "Add Condition", startingOn: nil)
         XCTAssertTrue(app.buttons["Condition 1 format"].appears(within: Self.patience))
-        choose("Reading State", from: "Condition 1")
-        choose("Finished", from: "Condition 1 reading state")
+        choose("Reading State", from: "Condition 1", startingOn: "Format")
+        choose("Finished", from: "Condition 1 reading state", startingOn: "Unopened")
         XCTAssertFalse(app.buttons["Condition 1 format"].exists)
         XCTAssertEqual(app.buttons["Match"].value as? String, "Any Condition")
         XCTAssertEqual(app.buttons["Condition 1"].value as? String, "reading state is Finished")
