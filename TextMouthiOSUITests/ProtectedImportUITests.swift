@@ -20,11 +20,12 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     /// The field as VoiceOver names it when it lands there, and after a wrong password.
     private static let field = "Add protected books, Password"
     private static let refusedField = "Wrong password. Try again. Password"
-    /// The heading of the question a reader asks about a book that came in locked.
+    /// The heading and the field of the question a reader asks about a book that came in locked.
     private static let readersHeading = "Unlock “\(title)”"
+    private static let readersField = "Password"
 
     /// The question comes up by itself, reads in the order of its answers, and takes Import Locked: the book comes in and
-    /// opens as a locked book does, with a question of its own.
+    /// opens as a locked book does, with a question of its own, in the same order.
     func testTheQuestionReadsInOrderAndImportLockedAddsTheBook() throws {
         let app = try launchSendingAProtectedBook()
         assertOrder(
@@ -42,6 +43,20 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "A protected book's question")
         importLocked(in: app)
+        assertOrder(
+            [
+                Self.readersHeading,
+                "This book is protected by a password.",
+                Self.readersField,
+                "Show password",
+                "Remember this password",
+                "Remove the password from this book",
+                "Cancel",
+                "Unlock",
+            ],
+            in: try elementsInOrder(of: app)
+        )
+        keepScreenshot(of: app, named: "A locked book's question")
     }
 
     /// The reader's password prompt is an overlay. Escape in its field
@@ -58,19 +73,20 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Cancel did not return to the Library")
     }
 
-    /// At the largest text, with the keyboard up, the sheet scrolls to every answer.
-    func testTheAnswersAreReachedAtTheLargestText() throws {
+    /// At the largest text, with the keyboard up, the field is in view, and the question scrolls to each switch and answer:
+    /// the sheet's as the book is added, and the reader's own, which has a switch more.
+    func testEveryControlIsReachedAtTheLargestText() throws {
         let app = try launchSendingAProtectedBook(textSize: Self.largestText)
+        try assertShowsAboveTheKeyboard(app.secureTextFields[Self.field], in: app)
         keepScreenshot(of: app, named: "A protected book's question at the largest text")
-        for label in ["Cancel", "Import Locked", "Unlock"] {
-            let answer = app.buttons[label]
-            let isReached = try Self.repeatUntil(answer.exists && answer.isHittable, atMost: 6) {
-                app.swipeUp()
-                try waitUntilStill(app)
-            }
-            XCTAssertTrue(isReached, "\(label) can't be reached at the largest text:\n\(app.debugDescription)")
-        }
+        let switches = ["Show password", "Remember this password"].map { app.switches[$0] }
+        try assertReachedAboveTheKeyboard(switches + ["Cancel", "Import Locked", "Unlock"].map { app.buttons[$0] }, in: app)
+
         importLocked(in: app)
+        try assertShowsAboveTheKeyboard(app.secureTextFields[Self.readersField], in: app)
+        keepScreenshot(of: app, named: "A locked book's question at the largest text")
+        let removal = app.switches["Remove the password from this book"]
+        try assertReachedAboveTheKeyboard(switches + [removal] + ["Cancel", "Unlock"].map { app.buttons[$0] }, in: app)
     }
 
     /// What was typed is still there, as dots, after another app was in front. A wrong password keeps the question, with the

@@ -465,6 +465,48 @@ class TextMouthUITestCase: XCTestCase {
         )
     }
 
+    /// The part of the window above the keyboard, once it is up and the screen is still. The bar of suggestions counts as the
+    /// keyboard's where XCUITest lists it.
+    private func roomAboveTheKeyboard(in app: XCUIApplication) throws -> CGRect {
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.appears(within: Self.patience), "No keyboard came up:\n\(app.debugDescription)")
+        try waitUntilStill(app)
+        var room = app.windows.firstMatch.frame
+        for part in [keyboard, app.otherElements["SystemInputAssistantView"]] where part.exists {
+            room.size.height = min(room.height, part.frame.minY - room.minY)
+        }
+        return room
+    }
+
+    /// Fails unless all of `field` shows above the keyboard it brought up, where a person who looks at what they type finds it.
+    func assertShowsAboveTheKeyboard(_ field: XCUIElement, in app: XCUIApplication) throws {
+        dismissKeyboardIntroduction(in: app)
+        let room = try roomAboveTheKeyboard(in: app)
+        XCTAssertTrue(
+            field.exists && field.isHittable && room.contains(field.frame),
+            "\(field) is not in view above the keyboard, in \(room):\n\(app.debugDescription)"
+        )
+    }
+
+    /// Scrolls down until each of `controls`, in turn, can be pressed above the keyboard, and fails if one never can. It drags
+    /// by a quarter of the screen, with no momentum, so that none is passed by unseen.
+    func assertReachedAboveTheKeyboard(_ controls: [XCUIElement], in app: XCUIApplication) throws {
+        let room = try roomAboveTheKeyboard(in: app)
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        for control in controls {
+            /// Whether the control's middle, where a touch lands, is in the room.
+            func isReached() -> Bool {
+                control.exists && control.isHittable && room.contains(CGPoint(x: control.frame.midX, y: control.frame.midY))
+            }
+            let wasReached = try Self.repeatUntil(isReached(), atMost: 12) {
+                lower.press(forDuration: 0.1, thenDragTo: higher)
+                try waitUntilStill(app)
+            }
+            XCTAssertTrue(wasReached, "\(control) can't be reached above the keyboard, in \(room):\n\(app.debugDescription)")
+        }
+    }
+
     /// Taps `element` until `expected` shows, at most three times, five
     /// seconds apart: at the largest text size the first tap after a launch
     /// was seen to do nothing (a Back, an Add to Library; November 9, 2026), so
