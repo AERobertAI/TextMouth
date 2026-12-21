@@ -537,10 +537,13 @@ struct StoreFetch: Sendable {
                 guard !manifest.files.contains(where: { $0.path == prior.path }) else { continue }
                 manifest.files.append(try Self.recoveredSource(prior))
             }
-            // The same omission can arrive after a replacement has
-            // been uploaded. An empty list of sources is no evidence
-            // that this book's only file should be deleted.
-            if sources.isEmpty, let prior = replacement, !manifest.files.contains(where: { $0.path == prior.path }) {
+        }
+        // The same omission can arrive after a replacement has been
+        // uploaded, or from a device whose package lost the book's files,
+        // tracks as well. A version that lists none of them is no evidence
+        // that any should be deleted.
+        if sources.isEmpty {
+            for prior in pointer.files where prior.role == "content" && StoreBackup.travels(prior.path) {
                 manifest.files.append(try Self.recoveredSource(prior))
             }
         }

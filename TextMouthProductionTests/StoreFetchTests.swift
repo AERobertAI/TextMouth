@@ -1262,7 +1262,7 @@ final class StoreFetchTests: XCTestCase {
 
     // MARK: - Files deleted outside TextMouth
 
-    /// A book whose own files are at `paths`, whole on this device and backed up.
+    /// A book with files at `paths`, the first its own, whole on this device and backed up.
     private func makeBook(of paths: [String]) throws -> (package: URL, backup: StoreBackup, sent: StoreBackupResult, drive: SyncTestDrive) {
         let sandbox = try makeSandboxDirectory("store-fetch-tracks")
         let package = sandbox.appendingPathComponent("A.tmb", isDirectory: true)
@@ -1271,7 +1271,10 @@ final class StoreFetchTests: XCTestCase {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("The words of \(path)".utf8).write(to: file)
         }
-        try Data("{\"title\":\"Tides\"}".utf8).write(to: package.appendingPathComponent(TextMouthPaths.bookInfoFileName))
+        let source = PackageFileNames.topLevelName(try XCTUnwrap(paths.first))
+        let book = Book(id: bookID, title: "Tides", format: .audio, filePath: package.appendingPathComponent(source).path,
+                        md5Hash: "tides", tmbDirectoryName: package.lastPathComponent)
+        try book.makeBookInfo().saveRecord(to: package)
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
         let backup = StoreBackup(folder: SyncFolder(root: drive.root, access: drive), storeID: UUID(), staging: sandbox.appendingPathComponent("Staging"))
         let sent = try backup.back(up: package, bookID: bookID)
@@ -1336,6 +1339,43 @@ final class StoreFetchTests: XCTestCase {
         }
         XCTAssertFalse(StoreFetch.isMissingFiles(package))
         XCTAssertEqual(look(), .unchanged)
+    }
+
+    /// 0.6.10 uploads what is left of a book whose own files were deleted from its package, and 0.6.9 calls a Kindle
+    /// book's page file the book's own. A version with none of the book's own files is no deletion of them: each stays,
+    /// or stays to be downloaded, and the next backup puts them all back.
+    func testAVersionWithNoneOfTheBooksFilesDeletesNone() async throws {
+        for paths in [["audio/01.mp3", "audio/02.mp3"], ["part one.epub", "part two.epub"], ["Harbour.mobi", "Harbour.apnx"]] {
+            for isFreed in [false, true] {
+                let (package, backup, sent, drive) = try makeBook(of: paths)
+                if isFreed {
+                    _ = try await StoreRemoval(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+                        .removeDownload(of: package, bookID: bookID, mayDownload: true)
+                    for file in sent.manifest.files { drive.setNotDownloaded(file.blob, false) }
+                }
+                let own = sent.manifest.files.filter(\.isBookFile).map(\.path)
+                var lost = sent.manifest
+                lost.files = lost.files.filter { !own.contains($0.path) }.map { file in
+                    var file = file
+                    if paths.contains(file.path) { file.role = "content" }
+                    return file
+                }
+                let data = try SyncFormats.encode(lost), name = StoreBackup.manifestName(for: data)
+                try drive.write(data, to: backup.folder.bookFolder(bookID).appendingPathComponent(name), replacing: false)
+
+                let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+                let outcome = try await fetch.update(package: package, to: name, takesDerivedText: false)
+                XCTAssertFalse(outcome.changedContent, "\(paths), freed: \(isFreed)")
+                XCTAssertEqual(StoreFetch.isMissingFiles(package), isFreed, "\(paths)")
+                if isFreed { try await fetch.fetch(package: package) }
+                for path in paths {
+                    XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(path)), Data("The words of \(path)".utf8), "\(path), freed: \(isFreed)")
+                }
+                XCTAssertTrue(StoreBackup.looksChanged(package, since: try XCTUnwrap(StoreFetch.pointer(in: package))), "\(paths)")
+                let next = try backup.back(up: package, bookID: bookID)
+                XCTAssertEqual(next.manifest.files.filter { $0.role == "content" }.map(\.path), own)
+            }
+        }
     }
 
     /// Every read of a pointer looks whether the book's files are there, so the look stops at the first one found: one
