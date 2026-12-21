@@ -7,6 +7,42 @@ import XCTest
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
 final class PhoneShortcutTests: XCTestCase {
+    /// A button can have a compact menu without a menu on screen.
+    /// Such a button must not deprive an editor of its discard question.
+    func testMenuMustBeVisibleToKeepEscape() {
+        let screen = UIView()
+        let button = UIButton()
+        screen.addSubview(button)
+        let delegate = MenuDelegate()
+        let menu = CompactMenu(delegate: delegate)
+        button.addInteraction(menu)
+        XCTAssertFalse(screen.hasActiveContextMenu)
+        menu.isShowing = true
+        XCTAssertTrue(screen.hasActiveContextMenu)
+        menu.isShowing = false
+        XCTAssertFalse(screen.hasActiveContextMenu)
+    }
+
+    /// No real menu or interaction with the test host is needed.
+    private final class MenuDelegate: NSObject, UIContextMenuInteractionDelegate {
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint)
+            -> UIContextMenuConfiguration? { nil }
+    }
+
+    /// The interaction supplies a menu to the update block only while
+    /// one is visible. Its appearance alone cannot establish that.
+    private final class CompactMenu: UIContextMenuInteraction {
+        var isShowing = false
+        override var menuAppearance: UIContextMenuInteraction.Appearance { .compact }
+
+        /// Reading the menu must leave it unchanged.
+        override func updateVisibleMenu(_ block: (UIMenu) -> UIMenu) {
+            guard isShowing else { return }
+            let visible = UIMenu(children: [])
+            XCTAssertTrue(block(visible) === visible)
+        }
+    }
+
     /// UIKit can remove a question or a child before the press reaches
     /// the window. A repeat must keep the same destination until key-up.
     func testEscapeCannotTransferToTheSheetBehindAQuestionOrChild() {

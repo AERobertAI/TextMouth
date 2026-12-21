@@ -237,12 +237,19 @@ final class PhoneShortcutHost: UIView {
 }
 
 extension UIView {
-    /// A compact context menu need not present a controller. UIKit
-    /// reports its appearance only while the interaction is active.
-    /// Check the visible hierarchy only when a sheet could take Escape.
+    /// Compact menus need not present a controller. Appearance alone
+    /// is too broad a veto (run 50848367391 missed even the editors).
+    /// UIKit calls this nonescaping block only for a visible menu.
+    /// Give that exact menu back without changing any of its commands.
     var hasActiveContextMenu: Bool {
+        guard !isHidden, alpha > 0 else { return false }
         for case let menu as UIContextMenuInteraction in interactions where menu.menuAppearance != .unknown {
-            return true
+            var visible = false
+            menu.updateVisibleMenu { current in
+                visible = true
+                return current
+            }
+            if visible { return true }
         }
         return subviews.contains { $0.hasActiveContextMenu }
     }

@@ -59,10 +59,12 @@ final class MagicTapWindow: UIWindow {
         return controller
     }
 
-    /// A sheet behind another sheet, a menu or a question cannot answer.
+    /// Look for a menu only on the screen that can actually answer.
+    /// A menu button in the Library under an editor must never keep
+    /// the editor from asking what to do with the listener's changes.
     private var frontSheet: PhoneSheetEscapeHost? {
         guard let sheet = escapeHosts.allObjects.first(where: { $0.window === self && $0.belongsToFrontScreen }),
-              !hasActiveContextMenu else { return nil }
+              frontController?.viewIfLoaded?.hasActiveContextMenu != true else { return nil }
         return sheet
     }
 
