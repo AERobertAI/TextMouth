@@ -47,12 +47,16 @@ Without the digest an older file would pass for a change made here and go out ov
 TextMouth 0.6.9 and 0.6.10 can take a new manifest without taking a change to `content.md.edited.txt`.
 They can send either a revision or the earlier download as `content` along with an unrelated change.
 When the row or record names such a file as the book's own, a new backup marks it with `cacheNamedSource`.
-If an older writer sends different bytes, `StoreFetch` keeps them as a [kept download](#a-local-edit-during-a-download) before restoring the checked copy on the next backup.
-If that writer leaves the file out, a device that removed its download keeps the digest it needs to fetch the book again.
+If an older writer sends different bytes and this device has checked its copy, `StoreFetch` saves the incoming file as a [kept download](#a-local-edit-during-a-download).
+The next backup restores the checked copy once it is here.
+If the writer leaves the file out, a device that removed its checked copy keeps the digest it needs to fetch the book again.
 
 On upgrade the pointer can name the new manifest but still give the old digest, or give the new digest with a zero time for a file missing from an earlier protected backup.
 Before uploading, `needsSourceCheck(in:source:)` sends that book through the usual update even when the manifest names agree.
 If the two versions disagree, the device takes the manifest's file and keeps the other bytes as a download.
+An older backup can also leave the source out of its pointer entirely.
+Then an upgrade can mark an earlier download as a new revision.
+Before installing a change under the same name, both an update and a full fetch save the differing local file as a kept download.
 
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
@@ -87,6 +91,7 @@ Which books go when, in `SyncCenter.backUpBooks`:
 `StoreFetch` retains the previous digest until installation except for a [checked source](#a-book-whose-own-file-has-such-a-name), whose new digest lets a retry fetch the right file.
 Matching an older blob in the store alone cannot prove that a file is safe to overwrite.
 An ambiguous match is copied and both digests checked before replacement.
+The digest in the kept download's name lets another update reuse the same copy.
 A local change can remain in place for backup.
 Installation checks ownership again and cannot recreate a package removed during the fetch.
 
@@ -95,7 +100,7 @@ Installation checks ownership again and cannot recreate a package removed during
 
 After a book's first copy its package can change, and the change travels as the book's next version.
 `StoreBackup.travels(_:)` excludes kept copies, `bookInfo.json` (the device's own record), `content.md`, the content index and names beginning with `content.md.`.
-For [the book's own file under such a name](#a-book-whose-own-file-has-such-a-name), the scan first checks any older pointer against its manifest.
+For [the book's own file under such a name](#a-book-whose-own-file-has-such-a-name), the scan checks an older pointer entry against its manifest when the entry exists.
 The book's own files, `descriptions.json` and a transcript travel.
 A change to the text cache or record alone makes no version, so Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
@@ -108,9 +113,11 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit made during the upload is found next time;
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
   It drops the entry for a former `content.md.` file missing from that package.
-  If a revision under the old name arrives, it becomes a kept download and the row keeps naming the replacement.
+  The row or record identifies the replacement even when its name and format both change.
+  If a different revision arrives under the old name, it becomes a kept download and the row keeps naming the replacement.
   After the first upload, the pointer can recover the replacement even if an older backup names only the previous file or omits a protected file altogether.
-  A device taking the replacement checks the new file before retiring the old one and keeps any differing bytes as a download.
+  A device taking the replacement checks the new file before retiring the old one.
+  It keeps the old file as a download only if its bytes match neither the checked earlier edition nor the replacement.
   Loose copies left beside a replacement by an older TextMouth stay out of later backups.
 
 The baseline and the registers part ways here.
