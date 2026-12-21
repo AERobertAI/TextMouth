@@ -1,0 +1,246 @@
+import XCTest
+import ZIPFoundation
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthExport
+@testable import TextMouthParsers
+
+// MARK: - A Book With Pictures
+
+/// EPUBs made for the tests of an export's pictures (DR22).
+enum PictureBookFixtures {
+    /// A picture of a kind an export leaves out: the first bytes of a TIFF.
+    static let tiff = Data([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+
+    /// An EPUB read in the order of `documents`, each the path of a document in the archive and the markup of its body,
+    /// with the `files` beside them. Each document has a paragraph of its own after its markup, so that it is a chapter.
+    /// The caller removes the file.
+    static func makeEPUB(documents: [(path: String, body: String)], files: [(path: String, data: Data)]) throws -> URL {
+        let container = """
+        <?xml version="1.0"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>\
+        <rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>
+        """
+        let items = documents.indices.map {
+            "<item id=\"c\($0)\" href=\"\(documents[$0].path)\" media-type=\"application/xhtml+xml\"/>"
+        }
+        let order = documents.indices.map { "<itemref idref=\"c\($0)\"/>" }
+        let package = """
+        <?xml version="1.0"?>
+        <package version="3.0" xmlns="http://www.idpf.org/2007/opf" unique-identifier="id">\
+        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">pictures</dc:identifier>\
+        <dc:title>Soundings</dc:title><dc:language>en</dc:language></metadata>\
+        <manifest>\(items.joined())</manifest><spine>\(order.joined())</spine></package>
+        """
+        var entries = [
+            TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+            TestZIPEntry("META-INF/container.xml", Data(container.utf8)),
+            TestZIPEntry("book.opf", Data(package.utf8)),
+        ]
+        for (number, document) in documents.enumerated() {
+            let page = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Part \(number + 1)</title></head>\
+            <body><h1>Part \(number + 1)</h1>\(document.body)<p>Words of part \(number + 1).</p></body></html>
+            """
+            entries.append(TestZIPEntry(document.path, Data(page.utf8)))
+        }
+        entries += files.map { TestZIPEntry($0.path, $0.data) }
+        return try makeTemporaryZip(prefix: "PictureBook", orderedEntries: entries)
+    }
+}
+
+// MARK: - The Tests
+
+/// The pictures an export finds in a book's own file (DR22): which file each source of the text means, and what is
+/// left out and how it is named.
+@MainActor
+final class BookExportPictureTests: XCTestCase {
+    private typealias Fixtures = PictureBookFixtures
+
+    // MARK: Helpers
+
+    /// Where the pictures of an EPUB of `documents` and `files` are, in a package folder of the test's own.
+    private func makeSource(
+        documents: [(path: String, body: String)], files: [(path: String, data: Data)]
+    ) throws -> BookExportPictureSource {
+        let made = try Fixtures.makeEPUB(documents: documents, files: files)
+        defer { try? FileManager.default.removeItem(at: made) }
+        let package = try makeSandboxDirectory("PicturePackage")
+        let file = package.appendingPathComponent("book.epub")
+        try FileManager.default.copyItem(at: made, to: file)
+        return BookExportPictureSource(file: file, package: package, bookID: UUID())
+    }
+
+    /// A finder of the pictures at `source`, with its maps in a folder of the test's own.
+    private func finder(
+        of source: BookExportPictureSource, access: MaintenanceFileAccess = .live
+    ) throws -> BookExportPictures {
+        BookExportPictures(
+            of: source, access: access, maps: FormattedDocumentMapCache(folder: try makeSandboxDirectory("PictureMaps"))
+        )
+    }
+
+    /// The place `source` stands at in chapter `chapter` of `count`.
+    private func place(_ source: String, chapter: Int = 0, of count: Int = 1) -> ExportPicturePlace {
+        ExportPicturePlace(source: source, chapter: chapter, chapterCount: count)
+    }
+
+    /// The names of the pictures in `missing`, in order; nil when it is not a list of pictures.
+    private func names(in missing: BookExportPictureLoss.Missing?) -> [String]? {
+        guard case .pictures(let pictures)? = missing else { return nil }
+        return pictures.map(\.name)
+    }
+
+    // MARK: - Which File a Source Means
+
+    /// Only a book that has an EPUB in a package of its own is looked in for pictures.
+    func testOnlyAnEPUBInItsPackageHasPictures() {
+        func book(_ format: BookFormat, package: String = "Soundings.tmb") -> Book {
+            Book(title: "Soundings", format: format, filePath: "/Users/reader/Soundings", md5Hash: "", tmbDirectoryName: package)
+        }
+        XCTAssertNotNil(BookExportPictureSource(book(.epub)))
+        XCTAssertNil(BookExportPictureSource(book(.epub, package: "")))
+        XCTAssertNil(BookExportPictureSource(book(.markdown)))
+        XCTAssertNil(BookExportPictureSource(book(.html)))
+    }
+
+    /// A source is read from its document's folder, its percent escapes undone, and a file spelled in another case is
+    /// found. One file is one picture, however its sources write it; the next is the next number.
+    func testAPictureIsFoundByItsSource() throws {
+        let source = try makeSource(
+            documents: [("text/one.xhtml", "")],
+            files: [("images/Low Tide.PNG", ExportPictureFixtures.png), ("text/spray.gif", ExportPictureFixtures.gif)]
+        )
+        let pictures = try finder(of: source)
+
+        let tide = try XCTUnwrap(pictures.picture(at: place("../images/Low%20Tide.png")))
+        let again = try XCTUnwrap(pictures.picture(at: place("../images/./Low Tide.PNG")))
+        let spray = try XCTUnwrap(pictures.picture(at: place("spray.gif")))
+
+        XCTAssertEqual([tide.number, again.number, spray.number], [1, 1, 2])
+        XCTAssertEqual(tide.address, "images/picture-1.png")
+        XCTAssertEqual(tide.bytes(), ExportPictureFixtures.png)
+        XCTAssertEqual(spray.kind, .gif)
+        XCTAssertFalse(spray.isStill)
+        XCTAssertNil(pictures.missing)
+    }
+
+    /// Two folders of documents each hold a "figure" of one name: each chapter's is its own document's. A text that no
+    /// longer has the book's chapters can't say which is meant, so the picture is left out and named, never guessed; a
+    /// source only one folder answers is still found.
+    func testASourceSeveralFoldersAnswerIsItsOwnChapters() throws {
+        let source = try makeSource(
+            documents: [("a/one.xhtml", ""), ("b/two.xhtml", "")],
+            files: [
+                ("a/figure.png", ExportPictureFixtures.png), ("b/figure.png", ExportPictureFixtures.jpeg),
+                ("b/only.gif", ExportPictureFixtures.gif),
+            ]
+        )
+        let pictures = try finder(of: source)
+        XCTAssertEqual(pictures.picture(at: place("figure.png", chapter: 1, of: 2))?.kind, .jpeg)
+        XCTAssertEqual(pictures.picture(at: place("figure.png", chapter: 0, of: 2))?.kind, .png)
+        XCTAssertNil(pictures.missing)
+
+        let edited = try finder(of: source)
+        XCTAssertNil(edited.picture(at: place("figure.png", chapter: 1, of: 3)))
+        XCTAssertEqual(edited.picture(at: place("only.gif", chapter: 2, of: 3))?.kind, .gif)
+        XCTAssertEqual(names(in: edited.missing), ["figure.png"])
+    }
+
+    /// A book with a folder for each of its many chapters is read by its chapters' documents.
+    func testABookOfManyFoldersIsReadByItsChapters() throws {
+        let count = BookExportPictures.maximumFolderCount + 1
+        let source = try makeSource(
+            documents: (0..<count).map { ("part\($0)/text.xhtml", "") },
+            files: (0..<count).map { ("part\($0)/figure", $0 == 20 ? ExportPictureFixtures.gif : ExportPictureFixtures.png) }
+        )
+        let pictures = try finder(of: source)
+
+        XCTAssertEqual(pictures.picture(at: place("figure", chapter: 20, of: count))?.kind, .gif)
+        XCTAssertEqual(pictures.picture(at: place("figure", chapter: 21, of: count))?.kind, .png)
+        XCTAssertNil(pictures.missing)
+    }
+
+    // MARK: - What Is Left Out
+
+    /// A picture the book does not hold, one whose data is damaged, and one of a kind reading apps can't show are left
+    /// out, each named once by its file's name, in the order the text has them.
+    func testPicturesLeftOutAreEachNamedOnce() throws {
+        let source = try makeSource(
+            documents: [("one.xhtml", "")],
+            files: [("images/torn.png", ExportPictureFixtures.png), ("images/plan.tif", Fixtures.tiff)]
+        )
+        try damageData(of: "images/torn.png", in: source.file)
+        let pictures = try finder(of: source)
+
+        for _ in 1...2 {
+            XCTAssertNil(pictures.picture(at: place("images/gone.png")))
+            XCTAssertNil(pictures.picture(at: place("images/torn.png")))
+            XCTAssertNil(pictures.picture(at: place("images/plan.tif")))
+        }
+
+        XCTAssertEqual(names(in: pictures.missing), ["gone.png", "torn.png", "plan.tif"])
+        let log = try XCTUnwrap(pictures.missing).logDescription
+        XCTAssertTrue(log.hasPrefix("3 picture(s) left out: gone.png (the book's file does not hold it"), log)
+    }
+
+    /// A web address, a picture written into its own address, and no address at all name nothing in the book's file:
+    /// that is no loss, and the file is not even opened.
+    func testASourceOutsideTheBookIsNoLoss() throws {
+        let folder = try makeSandboxDirectory("NoPicturePackage")
+        let source = BookExportPictureSource(
+            file: folder.appendingPathComponent("absent.epub"), package: folder, bookID: UUID()
+        )
+        let pictures = try finder(of: source)
+
+        for address in ["https://example.org/far.png", "data:image/png;base64,AAAA", "", "  ", "#place"] {
+            XCTAssertNil(pictures.picture(at: place(address)), address)
+        }
+        XCTAssertNil(pictures.missing)
+        // The first source inside the book does open it, and says that it can't.
+        XCTAssertNil(pictures.picture(at: place("near.png")))
+        guard case .allUnreadable? = pictures.missing else { return XCTFail("\(String(describing: pictures.missing))") }
+    }
+
+    /// A book's file that is only in the cloud, or goes there as it is read, is never downloaded; one that is no EPUB
+    /// can't be read. Every picture is then missing, for one reason.
+    func testABooksFileThatCannotBeReadSaysWhy() throws {
+        let source = try makeSource(documents: [("one.xhtml", "")], files: [("tide.png", ExportPictureFixtures.png)])
+        let file = source.file
+        let away = try finder(of: source, access: MaintenanceFileAccess(isDataless: { $0 == file }))
+        XCTAssertNil(away.picture(at: place("tide.png")))
+        XCTAssertEqual(away.missing, .allInCloud)
+        let leaving = try finder(
+            of: source, access: MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { $0 == file })
+        )
+        XCTAssertNil(leaving.picture(at: place("tide.png")))
+        XCTAssertEqual(leaving.missing, .allInCloud)
+
+        try Data("no archive".utf8).write(to: file)
+        let damaged = try finder(of: source)
+        XCTAssertNil(damaged.picture(at: place("tide.png")))
+        guard case .allUnreadable(let reason)? = damaged.missing else { return XCTFail("\(String(describing: damaged.missing))") }
+        XCTAssertFalse(reason.isEmpty)
+    }
+
+    /// A picture TextMouth found nothing to say of is known by the package's descriptions, so that the export does not
+    /// claim words for it.
+    func testAPictureNothingWasSaidOfIsKnown() throws {
+        let source = try makeSource(
+            documents: [("one.xhtml", "")],
+            files: [("tide.png", ExportPictureFixtures.png), ("spray.gif", ExportPictureFixtures.gif)]
+        )
+        let records = [(ExportPictureFixtures.png, ""), (ExportPictureFixtures.gif, "A chart.")].map { bytes, text in
+            PictureDescription(
+                digest: BookPicture.digest(of: bytes), chapter: 0, order: 0, source: .machine, mark: "Image", text: text,
+                language: "en", tier: .facts, engine: "Vision", system: "macOS", createdAt: Date(timeIntervalSince1970: 0)
+            )
+        }
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: records), into: source.package)
+        let pictures = try finder(of: source)
+
+        XCTAssertEqual(pictures.picture(at: place("tide.png"))?.isUndescribed, true)
+        XCTAssertEqual(pictures.picture(at: place("spray.gif"))?.isUndescribed, false)
+    }
+}
