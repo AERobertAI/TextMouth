@@ -505,6 +505,42 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackUnderWay)
     }
 
+    /// A download that fails or is cancelled drops the press that waited for
+    /// its book too, though the reader counts as loading until its Try Again or
+    /// Download, which then only opens the book. The book heard behind it keeps
+    /// the sleep timer, and Back returns to it.
+    func testAPressWaitingForADownloadThatEndsWithoutTheBookIsDropped() throws {
+        preserveSleepTimers()
+        for (index, phase) in [ReaderCloudPhase.notDownloaded, .failed(.partNotOnThisMac), .waitingForSync].enumerated() {
+            loadQueue = nil
+            let pair = try makePlayingPair("PhonePressDownload\(index)")
+            let loads = holdLoads()
+            loadQueue = loads.queue
+            let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+            let timer = startTimer(in: loading)
+            PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: loading)
+            XCTAssertTrue(pair.session.playWhenLoaded, "\(phase): the press was not kept")
+
+            // As a download that ends so leaves its reader.
+            loading.cloudPhase = phase
+            XCTAssertFalse(pair.session.playWhenLoaded, "\(phase): the press still waits")
+            pair.session.togglePlayPause()
+            XCTAssertFalse(pair.session.playWhenLoaded, "\(phase): a press waits for a book that is not coming")
+            assertTimer(timer, isOf: pair.first, "\(phase)")
+
+            // As Try Again leaves it, and this time the book is read.
+            loading.cloudPhase = nil
+            loads.letRead()
+            waitForReaderToLoad(loading)
+            XCTAssertFalse(eventually(within: 0.2) { loading.isPlaybackUnderWay }, "\(phase): Try Again played the book")
+            XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing, "\(phase): the book heard stopped")
+            pair.session.leaveReader()
+            XCTAssertTrue(loading.hasClosed, "\(phase): Back kept the book")
+            assertTimer(timer, isOf: pair.first, "\(phase), once Back has left the book")
+            pair.session.closeReader()
+        }
+    }
+
     // MARK: - Going On to the Next Book
 
     /// A book's end asks for the next by notification: the new reader is made,

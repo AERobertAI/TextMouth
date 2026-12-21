@@ -3580,13 +3580,27 @@ extension ReaderViewModel {
         nameFileAfterCurrentChapter()
         fadeOutBeforeSleepTimerStop()
         if startPlaybackIfNeeded {
-            // A book that asks for its password loads once it is unlocked.
-            if isLoading || unlockPrompt != nil {
+            if isYetToLoad {
                 playForSleepTimerOnceLoaded()
             } else {
                 playUnlessUnderWay()
+                // A book that doesn't play after all, such as a finished one,
+                // whose Play may only say so, leaves the time as it is.
+                if isSilentUnderItsSleepTimer {
+                    sleepTimerService.pauseCountdown(by: readerID)
+                }
             }
         }
+    }
+
+    /// Whether this book has still to load, so that a play waits for it: it
+    /// loads, downloads to open, asks for its password, or is having it taken
+    /// off. Not once its download has failed or was cancelled, though the
+    /// reader counts as loading then: only the listener's Try Again or
+    /// Download goes on, perhaps hours later, and must not play the book.
+    var isYetToLoad: Bool {
+        guard cloudPhase?.endsTheOpening != true else { return false }
+        return isLoading || (content == nil && loadErrorMessage == nil)
     }
 
     /// Asks that this book play once it has loaded, for the sleep timer just

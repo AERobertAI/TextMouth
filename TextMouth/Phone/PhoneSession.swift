@@ -642,7 +642,7 @@ final class PhoneSession: ObservableObject {
     /// for it, the book is about to play, so the press means stop.
     func togglePlayPause() {
         guard let reader else { return }
-        guard reader.isLoading else {
+        guard reader.isYetToLoad else {
             reader.togglePlayPause()
             return
         }
@@ -668,7 +668,7 @@ final class PhoneSession: ObservableObject {
     func play() {
         guard let current else { return }
         let reader = current.reader
-        if !reader.isLoading {
+        if !reader.isYetToLoad {
             reader.playOrResume()
         } else if !playWhenLoaded {
             // The listener's own press, which may wait already, is not the
@@ -688,8 +688,7 @@ final class PhoneSession: ObservableObject {
     /// one plays, as on the Mac.
     private func settleSleepTimer(of opened: OpenReader) {
         let reader = opened.reader
-        // One held is on its way to the next book, which takes it as it loads.
-        guard !reader.playsOrWillPlayOn, !reader.sleepTimerService.isHolding else { return }
+        guard reader.isSilentUnderItsSleepTimer else { return }
         // A book still loading behind takes no timer yet, and closing it, as
         // this one plays, would end one on its way to it.
         if let listening, !listening.reader.isLoading {
@@ -852,6 +851,16 @@ final class PhoneSession: ObservableObject {
                     guard let self, let opened else { return }
                     self.loadEnded(opened)
                 }
+            }
+            .store(in: &opened.subscriptions)
+        // A download that failed or was cancelled leaves the reader loading,
+        // for its Try Again or Download. A press of Play that waited for the
+        // book ends here all the same, as with a load that fails.
+        opened.reader.$cloudPhase
+            .filter { $0?.endsTheOpening == true }
+            .sink { [weak self, weak opened] _ in
+                guard let self, let opened, opened === self.current else { return }
+                self.waitingPlay = nil
             }
             .store(in: &opened.subscriptions)
     }

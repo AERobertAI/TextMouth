@@ -105,6 +105,12 @@ extension ReaderViewModel {
         isPlaybackUnderWay || whereAmIWillPlayBook
     }
 
+    /// Whether a sleep timer of this reader's would run down over silence. One
+    /// held is on its way to the next book, which takes it as it loads.
+    var isSilentUnderItsSleepTimer: Bool {
+        !playsOrWillPlayOn && !sleepTimerService.isHolding
+    }
+
     /// Whether this reader's sleep timer is fading out, which ends listening
     /// at this book's end and when a book is asked for.
     var sleepTimerIsFadingOutHere: Bool {

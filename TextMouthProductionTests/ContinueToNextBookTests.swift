@@ -925,6 +925,50 @@ final class ContinueToNextBookTests: XCTestCase {
         }
     }
 
+    /// A timer set once the book's download has failed or was cancelled asks
+    /// for no play: Try Again or Download, perhaps hours later, only opens the
+    /// book. The reader counts as loading all that time, and the timer stands
+    /// still.
+    func testATimerSetOverADownloadThatEndedAsksForNoPlay() throws {
+        let book = try makeAudioBook(title: "Second Volume")
+        let world = try makeWorld(books: [book])
+        for phase in [ReaderCloudPhase.notDownloaded, .failed(.partNotOnThisMac), .waitingForSync] {
+            let reader = makeReader(for: book, in: world)
+            reader.cloudPhase = phase
+
+            reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+
+            XCTAssertTrue(reader.isLoading, "\(phase): the book had loaded already")
+            XCTAssertFalse(world.requests.hasRequest(for: book.id), "\(phase)")
+            XCTAssertFalse(world.requests.isHolding(book.id), "\(phase): later requests would never grow old")
+            reader.sleepTimerService._advanceCountdownForTesting()
+            XCTAssertEqual(reader.sleepTimerService.remainingSeconds, 15 * 60, "\(phase): the timer counts over silence")
+            reader.close()
+        }
+    }
+
+    /// A timer set on a finished book, whose Play only says so, stands still
+    /// until the book plays. It once ran down over silence.
+    func testATimerSetOnAFinishedBookStandsStillUntilItPlays() throws {
+        let book = try makeAudioBook(title: "Second Volume", restingAtItsEnd: true)
+        let reader = makeReader(for: book, in: try makeWorld(books: [book]))
+        waitUntilLoaded(reader)
+        let timer = reader.sleepTimerService
+
+        let recorder = recordingAnnouncements {
+            reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+        }
+
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Finished: Second Volume"])
+        timer._advanceCountdownForTesting()
+        XCTAssertEqual(timer.remainingSeconds, 15 * 60, "The timer counts over silence")
+        reader.navigateTo(chapterIndex: 0, characterOffset: 0)
+        reader.playOrResume()
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying)
+        timer._advanceCountdownForTesting()
+        XCTAssertEqual(timer.remainingSeconds, 15 * 60 - 1, "The timer stands still while its book plays")
+    }
+
     /// The request of a finished book that goes on to this one is not the
     /// timer's to take back: the book starts, though a timer set while it
     /// loaded is cancelled.
