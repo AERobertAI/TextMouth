@@ -20,6 +20,8 @@ package enum TimedTextReader {
             return try PodcastTranscriptReader.read(data)
         case .lrc:
             return try LRCReader.read(data)
+        case .ttml:
+            return try TTMLReader.read(data)
         }
     }
 
@@ -59,25 +61,29 @@ extension TimedTextReader {
     }
 
     /// Use the normal cue readers after the book's decoder has chosen an encoding.
-    /// Keep line boundaries just long enough to distinguish a rolling display
-    /// from two adjacent speakers saying the same words.
+    /// A TTML file, whose XML names its own encoding, is read from its bytes.
     package static func bookParagraphs(_ text: String, as format: TimedTextFormat) throws -> [String] {
         guard let lines = TimedTextMarkup.Lines(bytes: Array(text.utf8)) else {
             throw TimedTextError.notTimedText(format)
         }
-        let document: TimedTextDocument
         switch format {
         case .webVTT:
-            document = try WebVTTReader.read(lines: lines, keepingLines: true)
+            return bookParagraphs(of: try WebVTTReader.read(lines: lines, keepingLines: true))
         case .subRip:
             guard !WebVTTReader.hasSignature(lines) else { throw TimedTextError.notTimedText(format) }
-            document = try SubRipReader.read(lines: lines, keepingLines: true)
+            return bookParagraphs(of: try SubRipReader.read(lines: lines, keepingLines: true))
         case .lrc:
-            document = try LRCReader.read(lines: lines, keepingLines: true)
-        case .podcastJSON:
+            return bookParagraphs(of: try LRCReader.read(lines: lines, keepingLines: true))
+        case .podcastJSON, .ttml:
             throw TimedTextError.notTimedText(format)
         }
-        return TranscriptParagraphs.paragraphs(of: joinedFragments(document)).flatMap {
+    }
+
+    /// The paragraphs of a book made of `document`, which was read keeping its
+    /// line boundaries, just long enough to distinguish a rolling display from
+    /// two adjacent speakers saying the same words.
+    package static func bookParagraphs(of document: TimedTextDocument) -> [String] {
+        TranscriptParagraphs.paragraphs(of: joinedFragments(document)).flatMap {
             boundedParagraphs(joined($0.map(\.text)))
         }
     }

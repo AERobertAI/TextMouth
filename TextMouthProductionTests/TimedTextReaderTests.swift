@@ -61,6 +61,7 @@ final class TimedTextReaderTests: XCTestCase {
     private func assertReadsOrRefuses(_ data: Data, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let readers: [(format: TimedTextFormat, read: (Data, Int) throws -> TimedTextDocument)] = [
             (.webVTT, WebVTTReader.read), (.subRip, SubRipReader.read), (.lrc, LRCReader.read),
+            (.ttml, { try TTMLReader.read($0, maximumCues: $1) }),
         ]
         for reader in readers {
             do {
@@ -911,7 +912,7 @@ final class TimedTextReaderTests: XCTestCase {
     // MARK: - Robustness
 
     /// The samples the robustness tests cut and damage.
-    private static let damagedSamples = ["vtt/tone4.vtt", "srt/tone4.srt", "lrc/enhanced.lrc"]
+    private static let damagedSamples = ["vtt/tone4.vtt", "srt/tone4.srt", "lrc/enhanced.lrc", "ttml/tone4.ttml"]
 
     /// Every prefix of each sample, cut every 5 bytes (inside a timing line,
     /// a tag, a reference, or the two bytes of an "é"), either reads or is

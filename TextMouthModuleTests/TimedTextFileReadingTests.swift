@@ -15,6 +15,7 @@ final class TimedTextFileReadingTests: XCTestCase {
             ("srt/tone4.srt", .subRip),
             ("podcast-transcript-json/transcript.json", .podcastJSON),
             ("lrc/simple.lrc", .lrc),
+            ("ttml/tone4.ttml", .ttml),
         ]
         for sample in samples {
             let url = try copyOfFormatSample(sample.path)
@@ -25,6 +26,7 @@ final class TimedTextFileReadingTests: XCTestCase {
             case .subRip: direct = try SubRipReader.read(bytes)
             case .podcastJSON: direct = try PodcastTranscriptReader.read(bytes)
             case .lrc: direct = try LRCReader.read(bytes)
+            case .ttml: direct = try TTMLReader.read(bytes)
             }
 
             let read = try TimedTextReader.read(fileAt: url, as: sample.format)

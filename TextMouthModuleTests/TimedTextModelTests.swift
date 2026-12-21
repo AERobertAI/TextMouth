@@ -25,7 +25,8 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextFormat.subRip.rawValue, "srt")
         XCTAssertEqual(TimedTextFormat.podcastJSON.rawValue, "podcast-json")
         XCTAssertEqual(TimedTextFormat.lrc.rawValue, "lrc")
-        XCTAssertEqual(TimedTextFormat.allCases, [.webVTT, .subRip, .podcastJSON, .lrc])
+        XCTAssertEqual(TimedTextFormat.ttml.rawValue, "ttml")
+        XCTAssertEqual(TimedTextFormat.allCases, [.webVTT, .subRip, .podcastJSON, .lrc, .ttml])
     }
 
     /// A raw value read back from a file gives its format, through Codable
@@ -44,10 +45,12 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextFormat.subRip.fileExtension, "srt")
         XCTAssertEqual(TimedTextFormat.podcastJSON.fileExtension, "json")
         XCTAssertEqual(TimedTextFormat.lrc.fileExtension, "lrc")
+        XCTAssertEqual(TimedTextFormat.ttml.fileExtension, "ttml")
         XCTAssertEqual(TimedTextFormat.webVTT.name, "WebVTT")
         XCTAssertEqual(TimedTextFormat.subRip.name, "SubRip")
         XCTAssertEqual(TimedTextFormat.podcastJSON.name, "Podcasting 2.0 JSON")
         XCTAssertEqual(TimedTextFormat.lrc.name, "LRC")
+        XCTAssertEqual(TimedTextFormat.ttml.name, "TTML")
     }
 
     /// A transcript file is known by its extension in any letter case,

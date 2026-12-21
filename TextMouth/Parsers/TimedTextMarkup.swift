@@ -445,24 +445,24 @@ package enum TimedTextMarkup {
 
 // MARK: - A Cue's Text
 
-/// A cue's text as `TimedTextMarkup.cueText(of:removingOverrides:)` reads
-/// its markup: the characters outside the tags, the names that voice tags
-/// put in, and the cue's voice.
+/// A cue's text as `TimedTextMarkup.cueText(of:removingOverrides:)` or the
+/// TTML reader reads its markup: the characters outside the tags, the names
+/// of the voices that take over in it, and the cue's voice.
 ///
 /// Character references are decoded in the runs of text between the names
 /// put in, after the tags are gone, and a name is decoded on its own (as
 /// the W3C's reader decodes an annotation), so a name is never decoded a
 /// second time with the text around it.
-private struct CueTextBuilder {
+struct CueTextBuilder {
     /// The text since the cue's start or the last name put in, its
     /// character references not decoded yet.
     private var undecoded: [UInt8] = []
     /// The text before `undecoded`, its references decoded and its names
     /// put in.
     private var decoded: [UInt8] = []
-    /// The cue's voice: the first name a voice tag gives.
+    /// The cue's voice: the first one named.
     private var voice: String?
-    /// The voice a voice tag named last in the cue.
+    /// The voice named last in the cue.
     private var namedLast: String?
 
     /// Adds one byte of the cue's text, outside every tag.
@@ -470,16 +470,32 @@ private struct CueTextBuilder {
         undecoded.append(byte)
     }
 
+    /// Adds text of an XML file, its references decoded, in which a line
+    /// break is a space.
+    mutating func append(decoded text: String) {
+        decoded.append(contentsOf: text.utf8.lazy.map { $0 == TimedTextMarkup.Byte.lineFeed ? TimedTextMarkup.Byte.space : $0 })
+    }
+
+    /// Breaks the line.
+    mutating func breakLine() {
+        decoded.append(TimedTextMarkup.Byte.lineFeed)
+    }
+
     /// Reads a tag, given what lies between its "<" and ">". A voice tag
-    /// naming somebody gives the cue its voice, the first time; after that,
-    /// one naming a voice other than the voice named last puts its name in
-    /// the text. Every other tag, and a voice tag naming nobody (`<v>`), is
-    /// removed without a trace.
+    /// says who speaks from there on (`speak(_:)`); every other is removed
+    /// without a trace.
     mutating func readTag(_ content: ArraySlice<UInt8>) {
         guard let annotation = TimedTextMarkup.voiceAnnotation(ofTag: content) else { return }
         var annotationBytes: [UInt8] = []
         TimedTextMarkup.appendDecodingReferences(annotation, to: &annotationBytes)
-        let name = TimedTextCue.voiceName(String(decoding: annotationBytes, as: UTF8.self))
+        speak(TimedTextCue.voiceName(String(decoding: annotationBytes, as: UTF8.self)))
+    }
+
+    /// Has the voice `name` say the text from here on. The first one named
+    /// gives the cue its voice; after that, one other than the voice named
+    /// last has its name put in the text. "", which is nobody, changes
+    /// nothing.
+    mutating func speak(_ name: String) {
         guard !name.isEmpty, name != namedLast else { return }
         if voice == nil {
             // The first voice is the cue's own, which a transcript names

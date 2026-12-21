@@ -26,6 +26,8 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     /// LRC: lyrics, or a recording's words, each line after the time it
     /// begins (`[00:12.00]Line one`), a format with no standard (FMT37).
     case lrc
+    /// TTML: the W3C's timed text in XML, IMSC and DFXP among its kinds.
+    case ttml
 
     /// The extension a file of the format takes, lowercased, without its dot.
     package var fileExtension: String {
@@ -34,6 +36,7 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
         case .subRip: return "srt"
         case .podcastJSON: return "json"
         case .lrc: return "lrc"
+        case .ttml: return "ttml"
         }
     }
 
@@ -44,6 +47,7 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
         case .subRip: return "SubRip"
         case .podcastJSON: return "Podcasting 2.0 JSON"  // l10n: no (a format's proper name)
         case .lrc: return "LRC"
+        case .ttml: return "TTML"
         }
     }
 
