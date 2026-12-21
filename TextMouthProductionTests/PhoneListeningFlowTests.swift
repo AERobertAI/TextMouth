@@ -596,6 +596,8 @@ final class PhoneListeningFlowTests: XCTestCase {
                 into: flow.world
             )
             let reader = try openAndPlayFirst(in: flow, context)
+            // Paused, so that no end of its own comes first on a slow machine.
+            reader.pause(playingPauseSound: false)
             reader.startSleepTimer(duration: duration)
             let timer = reader.sleepTimerService
             let other = try XCTUnwrap(flow.open(text, in: .allItems))
