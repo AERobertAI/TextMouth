@@ -13,19 +13,19 @@ enum ReaderOggWording {
     /// What Play says while the book's audio is being converted.
     static var beingConverted: String {
         // Translators: Why a book's audio can't be played, edited, or transcribed yet: TextMouth is converting it from a format it doesn't play.
-        InterfaceText.line("readerOgg.beingConverted", "This book's audio is being converted to a format TextMouth plays. Try again when that ends.")
+        InterfaceText.line("readerOgg.beingConverted", "This book's audio is being converted to a format TextMouth plays. Try again when that finishes.")
     }
     /// What Play says for a book whose conversion failed at this launch: it
     /// is not tried again before the next one.
     static var conversionFailed: String {
         // Translators: Why a book's audio can't be played, edited, or transcribed: converting it from a format TextMouth doesn't play has failed since TextMouth started.
-        InterfaceText.line("readerOgg.conversionFailed", "This book's audio could not be converted to a format TextMouth plays. To try again, restart TextMouth, then play the book.")
+        InterfaceText.line("readerOgg.conversionFailed", "This book's audio could not be converted to a format TextMouth plays. To try again, quit and reopen TextMouth, then play the book.")
     }
     /// What Play says for a book found to need converting, whose conversion
     /// it starts.
     static var needsConverting: String {
         // Translators: Why a book's audio can't be played, edited, or transcribed yet: it is in a format TextMouth doesn't play, and TextMouth starts converting it now.
-        InterfaceText.line("readerOgg.needsConverting", "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that ends.")
+        InterfaceText.line("readerOgg.needsConverting", "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that finishes.")
     }
 }
 

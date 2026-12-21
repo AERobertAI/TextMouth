@@ -136,7 +136,7 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
         XCTAssertEqual(
             reader.errorMessage,
-            "This book's audio could not be converted to a format TextMouth plays. To try again, restart TextMouth, then play the book."
+            "This book's audio could not be converted to a format TextMouth plays. To try again, quit and reopen TextMouth, then play the book."
         )
         XCTAssertFalse(world.library.oggConversion.isConverting(book.id))
     }
@@ -191,7 +191,7 @@ final class OggLibraryConversionTests: XCTestCase {
 
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
         XCTAssertEqual(reader.errorMessage, ReaderOggWording.beingConverted)
-        XCTAssertEqual(reader.errorMessage, "This book's audio is being converted to a format TextMouth plays. Try again when that ends.")
+        XCTAssertEqual(reader.errorMessage, "This book's audio is being converted to a format TextMouth plays. Try again when that finishes.")
         XCTAssertFalse(reader.isCurrentlyPlaying)
     }
 
@@ -214,7 +214,7 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
         XCTAssertEqual(
             reader.errorMessage,
-            "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that ends."
+            "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that finishes."
         )
         XCTAssertTrue(world.library.oggConversion.isConverting(book.id))
 
