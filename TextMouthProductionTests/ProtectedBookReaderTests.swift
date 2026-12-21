@@ -89,6 +89,22 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL))
     }
 
+    /// A wrong password is said aloud and shown, the field is asked to take focus again, and the book stays locked.
+    func testAWrongPasswordIsSaidAndKeepsTheField() {
+        XCTAssertNoThrow(try prepare())
+        let reader = makeReader()
+        wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
+        reader.submitUnlock(UnlockChoice(password: Secret("nope"), remember: true, removePassword: false))
+        wait(for: reader, "the refusal") { $0.unlockPrompt?.failure != nil }
+        XCTAssertEqual(reader.unlockPrompt?.failure, ProtectionWording.wrongPassword)
+        XCTAssertEqual(reader.unlockPrompt?.wrongAttempts, 1)
+        XCTAssertEqual(reader.unlockPrompt?.isWorking, false, "the field can be tried again")
+        XCTAssertNil(reader.content)
+        XCTAssertNil(store.password(forBook: book.md5Hash), "a wrong password is never remembered")
+        let spoken = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(announcementsBefore).map(\.message)
+        XCTAssertTrue(spoken.contains(ProtectionWording.wrongPassword), "\(spoken)")
+    }
+
     /// While the panel shows, Return is Unlock's and Escape is Cancel's wherever the keyboard is, whatever shortcut has
     /// them elsewhere (B143).
     func testThePasswordPanelKeepsReturnAndEscapeForItsButtons() throws {
@@ -106,22 +122,6 @@ final class ProtectedBookReaderTests: XCTestCase {
             return !self.descendants(of: hosted.hostingView, as: KeptWindowKeysView.self).isEmpty
         }, "the reader never drew its password panel")
         try assertWindow(of: hosted.hostingView, keeps: KeyBinding.buttonKeys)
-    }
-
-    /// A wrong password is said aloud and shown, the field is asked to take focus again, and the book stays locked.
-    func testAWrongPasswordIsSaidAndKeepsTheField() {
-        XCTAssertNoThrow(try prepare())
-        let reader = makeReader()
-        wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
-        reader.submitUnlock(UnlockChoice(password: Secret("nope"), remember: true, removePassword: false))
-        wait(for: reader, "the refusal") { $0.unlockPrompt?.failure != nil }
-        XCTAssertEqual(reader.unlockPrompt?.failure, ProtectionWording.wrongPassword)
-        XCTAssertEqual(reader.unlockPrompt?.wrongAttempts, 1)
-        XCTAssertEqual(reader.unlockPrompt?.isWorking, false, "the field can be tried again")
-        XCTAssertNil(reader.content)
-        XCTAssertNil(store.password(forBook: book.md5Hash), "a wrong password is never remembered")
-        let spoken = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(announcementsBefore).map(\.message)
-        XCTAssertTrue(spoken.contains(ProtectionWording.wrongPassword), "\(spoken)")
     }
 
     // MARK: - Unlocking
