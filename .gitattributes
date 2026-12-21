@@ -11,6 +11,11 @@
 # as text, and two branches that add neighbouring strings conflict.
 *.xcstrings merge=xcstrings
 
+# project.yml names the iPhone's test files one by one. Two branches that each add a neighbouring file keep both
+# (`merge_project_lists.py`, which `make project-merge-driver` defines once in the repository's config); anything else
+# that git calls a conflict stays one. Where it is not defined, git merges the file as text.
+/project.yml merge=projectlists
+
 # The test areas list merges as a union: two branches that add classes to the same area keep both sides'
 # lines instead of conflicting, so a train can merge them together (the sync branches of November 25, 2026
 # were left out of shared trains for it). A class removed on one side and kept on the other merges as text.

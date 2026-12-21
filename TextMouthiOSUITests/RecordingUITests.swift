@@ -52,6 +52,20 @@ final class RecordingUITests: TextMouthUITestCase {
         XCTAssertTrue(title.hasPrefix("Recording "), "The title a recording starts with: \"\(title)\"")
     }
 
+    /// No take has started. Escape must return to the Library without
+    /// either opening the microphone or asking about a missing take.
+    func testEscapeLeavesAnIdleRecording() throws {
+        try requireSound("Sending Escape to New Recording")
+        let app = try launch(sendingTheBook: false)
+        openNewRecording(in: app)
+        let sheet = app.navigationBars["New Recording"]
+        assertStaysOpen(sheet, in: app)
+        try pressHardwareEscape()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left New Recording open")
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
     /// The New Recording screen passes Apple's audit, and Close returns to
     /// the Library, where a book can be added again.
     func testTheNewRecordingScreenPassesTheAuditAndCloses() throws {

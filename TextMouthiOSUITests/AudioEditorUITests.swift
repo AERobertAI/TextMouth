@@ -187,8 +187,17 @@ final class AudioEditorUITests: TextMouthUITestCase {
             "No line repeats the last announcement: \(Self.describe(afterTheCut))"
         )
 
-        app.buttons["Close"].tap()
+        // Escape belongs to Close on the phone. Keeping the edit must
+        // leave the shortened audio and its Undo command in place.
         let discard = app.buttons["Discard"]
+        try pressHardwareEscape()
+        XCTAssertTrue(discard.appears(within: Self.patience), "Escape did not ask about the cut:\n\(app.debugDescription)")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(discard.waitForNonExistence(timeout: Self.patience))
+        waitForPosition("1 second of 4 seconds", in: app)
+        XCTAssertTrue(app.buttons["Undo Cut 2 Seconds"].exists)
+
+        app.buttons["Close"].tap()
         XCTAssertTrue(discard.waitForExistence(timeout: Self.patience), "Close did not ask about the unsaved edits:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Save"].exists)
         XCTAssertTrue(app.buttons["Cancel"].exists)
