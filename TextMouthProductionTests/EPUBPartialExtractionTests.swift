@@ -5,8 +5,9 @@ import ZIPFoundation
 
 /// EPUB books that cannot be read in full. A damaged file is named rather
 /// than read as garbled text; every chapter left out is reported by number,
-/// file, and reason while the rest are read; cache generation logs what is
-/// missing; and an import that left chapters out warns once and keeps its
+/// file, and reason while the rest are read, and so are the pictures and the
+/// contents list that damage took; cache generation logs what is missing;
+/// and an import that left part of a book out warns once and keeps its
 /// original, while one that found nothing readable fails and leaves nothing.
 final class EPUBPartialExtractionTests: XCTestCase {
 
@@ -104,6 +105,71 @@ final class EPUBPartialExtractionTests: XCTestCase {
             try EPUBParser.parse(url: epub).chapters.map(\.title),
             ["Patching a Tube", "Adjusting the Brakes"]
         )
+    }
+
+    // MARK: - Pictures and the Contents List (B103)
+
+    /// A damaged book's report says how many of its pictures are missing, and
+    /// that its contents list is once none of its lists can be read, beside
+    /// the chapters it lost. A picture listed twice counts once, and one on
+    /// the web never.
+    func testADamagedBookReportsThePicturesAndTheContentsListItLost() throws {
+        /// Damages the header of the file named `name`, where the archive's
+        /// listing then ends: that file is lost, and every one after it.
+        func cut(at name: String) -> (URL) throws -> Void {
+            return { try damageHeader(.local, of: "OEBPS/\(name)", in: $0) }
+        }
+        /// Damages the bytes of the files named `names`; the archive still
+        /// lists every file.
+        func spoil(_ names: String...) -> (URL) throws -> Void {
+            return { epub in try names.forEach { try damageData(of: "OEBPS/\($0)", in: epub) } }
+        }
+        /// The sentence that chapter `number` alone was lost, and `why`.
+        func lostChapter(_ number: Int, _ why: String) -> String {
+            "1 of 3 chapters could not be read: chapter \(number) (“OEBPS/ch0\(number).xhtml”) \(why)."
+        }
+        let onePicture = "1 picture is missing from the book."
+        let everyPicture = "3 pictures are missing from the book."
+        let contentsList = "The book's own contents list could not be read, so TextMouth made one."
+        let cases: [(damage: (URL) throws -> Void, message: String)] = [
+            (cut(at: "wheel.svg"), onePicture),
+            (cut(at: "frame.jpg"), everyPicture),
+            // The list before the NCX still names the chapters.
+            (cut(at: "toc.ncx"), everyPicture),
+            (cut(at: "nav.xhtml"), "\(everyPicture) \(contentsList)"),
+            (cut(at: "ch03.xhtml"), "\(lostChapter(3, "is missing from this EPUB book")) \(everyPicture) \(contentsList)"),
+            // The archive holds eleven files, and the last is a picture.
+            ({ try setRecordedEntryCount(10, in: $0) }, onePicture),
+            (spoil("nav.xhtml", "toc.ncx"), contentsList),
+            (spoil("ch02.xhtml", "valve.png"), "\(lostChapter(2, "is damaged or incomplete")) \(onePicture)")
+        ]
+        for (index, (damage, message)) in cases.enumerated() {
+            let epub = try makeEPUB(chapters: Self.illustrated, spine: Self.threeChapters.map(\.id))
+            try damage(epub)
+
+            let report = try EPUBParser.prepareBook(url: epub).report
+
+            XCTAssertEqual(report.message, message, "case \(index)")
+            XCTAssertFalse(report.isComplete, "case \(index)")
+        }
+    }
+
+    /// A sound book has nothing to report, not even when it lists a contents
+    /// list and pictures that it never held.
+    func testASoundBookListingFilesItNeverHeldHasNothingToReport() throws {
+        let unheld = Self.illustrated.map { file in
+            var file = file
+            file.isStored = Self.threeChapters.contains { $0.id == file.id }
+            return file
+        }
+        for files in [Self.illustrated, unheld] {
+            let epub = try makeEPUB(chapters: files, spine: Self.threeChapters.map(\.id))
+
+            XCTAssertEqual(
+                try EPUBParser.prepareBook(url: epub).report,
+                ExtractionReport(container: "this EPUB book", chapterCount: 3)
+            )
+        }
     }
 
     // MARK: - Members Named in Another Case (ST09)
@@ -727,6 +793,11 @@ final class EPUBPartialExtractionTests: XCTestCase {
         var href: String
         var markup: String
         var mediaType = "application/xhtml+xml"
+        /// The properties the manifest gives the document, such as "nav".
+        var properties = ""
+        /// Whether the archive holds the document, or the manifest only
+        /// lists it.
+        var isStored = true
         /// The path the archive stores the document at when that is not
         /// "OEBPS/" + `href`: a badly made book names a member in another case.
         var storedAs: String?
@@ -741,6 +812,32 @@ final class EPUBPartialExtractionTests: XCTestCase {
         chapter(1, "Patching a Tube", "Roughen the rubber around the puncture before the glue goes on."),
         chapter(2, "Truing a Wheel", "Tighten the spoke opposite the wobble by a quarter turn."),
         chapter(3, "Adjusting the Brakes", "Set each pad a coin's width from the rim.")
+    ]
+
+    /// The manual with a contents list of each kind and three pictures,
+    /// stored after its chapters in this order. It lists the first picture
+    /// twice, and a picture on the web.
+    private static let illustrated: [FixtureChapter] = threeChapters + [
+        FixtureChapter(
+            id: "nav", href: "nav.xhtml",
+            markup: page("""
+            <nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol><li><a href="ch01.xhtml">Tubes</a></li></ol></nav>
+            """),
+            properties: "nav"
+        ),
+        FixtureChapter(
+            id: "ncx", href: "toc.ncx",
+            markup: """
+            <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap><navPoint id="n1">
+            <navLabel><text>Tubes</text></navLabel><content src="ch01.xhtml"/></navPoint></navMap></ncx>
+            """,
+            mediaType: "application/x-dtbncx+xml"
+        ),
+        FixtureChapter(id: "frame", href: "frame.jpg", markup: "A frame, in JPEG", mediaType: "image/jpeg"),
+        FixtureChapter(id: "valve", href: "valve.png", markup: "A valve, in PNG", mediaType: "Image/PNG"),
+        FixtureChapter(id: "wheel", href: "wheel.svg", markup: "<svg xmlns=\"http://www.w3.org/2000/svg\"/>", mediaType: "image/svg+xml"),
+        FixtureChapter(id: "cover", href: "frame.jpg", markup: "", mediaType: "image/jpeg", isStored: false),
+        FixtureChapter(id: "logo", href: "https://example.org/logo.png", markup: "", mediaType: "image/png", isStored: false)
     ]
 
     /// Chapter `number` of the fixture manual, titled `heading`, reading `text`.
@@ -776,10 +873,11 @@ final class EPUBPartialExtractionTests: XCTestCase {
     }
 
     /// Write an EPUB titled `title` (by default a unique title) that lists
-    /// `chapters` in its manifest and reads `spine` (manifest ids, by default
-    /// every chapter in order), to `fileName` in a new temporary directory
-    /// that is removed when the test ends. `compression` says how the archive
-    /// stores its files. `rootfilePath` is the package document's path as
+    /// `chapters` in its manifest, stores them in that order after its
+    /// package files, and reads `spine` (manifest ids, by default every
+    /// chapter in order), to `fileName` in a new temporary directory that is
+    /// removed when the test ends. `compression` says how the archive stores
+    /// its files. `rootfilePath` is the package document's path as
     /// container.xml names it; the document itself is stored at
     /// "OEBPS/content.opf".
     private func makeEPUB(
@@ -792,18 +890,18 @@ final class EPUBPartialExtractionTests: XCTestCase {
     ) throws -> URL {
         let title = title ?? Self.uniqueTitle()
         let manifest = chapters.map {
-            "<item id=\"\($0.id)\" href=\"\($0.href)\" media-type=\"\($0.mediaType)\"/>"
+            "<item id=\"\($0.id)\" href=\"\($0.href)\" media-type=\"\($0.mediaType)\" properties=\"\($0.properties)\"/>"
         }.joined()
         let itemRefs = (spine ?? chapters.map(\.id)).map { "<itemref idref=\"\($0)\"/>" }.joined()
-        var entries: [String: Data] = [
-            "mimetype": Data("application/epub+zip".utf8),
-            "META-INF/container.xml": Data("""
+        let packageFiles = [
+            TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+            TestZIPEntry("META-INF/container.xml", Data("""
             <?xml version="1.0"?>
             <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
             <rootfiles><rootfile full-path="\(rootfilePath)" media-type="application/oebps-package+xml"/></rootfiles>
             </container>
-            """.utf8),
-            "OEBPS/content.opf": Data("""
+            """.utf8)),
+            TestZIPEntry("OEBPS/content.opf", Data("""
             <?xml version="1.0" encoding="UTF-8"?>
             <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
             <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -813,13 +911,13 @@ final class EPUBPartialExtractionTests: XCTestCase {
             <manifest>\(manifest)</manifest>
             <spine>\(itemRefs)</spine>
             </package>
-            """.utf8)
+            """.utf8))
         ]
-        for chapter in chapters {
-            entries[chapter.member] = Data(chapter.markup.utf8)
-        }
+        let documents = chapters.filter(\.isStored).map { TestZIPEntry($0.member, Data($0.markup.utf8)) }
 
-        let zip = try makeTemporaryZip(prefix: "TextMouthEPUBTest", entries: entries, compressionMethod: compression)
+        let zip = try makeTemporaryZip(
+            prefix: "TextMouthEPUBTest", orderedEntries: packageFiles + documents, compressionMethod: compression
+        )
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }

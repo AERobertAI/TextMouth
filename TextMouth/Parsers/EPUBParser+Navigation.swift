@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthArchives
 import ZIPFoundation
 
 extension EPUBParser {
@@ -146,7 +147,8 @@ extension EPUBParser {
     /// the other chapters are still read. A document that converts to no
     /// text at all, such as a cover page whose image comes from its
     /// stylesheet, is counted as blank and is not a problem. Resources in
-    /// the spine, such as images, are not chapters.
+    /// the spine, such as images, are not chapters. The pictures and the
+    /// contents list a damaged book lost are recorded too (`addLosses`).
     ///
     /// With `includesPages` the book's pages are written as page markers
     /// (PG05): those its page list names, or else its page-break elements,
@@ -170,7 +172,8 @@ extension EPUBParser {
         encryptedMembers: Set<String>
     ) throws -> (chapters: [PreparedChapter], report: ExtractionReport) {
         // Prefer EPUB 3 navigation, then the declared NCX, then visible contents.
-        var navigation = NavigationTargets(readNavigation(archive: archive, opfPath: opfPath, opfData: opfData))
+        let listedTargets = readNavigation(archive: archive, opfPath: opfPath, opfData: opfData)
+        var navigation = NavigationTargets(listedTargets)
         // The page list is read only when pages are wanted.
         let pageTargets = PageTargets(
             includesPages ? readPageList(archive: archive, opfPath: opfPath, opfData: opfData) : []
@@ -237,7 +240,51 @@ extension EPUBParser {
         // the omissions back into reading order.
         report.omissions.sortStably { $0.chapterNumber < $1.chapterNumber }
         guard !chapters.isEmpty else { throw EPUBParserError.noReadableChapters(report) }
+        addLosses(
+            to: &report, archive: archive, opfPath: opfPath, opfData: opfData, readsContentsList: !listedTargets.isEmpty
+        )
         return (chapters, report)
+    }
+
+    /// Adds to `report`, which names the chapters left out, what else damage
+    /// took from the book (B103): how many of its pictures, and its contents
+    /// list, when it has one and none was read.
+    ///
+    /// A sound book may name a picture or a list that its archive never held.
+    /// That is no damage, so nothing is said of it. The book is damaged when
+    /// a chapter is gone or cannot be unpacked, when its contents list cannot
+    /// be, or when its archive holds a file that could not be listed. Only
+    /// then are its pictures unpacked, to find the ones that are damaged: a
+    /// sound book costs one more look at its archive's directory.
+    /// - Parameter readsContentsList: Whether a contents list the book has
+    ///   of its own named any of its places.
+    private static func addLosses(
+        to report: inout ExtractionReport, archive: IndexedArchive, opfPath: String, opfData: OPFData, readsContentsList: Bool
+    ) {
+        /// Whether the file at `path` can be unpacked; nil when the archive
+        /// lists none there.
+        func canBeUnpacked(_ path: String) -> Bool? {
+            archive.file(at: path).map { (try? data(of: $0, in: archive.archive)) != nil }
+        }
+
+        let contentsLists = readsContentsList
+            ? [] : contentsListPaths(opfPath: opfPath, opfData: opfData).map(canBeUnpacked)
+        guard report.omissions.contains(where: { [.missingMember, .unreadableMember].contains($0.reason) })
+                || contentsLists.contains(false)
+                || ZipCentralDirectory.shortfall(
+                    ofListing: archive.entries.count, of: archive.archive, lookingPastCount: true
+                ) != nil else { return }
+
+        report.lacksContentsList = !contentsLists.isEmpty && !contentsLists.contains(true)
+        // A picture on the web is no file of the book, and one that is a
+        // chapter itself is among the omissions.
+        let pictures = Set(
+            opfData.manifest.values
+                .filter { essence(ofMediaType: $0.mediaType).hasPrefix("image/") && !EPUBPictures.hasScheme($0.href) }
+                .map { archivePath(of: $0.href, opfPath: opfPath) }
+        )
+        report.missingPictureCount = pictures.subtracting(report.omissions.map(\.member))
+            .filter { canBeUnpacked($0) != true }.count
     }
 
     /// The path, inside the archive, of the file that the package document
@@ -478,6 +525,15 @@ extension EPUBParser {
         let ncx = opfData.spineTOCID.flatMap { opfData.manifest[$0] }
             ?? opfData.manifest.sortedStably { $0.key < $1.key }.first(where: { $0.value.mediaType.contains("ncx") })?.value
         return ncx.map { archivePath(of: $0.href, opfPath: opfPath) }
+    }
+
+    /// The paths, inside the archive, of every contents list the book has of
+    /// its own: its navigation documents, its NCX, and the pages its guide
+    /// calls its contents.
+    private static func contentsListPaths(opfPath: String, opfData: OPFData) -> [String] {
+        var paths = navigationDocumentPaths(opfPath: opfPath, opfData: opfData)
+        if let ncx = ncxPath(opfPath: opfPath, opfData: opfData) { paths.append(ncx) }
+        return paths + opfData.guideTOCHrefs.map { archivePath(of: $0, opfPath: opfPath) }
     }
 
     /// What `body` makes of the book's NCX (`ncxPath(opfPath:opfData:)`),
