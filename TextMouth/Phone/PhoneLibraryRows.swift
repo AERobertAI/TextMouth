@@ -440,7 +440,7 @@ final class PhoneLibraryRows: ObservableObject {
         let book = library.livePositions.applied(to: listed)
         let isPlaying = listening?.bookID == book.id && listening?.isPlaying == true
         // The row never opens the book from the Reading List.
-        let speeds = speeds(around: book, fromReadingList: false)
+        let speeds = self.speeds(around: book, fromReadingList: false)
         return PhoneContinueRow(
             bookID: book.id,
             label: isPlaying
@@ -782,7 +782,7 @@ final class PhoneLibraryRows: ObservableObject {
         let transcriptionNote = transcribedBooks.note(for: book.id)
         let shownTitle = library.rowTitle(of: book, articles: contents.articles)
         // A row of the Reading List's screen opens the book from the list, found by a search or not.
-        let speeds = speeds(around: book, fromReadingList: location.keepsItsOwnOrder && inReadingList)
+        let speeds = self.speeds(around: book, fromReadingList: location.keepsItsOwnOrder && inReadingList)
         let macRow = BookRow(
             book: book, shownTitle: shownTitle,
             isOpenInWindow: library.openBookIDs.contains(book.id),

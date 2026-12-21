@@ -180,7 +180,7 @@ struct PlaybackPlaces: Equatable, Sendable {
     func speeds(
         around book: Book, fromReadingList: Bool = false, wpm: Double, defaultAudioSpeed: Double
     ) -> (wpm: Double, audio: Double) {
-        let speed = speed(around: book, fromReadingList: fromReadingList)
+        let speed = self.speed(around: book, fromReadingList: fromReadingList)
         return (speed ?? wpm, speed ?? defaultAudioSpeed)
     }
 
