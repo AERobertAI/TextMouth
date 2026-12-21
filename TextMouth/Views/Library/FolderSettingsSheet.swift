@@ -168,40 +168,18 @@ struct FolderSettingsSheet: View {
     private let noun = ListeningOptionsWording.Noun.book
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        PlaceSettingsFrame(title: FolderSettingsWording.title, heading: model.folder?.name, onDone: onDone) {
             if let folder = model.folder, let facts = model.facts {
-                Text(folder.name)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                // A fixed frame with a scrolling body: a sheet that
-                // outgrows its window would crash a hosted test.
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(FolderSettingsWording.facts(of: facts, parentPath: folder.parentPath), id: \.label) { fact in
-                            FeedInfoValue(label: fact.label, value: fact.value)
-                        }
-                        Divider()
-                        listeningOptions
-                        PlaybackScopeControls(place: .folder(folder.id), library: library, defaults: model.defaults)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(FolderSettingsWording.facts(of: facts, parentPath: folder.parentPath), id: \.label) { fact in
+                    FeedInfoValue(label: fact.label, value: fact.value)
                 }
+                Divider()
+                listeningOptions
+                PlaybackScopeControls(place: .folder(folder.id), library: library, defaults: model.defaults)
             } else {
                 Text(FolderSettingsWording.folderGone)
-                Spacer()
-            }
-            HStack {
-                Spacer()
-                // Return presses Done; Escape reaches it through the key
-                // equivalent below, since a button carries one shortcut.
-                Button(FolderSettingsWording.done, action: onDone)
-                    .keyboardShortcut(.defaultAction)
             }
         }
-        .padding()
-        .frame(width: 480, height: 420)
-        .navigationTitle(FolderSettingsWording.title)
-        .background(SilentKeyEquivalent(key: .escape, action: onDone))
     }
 
     /// The "Listening" heading and the two options, each saved as it is
@@ -251,5 +229,68 @@ struct FolderSettingsSheet: View {
             .accessibilityLabel(skipLabel)
             .accessibilityHint(skipHint)
         }
+    }
+}
+
+/// The Reading List Settings sheet on the Mac (FR23): the voice, speed, and
+/// pitch that the books opened from the list are read with, and Done. What a
+/// book does when it ends stands above the list itself
+/// (`ReadingListOptionsBar`); the iPhone has both in Reading List Options.
+struct ReadingListSettingsSheet: View {
+    /// The library whose Reading List it is.
+    let library: LibraryViewModel
+    /// The preferences the global settings are read from.
+    var defaults = TextMouthRuntime.current.preferences
+    /// Closes the sheet.
+    let onDone: () -> Void
+
+    var body: some View {
+        let title = LibraryFolderSettingsWording.readingListButtonTitle
+        PlaceSettingsFrame(title: title, heading: title, onDone: onDone) {
+            PlaybackScopeControls(place: .readingList, library: library, defaults: defaults)
+        }
+    }
+}
+
+/// What Folder Settings and Reading List Settings are drawn in on the Mac: the
+/// heading, the settings, and Done. Return and Escape both press Done: nothing
+/// in these sheets takes typing, and every choice is already saved.
+struct PlaceSettingsFrame<Content: View>: View {
+    /// The sheet's title.
+    let title: String
+    /// What the settings are of, said as a heading; nil once that is gone.
+    let heading: String?
+    /// Closes the sheet.
+    let onDone: () -> Void
+    /// The settings.
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let heading {
+                Text(heading)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            // A fixed frame with a scrolling body: a sheet that outgrows its
+            // window would crash a hosted test.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Spacer()
+                // Return presses Done; Escape reaches it through the key
+                // equivalent below, since a button carries one shortcut.
+                Button(FolderSettingsWording.done, action: onDone)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 480, height: 420)
+        .navigationTitle(title)
+        .background(SilentKeyEquivalent(key: .escape, action: onDone))
     }
 }

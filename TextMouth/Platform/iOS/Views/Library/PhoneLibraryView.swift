@@ -1360,14 +1360,16 @@ struct PhoneLibraryView: View {
         }
     }
 
-    /// Opens the settings of `target`, a folder's or a feed's, as the bottom
-    /// bar's button and a folder row's command both ask. Focus returns to
-    /// `opener` once the sheet has closed, whichever of the two it was.
+    /// Opens the settings of `target`, a folder's, a feed's, or the Reading
+    /// List's, as the bottom bar's button, a folder row's command, and the
+    /// keyboard's ask. Focus returns to `opener` once the sheet has closed,
+    /// whichever it was.
     private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus?) {
         LibraryFolderSettingsTarget.open(
             target,
             showFeedInfo: { openFeedInfo($0, from: opener) },
             showFolderSettings: { open(.folder(.settings($0)), from: opener) },
+            showReadingListSettings: { open(.readingListOptions, from: opener) },
             announce: { PhoneAnnouncer.say($0) }
         )
     }

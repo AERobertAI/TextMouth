@@ -238,9 +238,9 @@ struct LibraryView: View {
     /// notices after its commands (FR03). Kept, not observed: its sheets'
     /// host observes it, so a sheet opening never redraws the list.
     @State private var feedPresenter = LibraryFeedsPresenter()
-    /// The Folder Settings sheet shown for a plain folder, from the toolbar's
-    /// Folder Settings button or the Folder or Feed Settings command (FR19).
-    @State private var folderSettings: FolderSettingsModel?
+    /// The settings sheet shown for a plain folder or the Reading List, from
+    /// the toolbar's button or the Folder or Feed Settings command (FR19).
+    @State private var placeSettings: LibraryPlaceSettings?
     /// What speaks the selected row's information for Speak Info and Speak
     /// Full Info, Shift-Command-I and Shift-Command-I twice (I and I twice
     /// until October 17, 2026), and for Book Info on a folder, which has no
@@ -745,10 +745,9 @@ struct LibraryView: View {
             selectedBooks: selectedBooks,
             takesCommand: takesCommand
         ))
-        // Library > Folder or Feed Settings, and the Folder Settings sheet
-        // (FR19).
+        // Library > Folder or Feed Settings, and the sheets it opens (FR19).
         .modifier(LibraryFolderSettingsSupport(
-            folderSettings: $folderSettings,
+            settings: $placeSettings,
             takesCommand: takesCommand,
             openShownSettings: { openFolderSettings(folderSettingsTarget) }
         ))
@@ -1967,21 +1966,23 @@ struct LibraryView: View {
     }
 
     /// Opens the settings of `target`: Feed Info for a feed's folder, by the
-    /// path Command-I takes, the Folder Settings sheet for a plain folder;
-    /// with no target, says there is nothing to open (FR19).
+    /// path Command-I takes, the Folder Settings sheet for a plain folder, or
+    /// the Reading List's (FR23); with no target, says there is nothing to
+    /// open (FR19).
     private func openFolderSettings(_ target: LibraryFolderSettingsTarget?) {
         LibraryFolderSettingsTarget.open(
             target,
             showFeedInfo: showFeedInfo,
             showFolderSettings: { folderID in
-                folderSettings = FolderSettingsModel(
+                placeSettings = .folder(FolderSettingsModel(
                     folderID: folderID,
                     library: libraryViewModel,
                     feedFolders: feedFolders,
                     wordsPerMinute: settingsViewModel.wordsPerMinute,
                     defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
-                )
+                ))
             },
+            showReadingListSettings: { placeSettings = .readingList(libraryViewModel) },
             announce: announceToVoiceOver
         )
     }
@@ -2459,14 +2460,30 @@ private struct LibraryViewNavigationSupport: ViewModifier {
 
 // MARK: - Folder Settings Support (FR19)
 
-/// A Library window's part in the settings of the folder it shows (FR19): it
-/// presents the Folder Settings sheet whenever `folderSettings` holds a
-/// model, and hears the Library menu's Folder or Feed Settings, and its key
-/// once the user gives it one. Only the window that takes the command acts
-/// on it. It is not private so a test can host it.
+/// The settings sheet a Library window shows, beside a feed's Feed Info.
+enum LibraryPlaceSettings: Identifiable {
+    /// Folder Settings, for a plain folder.
+    case folder(FolderSettingsModel)
+    /// Reading List Settings, for the list of this library (FR23).
+    case readingList(LibraryViewModel)
+
+    /// What the sheet shows, which tells one opening from another.
+    var id: ObjectIdentifier {
+        switch self {
+        case .folder(let model): ObjectIdentifier(model)
+        case .readingList(let library): ObjectIdentifier(library)
+        }
+    }
+}
+
+/// A Library window's part in the settings of the folder or the list it shows
+/// (FR19): it presents their sheet whenever `settings` holds one, and hears
+/// the Library menu's Folder or Feed Settings, and its key once the user gives
+/// it one. Only the window that takes the command acts on it. It is not
+/// private so a test can host it.
 struct LibraryFolderSettingsSupport: ViewModifier {
-    /// The model of the sheet shown; nil while none is.
-    @Binding var folderSettings: FolderSettingsModel?
+    /// The sheet shown; nil while none is.
+    @Binding var settings: LibraryPlaceSettings?
     /// Whether this window takes the command a notification carries.
     let takesCommand: (Notification) -> Bool
     /// Opens the settings of the folder the window shows, or says there is
@@ -2479,8 +2496,13 @@ struct LibraryFolderSettingsSupport: ViewModifier {
                 guard takesCommand(notification) else { return }
                 openShownSettings()
             }
-            .sheet(item: $folderSettings) { model in
-                FolderSettingsSheet(model: model, onDone: { folderSettings = nil })
+            .sheet(item: $settings) { shown in
+                switch shown {
+                case .folder(let model):
+                    FolderSettingsSheet(model: model, onDone: { settings = nil })
+                case .readingList(let library):
+                    ReadingListSettingsSheet(library: library, onDone: { settings = nil })
+                }
             }
     }
 }

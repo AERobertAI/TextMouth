@@ -3,8 +3,9 @@ import XCTest
 @testable import TextMouth
 
 /// The controls of a place's own voice, speed, and pitch as the Mac draws them
-/// (FR23), read and pressed as VoiceOver does. What each control shows and
-/// saves is tested as plain values in `PlaybackScopeModelTests`.
+/// (FR23), read and pressed as VoiceOver does, and the Reading List's sheet,
+/// which holds nothing else. What each control shows and saves is tested as
+/// plain values in `PlaybackScopeModelTests`.
 @MainActor
 final class PlaybackScopeControlsTests: XCTestCase {
 
@@ -105,6 +106,36 @@ final class PlaybackScopeControlsTests: XCTestCase {
             XCTAssertEqual(shelf.library.removeOwnPlayback(ofBooks: [shelf.book.id]).count, 1)
             XCTAssertTrue(comes(hosting) { !words(in: hosting).contains(line) }, clientDump(in: hosting))
             XCTAssertFalse(clientControls(in: hosting).contains { $0.label == "Remove Their Own Settings…" })
+        }
+    }
+
+    // MARK: - Reading List Settings
+
+    /// The Mac's Reading List Settings has its heading and the list's own two
+    /// switches, which save for the list; Return and Escape both press Done.
+    func testReadingListSettingsHoldsTheListsSwitches() throws {
+        let shelf = try PlaybackScopeShelf(self, scope: PlaybackScope())
+        var dones = 0
+        let sheet = ReadingListSettingsSheet(library: shelf.library, defaults: makeDefaults(), onDone: { dones += 1 })
+        try withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
+            self.clientCheckboxes(in: $0).count == 2
+        }) { hosting in
+            XCTAssertTrue(words(in: hosting).contains("Reading List Settings"), clientDump(in: hosting))
+            XCTAssertEqual(clientCheckboxes(in: hosting).map(\.label), [
+                "The Reading List has its own voice, speed, and pitch", "The Reading List has its own audio speed and pitch",
+            ])
+            clientCheckboxes(in: hosting).last?.performClick(nil)
+            XCTAssertTrue(
+                comes(hosting) { shelf.library.readingList.playbackScope == PlaybackScope(audio: PlaybackChoices()) },
+                "\(String(describing: shelf.library.readingList.playbackScope))"
+            )
+
+            guard pressKeyEquivalent(.escape, in: hosting) else {
+                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
+            }
+            XCTAssertEqual(dones, 1, "Escape did not press Done")
+            XCTAssertTrue(pressKeyEquivalent(.return, in: hosting), "nothing took Return")
+            XCTAssertEqual(dones, 2, "Return did not press Done")
         }
     }
 }
