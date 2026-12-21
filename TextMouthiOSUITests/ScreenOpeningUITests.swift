@@ -359,7 +359,7 @@ extension TextMouthUITestCase {
 extension TextMouthUITestCase {
     /// Decline an unavailable or changed test interface before sending
     /// either selector. The type encoding's offset numbers vary by ABI.
-    private func testKeySignature(_ method: Method?) -> String? {
+    private func keyEventSignature(_ method: Method?) -> String? {
         guard let method, let types = method_getTypeEncoding(method) else { return nil }
         return String(cString: types).filter { !$0.isNumber }
     }
@@ -371,8 +371,8 @@ extension TextMouthUITestCase {
         let type: AnyClass = try XCTUnwrap(NSClassFromString("XCDeviceEvent"))
         let create = #selector(KeyboardTestEvent.makeTestKey(page:usage:duration:))
         let deliver = #selector(KeyboardTestEvent.performTestKey(_:error:))
-        let factorySignature = testKeySignature(class_getClassMethod(type, create))
-        let sendSignature = testKeySignature(class_getInstanceMethod(XCUIDevice.self, deliver))
+        let factorySignature = keyEventSignature(class_getClassMethod(type, create))
+        let sendSignature = keyEventSignature(class_getInstanceMethod(XCUIDevice.self, deliver))
         guard factorySignature == "@@:IId", sendSignature == "B@:@^@" || sendSignature == "c@:@^@" else {
             XCTFail("XCTest's device key interface changed (\(factorySignature ?? "missing"), \(sendSignature ?? "missing"))")
             return
