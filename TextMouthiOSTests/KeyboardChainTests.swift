@@ -55,6 +55,21 @@ final class KeyboardChainTests: XCTestCase {
         )
     }
 
+    /// The app's two questions scroll in a list's row, a hosting view of its own. Command-Period still presses Cancel from
+    /// there, and Return the other button.
+    func testTheQuestionsButtonsKeepTheirShortcuts() throws {
+        for container in [FieldContainer.panel, .audioEditorQuestion] {
+            let screen = try windows.show(container.view())
+            /// Whether the screen answers to `input` pressed with `modifiers`.
+            func answers(to input: String, _ modifiers: UIKeyModifierFlags) -> Bool {
+                (screen.keyCommands ?? []).contains { $0.input == input && $0.modifierFlags == modifiers }
+            }
+            let kept = runMainLoop(for: 10) { answers(to: ".", .command) && answers(to: "\r", []) }
+            XCTAssertTrue(kept, "\(container) answers only to \(screen.keyCommands ?? [])")
+            windows.closeLast()
+        }
+    }
+
     // MARK: - Helpers
 
     /// Shows `container` and returns the views on the way from its field to the
