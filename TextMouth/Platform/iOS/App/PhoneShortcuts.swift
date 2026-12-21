@@ -62,9 +62,10 @@ struct PhoneShortcuts {
     /// Holding Command belongs to the system, even during a long pause.
     static let help = KeyBinding(key: "/", command: true)
 
-    /// Never advertise a chord reserved here for VoiceOver or Search.
+    /// Leave Escape with the front sheet or UIKit. Even an unmatched
+    /// key can make the dispatcher fire a pending single press early.
     static func admits(_ key: KeyBinding) -> Bool {
-        key.stroke != help && (key.key.count == 1 || KeyBinding.phoneNames.values.contains(key.key))
+        key.key != "escape" && key.stroke != help && (key.key.count == 1 || KeyBinding.phoneNames.values.contains(key.key))
             && !(key.control && key.option)
             && !(key.command && ["space", "tab"].contains(key.key))
     }
@@ -91,10 +92,6 @@ struct PhoneShortcuts {
     /// recordings and double presses. Leave Tab and Escape to navigation.
     static func admits(_ key: KeyBinding, for action: ShortcutAction, scope: ShortcutScope) -> Bool {
         guard admits(key) else { return false }
-        // The editor is a full-screen presentation on the phone.
-        // Its Escape requests Close. Keep Clear Selection in the list
-        // only if it has another binding that can actually run.
-        if key.key == "escape" { return false }
         if key.key == "tab" { return action == .moveBetweenContentAndControls && KeyBinding.contentAndControlsKeys.contains(key) }
         if key.isLetterAlone && (scope == .library || !reader.contains(action) && library.contains(action)) { return false }
         return key.command || key.control || !needsCommandOrControl(action)
@@ -109,7 +106,7 @@ struct PhoneShortcuts {
             return ShortcutsSettingsWording.labeled(ShortcutAction.moveBetweenContentAndControls.title,
                                                    key.stroke.accessibleDisplayString)
         }
-        if !admits(key) || key.key == "tab" || key.key == "escape" { return PhoneShortcutWording.reserved }
+        if !admits(key) || key.key == "tab" { return PhoneShortcutWording.reserved }
         if key.isLetterAlone && scope == .library { return ShortcutsSettingsWording.letterNavigationNote }
         return needsCommandOrControl(action) ? ShortcutsSettingsWording.recordingKeyEquivalentLabel
             : ShortcutsSettingsWording.letterNavigationNote

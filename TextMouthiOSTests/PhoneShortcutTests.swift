@@ -291,6 +291,10 @@ final class PhoneShortcutTests: XCTestCase {
     /// iPhone editor's Close key. Other bindings remain available.
     func testEscapeIsReservedEvenInTheAudioEditor() {
         let action = ShortcutAction.editorClearSelection
+        // A modified or system-owned Escape must not even enter the
+        // dispatcher's waiting state and trigger a previous single press.
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "escape")))
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "escape", command: true)))
         XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "escape"), for: action, scope: action.defaultScope))
         XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "k", command: true), for: action, scope: action.defaultScope))
     }
@@ -589,12 +593,13 @@ final class PhoneShortcutTests: XCTestCase {
                        [ShortcutAction.showBookInfo.category, ShortcutAction.skipForward.category])
     }
 
-    /// Every supported named key can be recorded. Printable keys retain
-    /// their modifiers, and every shipped chord survives config storage.
+    /// The Mac's Clear Selection key belongs to navigation on the phone.
+    /// Every shipped chord, including that one, survives config storage.
     func testUIKitInputs() {
         for action in PhoneShortcutSettings.actions {
             for key in ShortcutAction.defaultBindings[action] ?? [] {
-                XCTAssertTrue(PhoneShortcuts.admits(key), action.rawValue)
+                let reserved = action == .editorClearSelection && key == KeyBinding(key: "escape")
+                XCTAssertEqual(PhoneShortcuts.admits(key), !reserved, action.rawValue)
                 XCTAssertEqual(KeyBinding(configText: key.stroke.configText), key.stroke)
             }
         }
