@@ -111,8 +111,9 @@ package final class FictionBookContentReader: PackageSAXParser {
         /// Whether nothing in it is worth keeping.
         var isBlank: Bool { !holdsPicture && words.allSatisfy(\.isWhitespace) }
 
-        /// Adds `text` to its words.
+        /// Adds `text` to its words, as it is heard.
         mutating func write(_ text: String) {
+            let text = OfficeOpenParagraph.spoken(text)
             html += XMLEscaping.markup(text)
             words += text
         }
@@ -474,9 +475,11 @@ package final class FictionBookContentReader: PackageSAXParser {
         return "[({".contains(first) && "])}".contains(last)
     }
 
-    /// `text` on one line, with no white space at its ends.
+    /// `text` as it is heard (no soft hyphens, which hide a word from a
+    /// search, and hard spaces as spaces), on one line, with no white space at
+    /// its ends.
     private static func tidy(_ text: String) -> String {
-        HTMLReadingText.collapsingWhitespace(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        HTMLReadingText.collapsingWhitespace(OfficeOpenParagraph.spoken(text)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Where a link or a picture's `href` leads, whatever prefix the file

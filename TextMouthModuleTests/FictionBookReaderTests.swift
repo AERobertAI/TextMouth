@@ -263,6 +263,17 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(try readingOf("<p>Bits &amp; <![CDATA[<b>obs]]></p>"), ["Bits & <b>obs"])
     }
 
+    /// A soft hyphen, which would hide its word from a search, is left out,
+    /// and a hard space is a space: in the text, the names, and a picture's
+    /// description.
+    func testSoftHyphensAndHardSpacesAreRead() throws {
+        let text = "<p>The of\u{AD}fice\u{A0}— shut&#173;ters and all</p><image l:href=\"#a.png\" alt=\"A\u{A0}cra\u{AD}ne\"/>"
+        let book = try read(fictionBook(
+            titleInfo: "<book-title>Ta\u{AD}riff\u{A0}Office</book-title>", "<body>\(section("Low\u{A0}Wa\u{AD}ter", text))</body>"))
+        XCTAssertEqual(book.title, "Tariff Office")
+        XCTAssertEqual(lines(of: book), [["Low Water", "The office — shutters and all", "A crane"]])
+    }
+
     /// Emphasis, quotations, verses, links, and tables are kept as such in
     /// the text the library stores.
     func testTheStoredTextKeepsItsShape() throws {
