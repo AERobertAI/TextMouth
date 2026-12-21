@@ -113,14 +113,13 @@ package struct EPUBPackageBuilder {
 
     /// The markup of the book's blocks: with the text direction guessed from
     /// the words (`dir="auto"`) when the book names no language, and a link
-    /// only where its address is a URL.
-    private let markup: XHTMLMarkup
-    /// The book's pictures, each once, in the order of their numbers.
-    private let pictures: [ExportPicture]
-    /// Whether the book has pictures, and whether their words say what they show.
-    private let pictureText: EPUBPictureText
+    /// only where its address is a URL. It knows which pictures could not be
+    /// written (`writePictures()`).
+    private var markup: XHTMLMarkup
     /// The path of each entry added to the ZIP so far, in order.
     package private(set) var writtenPaths: [String] = []
+    /// The pictures written, each once, in the order the book shows them first.
+    private var pictures: [ExportPicture] = []
     /// The chapter files written so far, in reading order.
     private var files: [EPUBChapterFile] = []
     /// The contents: every heading, chapter, and target, in reading order,
@@ -158,23 +157,19 @@ package struct EPUBPackageBuilder {
             writesEmptyHeadingsAsTargets: true,
             linkAddress: { EPUBLinkAddress.url(from: $0) }
         )
-        // One picture may stand in several places: its file is written once.
-        let pictureRuns = document.pictureRuns
-        let numbered = Dictionary(pictureRuns.compactMap(\.picture).map { ($0.number, $0) }) { first, _ in first }
-        pictures = numbered.values.sorted { $0.number < $1.number }
-        pictureText = EPUBPictureText(of: pictureRuns)
     }
 
     /// Writes every file of the package: the fixed ones first, then the
-    /// chapters and the pictures, then the two documents that list them.
+    /// pictures, the chapters that show them, and the two documents that list
+    /// them all.
     package mutating func writePackage() throws {
         // `mimetype` first and stored; no file before it, no extra field.
         try add("mimetype", "application/epub+zip", compressed: false)
         try add("META-INF/container.xml", Self.containerDocument(), compressed: true)
+        try writePictures()
         for chapter in chapters() {
             try writeChapter(chapter)
         }
-        try writePictures()
         // A contents list needs an entry: a book with none (it has no text
         // at all) names itself.
         if contents.isEmpty, let first = files.first {
@@ -212,16 +207,22 @@ package struct EPUBPackageBuilder {
     /// now and let go before the next, so a book of many pictures is never in
     /// memory together. They are stored: a picture's file is compressed
     /// already.
-    /// - Throws: a `TextExportError` for a picture that was found when the
-    ///   book was read and cannot be read now, which only a change to the
-    ///   book's file while it is exported can bring about.
+    ///
+    /// A picture that was found when the book was read and can't be read now,
+    /// since the book's file went away or changed meanwhile, never costs the
+    /// book its other pictures or its words: the chapters, written after this,
+    /// have its alternative text in its place.
     private mutating func writePictures() throws {
-        for picture in pictures {
+        // One picture may stand in several places: its file is written once.
+        var met = Set<Int>()
+        for picture in document.pictureRuns.compactMap(\.picture) where met.insert(picture.number).inserted {
             try cancellation.checkCancelled()
             guard let bytes = picture.bytes() else {
-                throw TextExportError(EPUBExportWriter.couldNotBeWritten)
+                markup.missingPictures.insert(picture.number)
+                continue
             }
             try add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
+            pictures.append(picture)
         }
     }
 
@@ -531,6 +532,7 @@ package struct EPUBPackageBuilder {
         var features = ["tableOfContents", "readingOrder"]
         if hasHeadings { features.append("structuralNavigation") }
         if !pages.isEmpty { features += ["pageNavigation", "pageBreakMarkers"] }
+        let pictureText = EPUBPictureText(of: document.pictureRuns.filter { markup.picture(of: $0) != nil })
         if pictureText == .everyPicture { features.append("alternativeText") }
         let accessModes = pictures.isEmpty ? ["textual"] : ["textual", "visual"]
         let sufficientModes = pictureText == .notEveryPicture ? "textual,visual" : "textual" // l10n: no (EPUB metadata)

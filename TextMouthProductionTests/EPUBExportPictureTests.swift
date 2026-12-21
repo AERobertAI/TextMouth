@@ -23,10 +23,10 @@ extension EPUBExportWriterTests {
         let url = try export(markdown, pictures: PictureShelf(files).finder)
 
         XCTAssertEqual(try paths(of: url), [
-            "mimetype", "META-INF/container.xml", "OEBPS/chapter-1.xhtml",
+            "mimetype", "META-INF/container.xml",
             "OEBPS/images/picture-1.jpg", "OEBPS/images/picture-2.png",
             "OEBPS/images/picture-3.gif", "OEBPS/images/picture-4.webp",
-            "OEBPS/nav.xhtml", "OEBPS/content.opf",
+            "OEBPS/chapter-1.xhtml", "OEBPS/nav.xhtml", "OEBPS/content.opf",
         ])
         XCTAssertEqual(try data("OEBPS/images/picture-1.jpg", in: url), ExportPictureFixtures.jpeg)
         XCTAssertEqual(try data("OEBPS/images/picture-2.png", in: url), ExportPictureFixtures.png)
@@ -191,19 +191,39 @@ extension EPUBExportWriterTests {
 
     // MARK: - Stop and Failure
 
-    /// A picture that can no longer be read when it is to be written, since the book's file changed meanwhile, fails
-    /// the export in words and leaves no file: an EPUB that shows a picture it does not hold is broken.
-    func testAPictureThatCannotBeReadAnyLongerFailsTheExport() throws {
-        let folder = try makeSandboxDirectory("EPUB Picture Gone")
+    /// A picture that can no longer be read when it is to be written, since the book's file changed meanwhile, costs the
+    /// book nothing else. Its words are text wherever it stands, the other picture is there, and the package neither lists
+    /// the lost one nor speaks of it: the one place it had no words is no picture without alternative text.
+    func testAPictureThatCannotBeReadAnyLongerIsItsWords() throws {
+        let gone = ExportPicture(number: 1, kind: .gif, isStill: false, read: { nil })
+        let kept = ExportPicture(number: 2, kind: .jpeg, read: { ExportPictureFixtures.jpeg })
+        let url = try makeSandboxDirectory("EPUB Picture Gone").appendingPathComponent("book.epub")
+        try Self.writer().write(
+            ExportDocument(book: Self.book, blocks: [
+                .paragraph([ExportRun("See "), ExportRun("the <chart>", isEmphasis: true, picture: gone), ExportRun(".")]),
+                .paragraph([ExportRun("", picture: gone), ExportRun("A gull", picture: kept)]),
+            ]),
+            options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation()
+        )
+
+        XCTAssertEqual(try bodyLines("OEBPS/chapter-1.xhtml", in: url), [
+            "<p>See <em>the &lt;chart&gt;</em>.</p>",
+            "<p><img src=\"images/picture-2.jpg\" alt=\"A gull\" style=\"max-width: 100%\"/></p>",
+        ])
+        XCTAssertEqual(try paths(of: url).filter { $0.hasPrefix("OEBPS/images/") }, ["OEBPS/images/picture-2.jpg"])
+        let package = try package(of: url)
+        XCTAssertFalse(package.contains("picture-1"), package)
+        XCTAssertEqual(metas("schema:accessModeSufficient", in: package), ["textual"])
+        XCTAssertEqual(metas("schema:accessibilityHazard", in: package), ["none"])
+        try assertWellFormed(url)
+    }
+
+    /// A book none of whose pictures can be read any longer is, byte for byte, the file its words alone make.
+    func testABookWhosePicturesAllWentAwayIsItsWordsAlone() throws {
+        let markdown = "# One\n\nWords ![Tides](<a.png>) here, and [![a link](<a.png>)](https://example.com/)."
         let gone = ExportPicture(number: 1, kind: .png, read: { nil })
-        let document = ExportDocument(book: Self.book, blocks: [.paragraph([ExportRun("A", picture: gone)])])
-        XCTAssertThrowsError(
-            try Self.writer().write(
-                document, options: NoTextExportOptions(), to: folder.appendingPathComponent("book.epub"),
-                cancellation: BookExportCancellation()
-            )
-        ) { XCTAssertEqual($0.localizedDescription, EPUBExportWriter.couldNotBeWritten) }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+        let url = try export(markdown, pictures: { _ in gone })
+        XCTAssertEqual(try Data(contentsOf: url), try Data(contentsOf: try export(markdown)))
     }
 
     /// Stop pressed after one picture reads no other, and removes the file the writer had begun.

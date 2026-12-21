@@ -1,3 +1,4 @@
+import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -251,6 +252,28 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertFalse(reason.isEmpty)
     }
 
+    /// A picture that was found, and whose book is in the cloud by the time it is written, is not read, let alone
+    /// downloaded: it is named with those left out. One that was read again before is not.
+    func testAPictureLostBeforeItIsWrittenIsNamed() throws {
+        let source = try makeSource(
+            documents: [("one.xhtml", "")],
+            files: [("tide.png", ExportPictureFixtures.png), ("spray.gif", ExportPictureFixtures.gif)]
+        )
+        let isAway = OSAllocatedUnfairLock(initialState: false)
+        let pictures = try finder(of: source, access: MaintenanceFileAccess(
+            isDataless: { _ in false }, refusesRead: { _ in isAway.withLock { $0 } }
+        ))
+        let spray = try XCTUnwrap(pictures.picture(at: place("spray.gif")))
+        let tide = try XCTUnwrap(pictures.picture(at: place("tide.png")))
+        XCTAssertEqual(spray.bytes(), ExportPictureFixtures.gif)
+        XCTAssertNil(pictures.missing)
+
+        isAway.withLock { $0 = true }
+
+        XCTAssertNil(tide.bytes())
+        XCTAssertEqual(names(in: pictures.missing), ["tide.png"])
+    }
+
     /// Stop ends the reading at the next picture, in the middle of a chapter too, and nothing is said to be missing.
     func testNoPictureIsReadOnceTheExportIsStopped() throws {
         let source = try makeSource(
@@ -430,6 +453,40 @@ final class BookExportPictureTests: XCTestCase {
             "Exported 1 item to Documents. Left 2 pictures out of \(made.lastPathComponent): plan.tif and gone.png."
         )
         XCTAssertFalse(BookExportModel.didEverything(outcome))
+    }
+
+    /// A picture that can't be read a second time, to be written, never stops the export: the book and its other picture
+    /// are there, the lost one's words are text, and the report names it.
+    func testAPictureLostDuringTheExportIsInTheReport() throws {
+        let book = try makeBook(
+            documents: [("one.xhtml", """
+            <p><img src="tide.png" alt="The low tide"/></p><p><img src="spray.gif" alt="The spray"/></p>
+            """)],
+            files: [("tide.png", ExportPictureFixtures.png), ("spray.gif", ExportPictureFixtures.gif)]
+        )
+        // The export reads the book's file to open it, for each picture as it walks the text, and for each again as it
+        // writes: the fourth reading, the first picture's second, is refused.
+        let file = book.bookFileURL
+        let readings = OSAllocatedUnfairLock(initialState: 0)
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            guard url == file else { return false }
+            return readings.withLock { count in
+                count += 1
+                return count == 4
+            }
+        })
+
+        let outcome = try export(book, by: EPUBExportWriter(), access: access)
+
+        XCTAssertEqual(outcome.failures, [])
+        let made = try XCTUnwrap(outcome.exported.first)
+        let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(page.contains("<p>The low tide</p>"), page)
+        XCTAssertTrue(page.contains("<img src=\"images/picture-2.gif\" alt=\"The spray\""), page)
+        XCTAssertEqual(try member("OEBPS/images/picture-2.gif", of: made), ExportPictureFixtures.gif)
+        XCTAssertEqual(
+            BookExportWording.picturesLeftOut(outcome.pictureLosses), ["Left 1 picture out of \(made.lastPathComponent): tide.png."]
+        )
     }
 
     /// A book whose own file is only in the cloud is exported from its text, with its pictures' words, and the report

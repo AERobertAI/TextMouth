@@ -30,6 +30,10 @@ package struct XHTMLMarkup {
     /// closure answers nil for an address that cannot be a URL, which then
     /// leaves the link's words without the link.
     package let linkAddress: (@Sendable (String) -> String?)?
+    /// The numbers of the pictures the exported file does not hold after all
+    /// (`ExportPicture.number`). Each is written as its alternative text, as a
+    /// picture that the walk's finder did not have already is.
+    package var missingPictures: Set<Int> = []
 
     /// Markup for `usesEPUBTypes`, with nothing else asked for: what the HTML
     /// writer's page uses (but for the first flag).
@@ -203,7 +207,7 @@ package struct XHTMLMarkup {
         if let target = run.navigationTarget {
             return targetMarkup(target)
         }
-        var markup = run.picture.map { pictureMarkup($0, alternativeText: run.text) }
+        var markup = pictureMarkup(of: run)
             ?? XMLEscaping.text(run.text).components(separatedBy: "\n").joined(separator: "<br/>")
         if run.isCode { markup = "<code>\(markup)</code>" }
         if run.isEmphasis { markup = "<em>\(markup)</em>" }
@@ -211,12 +215,20 @@ package struct XHTMLMarkup {
         return markup
     }
 
-    /// The image of `picture`, no wider than the page, named by its
-    /// `alternativeText`. One that has none is written with an empty `alt`,
-    /// which a screen reader passes over, as TextMouth reads nothing there;
-    /// without the attribute it would read out the name of the picture's file.
-    private func pictureMarkup(_ picture: ExportPicture, alternativeText: String) -> String {
-        let words = XMLEscaping.hasVisibleText(alternativeText) ? XMLEscaping.attribute(alternativeText) : ""
+    /// The picture that `run` is; nil for a run that is none, and for a picture
+    /// that is missing from the file (`missingPictures`).
+    package func picture(of run: ExportRun) -> ExportPicture? {
+        run.picture.flatMap { missingPictures.contains($0.number) ? nil : $0 }
+    }
+
+    /// The image of the picture that `run` is, no wider than the page, named
+    /// by its alternative text; nil where there is none (`picture(of:)`). One
+    /// with no alternative text is written with an empty `alt`, which a screen
+    /// reader passes over, as TextMouth reads nothing there; without the
+    /// attribute it would read out the name of the picture's file.
+    private func pictureMarkup(of run: ExportRun) -> String? {
+        guard let picture = picture(of: run) else { return nil }
+        let words = XMLEscaping.hasVisibleText(run.text) ? XMLEscaping.attribute(run.text) : ""
         return "<img src=\"\(XMLEscaping.attribute(picture.address))\" alt=\"\(words)\" style=\"max-width: 100%\"/>" // l10n: no (HTML syntax)
     }
 }

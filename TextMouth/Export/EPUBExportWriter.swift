@@ -16,13 +16,14 @@ import ZIPFoundation
 /// The package, in the order the ZIP holds it:
 /// - `mimetype`, first and stored, as EPUB requires;
 /// - `META-INF/container.xml`, which names the package document;
+/// - `OEBPS/images/picture-N.jpg` (or `.png`, `.gif`, `.webp`), a file for each
+///   picture the walk's finder had (DR22), as the book's own file holds it,
+///   before the chapters, which show only the pictures that are here;
 /// - `OEBPS/chapter-N.xhtml`, a file for each chapter, a long chapter
 ///   continued in another file when it passes `maximumFileBytes`, ending a
 ///   file where a heading begins when it can, so a file and the string made
 ///   for it are a part of the book (one block, a single paragraph with no
 ///   blank line, is still one file);
-/// - `OEBPS/images/picture-N.jpg` (or `.png`, `.gif`, `.webp`), a file for each
-///   picture the walk's finder had (DR22), as the book's own file holds it;
 /// - `OEBPS/nav.xhtml`, the contents from the headings, the chapters, and the
 ///   places the book's contents point at, and the page list from the pages;
 /// - `OEBPS/content.opf`, the package document: identifier, title, creator,
@@ -30,9 +31,9 @@ import ZIPFoundation
 ///   what is true of the file.
 ///
 /// What it leaves out: the book's styles, its cover, and any picture the
-/// finder did not have, whose alternative text stays as text. Every string it
-/// writes is escaped for XML, and a character XML 1.0 forbids is dropped
-/// (`XMLEscaping`).
+/// finder did not have or could not read again, whose alternative text stays
+/// as text. Every string it writes is escaped for XML, and a character XML 1.0
+/// forbids is dropped (`XMLEscaping`).
 package struct EPUBExportWriter: TextExportFileWriter {
     /// The writer's name in code, never shown.
     package let id = "epub"

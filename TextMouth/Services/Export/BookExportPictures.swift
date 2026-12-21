@@ -150,8 +150,10 @@ final class BookExportPictures {
     private var picturesByPath: [String: ExportPicture?] = [:]
     /// The pictures kept so far, the last of which has this number.
     private var keptCount = 0
-    /// The pictures left out, and what each was known by, so that each is listed once.
-    private var leftOut: [BookExportPictureLoss.Picture] = []
+    /// The pictures left out, each once. The walk lists those it can't keep, and then the writer those it could not read
+    /// again, which it may do on any thread: hence the lock.
+    private let leftOut = OSAllocatedUnfairLock(initialState: [BookExportPictureLoss.Picture]())
+    /// What each picture the walk left out was known by, so that it is listed once.
     private var leftOutPaths = Set<String>()
 
     /// Finds pictures in the book at `source`, read through `access`, until `cancellation` stops the export.
@@ -167,9 +169,10 @@ final class BookExportPictures {
         self.maps = maps
     }
 
-    /// The pictures left out so far; nil when there is none.
+    /// The pictures left out so far; nil when there is none. The account is whole once the book is written.
     var missing: BookExportPictureLoss.Missing? {
-        bookLoss ?? (leftOut.isEmpty ? nil : .pictures(leftOut))
+        let pictures = leftOut.withLock { $0 }
+        return bookLoss ?? (pictures.isEmpty ? nil : .pictures(pictures))
     }
 
     /// The picture at `place` in the book's text (`ExportPictureFinder`); nil for one that is left out, and for a source
@@ -292,19 +295,30 @@ final class BookExportPictures {
             return nil
         }
         keptCount += 1
+        // Between the walk and the writing the book's file may go away or change: the writer then leaves the picture out.
+        let loss = Self.loss(of: file.path, named: file.name, because: "it could not be read a second time") // l10n: no (debug log, stays English)
         return ExportPicture(
             number: keptCount,
             kind: kind,
             isStill: kind.isStill(in: bytes),
             isUndescribed: !book.undescribed.isEmpty && book.undescribed.contains(BookPicture.digest(of: bytes)),
-            read: read
+            read: { [leftOut] in
+                let bytes = read()
+                if bytes == nil { leftOut.withLock { $0.append(loss) } }
+                return bytes
+            }
         )
     }
 
     /// Lists the picture known by `path` among those left out, once, as `name`.
     private func leaveOut(_ path: String, named name: String, because logReason: String) {
         guard leftOutPaths.insert(path).inserted else { return }
-        let shown = BookExportService.safeFileName(name, fallback: path)
-        leftOut.append(BookExportPictureLoss.Picture(name: shown, logReason: logReason))
+        let loss = Self.loss(of: path, named: name, because: logReason)
+        leftOut.withLock { $0.append(loss) }
+    }
+
+    /// The report's entry for the picture known by `path`, whose file is called `name`.
+    private static func loss(of path: String, named name: String, because logReason: String) -> BookExportPictureLoss.Picture {
+        BookExportPictureLoss.Picture(name: BookExportService.safeFileName(name, fallback: path), logReason: logReason)
     }
 }

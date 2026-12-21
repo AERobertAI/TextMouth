@@ -99,7 +99,7 @@ package struct ExportPicture: Equatable, Sendable {
     }
 
     /// The picture's file, as the book holds it, read from the book now; nil when the book's file changed or went away
-    /// since the picture was found.
+    /// since the picture was found. The writer then writes the picture's words in its place.
     package func bytes() -> Data? {
         read()
     }
