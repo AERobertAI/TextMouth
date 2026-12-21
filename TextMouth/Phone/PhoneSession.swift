@@ -662,12 +662,9 @@ final class PhoneSession: ObservableObject {
     /// loaded, unless the timer is cancelled first; a book playing is left as
     /// it is.
     ///
-    /// A sleep timer set in a book with nothing to play yet, which loads, asks
-    /// for its password, or couldn't load, is meanwhile for the book behind,
-    /// which plays on, and comes along as this one plays
-    /// (`ReaderViewModel.claimPlayback()`). Left here it paused only this one
-    /// as it ran out, and the other played all night (B148). With no book
-    /// behind, it stands still until this one plays, as on the Mac.
+    /// The timer then counts for the book the listener hears
+    /// (`settleSleepTimer(of:)`), and comes along as this one plays
+    /// (`ReaderViewModel.claimPlayback()`).
     func play() {
         guard let current else { return }
         let reader = current.reader
@@ -678,11 +675,25 @@ final class PhoneSession: ObservableObject {
             // timer's to take back.
             playOnceLoaded(goingWithTimer: reader.sleepTimerService.isActive)
         }
-        guard reader.content == nil else { return }
-        if let listening {
-            // A book still loading there takes no timer yet, and closing it,
-            // as this one plays, would end one on its way to it.
-            if !listening.reader.isLoading { leaveSleepTimer(of: current, to: listening) }
+        settleSleepTimer(of: current)
+    }
+
+    /// Leaves the sleep timer, when it is that of `opened`, the book on screen,
+    /// with the book the listener hears. A book that doesn't play has nothing
+    /// for it to pause: one that loads, asks for its password, or couldn't
+    /// load, a finished one, whose Play may only say so, and one the system
+    /// lets start nothing, as during a call. The timer is then for the book
+    /// behind. Left here it paused only this one as it ran out, and the other
+    /// played all night (B148). With no book behind, it stands still until this
+    /// one plays, as on the Mac.
+    private func settleSleepTimer(of opened: OpenReader) {
+        let reader = opened.reader
+        // One held is on its way to the next book, which takes it as it loads.
+        guard !reader.playsOrWillPlayOn, !reader.sleepTimerService.isHolding else { return }
+        // A book still loading behind takes no timer yet, and closing it, as
+        // this one plays, would end one on its way to it.
+        if let listening, !listening.reader.isLoading {
+            leaveSleepTimer(of: opened, to: listening)
         } else {
             reader.sleepTimerService.pauseCountdown(by: reader.readerID)
         }

@@ -1208,6 +1208,35 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// A timer set in a book whose Play only says that it is finished goes on
+    /// with the book heard behind it, and stands still with none behind. Left
+    /// with the finished book, it paused only that one as it ran out, and the
+    /// other played all night.
+    func testATimerSetInAFinishedBookGoesOnWithTheBookHeard() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerFinished")
+        // A place past the last chapter's end opens at the book's end, finished.
+        let finished = try XCTUnwrap(pair.session.open(try pair.world.makeSilentAudioBook(
+            title: "Harbour Soundings",
+            trackDurations: [5],
+            savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 1_000)
+        )))
+        waitForReaderToLoad(finished)
+        let model = PhoneReaderModel(session: pair.session)
+
+        let timer = startTimer(in: finished)
+        let recorder = recordingAnnouncements { model.playScreenBookUnlessUnderWay(ifItIs: finished) }
+
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Finished: Harbour Soundings"])
+        XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing, "The book heard stopped")
+        assertTimer(timer, isOf: pair.first, "over the book heard")
+
+        pair.session.closeBook(id: pair.firstBook.id)
+        _ = startTimer(in: finished)
+        model.playScreenBookUnlessUnderWay(ifItIs: finished)
+        assertTimer(timer, isOf: finished, counting: false, "with no book heard")
+    }
+
     /// A book that can't be opened leaves the timer with the book that plays
     /// on: one refused, as it has left the library, and one whose file is
     /// gone, though Play was pressed while it loaded.
