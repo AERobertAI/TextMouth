@@ -371,7 +371,8 @@ final class PhoneSession: ObservableObject {
     /// A book that was read from the Reading List is read from it again
     /// (FR88): its new reader would otherwise read it as any book, and the
     /// list's When a book ends, its Remove books when finished, and Next in
-    /// Reading List would stop applying without a word.
+    /// Reading List would stop applying without a word. A sleep timer goes on
+    /// with the new reader too, as with a move, halted until it plays (B148).
     ///
     /// - Returns: The book's new reader, or nil when no book was open or the
     ///   book has left the library.
@@ -380,7 +381,14 @@ final class PhoneSession: ObservableObject {
         guard let heard = listening ?? current else { return nil }
         let book = heard.reader.book
         let wasReadFromReadingList = heard.reader.isOpenedFromReadingList
+        // A timer held for a book ends as the book's last reader closes, so it
+        // is held for no book until then.
+        let noBook = UUID()
+        heard.reader.holdSleepTimer(forBook: noBook)
         closeReader()
+        if let timer = SleepTimerRegistry.shared.timer(heldForBook: noBook), timer.passOnHold(fromBook: noBook, toBook: book.id) {
+            timer.markAsked(forBook: book.id)
+        }
         return open(book, readFromReadingList: wasReadFromReadingList, readingListRequests: readingListRequests)
     }
 

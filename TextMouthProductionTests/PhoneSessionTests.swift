@@ -1334,6 +1334,24 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// After iOS has reset its media services the book heard is opened again,
+    /// paused, and its timer goes on with the new reader: it stands still, and
+    /// counts again as the book plays. It once ended without a word (B148).
+    func testASleepTimerGoesOnWithTheBookReopenedAfterAReset() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerReset")
+        let timer = startTimer(in: pair.first)
+
+        let again = try XCTUnwrap(pair.session.reopenBookHeard())
+        waitForReaderToLoad(again)
+
+        XCTAssertTrue(pair.first.hasClosed)
+        assertTimer(timer, isOf: again, counting: false, "once the book is open again")
+        pair.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { again.isPlaybackActivelyAdvancing }, "The book never played again")
+        assertTimer(timer, isOf: again, "once it plays again")
+    }
+
     // MARK: - What an Import Has to Tell (FU52)
 
     /// What an import has to tell while a book plays is said once the book
