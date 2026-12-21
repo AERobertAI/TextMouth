@@ -123,6 +123,15 @@ struct StoreBackup: Sendable {
         PackageFileNames.hasTextCachePrefix(path) && role(of: path) == "content"
     }
 
+    /// 0.6.9 and 0.6.10 can leave the old top-level file beside a
+    /// replacement. Only the name an import gives that very file can
+    /// identify it this way. Leave other package members alone.
+    static func isReplacedSource(_ url: URL, by source: String?) -> Bool {
+        guard let source, source != SyncPlaceholder.defaultContentName,
+              couldBeCacheNamedSource(url.lastPathComponent) else { return false }
+        return PackageFileNames.isSource(FileImportService.stagedFileName(for: url), of: source)
+    }
+
     /// Whether the file at `relativePath` is the text or the index a device reads from the book's own file,
     /// which another device's reading can stand in for when that file changes. A copy Edit Text kept is a
     /// person's, and stays on the device that made it.
@@ -220,6 +229,9 @@ struct StoreBackup: Sendable {
             }
             if values.isRegularFile == true {
                 let named = candidate && PackageFileNames.isSource(PackageFileNames.topLevelName(path), of: bookFile)
+                // A loose predecessor must not go into every subsequent
+                // download as "other". Never delete it during a scan.
+                if candidate, !named, !path.contains("/"), isReplacedSource(url, by: bookFile) { continue }
                 found.append(PackageFile(path: path, url: url, role: role(of: path, source: bookFile), cacheNamedSource: named))
             }
         }

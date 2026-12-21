@@ -399,8 +399,8 @@ final class StoreFetchTests: XCTestCase {
     }
 
     /// An older import and an ordinary new import can meet at Replace
-    /// Existing (B141). The old device's update rule leaves the old file
-    /// in place. It must neither take over the row nor block Remove Download.
+    /// Existing (B141). The old source must neither take over the row
+    /// nor travel as a second book on the next backup.
     func testAnOlderImportTakesAReplacementWithAnOrdinaryName() async throws {
         let name = "content.md.edited.txt"
         let world = try makeWorld(named: name, recorded: false)
@@ -408,6 +408,10 @@ final class StoreFetchTests: XCTestCase {
         let peer = world.placeholder
         let old = peer.appendingPathComponent(name)
         let original = try Data(contentsOf: old)
+        let kept = peer.appendingPathComponent(PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: old)))
+        let earlier = Book(id: bookID, title: "Notes", format: .txt, filePath: old.path,
+                           md5Hash: "notes", tmbDirectoryName: peer.lastPathComponent)
+        try earlier.makeBookInfo().saveRecord(to: peer)
         let replacement = world.original.deletingLastPathComponent().appendingPathComponent("Revised.tmb")
         try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
         let revised = Data("The second copy.".utf8)
@@ -429,9 +433,11 @@ final class StoreFetchTests: XCTestCase {
         // The host records the new source after applying the update.
         let update = try await world.fetch.update(package: peer, to: result.manifestName, takesDerivedText: false)
         XCTAssertEqual(update.contentPath, newName)
-        XCTAssertEqual(update.changedPaths, [newName])
+        XCTAssertEqual(update.changedPaths, [newName, name].sorted())
         let source = peer.appendingPathComponent(newName)
         XCTAssertEqual(try Data(contentsOf: source), revised)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertEqual(try Data(contentsOf: kept), original)
         try book.makeBookInfo().saveRecord(to: peer)
         XCTAssertFalse(StoreBackup.looksChanged(peer, since: try XCTUnwrap(StoreFetch.pointer(in: peer))))
         let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
@@ -441,7 +447,36 @@ final class StoreFetchTests: XCTestCase {
         let fetched = try await world.fetch.fetch(package: peer)
         XCTAssertEqual(fetched, newName)
         XCTAssertEqual(try Data(contentsOf: source), revised)
+        XCTAssertEqual(try Data(contentsOf: kept), original)
+
+        // A device that took this replacement on 0.6.10 still has
+        // the previous file. An unrelated upload must leave it here.
+        try original.write(to: old)
+        try Data("Descriptions".utf8).write(to: peer.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+        let later = try backup.back(up: peer, bookID: bookID, source: newName)
+        XCTAssertFalse(later.manifest.files.contains { $0.path == name || $0.path == kept.lastPathComponent })
         XCTAssertEqual(try Data(contentsOf: old), original)
+    }
+
+    /// A replacement that only changes the source name need not cost
+    /// another copy. Check the installed file before retiring the old one.
+    func testReplacingWithIdenticalBytesLeavesJustTheNewName() async throws {
+        let name = "content.md.notes.txt"
+        let world = try makeWorld(named: name)
+        try await world.fetch.fetch(package: world.placeholder)
+        let old = world.original.appendingPathComponent(name)
+        let bytes = try Data(contentsOf: old)
+        let kept = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: old))
+        let staged = FileImportService.stagedFileName(for: old)
+        try FileManager.default.moveItem(at: old, to: world.original.appendingPathComponent(staged))
+        let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        let next = try backup.back(up: world.original, bookID: bookID, source: staged)
+        let peer = world.placeholder
+        _ = try await world.fetch.update(package: peer, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(try Data(contentsOf: peer.appendingPathComponent(staged)), bytes)
+        let names = try FileManager.default.contentsOfDirectory(atPath: peer.path)
+        XCTAssertFalse(names.contains(name))
+        XCTAssertFalse(names.contains(kept))
     }
 
     /// On a device someone went back to 0.6.9 on, that version lists the

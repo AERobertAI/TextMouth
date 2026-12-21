@@ -235,6 +235,29 @@ extension StoreFetch {
         return .holding(sha256: try FileDigest.sha256(of: url))
     }
 
+    /// Retire a former source only after its replacement has landed.
+    /// An older pointer may conceal a revision, so any differing bytes
+    /// must first be recoverable in Kept Copies. A retry after a stop
+    /// finds either the original or its verified copy (B141).
+    private func retireSource(
+        of pointer: StorePointer, in package: URL, source: String?, replacedBy manifest: StoreManifest
+    ) throws -> String? {
+        lazy var original = source ?? StoredBookRecord.sourceName(in: package)
+        guard let prior = pointer.files.first(where: { file in
+            file.onThisDevice && !file.path.contains("/") && StoreBackup.couldBeCacheNamedSource(file.path)
+                && (file.isCacheNamedSource || PackageFileNames.isSource(file.path, of: original))
+        }), !manifest.files.contains(where: { $0.path == prior.path }) else { return nil }
+        let old = package.appendingPathComponent(prior.path)
+        guard let name = manifest.contentPath, StoreBackup.isReplacedSource(old, by: name),
+              let new = manifest.files.first(where: { $0.path == name }),
+              try Self.localFile(at: name, in: package) == .holding(sha256: new.sha256) else { return nil }
+        guard case .holding(let digest) = try Self.localFile(at: prior.path, in: package) else { return prior.path }
+        if digest != new.sha256 { try keep(old, digest: digest, in: package) }
+        guard try FileDigest.sha256(of: old) == digest else { throw UpdateDeferred() }
+        try FileManager.default.removeItem(at: old)
+        return prior.path
+    }
+
     /// Brings the book at `package`, which this device holds in whole or in part, to the version the
     /// manifest `manifestName` describes (B37), as `StoreUpdatePlan` says. Only the files that differ are
     /// fetched.
@@ -354,13 +377,15 @@ extension StoreFetch {
         for path in plan.remove {
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
         }
+        let retired = try retireSource(of: pointer, in: package, source: source, replacedBy: manifest)
         pointer.manifest = manifestName
         pointer.uploaded = manifestName
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
+        if let retired { pointer.files.removeAll { $0.path == retired } }
         try Self.write(pointer, in: package)
 
-        outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove).sorted()
-        outcome.changedContent = plan.changedContent
+        outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
+        outcome.changedContent = plan.changedContent || retired != nil
         outcome.keptLocalChanges = plan.keptLocalChanges
         return outcome
     }
