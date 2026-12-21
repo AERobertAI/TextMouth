@@ -250,6 +250,23 @@ extension EPUBExportWriterTests {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 
+    /// Stop pressed once the last file is written still ends the export: the check that reads the file back, pictures and
+    /// all, does not go on, and the file is removed.
+    func testStopEndsTheCheckOfWhatWasWritten() throws {
+        let folder = try makeSandboxDirectory("EPUB Check Stop")
+        let cancellation = BookExportCancellation()
+        let writer = EPUBExportWriter(modified: { Self.exportDate }, afterEachFile: { path in
+            if path == "OEBPS/content.opf" { cancellation.cancel() }
+        })
+        XCTAssertThrowsError(
+            try writer.write(
+                ExportDocument(book: Self.book, blocks: [.paragraph([ExportRun("Words.")])]),
+                options: NoTextExportOptions(), to: folder.appendingPathComponent("book.epub"), cancellation: cancellation
+            )
+        ) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
     // MARK: - Read Back
 
     /// TextMouth's own reader finds the pictures of an exported EPUB again, with the same words, and every one of them

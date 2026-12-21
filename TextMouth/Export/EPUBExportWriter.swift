@@ -100,7 +100,7 @@ package struct EPUBExportWriter: TextExportFileWriter {
         }
         do {
             let paths = try writePackage(of: document, to: url, cancellation: cancellation)
-            try Self.verify(url, holds: paths)
+            try Self.verify(url, holds: paths, cancellation: cancellation)
         } catch {
             // Whatever began the file is not an EPUB: remove it, and say why.
             try? FileManager.default.removeItem(at: url)
@@ -166,14 +166,16 @@ package struct EPUBExportWriter: TextExportFileWriter {
     /// the archive stores for it (the ZIP library returns the checksum of what
     /// it read and leaves the comparison to its caller). The ZIP library does
     /// not report a failure of its last flush, so a file cut short without its
-    /// central directory reads as nothing here.
-    package static func verify(_ url: URL, holds paths: [String]) throws {
+    /// central directory reads as nothing here. Stop ends it between entries,
+    /// since a book's pictures may be hundreds of megabytes to read back.
+    package static func verify(_ url: URL, holds paths: [String], cancellation: BookExportCancellation? = nil) throws {
         let archive = try Archive(url: url, accessMode: .read)
         let entries = Array(archive)
         guard entries.map(\.path) == paths else {
             throw TextExportError(Self.couldNotBeWritten)
         }
         for entry in entries {
+            try cancellation?.checkCancelled()
             let checksum = try archive.extract(entry) { _ in }
             guard checksum == entry.checksum else {
                 throw TextExportError(Self.couldNotBeWritten)
