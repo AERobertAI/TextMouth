@@ -1,4 +1,5 @@
 import TextMouthBase
+import TextMouthParsers
 
 #if os(macOS)
 import AppKit
@@ -66,6 +67,19 @@ extension ReaderViewModel {
         removeWorkingCopy()
         // Asked again of the library's own files, which there is no copy of now.
         return chapterMustBeConverted()
+    }
+
+    /// Why the load of the book at `filePath` failed with `error`, as the
+    /// reader shows it. An audiobook without a saved index is measured from
+    /// its files before it can show, and a file no reader may open can't be:
+    /// the library is asked to convert the book then, and that is the reason.
+    func loadFailureMessage(for error: Error, readFrom filePath: String) -> String {
+        guard case let AudioParseError.unplayableFile(name, _) = error else { return error.localizedDescription }
+        let audio = URL(fileURLWithPath: filePath)
+        // The error names a book's one file, or a track by its path in the book's folder.
+        let file = audio.lastPathComponent == name ? audio : audio.appendingPathComponent(name)
+        guard ImportAudioConverter.isNeverDecodedInApp(file) else { return error.localizedDescription }
+        return libraryViewModel.askForConversion(ofBook: book.id).localizedDescription
     }
 
     /// Stops the reader at the current chapter, and tells the listener

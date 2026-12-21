@@ -47,6 +47,26 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         }
     }
 
+    /// A book whose index is gone has to be measured before it can show,
+    /// which nothing does with a file of Opus: the reader gives the
+    /// conversion as the reason, and shows the book once that has ended.
+    func testABookThatCannotBeMeasuredIsConvertedToo() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Unmeasured")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        try Self.opus.write(to: file)
+        try FileManager.default.removeItem(at: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+
+        let refused = world.openReader(for: book)
+        await waitForReaderToLoadYielding(refused)
+        XCTAssertEqual(refused.loadErrorMessage, ReaderOggWording.needsConverting)
+        await waitForConversion(of: book, in: world)
+
+        let reader = world.openReader(for: book)
+        await waitForReaderToLoadYielding(reader)
+        XCTAssertNil(reader.loadErrorMessage)
+        XCTAssertTrue(reader.chapterAudioIsClearOfOgg())
+    }
+
     /// The pass over the library at launch, which converts Ogg books alone,
     /// leaves the file for its first Play.
     func testTheLaunchLeavesTheFileForItsFirstPlay() async throws {
