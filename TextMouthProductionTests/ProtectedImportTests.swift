@@ -329,35 +329,32 @@ final class ProtectedImportTests: XCTestCase {
         let locked = try lockedPDF()
         let library = LibraryViewModel(initializeServices: false)
         let router = LibraryWindowRouter()
-        let aboutABook = ImportDecision(
-            kind: .transcriptionOffer(.init(bookID: UUID(), bookTitle: "Weir Log", audioSeconds: nil)), request: ImportRequest()
-        )
+        let books = ImportDecision.ZipBatch(archiveURL: folder.appendingPathComponent("Locks.zip"), books: [], folderPath: "")
 
         try withHostedView(QuestionSheets(library: library, router: router), until: { $0.window != nil }) { hostingView in
             let window = try XCTUnwrap(hostingView.window)
             window.orderFrontRegardless()
             router.register(window) { _ in }
-            /// The sheet that takes the place of `last`, once it has come up.
-            @MainActor func sheet(after last: NSWindow?, _ question: String) throws -> NSWindow {
-                XCTAssertTrue(
-                    waitUntil(timeout: 10) { window.attachedSheet != nil && window.attachedSheet !== last }, "\(question) never came up"
-                )
-                return try XCTUnwrap(window.attachedSheet)
+            /// Whether the sheet that is up asks for the name of the books' folder, and not for a password, by its field; nil
+            /// while no sheet shows one.
+            @MainActor func asksForAFolder() -> Bool? {
+                guard let sheet = window.attachedSheet?.contentView, let field = editableTextFields(in: sheet).first else { return nil }
+                return field.placeholderString == ImportDecisionChoiceWording.folderNameLabel
             }
 
             XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
-            let password = try sheet(after: nil, "the password's question")
-            library.ask(aboutABook)
+            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == false }, "the password's question never came up")
+            library.ask(ImportDecision(kind: .zipFolder(books), request: ImportRequest()))
             settleHostedView(hostingView)
-            XCTAssertTrue(window.attachedSheet === password, "the book's question took the window from the password's")
+            XCTAssertEqual(asksForAFolder(), false, "the folder's question took the window from the password's")
             library.cancelImportSheet()
-            let decision = try sheet(after: password, "the book's question")
+            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == true }, "the folder's question never came up")
 
             XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
             settleHostedView(hostingView)
-            XCTAssertTrue(window.attachedSheet === decision, "the password's question took the window from the book's")
+            XCTAssertEqual(asksForAFolder(), true, "the password's question took the window from the folder's")
             library.answerCurrentImportDecision(.cancel)
-            _ = try sheet(after: decision, "the second password's question")
+            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == false }, "the second password's question never came up")
             library.cancelImportSheet()
             XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "a question's sheet stayed up")
         }

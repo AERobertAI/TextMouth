@@ -244,8 +244,10 @@ final class PhoneNewFromTextTests: XCTestCase {
         ) { hostingView in
             let window = try XCTUnwrap(hostingView.window)
             window.orderFrontRegardless()
-            /// Presses Cancel and returns what the question's alert shows.
+            /// Presses Cancel, once the view has taken the last answer, and
+            /// returns what the question's alert shows.
             @MainActor func ask() throws -> NSView {
+                settleHostedView(hostingView)
                 XCTAssertTrue(pressKeyEquivalent(.escape, in: hostingView), "Escape did not press the screen's Cancel")
                 XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Cancel asked nothing")
                 return try XCTUnwrap(window.attachedSheet?.contentView)
