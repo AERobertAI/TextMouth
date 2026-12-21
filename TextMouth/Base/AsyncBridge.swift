@@ -310,7 +310,10 @@ package enum AsyncBridgeWording {
     /// `InProcessEngineWording` gives, so it is written once, and it is true
     /// on both platforms: an iPhone app only switched back to keeps its
     /// process, and with it the abandoned read (B17).
-    package static let abandonedEarlier = InProcessEngineWording.refused("reading this audio") // l10n: no (inside InProcessEngineWording's English sentences until that area converts)
+    package static var abandonedEarlier: String {
+        // Translators: The work of an audio read, as the object of "TextMouth stopped": "TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again."
+        InProcessEngineWording.refused(InterfaceText.line("asyncBridge.readingThisAudio", "reading this audio"))
+    }
 }
 
 private extension Duration {

@@ -214,27 +214,6 @@ enum FFmpegImportWording {
         InterfaceText.line("ffmpegImport.formChanged", "TextMouth can't convert “\(fileName)”: its sound changes rate or channels partway through, by more than it can follow.")
     }
 
-    /// Why the iPhone stopped a conversion because the app's memory grew
-    /// past what it keeps free (the FMT54 review's finding 4), by more than
-    /// `megabytes` MB since the conversion began, other conversions of the
-    /// import counted with it: the end of "Converting tones.wma was stopped
-    /// because the app's memory grew by more than 1700 MB while it ran."
-    /// A reason in English, as `WatchedProcess.KillReason.words` words every
-    /// reason: the debug log writes it too.
-    static func memoryGrew(megabytes: Int64) -> String {
-        "the app's memory grew by more than \(megabytes) MB while it ran" // l10n: no (a kill reason, in English like KillReason.words, which the debug log writes too)
-    }
-
-    /// Why the iPhone stopped a conversion it began with less than 1 GB of
-    /// memory free, `freeMegabytes` MB, half of which it keeps free (the
-    /// check of the FMT54 review's fixes, item 2): the end of "Converting
-    /// tones.wma was stopped because the iPhone had only 400 MB of memory free
-    /// when it began, and TextMouth keeps half of that free." English, like
-    /// `memoryGrew(megabytes:)`.
-    static func beganShortOfMemory(freeMegabytes: Int64) -> String {
-        "the iPhone had only \(freeMegabytes) MB of memory free when it began, and TextMouth keeps half of that free" // l10n: no (a kill reason, in English like KillReason.words, which the debug log writes too)
-    }
-
     /// Why a file was not imported one frame of whose sound holds more
     /// samples than TextMouth decodes at once (16,777,216 over its channels,
     /// almost three minutes of 48 kHz stereo in one piece), where a good file
@@ -284,13 +263,6 @@ enum FFmpegImportWording {
         return SentenceWording.joined([why, reinstallAdvice()])
     }
 
-    /// Why the converter was stopped when FFmpeg asked for more memory than
-    /// it may use at once, as the end of the sentence every stopped
-    /// conversion says (`ImportAudioConverter.Failure.killed`): "Converting
-    /// Lecture.wma was stopped because it needed more memory than it may use."
-    /// English, like every kill reason (`WatchedProcess.KillReason.words`).
-    static let neededTooMuchMemory = "it needed more memory than it may use" // l10n: no (a kill reason, in English like KillReason.words, which the debug log writes too)
-
     /// Why a converted file failed its check when its source said no length
     /// and the file lasts no time at all, as the end of the sentence every
     /// failed check says (`ImportAudioConverter.Failure.checkFailed`): "The
@@ -315,7 +287,10 @@ enum FFmpegImportWording {
     /// and for every one refused after it: "TextMouth stopped the audio
     /// conversion because it ran longer than 62 seconds, and won't try again
     /// until TextMouth is closed and opened again."
-    static let inAppWork = "the audio conversion" // l10n: no (inside InProcessEngineWording's English sentences until that area converts)
+    static var inAppWork: String {
+        // Translators: The work of the iPhone's audio converter, as the object of "TextMouth stopped": "TextMouth stopped the audio conversion because it ran longer than 62 seconds, and won't try again until TextMouth is closed and opened again."
+        InterfaceText.line("ffmpegImport.inAppWork", "the audio conversion")
+    }
 
     // MARK: - Sound the Decoder Refused
 

@@ -3433,6 +3433,162 @@
         }
       }
     },
+    "asyncBridge.readingThisAudio" : {
+      "comment" : "The work of an audio read, as the object of \"TextMouth stopped\": \"TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again.\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قراءة هذا الصوت"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই অডিও পড়া"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "das Lesen dieses Audios"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reading this audio"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la lectura de este audio"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خواندن این صدا"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la lecture de cet audio"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קריאת השמע הזה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस ऑडियो को पढ़ना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "pembacaan audio ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la lettura di questo audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このオーディオの読み取り"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 오디오 읽기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "het lezen van deze audio"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "odczyt tego dźwięku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "a leitura deste áudio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "чтение этого аудио"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "läsningen av det här ljudet"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การอ่านเสียงนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bu sesin okunması"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "читання цього аудіо"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس آڈیو کو پڑھنا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "việc đọc âm thanh này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "读取此音频"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "讀取此音訊"
+          }
+        }
+      }
+    },
     "audioBuiltInFilter.ownLoudnormNormalizes" : {
       "comment" : "What the loudnorm filter's linear option accepts, said at the end of a refusal such as \"The loudnorm filter's linear can't be “false”: <this>.\" Written without its full stop.",
       "extractionState" : "manual",
@@ -128605,6 +128761,162 @@
         }
       }
     },
+    "brailleTranslator.libraryWork" : {
+      "comment" : "The work of the iPhone's braille library, as the object of \"TextMouth stopped\": \"TextMouth stopped the braille translation because it ran longer than 11 seconds, and won't try again until TextMouth is closed and opened again.\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ترجمة برايل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ব্রেইল অনুবাদ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "die Braille-Übersetzung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the braille translation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la traducción a braille"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ترجمه بریل"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la traduction braille"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "תרגום הברייל"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ब्रेल अनुवाद"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "penerjemahan braille"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la traduzione braille"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "点字の変換"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "점자 번역"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de braillevertaling"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tłumaczenie braille’a"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "a tradução em braille"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "перевод Брайля"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "punktskriftsöversättningen"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแปลอักษรเบรลล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "braille çevirisi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "перетворення брайля"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بریل ترجمہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "việc dịch braille"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "盲文翻译"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "點字翻譯"
+          }
+        }
+      }
+    },
     "brfExportWriter.hint" : {
       "comment" : "The hint of the Convert to picker in the Export dialog while BRF is chosen. Braille Ready Format is the name of the file format.",
       "extractionState" : "manual",
@@ -216134,7 +216446,7 @@
       }
     },
     "failure.killed" : {
-      "comment" : "Why an audio conversion was stopped: it ran too long or used too much memory. %1$@ is the source file's name and %2$@ the reason, a clause in English that follows \"because\".",
+      "comment" : "Why an audio conversion was stopped: it ran too long or used too much memory. %1$@ is the source file's name and %2$@ the reason, a clause that follows \"because\", such as \"it ran longer than 62 seconds\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -216152,7 +216464,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das Umwandeln von %1$@ wurde gestoppt: %2$@."
+            "value" : "Das Umwandeln von %1$@ wurde gestoppt, weil %2$@."
           }
         },
         "en" : {
@@ -216248,7 +216560,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "การแปลง %1$@ ถูกหยุดเพราะ %2$@"
+            "value" : "การแปลง %1$@ ถูกหยุดเพราะ%2$@"
           }
         },
         "tr" : {
@@ -216284,7 +216596,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "轉換 %1$@ 已停止，原因是 %2$@。"
+            "value" : "轉換 %1$@ 已停止，原因是%2$@。"
           }
         }
       }
@@ -217226,7 +217538,7 @@
       }
     },
     "failure.stopped.document" : {
-      "comment" : "Why a document was refused at import: the program that reads it ran too long or used too much memory and was stopped. %@ is the reason, a clause in English that follows \"because\".",
+      "comment" : "Why a document was refused at import: the program that reads it ran too long or used too much memory and was stopped. %@ is the reason, a clause that follows \"because\", such as \"it ran longer than 31 seconds\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -217244,7 +217556,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth hat das Lesen dieses Dokuments abgebrochen: %@."
+            "value" : "TextMouth hat das Lesen dieses Dokuments abgebrochen, weil %@."
           }
         },
         "en" : {
@@ -217340,7 +217652,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth หยุดอ่านเอกสารนี้เพราะ %@"
+            "value" : "TextMouth หยุดอ่านเอกสารนี้เพราะ%@"
           }
         },
         "tr" : {
@@ -217382,7 +217694,7 @@
       }
     },
     "failure.stopped.translation" : {
-      "comment" : "Why a braille translation ended. %@ is the reason, a clause such as \"an earlier call was abandoned\", which stays English until the engine's sentences convert.",
+      "comment" : "Why a braille translation ended: it ran too long, used too much memory, or wrote too much. %@ is the reason, a clause that follows \"because\", such as \"it ran longer than 62 seconds\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -217496,7 +217808,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth หยุดการแปลอักษรเบรลล์เพราะ %@"
+            "value" : "TextMouth หยุดการแปลอักษรเบรลล์เพราะ%@"
           }
         },
         "tr" : {
@@ -217526,19 +217838,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 已停止盲文翻译，因为 %@。"
+            "value" : "TextMouth 已停止盲文翻译，因为%@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 已停止點字翻譯，原因是 %@。"
+            "value" : "TextMouth 已停止點字翻譯，原因是%@。"
           }
         }
       }
     },
     "failure.uncheckedTable" : {
-      "comment" : "Why a braille translation was refused: one of this Mac's braille tables could not be checked. %1$@ is the table's name as macOS gives it and %2$@ the reason, which stays English.",
+      "comment" : "Why a braille translation was refused: one of this Mac's braille tables could not be checked. %1$@ is the table's name as macOS gives it and %2$@ the reason, such as \"the braille helper failed\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -311929,6 +312241,162 @@
         }
       }
     },
+    "ffmpegImport.inAppWork" : {
+      "comment" : "The work of the iPhone's audio converter, as the object of \"TextMouth stopped\": \"TextMouth stopped the audio conversion because it ran longer than 62 seconds, and won't try again until TextMouth is closed and opened again.\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تحويل الصوت"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অডিও রূপান্তর"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "die Audioumwandlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the audio conversion"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la conversión del audio"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبدیل صدا"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la conversion audio"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המרת השמע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ऑडियो रूपांतरण"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "konversi audio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la conversione dell’audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "オーディオの変換"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오 변환"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de audioconversie"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "konwersję dźwięku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "a conversão do áudio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "преобразование звука"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ljudkonverteringen"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแปลงเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ses dönüştürme"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "перетворення аудіо"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آڈیو کو تبدیل کرنا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "việc chuyển đổi âm thanh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音频转换"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音訊轉換"
+          }
+        }
+      }
+    },
     "ffmpegImport.leftOutFiles" : {
       "comment" : "The files a book left out, counted and named, inside a sentence: the count, a comma, then their names. %1$lld is the number of files and %2$@ their names in curly quotes, listed as a sentence lists them.",
       "extractionState" : "manual",
@@ -356942,7 +357410,7 @@
       }
     },
     "inProcessEngine.abandoned" : {
-      "comment" : "Said when a library call inside the iPhone app ran too long and was abandoned. %1$@ is the work's name, such as \"the braille translation\" (English until its area converts); %2$@ is why it was stopped, such as \"it ran longer than 11 seconds\" (English until the watchdog's area converts). Read after an import's own words.",
+      "comment" : "Said when a library call inside the iPhone app ran too long and was abandoned. %1$@ is the work's name, such as \"the braille translation\"; %2$@ is why it was stopped, such as \"it ran longer than 11 seconds\". Read after an import's own words.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -357056,7 +357524,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth หยุด %1$@ เพราะ %2$@ และจะไม่ลองอีกจนกว่าจะปิด TextMouth แล้วเปิดใหม่"
+            "value" : "TextMouth หยุด%1$@เพราะ%2$@ และจะไม่ลองอีกจนกว่าจะปิด TextMouth แล้วเปิดใหม่"
           }
         },
         "tr" : {
@@ -357086,19 +357554,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 已停止 %1$@，因为 %2$@，在 TextMouth 关闭并重新打开之前不会重试。"
+            "value" : "TextMouth 已停止%1$@，因为%2$@，在 TextMouth 关闭并重新打开之前不会重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 已停止 %1$@，原因是 %2$@，在 TextMouth 關閉並重新打開之前不會再試。"
+            "value" : "TextMouth 已停止%1$@，原因是%2$@，在 TextMouth 關閉並重新打開之前不會再試。"
           }
         }
       }
     },
     "inProcessEngine.refused" : {
-      "comment" : "Said when a library call inside the iPhone app is refused because an earlier one was abandoned for taking too long. %@ is the work's name, such as \"the braille translation\" (English until its area converts). Read after an import's own words.",
+      "comment" : "Said when a library call inside the iPhone app is refused because an earlier one was abandoned for taking too long. %@ is the work's name, such as \"the braille translation\". Read after an import's own words.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -357212,7 +357680,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth หยุด %@ ก่อนหน้านี้เพราะใช้เวลานานเกินไป และจะไม่ลองอีกจนกว่าจะปิด TextMouth แล้วเปิดใหม่"
+            "value" : "TextMouth หยุด%@ก่อนหน้านี้เพราะใช้เวลานานเกินไป และจะไม่ลองอีกจนกว่าจะปิด TextMouth แล้วเปิดใหม่"
           }
         },
         "tr" : {
@@ -357242,13 +357710,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 先前已停止 %@，因为耗时过长，在 TextMouth 关闭并重新打开之前不会重试。"
+            "value" : "TextMouth 先前已停止%@，因为耗时过长，在 TextMouth 关闭并重新打开之前不会重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 先前因耗時過長而停止了 %@，在 TextMouth 關閉並重新打開之前不會再試。"
+            "value" : "TextMouth 先前因耗時過長而停止了%@，在 TextMouth 關閉並重新打開之前不會再試。"
           }
         }
       }
@@ -666992,7 +667460,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ตัวช่วยอักษรเบรลล์ถูกหยุดเพราะ %@"
+            "value" : "ตัวช่วยอักษรเบรลล์ถูกหยุดเพราะ%@"
           }
         },
         "tr" : {
@@ -667022,13 +667490,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "盲文辅助程序已停止，因为 %@"
+            "value" : "盲文辅助程序已停止，因为%@"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "點字輔助程式已停止，因為 %@"
+            "value" : "點字輔助程式已停止，因為%@"
           }
         }
       }
@@ -752061,6 +752529,2298 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "朗讀已暫停：語音未啟動。請按「播放」重試。"
+          }
+        }
+      }
+    },
+    "stopReason.beganShortOfMemory" : {
+      "comment" : "Why TextMouth stopped converting an audio file on the iPhone, after \"because\": little memory was free when the conversion began, and half of it must stay free. %@ is the number of megabytes that were free. Starts with a lowercase letter, unless the language writes \"iPhone\" first, and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذاكرة iPhone المتاحة كانت %@ ميغابايت فقط عند البدء، ويُبقي TextMouth نصفها حرًا"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি শুরু হওয়ার সময় iPhone-এ মাত্র %@ MB মেমরি খালি ছিল, এবং TextMouth তার অর্ধেক খালি রাখে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "beim Start nur %@ MB Speicher auf dem iPhone frei waren und TextMouth die Hälfte davon frei hält"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the iPhone had only %@ MB of memory free when it began, and TextMouth keeps half of that free"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "el iPhone solo tenía %@ MB de memoria libre al empezar, y TextMouth mantiene libre la mitad"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هنگام شروع فقط %@ مگابایت حافظه آزاد در iPhone بود و TextMouth نیمی از آن را آزاد نگه می‌دارد"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "seuls %@ Mo de mémoire étaient libres sur l’iPhone au départ, et TextMouth en garde la moitié libre"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ב-iPhone היו רק %@ MB של זיכרון פנוי בתחילת הפעולה, ו-TextMouth משאיר מחצית מזה פנויה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "शुरू होने पर iPhone में केवल %@ MB मेमोरी खाली थी, और TextMouth उसका आधा हिस्सा खाली रखता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone hanya memiliki %@ MB memori kosong saat mulai, dan TextMouth menjaga setengahnya tetap kosong"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "l’iPhone aveva solo %@ MB di memoria libera all’inizio, e TextMouth ne tiene libera la metà"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開始時の iPhone の空きメモリが %@ MB しかなく、TextMouth はその半分を空けておくため"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "시작할 때 iPhone의 여유 메모리가 %@ MB뿐이었으며, TextMouth는 그 절반을 비워 둠"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "er bij het begin maar %@ MB geheugen vrij was op de iPhone, en TextMouth de helft daarvan vrijhoudt"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "na początku iPhone miał tylko %@ MB wolnej pamięci, a TextMouth zostawia wolną jej połowę"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "o iPhone tinha só %@ MB de memória livre no início, e o TextMouth mantém metade disso livre"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "в начале на iPhone было свободно только %@ МБ памяти, а TextMouth оставляет половину свободной"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone bara hade %@ MB ledigt minne från början, och TextMouth håller hälften av det ledigt"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตอนเริ่ม iPhone มีหน่วยความจำว่างเพียง %@ MB และ TextMouth เก็บครึ่งหนึ่งไว้ให้ว่าง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "başlarken iPhone'da yalnızca %@ MB boş bellek vardı ve TextMouth bunun yarısını boş tutar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "на початку на iPhone було лише %@ МБ вільної пам’яті, а TextMouth залишає половину вільною"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شروع میں iPhone میں صرف %@ MB میموری خالی تھی، اور TextMouth اس کا آدھا حصہ خالی رکھتا ہے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone chỉ còn %@ MB bộ nhớ trống khi bắt đầu, và TextMouth giữ trống một nửa số đó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "开始时 iPhone 只有 %@ MB 可用内存，而 TextMouth 会保留其中一半"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開始時 iPhone 只有 %@ MB 可用記憶體，而 TextMouth 會保留其中一半"
+          }
+        }
+      }
+    },
+    "stopReason.madeNoProgress" : {
+      "comment" : "Why TextMouth stopped work on a file, after \"because\": the file it writes stopped growing. %lld is a whole number of seconds. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الملف الناتج لم يكبر طوال %lld ثوانٍ"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الملف الناتج لم يكبر طوال %lld ثانية"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الملف الناتج لم يكبر طوال %lld ثانية"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الملف الناتج لم يكبر طوال %lld ثانية"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الملف الناتج لم يكبر طوال %lld ثانيتين"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الملف الناتج لم يكبر طوال %lld ثوانٍ"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "এর আউটপুট %lld সেকেন্ড ধরে বাড়েনি"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "এর আউটপুট %lld সেকেন্ড ধরে বাড়েনি"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "die Ausgabe %lld Sekunde lang nicht wuchs"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "die Ausgabe %lld Sekunden lang nicht wuchs"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "its output did not grow for %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "its output did not grow for %lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "el archivo de salida no creció durante %lld de segundos"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "el archivo de salida no creció durante %lld segundo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "el archivo de salida no creció durante %lld segundos"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "خروجی آن به مدت %lld ثانیه بزرگ‌تر نشد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "خروجی آن به مدت %lld ثانیه بزرگ‌تر نشد"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "le fichier produit n’a pas grossi pendant %lld de secondes"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "le fichier produit n’a pas grossi pendant %lld seconde"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "le fichier produit n’a pas grossi pendant %lld secondes"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "קובץ הפלט לא גדל במשך %lld שנייה"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "קובץ הפלט לא גדל במשך %lld שניות"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "קובץ הפלט לא גדל במשך %lld שניות"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "इसका आउटपुट %lld सेकंड तक नहीं बढ़ा"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "इसका आउटपुट %lld सेकंड तक नहीं बढ़ा"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "file hasilnya tidak bertambah selama %lld detik"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "il file prodotto non è cresciuto per %lld di secondi"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "il file prodotto non è cresciuto per %lld secondo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "il file prodotto non è cresciuto per %lld secondi"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "出力が%lld秒間増えなかったため"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "출력이 %lld초 동안 늘어나지 않음"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "de uitvoer %lld seconde lang niet groter werd"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "de uitvoer %lld seconden lang niet groter werd"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "plik wyjściowy nie rósł przez %lld sekundy"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "plik wyjściowy nie rósł przez %lld sekund"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "plik wyjściowy nie rósł przez %lld sekundę"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "plik wyjściowy nie rósł przez %lld sekundy"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "o arquivo gerado não cresceu durante %lld de segundos"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "o arquivo gerado não cresceu durante %lld segundo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "o arquivo gerado não cresceu durante %lld segundos"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "выходной файл не увеличивался %lld секунды"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "выходной файл не увеличивался %lld секунд"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "выходной файл не увеличивался %lld секунду"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "выходной файл не увеличивался %lld секунды"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "utdata inte växte på %lld sekund"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "utdata inte växte på %lld sekunder"
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ผลลัพธ์ไม่เพิ่มขึ้นเป็นเวลา %lld วินาที"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "çıktı %lld saniye boyunca büyümedi"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "çıktı %lld saniye boyunca büyümedi"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "вихідний файл не збільшувався %lld секунди"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "вихідний файл не збільшувався %lld секунд"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "вихідний файл не збільшувався %lld секунду"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "вихідний файл не збільшувався %lld секунди"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "اس کا آؤٹ پٹ %lld سیکنڈ تک نہیں بڑھا"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "اس کا آؤٹ پٹ %lld سیکنڈ تک نہیں بڑھا"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "tệp đầu ra không tăng trong %lld giây"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "输出在 %lld 秒内没有增长"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "輸出在 %lld 秒內沒有增加"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stopReason.memoryGrew" : {
+      "comment" : "Why TextMouth stopped converting an audio file on the iPhone, after \"because\": the app's memory grew too much during the conversion. %@ is a number of megabytes. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذاكرة التطبيق زادت بأكثر من %@ ميغابايت أثناء التشغيل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি চলার সময় অ্যাপের মেমরি %@ MB-এর বেশি বেড়েছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "der Speicherbedarf der App währenddessen um mehr als %@ MB stieg"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the app's memory grew by more than %@ MB while it ran"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la memoria de la app aumentó en más de %@ MB durante el proceso"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در حین اجرا حافظه برنامه بیش از %@ مگابایت افزایش یافت"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la mémoire de l’app a augmenté de plus de %@ Mo pendant ce temps"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הזיכרון של האפליקציה גדל ביותר מ-%@ MB במהלך הפעולה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसके चलते समय ऐप की मेमोरी %@ MB से अधिक बढ़ गई"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "memori aplikasi bertambah lebih dari %@ MB selama berjalan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "la memoria dell’app è cresciuta di oltre %@ MB nel frattempo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "実行中にアプリのメモリが %@ MB を超えて増えたため"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "실행되는 동안 앱의 메모리가 %@ MB보다 많이 늘어남"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "het geheugen van de app ondertussen met meer dan %@ MB groeide"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "pamięć aplikacji wzrosła w tym czasie o ponad %@ MB"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "a memória do app aumentou mais de %@ MB nesse período"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "память приложения выросла за это время более чем на %@ МБ"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "appens minne växte med mer än %@ MB under tiden"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หน่วยความจำของแอปเพิ่มขึ้นเกิน %@ MB ระหว่างทำงาน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bu sırada uygulamanın belleği %@ MB değerinden fazla arttı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "пам’ять застосунку за цей час зросла більш ніж на %@ МБ"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کے چلنے کے دوران ایپ کی میموری %@ MB سے زیادہ بڑھ گئی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bộ nhớ của ứng dụng tăng hơn %@ MB trong khi chạy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "运行期间 App 的内存增加超过 %@ MB"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "執行期間 App 的記憶體增加超過 %@ MB"
+          }
+        }
+      }
+    },
+    "stopReason.neededTooMuchMemory" : {
+      "comment" : "Why TextMouth stopped converting an audio file, after \"because\": the conversion asked for more memory than it is allowed. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "العملية احتاجت إلى ذاكرة أكثر مما يُسمح لها باستخدامه"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এর যতটা মেমরি ব্যবহার করার অনুমতি আছে, তার চেয়ে বেশি দরকার ছিল"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "mehr Speicher nötig war, als erlaubt ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it needed more memory than it may use"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "necesitaba más memoria de la que puede usar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "به حافظه‌ای بیش از حد مجاز نیاز داشت"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "cela demandait plus de mémoire que la limite autorisée"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הפעולה דרשה יותר זיכרון מהמותר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसे अनुमत सीमा से अधिक मेमोरी चाहिए थी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "memerlukan memori lebih banyak daripada yang boleh dipakai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "richiedeva più memoria di quella consentita"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用できる量を超えるメモリが必要になったため"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "사용할 수 있는 것보다 많은 메모리가 필요했음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "het meer geheugen nodig had dan is toegestaan"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "wymagało to więcej pamięci, niż jest dozwolone"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "precisava de mais memória do que o permitido"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "операции требовалось больше памяти, чем ей разрешено"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "det behövde mer minne än vad som är tillåtet"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ต้องใช้หน่วยความจำมากกว่าที่อนุญาต"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "izin verilenden fazla bellek gerektirdi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "для цього потрібно було більше пам’яті, ніж дозволено"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسے اجازت سے زیادہ میموری درکار تھی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "cần nhiều bộ nhớ hơn mức được phép"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "需要的内存超过允许的上限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "需要的記憶體超過允許的上限"
+          }
+        }
+      }
+    },
+    "stopReason.tookTooLong" : {
+      "comment" : "Why TextMouth stopped work on a file, after \"because\": the work ran too long. \"It\" is that work: the conversion of an audio file, the reading of a document, a braille translation, or a helper program. %lld is a whole number of seconds. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مدة التشغيل تجاوزت %lld ثوانٍ"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مدة التشغيل تجاوزت %lld ثانية"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مدة التشغيل تجاوزت %lld ثانية"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مدة التشغيل تجاوزت %lld ثانية"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مدة التشغيل تجاوزت %lld ثانيتين"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مدة التشغيل تجاوزت %lld ثوانٍ"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "এটি %lld সেকেন্ডের বেশি সময় ধরে চলেছে"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "এটি %lld সেকেন্ডের বেশি সময় ধরে চলেছে"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "es länger als %lld Sekunde dauerte"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "es länger als %lld Sekunden dauerte"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "it ran longer than %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "it ran longer than %lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "tardó más de %lld de segundos"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "tardó más de %lld segundo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "tardó más de %lld segundos"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "بیش از %lld ثانیه طول کشید"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "بیش از %lld ثانیه طول کشید"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "cela a duré plus de %lld de secondes"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "cela a duré plus de %lld seconde"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "cela a duré plus de %lld secondes"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הפעולה נמשכה יותר מ-%lld שנייה"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הפעולה נמשכה יותר מ-%lld שניות"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הפעולה נמשכה יותר מ-%lld שניות"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "इसमें %lld सेकंड से अधिक समय लगा"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "इसमें %lld सेकंड से अधिक समय लगा"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "berjalan lebih dari %lld detik"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ha richiesto più di %lld di secondi"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ha richiesto più di %lld secondo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ha richiesto più di %lld secondi"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "実行時間が%lld秒を超えたため"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld초보다 오래 걸림"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "het langer dan %lld seconde duurde"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "het langer dan %lld seconden duurde"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "trwało to ponad %lld sekundy"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "trwało to ponad %lld sekund"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "trwało to ponad %lld sekundę"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "trwało to ponad %lld sekundy"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "demorou mais de %lld de segundos"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "demorou mais de %lld segundo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "demorou mais de %lld segundos"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция длилась дольше %lld секунд"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция длилась дольше %lld секунд"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция длилась дольше %lld секунды"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция длилась дольше %lld секунды"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "det tog längre tid än %lld sekund"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "det tog längre tid än %lld sekunder"
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ใช้เวลานานกว่า %lld วินาที"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld saniyeden uzun sürdü"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld saniyeden uzun sürdü"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це тривало довше ніж %lld секунди"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це тривало довше ніж %lld секунд"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це тривало довше ніж %lld секунду"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це тривало довше ніж %lld секунди"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "اس میں %lld سیکنڈ سے زیادہ وقت لگا"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "اس میں %lld سیکنڈ سے زیادہ وقت لگا"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "chạy lâu hơn %lld giây"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "运行时间超过 %lld 秒"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "執行時間超過 %lld 秒"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stopReason.usedTooMuchMemory" : {
+      "comment" : "Why TextMouth stopped work on a file, after \"because\": it used too much memory. %@ is a number of megabytes. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "العملية استخدمت أكثر من %@ ميغابايت من الذاكرة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি %@ MB-এর বেশি মেমরি ব্যবহার করেছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "dabei mehr als %@ MB Speicher belegt wurden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it held more than %@ MB of memory"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "usó más de %@ MB de memoria"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بیش از %@ مگابایت حافظه مصرف کرد"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "cela a utilisé plus de %@ Mo de mémoire"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הפעולה השתמשה ביותר מ-%@ MB של זיכרון"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसने %@ MB से अधिक मेमोरी का उपयोग किया"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "memakai memori lebih dari %@ MB"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ha usato più di %@ MB di memoria"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用メモリが %@ MB を超えたため"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "메모리를 %@ MB보다 많이 사용함"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "het meer dan %@ MB geheugen gebruikte"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "zużyło to ponad %@ MB pamięci"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "usou mais de %@ MB de memória"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "операция заняла больше %@ МБ памяти"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "det använde mer än %@ MB minne"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้หน่วยความจำมากกว่า %@ MB"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ MB bellekten fazlasını kullandı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "це зайняло понад %@ МБ пам’яті"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس نے %@ MB سے زیادہ میموری استعمال کی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "dùng hơn %@ MB bộ nhớ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用的内存超过 %@ MB"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用的記憶體超過 %@ MB"
+          }
+        }
+      }
+    },
+    "stopReason.usedTooMuchProcessorTime" : {
+      "comment" : "Why TextMouth stopped work on a file, after \"because\": it kept the processor busy too long. %lld is a whole number of seconds. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "العملية استخدمت أكثر من %lld ثوانٍ من وقت المعالج"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "العملية استخدمت أكثر من %lld ثانية من وقت المعالج"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "العملية استخدمت أكثر من %lld ثانية من وقت المعالج"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "العملية استخدمت أكثر من %lld ثانية من وقت المعالج"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "العملية استخدمت أكثر من %lld ثانيتين من وقت المعالج"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "العملية استخدمت أكثر من %lld ثوانٍ من وقت المعالج"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "এটি প্রসেসরের %lld সেকেন্ডের বেশি সময় ব্যবহার করেছে"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "এটি প্রসেসরের %lld সেকেন্ডের বেশি সময় ব্যবহার করেছে"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "mehr als %lld Sekunde Prozessorzeit verbraucht wurde"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "mehr als %lld Sekunden Prozessorzeit verbraucht wurden"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "it used more than %lld second of processor time"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "it used more than %lld seconds of processor time"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "usó más de %lld de segundos de tiempo de procesador"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "usó más de %lld segundo de tiempo de procesador"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "usó más de %lld segundos de tiempo de procesador"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "بیش از %lld ثانیه از زمان پردازنده استفاده کرد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "بیش از %lld ثانیه از زمان پردازنده استفاده کرد"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "cela a utilisé plus de %lld de secondes de temps processeur"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "cela a utilisé plus de %lld seconde de temps processeur"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "cela a utilisé plus de %lld secondes de temps processeur"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הפעולה השתמשה ביותר מ-%lld שנייה של זמן מעבד"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הפעולה השתמשה ביותר מ-%lld שניות של זמן מעבד"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הפעולה השתמשה ביותר מ-%lld שניות של זמן מעבד"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "इसने प्रोसेसर का %lld सेकंड से अधिक समय लिया"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "इसने प्रोसेसर का %lld सेकंड से अधिक समय लिया"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "memakai waktu prosesor lebih dari %lld detik"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ha usato più di %lld di secondi di tempo del processore"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ha usato più di %lld secondo di tempo del processore"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ha usato più di %lld secondi di tempo del processore"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "プロセッサ時間が%lld秒を超えたため"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "프로세서 시간을 %lld초보다 많이 사용함"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "het meer dan %lld seconde processortijd gebruikte"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "het meer dan %lld seconden processortijd gebruikte"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zużyło to ponad %lld sekundy czasu procesora"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zużyło to ponad %lld sekund czasu procesora"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zużyło to ponad %lld sekundę czasu procesora"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "zużyło to ponad %lld sekundy czasu procesora"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "usou mais de %lld de segundos de tempo do processador"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "usou mais de %lld segundo de tempo do processador"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "usou mais de %lld segundos de tempo do processador"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция заняла больше %lld секунд процессорного времени"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция заняла больше %lld секунд процессорного времени"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция заняла больше %lld секунды процессорного времени"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "операция заняла больше %lld секунды процессорного времени"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "det använde mer än %lld sekund processortid"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "det använde mer än %lld sekunder processortid"
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ใช้เวลาของโปรเซสเซอร์มากกว่า %lld วินาที"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld saniyeden fazla işlemci süresi kullandı"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld saniyeden fazla işlemci süresi kullandı"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це зайняло понад %lld секунди процесорного часу"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це зайняло понад %lld секунд процесорного часу"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це зайняло понад %lld секунду процесорного часу"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "це зайняло понад %lld секунди процесорного часу"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "اس نے پروسیسر کا %lld سیکنڈ سے زیادہ وقت استعمال کیا"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "اس نے پروسیسر کا %lld سیکنڈ سے زیادہ وقت استعمال کیا"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "dùng hơn %lld giây thời gian bộ xử lý"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "使用的处理器时间超过 %lld 秒"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "使用的處理器時間超過 %lld 秒"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stopReason.wroteTooMuch" : {
+      "comment" : "Why TextMouth stopped work on a file, after \"because\": the file it writes grew too large. %@ is a number of megabytes. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حجم الملف الناتج تجاوز %@ ميغابايت"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এর আউটপুট %@ MB ছাড়িয়ে গেছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "die Ausgabe größer als %@ MB wurde"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "its output passed %@ MB"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "el archivo de salida superó los %@ MB"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خروجی آن از %@ مگابایت گذشت"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "le fichier produit a dépassé %@ Mo"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ הפלט גדל מעבר ל-%@ MB"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसका आउटपुट %@ MB से अधिक हो गया"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "file hasilnya melebihi %@ MB"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "il file prodotto ha superato %@ MB"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "出力が %@ MB を超えたため"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "출력이 %@ MB를 넘음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de uitvoer groter werd dan %@ MB"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "plik wyjściowy przekroczył %@ MB"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "o arquivo gerado passou de %@ MB"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "выходной файл превысил %@ МБ"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "utdata blev större än %@ MB"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ผลลัพธ์มีขนาดเกิน %@ MB"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "çıktı %@ MB sınırını aştı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "вихідний файл перевищив %@ МБ"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کا آؤٹ پٹ %@ MB سے بڑھ گیا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tệp đầu ra vượt quá %@ MB"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "输出超过 %@ MB"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "輸出超過 %@ MB"
           }
         }
       }

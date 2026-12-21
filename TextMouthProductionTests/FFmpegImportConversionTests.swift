@@ -363,7 +363,7 @@ final class FFmpegImportConversionTests: XCTestCase {
             XCTFail("a decode past its cap must fail")
         } catch let ImportAudioConverter.Failure.killed(fileName, reason) {
             XCTAssertEqual(fileName, "tones.wma")
-            XCTAssertEqual(reason, WatchedProcess.KillReason.wroteTooMuch(bytes: 20_000).words)
+            XCTAssertEqual(reason, .wroteTooMuch(bytes: 20_000))
         }
         XCTAssertEqual(try names(in: wma.deletingLastPathComponent()), ["tones.wma"])
         XCTAssertEqual(WatchedProcess.runningChildCount, 0)

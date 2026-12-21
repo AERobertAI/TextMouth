@@ -19,7 +19,7 @@ package enum CountWording {
 
     /// `count` seconds in English whatever the interface language, "1 second"
     /// and "62 seconds", for text that goes into the debug log, which stays
-    /// English (`WatchedProcess.KillReason.words`). Never shown to a listener
+    /// English (`StopReason.words`). Never shown to a listener
     /// by itself; the localized `seconds(_:)` is the one to show.
     package static func englishSeconds(_ count: Int) -> String {
         phrase(count, singular: "second", plural: "seconds") // l10n: no (debug log text, which stays English)

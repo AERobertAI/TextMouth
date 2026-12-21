@@ -204,10 +204,10 @@ final class FFmpegImportPlanTests: XCTestCase {
         XCTAssertNil(failure(.init(outcome: .exited(status: 0)), .success(1)))
         XCTAssertNil(failure(.init(outcome: .exited(status: 9), signal: 9), .success(1)))
         XCTAssertEqual(failure(.init(outcome: .killed(.madeNoProgress(seconds: 60))), .success(1)),
-                       "\(ImportAudioConverter.Failure.killed(fileName: "a.wma", reason: "its output did not grow for 60 seconds"))")
+                       "\(ImportAudioConverter.Failure.killed(fileName: "a.wma", reason: .madeNoProgress(seconds: 60)))")
         // The reader's own stop at the output cap is the kill the watchdog would have made.
         XCTAssertEqual(failure(.init(outcome: .exited(status: 9), signal: 9), .failure(FFmpegAudioConverter.WroteTooMuch(bytes: 5_242_880))),
-                       "\(ImportAudioConverter.Failure.killed(fileName: "a.wma", reason: "its output passed 5 MB"))")
+                       "\(ImportAudioConverter.Failure.killed(fileName: "a.wma", reason: .wroteTooMuch(bytes: 5_242_880)))")
         XCTAssertEqual(failure(.init(outcome: .exited(status: 0)), early), "\(FFmpegAudioConverter.Failure.endedEarly(fileName: "a.wma"))")
         XCTAssertEqual(failure(.init(outcome: .exited(status: 3)), early),
                        "\(FFmpegAudioConverter.Failure.notRecognized(fileName: "a.wma", kind: "WMA"))")
@@ -357,5 +357,18 @@ final class FFmpegImportPlanTests: XCTestCase {
             "TextMouth stopped the audio conversion earlier because it took too long, "
                 + "and won't try again until TextMouth is closed and opened again."
         )
+        // Both name the work and the reason in the interface's language (B150).
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(
+                InProcessEngine.Failure.abandoned(work: FFmpegImportWording.inAppWork, limit: 61.2).errorDescription,
+                "TextMouth hat die Audioumwandlung gestoppt, weil es länger als 62 Sekunden dauerte, "
+                    + "und versucht es erst wieder, wenn TextMouth beendet und neu geöffnet wird."
+            )
+            XCTAssertEqual(
+                InProcessEngine.Failure.refused(work: FFmpegImportWording.inAppWork).errorDescription,
+                "TextMouth hat die Audioumwandlung zuvor gestoppt, weil es zu lange dauerte, "
+                    + "und versucht es erst wieder, wenn TextMouth beendet und neu geöffnet wird."
+            )
+        }
     }
 }

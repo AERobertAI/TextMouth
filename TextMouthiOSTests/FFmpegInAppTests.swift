@@ -94,7 +94,7 @@ final class FFmpegInAppTests: XCTestCase {
             XCTFail("The interrupted check returned convert = \(convert)")
         } catch ImportAudioConverter.Failure.killed(let name, let reason) {
             XCTAssertEqual(name, file.lastPathComponent)
-            XCTAssertEqual(reason, WatchedProcess.KillReason.memoryGrew(bytes: Int64(1_700 * megabyte)).words)
+            XCTAssertEqual(reason, .memoryGrew(bytes: Int64(1_700 * megabyte)))
         }
     }
 

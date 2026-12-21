@@ -496,7 +496,7 @@ enum FFmpegAudioConverter {
     /// conversion says, with the kill logged under `logTag`.
     static func killed(_ reason: WatchedProcess.KillReason, fileName: String, logTag: String) -> any Error {
         DiagnosticLog.event(.storage, "\(logTag): \(fileName): \(reason.words)")
-        return ImportAudioConverter.Failure.killed(fileName: fileName, reason: reason.words)
+        return ImportAudioConverter.Failure.killed(fileName: fileName, reason: reason)
     }
 
     /// Thrown by the reader of a decode when the .m4a it writes has passed
@@ -539,14 +539,15 @@ enum FFmpegAudioConverter {
         case TMFF_EXIT_FRAME_TOO_LARGE:
             return Failure.frameTooLarge(fileName: fileName)
         case TMFF_EXIT_MEMORY:
-            return ImportAudioConverter.Failure.killed(fileName: fileName, reason: FFmpegImportWording.neededTooMuchMemory)
+            return ImportAudioConverter.Failure.killed(fileName: fileName, reason: .neededTooMuchMemory)
         case TMFF_EXIT_NOT_CONFINED:
             return Failure.notConfined(fileName: fileName)
         case TMFF_EXIT_CRASHED:
             return Failure.crashed(fileName: fileName)
         case TMFF_EXIT_PROCESSOR_TIME:
-            let reason = WatchedProcess.KillReason.usedTooMuchProcessorTime(seconds: limits.effectiveMaximumCPUSeconds)
-            return ImportAudioConverter.Failure.killed(fileName: fileName, reason: reason.words)
+            return ImportAudioConverter.Failure.killed(
+                fileName: fileName, reason: .usedTooMuchProcessorTime(seconds: limits.effectiveMaximumCPUSeconds)
+            )
         default:
             return ImportAudioConverter.Failure.processFailed(fileName: fileName, status: status)
         }
