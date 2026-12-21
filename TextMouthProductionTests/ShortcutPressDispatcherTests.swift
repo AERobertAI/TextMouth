@@ -802,6 +802,43 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         )
     }
 
+    /// An ordinary window keeps the keys a view in it says its buttons
+    /// answer (B143), while that view is there: Escape, given to Go to
+    /// Library, goes on to the window, once a single press still waiting has
+    /// acted, and every other key still reaches its shortcut. No view marks
+    /// an audio editor's window, where Escape stays Clear Selection's, which
+    /// also discards a punch-in.
+    func testAnOrdinaryWindowKeepsTheKeysItsViewsSay() throws {
+        let center = NotificationCenter()
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("press-dispatcher-window-keys"),
+            installsEventMonitor: false,
+            notificationCenter: center
+        )
+        manager.updateBindings(for: .goToLibrary, to: [KeyBinding(key: "escape")])
+        manager.updateBindings(for: .addBookmark, to: [jTwice])
+        let posted = PostedShortcutActions(on: center)
+        let window = makeShortcutWindow(.recording)
+        let mark = KeptWindowKeysView(frame: .zero)
+        mark.keys = [KeyBinding(key: "escape")]
+        window.contentView?.addSubview(mark)
+        let escape = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "escape"), at: 10.1)
+
+        // J waits to see whether it is pressed twice.
+        XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: plainJ, at: 10), keyWindow: window, firstResponder: nil))
+        XCTAssertEqual(posted.names, [])
+        XCTAssertFalse(manager.handleKeyEvent(escape, keyWindow: window, firstResponder: nil), "Go to Library took the window's Escape")
+        XCTAssertEqual(posted.names, [ShortcutAction.skipBackward.rawValue], "the waiting J acted first")
+
+        mark.removeFromSuperview()
+        XCTAssertTrue(manager.handleKeyEvent(escape, keyWindow: window, firstResponder: nil), "the view has gone, and its key with it")
+        XCTAssertTrue(manager.handleKeyEvent(escape, keyWindow: makeShortcutWindow(.audioEditor), firstResponder: nil))
+        XCTAssertEqual(
+            posted.names,
+            [ShortcutAction.skipBackward, .goToLibrary, .editorClearSelection].map(\.rawValue)
+        )
+    }
+
     /// Shift never reaches a double press whose action takes no Shift along:
     /// with J twice Go to Library's, Shift-J acts at once as Skip Backward
     /// with Shift, waiting for nothing, and Shift-J twice skips back twice.

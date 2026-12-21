@@ -18,3 +18,10 @@ struct SilentKeyEquivalent: View {
             .accessibilityHidden(true)
     }
 }
+
+extension View {
+    /// On the Mac, keeps `keys` from the shortcuts in this view's window. On
+    /// iOS each screen lists the commands its keys may run
+    /// (`PhoneShortcuts`), so there is nothing to keep.
+    func keepsWindowKeys(_ keys: Set<KeyBinding>) -> some View { self }
+}

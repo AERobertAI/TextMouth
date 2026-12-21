@@ -878,7 +878,8 @@ struct ReaderPanelCommands: ViewModifier {
 /// from the cloud (FR02): the download under way, whose progress bar
 /// VoiceOver lands on, or why the book isn't ready and what can be done.
 /// Every value is spoken as well as shown, and every button is labelled and
-/// reachable from the keyboard.
+/// reachable from the keyboard. The buttons' Return and Escape stay theirs,
+/// whatever shortcut has them elsewhere (B143).
 struct ReaderCloudPhaseView: View {
     /// What the view's buttons do.
     struct Actions {
@@ -985,6 +986,7 @@ struct ReaderDownloadProgressView: View {
                 .accessibilityHint(ReaderViewWording.cancelDownloadHint)
         }
         .frame(maxWidth: 420)
+        .keepsWindowKeys(KeyBinding.cancelButtonKeys)
     }
 }
 
@@ -1024,6 +1026,7 @@ struct ReaderCloudMessageView: View {
             }
         }
         .frame(maxWidth: 420)
+        .keepsWindowKeys(KeyBinding.buttonKeys)
     }
 }
 

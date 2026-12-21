@@ -693,8 +693,16 @@ final class KeyboardShortcutManager: ObservableObject {
             textInputIsFocused: Self.isTextInput(firstResponder),
             isRepeat: event.isARepeat,
             // A sheet's or an alert's buttons keep Return and Escape.
-            keyWindowIsDialog: Self.isDialog(keyWindow)
+            windowKeys: Self.keysKept(by: keyWindow)
         ))
+    }
+
+    /// The keys `window` keeps for its own buttons, which no shortcut takes
+    /// there: a dialog's (`KeyBinding.dialogKeys`), and in any other window
+    /// the ones the views it shows keep (`View.keepsWindowKeys(_:)`, B143),
+    /// such as the Record window's Escape.
+    static func keysKept(by window: NSWindow?) -> Set<KeyBinding> {
+        isDialog(window) ? KeyBinding.dialogKeys : KeptWindowKeysView.keys(in: window)
     }
 
     /// Whether `window` is a dialog whose own buttons answer Return and
@@ -702,8 +710,8 @@ final class KeyboardShortcutManager: ObservableObject {
     /// window or styled as one (AppKit makes every sheet, an alert's
     /// included, a document-modal window), or the window of a modal session,
     /// such as an alert run on its own. No shortcut takes those keys there
-    /// (`KeyBinding.isDialogKey`), so a sheet's default button answers
-    /// Return though Open Selected Book has it everywhere else.
+    /// (`keysKept(by:)`), so a sheet's default button answers Return though
+    /// Open Selected Book has it everywhere else.
     static func isDialog(_ window: NSWindow?) -> Bool {
         guard let window else { return false }
         return window.sheetParent != nil

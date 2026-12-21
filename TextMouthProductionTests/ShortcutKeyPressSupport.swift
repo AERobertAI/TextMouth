@@ -107,6 +107,42 @@ extension XCTestCase {
         addTeardownBlock { @MainActor in sheet.close() }
         return sheet
     }
+
+    /// Checks that the window `hosting` is in, an ordinary one, keeps `keys`
+    /// and no other key from the shortcuts, for the buttons it shows (B143):
+    /// with each of them given to Go to Library, which works in every window
+    /// but an audio editor's, a press there posts nothing and is left to the
+    /// window, while a press in another window still posts it.
+    @MainActor
+    func assertWindow(
+        of hosting: NSView,
+        keeps keys: Set<KeyBinding>,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let center = NotificationCenter()
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("window-keys"),
+            installsEventMonitor: false,
+            notificationCenter: center
+        )
+        XCTAssertNil(manager.updateBindings(for: .goToLibrary, to: Array(keys)), file: file, line: line)
+        let posted = PostedShortcutActions(on: center)
+        let window = try XCTUnwrap(hosting.window, file: file, line: line)
+        let presses = try keys.map { try ShortcutKeyPresses.keyPress(of: $0) }
+
+        XCTAssertEqual(KeyboardShortcutManager.keysKept(by: window), keys, file: file, line: line)
+        for press in presses {
+            XCTAssertFalse(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), file: file, line: line)
+        }
+        XCTAssertEqual(posted.names, [], "a shortcut took the window's own key", file: file, line: line)
+
+        let elsewhere = makeShortcutWindow(.library)
+        for press in presses {
+            XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: elsewhere, firstResponder: nil), file: file, line: line)
+        }
+        XCTAssertEqual(posted.names, presses.map { _ in ShortcutAction.goToLibrary.rawValue }, file: file, line: line)
+    }
 }
 
 /// A window, never shown, that says it is a sheet presented on
