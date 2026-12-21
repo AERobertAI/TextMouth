@@ -97,6 +97,19 @@ enum MPEG4TestFile {
         sound("alac", rate: rate, config: box("alac", words(0, 4_096), [0, bits, 40, 10, 14, 1, 0, 255], words(0, 0, rate)))
     }
 
+    /// A movie's user data, for the end of `movie(_:duration:rest:)`, with a
+    /// Nero chapter list (`chpl`) of `chapters`, each a title of at most 255
+    /// bytes and its start in seconds, and then the boxes `others`.
+    static func userData(chapters: [(title: String, start: Double)], _ others: [UInt8] = []) -> [UInt8] {
+        let entries = chapters.flatMap { chapter -> [UInt8] in
+            // A start is a count of 100-nanosecond ticks, in eight bytes.
+            let ticks = UInt64(chapter.start * 10_000_000)
+            return words(UInt32(truncatingIfNeeded: ticks >> 32), UInt32(truncatingIfNeeded: ticks))
+                + [UInt8(clamping: chapter.title.utf8.count)] + Array(chapter.title.utf8)
+        }
+        return box("udta", box("chpl", words(0), [UInt8(clamping: chapters.count)], entries), others)
+    }
+
     // MARK: - Whole Files
 
     /// A movie box of `duration` thousandths of a second, with a sound track

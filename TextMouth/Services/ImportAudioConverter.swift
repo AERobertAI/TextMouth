@@ -449,8 +449,9 @@ enum ImportAudioConverter {
         /// cannot be mixed to stereo (`Failure.unlabelledChannels`).
         var hasChannelLayout = true
         /// The source's chapters, which no conversion carries (FMT17): an Ogg
-        /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), or
-        /// the markers afinfo lists of any other (`AudioFileInfo.markers`).
+        /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), the
+        /// markers afinfo lists of any other (`AudioFileInfo.markers`), or an
+        /// MPEG-4 file's Nero list, which afinfo doesn't read.
         /// A conversion that keeps chapters writes them into the .m4a's
         /// chapter track (`ChapterTrackWriter`).
         var chapters: [NeroChapterReader.Chapter] = []
@@ -524,10 +525,12 @@ enum ImportAudioConverter {
             )
         }
         guard let facts = try await AudioFileInfo.read(url, using: afinfo) else { return nil }
+        let markers = facts.markerChapters
         return SourceInfo(
             sampleRate: facts.sampleRate, channels: facts.channels, duration: facts.duration,
             formatID: facts.formatID, bitsPerSample: facts.bitsPerSample, isLossless: facts.isLossless,
-            hasChannelLayout: facts.hasChannelLayout, chapters: facts.markerChapters, sampleForm: facts.sampleForm
+            hasChannelLayout: facts.hasChannelLayout,
+            chapters: markers.isEmpty ? NeroChapterReader.chaptersToKeep(of: url) : markers, sampleForm: facts.sampleForm
         )
     }
 

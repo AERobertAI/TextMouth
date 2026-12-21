@@ -59,6 +59,17 @@ package enum NeroChapterReader {
         return parse(chpl: bytes.readUpTo(at: range.lowerBound, count: range.count))
     }
 
+    /// The Nero chapters of the MPEG-4 file at `url` as a conversion of it
+    /// keeps them (B88): the earliest is taken to begin at 0, as a book's is
+    /// (`bookChapters(from:fileDuration:)`), so the file written has the
+    /// chapters the book has, and none before them.
+    package static func chaptersToKeep(of url: URL) -> [Chapter] {
+        var chapters = read(at: url)
+        guard let earliest = chapters.indices.min(by: { chapters[$0].start < chapters[$1].start }) else { return [] }
+        chapters[earliest] = Chapter(title: chapters[earliest].title, start: 0)
+        return chapters
+    }
+
     // MARK: - Reading the payload
 
     /// The chapters of a `chpl` payload (the bytes after the box header), as
