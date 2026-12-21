@@ -1685,6 +1685,7 @@ targets:
       - TextMouthProductionTests/ImportProgressWordingTests.swift
       - TextMouthProductionTests/ImportRefusalTestSupport.swift
       - TextMouthProductionTests/InProcessEngineTests.swift
+      - TextMouthProductionTests/InterfaceNumberTests.swift
       - TextMouthProductionTests/InterfaceTextOverridesFileTests.swift
       - TextMouthProductionTests/InterfaceTextOverridesWordingTests.swift
       - TextMouthProductionTests/InterfaceTextPackFixtureTests.swift

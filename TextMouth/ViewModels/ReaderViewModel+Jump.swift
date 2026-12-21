@@ -157,6 +157,6 @@ extension ReaderViewModel {
     /// back. It falls up to 0.05 percent from the place, so Jump on it
     /// unchanged moves nothing (`JumpFieldOutcome.unchanged`, REV14).
     var goToPercentStartingText: String {
-        displayPercentComplete.interfaceTenths()
+        displayPercentComplete.interfaceFormatted(fractionDigits: 1)
     }
 }

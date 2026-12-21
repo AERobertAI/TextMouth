@@ -119,7 +119,7 @@ package enum CountWording {
         }
         // A decimal has no plural form that varies with it, so it is one
         // string of its own around the formatted number.
-        let decimal = (tenths / 10).interfaceTenths()
+        let decimal = (tenths / 10).interfaceFormatted(fractionDigits: 1)
         // Translators: A length of time in seconds with one decimal digit, such as "0.5 seconds". %@ is the already formatted number.
         return InterfaceText.line("common.valueSeconds", "\(decimal) seconds")
     }

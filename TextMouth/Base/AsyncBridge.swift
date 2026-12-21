@@ -167,7 +167,7 @@ package enum AsyncBridge {
             }
             // A limit with a fraction has no plural form that varies with it,
             // so it is a string of its own around the formatted number.
-            let decimal = seconds.formatted(.number)
+            let decimal = seconds.interfaceFormatted(fractionDigits: 0...6)
             // Translators: Error shown when reading an audio file took too long and TextMouth gave up waiting. %@ is the limit in seconds with a fraction, already formatted, such as 0.2.
             return InterfaceText.line("timeLimitExceeded.sentence.readingAudioTook", "Reading the audio took longer than \(decimal) seconds; TextMouth stopped waiting.")
         }

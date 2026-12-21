@@ -119,7 +119,7 @@ Under hosted tests System is English with `en_US`, so the suite does not follow 
 <!-- id: localization-what-stays-apples; keys: InfoPlist.strings, CFBundleLocalizations, CFBundleDisplayName, locale, language names, system panels; src: Scripts/l10n/pack.py, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouth/Base/InterfaceText/InterfaceFormatting.swift, TextMouth/Models/InterfaceLanguagePicker.swift -->
 
 - `InterfaceLanguage.decimalInput` accepts the region's decimal mark or a point and normalizes decimal digits.
-  `Double.interfaceTenths()` writes one decimal place in the interface locale.
+  `Double.interfaceFormatted(fractionDigits:)` writes a decimal in the interface locale, and `interfacePercent(fractionDigits:)` a percent.
   Tests set the region with `InterfaceLanguage.withScope(language:region:)`.
 - `InfoPlist.strings`: the system reads the app's Info.plist strings from each language's `.lproj` folder, so `pack.py` writes one there for each language.
 - `CFBundleLocalizations` in both Info.plists lists the 25 languages, which keeps the bundle's languages for the system.

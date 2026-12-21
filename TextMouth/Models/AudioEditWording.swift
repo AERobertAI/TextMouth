@@ -65,7 +65,7 @@ enum AudioEditWording {
     /// `value` with at most two decimal places and no trailing zeros, in the
     /// region's number format: "4.2", "4", "0.04".
     private static func number(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...2)).locale(InterfaceLanguage.current.locale))
+        value.interfaceFormatted(fractionDigits: 0...2)
     }
 
     /// The edit's name as the Edit menu gives it after "Undo" or "Redo", and
