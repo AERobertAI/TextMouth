@@ -64,8 +64,7 @@ struct AudioEditorMarkersSheet: View {
             }
         }
         .padding()
-        // The list scrolls by itself, so a phone's sheet adds no scrolling around it.
-        .audioEditorSheetFrame(minWidth: 560, minHeight: 440, scrollsOnPhone: false)
+        .audioEditorSheetFrame(minWidth: 560, minHeight: 440, scrollsOnPhone: false) // lint-ok: only its list scrolls
         #if os(iOS)
         // The first Escape cancels a rename. A second closes the list.
         .phoneSheetEscape {

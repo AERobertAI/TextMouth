@@ -249,6 +249,32 @@ extension NameRow {
             finding, = self.run_lint(1)
             self.assertIn(f"Screen.swift:1: B145: this ScrollView holds a text field ({way})", finding)
 
+    def test_a_field_is_found_where_it_is_given_to_the_apps_own_code_that_scrolls_it(self):
+        """B145: the audio editor's questions sat in the scroll view of a modifier in another file. A modifier built on such a
+        one counts, and a container. The caller's own line is named, and a reason there excuses it."""
+        self.write("TextMouth/Phone/Scrolling.swift", """extension View {
+    func scrolling(_ wide: Bool = true) -> some View { ScrollView { frame(maxWidth: .infinity) } }
+    func framed() -> some View { padding().scrolling() }
+}
+struct Scroller<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { ScrollView { content() } }
+}
+struct Page: View { var body: some View { ScrollView { if let content = model.content { Text(content) } } } }""")
+        screen = "struct Screen: View {\n    var body: some View {\n        %s\n    }\n    var names: some View { List { NameRow() } }\n}"
+        self.write("TextMouth/Phone/NameRow.swift", "struct NameRow: View { var body: some View { TextField(a, text: $a) } }")
+        for scrolled, way in (("NameRow().scrolling(false)", "scrolling"), ("NameRow().framed()", "framed"),
+                              ("Scroller { NameRow() }", "Scroller")):
+            self.write("TextMouth/Phone/Screen.swift", screen % scrolled)
+            finding, = self.run_lint(1)
+            self.assertIn(f"Screen.swift:3: B145: this ScrollView holds a text field ({way} > NameRow > TextField)", finding)
+            self.write("TextMouth/Phone/Screen.swift", screen % f"{scrolled} // lint-ok: only its list scrolls")
+            self.assertEqual(self.run_lint(), [])
+        # A view that gives them no field, and one beside a scroll view that shows nothing of its caller's.
+        for view in ("Text(a).scrolling()", "Scroller { Text(a) }", "VStack { Page(); NameRow() }"):
+            self.write("TextMouth/Phone/Screen.swift", screen % view)
+            self.assertEqual(self.run_lint(), [], view)
+
     def test_fields_outside_a_scroll_view_pass(self):
         """The iPhone's lists and forms, the Mac's code, a sheet's field, and a type that is only named hold none."""
         field = "TextField(title, text: $name)"

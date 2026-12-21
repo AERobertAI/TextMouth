@@ -57,12 +57,18 @@ def without_views(declarations):
     return declarations
 
 
-def helper_bodies(code):
-    """Index view and key helpers. Skip the entire parameter list, including default closures."""
-    views, keys = {}, {}
+def helpers(code):
+    """(name, whether it is a view, start, end) for each view and key helper, the last two around what its braces hold.
+    Skip the entire parameter list, including default closures."""
     for helper in HELPER.finditer(code):
         start = after_group(code, helper.end(), "()") if helper[2] == "(" else helper.end()
         if result := HELPER_TYPE.match(code, start):
-            target = views if result[1].startswith("some") else keys
-            target[helper[1]] = code[result.end():after_group(code, result.end()) - 1]
+            yield helper[1], result[1].startswith("some"), result.end(), after_group(code, result.end()) - 1
+
+
+def helper_bodies(code):
+    """Index view and key helpers by name."""
+    views, keys = {}, {}
+    for name, is_view, start, end in helpers(code):
+        (views if is_view else keys)[name] = code[start:end]
     return views, keys

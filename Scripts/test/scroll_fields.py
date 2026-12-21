@@ -7,30 +7,32 @@ there for SwiftUI's lock, and the thread that draws SwiftUI's animations holds t
 
 source_rules.py runs the rule on a working tree or a commit. It reads the code the iPhone app compiles, and follows names from
 each scroll view: the views the same type makes in its properties and functions, and the app's other views, in any file.
-What a sheet, a popover, or a cover shows is left out, since its next responder is the screen that presented it.
+A modifier of the app's own that puts a view in a scroll view, or a type that scrolls its `content`, scrolls what its caller
+gives it: each view that calls one is read whole. What a sheet, a popover, or a cover shows is left out, since its next
+responder is the screen that presented it.
 
-Its blind spots: content a caller hands to a view that scrolls it, a field UIKit makes (the file editor's apart, which it
-knows by name), and a helper whose type is not `some View`. The hosted test KeyboardChainTests measures the real thing on
-the screens it opens.
+Its blind spots: a field UIKit makes (the file editor's apart, which it knows by name), and a helper whose type is not
+`some View`. The hosted test KeyboardChainTests measures the real thing on the screens it opens.
 
 Python 3 standard library only.
 """
 import re
 
 import difflint
-from swiftui_shape import PRESENTATION, after_group, helper_bodies, platform_lines, without_views
+from swiftui_shape import PRESENTATION, after_group, helper_bodies, helpers, platform_lines, without_views
 
 # The container to use instead, a path under TextMouth/. A commit from before it has no cure to be held to.
 CONTAINER = "Platform/iOS/Views/PhoneFieldScrollView.swift"
 # What the iPhone app does not compile.
 MAC_FOLDER = "Platform/macOS/"
 FIELD = re.compile(r"\b(TextField|SecureField|TextEditor|PhoneEditableTextArea)\s*\(")
-SCROLL = re.compile(r"\bScrollView\s*(?=[({])")
 # A type's declaration or an extension of it, up to its opening brace.
 TYPE = re.compile(r"\b(?:struct|class|enum|extension)\s+(?!func\b|var\b)(\w+)[^{}]*\{")
 # A name, whether it is a member of something (`self` apart), and whether it is called or given a closure.
 NAME = re.compile(r"(?P<member>(?<!\bself)\.)?\b(?P<name>\w+)\b(?P<made>\s*(?:<[^<>{}()]*>\s*)?[({])?")
 BRACES = re.compile(r"\s*\{")
+# The view a caller gives, as a view modifier names it and by custom a container, where it is shown: it begins a statement.
+CONTENT = re.compile(r"(?:^|\{)\s*content\b", re.MULTILINE)
 
 
 def block_after(code, start):
@@ -38,6 +40,11 @@ def block_after(code, start):
     end = after_group(code, start + 1, "()") if code[start] == "(" else start
     braces = BRACES.match(code, end)
     return code[braces.end():after_group(code, braces.end()) - 1] if braces else code[start + 1:end - 1]
+
+
+def around(place, blocks):
+    """The innermost of `blocks`, (name, start, end) each, that holds `place`, or None."""
+    return max((block for block in blocks if block[1] <= place < block[2]), key=lambda block: block[1], default=None)
 
 
 def without_presentations(code):
@@ -103,21 +110,38 @@ class PhoneCode:
                     return [word, *way]
         return []
 
+    def calls(self, name):
+        """(path, call, type, view) for each place that calls `name` or gives it a closure: the type and the view around the
+        call, as (name, start, end) in the file's code, the view None outside them all."""
+        call = re.compile(rf"(?<!\bfunc )(?<!\bextension )\b{name}\s*(?=[({{])")
+        for path, text in self.app.items():
+            code = self.code(path) if name in text else ""
+            for match in call.finditer(code):
+                types = [(kind[1], kind.end(), after_group(code, kind.end())) for kind in TYPE.finditer(code, 0, match.start())]
+                if owner := around(match.start(), types):
+                    views = [(view, start, end) for view, is_view, start, end in helpers(code) if is_view]
+                    yield path, match, owner, around(match.start(), views)
+
     def fields_that_scroll(self):
         """(path, line, way to the field) for each scroll view that holds a text field, less those a `// lint-ok:` comment
         with a reason excuses, as in the other linters."""
-        for path, text in self.app.items():
-            if "ScrollView" not in text:
-                continue
-            code = self.code(path)
-            for scroll in SCROLL.finditer(code):
-                # The innermost type around the scroll view: the last one to begin before it that has not ended.
-                around = [match[1] for match in TYPE.finditer(code, 0, scroll.start())
-                          if after_group(code, match.end()) > scroll.start()]
-                line = code.count("\n", 0, scroll.start())
-                if (around and (way := self.way_to_field(block_after(code, scroll.end()), around[-1], set()))
+        scrollers = ["ScrollView"]
+        for scroller in scrollers:  # It grows by the app's own that scroll what a caller gives them.
+            for path, call, owner, view in self.calls(scroller):
+                code, line = self.code(path), self.code(path).count("\n", 0, call.start())
+                if scroller == "ScrollView":
+                    scrolled, way = block_after(code, call.end()), []
+                else:
+                    _, start, end = view or owner
+                    scrolled, way = code[start:end], [scroller]
+                if owner[0] == "View" and view:
+                    scrollers += {view[0]} - set(scrollers)
+                elif CONTENT.search(scrolled) and "content" not in self.views_of(owner[0]):
+                    scrollers += {owner[0]} - set(scrollers)
+                text = self.app[path]
+                if ((field := self.way_to_field(scrolled, owner[0], set()))
                         and not difflint.suppression(text.split("\n")[line], difflint.mask_swift(text).code_with_strings[line])):
-                    yield path, line + 1, way
+                    yield path, line + 1, way + field
 
 
 def findings(app):
