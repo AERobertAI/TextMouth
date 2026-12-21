@@ -40,7 +40,8 @@ final class FlatODTImportTests: XCTestCase {
         let cached = try openedContent(of: book)
         assertHarbour(cached, "the import")
 
-        let direct = try BookParser.parse(url: copy, format: .odt)
+        // An import reads a table's cells with commas (B26), so the direct reader is asked to.
+        let direct = try TableExtraction.$current.withValue(TableExtraction()) { try BookParser.parse(url: copy, format: .odt) }
         XCTAssertEqual(direct.title, "Harbour Notes")
         XCTAssertEqual(direct.author, "A. Sample")
         XCTAssertEqual(direct.chapters.map(\.text), cached.chapters.map(\.text))
