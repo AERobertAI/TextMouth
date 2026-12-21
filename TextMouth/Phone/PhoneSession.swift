@@ -53,8 +53,9 @@ final class PhoneSession: ObservableObject {
     /// Whether a press of Play waits for `reader`'s book to finish loading: a
     /// reader ignores Play while it loads, and the listener should not have to
     /// find Play twice (F9). Set by Play, the magic tap, or a remote Play during
-    /// loading, cleared by a second press, and taken as loading ends.
-    private(set) var playWhenLoaded = false
+    /// loading, cleared by a second press, and taken as loading ends. A press
+    /// the sleep timer has ended since waits no more (`WaitingPlay`).
+    var playWhenLoaded: Bool { waitingPlay?.isWanted == true }
 
     /// What the Continue row shows: the book that goes on behind the one on
     /// screen, else the one reader.
@@ -110,6 +111,8 @@ final class PhoneSession: ObservableObject {
     private var current: OpenReader?
     /// The reader `listeningReader` is, with what is followed of it.
     private var listening: OpenReader?
+    /// The press of Play that waits for `current`'s load (`playWhenLoaded`).
+    private var waitingPlay: WaitingPlay?
     /// The app-wide requests to open a book, heard while the session lasts.
     private var booksAskedForSubscription: AnyCancellable?
 
@@ -282,7 +285,7 @@ final class PhoneSession: ObservableObject {
         if let current, current.bookID == row.id, !current.reader.hasClosed {
             return current.reader
         }
-        playWhenLoaded = false
+        waitingPlay = nil
         if let listening, listening.bookID == row.id {
             // The book behind comes forward; the one on screen gives way.
             if let current { close(current, leavingTimerTo: listening) }
@@ -497,7 +500,7 @@ final class PhoneSession: ObservableObject {
     /// book moved to is asked for would play this book over VoiceOver's
     /// "Opening: Dune".
     func noteMoveBegan() {
-        playWhenLoaded = false
+        waitingPlay = nil
     }
 
     /// Saves and closes every open book: the one on screen and the one behind
@@ -589,7 +592,7 @@ final class PhoneSession: ObservableObject {
     private func setCurrent(_ opened: OpenReader?) {
         current = opened
         // A press that waited belonged to the book that was on screen.
-        playWhenLoaded = false
+        waitingPlay = nil
         // One rule for which book a remote Play reaches: the one on screen,
         // as the magic tap does. Nothing else on iOS focuses a reader
         // (`NowPlayingSession.focus()`).
@@ -637,9 +640,9 @@ final class PhoneSession: ObservableObject {
         let bookID = reader.book.id
         if autoplayRequests.hasRequest(for: bookID) {
             autoplayRequests.discard(for: bookID)
-            playWhenLoaded = false
+            waitingPlay = nil
         } else if playWhenLoaded {
-            playWhenLoaded = false
+            waitingPlay = nil
         } else {
             playOnceLoaded()
         }
@@ -672,7 +675,7 @@ final class PhoneSession: ObservableObject {
     /// which the listener engages with by it.
     private func playOnceLoaded() {
         guard let current else { return }
-        playWhenLoaded = true
+        waitingPlay = WaitingPlay(timer: current.reader.sleepTimerService)
         engage(current)
     }
 
@@ -850,9 +853,10 @@ final class PhoneSession: ObservableObject {
     /// screen, if it loaded; one that failed has nothing to play.
     private func loadEnded(_ opened: OpenReader) {
         endOpening(opened)
-        guard opened === current, playWhenLoaded else { return }
-        playWhenLoaded = false
-        guard opened.reader.loadErrorMessage == nil else { return }
+        guard opened === current else { return }
+        let isAwaited = playWhenLoaded
+        waitingPlay = nil
+        guard isAwaited, opened.reader.loadErrorMessage == nil else { return }
         opened.reader.playOrResume()
     }
 
@@ -993,6 +997,35 @@ private final class OpenReader {
     func stopFollowing() {
         follower = nil
         subscriptions.removeAll()
+    }
+}
+
+// MARK: - A Press of Play That Waits
+
+/// A press of Play that waits for its book to load, with the sleep timer as it
+/// was. A timer that has run out since, or begun to fade out, has ended
+/// listening, as before the next book of a move starts: the listener may be
+/// asleep by the time the book has loaded, which then must not play.
+@MainActor
+private struct WaitingPlay {
+    /// The timer, which the phone's readers share.
+    private let timer: SleepTimerService
+    /// When it had last ended by itself.
+    private let endedBefore: ContinuousClock.Instant?
+    /// Whether it was fading out: a listener who presses Play then is awake.
+    private let wasFadingOut: Bool
+
+    /// A press made now.
+    init(timer: SleepTimerService) {
+        self.timer = timer
+        endedBefore = timer.endedByItselfAt
+        wasFadingOut = timer.isFadingOut
+    }
+
+    /// Whether the timer has not ended listening since the press.
+    var isWanted: Bool {
+        if let ended = timer.endedByItselfAt, ended != endedBefore { return false }
+        return wasFadingOut || !timer.isFadingOut
     }
 }
 

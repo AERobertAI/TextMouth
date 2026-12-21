@@ -1299,6 +1299,41 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// A timer that runs out, or begins to fade out, while the book pressed to
+    /// play still loads has ended listening, as before the next book of a move
+    /// starts: once loaded, the book doesn't play to a listener asleep. A
+    /// listener who presses Play during the fade is awake, and it plays.
+    func testATimerThatEndsWhileABookLoadsKeepsThatBookFromPlaying() throws {
+        preserveSleepTimers()
+        // Each fade is longer than any test runs.
+        let ways: [(name: String, fade: TimeInterval, isPressedLast: Bool, said: String?)] = [
+            ("run out since the press", 0, false, ReaderViewModel.sleepTimerExpiredAnnouncement),
+            ("fading out since the press", 600, false, nil),
+            ("fading out before the press", 600, true, SleepTimerHandOverWording.fadeEndedByTheMove),
+        ]
+        for (index, way) in ways.enumerated() {
+            let pair = try makePlayingPair("PhoneTimerEndsLoading\(index)")
+            let timer = startTimer(in: pair.first)
+            timer.fadeOutDuration = way.fade
+            let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+
+            let recorder = recordingAnnouncements {
+                if way.isPressedLast { timer._expireForTesting() }
+                pair.session.togglePlayPause()
+                if !way.isPressedLast { timer._expireForTesting() }
+                XCTAssertEqual(pair.session.playWhenLoaded, way.isPressedLast, way.name)
+                XCTAssertTrue(loading.isLoading, "\(way.name): the load should still be under way")
+                waitForReaderToLoad(loading)
+                XCTAssertEqual(
+                    eventually(within: way.isPressedLast ? 30 : 0.2) { loading.isPlaybackUnderWay }, way.isPressedLast, way.name
+                )
+            }
+
+            XCTAssertEqual(recorder.announcements.map(\.message), way.said.map { [$0] } ?? [], way.name)
+            pair.session.closeReader()
+        }
+    }
+
     // MARK: - What an Import Has to Tell (FU52)
 
     /// What an import has to tell while a book plays is said once the book
