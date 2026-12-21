@@ -264,6 +264,10 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(try readingOf("<poem><v>A verse</v><stanza><title><p>I</p></title><v>Another</v></stanza></poem>"),
                        ["A verse", "I", "Another"])
         XCTAssertEqual(try readingOf("<p>Bits &amp; <![CDATA[<b>obs]]></p>"), ["Bits & <b>obs"])
+        // A body has one title in a sound file.
+        let titles = ["Ropes", "A Tale", "In Three Parts"].map { "<title><p>\($0)</p></title>" }
+        let titled = try read(fictionBook("<body>\(titles[0])\(titles[1])<cite>\(titles[2])</cite>\(section("One", "<p>Words</p>"))</body>"))
+        XCTAssertEqual(lines(of: titled), [["Ropes", "A Tale", "In Three Parts"], ["One", "Words"]])
     }
 
     /// A soft hyphen, which would hide its word from a search, is left out,

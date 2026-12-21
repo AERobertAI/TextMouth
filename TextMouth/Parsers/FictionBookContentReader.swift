@@ -439,9 +439,11 @@ package final class FictionBookContentReader: PackageSAXParser {
             // A later body's titles say nothing of how the first is divided.
             if bodyCount == 1 { hasTitledSection = true }
             pieces.append(Piece(heading: heading))
-        } else if element == "body" {
+        } else if element == "body", pieces[pieces.count - 1].heading.isEmpty {
             pieces[pieces.count - 1].heading = heading
         } else {
+            // A second title in a body, which no FictionBook should have, is
+            // a heading too, so that the first keeps its words.
             write(heading)
         }
     }
