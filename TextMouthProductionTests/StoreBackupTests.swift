@@ -484,6 +484,29 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytes)
     }
 
+    /// Remove Download marks a book's own files away before it takes them, and it can stop between two. A track it
+    /// has taken when the copy's upload is recorded stays away: no one deleted it, and the next version must not
+    /// delete it on every device.
+    func testATrackFreedWhileTheCopyUploadsIsNotTakenForDeleted() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-freed-meanwhile")
+        let package = try makePackage(in: sandbox)
+        try Data("Chapter two.".utf8).write(to: package.appendingPathComponent("book two.epub"))
+        let (backup, _) = makeBackup(sandbox)
+        let sent = try backUp(package, with: backup) {
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+            pointer.files = pointer.files.map { file in
+                var file = file
+                if file.role == "content" { file.onThisDevice = false }
+                return file
+            }
+            try StoreFetch.write(pointer, in: package)
+            try FileManager.default.removeItem(at: package.appendingPathComponent("book.epub"))
+        }
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), ["book.epub"])
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+    }
+
     /// A book whose only file is gone from its package after the copy was recorded is no version to upload either:
     /// each device that took it would delete its own file. Nothing goes up, not even another change, until the
     /// package has a file of the book again.
