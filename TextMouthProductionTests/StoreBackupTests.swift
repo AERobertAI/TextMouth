@@ -597,25 +597,26 @@ final class StoreBackupTests: XCTestCase {
     /// files are all gone. A folder that never goes up holds nothing back.
     func testFilesInAFolderThatCannotBeReadAreNotTakenForDeleted() throws {
         let sandbox = try makeSandboxDirectory("store-backup-unreadable-folder")
-        let package = try makePackage(in: sandbox)
-        let discs = ["audio/disc 1", "audio/disc 2"].map { package.appendingPathComponent($0) }
-        for disc in discs {
-            try FileManager.default.createDirectory(at: disc, withIntermediateDirectories: true)
-            try Data(disc.path.utf8).write(to: disc.appendingPathComponent("01.mp3"))
+        let files = FileManager.default, package = try makePackage(in: sandbox)
+        let first = package.appendingPathComponent("audio/disc 1"), second = package.appendingPathComponent("audio/disc 2")
+        for disc in [first, second] {
+            try files.createDirectory(at: disc, withIntermediateDirectories: true)
+            try Data(disc.lastPathComponent.utf8).write(to: disc.appendingPathComponent("01.mp3"))
         }
         let (backup, drive) = makeBackup(sandbox)
         _ = try backUp(package, with: backup)
         let copied = drive.copiedNames, pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
 
-        for folder in [package.appendingPathComponent("cachedAudio"), discs[1]] {
-            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
-            addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
-            XCTAssertFalse(StoreBackup.looksChanged(package, since: pointer), folder.lastPathComponent)
-            guard folder == discs[1] else { continue }
-            XCTAssertThrowsError(try backup.back(up: package, bookID: bookID))
-            XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
-        }
-        for gone in [discs[0], package.appendingPathComponent("book.epub")] { try FileManager.default.removeItem(at: gone) }
+        let caches = package.appendingPathComponent("cachedAudio")
+        defer { for folder in [caches, second] { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) } }
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: caches.path)
+        XCTAssertNoThrow(try backup.back(up: package, bookID: bookID))
+
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: second.path)
+        XCTAssertFalse(StoreBackup.looksChanged(package, since: pointer))
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID))
+        XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
+        for gone in [first, package.appendingPathComponent("book.epub")] { try files.removeItem(at: gone) }
         XCTAssertFalse(StoreFetch.isMissingFiles(package), "the second disc may be whole")
     }
 

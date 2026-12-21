@@ -1311,34 +1311,34 @@ final class StoreFetchTests: XCTestCase {
     /// track left the book is one not downloaded, though the folder that held them stays, and a download brings all.
     /// One that stops after the first track leaves the other away: it must never go up as deleted.
     func testABookOfTracksIsAwayOnlyOnceNoTrackIsLeft() async throws {
-        let tracks = ["audio/01.mp3", "audio/02.mp3"]
-        let (package, backup, sent, drive) = try makeBook(of: tracks)
+        let first = "audio/01.mp3", second = "audio/02.mp3"
+        let (package, backup, sent, drive) = try makeBook(of: [first, second])
         /// What the next backup's scan finds.
         func look() -> StoreBackupLook {
             StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: sent.manifestName, held: sent.manifestName)
         }
-        try FileManager.default.removeItem(at: package.appendingPathComponent(tracks[0]))
+        try FileManager.default.removeItem(at: package.appendingPathComponent(first))
         XCTAssertFalse(StoreFetch.isMissingFiles(package))
         XCTAssertEqual(look(), .changed)
 
-        try FileManager.default.removeItem(at: package.appendingPathComponent(tracks[1]))
+        try FileManager.default.removeItem(at: package.appendingPathComponent(second))
         XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent("audio").path))
         XCTAssertTrue(StoreFetch.isMissingFiles(package))
         XCTAssertEqual(look(), .unchanged)
         let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
-        let second = try XCTUnwrap(sent.manifest.files.first { $0.path == tracks[1] })
-        drive.setNotDownloaded(second.blob)
+        let blob = try XCTUnwrap(sent.manifest.files.first { $0.path == second }?.blob)
+        drive.setNotDownloaded(blob)
         do {
             try await fetch.fetch(package: package)
             XCTFail("the second track has not arrived")
         } catch { XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: bookID.uuidString.lowercased())) }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(tracks[0]).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(first).path))
         XCTAssertTrue(StoreFetch.isMissingFiles(package))
         XCTAssertEqual(look(), .unchanged)
 
-        drive.setNotDownloaded(second.blob, false)
+        drive.setNotDownloaded(blob, false)
         try await fetch.fetch(package: package)
-        for track in tracks {
+        for track in [first, second] {
             XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(track)), Data("The words of \(track)".utf8), track)
         }
         XCTAssertFalse(StoreFetch.isMissingFiles(package))
