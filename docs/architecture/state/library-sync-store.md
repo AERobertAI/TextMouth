@@ -44,10 +44,15 @@ It is the book, so it travels:
 An update never reads that as a deletion, and `StorePointer.entriesToKeep(besides:)` keeps the file's digest in every pointer written anew.
 Without the digest an older file would pass for a change made here and go out over a newer one.
 
-TextMouth 0.6.9 and 0.6.10 can miss a change to `content.md.edited.txt` and still list the old copy as `content`.
-When the row or record names it as the book's own file, the manifest and pointer mark it with `cacheNamedSource`.
-If an older device sends the earlier bytes or leaves the file out, `StoreFetch` keeps the known copy or, after Remove Download, the digest needed to fetch it again.
-The next backup with the file here restores it to the sync folder.
+TextMouth 0.6.9 and 0.6.10 can take a new manifest without taking a change to `content.md.edited.txt`.
+They can send either a revision or the earlier download as `content` along with an unrelated change.
+When the row or record names such a file as the book's own, a new backup marks it with `cacheNamedSource`.
+If an older writer sends different bytes, `StoreFetch` keeps them as a [kept download](#a-local-edit-during-a-download) before restoring the checked copy on the next backup.
+If that writer leaves the file out, a device that removed its download keeps the digest it needs to fetch the book again.
+
+On upgrade the pointer can name the new manifest but still give the old digest, or give the new digest with a zero time for a file missing from an earlier protected backup.
+Before uploading, `needsSourceCheck(in:source:)` sends that book through the usual update even when the manifest names agree.
+If the two versions disagree, the device takes the manifest's file and keeps the other bytes as a download.
 
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
@@ -79,7 +84,7 @@ Which books go when, in `SyncCenter.backUpBooks`:
 ### A local edit during a download
 <!-- id: store-interrupted-download; keys: kept download, pointer, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreBookStorage.swift -->
 
-`StoreFetch` retains the previous digest until installation.
+`StoreFetch` retains the previous digest until installation except for a [checked source](#a-book-whose-own-file-has-such-a-name), whose new digest lets a retry fetch the right file.
 Matching an older blob in the store alone cannot prove that a file is safe to overwrite.
 An ambiguous match is copied and both digests checked before replacement.
 A local change can remain in place for backup.
@@ -90,7 +95,7 @@ Installation checks ownership again and cannot recreate a package removed during
 
 After a book's first copy its package can change, and the change travels as the book's next version.
 `StoreBackup.travels(_:)` excludes kept copies, `bookInfo.json` (the device's own record), `content.md`, the content index and names beginning with `content.md.`.
-For [the book's own file under such a name](#a-book-whose-own-file-has-such-a-name), the scan compares the file with the pointer even when the pointer predates the mark.
+For [the book's own file under such a name](#a-book-whose-own-file-has-such-a-name), the scan first checks any older pointer against its manifest.
 The book's own files, `descriptions.json` and a transcript travel.
 A change to the text cache or record alone makes no version, so Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
@@ -102,6 +107,10 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - `back(up:)` hashes only a file the pointer doesn't vouch for, and when no traveling file differs it names the pointer's manifest and uploads nothing;
 - the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit made during the upload is found next time;
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
+  It drops the entry for a former `content.md.` file missing from that package.
+  If a revision under the old name arrives before the first upload, it becomes a kept download and the row keeps naming the replacement.
+  A device taking the replacement checks the new file before retiring the old one and keeps any differing bytes as a download.
+  Loose copies left beside a replacement by an older TextMouth stay out of later backups.
 
 The baseline and the registers part ways here.
 `SyncEngine.heldContents()` is the content from the baseline: the version this device uploaded or took.
@@ -116,7 +125,7 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 - `syncDidUpdateContent` then sets the row from the content (format, checksum if free, counts, the file's path) and marks a text book's cache outdated when its file or descriptions changed.
 
 When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`); the earlier one's blobs stay in the folder, named by no register.
-`.holdsAnotherVersion` is a package an older TextMouth left: it merged another device's record without the files, so the package holds an older version than the one recorded, which is taken first and never uploaded.
+`.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->

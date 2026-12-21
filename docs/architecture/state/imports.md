@@ -171,7 +171,8 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
 - `stagedFileName(for:format:)` gives a source named `content.md`, in any capitals, the name `content (book)` with its own extension so the text cache never replaces it.
   If the name begins with `content.md.`, the package copy gets the name `book` with the extension for its format so older versions of TextMouth can sync replacements.
   For example, `content.md.edited.txt` becomes `book.txt` inside the package.
-  The legacy migration uses the same rule and can finish an interrupted move under the earlier name if the record, book ID and checksum agree.
+  A move interrupted after saving the record can finish under the old name when the book ID, name and checksum agree.
+  If the loose original remains, the migration checks its bytes against the package copy before reusing that copy.
 - readableContent catches EditedTextKept, so a package whose record holds a taken edit imports with content.md as it is and the edit kept, and RemovedFromLibraryMarker carries editedText and textCacheFingerprint (decoded leniently) so a book added back keeps its edit.
   A marker without them keeps content.md as a content.md.edited- copy when reading the file would write other text there (BookTextEditWording.replaced, addBackNoCopyKept), and a copy that cannot be kept stops the reinstatement.
 

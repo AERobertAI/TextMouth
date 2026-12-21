@@ -9,7 +9,10 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Syncing a book you replace
 
 - When you choose [Replace Existing](duplicate-books.md) for a book whose file name starts with `content.md.`, such as `content.md.edited.txt`, the new copy now reaches your other devices.
-  If the file still has that name in the library, an older version of TextMouth may keep reading the old copy until it downloads the book again.
+  If the file still has that name in the library, an older version of TextMouth may keep reading an earlier copy until you update it and sync.
+- If TextMouth cannot tell which copy is newer, it keeps both on the device that finds the difference.
+  On the iPhone, look in [Kept Copies](book-information.md#kept-copies-on-the-iphone) in Book Information.
+  On the Mac, choose Show Package Contents on the book in Finder and look for a file beginning with `storeCopy.edited-`.
 
 ## 0.6.10 (December 21, 2026)
 
