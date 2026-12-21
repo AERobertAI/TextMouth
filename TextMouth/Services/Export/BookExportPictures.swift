@@ -133,6 +133,8 @@ final class BookExportPictures {
     private let source: BookExportPictureSource
     /// How the book's files are read, so that none is downloaded.
     private let access: MaintenanceFileAccess
+    /// The export's Stop, after which no picture is read.
+    private let cancellation: BookExportCancellation
     /// Where the documents of the book's chapters are kept.
     private let maps: FormattedDocumentMapCache
 
@@ -152,14 +154,16 @@ final class BookExportPictures {
     private var leftOut: [BookExportPictureLoss.Picture] = []
     private var leftOutPaths = Set<String>()
 
-    /// Finds pictures in the book at `source`, read through `access`.
+    /// Finds pictures in the book at `source`, read through `access`, until `cancellation` stops the export.
     init(
         of source: BookExportPictureSource,
         access: MaintenanceFileAccess = .live,
+        cancellation: BookExportCancellation = BookExportCancellation(),
         maps: FormattedDocumentMapCache = .shared
     ) {
         self.source = source
         self.access = access
+        self.cancellation = cancellation
         self.maps = maps
     }
 
@@ -171,8 +175,11 @@ final class BookExportPictures {
     /// The picture at `place` in the book's text (`ExportPictureFinder`); nil for one that is left out, and for a source
     /// that names nothing in a book's file: a web address, which is never fetched, or no source at all. That is no loss,
     /// since the book's file never held the picture.
+    ///
+    /// Once the export is stopped there is none either: the walk looks for Stop only between chapters, and one chapter may
+    /// hold pictures that take many seconds to read.
     func picture(at place: ExportPicturePlace) -> ExportPicture? {
-        guard let path = pathNamed(by: place.source), let book else { return nil }
+        guard !cancellation.isCancelled, let path = pathNamed(by: place.source), let book else { return nil }
         guard let file = file(of: place, in: book) else {
             leaveOut(path, named: (path as NSString).lastPathComponent,
                      because: "the book's file holds no such picture file, or several") // l10n: no (debug log, stays English)

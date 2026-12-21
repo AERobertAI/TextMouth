@@ -74,10 +74,12 @@ final class BookExportPictureTests: XCTestCase {
 
     /// A finder of the pictures at `source`, with its maps in a folder of the test's own.
     private func finder(
-        of source: BookExportPictureSource, access: MaintenanceFileAccess = .live
+        of source: BookExportPictureSource, access: MaintenanceFileAccess = .live,
+        cancellation: BookExportCancellation = BookExportCancellation()
     ) throws -> BookExportPictures {
         BookExportPictures(
-            of: source, access: access, maps: FormattedDocumentMapCache(folder: try makeSandboxDirectory("PictureMaps"))
+            of: source, access: access, cancellation: cancellation,
+            maps: FormattedDocumentMapCache(folder: try makeSandboxDirectory("PictureMaps"))
         )
     }
 
@@ -247,6 +249,22 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertNil(damaged.picture(at: place("tide.png")))
         guard case .allUnreadable(let reason)? = damaged.missing else { return XCTFail("\(String(describing: damaged.missing))") }
         XCTAssertFalse(reason.isEmpty)
+    }
+
+    /// Stop ends the reading at the next picture, in the middle of a chapter too, and nothing is said to be missing.
+    func testNoPictureIsReadOnceTheExportIsStopped() throws {
+        let source = try makeSource(
+            documents: [("one.xhtml", "")],
+            files: [("tide.png", ExportPictureFixtures.png), ("spray.gif", ExportPictureFixtures.gif)]
+        )
+        let cancellation = BookExportCancellation()
+        let pictures = try finder(of: source, cancellation: cancellation)
+        XCTAssertNotNil(pictures.picture(at: place("tide.png")))
+
+        cancellation.cancel()
+
+        XCTAssertNil(pictures.picture(at: place("spray.gif")))
+        XCTAssertNil(pictures.missing)
     }
 
     /// A picture TextMouth found nothing to say of is known by the package's descriptions, so that the export does not

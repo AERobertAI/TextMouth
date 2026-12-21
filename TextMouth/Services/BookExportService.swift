@@ -1379,7 +1379,7 @@ enum BookExportService {
                 throw CocoaError(.featureUnsupported)
             case .converted(let url, let book, let conversion):
                 let pictures = conversion.keepsPictures
-                    ? planned.pictureSource.map { BookExportPictures(of: $0, access: access) }
+                    ? planned.pictureSource.map { BookExportPictures(of: $0, access: access, cancellation: cancellation) }
                     : nil
                 try writeConverted(
                     url,
