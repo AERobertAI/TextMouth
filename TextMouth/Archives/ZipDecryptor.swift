@@ -67,14 +67,18 @@ package enum ZipDecryptor {
     /// may hold as much as an audio track (`ArchiveEntryLimits.audio`).
     /// - Parameter isCancelled: asked before each entry, so an import's
     ///   Cancel stops a copy of gigabytes between two entries.
-    /// - Throws: `Failure`; `ImportCancelled` once `isCancelled` says so; the
-    ///   file system's error when the file cannot be written. A file left by
-    ///   a failure is the caller's to remove.
+    /// - Throws: `Failure`, `.damaged` among them for an archive that holds a
+    ///   file it does not count, which the copy would be made without (B114);
+    ///   `ImportCancelled` once `isCancelled` says so; the file system's error
+    ///   when the file cannot be written. A file left by a failure is the
+    ///   caller's to remove.
     package static func writePlainArchive(
         ofFileAt url: URL, password: Secret, to file: URL, isCancelled: ImportCancellationCheck = { false }
     ) throws {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
+              let records = try ZipCentralDirectory.records(
+                  ofFileAt: url, checkingCancellation: {}, onUncounted: { throw Failure.damaged }
+              ) else { throw Failure.damaged }
         let entryLimit = ArchiveEntryLimits.current.audio
         var output = try FileArchiveOutput(creatingFileAt: file)
         defer { output.close() }
