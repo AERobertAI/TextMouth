@@ -684,6 +684,27 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
+    /// A DAISY book kept as loose files, one of them larger than TextMouth
+    /// reads from one file, is refused naming that file before anything is
+    /// copied, as the same book in an archive is (B86).
+    func testALooseDAISYBookWithAFilePastTheLimitIsRefusedNamingIt() throws {
+        let files = DAISYPackageFixtures.navigationBook
+        let book = try DAISYPackageFixtures.writeFolder(files, named: "Rope Splicing", in: sources)
+        let limit = Int64(files["ncc.html", default: ""].utf8.count) - 1
+
+        assertImportFails(
+            book,
+            at: .readingSource,
+            because: "The file “ncc.html” in this book is damaged or incomplete: it holds more than "
+                + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
+                + "Get a fresh copy of the book, then import it again."
+        ) {
+            _ = try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: limit, text: limit)) {
+                try FileImportService.importFileWithReport(from: book, toFolder: folderPath)
+            }
+        }
+    }
+
     /// A DAISY audio book exactly at its budget still imports.
     func testDAISYAudioBookWithinItsBudgetImports() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings", compression: .deflate)

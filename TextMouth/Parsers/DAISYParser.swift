@@ -90,8 +90,9 @@ package protocol DAISYFileProvider {
     /// Read the contents of a file at the given relative path
     func readFile(at path: String) throws -> Data
     /// Copy the file at the given relative path to `destination`, where
-    /// nothing is yet, holding it to the bounds `readFile(at:)` holds it to.
-    /// DAISY audio conversion copies each audio file with it.
+    /// nothing is yet, holding it to the bounds `readFile(at:)` holds it to
+    /// wherever copying unpacks or reads it. DAISY audio conversion copies
+    /// each audio file with it.
     func copyFile(at path: String, to destination: URL) throws
     /// The size in bytes of the file at the given relative path, as the file
     /// system or the archive records it, without reading the file; nil when
@@ -373,21 +374,42 @@ package class DirectoryFileProvider: DAISYFileProvider {
     /// The size of the file at `path`, following a symbolic link to it, as the
     /// file system gives it; nil for a path that is no file.
     package func byteCount(of path: String) -> Int64? {
-        let target = baseURL.appendingPathComponent(path).resolvingSymlinksInPath()
-        return (try? target.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+        Self.byteCount(ofFileAt: baseURL.appendingPathComponent(path))
+    }
+
+    /// The size of the file at `url`, following a symbolic link to it.
+    private static func byteCount(ofFileAt url: URL) -> Int64? {
+        (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
     }
 
     /// The bytes of the file at `path`.
-    /// - Throws: as `fileURL(at:)` throws, or the file system's error
-    ///   reading it (one it may not open, say).
+    /// - Throws: as `fileURL(at:)` and `contents(ofFileAt:named:)` throw.
     package func readFile(at path: String) throws -> Data {
-        try Data(contentsOf: fileURL(at: path))
+        try Self.contents(ofFileAt: fileURL(at: path), named: path)
+    }
+
+    /// The bytes of the file at `url`, which a book kept as loose files holds
+    /// at `path`. A file is read whole, so its size is asked first, and one
+    /// larger than TextMouth reads from a file of its kind in an archive
+    /// (`ArchiveEntryLimits.current`) is refused as that one is (B86).
+    /// - Throws: `DAISYParserError.malformedXML` naming a file past its
+    ///   limit, or the file system's error reading it (one it may not open,
+    ///   say).
+    package static func contents(ofFileAt url: URL, named path: String) throws -> Data {
+        let limit = ArchiveEntryLimits.current.limit(forEntryAt: path)
+        guard byteCount(ofFileAt: url) ?? 0 <= limit else {
+            throw DAISYParserError.malformedXML(
+                file: path, reason: ArchiveEntryOverflow.pastLimit(path: path, limit: limit).reason
+            )
+        }
+        return try Data(contentsOf: url)
     }
 
     /// Copy the file at `path` to `destination` as the file system copies a
     /// file: on APFS a clone, which shares the file's blocks rather than
     /// reading them, so an audio file costs neither time nor memory to copy
-    /// (PERF24). A symbolic link is followed, as reading the file follows it.
+    /// (PERF24), and may be of any size. A symbolic link is followed, as
+    /// reading the file follows it.
     /// - Throws: as `fileURL(at:)` throws, or the error copying threw.
     package func copyFile(at path: String, to destination: URL) throws {
         try FileManager.default.copyItem(at: fileURL(at: path).resolvingSymlinksInPath(), to: destination)
