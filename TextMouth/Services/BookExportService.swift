@@ -1896,6 +1896,14 @@ enum BookExportService {
     /// and extension added after it and a number making it unique.
     static let maximumStemByteCount = 180
 
+    /// The longest name, in UTF-8 bytes and decomposed UTF-16 code units
+    /// (`FileNameLength`), this export gives a book's stem (B83): 180 of each,
+    /// leaving 75 bytes and 75 units within `FileNameLength.limit` for the
+    /// suffix and extension callers add beside it (up to 67 bytes in Thai for
+    /// Original Recording plus its extension, or 28 units in French), a track
+    /// number ("01 - "), and a unique-name number (" 2").
+    static let maximumStemLength = FileNameLength(bytes: maximumStemByteCount, units: maximumStemByteCount)
+
     /// `title` as the start of an exported file's or folder's name
     /// (`safeFileName(_:fallback:)`), "Untitled" for a title with nothing
     /// left.
@@ -1905,11 +1913,13 @@ enum BookExportService {
 
     /// `name` made safe as one file or folder name: a slash or colon
     /// becomes a hyphen (Finder shows a colon as a slash), a control
-    /// character becomes a space, runs of spaces become one, leading dots,
-    /// which would hide the file, and white space (any Unicode White_Space,
-    /// mixed with the dots in any order) go from the start, white space
-    /// from the end, and the result is cut, between characters, to
-    /// `maximumStemByteCount` bytes of UTF-8. `fallback` stands for a name
+    /// character becomes a space, combining marks past the most a file name
+    /// holds in a row (`FileNameLength.mostMarksInARow`, B83) are dropped,
+    /// runs of spaces become one, leading dots, which would hide the file,
+    /// and white space (any Unicode White_Space, mixed with the dots in any
+    /// order) go from the start, white space from the end, and the result is
+    /// cut, between whole characters, to `maximumStemLength` (180 UTF-8 bytes
+    /// and 180 decomposed UTF-16 code units). `fallback` stands for a name
     /// with nothing left.
     static func safeFileName(_ name: String, fallback: String) -> String {
         var safe = ""
@@ -1922,6 +1932,7 @@ enum BookExportService {
                 safe.unicodeScalars.append(scalar)
             }
         }
+        safe = safe.droppingMarksAFileNameRefuses()
         safe = safe.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         // Leading dots and white space go together, in whatever order they
         // come, so that ". .config" or "\u{00A0}.config" cannot leave a name
@@ -1930,12 +1941,7 @@ enum BookExportService {
               first == "." || first.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
             safe.removeFirst()
         }
-        var cut = ""
-        for character in safe {
-            guard cut.utf8.count + String(character).utf8.count <= maximumStemByteCount else { break }
-            cut.append(character)
-        }
-        cut = cut.trimmingCharacters(in: .whitespaces)
+        let cut = safe.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? fallback : cut
     }
 
