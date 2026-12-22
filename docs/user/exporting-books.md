@@ -81,11 +81,14 @@ At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", a
 [Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
 
 ## Books in the cloud
-<!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
 
 Nothing is downloaded.
-In a library in the cloud, a kind whose files are only in the cloud says "in the cloud" and can't be checked, and the books it leaves out are named, as in "Moby-Dick isn't downloaded.
+A kind whose files are only in the cloud, in a library in the cloud or a synced one, says "in the cloud" and can't be checked, and the books it leaves out are named, as in "Moby-Dick isn't downloaded.
 Download it first: select it in the library, then choose Download Now."
+An audiobook with even one of its tracks in the cloud counts as in the cloud, its headings and bookmarks too, since the other tracks alone would be a book with holes.
+When one book's file is gone and nothing can download it, as with sync off, the dialog doesn't list the file and says "This book's file isn't on this Mac."
+A text book's text needs no file: it is exported from the text TextMouth saved.
 
 ## Converting a book's text
 <!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word EPUB BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
