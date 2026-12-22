@@ -322,11 +322,12 @@ extension LibraryViewModel {
     /// too, an EPUB that may be in use there stays for now
     /// (`AudioOriginalSweep.leftoverAge`). Looks at nothing in the cloud.
     func sweepLeftoversOfStoppedSaves(completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
+        // Only paths here: `bookFileURL` looks at the disk for each book.
         let books = library.books.filter { !$0.tmbDirectoryName.isEmpty }
-            .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.bookFileURL : nil) }
-        let itemStatus = CloudServices.itemStatus
+            .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.filePath : nil) }
+        let root = TextMouthPaths.root, itemStatus = CloudServices.itemStatus
         DispatchQueue.global(qos: .utility).async {
-            let isShared = itemStatus.location(of: TextMouthPaths.root) != .local
+            let isShared = itemStatus.location(of: root) != .local
             let limit = isShared ? Date(timeIntervalSinceNow: -AudioOriginalSweep.leftoverAge) : .distantFuture
             var epubs = 0
             DatalessFiles.withoutDownloading {
@@ -334,7 +335,8 @@ extension LibraryViewModel {
                     // One listing of the package serves both.
                     guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
                     ProtectionRemoval.removeLeftovers(among: names, inPackageAt: book.package)
-                    if let epub = book.epub { epubs += EPUBParser.removeLeftovers(among: names, ofSavesOf: epub, changedBefore: limit) }
+                    guard let epub = book.epub else { continue }
+                    epubs += EPUBParser.removeLeftovers(among: names, ofSavesOf: URL(fileURLWithPath: epub, isDirectory: false), changedBefore: limit)
                 }
             }
             if epubs > 0 {
