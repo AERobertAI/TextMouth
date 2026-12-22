@@ -5,7 +5,8 @@ import Foundation
 
 /// A picture made to be read: rows of letters cut out of a page, made level,
 /// and set one under another with room between them, so that text recognition
-/// reads each as a line of its own however close they stand on the page. Ink
+/// reads each as a line of its own however close they stand on the page. A
+/// long row may be cut into parts, which are set one under another too. Ink
 /// of the rows above and below that reaches into a row's cut is left out.
 package struct RowSheet {
     /// The most pixels of one sheet, of one byte each: a page as the iPhone
@@ -30,12 +31,12 @@ package struct RowSheet {
 
     /// The picture to read.
     package let image: CGImage
-    /// Where each row stands on the sheet.
+    /// Where each row, or part of one, stands on the sheet.
     private let strips: [Strip]
     /// The size of the page's map.
     private let pageSize: CGSize
 
-    /// Where one row stands on a sheet.
+    /// Where one row, or a part of it, stands on a sheet.
     private struct Strip {
         /// The row's number among the page's rows.
         let row: Int
@@ -48,16 +49,21 @@ package struct RowSheet {
     }
 
     /// How the rows of `print` that `numbers` name, in their order, are laid
-    /// out on sheets: none for no rows. Each sheet is made when it is read
+    /// out on sheets: none for no rows. A row that `partings` has places for
+    /// is cut there into parts. Each sheet is made when it is read
     /// (`init(_:from:)`), so that a page never holds more than one.
-    package static func layouts(ofRows numbers: [Int], of print: PagePrint) -> [Layout] {
+    package static func layouts(ofRows numbers: [Int], partedAt partings: [Int: [CGFloat]] = [:], of print: PagePrint) -> [Layout] {
         guard !numbers.isEmpty else { return [] }
         var bands = PageBands()
         for (number, row) in print.rows.enumerated() { bands.add(number, from: row.top, to: row.bottom) }
+        let cuts = numbers.flatMap { number in
+            let row = print.rows[number], room = endRoom * row.letterHeight
+            let ends = [row.left - room] + (partings[number] ?? []) + [row.right + room]
+            return zip(ends, ends.dropFirst()).map { Cut(row: number, from: $0, to: $1, of: print.rows, filedIn: bands) }
+        }
 
         var layouts = [Layout()]
-        for number in numbers {
-            let cut = Cut(row: number, of: print.rows, filedIn: bands)
+        for cut in cuts {
             let size = layouts[layouts.count - 1].size(adding: cut)
             if !layouts[layouts.count - 1].cuts.isEmpty, size.width * size.height > maximumPixels || size.height > greatestHeight {
                 guard layouts.count < mostSheets else { break }
@@ -94,8 +100,8 @@ package struct RowSheet {
 
     // MARK: - What Is Cut Out
 
-    /// What is cut out of the page for one row: a level strip along its
-    /// baseline that holds its letters whole, in the map's pixels.
+    /// What is cut out of the page for one row, or a part of it: a level strip
+    /// along its baseline that holds its letters whole, in the map's pixels.
     fileprivate struct Cut {
         /// The row's number among the page's rows.
         let number: Int
@@ -118,19 +124,18 @@ package struct RowSheet {
         var sheetWidth: CGFloat { width * enlargement + 2 * room }
         var sheetHeight: CGFloat { (above + below) * enlargement + room }
 
-        /// The cut for the row `number` of `rows`, which `bands` holds: high
-        /// enough for tall letters and deep enough for those that hang,
-        /// whether or not the row has any that stand free.
-        init(row number: Int, of rows: [LetterRow], filedIn bands: PageBands) {
+        /// The cut from `left` to `right` for the row `number` of `rows`, which
+        /// `bands` holds: high enough for tall letters and deep enough for
+        /// those that hang, whether or not the row has any that stand free.
+        init(row number: Int, from left: CGFloat, to right: CGFloat, of rows: [LetterRow], filedIn bands: PageBands) {
             let row = rows[number], height = row.letterHeight
-            let left = row.left - RowSheet.endRoom * height
             self.number = number
             self.row = row
             neighbours = bands.numbers(from: row.top - Int(2 * height), to: row.bottom + Int(2 * height))
                 .map { rows[$0] }.filter { abs(row.drop(to: $0)) > height / 2 }
             origin = CGPoint(x: left, y: row.baseline(at: left))
             angle = atan(row.slope)
-            width = (row.right + RowSheet.endRoom * height - left) / cos(angle)
+            width = (right - left) / cos(angle)
             above = max(row.ascent, 1.5 * height) + 0.15 * height
             below = min(max(row.descent, 0.4 * height), 0.65 * height) + 0.15 * height
             enlargement = min(greatestEnlargement, RowSheet.letterHeight / height)
