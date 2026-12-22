@@ -155,13 +155,13 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .onTapGesture { content.press?() }
+                    .onTapGesture { content.press?() } // lint-ok: for the pointer; the row's element is the button
                 ForEach(Array(content.sideButtons.enumerated()), id: \.offset) { _, button in
-                    Image(systemName: button.systemImage)
+                    Image(systemName: button.systemImage) // lint-ok: hidden with all the rows; its element has the name
                         .frame(width: LongListElement.sideButtonWidth)
                         .frame(maxHeight: .infinity)
                         .contentShape(Rectangle())
-                        .onTapGesture(perform: button.perform)
+                        .onTapGesture(perform: button.perform) // lint-ok: for the pointer; its element is the button
                         .help(button.help)
                 }
             }
