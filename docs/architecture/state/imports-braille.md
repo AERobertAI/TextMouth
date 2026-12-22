@@ -8,7 +8,7 @@ eBraille books, imported as braille books, are in [eBraille books](imports-ebrai
 <!-- id: braille-files; keys: embosser file, braille book, braille import, liblouis, fingerprint; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/FileImportService.swift -->
 
 Braille files (FMT20, FMT21): BRF, BRL, and PEF books, which become Markdown through liblouis, are indexed, and are fingerprinted as a Word document is.
-Exports writes braille too (see [Exports](exports.md)); the Braille setting is under [Preferences](preferences.md).
+Exports writes braille too (see [Exports](exports-writers.md#braille-writers)); the Braille setting is under [Preferences](preferences.md).
 
 ### The format
 <!-- id: format; keys: UTType, UTI, document types, file extensions, XML root; src: TextMouth/Models/Book.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Services/FileImportService.swift, TextMouth/Resources/Info.plist, TextMouthProductionTests/DocumentTypeDeclarationTests.swift -->

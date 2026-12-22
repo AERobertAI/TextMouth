@@ -146,7 +146,7 @@ Adding a bundled table is adding its file to Vendor/liblouis/tables, which the p
 - Reading offers the two-way tables alone: `offeredCodes` and `offeredTables`, which the Braille tab, Book Information, the iPhone's list, the setting, and an import use.
 - Export offers print-only tables too: `exportCodes` and `exportTables` hold `bundledAll` and, on the Mac, VoiceOver's tables of both directions (`MacTables.printOnly`), through the same `merged(bundled:mac:)` and `codes(of:)`.
   Of two tables that would be listed with the same words, the one that reads back is kept.
-  The iPhone's `exportTables` exist, and no screen offers them yet (see [Exports](exports.md)).
+  The iPhone's `exportTables` exist, and no screen offers them yet (see [Exports](exports-writers.md#braille-writers)).
 - A wrapper that only includes a print-only table of its language is print-only too (`followingTheirTargets`), such as `zh_TW.tbl`.
 - The newer liblouis decides which of VoiceOver's tables only write braille: `releaseDirections(judgingMacVersion:of:)` compares VoiceOver's liblouis version (the OpenSourceVersion of its property list) with `bundledLiblouisVersion`.
   A version that does not begin with a digit ("unknown", "v3.34.0") is unknown.
