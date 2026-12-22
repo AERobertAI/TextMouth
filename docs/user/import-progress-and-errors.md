@@ -284,13 +284,20 @@ Refusal sentences for XML, markup, files past 64 MB, web archives, SSML, Kindle,
 ## The Book Imported alert
 <!-- id: book-imported-alert; keys: Book Imported, Books Imported, Some Files Not Imported, alert title, left out chapters; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
-- Book Imported tells you about entries a playlist skipped, an original that was kept, or what became of an [EPUB's narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration).
+- Book Imported tells you about entries a playlist skipped, sound that could not be decoded, tracks left out, an original that was kept, or what became of an [EPUB's narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration).
   It also says what is missing from the book: chapters, pages, pictures, or its own contents list.
   If a single file failed to import, the alert is Error on the Mac and Nothing Imported on the iPhone.
 - The book is in the library, but it is not opened, so the alert is not left behind a reader window.
+- Books imported together are told of once for each thing, as in "Part of “01.wma” could not be decoded and is kept as silence.
+  The same applies to “02.wma” and “03.wma”."
+  Five of the others are named at most, and the rest counted.
+  - Of files chosen together, the first that has something to tell is told of at once, and the others in the next alert, Books Imported.
+  - A ZIP's alert begins with how many books came in, as in "Imported 12 books."
+  - After ten such lines the alert ends with a count, as in "There are messages about 290 more books.
+    The debug log names them."
 - A ZIP batch's alert that sums up its failed and incomplete books is titled by what the batch did, never "Error", since the books that came in are in the library:
   - "Nothing Imported" when the batch found no book, whether files failed or it was cancelled early.
   - "Already in Library" when it found books but the library already held every one.
   - "Some Files Not Imported" when books came in but a file failed or the batch was cancelled.
-  - "Book Imported", for one book, or "Books Imported", for several, when every book came in and only some are incomplete.
+  - "Book Imported", for one book, or "Books Imported", for several, when every book came in and some are incomplete or have something to tell.
 - The books of a batch are listed under "1 book is missing chapters:", "1 book is incomplete:", which lost only pictures or its contents list, or "1 book has pages that could not be read:".
