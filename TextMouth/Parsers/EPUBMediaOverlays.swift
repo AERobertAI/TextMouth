@@ -193,14 +193,11 @@ package struct EPUBNarration {
             for clip in try parser.parse() {
                 namesRecordings = true
                 guard let audio = try file(clip.file, in: overlay.path), !encryptedMembers.contains(audio.path) else { continue }
-                let stretch = DAISYPlaybackSequence.Clip(
-                    audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime
-                )
                 let text = try file(clip.textSource, in: overlay.path)
-                guard stretch.playsSomething, !clip.hasNoLength else { continue }
+                guard !clip.hasNoLength else { continue }
                 readings.append(Reading(
-                    clip: stretch, document: text?.path,
-                    element: ParserUtilities.splitFragment(clip.textSource).fragment
+                    clip: DAISYPlaybackSequence.Clip(audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime),
+                    document: text?.path, element: ParserUtilities.splitFragment(clip.textSource).fragment
                 ))
             }
         }

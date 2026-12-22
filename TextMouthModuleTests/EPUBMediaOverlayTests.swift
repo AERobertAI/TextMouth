@@ -283,19 +283,29 @@ final class EPUBMediaOverlayTests: XCTestCase {
         ])
     }
 
-    /// A clip that plays nothing, or audio the book doesn't hold, is passed
-    /// over, and the words it reads count as left out. A clip of no length at
-    /// its file's start isn't taken for one that plays the whole file.
+    /// Audio the book doesn't hold is passed over, and the words it reads
+    /// count as left out.
     func testAudioTheBookLacksIsPassedOver() throws {
-        let narration = try narration(
-            "<p id=\"a\">Gone</p><p id=\"b\">Web</p><p id=\"c\">Still</p><p id=\"e\">Skipped</p><p id=\"d\">Read</p>", [
-                Par("one.xhtml#a", 0, 1, audio: "audio/gone.wav"), Par("one.xhtml#b", 0, 1, audio: "https://example.org/a.wav"),
-                Par("one.xhtml#c", 2, 2), Par("one.xhtml#e", 0, 0), Par("one.xhtml#d", 0, 1, audio: "Audio/VOICE.wav"),
-            ]
-        )
-        XCTAssertEqual(lines(of: narration), ["0.0-1.0: Read"])
+        let narration = try narration("<p id=\"a\">Gone</p><p id=\"b\">Web</p><p id=\"c\">The rest is read.</p>", [
+            Par("one.xhtml#a", 0, 1, audio: "audio/gone.wav"), Par("one.xhtml#b", 0, 1, audio: "https://example.org/a.wav"),
+            Par("one.xhtml#c", 0, 1, audio: "Audio/VOICE.wav"),
+        ])
+        XCTAssertEqual(lines(of: narration), ["0.0-1.0: The rest is read."])
         XCTAssertEqual(narration.phrases.map(\.clip.audioPath), ["OEBPS/audio/voice.wav"], "the archive's own spelling")
-        XCTAssertEqual(narration.unnarratedLetters, "GoneWebStillSkipped".count)
+        XCTAssertEqual(narration.unnarratedLetters, "GoneWeb".count)
+    }
+
+    /// A clip that ends where it begins, or before, plays nothing, however its
+    /// times are written, and its words count as left out: one at its file's
+    /// start isn't taken for the whole file. An end that is no time is none.
+    func testAClipOfNoLengthPlaysNothing() throws {
+        let narration = try narration("<p id=\"a\">Skipped</p><p id=\"b\">Read</p>", [
+            Par("one.xhtml#a", 2, 2), Par("one.xhtml#a", 2, 1), Par("one.xhtml#a", 2, 0), Par("one.xhtml#a", 0, 0),
+            Par("one.xhtml#a", begin: "0:00:00", end: "0s"), Par("one.xhtml#a", begin: nil, end: "0.000s"),
+            Par("one.xhtml#b", 0, 1), Par("one.xhtml#b", begin: "1s", end: ""),
+        ])
+        XCTAssertEqual(lines(of: narration), ["0.0-1.0: Read", "1.0-0.0: "])
+        XCTAssertEqual(narration.unnarratedLetters, "Skipped".count)
     }
 
     // MARK: Books That Are Refused
