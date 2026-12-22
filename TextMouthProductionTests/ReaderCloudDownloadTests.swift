@@ -1370,6 +1370,39 @@ final class ReaderCloudDownloadTests: XCTestCase {
         reader.stop()
     }
 
+    /// A synced audiobook whose package was deleted in Finder while the book is open, and is a placeholder again (B173),
+    /// downloads as its next chapter plays, and plays on. The reader once said that the file is missing and that the book
+    /// must be imported again, at each Play until it was closed and opened.
+    func testAChapterOfABookThatIsAPlaceholderAgainDownloadsBeforeItPlays() throws {
+        let cloud = try makeCloudReaders("Synced Package Gone", location: .local)
+        cloud.states.setSyncIsOn(true)
+        let book = try cloud.world.makeSilentAudioBook(title: "Ferry Timetable", trackDurations: [2, 2])
+        let reader = cloud.open(book)
+        waitForReaderToLoad(reader)
+        reader.play()
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying, "The first chapter did not play")
+        let second = URL(fileURLWithPath: try chapterFile(number: 2, of: reader))
+        let audio = try Data(contentsOf: second)
+        try FileManager.default.removeItem(at: second)
+        try StoreFetch.write(StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id, manifest: "m1", uploaded: nil, files: []
+        ), in: book.tmbDirectory)
+        cloud.storage.scriptDownload(of: book.id, steps: [], holdsOpen: true)
+
+        reader.navigateTo(chapterIndex: 1, characterOffset: 0)
+
+        waitFor("the download") { cloud.storage.downloadsStarted == [book.id] }
+        XCTAssertEqual(reader.shownDownload?.chapterNumber, 2)
+        XCTAssertNil(reader.errorAlert)
+
+        try audio.write(to: second)
+        cloud.storage.finishHeldDownload(of: book.id)
+        waitFor("the chapter to play") { reader.audioPlaybackService.isPlaying }
+        XCTAssertEqual(Self.path(try XCTUnwrap(reader.audioPlaybackService.loadedURL)), Self.path(second))
+        XCTAssertNil(reader.errorAlert)
+        reader.stop()
+    }
+
     // MARK: - The Next Chapter's File (PERF09)
 
     /// Without a working copy, the next chapter's file is named to follow the
