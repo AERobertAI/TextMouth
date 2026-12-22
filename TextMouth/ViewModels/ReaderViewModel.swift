@@ -2428,10 +2428,15 @@ final class ReaderViewModel: ObservableObject {
     // MARK: - Position Saving
 
     /// Persist the current reading position to the library. A place saved
-    /// without moving keeps the date it was saved with (`durablePosition()`).
+    /// without moving keeps the date it was saved with (`durablePosition()`),
+    /// and is never saved over a later one that has reached the library's row
+    /// since, from another device or another reader of the book: a paused
+    /// reader that closed once took the listener's other device back to where
+    /// this one had paused (B197).
     func savePosition() {
         guard content != nil else { return }
         let position = durablePosition()
+        if restsAtSavedPlace, let row = libraryViewModel.bookByID(book.id)?.readingPosition, row.isSavedLater(than: position) { return }
         libraryViewModel.persistReadingPosition(bookID: book.id, position: position)
         // When the checkpoint was made, whatever date the place keeps.
         lastPersistedCheckpoint = Date()
