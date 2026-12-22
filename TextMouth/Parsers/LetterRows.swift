@@ -110,13 +110,14 @@ enum LetterRowFinder {
     /// The rows of letters among `pieces`, the ink of the page `ink` maps,
     /// from the top.
     static func rows(among pieces: [PagePieces.Piece], in ink: PageInk) -> [LetterRow] {
-        let letters = pieces.filter { couldBeLetter($0, in: ink) }
+        let candidates = pieces.filter { couldBeLetter($0, in: ink) }
             .sortedStably { ($0.left, $0.top) < ($1.left, $1.top) }
-        guard letters.count >= leastLetters, letters.count <= maximumLetters else { return [] }
+        guard candidates.count <= maximumLetters else { return [] }
+        let letters = withoutOutlines(candidates)
+        guard letters.count >= leastLetters else { return [] }
 
         var links = Links(count: letters.count)
-        var bands = PageBands()
-        for (index, letter) in letters.enumerated() { bands.add(index, from: letter.top, to: letter.bottom) }
+        let bands = PageBands(of: letters)
         link(letters, by: bands, into: &links, reach: greatestGap) { _, _ in true }
         // What still ends or begins a row is joined across the ink between.
         link(letters, by: bands, into: &links, reach: greatestBridge) { isBridged(from: $0, to: $1, in: ink) }
@@ -145,6 +146,31 @@ enum LetterRowFinder {
             && piece.height <= piece.width * 12
     }
 
+    /// Those of `pieces`, sorted from the left, that stand around no other, as
+    /// the outline of a balloon or a box does around its print.
+    private static func withoutOutlines(_ pieces: [PagePieces.Piece]) -> [PagePieces.Piece] {
+        let bands = PageBands(of: pieces)
+        return pieces.filter { piece in
+            !numbers(in: bands[(piece.top + piece.bottom) / 2 / PageBands.height], past: CGFloat(piece.left), of: pieces)
+                .prefix { pieces[$0].left < piece.right }
+                .contains { number in
+                    let other = pieces[number]
+                    return other.right < piece.right && other.top > piece.top && other.bottom < piece.bottom
+                }
+        }
+    }
+
+    /// Those of `numbers`, which name some of `letters` in their order from
+    /// the left, that start past `x`.
+    private static func numbers(in numbers: [Int], past x: CGFloat, of letters: [PagePieces.Piece]) -> ArraySlice<Int> {
+        var low = 0, high = numbers.count
+        while low < high {
+            let half = (low + high) / 2
+            if CGFloat(letters[numbers[half]].left) <= x { low = half + 1 } else { high = half }
+        }
+        return numbers[low...]
+    }
+
     /// Which letter follows which, by their numbers.
     private struct Links {
         var next: [Int?]
@@ -171,14 +197,7 @@ enum LetterRowFinder {
             let limit = CGFloat(letter.right) + reach * greatestRatio * CGFloat(letter.height)
             var nearest: Int?
             for band in PageBands.bands(from: letter.top, to: letter.bottom) {
-                let candidates = bands[band]
-                // The first in the band that starts past this letter's middle.
-                var low = 0, high = candidates.count
-                while low < high {
-                    let half = (low + high) / 2
-                    if CGFloat(letters[candidates[half]].left) <= letter.center.x { low = half + 1 } else { high = half }
-                }
-                for candidate in candidates[low...] {
+                for candidate in numbers(in: bands[band], past: letter.center.x, of: letters) {
                     let other = letters[candidate]
                     if CGFloat(other.left) > limit { break }
                     if let nearest, letters[nearest].left <= other.left { break }
@@ -330,6 +349,14 @@ struct PageBands {
     static let height = 32
     /// The numbers filed under each band, in the order they were added.
     private var numbers: [Int: [Int]] = [:]
+
+    /// No boxes yet.
+    init() {}
+
+    /// The boxes of `pieces`, each under its place among them.
+    init(of pieces: [PagePieces.Piece]) {
+        for (number, piece) in pieces.enumerated() { add(number, from: piece.top, to: piece.bottom) }
+    }
 
     /// The bands that the rows of pixels from `top` to just before `bottom`
     /// lie in.

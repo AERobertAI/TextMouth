@@ -34,8 +34,11 @@ package struct LostRows {
 
     /// The groups with a row that was not read whole.
     private let groups: [Group]
-    /// The page's rows.
+    /// The page's rows, and the size of the map they were found on.
     private let rows: [LetterRow]
+    private let size: CGSize
+    /// Where the first reading's lines are on it.
+    private let frames: [LineFrame]
 
     /// The rows to read again, by their numbers among the page's rows.
     package var numbers: [Int] { groups.flatMap(\.rows).sortedStably() }
@@ -67,7 +70,8 @@ package struct LostRows {
     /// What `lines` lost of the page `print` is on.
     package init(of print: PagePrint, readAs lines: [RecognizedTextLine]) {
         let rows = print.rows
-        let frames = lines.map { LineFrame($0, width: CGFloat(print.ink.width), height: CGFloat(print.ink.height)) }
+        let size = CGSize(width: print.ink.width, height: print.ink.height)
+        let frames = lines.map { LineFrame($0, on: size) }
         // The rows each line read, and those with a letter that no line holds.
         var rowsRead: [[Int]] = Array(repeating: [], count: lines.count)
         var isWhole: [Bool] = []
@@ -103,6 +107,8 @@ package struct LostRows {
         }
         self.groups = groups.values.filter(\.isLost).sortedStably { $0.rows[0] < $1.rows[0] }
         self.rows = rows
+        self.size = size
+        self.frames = frames
     }
 
     /// Whether `row` lies above `other`, sharing its width, rather than being
@@ -121,12 +127,16 @@ package struct LostRows {
     ///
     /// When nothing was found of one of several rows that were read as one,
     /// the line read of them stays, unless what was found of the others says
-    /// the same: it may be all that was ever read of that row.
+    /// the same: it may be all that was ever read of that row. And what was
+    /// found where a line of other rows stands is that line read again, and is
+    /// left out: a row in a drawing may have run into print beside it.
     package func putRight(_ lines: [RecognizedTextLine], with found: [Int: [RecognizedTextLine]]) -> [RecognizedTextLine] {
         var isReplaced = [Bool](repeating: false, count: lines.count)
         var added: [RecognizedTextLine] = []
         for group in groups {
-            let foundOfRows = group.rows.map { Self.trusted(found[$0] ?? [], of: rows[$0]) }
+            let foundOfRows = group.rows.map { number in
+                Self.trusted((found[number] ?? []).filter { !isReadAlready($0, apartFrom: group) }, of: rows[number])
+            }
             let isComplete = !foundOfRows.contains(where: \.isEmpty)
             let second = foundOfRows.flatMap { $0 }
             let replaced = group.lines.filter { isComplete || Self.words(of: second, include: lines[$0]) }
@@ -135,6 +145,13 @@ package struct LostRows {
             added += second
         }
         return zip(lines, isReplaced).filter { !$1 }.map(\.0) + added
+    }
+
+    /// Whether the middle of `line`, of a second reading, lies in a line of
+    /// the first that is none of `group`'s.
+    private func isReadAlready(_ line: RecognizedTextLine, apartFrom group: Group) -> Bool {
+        let middle = LineFrame(line, on: size).center
+        return frames.indices.contains { frames[$0].holds(middle) && !group.lines.contains($0) }
     }
 
     /// Whether `lines` have at least half of the words of `line`.
@@ -165,21 +182,21 @@ package struct LostRows {
 
 /// The leaning box of a recognized line, in the pixels of an ink map.
 private struct LineFrame {
-    private let center: CGPoint
+    let center: CGPoint
     /// The direction the line runs in, one pixel long.
     private let along: CGVector
     private let halfWidth: CGFloat
     private let halfHeight: CGFloat
 
-    /// The frame of `line` on a map of `width` by `height` pixels.
-    init(_ line: RecognizedTextLine, width: CGFloat, height: CGFloat) {
+    /// The frame of `line` on a map of `size`.
+    init(_ line: RecognizedTextLine, on size: CGSize) {
         let box = line.normalizedBounds
         let corners = line.corners ?? LineCorners(
             topLeft: CGPoint(x: box.minX, y: box.maxY), topRight: CGPoint(x: box.maxX, y: box.maxY),
             bottomRight: CGPoint(x: box.maxX, y: box.minY), bottomLeft: CGPoint(x: box.minX, y: box.minY)
         )
         let points = [corners.topLeft, corners.topRight, corners.bottomRight, corners.bottomLeft]
-            .map { CGPoint(x: $0.x * width, y: (1 - $0.y) * height) }
+            .map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) }
         center = CGPoint(x: points.map(\.x).reduce(0, +) / 4, y: points.map(\.y).reduce(0, +) / 4)
         // The top and the bottom edge together, and so twice the line's length.
         let run = CGVector(dx: points[1].x - points[0].x + points[2].x - points[3].x,

@@ -124,6 +124,22 @@ final class LostRowsTests: XCTestCase {
         XCTAssertEqual(try noticeRead(again: ["?", notice[1]]), [merged] + notice.dropFirst(2))
     }
 
+    /// A dark box beside a line counts as one of its letters, since it is about
+    /// as high. What a second reading of that row finds in the box was read
+    /// already, and is not added once more.
+    func testALineReadAlreadyIsNotAddedAgain() throws {
+        let page = try DrawnPage(width: 900, height: 300)
+        let sign = page.write("LOST KEYS", x: 60, baseline: 150, size: 60)
+        page.panel(CGRect(x: 430, y: 95, width: 200, height: 70), ground: 0)
+        let lines = [
+            sign, page.write("IT IS SHUT", x: 445, baseline: 122, size: 20, ink: 1), page.write("TILL SIX", x: 445, baseline: 152, size: 20, ink: 1)
+        ]
+        let lost = LostRows(of: try XCTUnwrap(PagePrint(on: page.picture())), readAs: lines)
+
+        XCTAssertEqual(lost.numbers, [0], "the row that holds the box is not read again")
+        XCTAssertEqual(lost.putRight(lines, with: [0: lines]), lines)
+    }
+
     /// A page with more rows than one sheet holds is read again on several,
     /// each row on one of them, with the ink of its neighbours left out.
     func testManyLostRowsMakeSeveralSheets() throws {

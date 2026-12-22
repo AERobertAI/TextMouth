@@ -67,6 +67,17 @@ final class LetterRowsTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.letters.allSatisfy { $0.height < 60 } }, "the initial is in a row")
     }
 
+    /// The outlines of a comic's balloons, side by side and about as high as
+    /// each other, are no letters of a row: only the print in them is.
+    func testBalloonsAroundPrintAreNoLetters() throws {
+        let page = try DrawnPage(width: 900, height: 600)
+        for x in [150, 450, 750] as [CGFloat] { _ = page.balloon(["WHERE IS", "THE FERRY"], x: x, y: 150, size: 30) }
+        let rows = try XCTUnwrap(PagePrint(on: page.picture())).rows
+
+        XCTAssertEqual(rows.count, 6)
+        XCTAssertTrue(rows.allSatisfy { $0.letters.allSatisfy { $0.height < 30 } }, "a balloon's outline is in a row")
+    }
+
     /// An empty page, and one that is all ink, have no rows.
     func testAPageWithoutPrintHasNoRows() throws {
         XCTAssertEqual(try XCTUnwrap(PagePrint(on: DrawnPage(width: 300, height: 200).picture())).rows.count, 0)
