@@ -185,6 +185,24 @@ final class TTMLReaderTests: XCTestCase {
         XCTAssertEqual(document.skippedCueCount, 0)
     }
 
+    /// Text that stands right in a sequence, not in an element of its own,
+    /// takes no time, by the standard, so what follows it comes at once. It is
+    /// kept all the same.
+    func testTextRightInASequenceTakesNoTime() throws {
+        let document = try TTMLReader.read(ttml("""
+        <div timeContainer="seq" end="60s">
+          <p timeContainer="seq" begin="5s" end="50s">One <span dur="10s">two</span> three</p>
+        </div>
+        <div timeContainer="seq" begin="60s" end="90s">
+          <p begin="5s" timeContainer="seq">Four</p>
+          <p begin="1s" dur="2s">Five</p>
+        </div>
+        """))
+
+        XCTAssertEqual(lines(of: document), ["5000-15000 One two three", "65000-65000 Four", "66000-68000 Five"])
+        XCTAssertEqual(document.skippedCueCount, 0)
+    }
+
     /// A paragraph whose words are timed one by one lasts from the first to
     /// the last, whatever its own times leave open, and one with a word that
     /// cannot be timed is passed over whole.

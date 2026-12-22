@@ -139,7 +139,7 @@ private final class TTMLDocument: OfficeXMLReader {
         guard paragraph != nil, let element = open.last else { return }
         if !text.allSatisfy(\.isWhitespace) {
             paragraph?.addWords(of: element)
-            open[open.count - 1].hold(until: element.end)
+            open[open.count - 1].hold(until: element.words.end)
         }
         paragraph?.text.append(decoded: text)
         // The names put in a paragraph can make it far longer than it is in
@@ -222,6 +222,11 @@ private final class TTMLDocument: OfficeXMLReader {
         /// The name of whoever speaks in it; "" for nobody.
         var voice = ""
 
+        /// When words that stand right in it are shown: as long as it is, or
+        /// for no time, after what comes before them, when its children play
+        /// one after another (TTML2, 12.4).
+        var words: (begin: Int?, end: Int) { isSequence ? (origin, origin ?? end) : (begin, end) }
+
         /// When it is over: at the end it gives, or else with the last thing
         /// in it, and at once when it holds nothing. `openEnd` when that
         /// cannot be told.
@@ -260,8 +265,9 @@ private final class TTMLDocument: OfficeXMLReader {
         /// Notes that words stand in `element`: when they are shown, and who
         /// says them.
         mutating func addWords(of element: Element) {
-            if element.isTimed, let start = element.begin {
-                (begin, end) = (min(begin, start), max(end, element.end))
+            let words = element.words
+            if element.isTimed, let start = words.begin {
+                (begin, end) = (min(begin, start), max(end, words.end))
             } else {
                 isUntimed = true
             }
