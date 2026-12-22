@@ -83,7 +83,7 @@ A book's files are copied into `Books/<book id>/` as blobs named by their SHA-25
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
 - a package holding a symbolic link isn't backed up;
 - nor is one with a folder that can't be read or with none of the book's own files, since what it lacks would pass for deleted on every device (B38);
-- `cachedAudio`, and what a stopped save, audio edit or conversion left half-written, stay out of the manifest (`StoreBackup.isLeftOut`).
+- `cachedAudio`, and what a stopped save, audio edit or conversion left half-written, stay out of the manifest (`StoreBackup.isLeftOut`); every hidden name that begins with a UUID is one of these (`isHalfWritten`).
 - Backup lists a top-level .apnx file with the role other, and fetch brings it with the book.
   `StoreManifest.contentPath` skips them even when an older manifest calls them content.
   `StoreUpdateOutcome.readsTextAgain(ofAudiobook:)` requests a new reading even when only the page file changed.
@@ -97,7 +97,8 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - a book that can't be backed up for another reason is passed by for the launch, with a `SYNC_BACKUP` line.
 
 `StoreFetch.fetch` fills a placeholder:
-- each blob goes into `Staging/`, is checked against its SHA-256 and size, and only then moved in, so a package never holds a half file; a blob that doesn't match is `.damaged` and stays in staging;
+- each blob goes into `Staging/`, is checked against its SHA-256 and size, and is moved in once its bytes are on the disk (`SavedFile.flushAllToDisk`), so a package never holds a half file;
+- a blob that doesn't match is `.damaged`, and what came of it is deleted at once;
 - a manifest path must be plain names, never `..` or absolute (`StoreFetch.isSafe`), never the pointer's own name, and a blob named `<digest>.<ext>`;
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
@@ -114,6 +115,22 @@ An ambiguous match is copied and both digests checked before replacement.
 The digest in the kept download's name lets another update reuse the same copy.
 A local change can remain in place for backup.
 Installation checks ownership again and cannot recreate a package removed during the fetch.
+
+### Files that a power cut damaged
+<!-- id: store-damaged-files; keys: power cut, forced restart, empty file, only zeros, isEmptied, canBeRemnant, restoreRemnants, B174; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Base/SavedFile.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/StoreFetchTests.swift -->
+
+A power cut can leave a file empty, cut short, or with zeros where its bytes never reached the disk.
+Such a file is no change made here, so it never goes up over the good copies (B174).
+
+- One that holds nothing, though the pointer has bytes for it and another digest (`StoreBackup.isEmptied`): `back(up:)` uploads nothing, marks it away in the pointer, and throws `FilesAreAway`.
+  So the book downloads again or says In Cloud.
+- One cut short: before a changed book goes up, `StoreFetch.restoreRemnants` looks at each changed file that shows lost blocks (`canBeRemnant`).
+  Such a file is no newer than the pointer has it, and either ends with a block of 4,096 bytes or has its full length and a block of zeros.
+  Only then is the store's copy fetched: a file made only of that copy's blocks and zeros (`isRemnant`) is put back, and any other goes up as a change.
+- While it can't be compared, or the book is in use, the book waits (`UpdateDeferred`); if the store's copy is damaged too, the book is passed by for this launch.
+- A book that no sync knows yet, and whose own files all hold nothing (`isEmptiedBook`), is passed by, so another device's good copy can still go up.
+- A download or an update replaces such a file and keeps no copy of it, and Remove Download may free one though it differs from the manifest's.
+- TextMouth before 0.6.11 sends an emptied file as a change: a device that knows the file with bytes keeps its own, and its next backup sends that again.
 
 ## A book's changed files
 <!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
