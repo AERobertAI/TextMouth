@@ -48,10 +48,10 @@ enum PageReaderVersions {
     /// read. Every format's labels lose the word whenever their content.md
     /// is read, so only these two formats are read again: only their text
     /// can change. At "1.0.4" a picture alone in a table cell stays in the
-    /// text, which a table read with commas had lost (B171). HTML's "1.0.6",
-    /// MOBI's "1.1.3", and DAISY's "1.0.2" are for the same change, and a
-    /// book without such a table is not read again for it
-    /// (`cellPictureReaders`).
+    /// text, which a table read with commas had lost (B171). HTML's "1.0.6"
+    /// and MOBI's "1.1.3" are for the same change, and a book without such a
+    /// table is not read again for it (`cellPictureReaders`). DAISY's "1.0.2"
+    /// brings it too.
     ///
     /// Copy protection (B28) raised no version of EPUB's: a chapter TextMouth now
     /// refuses as encrypted was read as gibberish before, and a book read
@@ -93,8 +93,13 @@ enum PageReaderVersions {
             // only a book of several DTBook files with a wordless page after
             // an earlier page, or one whose files were read out of order,
             // makes another text. The rest read byte for byte as before. At
-            // "1.0.2" a picture alone in a table cell stays in the text
-            // (B171, `cellPictureReaders`).
+            // "1.0.2" the pictures and links of a DAISY 3 book are read by
+            // their words where a file's indentation, a bracket in a
+            // description, or a space in an address had their Markdown read
+            // (B194), a caption is a paragraph of its own, and a picture
+            // alone in a table cell stays in the text (B171). Every stamped
+            // DAISY book is read again once more; one with none of these
+            // reads as before.
             return "1.0.2"
         case .docx:
             // The DOCX reader follows the policy every document reader of
@@ -285,12 +290,12 @@ enum PageReaderVersions {
     }
 
     /// The page readers that keep a picture standing alone in a table cell
-    /// (B171), each with the version before it. Only the text of a table read
-    /// with commas (B26) differs between the two, so a book that records no
-    /// such table is not read again: the older version is as good for it as
-    /// the newer one (`reader(named:format:tables:)`).
+    /// (B171) and changed nothing else, each with the version before it. Only
+    /// the text of a table read with commas (B26) differs between the two, so
+    /// a book that records no such table is not read again: the older version
+    /// is as good for it as the newer one (`reader(named:format:tables:)`).
     private static let cellPictureReaders: [BookFormat: (before: String, now: String)] = [
-        .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"), .daisy: ("1.0.1", "1.0.2")
+        .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3")
     ]
 
     /// The page reader that `stamp` names, without the note of a failure, for

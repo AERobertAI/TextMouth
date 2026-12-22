@@ -72,11 +72,13 @@ final class TableCellPictureRereadTests: XCTestCase {
     // MARK: - The Versions
 
     /// The page reader before the one that keeps these pictures is behind for
-    /// a book with tables read with commas alone, in every format the change
-    /// is for; an older one is for every book, and the present one for none.
-    /// A failure noted beside it is tried again by the same rule.
+    /// a book with tables read with commas alone, in every format whose text
+    /// changed in nothing else; an older one is for every book, and the
+    /// present one for none. A failure noted beside it is tried again by the
+    /// same rule. A DAISY book's text changed elsewhere too (B194), so every
+    /// one is behind.
     func testOnlyABookWithCommaTablesIsBehindForItsPictures() throws {
-        for (format, before) in [(BookFormat.epub, "1.0.3"), (.html, "1.0.5"), (.mobi, "1.1.2"), (.daisy, "1.0.1")] {
+        for (format, before) in [(BookFormat.epub, "1.0.3"), (.html, "1.0.5"), (.mobi, "1.1.2")] {
             let now = try XCTUnwrap(PageReaderVersions.current(for: format))
             for (stamp, isBehindWithCommas, isBehindWithSpaces) in [
                 (before, true, false), (before + "+failed", true, false), (before + "+failed-once", true, true),
@@ -91,6 +93,10 @@ final class TableCellPictureRereadTests: XCTestCase {
             // A file that can't be read when only the text's format is newer is noted beside a stamp that is as good as the present one.
             let refused = Book(title: "Moorings", format: format, filePath: "/Users/reader/Moorings", md5Hash: "", pageReaderVersion: before)
             XCTAssertEqual(PageReaderVersions.refusalStamp(for: refused), now + "+failed", format.rawValue)
+        }
+        for tables in [TableReading.commas, nil] {
+            XCTAssertTrue(PageReaderVersions.isOutdated(format: .daisy, stored: "1.0.1", tables: tables))
+            XCTAssertFalse(PageReaderVersions.isOutdated(format: .daisy, stored: "1.0.2", tables: tables))
         }
     }
 
