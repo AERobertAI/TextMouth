@@ -143,6 +143,18 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     It pauses the book only at the first of a run of previews, and resumes it once, when the last preview ends, is cancelled, is refused by the speech engine, or is stopped.
   - Settings and the reader's Voice sheet both use it.
 
+## PhoneFieldScrollView: a scrolling panel with a text field
+<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; status: incomplete; issues: B145; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
+
+A text field in a SwiftUI `ScrollView` can freeze the app for good as its keyboard opens, from iOS 26.2 on (B145, Apple's FB22832280).
+As the keyboard opens, UIKit holds Core Animation's lock and asks each view around the field for its next responder; a `ScrollView` waits there for SwiftUI's lock, which the thread drawing SwiftUI's animations may hold while it waits for Core Animation's.
+
+- On the iPhone the password panel and the audio editor's one-field questions (Go to Time, Insert Silence, Insert Chapter Marker) scroll in `PhoneFieldScrollView`, a plain list of one row, since a `List` or a `Form` answers at once.
+  Whether that ends the freeze is not shown yet: it waits for a run of the probe on GitHub.
+- `make lint-tests` refuses a text field in a `ScrollView` in the iPhone's code, and `KeyboardChainTests` checks that the containers it lets pass never wait.
+- `KeyboardFreezeProbeTests` opens the password prompt over and over with the freeze's moment forced, and runs only for a request sent by hand with `"keyboard_probe"`, the seconds for each test (10 to 230).
+  A freeze ends the test host, so it reads as a crashed test; the probe's lines begin with `KEYBOARDPROBE`.
+
 ## PhoneTextStyle: the phone's text at full contrast
 <!-- id: phone-text-style; keys: contrast, accessibility audit, Dynamic Type, secondary gray, tint, PhoneTextColor; src: TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryRowViews.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
 
