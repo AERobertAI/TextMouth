@@ -177,6 +177,12 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// begins an empty record (`Book.HandEdits.noneSinceImport`).
     var handEdits: Book.HandEdits?
 
+    /// The book's series, its number there, and its narrator, and which of
+    /// them the person typed (FR110, FR114): the row's field
+    /// (`Book.details`); nil for a book with none, and left out of the file
+    /// then. Details that cannot be read are nil and do not fail the record.
+    @LenientOptional var details: BookDetails? = nil
+
     /// The feed item the book was downloaded from (FR03), for a podcast
     /// episode or an article; nil for every other book. Never in
     /// library.json: a row carries it only while its book belongs to its
@@ -277,6 +283,7 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         isKnown: { BookMetadata.isStoredKey($0) },
         objects: [
             "handEdits": Book.HandEdits.keySchema,
+            "details": BookDetails.keySchema,
             "feedLink": FeedBookLink.keySchema,
             "webSource": WebSource.keySchema,
         ]

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// Editable and read-only metadata extracted from audio files (MP3, M4A, M4B, etc.).
 /// Mirrors the structure of EPUBMetadata for consistency in the metadata editor.
@@ -9,6 +10,8 @@ struct AudioMetadata: Codable {
     var album: String
     var genre: String
     var year: String
+    /// The book's series, its number there, and its narrator (FR110, FR114).
+    var details: NamedDetails
 
     // Read-only fields (extracted from file, not user-editable)
     var duration: String
@@ -20,6 +23,7 @@ struct AudioMetadata: Codable {
         album: String = "",
         genre: String = "",
         year: String = "",
+        details: NamedDetails = NamedDetails(),
         duration: String = "",
         fileFormat: String = ""
     ) {
@@ -28,6 +32,7 @@ struct AudioMetadata: Codable {
         self.album = album
         self.genre = genre
         self.year = year
+        self.details = details
         self.duration = duration
         self.fileFormat = fileFormat
     }

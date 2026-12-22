@@ -518,6 +518,9 @@ extension FileImportService {
             // its text.
             textCacheFingerprint: format.isAudio ? nil : marker.textCacheFingerprint,
             editedText: format.isAudio ? nil : marker.editedText,
+            // The series and the narrator, with which of them the person typed
+            // (FR110, FR114), which the deleted record held.
+            details: marker.details ?? BookDetails(),
             // A braille book is read with the table it was imported with
             // (FMT21), in the braille file characters it was last read in
             // (braillecodes). The record that held both is gone, so the

@@ -235,6 +235,7 @@ final class BookBoxTests: XCTestCase {
             ("pageReaderVersion", { $0.pageReaderVersion = $1.pageReaderVersion }),
             ("metadataReaderVersion", { $0.metadataReaderVersion = $1.metadataReaderVersion }),
             ("handEdits", { $0.handEdits = $1.handEdits }),
+            ("details", { $0.details = $1.details }),
             ("feedLink", { $0.feedLink = $1.feedLink }),
             ("brailleTable", { $0.brailleTable = $1.brailleTable }),
             ("brailleTableVersion", { $0.brailleTableVersion = $1.brailleTableVersion }),

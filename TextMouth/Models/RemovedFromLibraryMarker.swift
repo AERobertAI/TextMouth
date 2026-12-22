@@ -99,6 +99,13 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
     /// be reloaded. Nil for every other book and for a marker written before
     /// it was kept; read as leniently as `htmlReading`.
     @LenientOptional var webSource: WebSource? = nil
+    /// The book's series, its number there, and its narrator, with which of
+    /// them the person typed (`Book.details`; FR110, FR114), so a book added
+    /// back keeps them; the title and author above are kept alike. Nil for a
+    /// book with none, and for a marker written before it was kept, whose
+    /// book then has what its file names; read as leniently as
+    /// `htmlReading`.
+    @LenientOptional var details: BookDetails? = nil
 
     /// The marker recording that `book` was removed at `removedAt`.
     init(book: Book, removedAt: Date = Date()) {
@@ -118,6 +125,7 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
         htmlReading = book.htmlReading
         tableReading = book.tableReading
         webSource = book.webSource
+        details = book.details.stored
     }
 }
 

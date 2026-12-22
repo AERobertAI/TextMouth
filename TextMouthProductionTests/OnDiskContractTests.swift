@@ -352,6 +352,10 @@ final class OnDiskContractTests: XCTestCase {
             // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and
             // reads the book's tables with spaces whenever it reads the book's file again.
             "tableReading",
+            // FR110 and FR114: the book's series, its number there, and its narrator, with the names of those
+            // the person typed, written only for a book that has one. An optional key, read leniently; an
+            // older TextMouth from 0.5.0 on keeps it among a row's unknown keys (V04) and shows none of it.
+            "details",
         ]
         XCTAssertEqual(Set(row.keys), expected, Self.because("a library row's key", Self.keyForces))
         // Every property but the feed link is a key; the feed link is the
@@ -392,6 +396,8 @@ final class OnDiskContractTests: XCTestCase {
             "htmlReading", "webSource",
             // B26: how the book's tables are read, as in a library row.
             "tableReading",
+            // FR110 and FR114: the series, its number, and the narrator, as in a library row.
+            "details",
             // Risk 4 of the local-first research: Move to Library's note,
             // in the record alone; an older TextMouth drops it.
             "movedToLibrary",
@@ -483,6 +489,9 @@ final class OnDiskContractTests: XCTestCase {
             // B26: how a book's tables were read, so that a book added back reads them as it did, though
             // its content.md were gone. An optional key, read leniently; an older TextMouth ignores it.
             "tableReading",
+            // FR110 and FR114: the series, its number, and the narrator, so that a book added back keeps what
+            // the person typed. An optional key, read leniently; an older TextMouth ignores it.
+            "details",
         ]
         XCTAssertEqual(
             Set(written.keys),
@@ -879,6 +888,7 @@ final class OnDiskContractTests: XCTestCase {
             pageReaderVersion: "pages",
             metadataReaderVersion: "reader",
             handEdits: Book.HandEdits(fields: [.title], sinceImport: true),
+            details: BookDetails(NamedDetails(series: "Series", number: "2", narrators: ["Narrator"])),
             feedLink: FeedBookLink(feedID: UUID(), itemID: "item"),
             brailleTable: "table.ctb",
             brailleTableVersion: "liblouis",

@@ -1,0 +1,80 @@
+import Foundation
+
+/// The details of a book beside its title and author that any kind of file
+/// may name (FR110, FR114): the series it belongs to, its number there, and
+/// who reads it aloud. Each format's reader fills in what its files say, and
+/// an editor shows and changes them; one that nothing names is empty.
+///
+/// Where each format keeps them, by its specification or, where that has no
+/// place for them, by the custom its programs share:
+///
+/// - EPUB 3: `belongs-to-collection`, refined by `collection-type` and
+///   `group-position` (EPUB 3.3, D.3); a creator or contributor of the role
+///   `nrt`, the MARC code for a narrator; and `media:narrator` (D.8.3).
+/// - EPUB 2: `calibre:series` and `calibre:series_index`, a custom, and
+///   `opf:role="nrt"` (OPF 2.0.1, 2.2.6).
+/// - FictionBook: `sequence`, with its name and number.
+/// - ComicInfo.xml: `Series` and `Number`.
+/// - DAISY 2.02: `ncc:narrator`; DAISY 3: `dtb:narrator`; NLS BARD: its own
+///   series entries.
+/// - Audio files: see `AudiobookTags`.
+/// - Audiobook manifests: `readBy` (W3C) and `narrator` (Readium), and
+///   Readium's `belongsTo` series.
+package struct NamedDetails: Codable, Equatable, Sendable {
+    /// The name of the series, such as "Harbour Tales".
+    package var series = ""
+    /// The book's number in the series, as text: a file may say "2", "2.5",
+    /// or "1-3".
+    package var seriesNumber = ""
+    /// Who reads the book aloud: one name, or several with a comma between.
+    package var narrator = ""
+
+    /// The details a file's reader found, each on one line and without the
+    /// blanks around it. A number is kept only beside a series, since alone
+    /// it says nothing. Without arguments, details that name nothing.
+    /// - Parameters:
+    ///   - series: The name of the series, if the file names one.
+    ///   - number: The book's number in it.
+    ///   - narrators: Everyone named as reading the book, in the file's order;
+    ///     a name given twice counts once.
+    package init(series: String? = nil, number: String? = nil, narrators: [String] = []) {
+        self.series = Self.oneLine(series ?? "")
+        if !self.series.isEmpty { seriesNumber = Self.shortNumber(Self.oneLine(number ?? "")) }
+        var names: [String] = []
+        for name in narrators.map(Self.oneLine) where !name.isEmpty && !names.contains(name) {
+            names.append(name)
+        }
+        narrator = names.joined(separator: ", ")
+    }
+
+    /// Whether nothing is named.
+    package var isEmpty: Bool { self == NamedDetails() }
+
+    /// These details, with every one still empty taken from `other`: the
+    /// series and its number together, since a number counts in its own
+    /// series only.
+    package func filling(from other: NamedDetails) -> NamedDetails {
+        var filled = self
+        if filled.series.isEmpty {
+            filled.series = other.series
+            filled.seriesNumber = other.seriesNumber
+        }
+        if filled.narrator.isEmpty { filled.narrator = other.narrator }
+        return filled
+    }
+
+    /// `written` without a decimal point that only zeros follow, as some
+    /// programs write every number: "2.0" is "2", and "2.5" stays.
+    private static func shortNumber(_ written: String) -> String {
+        let parts = written.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty,
+              parts[0].allSatisfy(\.isNumber), parts[1].allSatisfy({ $0 == "0" }) else { return written }
+        return String(parts[0])
+    }
+
+    /// `text` with every run of blanks and line breaks made one space, and
+    /// none at its ends: a value in an XML file may be broken over lines.
+    private static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}

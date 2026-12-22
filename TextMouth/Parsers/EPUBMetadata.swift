@@ -7,6 +7,9 @@ package struct EPUBMetadata {
     package var author: String
     package var publisher: String
     package var publicationDate: String
+    /// The book's series, its number there, and who narrates it (FR110,
+    /// FR114).
+    package var details: NamedDetails
 
     // Read-only fields
     package var isbn: String
@@ -24,7 +27,8 @@ package struct EPUBMetadata {
         isbn: String,
         language: String,
         identifier: String,
-        epubVersion: String
+        epubVersion: String,
+        details: NamedDetails = NamedDetails()
     ) {
         self.title = title
         self.author = author
@@ -34,5 +38,6 @@ package struct EPUBMetadata {
         self.language = language
         self.identifier = identifier
         self.epubVersion = epubVersion
+        self.details = details
     }
 }

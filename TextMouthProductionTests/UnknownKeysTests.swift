@@ -229,24 +229,24 @@ final class UnknownKeysTests: XCTestCase {
     /// A library row keeps the unknown members of the row and of every
     /// object in it: its reading position, bookmarks, skipped and waiting
     /// headings, each one's anchor, its fingerprints, the record of its
-    /// edit, its hand edits, its feed link, and its web record.
+    /// edit, its hand edits, its details, its feed link, and its web record.
     func testALibraryRowKeepsUnknownKeysAtEveryLevel() throws {
         // The row; position and its anchor; a bookmark and its anchor; a
         // skipped and a waiting heading and their anchors; the fingerprints
-        // and their two files; the edit; the hand edits; the feed link; the
-        // web record.
-        try assertKeepsUnknownMembersAtEveryLevel(Self.plainBook(), objects: 16)
+        // and their two files; the edit; the hand edits; the details; the
+        // feed link; the web record.
+        try assertKeepsUnknownMembersAtEveryLevel(Self.plainBook(), objects: 17)
     }
 
     /// A package record keeps the unknown members of bookInfo.json's top
     /// level, of its metadata and its state, and of every object in them,
     /// the transcript note and its source included.
     func testAPackageRecordKeepsUnknownKeysAtEveryLevel() throws {
-        // The record, its metadata (with hand edits, feed link, and web
-        // record) and state (position and anchor, two headings and their
+        // The record, its metadata (with hand edits, details, feed link, and
+        // web record) and state (position and anchor, two headings and their
         // anchors, the fingerprints and their two files, the edit, the
         // transcript note and its source), and a bookmark and its anchor.
-        try assertKeepsUnknownMembersAtEveryLevel(Self.plainRecord(), objects: 20)
+        try assertKeepsUnknownMembersAtEveryLevel(Self.plainRecord(), objects: 21)
     }
 
     /// A package record's unknown members survive the files themselves: a
@@ -299,9 +299,9 @@ final class UnknownKeysTests: XCTestCase {
             changed[section] = Self.addingUnknownMembers(to: try XCTUnwrap(read[section]), at: section)
         }
         changed[Self.addedKey] = Self.everyKind
-        // The row and its fourteen records (no feed link; the web record one
+        // The row and its fifteen records (no feed link; the web record one
         // of them), the two folders, the reading list, and the top level.
-        XCTAssertEqual(Self.countOfAddedMembers(in: changed), 15 + 2 + 1 + 1, "the fixture's objects")
+        XCTAssertEqual(Self.countOfAddedMembers(in: changed), 16 + 2 + 1 + 1, "the fixture's objects")
 
         let library = try LibraryPersistenceService.decodeIndex(from: Self.data(changed))
         XCTAssertEqual(library.books.count, 1)

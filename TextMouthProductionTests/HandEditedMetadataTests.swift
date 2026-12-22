@@ -15,7 +15,10 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(Book.MetadataField.ordered([.audioYear, .title, .publisher]), [.title, .publisher, .audioYear])
         XCTAssertEqual(Book.MetadataField.ordered([]), [])
         XCTAssertEqual(Book.MetadataField.ordered(Set(Book.MetadataField.allCases)), Book.MetadataField.allCases)
-        XCTAssertEqual(Book.MetadataField.refreshable, [.title, .author, .publisher, .publicationDate])
+        XCTAssertEqual(
+            Book.MetadataField.refreshable,
+            [.title, .author, .publisher, .publicationDate, .series, .seriesNumber, .narrator]
+        )
     }
 
     /// Each field reads its own value of a book, a field the book keeps
@@ -25,7 +28,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(
             Book.MetadataField.values(in: book.editableMetadata),
             [.title: "Tide Tables", .author: "Port Authority"],
-            "an EPUB with no publisher, date, album, genre, or year kept has values for its names alone"
+            "an EPUB with no publisher, date, album, genre, year, series, or narrator kept has values for its names alone"
         )
 
         for (number, field) in Book.MetadataField.allCases.enumerated() {
@@ -39,6 +42,9 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(book.audioAlbum, "Value 4")
         XCTAssertEqual(book.audioGenre, "Value 5")
         XCTAssertEqual(book.audioYear, "Value 6")
+        XCTAssertEqual(book.details[.series], "Value 7")
+        XCTAssertEqual(book.details[.seriesNumber], "Value 8")
+        XCTAssertEqual(book.details[.narrator], "Value 9")
         for (number, field) in Book.MetadataField.allCases.enumerated() {
             XCTAssertEqual(field.value(in: book.editableMetadata), "Value \(number)", "\(field)")
         }
@@ -47,24 +53,34 @@ final class HandEditedMetadataTests: XCTestCase {
 
     /// The values an EPUB editor and an audio editor open with or save, by
     /// field: the EPUB editor's four, and the audio editor's five with its
-    /// artist as the author.
+    /// artist as the author, and with each the details any book may have,
+    /// one the file does not name as empty, so that clearing it is a change.
     func testTheEditorsValuesByField() {
-        let epub = EPUBMetadata(
+        var epub = EPUBMetadata(
             title: "Tide Tables", author: "Port Authority", publisher: "Tollgate Press", publicationDate: "2026",
             isbn: "isbn", language: "en", identifier: "id", epubVersion: "3.0"
         )
+        epub.details.series = "Harbour Almanacs"
+        epub.details.seriesNumber = "4"
         XCTAssertEqual(
             Book.MetadataField.values(in: epub),
-            [.title: "Tide Tables", .author: "Port Authority", .publisher: "Tollgate Press", .publicationDate: "2026"]
+            [
+                .title: "Tide Tables", .author: "Port Authority", .publisher: "Tollgate Press", .publicationDate: "2026",
+                .series: "Harbour Almanacs", .seriesNumber: "4", .narrator: ""
+            ]
         )
 
-        let audio = AudioMetadata(
+        var audio = AudioMetadata(
             title: "Soundings", artist: "Harbour Survey", album: "Coastal Series", genre: "Field Recording", year: "2024",
             duration: "1:00", fileFormat: "WAV"
         )
+        audio.details.narrator = "Odile Przybylski"
         XCTAssertEqual(
             Book.MetadataField.values(in: audio),
-            [.title: "Soundings", .author: "Harbour Survey", .audioAlbum: "Coastal Series", .audioGenre: "Field Recording", .audioYear: "2024"]
+            [
+                .title: "Soundings", .author: "Harbour Survey", .audioAlbum: "Coastal Series", .audioGenre: "Field Recording",
+                .audioYear: "2024", .series: "", .seriesNumber: "", .narrator: "Odile Przybylski"
+            ]
         )
     }
 
@@ -228,7 +244,7 @@ final class HandEditedMetadataTests: XCTestCase {
     /// than failing; a record without `sinceImport` counts as begun by an
     /// edit.
     func testARecordWithAnUnknownFieldDecodesWithoutIt() throws {
-        let newer = Data(#"{"fields":["narrator","title"],"sinceImport":true}"#.utf8)
+        let newer = Data(#"{"fields":["translator","title"],"sinceImport":true}"#.utf8)
         XCTAssertEqual(
             try JSONDecoder().decode(Book.HandEdits.self, from: newer),
             Book.HandEdits(fields: [.title], sinceImport: true)
