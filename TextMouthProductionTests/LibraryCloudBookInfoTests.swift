@@ -96,6 +96,25 @@ final class LibraryCloudBookInfoTests: XCTestCase {
         XCTAssertEqual(calls.names, ["isDataless package"], "something inside the evicted package was looked at")
     }
 
+    /// Remove Download leaves nothing in the place of a synced book's file:
+    /// Book Info shows the metadata the library keeps, an audiobook's too,
+    /// and says the rest comes with the download (FR115).
+    func testABookFreedByRemoveDownloadShowsTheLibrarysMetadata() async throws {
+        let epub = try inAPackage(epubBook())
+        try epub.freeDownload()
+        guard case .epub(let metadata, true) = await LibraryBookInfoReader.system.info(for: epub) else {
+            return XCTFail("expected the EPUB editor of a book only in the cloud")
+        }
+        XCTAssertEqual(metadata.title, "Middlemarch")
+        XCTAssertEqual(metadata.publisher, "Blackwood")
+
+        let audiobook = try inAPackage(audioBook())
+        try audiobook.freeDownload()
+        guard case .audio(_, true) = await LibraryBookInfoReader.system.info(for: audiobook) else {
+            return XCTFail("expected the audio editor of a book only in the cloud")
+        }
+    }
+
     /// An EPUB evicted between the check and the read is refused rather
     /// than downloaded, and shows like one only in the cloud.
     func testEPUBEvictedDuringTheReadShowsTheLibrarysMetadata() async {

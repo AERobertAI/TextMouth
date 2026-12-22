@@ -83,13 +83,10 @@ struct LibraryBookInfoReader: Sendable {
     @MainActor
     func info(for book: Book) async -> LibraryBookInfo {
         let file = book.bookFileURL
-        let cloudChecked = Self.cloudCheckedItems(of: book)
         let reader = self
         switch book.format {
         case .epub:
-            let read = await Task.detached(priority: .userInitiated) {
-                reader.readEPUB(at: file, unlessInCloud: cloudChecked)
-            }.value
+            let read = await Task.detached(priority: .userInitiated) { reader.readEPUB(of: book) }.value
             switch read {
             case .metadata(let metadata):
                 return .epub(book.mergingEditableEPUBMetadata(metadata), isCloudOnly: false)
@@ -99,7 +96,7 @@ struct LibraryBookInfoReader: Sendable {
                 return .simple
             }
         case .audio:
-            let isCloudOnly = await Task.detached(priority: .userInitiated) { reader.isAnyInCloud(cloudChecked) }.value
+            let isCloudOnly = await Task.detached(priority: .userInitiated) { reader.isOnlyInCloud(book) }.value
             if isCloudOnly {
                 return .audio(book.storedAudioMetadata, isCloudOnly: true)
             }
@@ -135,43 +132,43 @@ struct LibraryBookInfoReader: Sendable {
         case unreadable
     }
 
-    /// The items that decide whether `book`'s file is only in the cloud, in
-    /// the order they are looked at: the package holding the file, when the
-    /// book has one, and then the file. iCloud Drive evicts a package as one
-    /// item, leaving the package's folder dataless, and a look at the file
-    /// inside it with downloading allowed brings the whole book back down
-    /// (board #624); a sync service that syncs each file evicts the file on
-    /// its own. A file outside its package, as an old book's can be, is
+    /// Whether `book`'s file is only in the cloud. Looked at in this order:
+    /// the package holding the file, when the book has one, then the file,
+    /// and then whether the sync still has to fetch it, since Remove Download
+    /// leaves nothing in its place (FR115). iCloud Drive evicts a package as
+    /// one item, leaving the package's folder dataless, and a look at the
+    /// file inside it with downloading allowed brings the whole book back
+    /// down (board #624); a sync service that syncs each file evicts the file
+    /// on its own. A file outside its package, as an old book's can be, is
     /// judged by itself alone.
-    private static func cloudCheckedItems(of book: Book) -> [URL] {
+    ///
+    /// Each look is one lstat(2) made with downloading switched off, as the
+    /// reader looks at a chapter's files
+    /// (`LocalBookFiles.availability(of:isDataless:)`): a look through a
+    /// folder only in the cloud is refused at once and counts as in the
+    /// cloud, and nothing is ever brought down to answer. Looks on the
+    /// calling thread, which must not be the main thread.
+    private func isOnlyInCloud(_ book: Book) -> Bool {
+        /// Whether the item at `url` is dataless, or behind a folder that is.
+        func isInCloud(_ url: URL) -> Bool { LocalBookFiles.availability(of: url, isDataless: isDataless) == .inCloud }
         let file = book.bookFileURL
         let package = BookPackage(book)
-        guard package.isPackage, MaintenanceFileAccess.isItem(file, inside: package.url) else { return [file] }
-        return [package.url, file]
+        guard package.isPackage, MaintenanceFileAccess.isItem(file, inside: package.url) else { return isInCloud(file) }
+        return isInCloud(package.url) || isInCloud(file)
+            || SyncPlaceholder.missingContent(at: package.url, contentFile: file) != nil
     }
 
-    /// Whether any of `items` is only in the cloud, each looked at with one
-    /// lstat(2) made with downloading switched off, as the reader looks at a
-    /// chapter's files (`LocalBookFiles.availability(of:isDataless:)`): a
-    /// look through a folder only in the cloud is refused at once and counts
-    /// as in the cloud, and nothing is ever brought down to answer. Looks on
-    /// the calling thread, which must not be the main thread.
-    private func isAnyInCloud(_ items: [URL]) -> Bool {
-        items.contains { LocalBookFiles.availability(of: $0, isDataless: isDataless) == .inCloud }
-    }
-
-    /// Reads the metadata of the EPUB at `file` on the calling thread,
-    /// unless any of `cloudChecked` (`cloudCheckedItems(of:)`) is only in the
-    /// cloud. A file evicted after the check counts as only in the cloud
-    /// too.
-    private func readEPUB(at file: URL, unlessInCloud cloudChecked: [URL]) -> EPUBRead {
-        if isAnyInCloud(cloudChecked) {
+    /// Reads the metadata of the EPUB `book` on the calling thread, unless
+    /// its file is only in the cloud. A file evicted after the check counts
+    /// as only in the cloud too.
+    private func readEPUB(of book: Book) -> EPUBRead {
+        if isOnlyInCloud(book) {
             return .onlyInCloud
         }
         do {
-            return .metadata(try readEPUBMetadata(file))
+            return .metadata(try readEPUBMetadata(book.bookFileURL))
         } catch {
-            return DatalessFiles.isDownloadRefusal(error) || isAnyInCloud(cloudChecked) ? .onlyInCloud : .unreadable
+            return DatalessFiles.isDownloadRefusal(error) || isOnlyInCloud(book) ? .onlyInCloud : .unreadable
         }
     }
 }
