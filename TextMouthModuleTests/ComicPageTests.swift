@@ -40,6 +40,14 @@ final class ComicPageTests: XCTestCase {
         })
     }
 
+    /// `lines` in boxes that reach past the print, as text recognition's may.
+    private func inLooseBoxes(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+        lines.map { line in
+            let over = 0.4 * line.normalizedBounds.height
+            return RecognizedTextLine(text: line.text, normalizedBounds: line.normalizedBounds.insetBy(dx: -over, dy: -over))
+        }
+    }
+
     /// The balloons read of `page` once `balloons` are drawn on it, each as
     /// one line of words; nil when it is taken for no comic's page.
     private func read(
@@ -211,15 +219,22 @@ final class ComicPageTests: XCTestCase {
         page.panel(CGRect(x: 40, y: 60, width: 230, height: 33), ground: 1)
         page.panel(CGRect(x: 40, y: 93, width: 230, height: 33), ground: 1)
         let lines = [page.write("THAT EVENING", x: 48, baseline: 86, size: 24), page.write("IN THE HARBOUR", x: 48, baseline: 118, size: 24)]
-        let loose = lines.map { line in
-            let over = 0.4 * line.normalizedBounds.height
-            return RecognizedTextLine(text: line.text, normalizedBounds: line.normalizedBounds.insetBy(dx: -over, dy: -over))
-        }
-        for lines in [lines, loose] {
+        for lines in [lines, inLooseBoxes(lines)] {
             XCTAssertEqual(
                 ComicPage.paragraphs(of: lines, on: try page.picture(), reading: .leftToRight), [["THAT EVENING"], ["IN THE HARBOUR"]]
             )
         }
+    }
+
+    /// A line over the drawing, right below a balloon's last line, is none of
+    /// the balloon's.
+    func testALineOverTheDrawingIsNotTheBalloonsAboveIt() throws {
+        let page = try DrawnPage(width: 360, height: 540)
+        page.drawPieces()
+        let lines = page.balloon(["WHERE IS", "THE FERRY?"], x: 180, y: 100) + [page.write("GULLS CRY", x: 150, baseline: 132, size: 12)]
+        XCTAssertEqual(
+            ComicPage.paragraphs(of: inLooseBoxes(lines), on: try page.picture(), reading: .leftToRight), [["WHERE IS", "THE FERRY?"], ["GULLS CRY"]]
+        )
     }
 
     // MARK: - Pages That Are No Comic's

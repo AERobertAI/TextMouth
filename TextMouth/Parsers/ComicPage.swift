@@ -70,7 +70,7 @@ struct ComicBalloon {
         /// Whether `other`, a line no higher than this one, belongs to the
         /// same balloon.
         func isTogether(with other: Line) -> Bool {
-            if let area, let otherArea = other.area, area != otherArea { return false }
+            guard area == other.area else { return false }
             let height = min(box.height, other.box.height), gap = other.box.minY - box.maxY
             let sharedWidth = min(box.maxX, other.box.maxX) - max(box.minX, other.box.minX)
             if -2 * gap >= height { return -sharedWidth <= height * greatestSpace }
