@@ -98,6 +98,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   A sheet or an alert above it keeps the key.
   Shared buttons use `phoneCancelButton` on the iPhone to keep Command-Period without a second binding for Escape.
   The reader's password panel uses the same rule even though it covers the reader without opening a sheet.
+  Its modal trait is added before `phoneSheetEscape`: SwiftUI gives a trait added after it to the empty `PhoneSheetEscapeHost` too, and XCUITest then finds neither panel nor reader (B145).
   A choice sheet cancels without making a selection.
   Add from URL, Add Feed and Import OPML can cancel their work first even while a swipe cannot dismiss the sheet.
   The audio writer's progress sheet waits for the writer to finish.
