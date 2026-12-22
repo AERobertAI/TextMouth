@@ -232,6 +232,24 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertEqual(model.path, [.folder(path: "Charts")], "the reader's screen stayed, with no book to show")
     }
 
+    /// A deletion that reaches a book while its reader's screen shows, as
+    /// Delete Feed… can when an episode was opened while it waited, leaves
+    /// that screen as it closes the reader (B184).
+    func testDeletingTheBookOnScreenLeavesItsScreen() throws {
+        let parts = try makeParts("PhoneModelDelete")
+        let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
+        let model = makeModel(parts)
+        let reader = try XCTUnwrap(parts.session.open(book))
+        waitForReaderToLoad(reader)
+        model.path = [.folder(path: "Charts")]
+        model.showReader()
+
+        parts.world.library.readerCloser(book.id)
+
+        XCTAssertTrue(reader.hasClosed, "the reader of the book being deleted stayed open")
+        XCTAssertEqual(model.path, [.folder(path: "Charts")], "the reader's screen stayed, with no book to show")
+    }
+
     /// Edit Audio… on a Library row, with the book's reader open but its
     /// screen left, closes the reader and changes no screen.
     func testClosingAReaderWhoseScreenIsNotShownKeepsThePath() throws {

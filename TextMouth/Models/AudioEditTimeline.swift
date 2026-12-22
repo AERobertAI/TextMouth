@@ -166,16 +166,17 @@ struct AudioEditTimeline: Equatable, Sendable {
 
     /// Applies `edit`, as the type describes. A filter or a gain change has
     /// its stretch rendered by `processor`.
-    /// - Throws: `AudioEditError.invalidEdit` with a sentence saying why the
-    ///   edit doesn't fit this audio; `.processingUnavailable` for a filter
-    ///   or gain change without a processor; or the processor's error.
+    /// - Throws: `AudioEditError.editDoesNotFit` for an edit that doesn't fit
+    ///   this audio; `.invalidEdit` for a filter that leaves no sound;
+    ///   `.processingUnavailable` for a filter or gain change without a
+    ///   processor; or the processor's error.
     mutating func apply(_ edit: AudioEdit, processor: (any AudioEditProcessing)?) async throws {
         switch edit {
         case .filter(let chain, let range):
             try await process(range, chain: chain, processor: processor)
         case .gain(let decibels, let range):
             guard decibels.isFinite, abs(decibels) <= Self.largestGain else {
-                throw invalid("A volume change must be between -\(Int(Self.largestGain)) and +\(Int(Self.largestGain)) dB.")
+                throw invalid("A volume change must be between -\(Int(Self.largestGain)) and +\(Int(Self.largestGain)) dB.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             }
             try await process(range, chain: Self.gainChain(decibels), processor: processor)
         default:
@@ -200,34 +201,34 @@ struct AudioEditTimeline: Equatable, Sendable {
     }
 
     /// Applies `edit`, one that only rearranges sound or markers.
-    /// - Throws: `AudioEditError.invalidEdit` when it doesn't fit, or
+    /// - Throws: `AudioEditError.editDoesNotFit` when it doesn't fit, or
     ///   `.processingUnavailable` for a filter or a gain change.
     mutating func applyRearranging(_ edit: AudioEdit) throws {
         switch edit {
         case .trimStart(let to):
             let end = try point(to)
-            guard end > 0 else { throw invalid("Trimming to the very start removes nothing.") }
-            guard end < length else { throw invalid("A trim can't remove all of the audio.") }
+            guard end > 0 else { throw invalid("Trimming to the very start removes nothing.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
+            guard end < length else { throw invalid("A trim can't remove all of the audio.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             splice(0..<end, with: [])
         case .trimEnd(let at):
             let start = try point(at)
-            guard start < length else { throw invalid("Trimming at the very end removes nothing.") }
-            guard start > 0 else { throw invalid("A trim can't remove all of the audio.") }
+            guard start < length else { throw invalid("Trimming at the very end removes nothing.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
+            guard start > 0 else { throw invalid("A trim can't remove all of the audio.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             splice(start..<length, with: [])
         case .cut(let range):
             let frames = try frameRange(range)
             guard frames.lowerBound > 0 || frames.upperBound < length else {
-                throw invalid("A cut can't remove all of the audio.")
+                throw invalid("A cut can't remove all of the audio.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             }
             splice(frames, with: [])
         case .move(let range, let to):
             try move(range, to: to)
         case .insertSilence(let at, let duration):
             let place = try point(at)
-            guard duration.isFinite, duration > 0 else { throw invalid("Silence must be longer than zero.") }
-            guard duration <= Self.longestInsertion else { throw invalid("Silence can last at most a day.") }
+            guard duration.isFinite, duration > 0 else { throw invalid("Silence must be longer than zero.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
+            guard duration <= Self.longestInsertion else { throw invalid("Silence can last at most a day.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             let frames = frame(at: duration)
-            guard frames > 0 else { throw invalid("Silence has to last at least one sample.") }
+            guard frames > 0 else { throw invalid("Silence has to last at least one sample.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             splice(place..<place, with: [Segment(source: .silence, sourceStart: 0, length: frames)])
         case .replace(let range, let take):
             let frames = try frameRange(range)
@@ -240,15 +241,15 @@ struct AudioEditTimeline: Equatable, Sendable {
         case .setChapter(let at, let title):
             let place = try point(at)
             let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { throw invalid("A chapter marker needs a title.") }
-            guard place < length else { throw invalid("A chapter marker can't be at the very end of the audio.") }
+            guard !trimmed.isEmpty else { throw invalid("A chapter marker needs a title.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
+            guard place < length else { throw invalid("A chapter marker can't be at the very end of the audio.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             chapters.removeAll { $0.frame == place }
             chapters.append(Chapter(frame: place, title: trimmed))
             normalizeChapters()
         case .removeChapter(let at):
             let place = try point(at)
             guard chapters.contains(where: { $0.frame == place }) else {
-                throw invalid("There's no chapter marker at \(AudioEditWording.duration(seconds(at: place))).")
+                throw invalid("There's no chapter marker at \(seconds(at: place)) seconds.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             }
             chapters.removeAll { $0.frame == place }
         case .filter, .gain:
@@ -262,10 +263,10 @@ struct AudioEditTimeline: Equatable, Sendable {
         let frames = try frameRange(range)
         let place = try point(to)
         guard place <= frames.lowerBound || place >= frames.upperBound else {
-            throw invalid("The place to move to is inside the range being moved.")
+            throw invalid("The place to move to is inside the range being moved.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         }
         guard place != frames.lowerBound, place != frames.upperBound else {
-            throw invalid("The audio is already at that place.")
+            throw invalid("The audio is already at that place.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         }
         let moved = excerpt(frames).segments
         let carried = chapters
@@ -288,7 +289,7 @@ struct AudioEditTimeline: Equatable, Sendable {
         let frames = try range.map(frameRange) ?? 0..<length
         guard let processor else { throw AudioEditError.processingUnavailable }
         let processed = try await processor.process(excerpt(frames), chain: chain)
-        guard processed.length > 0 else { throw invalid("The filter left no sound at all.") }
+        guard processed.length > 0 else { throw AudioEditError.invalidEdit(AudioEditWording.filterLeftNoSound) }
         splice(frames, with: [processed])
     }
 
@@ -297,41 +298,43 @@ struct AudioEditTimeline: Equatable, Sendable {
     /// The frames of `range`, which must lie within the audio and hold at
     /// least one frame.
     func frameRange(_ range: AudioTimeRange) throws -> Range<Int64> {
-        guard range.isWellFormed else { throw invalid("The range has to start before it ends.") }
+        guard range.isWellFormed else { throw invalid("The range has to start before it ends.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         let start = frame(at: range.start)
         let end = frame(at: range.end)
         guard end <= length else {
-            throw invalid("The range ends after the end of the audio, at \(AudioEditWording.duration(duration)).")
+            throw invalid("The range ends after the end of the audio, at \(duration) seconds.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         }
-        guard start < end else { throw invalid("The range is shorter than one sample.") }
+        guard start < end else { throw invalid("The range is shorter than one sample.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         return start..<end
     }
 
     /// The frame of `seconds`, which must lie within the audio, its very end
     /// included.
     func point(_ seconds: TimeInterval) throws -> Int64 {
-        guard seconds.isFinite, seconds >= 0 else { throw invalid("That isn't a time in the audio.") }
+        guard seconds.isFinite, seconds >= 0 else { throw invalid("That isn't a time in the audio.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         let place = frame(at: seconds)
         guard place <= length else {
-            throw invalid("That time is after the end of the audio, at \(AudioEditWording.duration(duration)).")
+            throw invalid("That time is after the end of the audio, at \(duration) seconds.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         }
         return place
     }
 
-    /// The error refusing an edit, `reason` saying why.
+    /// The error refusing an edit that the editor's own checks keep out:
+    /// `reason` says why, in English for the debug log, and the listener
+    /// hears one sentence for them all.
     private func invalid(_ reason: String) -> AudioEditError {
-        .invalidEdit(reason)
+        .editDoesNotFit(reason)
     }
 
     /// The stretch of sound `take` puts in the audio: a punch-in's
     /// replacement, or audio inserted, which must start before it ends,
     /// hold at least one sample, and last at most a day.
     private func segment(of take: AudioEditTake) throws -> Segment {
-        guard take.range.isWellFormed else { throw invalid("The new audio's stretch has to start before it ends.") }
+        guard take.range.isWellFormed else { throw invalid("The new audio's stretch has to start before it ends.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         let takeStart = frame(at: take.range.start)
         let takeLength = frame(at: take.range.end) - takeStart
-        guard takeLength > 0 else { throw invalid("The new audio has to last at least one sample.") }
-        guard take.range.duration <= Self.longestInsertion else { throw invalid("New audio can last at most a day.") }
+        guard takeLength > 0 else { throw invalid("The new audio has to last at least one sample.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
+        guard take.range.duration <= Self.longestInsertion else { throw invalid("New audio can last at most a day.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
         return Segment(source: .take(take.file), sourceStart: takeStart, length: takeLength)
     }
 

@@ -85,6 +85,13 @@ A publisher puts soft hyphens inside words to say where a line may break.
 - Not decided: the EPUB reader keeps soft hyphens, and they do the same there.
   The EPUB samples hold none.
 
+## SentenceMarks
+<!-- id: sentence-marks; keys: end of a sentence, full stop, 。, closing quotation mark, isSentenceTerminal, isClosingMark, endsSentence, B96; src: TextMouth/Base/SentenceMarks.swift, TextMouthModuleTests/SentenceMarkTests.swift -->
+
+`SentenceMarks.swift` (in `TextMouth/Base/`) is the one list of what ends a sentence, in any script: `isSentenceTerminal`, `isClosingMark`, `endsSentence`, and `endsSentence(before:)`, which also asks what follows, so that "3.5" and "example.org" run on.
+Moving by sentence, the iPhone's Book content, podcast transcripts, caption books, and page pictures ask it.
+Ask it too, rather than listing marks again.
+
 ## TranscriptText
 <!-- id: transcripttext; keys: sentence index, time to place, transcript lookup; src: TextMouth/Parsers/TranscriptTextIndex.swift -->
 
@@ -118,9 +125,10 @@ RowNoteBadge (Views/Library/BookCloudNote.swift): the outlined badge a library r
 PersistenceFailureCenter (Services/PersistenceFailureCenter.swift): where every failed save is reported and settled.
 
 ## ImportStaging
-<!-- id: importstaging; keys: atomic publish, package build, temporary folder, half-written package; src: TextMouth/Services/ImportStaging.swift -->
+<!-- id: importstaging; keys: atomic publish, package build, temporary folder, half-written package; src: TextMouth/Services/ImportStaging.swift, TextMouth/Base/SavedFile.swift -->
 
-ImportStaging (Services/ImportStaging.swift): builds a package out of sight and publishes it with one rename.
+ImportStaging (Services/ImportStaging.swift): builds a package out of sight, puts its files on the disk (`SavedFile.flushAllToDisk`), and publishes it with one rename.
+So a power cut never leaves a package's name over files whose bytes were never written (B174).
 
 ## Managed package names in a row
 <!-- id: managed-package-names-row; keys: package name, package directory, symbolic link, book folder; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryListCache.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
@@ -166,11 +174,25 @@ DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectory
 OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
 
 ## Archive extraction, budget, and reader
-<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, central directory, unzip; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift -->
+<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift, TextMouth/Parsers/FileImportError.swift -->
 
 `ArchiveExtractor` and `ArchiveBudget` bound ZIP extraction and check for cancellation.
 `ArchiveEntryReader` reads one entry and `IndexedArchive` finds many.
+Its `stream` copies a track a megabyte at a time and holds it to the size the archive records, which the budget and the free-disk check have admitted (B190).
+So `ArchiveEntryLimits.audio` (256 MB) binds only a password-protected archive's track, held in memory while the archive is made plain.
+In every reader that compares checksums, `ArchiveEntry.matches(_:)` holds the bytes read to the one the archive stores, and a stored 0 passes, which a writer that never filled it in leaves (B191).
+An extraction that can't read a file whole, or whose listing ends before one, names it (`FileImportError.damagedFile(file:reason:)`).
+A broken directory, a file past the archive's count, and damage in a protected collection name none (`FileImportError.unreadableArchive`).
 ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
+
+One rule reads an entry's name (`ZipCentralDirectory.name(from:isMarkedUTF8:extra:)`, B188), as the first of these that fits:
+- UTF-8, when the entry's flag says so;
+- the Info-ZIP Unicode path field, when it goes with the stored name;
+- UTF-8, when the bytes are valid UTF-8, since the Mac's "zip" and "ditto" write it without the flag;
+- DOS code page 437, which ZIPFoundation takes for every unmarked name.
+
+So list an archive with `Archive.entries`, whose `ArchiveEntry` pairs ZIPFoundation's entry with its name, or look files up in an `IndexedArchive`, which tries the former name last.
+The checksum of a BARD braille ZIP is still made from the former names (`formerPath`), so a library's books keep theirs.
 
 ## PackageGuard
 <!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
@@ -182,28 +204,32 @@ ZIPFoundation 0.9.21 checks where links resolve, including through earlier links
 - `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
 - A file claiming 10 bytes could inflate to the reader's 64 MB limit.
   For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
-  DAISY's `ArchiveFileProvider` does the same within a budget or with `holdingToDeclaredSizes`.
+  DAISY's `ArchiveFileProvider` does the same with `holdingToDeclaredSizes`.
 - Both `PackageGuardWording` refusals end "Get a fresh copy of the book, then import it again." in the interface language, with English in the debug log.
 - For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
   BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
   ZIPFoundation 0.9.21 refuses a compressed size past that limit with `invalidEntrySize`.
-  `ArchiveEntryReader` checks first and throws the same error for either size (`Entry.recordsSizePastInt64`).
+  `ArchiveEntryReader` checks first and throws the same error for either size (`ArchiveEntry.recordsSizePastInt64`).
   `KFXPackage` skips the entry.
   `ZipDecryptor.admit` adds the offset, 30-byte header and compressed size with `clampedPlus` and refuses an end at or past 2^64.
 - ZIPFoundation stops listing at the first unreadable entry.
   Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` refuses a short listing first (see [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor)).
   `ArchiveListing.refuseShortListing` checks a suspect count against the directory, accepting a complete list even when the count is too high.
   The password scan in `UnlockedSources.refuseIfLocked` rejects an extra entry after the recorded count where it runs.
-  KFX sets and the inner `Index.zip` in iWork use the listing check alone.
+  KFX sets and the inner `Index.zip` in iWork have no password scan, so they pass `lookingPastCount: true`, which finds an entry past the count.
+  `ZipDecryptor.writePlainArchive` refuses a protected collection that holds one.
+- `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
+  `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
   `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).
 - DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
 
 ## FileNameLength
-<!-- id: file-name-length; keys: APFS, HFS+, combining marks, UTF-16, package names; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouthProductionTests/FileNameLengthTests.swift, TextMouthProductionTests/TMBNameTests.swift, TextMouthProductionTests/WebContentTypeTests.swift -->
+<!-- id: file-name-length; keys: APFS, HFS+, combining marks, UTF-16, package names; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouthProductionTests/FileNameLengthTests.swift, TextMouthProductionTests/TMBNameTests.swift, TextMouthProductionTests/WebContentTypeTests.swift, TextMouth/Services/BookExportService.swift -->
 
 `TextMouthPaths.tmbName` and `WebFetcher.fileName` use `FileNameLength` to keep the whole name within 255 UTF-8 bytes as written and 255 UTF-16 units as Foundation passes it to the file system.
+`BookExportService.safeFileName(_:fallback:)` cuts an exported name to 180 of each (`maximumStemLength`), which leaves room for a track's number, a suffix and the extension (B83).
 Foundation decomposes as HFS+ did, leaving U+2000–U+2FFF, U+F900–U+FAFF and U+2F800–U+2FAFF whole.
 `fileNamePrefix(within:)` cuts at whole characters.
 `droppingMarksAFileNameRefuses()` keeps at most 31 consecutive combining marks, counted after full decomposition as on APFS.
@@ -306,6 +332,7 @@ SavedFile.preserveUnusable reaches it with dataless files left in the cloud.
 SavedFile (Services/SavedFile+App.swift): reads a small file that TextMouth reads whole and replaces whole, one another Mac writes too or one of this Mac's own, with dataless files left in the cloud.
 It tells a missing file, one only in the cloud, and one that can't be read apart, and preserves one that can't be used before anything replaces it.
 SavedFile.renameReplacing(_:_:) (Base/SavedFile.swift) is the one rename(2) helper, which puts a file in place of another in one step: the log writer's rotation, the reading-text cache, and a filtered audio render's result use it.
+SavedFile.flushToDisk(_:) and flushAllToDisk(at:) put a file, or every file of a package, on the disk before it takes the place of the library's only copy (B174).
 SavedFile.OnDiskMemory is the one memory of what this process last read or wrote of some files in one data directory (holds(_:for:at:), remember(_:for:), write(_:for:using:), forget(_:), startOver(unlessIn:)), so a save writes a file only when its freshly encoded bytes differ.
 The file library.json and each feed's index use it (see [The library index](state/library-index.md)).
 A write goes through write(_:for:using:), which runs it and remembers the bytes only when it succeeds.

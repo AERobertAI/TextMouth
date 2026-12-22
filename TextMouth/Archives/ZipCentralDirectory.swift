@@ -8,7 +8,7 @@ import ZIPFoundation
 /// ZIPFoundation, which hides an encrypted entry altogether (`Entry.init?`
 /// returns nil for one, and its iterator stops there; B27).
 package struct ZipDirectoryRecord: Equatable, Sendable {
-    /// The entry's path inside the archive.
+    /// The entry's path inside the archive (`ZipCentralDirectory.name(from:isMarkedUTF8:extra:)`).
     package var name: String
     /// The version that made the entry, whose high byte says which system
     /// wrote its `externalAttributes` (3 is Unix, where they hold the mode).
@@ -21,8 +21,8 @@ package struct ZipDirectoryRecord: Equatable, Sendable {
     /// The file attributes of the system that wrote the entry.
     package var externalAttributes: UInt32
     /// The general purpose bit flag. Bit 0 says the entry is encrypted, bit 6
-    /// that it uses PKWARE's strong encryption, bit 13 that the central
-    /// directory itself is masked.
+    /// that it uses PKWARE's strong encryption, bit 11 that its name is in
+    /// UTF-8, bit 13 that the central directory itself is masked.
     package var flags: UInt16
     /// The compression method; 99 is WinZip AES, whose real method is in the
     /// 0x9901 extra field.
@@ -46,6 +46,8 @@ package struct ZipDirectoryRecord: Equatable, Sendable {
 
     /// General purpose bit 0.
     package static let encryptedBit: UInt16 = 0x0001
+    /// General purpose bit 11.
+    package static let utf8Bit: UInt16 = 0x0800
 }
 
 // MARK: - What a Listing Left Out
@@ -140,17 +142,10 @@ package enum ZipCentralDirectory {
     package static func shortfall(
         ofListing listed: Int, of archive: Archive, lookingPastCount: Bool = false
     ) -> ListingShortfall? {
-        guard let source = archive.data.map({ Source($0) }) ?? Source(fileAt: archive.url),
-              let end = endRecord(in: source, anywhere: true, checkingCancellation: {}) else { return nil }
-        // The directory lies between its start and the end record. The size
-        // the record states can be wrong in an archive that reads soundly (B65).
-        let reach = end.position >= end.directoryOffset ? end.position - end.directoryOffset : 0
+        guard let (source, end) = endRecord(of: archive) else { return nil }
         let isShort = UInt64(listed) < end.count
         guard isShort || lookingPastCount || end.mayHaveWrapped else { return nil }
-        // The four bytes after the directory say whether it ends there.
-        guard reach <= largestDirectory, let directory = source.read(at: end.directoryOffset, count: Int(reach) + 4) else {
-            return isShort ? .brokenDirectory : nil
-        }
+        guard let directory = directory(before: end, in: source) else { return isShort ? .brokenDirectory : nil }
 
         var position = 0
         var total = 0
@@ -166,6 +161,25 @@ package enum ZipCentralDirectory {
         let isWhole = total == listed && position + 4 <= directory.count
             && [endSignature, zip64EndSignature, directorySignatureSignature].contains(directory.u32(position))
         return isWhole ? nil : .brokenDirectory
+    }
+
+    /// The bytes of `archive`, which is open, and its end record, found as
+    /// ZIPFoundation finds it; nil when there is none.
+    private static func endRecord(of archive: Archive) -> (source: Source, end: EndRecord)? {
+        guard let source = archive.data.map({ Source($0) }) ?? Source(fileAt: archive.url),
+              let end = endRecord(in: source, anywhere: true, checkingCancellation: {}) else { return nil }
+        return (source, end)
+    }
+
+    /// The directory that ends at `end`, and the four bytes after it, which
+    /// say whether it ends there; nil when it cannot be read or is past
+    /// `largestDirectory`. It lies between its start and the end record. The
+    /// size the record states can be wrong in an archive that reads soundly
+    /// (B65).
+    private static func directory(before end: EndRecord, in source: Source) -> [UInt8]? {
+        let reach = end.position >= end.directoryOffset ? end.position - end.directoryOffset : 0
+        guard reach <= largestDirectory else { return nil }
+        return source.read(at: end.directoryOffset, count: Int(reach) + 4)
     }
 
     /// The bytes of an archive: its file's, or those of one held in memory.
@@ -335,19 +349,24 @@ package enum ZipCentralDirectory {
         let extraEnd = nameEnd + Int(directory.u16(start + 30))
         let end = extraEnd + Int(directory.u16(start + 32))
         guard end <= directory.count else { return nil }
+        let flags = directory.u16(start + 8)
+        let extra = Data(directory[nameEnd..<extraEnd])
         var record = ZipDirectoryRecord(
-            name: decodeName(Data(directory[(start + headerSize)..<nameEnd])),
+            name: name(
+                from: Data(directory[(start + headerSize)..<nameEnd]),
+                isMarkedUTF8: flags & ZipDirectoryRecord.utf8Bit != 0, extra: extra
+            ),
             versionMadeBy: directory.u16(start + 4),
             modTime: directory.u16(start + 12),
             modDate: directory.u16(start + 14),
             externalAttributes: directory.u32(start + 38),
-            flags: directory.u16(start + 8),
+            flags: flags,
             method: directory.u16(start + 10),
             checksum: directory.u32(start + 16),
             compressedSize: UInt64(directory.u32(start + 20)),
             uncompressedSize: UInt64(directory.u32(start + 24)),
             localHeaderOffset: UInt64(directory.u32(start + 42)),
-            extra: Data(directory[nameEnd..<extraEnd])
+            extra: extra
         )
         applyZip64Extra(to: &record)
         position = end
@@ -385,13 +404,65 @@ package enum ZipCentralDirectory {
         return nil
     }
 
-    /// An entry name from its bytes: UTF-8 when they are valid UTF-8 (which
-    /// general purpose bit 11 promises), else Latin-1, the nearest to the
-    /// legacy code page older tools wrote.
-    private static func decodeName(_ bytes: Data) -> String {
-        if let text = String(data: bytes, encoding: .utf8) { return text }
-        return String(data: bytes, encoding: .isoLatin1) ?? ""
+    // MARK: Names
+
+    /// An entry's name, from the bytes its header stores for it: the one
+    /// rule for every name TextMouth takes from a ZIP archive (B188). The
+    /// first of these that holds:
+    ///
+    /// - UTF-8, when general purpose bit 11 says that it is (`isMarkedUTF8`).
+    /// - What the entry's Unicode path field in `extra` says (`unicodePath`).
+    /// - UTF-8 all the same, when the bytes are valid UTF-8. The Mac's `zip`
+    ///   and `ditto` write it without setting the bit. Accented DOS names are
+    ///   not valid UTF-8, but for combinations no name has.
+    /// - DOS code page 437, which the format gives a name without the bit.
+    package static func name(from stored: Data, isMarkedUTF8: Bool, extra: Data) -> String {
+        let utf8 = String(data: stored, encoding: .utf8)
+        return (isMarkedUTF8 ? utf8 : nil)
+            ?? unicodePath(replacing: stored, in: extra)
+            ?? utf8
+            ?? String(data: stored, encoding: .dosLatinUS)
+            ?? ""
     }
+
+    /// What TextMouth can have read before B188 for an entry named `name`: its
+    /// UTF-8, composed or decomposed, taken for DOS code page 437.
+    package static func misreadings(of name: String) -> [String] {
+        [name.precomposedStringWithCanonicalMapping, name.decomposedStringWithCanonicalMapping].compactMap {
+            String(data: Data($0.utf8), encoding: .dosLatinUS)
+        }
+    }
+
+    /// The name in the Info-ZIP Unicode path field (id 0x7075) of `extra`, or
+    /// nil when there is none. A writer adds one when the name it stores is
+    /// in its system's own encoding, or has lost letters to it. The field is
+    /// a version (1), the CRC-32 of the stored name that it goes with, and
+    /// the name in UTF-8. A tool that renamed the entry and did not know the
+    /// field left it behind, so one that does not go with `stored` is passed
+    /// over, as the format asks (APPNOTE 4.6.9).
+    private static func unicodePath(replacing stored: Data, in extra: Data) -> String? {
+        guard let field = extraField(0x7075, in: extra), field.count > 5, field[0] == 1,
+              field.u32(1) == stored.crc32(checksum: 0) else { return nil }
+        return String(bytes: field.dropFirst(5), encoding: .utf8)
+    }
+
+    /// The names of the entries of `archive`, in the order its directory lists
+    /// them, which is the order ZIPFoundation lists them in
+    /// (`Archive.entries`), as far as the directory can be read.
+    static func names(in archive: Archive) -> [String] {
+        guard let (source, end) = endRecord(of: archive), let directory = directory(before: end, in: source) else { return [] }
+        var names: [String] = []
+        var position = 0
+        while let record = record(in: directory, at: &position) { names.append(record.name) }
+        return names
+    }
+}
+
+extension String.Encoding {
+    /// DOS Latin US (code page 437), as Foundation names it.
+    static let dosLatinUS = String.Encoding(
+        rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosLatinUS.rawValue))
+    )
 }
 
 // MARK: - Little-Endian Reads

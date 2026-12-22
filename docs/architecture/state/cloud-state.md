@@ -57,6 +57,7 @@ The list's cloud commands.
   Downloads start in three ways, each downloading its books one at a time and recording each one's progress and how it ended: Download Now; Keep on This Mac, for the books it keeps that are in the cloud; and the refresh that finds kept books only in the cloud.
   Each says and logs what its DownloadOrigin calls for.
   Remove Download refuses a book open in a reader or kept on this Mac without asking the storage (BookCloudError.bookIsOpen and .keptOnThisMac), the storage refuses one with changes not uploaded, and a second request for a book under way does nothing.
+  On the iPhone (`closesReaders`) a book open when the command is given has its reader closed instead, by the last look before its files go (`finalCheck`, B192), so a book that stays plays on.
   The storage also refuses unless the sync service proves the cloud's copy (BookCloudError.cloudCopyNotProven(CloudCopyDoubt), from CloudItemStatus.cloudCopyDoubt, read for each downloaded file the removal would remove):
   - an upload state not given counts as not uploaded (.uploadNotReported);
   - then an upload error (.uploadFailed) and a conflict (.inConflict);
@@ -69,7 +70,7 @@ The list's cloud commands.
   Keep on This Mac's one announcement covers the start of the downloads it begins, and a refresh's downloads of kept books announce nothing but that notice for the reading list's books.
   LibraryCloudWording words every title and announcement.
   Book Info reads a book's metadata off the main thread through LibraryBookInfoReader and never downloads: a book only in the cloud shows the metadata the library keeps, and writing such an EPUB's file is refused.
-- With library sync on, Keep on All Devices and Stop Keeping on All Devices stand in the two Keep on This Mac commands, and a placeholder offers Download Now ([Library sync: books and rules](library-sync-store.md)).
+- With library sync on, Keep on All Devices and Stop Keeping on All Devices stand in the two Keep on This Mac commands, and a placeholder offers Download Now ([Library sync: what each device holds](library-sync-devices.md#keep-on-all-devices-and-the-downloads-after-a-sync)).
 
 ## Books kept on this Mac
 <!-- id: books-kept-this-mac; keys: KeptBooks, keep downloaded, pin offline, KEEP_ON_MAC, Kept Books.json; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Views/Library/BookCloudNote.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/App/MenuCommands.swift -->
@@ -91,7 +92,7 @@ Books kept on this Mac (Keep on This Mac).
   One whose download failed waits keptBookRetryDelay, five minutes, before a refresh tries it again.
   Remove Download refuses a kept book (BookCloudError.keptOnThisMac).
   The log has KEEP_ON_MAC lines for keeping and stopping, and KEPT_BOOK_DOWNLOAD lines for the downloads.
-- With library sync on, KeptBooks also holds the books kept on all devices (syncedBookIDs), derived from the sync's registers and never saved here, and isKept(_:) answers for them ([Library sync: books and rules](library-sync-store.md)).
+- With library sync on, KeptBooks also holds the books kept on all devices (syncedBookIDs), derived from the sync's registers and never saved here, and isKept(_:) answers for them ([Library sync: what each device holds](library-sync-devices.md#keep-on-all-devices-and-the-downloads-after-a-sync)).
 
 ## Books the reading list keeps
 <!-- id: books-reading-list-keeps; keys: KeptBooks, downloadWhatFits, free space reserve, keepsReadingListBooks, reading list keep, DOWNLOAD_SKIPPED_NO_ROOM; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/LibraryInfoWording.swift -->
@@ -120,9 +121,9 @@ Books kept on this Mac (Keep on This Mac).
   Turning the checkbox on says it afresh.
   Book Information says "for the reading list" (BookInfoFacts.isKeptOnlyForReadingList).
   Nothing is removed by a book's leaving the list.
-- With library sync on, the checkbox shows in a library that is not in a cloud folder too, and the downloads run after each sync, on Wi-Fi or Ethernet only ([Library sync: books and rules](library-sync-store.md)).
+- With library sync on, the checkbox shows in a library that is not in a cloud folder too, and the downloads run after each sync, on Wi-Fi or Ethernet only ([Library sync: what each device holds](library-sync-devices.md#keep-on-all-devices-and-the-downloads-after-a-sync)).
 ## Maintenance in a cloud library
-<!-- id: maintenance-cloud-library; keys: dataless files, startup repair, metadata refresh, text cache batch, CloudSkips, MaintainedFiles, fileInCloud; src: TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/TextCacheFingerprint.swift -->
+<!-- id: maintenance-cloud-library; keys: dataless files, startup repair, metadata refresh, text cache batch, CloudSkips, MaintainedFiles, fileInCloud; src: TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/TextCacheFingerprint.swift, TextMouth/Services/SyncPlaceholder.swift -->
 
 Maintenance in a cloud library.
 
@@ -131,6 +132,7 @@ Maintenance in a cloud library.
 - Who may write it: each pass checks, before it reads a book, that none of the files it will read is in the cloud (fileInCloud(of:reading:), with the MaintainedFiles it reads), and reads with dataless files left in the cloud.
   It checks again before it saves, so nothing read from a file that went to the cloud meanwhile is committed, and a file that goes to the cloud while it's read counts as skipped.
   presence(of:) answers present, absent, or in the cloud, and only an absent file counts as missing.
+  In a synced library Remove Download leaves nothing in a file's place, so fileInCloud(of:reading:) also names a file that the sync has still to fetch (`SyncPlaceholder.missingContent(at:contentFile:)`).
   Each pass counts the books it left in its CloudSkips.
 - How others observe it: a pass that skipped any book writes one MAINTENANCE_SKIPPED_IN_CLOUD line, and Redo Text Extraction also says how many in Storage settings' status line (`textReextractionOutcome(skippedInCloud:heldByEdits:unread:)`).
   A skipped book is caught up the next time its files are on this Mac, and a reader that downloads a book rebuilds its outdated cache as it loads.

@@ -31,30 +31,30 @@ final class PagesUpgradeTests: XCTestCase {
 
     // MARK: - The Versions
 
-    /// The page reader's version each format with pages is at: EPUB at 1.0.3,
-    /// HTML at 1.0.5 (reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and ISO-2022-JP
-    /// declarations), plain text at 1.0.1 (the same), rich text (.rtf and .rtfd), read by TextMouth's own reader
+    /// The page reader's version each format with pages is at: EPUB at 1.0.4 (a picture alone in a table cell, B171),
+    /// HTML at 1.0.6 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
+    /// ISO-2022-JP declarations), plain text at 1.0.1 (those declarations), rich text (.rtf and .rtfd), read by TextMouth's own reader
     /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
     /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
     /// with its table styles and document defaults, and its symbols by font,
     /// since) and Word 2003 XML (.wordml, read by its own reader since FMT53,
     /// with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
-    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.2 (a page file's pages preserve words, B73, and
-    /// begin at theirs in Chinese, Japanese, and Thai too, B81),
-    /// DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
+    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.3 (a page file's pages preserve words, B73, and
+    /// begin at theirs in Chinese, Japanese, and Thai too, B81, and a picture alone in a table cell, B171),
+    /// DAISY at 1.0.2 (empty pages numbered through all of a book's files, B171's pictures too, and DAISY 3's pictures and links by their words, B194), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
     /// story's order, DR14), and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
-        case .epub: return "1.0.3"
-        case .html: return "1.0.5"
+        case .epub: return "1.0.4"
+        case .html: return "1.0.6"
         case .txt: return "1.0.1"
         case .rtf, .rtfd: return "1.2.0"
         case .doc, .docx, .wordml: return "1.3.0"
         case .odt: return "1.1.0"
-        case .mobi: return "1.1.2"
+        case .mobi: return "1.1.3"
         case .braille: return "1.3.0"
-        case .daisy: return "1.0.1"
+        case .daisy: return "1.0.2"
         case .picture, .comic: return "1.1.0"
         default: return "1.0.0"
         }
@@ -63,9 +63,10 @@ final class PagesUpgradeTests: XCTestCase {
     /// Only the formats that gained pages have a page reader; every other
     /// format has none, so no book of it is ever read again for pages. EPUB
     /// and HTML, whose shared converter changed a heading's label, then
-    /// stopped taking "Page" alone for a page's label, and then took a
-    /// leading "Page" off every label, are at 1.0.3 (HTML went on to 1.0.4 and
-    /// plain text to 1.0.1 with the text decoder's new steps); the others have not
+    /// stopped taking "Page" alone for a page's label, then took a leading
+    /// "Page" off every label, and then kept a table cell's lone picture, are
+    /// at 1.0.4 (HTML was at 1.0.4 already, and plain text at 1.0.1, with the
+    /// text decoder's new steps); the others have not
     /// changed since they gained pages, except rich text and Word 97-2003, which
     /// went to TextMouth's own readers at 1.1.0.
     func testOnlyTheFormatsWithPagesHaveAPageReader() {
@@ -97,8 +98,9 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.3, so a book any earlier reader stamped is
-        // behind it.
+        // An EPUB's is 1.0.4, which differs from 1.0.3 only for a book with
+        // tables read with commas (`TableCellPictureRereadTests`), so a book
+        // any earlier reader stamped is behind it.
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
@@ -135,7 +137,7 @@ final class PagesUpgradeTests: XCTestCase {
         for (stored, outdated) in [
             ("1.0.0+failed-once", true), ("1.0.0+failed", false), ("9.0.0+failed-once", false), ("0.9.0+failed", true),
         ] {
-            XCTAssertEqual(PageReaderVersions.isOutdated(format: .pdf, stored: stored), outdated, "stored \"\(stored)\"")
+            XCTAssertEqual(PageReaderVersions.isOutdated(format: .pdf, stored: stored, tables: nil), outdated, "stored \"\(stored)\"")
         }
         XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: true, previous: nil), "1.0.0+failed-once")
         XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: true, previous: "1.0.0+failed-once"), "1.0.0+failed")
@@ -1179,7 +1181,7 @@ final class PagesUpgradeTests: XCTestCase {
 
     /// The stamp of a page reader earlier than any format's now, as a book
     /// carries once its format's reader has changed (V05): "0.9.0" stands
-    /// for "1.0.2" once the reader is "1.0.3".
+    /// for "1.0.3" once the reader is "1.0.4".
     private static let earlierReader = "0.9.0"
 
     /// The EPUB sample's text with pages as an earlier page reader wrote

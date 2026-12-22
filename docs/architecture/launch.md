@@ -69,9 +69,11 @@ An unreadable index skips all of this and enters recovery instead (see [Index-wr
 - Library sync: once the library is loaded, LibraryViewModel hands SyncCenter the library (install(host:dataDirectory:)); with no sync folder set up it does nothing, and otherwise it starts the launch sync ([Library sync](state/library-sync.md)).
 
 ## Recently Deleted
-<!-- id: phone-removal-receipts; keys: removing.json, entry.json, deleting.json, recover; src: TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+<!-- id: phone-removal-receipts; keys: removing.json, entry.json, deleting.json, recover; src: TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/RemovalWording.swift -->
 
 Only the phone installs `RecentlyDeletedBooks`.
+On the phone every question before a deletion ends with `RemovalText.playbackStops(title:)` while the playing book is among its books, since its reader closes first (`LibraryViewModel.deletionMessage(_:deleting:)`).
+So do the hints of Replace Existing and Remove Download (B192).
 Each removal owns a new directory under `RecentlyDeleted`, even for a book removed twice.
 `removing.json` records the book, folder ID, path within the package and deadline before the rename.
 A successful index save for the batch lets the store commit the receipt as `entry.json`.
@@ -264,4 +266,5 @@ Two AppKit facts, shown by probes in real AppKit (Scripts/test/quit-while-held.p
 <!-- id: ogg-conversion-at-launch; keys: Ogg, Vorbis, audio conversion, once per library; src: TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift -->
 
 convertOggBooksOnce runs beside the launch passes, once per library (preference `library.oggAudioConvertedVersion.<identity>`), a book at a time through OggConversionProgress.enqueue, each committed on the manifest sessions' queue (B06).
+It goes by the files' names (`ImportAudioConverter.isOgg(_:)`): any other file that holds Opus or Vorbis waits for its book's first Play (see [A library book's audio converted](state/imports-audio-temporary-names.md#a-library-books-audio-converted)).
 

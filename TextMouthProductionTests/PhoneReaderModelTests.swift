@@ -141,6 +141,17 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(model.state?.steps, PhoneSkipPair(forward: .paragraph, backward: .paragraph))
     }
 
+    /// The screen draws anew as a book turns out to be read without its
+    /// file, and again as the file comes (FR115).
+    func testTheSnapshotTellsOfAMissingFile() {
+        let (_, reader) = makeModel()
+        let before = PhoneReaderSnapshot(of: reader)
+        reader.missingFiles = .undownloadedFile
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before)
+        reader.missingFiles = nil
+        XCTAssertEqual(PhoneReaderSnapshot(of: reader), before)
+    }
+
     /// Invoke the actual named actions on a paused book, then replay a
     /// stale action. A second skip leaves both primary steps alone.
     func testSecondaryActionMovesByItsOwnStep() throws {

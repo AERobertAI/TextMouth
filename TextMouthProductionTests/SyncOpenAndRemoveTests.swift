@@ -241,6 +241,52 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         XCTAssertNotNil(reader.cloudPhase, "the reader shows the download")
     }
 
+    /// A book whose whole package was gone couldn't be opened. Once a sync
+    /// has made its placeholder again (B173), the reader that failed fetches
+    /// the book, with nothing asked of the listener; so does one whose load,
+    /// begun while the package was gone, has yet to fail.
+    func testAReaderThatFailedFetchesTheBookOnceItsPlaceholderIsBack() throws {
+        for isStillLoading in [false, true] {
+            let book = try makePlaceholder("Package Gone \(isStillLoading)")
+            let aside = book.tmbDirectory.appendingPathExtension("aside")
+            made.append(aside)
+            try FileManager.default.moveItem(at: book.tmbDirectory, to: aside)
+            let fetches = makeFetches()
+            let started = expectation(description: "the fetch starts once the placeholder is back")
+            let reader = openPlaceholder(book, fetches: fetches, started: [started])
+            if !isStillLoading {
+                XCTAssertTrue(waitUntil(timeout: 20) { reader.errorMessage != nil }, "a book without a package was opened")
+            }
+            XCTAssertEqual(reader.isLoading, isStillLoading)
+            XCTAssertEqual(fetches.askedBooks, [])
+
+            try FileManager.default.moveItem(at: aside, to: book.tmbDirectory)
+            reader.libraryViewModel.bookUpdates.packagesCameBack([book.id])
+
+            wait(for: [started], timeout: 20)
+            XCTAssertEqual(fetches.askedBooks, [book.id])
+            XCTAssertNil(reader.errorMessage)
+            XCTAssertNotNil(reader.cloudPhase, "the reader shows the download")
+        }
+    }
+
+    /// A reader that has the book goes on reading when the book's package,
+    /// deleted meanwhile, is a placeholder again (B173): it fetches nothing.
+    func testAReaderWithTheBookReadsOnWhenItsPlaceholderIsBack() throws {
+        let book = try makePlaceholder("Read On")
+        try Fetches.bringFiles(into: book.tmbDirectory)
+        let fetches = makeFetches()
+        let reader = openPlaceholder(book, fetches: fetches, started: [])
+        XCTAssertTrue(waitUntil(timeout: 20) { reader.content != nil }, reader.errorMessage ?? "the book did not open")
+        try FileManager.default.removeItem(at: book.tmbDirectory.appendingPathComponent(SyncPlaceholder.defaultContentName))
+
+        reader.libraryViewModel.bookUpdates.packagesCameBack([book.id])
+
+        XCTAssertFalse(reader.isLoading)
+        XCTAssertNotNil(reader.content)
+        XCTAssertEqual(fetches.askedBooks, [])
+    }
+
     /// Were the reader asked to load again while its fetch runs (a retry, a
     /// library change), the first fetch is ended before the second begins:
     /// two fetches of one book never run at once. The reader cancels its

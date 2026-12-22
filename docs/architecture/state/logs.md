@@ -42,6 +42,8 @@ The diagnostic logs.
   - name a feed by its host, never its whole address, which can carry a private feed's token,
   - and give book titles only in event lines.
 
+  A line is English in every interface language: a count or a number is written plainly (`CountWording.englishSeconds(_:)`), never as the interface writes it, and only an error's own description is logged as it comes.
+
   LogContentPolicyTests scans the source, read through AppSourceFile (TextMouthProductionTests/SourceScanTestSupport.swift) as UncheckedConcurrencyPolicyTests reads it, for calls that break these rules, and fails when
   - any file but DiagnosticLog.swift calls TextMouthPaths.appendLog,
   - or any file but TextMouthPaths.swift calls LogWriter.shared.append.
@@ -68,11 +70,11 @@ The diagnostic logs.
     - KEEP_ON_MAC, for keeping and stopping and for a Kept Books.json or Keep Reading List Books.json that can't be read or saved,
     - and KEPT_BOOK_DOWNLOAD_STARTED, KEPT_BOOK_DOWNLOAD_FAILED, and KEPT_BOOK_DOWNLOAD_FINISHED, for the downloads a keep or a refresh starts,
     - and DOWNLOAD_SKIPPED_NO_ROOM, once for each book a download plan left out for want of free space (the origin and the title; logged again only after the book next starts), the only record of a book the listener kept themselves, since VoiceOver hears of the reading list's alone.
-  - The reader: READER_DOWNLOAD_STARTED, READER_DOWNLOAD_FINISHED, READER_DOWNLOAD_FAILED, READER_DOWNLOAD_CANCELLED, READER_READ_REFUSED, WORKING_COPY_MADE, WORKING_COPY_SKIPPED, WORKING_COPY_REMOVED, WORKING_COPY_LEFT, and WORKING_COPIES_SWEPT.
+  - The reader: READER_DOWNLOAD_STARTED, READER_DOWNLOAD_FINISHED, READER_DOWNLOAD_FAILED, READER_DOWNLOAD_CANCELLED, READER_READ_REFUSED, READER_SAVED_TEXT, READER_SAVED_TEXT_REFUSED, WORKING_COPY_MADE, WORKING_COPY_SKIPPED, WORKING_COPY_REMOVED, WORKING_COPY_LEFT, and WORKING_COPIES_SWEPT.
   - Maintenance: MAINTENANCE_SKIPPED_IN_CLOUD, one line for each pass that left books in the cloud.
   - Package records: BOOK_RECORD_IN_CLOUD, once for each book whose saves go to library.json alone while its record is only in the cloud.
   - The data directory: DATA_DIRECTORY_FOUND, DATA_DIRECTORY_AVAILABLE, DATA_DIRECTORY_UNAVAILABLE, DATA_DIRECTORY_UNMOUNTED, DATA_DIRECTORY_LOST, DATA_DIRECTORY_MOVE, DATA_DIRECTORY_SWITCH, LIBRARY_IDENTITY, and LIBRARY_SESSION.
-    Beside them are LIBRARY_COMPARED, CONFLICT_COPY_FOUND, SUBSTITUTIONS_FILE, and READING_STATS_FILE.
+    Beside them are LIBRARY_COMPARED (the differences, and the files and index rows it could not read, B97), CONFLICT_COPY_FOUND, SUBSTITUTIONS_FILE, and READING_STATS_FILE.
 
 ### Log tags for recovery and sync
 <!-- id: logs-repair-610; keys: package, baseline, registers; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
@@ -103,12 +105,12 @@ The diagnostic logs.
 - Audio editing:
   - AUDIO_EDITS_FILE, for an edit history that can't be used, preserved beside itself, which never quotes the history, since it can hold chapter titles;
   - AUDIO_EDITS_SAVED, for edits saved into a book's audio;
-  - AUDIO_ORIGINALS_SWEPT and AUDIO_ORIGINAL_REMOVAL_FAILED, for the originals of recordings and edited audiobooks the policy deleted or couldn't;
+  - AUDIO_ORIGINALS_SWEPT and AUDIO_ORIGINAL_REMOVAL_FAILED, for the originals of recordings and edited audiobooks the policy deleted or couldn't, the first also for the half-written files of stopped edits;
   - AUDIO_FILTERS_FILE, for the filter presets' file, unusable or only in the cloud;
   - AUDIO_EDIT_CACHES_SWEPT, for the folders a crash, or a quit with editors open, left in this Mac's audio editing caches, removed at launch;
   - AUDIO_MARKERS_NOT_WRITTEN, for a render whose WAVE, AIFF, or CAF file could not be given its chapter markers, naming the file and an error, never a folder;
   - AUDIO_CHAPTERS_NOT_KEPT, for a converted .m4a whose source's chapters could not be written into it, naming the file and an error's domain and code;
-  - and AUDIO_EDITOR, for a book the editor couldn't open, a save or an export it couldn't finish, and markers it couldn't keep, naming an error by its kind, never by a path.
+  - and AUDIO_EDITOR, for a book the editor couldn't open, a command it couldn't carry out, a save or an export it couldn't finish, and markers it couldn't keep, naming an error by its kind, never by a path.
 
 ### Log tags: feeds
 <!-- id: log-tags-feeds; keys: FEED_SUBSCRIBED, FEED_DOWNLOAD_STARTED, FEED_ITEM_PLAYED, FEED_RULE_DOWNLOADS, FEED_DELETED, Delete Feed; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Services/Feeds/FeedNewestRule.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
@@ -148,6 +150,7 @@ The diagnostic logs.
 
 - Export and edited text:
   - BOOK_EXPORT and BOOK_EXPORT_FAILED, for how an export ended and each file it couldn't write;
+  - BOOK_EXPORT_PICTURES, for the pictures an EPUB was written without, each with why;
   - TEXT_EDIT_ADOPTED, TEXT_EDIT_REFUSED, TEXT_EDIT_SOURCE_CHANGED, and TEXT_EDIT_FAILED, for an edit taken, refused, left because the book's own file or its transcript changed too, or one that couldn't be read or committed;
   - TEXT_EDIT_HELD, for a rebuild refused over an edit not taken;
   - `TEXT_CACHE_FAILED`, with the title, the reason the text couldn't be made and, for a launch failure, when to retry;

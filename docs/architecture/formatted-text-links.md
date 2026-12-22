@@ -20,8 +20,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
 - `webView(_:decidePolicyFor:)` cancels every navigation but the view's own load, so the view never goes anywhere, and hands the address of a `.linkActivated` one to `linkPressed(_:)`.
   A press while a question is shown is passed over.
   With the setting on (`Links.asksFirst`) the link becomes `linkQuestion`; with it off, `Links.open` opens it at once.
-- The alert is `formattedTextLinkQuestion(of:)`, on both apps: Cancel first and the default button (Return), Escape cancels, and Open has no key.
-  Its `presenting:` hands Open the link the alert was shown for (`openAskedLink(_:)`), and `endLinkQuestion()` ends the question for Cancel, Escape, or the alert going away.
+- The alert is `formattedTextLinkQuestion(of:)`, on both apps: Cancel comes first and has Return and Escape, and Open has no key.
+  The Mac's is [`alertWithSafeKeys`](state/windows-sheets.md#escape-in-mac-sheets), whose action holds the link; the iPhone's is SwiftUI's, whose `presenting:` hands it over.
+  So Open opens the link the alert was shown for (`openAskedLink(_:)`), and `endLinkQuestion()` ends the question for Cancel, Escape, or the alert going away.
   SwiftUI sets `isPresented` to false as a button is pressed, in an order it does not document; before the check's fix Open read `linkQuestion` back and could open nothing.
 - The repeat guard (`isRepeatedPress`, 1 second, a guess) applies only while the question is off: the second click of a double click on a link just opened is passed over.
   Before the check's fix it applied after Cancel too, so a press soon after Cancel was thrown away without a word.

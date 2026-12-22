@@ -132,10 +132,10 @@ final class FullSummaryActionTests: XCTestCase {
             XCTAssertTrue(
                 waitUntil(timeout: 5) {
                     MenuVisibilityManager.bringItemsUpToDate(in: mainMenu)
-                    return full.badge?.stringValue == (FrontWindowKind.shared.kindWithKeyboard == kind ? keys : nil)
+                    return full.badge?.stringValue == (FrontWindowKind.shared.kind == kind ? keys : nil)
                 },
                 "\(fullTitle) says \(String(describing: full.badge?.stringValue)) with "
-                    + "\(String(describing: FrontWindowKind.shared.kindWithKeyboard)) in front"
+                    + "\(String(describing: FrontWindowKind.shared.kind)) in front"
             )
             XCTAssertEqual(full.keyEquivalent, "", "\(fullTitle) shows a key equivalent")
             XCTAssertEqual(full.isEnabled, brief.isEnabled, "\(fullTitle) is not enabled as \(briefTitle) is")

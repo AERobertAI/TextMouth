@@ -9,8 +9,10 @@ import Foundation
 ///
 /// The passage starts at the start of the sentence at the reading position,
 /// so a person who pauses and moves to it hears the sentence just spoken
-/// first. It holds up to the Mac's 20,000 characters, and ends on a whole word
-/// by the Mac's own rule (`VisibleTextWindowPolicy`).
+/// first. A heading is a sentence of its own (B158): the passage starts with
+/// it while the place is in it, and past it with the sentence spoken since.
+/// It holds up to the Mac's 20,000 characters, and ends on a whole word by
+/// the Mac's own rule (`VisibleTextWindowPolicy`).
 enum PhonePassagePolicy {
     /// What happened, that may change the passage.
     enum Event: Equatable, Sendable {

@@ -15,7 +15,7 @@ A transcript is a book's text too:
 - a transcription's TRANSCRIPTION_STARTED line names the book and the language, and the line that ends it, TRANSCRIPTION_FINISHED, TRANSCRIPTION_CANCELLED, or TRANSCRIPTION_FAILED, the seconds it took and the words it found, or why it failed, never a word heard,
 - the TRANSCRIPT_CLEANUP_RULES, TRANSCRIPT_CLEANED_UP, and TRANSCRIPT_CLEANUP_UNDONE lines of a cleanup give counts and file names, never the words it changed or its rules,
 - an AUDIO_EDITS_FILE line, for an audio edit history that can't be used, never quotes the history, which can hold chapter titles,
-- and an AUDIO_EDITOR line, for an editor that couldn't open a book or finish a save or an export, names the error by its kind, never by a file's path.
+- and an AUDIO_EDITOR line, for an editor that couldn't open a book, carry out a command, or finish a save or an export, names the error by its kind, never by a file's path; for an edit that doesn't fit the audio it adds why, in times alone.
 
 A feed is named by its host, never by its whole address, which can carry a private feed's token.
 
@@ -33,6 +33,7 @@ textmouth_debug.log, the main log.
 - and one FINISHED_BOOKS_AT_END line counts the finished books the one-time move put at their ends, those waiting for a later launch, and those it could not place.
 
 Every ZIP import of several books ends with a ZIP_IMPORT_FINISHED line naming the archive, with the books imported, skipped as duplicates, failed, and imported without all their text, whether Cancel stopped it, and the files it passed over by kind, as in "notBooks=176 (wma 176)".
+An IMPORT_NOTICE line names each book whose import had something to tell, by its file's name, or a book package by its title, since an alert about many books names only some of them.
 Its MOVE_SHEET_SHOWN line tells of the Move to Folder or Move to Library sheet appearing, with how many places it lists and how many items it moves, as in "MOVE_SHEET_SHOWN: Move to Folder lists 5 place(s) for 2 item(s)", never a title or a path.
 Its LIBRARY_ROWS_KEPT line tells, when library.json is read, how many of its rows need a newer TextMouth and are kept as they are, and its ASYNC_TIME_LIMIT line of an audio read that passed its limit and was abandoned, naming no file or title.
 On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the editor that could not be kept on the device, naming the draft's file by its kind and the book's identifier, with the system's reason, and never the text (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).

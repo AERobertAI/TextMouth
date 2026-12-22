@@ -1,0 +1,71 @@
+# Library sync: what each device holds
+<!-- id: library-sync-devices; keys: FR43, In Cloud, lost package, Keep on All Devices, Remove Download, sweep; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/KeptBooks.swift -->
+
+Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
+
+What puts a synced book's files on a device or takes them off: a package deleted in Finder, a kept book, and Remove Download.
+A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
+
+## A book whose whole package is gone
+<!-- id: sync-lost-packages; keys: B173, LostPackages, returnLostPackages, putBackLostPackages, neverRead, restored iPhone, deleted in Finder, LostPackageTests; src: TextMouth/ViewModels/LibraryViewModel+LostPackages.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouthProductionTests/LostPackageTests.swift -->
+
+Without a package a book has no pointer, so it could be neither opened nor downloaded: after its deletion in Finder, or on an iPhone restored from a backup, which holds no downloads.
+A folder left empty, or with nothing but the book's record and Finder's own hidden file, counts as gone too (`LostPackages.isLost`).
+`SyncCenter.returnLostPackages()` gives the book its placeholder again:
+- in every sync that reads the sync folder, before the merge, even when the folder can't be read;
+- when the Mac's TextMouth becomes active, once it has shown a Library window (`LibraryCloudRefresher`); and
+- before Stop Syncing counts the books that only the sync folder has, unless a sync is running, which looks itself.
+
+- `LostPackages.stage` finds them off the main actor and makes each placeholder aside.
+  It leaves out a book the sync folder doesn't hold, as one that another device removed, a feed's item, a book its web address brings, and one whose package is elsewhere in the library or on its way to Recently Deleted.
+  While a folder of the library can't be read it makes none, since what is missing may be there.
+- `putBackLostPackages` puts them in their places in one step on the main actor, with one change of the list and one save, on disk at once.
+  It looks again first: a book being moved, read again or written waits for the next look, and so do all while an import runs.
+  Nothing is replaced but such a folder.
+- The row keeps its place, bookmarks and choices, and forgets what a reading recorded (`neverRead(at:holding:among:)`), so the first reading takes the text edited on any device.
+- On the Mac such a book gets Remove Download's mark, unless it is kept.
+- A reader that couldn't open the book loads it then (`packagesCameBack`), and an open audiobook downloads as it plays on (`chapterHasFileOnlyInCloud`).
+- A folder can be renamed or moved while a book in it has no package: only the book's row goes along (`LibraryTransitionDiskWork.perform`).
+  One whose disk is away still stops the edit.
+- On a restored iPhone the row of a book that another device has removed since gets no placeholder.
+  Its removal names its file anew first (`takePackage`), since such a row names the app's old folder.
+
+## Keep on All Devices and the downloads after a sync
+<!-- id: library-sync-keep-downloads; keys: SyncBookField.keep, KeptBooks, keptBookIDs, setKeep, downloadEvictedKeptBooks, allowsDownloads, usesAnyConnection, Low Data Mode; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Feeds/NetworkReachability.swift -->
+
+Keep on All Devices is a register, `SyncBookField.keep`, `true` or `false`, stamped by `SyncCenter.setKeep(_:for:)` when a person chooses.
+`SyncProjection.of` never projects it and `SyncMerge.apply` applies it to no row, so it lives only in the registers and the folder, and adds no key to library.json, config.json, or bookInfo.json (R5).
+`SyncCenter.keptBookIDs` hands the set to `KeptBooks.setSyncedBooks`, and `KeptBooks.isKept` answers for the person's own keeps, the reading list's, and these.
+
+After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `downloadEvictedKeptBooks(in:afterSync: true)`:
+- it downloads kept and listed books that are only in the cloud here, one at a time, as many as fit in the free space less 1 GB (`downloadWhatFits`, sized from the manifests by `StoreBookStorage.bytesToDownload`);
+- `mayDownload` is `SyncCenter.mayDownload(asked:)`, `NetworkPathReport.allowsDownloads`, under [The moments](library-sync-store.md#the-moments).
+  By default it needs a satisfied path that is neither expensive nor constrained, so it starts on Wi-Fi or Ethernet with Low Data Mode off and waits otherwise;
+  nothing starts before the first path report, except after Sync Now;
+- a library in a cloud folder is left to the cloud refresher, and a synced library to this call alone;
+- the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
+
+## Freeing a synced book
+<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; status: incomplete; issues: B203; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
+
+`StoreRemoval.removeDownload(of:bookID:mayDownload:)` frees a book's own files (`StoreBackup.role` content) and leaves the record, the text, and every other file.
+Never the last copy.
+In order, each step before the next:
+- the pointer names this store and a manifest; the manifest read from the folder is what its name says;
+- every blob and the manifest are listed and `uploadState` is `.uploaded` (not `.uploading`, not `.notReported`), then each file here that would go is the manifest's by size and SHA-256;
+- each blob is read back into staging and matches the manifest;
+- the files are listed again and compared by size, time, and file number, and `FreeingCheck.current` is asked (the library's protections, row, setting, sync on, `maySyncNow`, on the main actor);
+- the pointer is written with the files away, then the entries are removed, then the folder's copies of the blobs are evicted.
+A refusal is a `SyncRemovalRefusal`, with the package unchanged; `SyncWording.removalRefusal` says it.
+`mayDownload` is false on a costly path, checked before anything is hashed.
+
+`SyncCenter.removeBookDownload` refuses while the backup has the book queued or awaiting its upload record, and unless the registers hold its content (`backupForbidsFreeing`).
+`StoreBackup.back(up:)` refuses a package whose pointer says a file is away, and `markUploaded` takes each file's `onThisDevice` from the files found.
+`StoreRemoval` refuses, as for a book changed here, while a track deleted here has not gone up as a deletion, since nothing could tell the two apart afterwards.
+Another file deleted here, such as a transcript, stays deleted through Remove Download and Download Now, and the next backup uploads that (B38).
+`BookCloudStorage.removeDownloadAsync` is the seam; `StoreBookStorage` answers it, refusing a book being fetched, and with sync off in a local library.
+
+The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `removalsBeganAt`, with `freedOnPurpose`: machine-local keys, never in config.json.
+`SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
+`LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
+`downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books deleted in Finder among them (B149).

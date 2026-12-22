@@ -40,5 +40,5 @@ The iPhone gives these sentences too, and one more for a book that needs one of 
     - The other reasons are listed in [Settings](settings-braille.md).
   - For a translation that TextMouth stopped on, for passing one of the helper's limits (see [Where TextMouth keeps your library](helper-programs.md)): "TextMouth stopped the braille translation because it ran longer than 11 seconds."
     - The 11 seconds are the 10 allowed plus a share for the book's size.
-    - The reasons are the watchdog's, listed under "Converting X was stopped because ..." in [Adding books](adding-books.md).
+    - The reasons are the watchdog's, listed under "Converting X was stopped because ..." in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#importing-audio-that-textmouth-converts).
   - For a translation that failed any other way, because the helper is missing, could not start, ended with an error, or wrote output that does not match what it was given: "TextMouth could not translate this braille."

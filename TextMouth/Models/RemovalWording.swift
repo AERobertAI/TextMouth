@@ -18,6 +18,15 @@ enum RemovalText {
         InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
     }
 
+    /// What the question before a deletion adds while the book or episode
+    /// titled `title`, one of those that go, plays: "“Ep. 368” stops playing."
+    /// The hint of a button that replaces the book, or removes its download,
+    /// adds it too.
+    static func playbackStops(title: String) -> String {
+        // Translators: Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. Also the last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.
+        InterfaceText.line("removal.playbackStops", "“\(title)” stops playing.")
+    }
+
     /// `title` as a question: "Move Book to Trash?".
     static func question(_ title: String) -> String {
         // Translators: Makes a title into a question, such as the title of a removal confirmation: "Move Book to Trash?". %@ is the title without its question mark.

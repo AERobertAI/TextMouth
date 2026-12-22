@@ -174,7 +174,8 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - In EPUB, HTML, Word, rich text, OpenDocument, web archive, DAISY and Markdown books, TextMouth reads a table one row at a time, with a pause after each row.
 - In books you add from 0.6.9 on and new feed articles, a comma and a space separate the cells.
   A row with Name and Date reads "Name, Date".
-  An empty cell, one holding only a no-break space or a picture without a description adds nothing.
+  An empty cell, or one holding only a no-break space, adds nothing.
+  A picture alone in a cell is a paragraph of its own after its row, silent until it has a [description](describing-pictures.md).
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
 - Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
   To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in Storage settings, on the Mac or the iPhone.
@@ -183,12 +184,15 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - Update every device, since an older version reads a new Markdown or Word book's tables with spaces.
 
 ## The 64 MB limit
-<!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->
+<!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouth/Parsers/DAISYParser.swift -->
 
 - A presentation, workbook, or iWork document is held to the same text limit, and a PowerPoint 97-2003 file may be up to 256 MB, since its pictures are read with it.
-- A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
+- A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, a FictionBook, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
 - For a Kindle book the limit is on its text.
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
+- Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
+  An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
+  In a ZIP that a password protects, each file may hold up to 256 MB.
 - For an .rtfd the limit is on its text file, TXT.rtf, alone: the attachments are not read, and do not count toward it.
 
 ## How the Library window names a format
@@ -198,11 +202,13 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   - "Rich Text" for an .rtf.
   - "Rich Text with Attachments" for an .rtfd.
   - "Word 97-2003 Document" for a .doc or .dot.
-  - "OpenDocument Text" for an .odt or .ott.
+  - "OpenDocument Text" for an .odt, .ott, or .fodt.
   - "Word 2003 XML", "Web Archive", and "SSML" for those formats.
+  - "FictionBook" for an .fb2.
   - "Kindle Book (MOBI)" for a .mobi, .prc, .azw, or .azw3.
   - "Kindle Book (KFX)" for a .kfx, .kfx-zip, or .azw8.
   - "Braille" for a BRF, BRL, or PEF.
+  - "WebVTT", "SubRip", "LRC", and "TTML" for a caption file.
   - "Presentation" for a PowerPoint or OpenDocument deck, "Spreadsheet" for an Excel or OpenDocument workbook, and "CSV" for a .csv or .tsv.
   - "Pages Document", "Keynote Presentation", and "Numbers Spreadsheet" for those files.
 - A Word template or macro document says "Word Document", and a DTBook says "DAISY".

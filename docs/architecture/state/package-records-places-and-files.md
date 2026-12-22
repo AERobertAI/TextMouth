@@ -80,7 +80,8 @@ That heading's start is carried like a place, and a new heading there takes the 
 Among several, the label decides, then the level, so a re-levelled heading keeps its skip.
 Failing that, the one new heading of its level with its label takes the skip unless the diff makes it another section; otherwise the skip waits, unchanged.
 The relocator takes both texts' headings together, or neither (the initializers for places alone let every skip wait).
-Its relocate(_:movedAt:) takes the time of the move, which a moved position takes as its date, and returns the places to save (anchors captured anew), how each was found, and the counts for the PLACES_RELOCATED line (Counts.logLine(title:)).
+Its relocate(_:) returns the places to save (anchors captured anew), how each was found, and the counts for the PLACES_RELOCATED line (Counts.logLine(title:)).
+A moved position's date is `ReadingPosition.dateOnceMoved` ([its rule](package-records.md#the-reading-state-of-a-record-and-its-row)).
 The findings and counts cover only the skips kept.
 It shares BookWords.landing and TextAnchorFinder.settled and onlyBestSpot with the finder.
 
@@ -88,8 +89,10 @@ It shares BookWords.landing and TextAnchorFinder.settled and onlyBestSpot with t
 <!-- id: moving-places-when-rebuild-writes; keys: place snapshot, snapshot recovery, text cache rebuild, rebuild snapshot; src: TextMouth/Services/PlaceSnapshots.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 Moving them when a rebuild writes the text (T06, branch D): MarkdownCacheService.writeCache(for:) copies the old content.md and the book's places aside before it writes (PlaceSnapshot.keep, in MachineLocalPaths.placeSnapshots).
-After writing it moves the places with PlaceSnapshot.movePlaces(to:at:), through PlaceRelocator.relocate(_:from:to:movedAt:), which builds a relocator only when some place does not stand.
-Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, or one whose new text is unchanged.
+After writing it moves the places with PlaceSnapshot.movePlaces(to:), through PlaceRelocator.relocate(_:from:to:), which builds a relocator only when some place does not stand.
+The copy also holds how the old text reads its tables, taken from the package's record and not from the book's row: a re-read has already given the book its new reading by then (B92).
+Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, one whose new text is unchanged, or a spreadsheet whose text came from another device and was never read here (`Book.recordsNoReadingHere`, FR58).
+Such a spreadsheet's places are found in their cells when it is opened.
 The moved places travel in GeneratedCache.movedPlaces and BookContentAnalysisService.Result.movedPlaces.
 The batch, Redo Text Extraction, the statistics pass, a re-read in another encoding (readTextAgain, in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md)), and the reader commit them with LibraryPersistenceService.saveContentAnalysis(…movedPlaces:).
 Book.takeMovedPlaces(original:moved:) guards them: it compares each place as stored (the record and the row keep dates to the second, so a place saved during the session would otherwise never equal its stored copy and silently not move).
@@ -113,7 +116,7 @@ The next launch's recovery of a committed text cache (committedTextCache) reads 
 ### Moving places at every load and Edit Text edit
 <!-- id: moving-places-at-every-load; keys: edit session, open cursor, load check, edit snapshot; src: TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/FineWords.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
-Moving them at every load and at every Edit Text edit (T06, branch E): PlaceRelocator.relocate(_:within:movedAt:) checks the places at every load, with no old text, and returns nil when every place stands, by direct checks only.
+Moving them at every load and at every Edit Text edit (T06, branch E): PlaceRelocator.relocate(_:within:) checks the places at every load, with no old text, and returns nil when every place stands, by direct checks only.
 Places nothing finds stay exactly as saved, numbers and words, so a later text that has the words again can find them (keepingPlacesNothingFound), and a skip with no saved words whose heading no longer exists waits, as it does at a rebuild.
 ReaderViewModel.readContent runs the check off the main thread.
 LoadedContent.movedPlaces is a list: the edit's moves, then a rebuild's, then the check's, which showLoadedContent takes in order through takeMovedPlaces(_:).
@@ -170,7 +173,7 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   It also keeps one that TextMouth wrote from an edited transcript but that reads differently from the text written from that transcript (unwrittenTextNeedsKeeping, which compares reading text, so escapes and paragraph breaks alone keep nothing).
   When that copy cannot be made it throws TranscriptTextError.textNotKept and leaves content.md as it is, as it leaves one only in the cloud (a rewrite so left is logged and tried again at the book's next open).
   TranscriptStore.takeEdit writes an edit of the text into transcript.json (see [Edited text](text-caches-rereads-edits.md)).
-  TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcript-cleanup.md)).
+  TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:expecting:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcript-cleanup.md)).
   A cleanup reads transcript.json with dataless files left in the cloud, and goes on only while it still holds the transcript the sheet previewed (TranscriptCleanupError.transcriptChanged) and the rules change something.
   It writes the bytes it read to transcript.json.before-cleanup, replacing an earlier copy.
   It rewrites each sentence a rule changed (TranscriptCleanup, through TranscriptSentence.rewrite(as:), which TranscriptEditing.apply shares), records cleanedUp, and installs the result as a transcription installs one (install).

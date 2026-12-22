@@ -742,6 +742,77 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(try scene.folder.entries(), [copy.tmbDirectoryName])
     }
 
+    /// On the iPhone a played book stays open behind the Library, so Replace
+    /// Existing closes its reader itself, and the new copy keeps the place
+    /// the reader saved as it closed (B192). An export refuses the answer
+    /// before that, and a reader still open refuses it after.
+    func testReplaceClosesTheReaderItselfOnTheIPhone() throws {
+        let scene = try makeScene()
+        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
+        scene.model.library = Library(books: [atlas.existing])
+        useAfterImportingBehavior(.keepOriginal)
+        scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+        let id = atlas.existing.id
+        scene.model.openBookIDs = [id]
+        var toldToClose: [UUID] = []
+        let closes = LockedValue(false)
+        scene.model.readerCloser = { [weak model = scene.model] bookID in
+            toldToClose.append(bookID)
+            guard closes.value else { return }
+            // The start of "Atlas", in both copies' text.
+            model?.updateBook(id: bookID) { $0.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 15) }
+            model?.openBookIDs = []
+        }
+
+        BookExportModel.noteExportStarted([id])
+        let whileExported = scene.model.answerCurrentImportDecision(.replaceExisting)
+        BookExportModel.noteExportEnded([id])
+        XCTAssertEqual(
+            whileExported.failureMessage, DuplicateReplacement.Refusal.inUse(.exporting, title: atlas.existing.title).sentence
+        )
+        XCTAssertEqual(toldToClose, [], "the reader closed for an answer that was refused")
+
+        let whileStillOpen = scene.model.answerCurrentImportDecision(.replaceExisting)
+        XCTAssertEqual(
+            whileStillOpen.failureMessage, DuplicateReplacement.Refusal.inUse(.openInReader, title: atlas.existing.title).sentence
+        )
+        XCTAssertEqual(toldToClose, [id])
+        XCTAssertEqual(scene.model.library.books, [atlas.existing])
+
+        closes.value = true
+        XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        XCTAssertEqual(toldToClose, [id, id])
+        let replaced = try XCTUnwrap(scene.model.bookByID(id))
+        XCTAssertNotEqual(replaced.tmbDirectoryName, atlas.existing.tmbDirectoryName, "the book was not replaced")
+        XCTAssertEqual(replaced.readingPosition?.characterOffset, 15, "the place saved as the reader closed was lost")
+    }
+
+    /// On the iPhone the hint of Replace Existing says that the library's
+    /// copy stops playing, while it plays (B192). No other choice says so.
+    func testReplaceExistingsHintSaysThatTheOldCopyStopsPlaying() throws {
+        let scene = try makeScene()
+        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
+        scene.model.library = Library(books: [atlas.existing])
+        useAfterImportingBehavior(.keepOriginal)
+        scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+        /// The hints of the question's choices while the book `playing` plays.
+        func hints(playing: UUID?) throws -> [String] {
+            scene.model.playingBookID = { playing }
+            return try XCTUnwrap(PhoneImportQuestion.toShow(in: scene.model)).choices.map(\.words.hint)
+        }
+
+        let silent = try hints(playing: nil)
+        let replace = ImportDecisionChoiceWording.replaceExisting.hint
+        XCTAssertTrue(silent.contains(replace))
+        XCTAssertEqual(try hints(playing: UUID()), silent)
+        XCTAssertEqual(
+            try hints(playing: atlas.existing.id),
+            silent.map { $0 == replace ? "\(replace) “Earlier Atlas of Tides” stops playing." : $0 }
+        )
+    }
+
     /// While the library's copy is being transcribed, or its audio edited,
     /// Replace Existing waits too, saying why, and the question stays.
     func testReplaceWaitsWhileTheOldCopyIsTranscribedOrItsAudioEdited() throws {

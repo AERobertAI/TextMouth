@@ -255,8 +255,8 @@ extension ReaderViewModel {
         case .bookmark:
             if forward { goToNextBookmark() } else { goToPreviousBookmark() }
         default:
-            // The next move back starts from here (`moveBack(by:saying:)`).
-            lastMoveBack = nil
+            // The next move back counts from where this skip leads.
+            lastJump = nil
             // Time-based skip: calculate character delta from the same formula used
             // for the time display so the displayed time change is always consistent.
             // Time display uses: timeRemaining = totalTime * (remainingChars / totalChars)
@@ -294,42 +294,35 @@ extension ReaderViewModel {
         play()
     }
 
-    /// Jump to the next subheading (level >= 2) after the current position,
-    /// saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`).
+    /// Jump to the next subheading (level >= 2) after the current position
+    /// (`jump(to:)`).
     func nextSubheading() {
         guard content != nil else { return }
-        // `headings` is the book's headings (`content`'s didSet), kept as an
-        // array, so the book's index need not rebuild them for each jump.
-        let allHeadings = headings
-        if let nextIndex = allHeadings.firstIndex(where: {
-            $0.level >= 2 && (
-                $0.chapterIndex > currentChapterIndex ||
-                ($0.chapterIndex == currentChapterIndex && $0.characterOffset > currentCharacterOffset)
-            )
-        }) {
-            let heading = allHeadings[nextIndex]
-            navigateTo(chapterIndex: heading.chapterIndex, characterOffset: heading.characterOffset)
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: Self.nextHeading(
+            in: headings.filter { $0.level >= 2 },
+            chapterIndex: currentChapterIndex,
+            characterOffset: currentCharacterOffset
+        ))
     }
 
     /// Jump to the previous subheading (level >= 2) before the current
-    /// position, saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`).
+    /// position (`jump(to:)`).
     func previousSubheading() {
         guard content != nil else { return }
-        let allHeadings = headings
-        if let prevIndex = allHeadings.lastIndex(where: {
-            $0.level >= 2 && (
-                $0.chapterIndex < currentChapterIndex ||
-                ($0.chapterIndex == currentChapterIndex && $0.characterOffset < currentCharacterOffset - 10)
-            )
-        }) {
-            let heading = allHeadings[prevIndex]
-            navigateTo(chapterIndex: heading.chapterIndex, characterOffset: heading.characterOffset)
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: headingToMoveBackTo(in: headings.filter { $0.level >= 2 }))
+    }
+
+    /// Jump to `heading`, if there is one, and say every heading that begins
+    /// there (`headingAnnouncement(arrivingAt:in:)`). The moves by heading and
+    /// by subheading all go through here, so each of them keeps the place it
+    /// leaves for Go Back (B193).
+    private func jump(to heading: Heading?) {
+        guard let heading else { return }
+        navigatePreservingReturnPosition(
+            chapterIndex: heading.chapterIndex,
+            characterOffset: heading.characterOffset
+        )
+        announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: headings))
     }
 
     /// What VoiceOver hears on arriving at `heading`, one of `headings`, by a
@@ -464,23 +457,58 @@ extension ReaderViewModel {
 
     // MARK: - Moving Back
 
+    /// Where a move back goes, by whatever `find` looks for before a place:
+    /// to the one before the last jump's landing, while that jump is younger
+    /// than `window` or the place still stands where it landed. Otherwise, or
+    /// with none before the landing, to the one before the place being read.
+    ///
+    /// A book that plays reads on from where a jump landed. A second move
+    /// back counted from the place being read would only go back over the
+    /// words spoken since, to where the first one landed (B154, B157).
+    /// Counted from the landing it goes one further, as it does in a paused
+    /// book, and as an audio player's Previous button does. So does a move
+    /// back soon after a move forward, or any other jump.
+    ///
+    /// `find` is also given the grace zone of the place it is asked about
+    /// (`moveBackGraceZone`). A landing has none, so that a heading or a page
+    /// of a word or two is not passed over.
+    func targetOfMoveBack<Target>(
+        within window: TimeInterval,
+        before find: (_ place: TextPlace, _ graceZone: Int) -> Target?
+    ) -> Target? {
+        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        if let last = lastJump, last.place == place || Date().timeIntervalSince(last.time) < window,
+           let target = find(last.place, 0) {
+            return target
+        }
+        return find(place, Self.moveBackGraceZone)
+    }
+
+    /// The one of `headings`, all of the book's or only its subheadings, that
+    /// a move back goes to (`targetOfMoveBack(within:before:)`).
+    private func headingToMoveBackTo(in headings: [Heading]) -> Heading? {
+        targetOfMoveBack(within: Self.headingMoveBackWindow) { place, graceZone in
+            Self.previousHeading(
+                in: headings,
+                chapterIndex: place.chapter,
+                characterOffset: place.offset,
+                graceZone: graceZone
+            )
+        }
+    }
+
     /// Jump backward by sentence or paragraph, whose start `startOf` finds,
     /// and say `announcement`, or the section when the jump leaves the
-    /// chapter. At the book's start it does nothing.
-    ///
-    /// A jump soon after the last goes on from where that one landed: a book
-    /// that plays has spoken a word or two from there by the second press,
-    /// which would otherwise only go back over them.
+    /// chapter. At the book's start it does nothing. A second one soon after
+    /// goes on from where the first landed (`targetOfMoveBack(within:before:)`).
     private func moveBack(by startOf: (String, Int) -> Int, saying announcement: String) {
-        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        var target = previousPlace(before: place, by: startOf)
-        if let last = lastMoveBack, Date().timeIntervalSince(last.time) < Self.repeatedMoveBackWindow {
-            target = previousPlace(before: last.place, by: startOf) ?? target
+        let chapter = currentChapterIndex
+        let target = targetOfMoveBack(within: Self.sentenceMoveBackWindow) { place, _ in
+            previousPlace(before: place, by: startOf)
         }
         guard let target else { return }
         navigateTo(chapterIndex: target.chapter, characterOffset: target.offset)
-        lastMoveBack = (target, Date())
-        if target.chapter == place.chapter {
+        if target.chapter == chapter {
             announceToVoiceOver(announcement)
         } else {
             announceSectionCrossing(forward: false)
@@ -550,7 +578,10 @@ extension ReaderViewModel {
     /// Find the next sentence start using the reader's persisted UTF-16 offsets.
     nonisolated static func nextSentenceStart(in text: String, after offset: Int) -> Int? {
         guard offset >= 0, offset < text.utf16Length else { return nil }
-        var position = text.index(after: text.index(atUTF16Offset: offset))
+        // In the white space after a sentence the cursor is past its end, so
+        // the search begins at the last character that isn't white space.
+        let last = text[...text.index(atUTF16Offset: offset)].lastIndex { !$0.isWhitespace }
+        var position = last.map(text.index(after:)) ?? text.startIndex
         while position < text.endIndex {
             if let start = sentenceStart(in: text, afterOneEndingAt: position) { return text.utf16Offset(of: start) }
             position = text.index(after: position)
@@ -573,14 +604,31 @@ extension ReaderViewModel {
     }
 
     /// Where the sentence after one that is over at `position` begins, past
-    /// the white space there. Nil when none is over there, by the rule that
-    /// transcripts are divided with (`endsSentence(before:)`), or when nothing
-    /// follows. An ellipsis ends no sentence here: in a book it is as often a
-    /// pause inside one.
+    /// the white space there. Nil when none is over there, or when nothing
+    /// follows.
+    ///
+    /// One is over at a mark that ends it, by the rule that transcripts are
+    /// divided with (`endsSentence(before:)`), but for an ellipsis, which in a
+    /// book is as often a pause inside one. A blank line ends one whatever
+    /// stands before it (B158): a heading, a line of verse, and a list's item
+    /// often have no such mark, and Thai has none at all.
     private nonisolated static func sentenceStart(in text: String, afterOneEndingAt position: String.Index) -> String.Index? {
-        let before = text[..<position]
-        guard before.endsSentence(before: text[position]), before.last(where: { !$0.isClosingMark }) != "…" else { return nil }
-        return text[position...].firstIndex { !$0.isWhitespace }
+        let before = text[..<position], next = text[position]
+        let isOver = before.endsSentence(before: next) && before.last(where: { !$0.isClosingMark }) != "…"
+        // Most places are inside a word. White space is looked at from its
+        // beginning alone, so that a long stretch of it is walked once.
+        guard isOver || (next.isWhitespace && before.last?.isWhitespace == false) else { return nil }
+        // Signs may follow the mark with no space: a note's number ("in
+        // 1950.[2]"), or the mark that ends italics ("_He wept._"). They are
+        // few, so a long line of signs isn't walked from each of them.
+        let signs = text[position...].prefix(40).prefix { !$0.isLetter && !$0.isWhitespace }
+        guard let start = text[signs.endIndex...].firstIndex(where: { !$0.isWhitespace }) else { return nil }
+        // Two line ends leave a blank line, even one that holds a space.
+        // Signs alone before it stay with the sentence they follow.
+        if text[signs.endIndex..<start].count(where: \.isNewline) > 1 { return start }
+        guard isOver else { return nil }
+        // Otherwise they begin the next sentence, as a dash does ("Oh no!--I").
+        return signs.isEmpty ? start : position
     }
 
     /// Find the next paragraph start after a double-newline boundary.
@@ -870,43 +918,19 @@ extension ReaderViewModel {
         savePosition()
     }
 
-    /// Jump to the next heading after the current position, of any level,
-    /// saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`). Headings that share a place
-    /// are one stop: the next jump goes on to the next place.
+    /// Jump to the next heading after the current position, of any level
+    /// (`jump(to:)`). Headings that share a place are one stop: the next jump
+    /// goes on to the next place.
     func nextHeading() {
         guard content != nil else { return }
-        let allHeadings = headings
-        if let heading = Self.nextHeading(
-            in: allHeadings,
-            chapterIndex: currentChapterIndex,
-            characterOffset: currentCharacterOffset
-        ) {
-            navigatePreservingReturnPosition(
-                chapterIndex: heading.chapterIndex,
-                characterOffset: heading.characterOffset
-            )
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: headingAfterCursor)
     }
 
     /// Jump to the previous heading before the current position, of any
-    /// level, saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`).
+    /// level (`jump(to:)`).
     func previousHeading() {
         guard content != nil else { return }
-        let allHeadings = headings
-        if let heading = Self.previousHeading(
-            in: allHeadings,
-            chapterIndex: currentChapterIndex,
-            characterOffset: currentCharacterOffset
-        ) {
-            navigatePreservingReturnPosition(
-                chapterIndex: heading.chapterIndex,
-                characterOffset: heading.characterOffset
-            )
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: headingToMoveBackTo(in: headings))
     }
 
     /// Navigate to a specific heading (from table of contents), saving current position for return.
@@ -947,8 +971,6 @@ extension ReaderViewModel {
         // listener who jumps to the end asked to hear it.
         hasFinishedBook = false
         replaysFinishedEnd = false
-        // The next move back starts from here (`moveBack(by:saying:)`).
-        lastMoveBack = nil
 
         let clampedPosition = Self.clampedNavigationPosition(
             in: content,
@@ -957,6 +979,10 @@ extension ReaderViewModel {
         )
         let chapterIndex = clampedPosition.chapterIndex
         let characterOffset = clampedPosition.characterOffset
+        // The next move back may count from here (`targetOfMoveBack(within:before:)`).
+        // Timed as the jump is done: a long chapter's speech takes a moment
+        // to start.
+        defer { lastJump = (TextPlace(chapter: chapterIndex, offset: characterOffset), Date()) }
 
         if isAudioBook {
             // During the pause between two chapters nothing plays, so a jump
@@ -1165,7 +1191,7 @@ extension ReaderViewModel {
         in headings: [Heading],
         chapterIndex: Int,
         characterOffset: Int,
-        graceZone: Int = 10
+        graceZone: Int = moveBackGraceZone
     ) -> Heading? {
         headings.last(where: {
             $0.chapterIndex < chapterIndex ||

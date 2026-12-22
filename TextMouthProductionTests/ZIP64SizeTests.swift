@@ -152,7 +152,7 @@ final class ZIP64SizeTests: XCTestCase {
     /// the uncompressed size; ZIPFoundation 0.9.20 traps on such a file when
     /// it reads it (`Int64(size)` behind a guard that never refuses). It is
     /// refused before the read, in the sentence a damaged file gets
-    /// (`Entry.recordsSizePastInt64`), and the file beside it still reads.
+    /// (`ArchiveEntry.recordsSizePastInt64`), and the file beside it still reads.
     func testACompressedSizeBeyondWhatAnInt64HoldsIsRefusedAsDamagedNeverTrapped() throws {
         try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's read of such a size would trap the host")
         for declared: UInt64 in [1 << 63, .max] {

@@ -375,7 +375,7 @@ final class BookWaitingSkipTests: XCTestCase {
         var book = Self.book(skipped: [skip])
         let original = book.relocatablePlaces
         let outcome = PlaceRelocator(oldTexts: notes.both, newTexts: notes.withoutFirst, oldHeadings: [notes.firstHeading, notes.secondHeading], newHeadings: [notes.slidHeading])
-            .relocate(original, movedAt: SavedPlace.moveDate)
+            .relocate(original)
 
         XCTAssertTrue(book.takeMovedPlaces(original: original, moved: outcome.places))
 

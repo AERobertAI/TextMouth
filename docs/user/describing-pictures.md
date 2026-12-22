@@ -7,7 +7,7 @@ Describe Pictures writes a description for each picture in a book that has none,
 It runs on your Mac or iPhone, and no picture leaves the device.
 
 ## Running Describe Pictures
-<!-- id: describe-pictures-run; keys: Book menu, Book Actions, Pictures described, Pictures left for another run, Describing pictures; status: incomplete; issues: FR42; src: TextMouth/App/MenuCommands.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift -->
+<!-- id: describe-pictures-run; keys: Book menu, Book Actions, Pictures described, Pictures left for another run, Describing pictures; status: incomplete; issues: FR42; src: TextMouth/App/MenuCommands.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/MaintenanceFileAccess.swift -->
 
 On the Mac, open the book and choose Describe Pictures… in the Book menu.
 On the iPhone, open the book and choose it in Book Actions.
@@ -26,8 +26,10 @@ A picture the computer found nothing to say about reads "Image, no description."
 
 Only EPUB books can be described so far.
 A book whose text you edited with Edit Text can't be described yet: the command says so.
-The Book menu item is dimmed for other formats.
 Edit its descriptions by hand instead (see below).
+The Book menu item is dimmed for other formats.
+It needs the book's file, and says so when that isn't on this device, as "Moby-Dick isn't downloaded.
+Download it first: select it in the library, then choose Download Now."
 
 ## What a description says
 <!-- id: describe-pictures-sentences; keys: Vision, language model, Apple Intelligence, evidence, template, English only; src: TextMouth/Parsers/PictureEvidence.swift, TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift -->
@@ -60,6 +62,7 @@ The Playback tab of Settings (Pictures on the iPhone's Settings page) has two co
 
 A description is part of the book's text: speech, the text view, search, braille, and exports all carry it with its mark, "Image, described by the computer:", in words.
 Exports have no switch for it.
+In an exported EPUB that keeps the picture, they are the picture's alternative text (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
 An author's description has no mark.
 
 ## Editing a description

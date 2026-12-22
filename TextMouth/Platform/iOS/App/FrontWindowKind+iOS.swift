@@ -12,9 +12,6 @@ final class FrontWindowKind: ObservableObject {
     /// The kind of window in front: always nil on iOS.
     @Published private(set) var kind: ShortcutWindowKind?
 
-    /// `kind` while that window has the keyboard: always nil on iOS.
-    @Published private(set) var kindWithKeyboard: ShortcutWindowKind?
-
     /// Private, as the Mac's is: the app has the one `shared`.
     private init() {}
 

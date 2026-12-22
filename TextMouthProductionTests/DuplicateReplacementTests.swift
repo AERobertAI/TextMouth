@@ -143,8 +143,7 @@ final class DuplicateReplacementTests: XCTestCase {
             of: existing,
             copy: Self.newTextCopy(),
             oldText: { old },
-            newText: { new },
-            movedAt: Self.date
+            newText: { new }
         )
 
         try assertPlacesStand(places, in: new, keeping: existing)
@@ -161,8 +160,7 @@ final class DuplicateReplacementTests: XCTestCase {
             of: existing,
             copy: Self.newTextCopy(),
             oldText: { throw CocoaError(.fileReadNoSuchFile) },
-            newText: { new },
-            movedAt: Self.date
+            newText: { new }
         )
 
         try assertPlacesStand(places, in: new, keeping: existing)
@@ -187,8 +185,7 @@ final class DuplicateReplacementTests: XCTestCase {
             newText: {
                 textsRead += 1
                 return nil
-            },
-            movedAt: Self.date
+            }
         )
 
         XCTAssertEqual(places, existing.relocatablePlaces)
@@ -220,7 +217,9 @@ final class DuplicateReplacementTests: XCTestCase {
     /// read with its chapter marks: each place goes through its time on the
     /// recording to the chapter that holds it, never held at the end of the
     /// first, the end of the book stays the end, and a skip waits, naming no
-    /// heading (ST04 review, finding 2).
+    /// heading (ST04 review, finding 2). The position is dated just after its
+    /// listening, not at the replacement, which once won over later listening
+    /// on another device (B197).
     func testAudiobookPlacesGoThroughTheirTimeToANewChapterList() {
         let old = Self.audioIndex([(nil, 100)])
         let new = Self.audioIndex([(nil, 40), (nil, 60)])
@@ -234,12 +233,12 @@ final class DuplicateReplacementTests: XCTestCase {
             skippedHeadings: [skip]
         )
 
-        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new, at: Self.date)
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
 
         XCTAssertEqual(moved.position?.chapterIndex, 1)
         XCTAssertEqual(moved.position?.characterOffset, 200)
         XCTAssertEqual(moved.position?.globalCharacterOffset, 600)
-        XCTAssertEqual(moved.position?.lastUpdated, Self.date)
+        XCTAssertEqual(moved.position?.lastUpdated, places.position.map { ReadingPosition.nextDate(after: $0.lastUpdated) })
         XCTAssertEqual(moved.bookmarks.map(\.chapterIndex), [1, 1])
         XCTAssertEqual(moved.bookmarks.map(\.characterOffset), [550, 600])
         XCTAssertEqual(moved.bookmarks.map(\.label), ["Toll", "End"])
@@ -258,8 +257,8 @@ final class DuplicateReplacementTests: XCTestCase {
             bookmarks: [Bookmark(number: 1, chapterIndex: 2, characterOffset: 30, label: "Weir", dateCreated: Self.date)]
         )
 
-        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new, at: Self.date)
-        let unmoved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: old, at: Self.date)
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
+        let unmoved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: old)
 
         XCTAssertEqual(moved.position?.chapterIndex, 2)
         XCTAssertEqual(moved.position?.characterOffset, 50)
@@ -287,8 +286,7 @@ final class DuplicateReplacementTests: XCTestCase {
             newText: {
                 textsRead += 1
                 return nil
-            },
-            movedAt: Self.date
+            }
         )
 
         XCTAssertEqual(places, existing.relocatablePlaces)
@@ -1122,6 +1120,53 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: notKept.movedTo), .missing)
     }
 
+    /// An audiobook imported before B188 can have a track under a misread name,
+    /// and so in another order. The same archive imported again brings the
+    /// track under its right name: a place in it stays in it, and the
+    /// transcript goes with it, as does the one kept from before its cleanup.
+    func testPlacesAndTheTranscriptFollowATrackWhoseNameWasMisread() throws {
+        let scene = try makeScene()
+        let sounds = try [1, 2, 3].map { seconds in
+            let sound = scene.sources.appendingPathComponent("\(seconds).wav")
+            try AudioTestFixtures.writeSilence(to: sound, duration: Double(seconds))
+            return try Data(contentsOf: sound)
+        }
+        /// The audiobook of a ZIP archive of three tracks, the second of them
+        /// named `name`, in `folder`.
+        func audiobook(track name: String, archive: String, in folder: IntegrationLibraryFolder) throws -> Book {
+            let entries = zip(["Dock.wav", name, "Fanal.wav"], sounds).map { TestZIPEntry($0, $1) }
+            let archive = try writeArchive(named: archive, in: scene, holding: entries)
+            return try FileImportService.importAudioZipWithReport(from: archive, toFolder: folder.path).book
+        }
+
+        // What was read of the name when its first letter is stored as one
+        // character, which came before "Dock", and as two.
+        let name = "\u{C9}cluse.wav"
+        for (misread, chapter) in [("\u{251C}\u{EB}cluse.wav", 0), ("E\u{2560}\u{FC}cluse.wav", 1)] {
+            let copy = try audiobook(track: name, archive: "Crossings \(chapter).zip", in: scene.imports)
+            var existing = try audiobook(track: misread, archive: "Crossings Before \(chapter).zip", in: scene.shelf)
+            // Both came from one archive, as the archive's hash says.
+            existing.md5Hash = copy.md5Hash
+            existing.readingPosition = ReadingPosition(chapterIndex: chapter, characterOffset: 5)
+            var transcript = try TranscriptFixtures.transcript(of: existing, sentences: [
+                misread: [TranscriptFixtures.sentence("The ferry waits at the slip.", from: 0, to: 900)],
+            ])
+            let place = try XCTUnwrap(transcript.files.firstIndex { $0.path == misread })
+            XCTAssertEqual(place, chapter)
+            try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+            try TranscriptStore.encoded(transcript).write(to: TextMouthPaths.transcriptBeforeCleanupPath(in: existing.tmbDirectory))
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+            XCTAssertEqual(prepared.book.readingPosition?.chapterIndex, 1, misread)
+            XCTAssertEqual(prepared.book.readingPosition?.characterOffset, 5, misread)
+            transcript.files[place].path = name
+            XCTAssertEqual(TranscriptStore.read(from: prepared.movedTo), .found(transcript), misread)
+            let earlier = try Data(contentsOf: TextMouthPaths.transcriptBeforeCleanupPath(in: prepared.movedTo))
+            XCTAssertEqual(try TranscriptStore.decoded(earlier), transcript, misread)
+        }
+    }
+
     /// A ZIP archive named `name` in the scene's sources, holding `entries`.
     private func writeArchive(named name: String, in scene: Scene, holding entries: [TestZIPEntry]) throws -> URL {
         let made = try makeTemporaryZip(prefix: "ReplaceArchive", orderedEntries: entries)
@@ -1174,6 +1219,7 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(bookmark.id, existing.bookmarks.first?.id, file: file, line: line)
         XCTAssertEqual(bookmark.label, "Pilot", file: file, line: line)
         XCTAssertEqual(places.position?.characterOffset, text.range(of: Self.positionWords).location, file: file, line: line)
+        XCTAssertEqual(places.position?.lastUpdated, existing.readingPosition?.lastUpdated, "nobody read on (B197)", file: file, line: line)
     }
 
     // MARK: - Fixtures

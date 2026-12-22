@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Backing a Book Up Into the Store (FR43, section 8)
@@ -87,7 +88,7 @@ struct StoreBackup: Sendable {
 
     /// Whether `name` is a hidden file named by a UUID, as TextMouth names the audio that an edit's render or a
     /// conversion is still writing beside a track. A stop leaves it there, as large as the book.
-    private static func isHalfWritten(_ name: String) -> Bool {
+    static func isHalfWritten(_ name: String) -> Bool {
         name.hasPrefix(".") && UUID(uuidString: String(name.dropFirst().prefix(36))) != nil
     }
 
@@ -263,11 +264,20 @@ struct StoreBackup: Sendable {
         return books.count > 1 ? found + loose : found
     }
 
-    /// Whether the package at `package` holds a file of the book's own, by its names alone. One that can't be listed
-    /// is taken to hold one.
+    /// Whether the package at `package` holds a file of the book's own, by its names, with anything in it (B174). One
+    /// that can't be listed is taken to hold one.
     static func holdsBookFile(_ package: URL) -> Bool {
         guard let files = try? listedFiles(of: package, source: nil) else { return true }
-        return files.contains { $0.role == "content" }
+        return files.contains { $0.role == "content" && (try? isRemnant($0.url)) != true }
+    }
+
+    /// Whether the book at `package` has files of its own, by their names, and none holds anything (B174). No import
+    /// makes such a book of a text: a power cut left it so. Nothing is downloaded to look.
+    static func isEmptiedBook(_ package: URL) -> Bool {
+        DatalessFiles.withoutDownloading {
+            let own = ((try? listedFiles(of: package, source: nil)) ?? []).filter { $0.role == "content" }
+            return !own.isEmpty && own.allSatisfy { (try? isRemnant($0.url)) == true }
+        }
     }
 
     /// The names of a package's files that hold a book's words in plain text.
@@ -345,6 +355,7 @@ struct StoreBackup: Sendable {
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
         var modified: [String: Int64] = [:]
+        var emptied: Set<String> = []
         // Nothing stays in staging, however this ends.
         defer { for item in staged { try? FileManager.default.removeItem(at: item.url) } }
         for file in files {
@@ -371,11 +382,25 @@ struct StoreBackup: Sendable {
                 throw error
             }
             let digest = try FileDigest.sha256(of: copy)
+            // One that a power cut emptied never goes up over the good copies (B174). The text a device reads for itself
+            // is only left out. One that always was only zeros is as it was.
+            if let known = recorded[file.path], digest != known.sha256, Self.isEmptied(copy, size: known.size) {
+                if file.travels { emptied.insert(file.path) }
+                continue
+            }
             let size = (try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let blob = SyncNames.blobName(sha256: digest, pathExtension: pathExtension)
             entries.append(file.entry(digest: digest, blob: blob, size: size))
             isToBeSent = !present.contains(blob) && !staged.contains { $0.blob == blob }
             if isToBeSent { staged.append((blob, copy, size)) }
+        }
+
+        // It counts as away instead, so the next download brings it back.
+        if var pointer, !emptied.isEmpty {
+            for index in pointer.files.indices where emptied.contains(pointer.files[index].path) { pointer.files[index].onThisDevice = false }
+            try StoreFetch.write(pointer, in: package)
+            DiagnosticLog.event(.storage, "SYNC_BACKUP: files of a book hold nothing (\(emptied.count)), so they count as away") // l10n: no (debug log text)
+            throw FilesAreAway()
         }
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
@@ -451,13 +476,63 @@ struct StoreBackup: Sendable {
 
     /// A file's size in bytes, 0 when it can't be told.
     static func size(of url: URL) -> Int64 {
-        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        // A URL remembers its last answer, as it does the date (`StoreFetch.modified`).
+        var url = url
+        url.removeAllCachedResourceValues()
+        return Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
     }
 
     /// Whether the file at `url` is, by its size and modification time, the one `entry` recorded on this device.
     /// No byte is read: an unchanged book is never hashed again.
     static func isAsRecorded(_ url: URL, by entry: StorePointer.File) -> Bool {
         entry.onThisDevice && size(of: url) == entry.size && StoreFetch.modified(url) == entry.modified
+    }
+
+    /// Whether the file at `url`, which should have `size` bytes, holds nothing: it is empty, or only zeros (B174). A power
+    /// cut leaves it so when its bytes never reached the disk. One that can't be read is taken to hold something.
+    static func isEmptied(_ url: URL, size: Int64) -> Bool {
+        size > 0 && (try? isRemnant(url)) == true
+    }
+
+    /// Whether the file at `url`, which can be a remnant going by itself (`canBeRemnant`), is what a power cut leaves of the
+    /// one at `whole` (B174): each block is that one's or only zeros. A change that a person made is neither, save by the
+    /// rarest chance. With no `whole`, whether it holds nothing at all.
+    static func isRemnant(_ url: URL, of whole: URL? = nil) throws -> Bool {
+        let good = try whole.map { try FileHandle(forReadingFrom: $0) }
+        defer { try? good?.close() }
+        return try allBlocks(of: url) { block, isZeros in
+            let expected = try good?.read(upToCount: block.count)
+            return isZeros || block == expected
+        }
+    }
+
+    /// Whether the file at `url`, which has changed since it had `size` bytes and the time `modified`, can be what a power
+    /// cut left of it, going by itself alone. It is no newer, though one that never was whole here has no time to go by
+    /// (0); and it ends with a block, before that size, or has that size and a block of zeros. Hardly any change a person
+    /// makes is so, and each of the others needs no look at the whole copy (`isRemnant`), which can be a long download.
+    static func canBeRemnant(_ url: URL, size: Int64, modified: Int64) throws -> Bool {
+        guard modified == 0 || StoreFetch.modified(url) <= modified else { return false }
+        let length = self.size(of: url)
+        guard length == size else { return length < size && length.isMultiple(of: Int64(blockSize)) }
+        return try !allBlocks(of: url) { _, isZeros in !isZeros }
+    }
+
+    /// The bytes of a file that a power cut keeps or loses together.
+    private static let blockSize = 4_096
+
+    /// Whether `holds` is true of each block of the file at `url`, and of whether it is only zeros. It stops at the first
+    /// that fails.
+    private static func allBlocks(of url: URL, _ holds: (_ block: Data, _ isZeros: Bool) throws -> Bool) throws -> Bool {
+        let zeros = Data(count: blockSize), file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        while true {
+            // Each read runs in its own autorelease pool, as in `FileDigest`.
+            let answer = try autoreleasepool { () -> Bool? in
+                guard let block = try file.read(upToCount: blockSize), !block.isEmpty else { return nil }
+                return try holds(block, block == zeros.prefix(block.count))
+            }
+            guard answer == true else { return answer == nil }
+        }
     }
 
     /// Whether the traveling files of the package at `package` look changed since `pointer` was written: one

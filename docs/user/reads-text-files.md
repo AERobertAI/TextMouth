@@ -5,12 +5,13 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## PDF files
-<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift -->
+<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
-- A page that holds only a scanned image is read with the Mac's own text recognition.
+- A page that holds only a scanned image is read with the Mac's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
+  A PDF that was in your library before version 0.6.11 gains the lines whose letters touch only through Redo Text Extraction.
 
 ## Pictures of pages and comic book archives
-<!-- id: pictures-comic-archives; keys: picture, photo, PNG, TIFF, CBZ, comic, ComicInfo.xml, text recognition; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift; status: incomplete; issues: DR14 -->
+<!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 
 - A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's own text recognition, and its words become the book.
   A TIFF of several pages gives a chapter for each page that has text.
@@ -19,8 +20,13 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   A .cbr, which is a RAR archive, is read the same way, and asks for its password when it has one, as a RAR archive of books does (see RAR archives, below).
   A .cb7, which is a 7z archive, is read the same way, and asks for its password when it has one (see 7z archives, below).
   A .cbt, which is a tar archive, is read the same way (see Tar archives and compressed files, below).
-- Text recognition reads the words on a page from top to bottom and left to right.
-  It knows nothing of a comic's panels or speech balloons, so the words of a page of panels may come in another order than the story's.
+- A comic book archive's page is read panel by panel, and in each panel balloon by balloon, from right to left when its ComicInfo.xml gives Manga as "YesAndRightToLeft", and otherwise from left to right.
+  Panels without borders, panels only 2 or 3 pixels apart, and panels whose gap two balloons cross can come in the wrong order.
+- A comic's page without balloons or captions, and any other picture, is read from top to bottom and left to right.
+  It may be photographed askew: a price on a receipt still follows its own item.
+- Lines whose letters touch, and small print, are read a second time, set apart, since text recognition loses most of them at first.
+  Print so tight that every letter touches can still lose words, and nothing says so.
+- Text recognition is asked for English alone, and a comic in Japanese isn't read at all (T10).
 - Every picture, TIFF page, and archive picture is a page of the book.
 - The book's title is the file's name, unless ComicInfo.xml gives one.
 - Transparent pictures are laid on white, and on black when nothing is found on white; a photo's orientation is applied.
@@ -256,18 +262,24 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   Choose another in Book Information."
 
 ## Caption files as books
-<!-- id: caption-files-as-books; keys: WebVTT, SubRip, .vtt, .srt, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: caption-files-as-books; keys: WebVTT, SubRip, LRC, TTML, lyrics, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
-- A WebVTT (.vtt) or SubRip (.srt) file added on its own is a book, on the Mac and the iPhone.
+- A WebVTT (.vtt), SubRip (.srt), LRC (.lrc), or TTML (.ttml, .dfxp, .itt, or .xml) file added on its own is a book, on the Mac and the iPhone.
   It is read as text: the words of its cues, without the times, in paragraphs.
+  Each line of an LRC file is a paragraph, and one with several times, as a chorus has, stands at each of them.
   A file chosen with the audio it belongs to is that audio's transcript instead (see [A transcript chosen with its audio](adding-books.md#a-transcript-chosen-with-its-audio)).
 - For rolling captions, TextMouth skips lines repeated from the previous display when it can tell they overlap.
   It splits long passages at sentence ends where possible.
   Japanese and Chinese words are not split by added spaces.
-- TextMouth looks for Title and Language in the header before the captions.
+- In a .vtt or .srt file, TextMouth looks for Title and Language in the header before the captions.
   A title of up to 256 characters replaces the title taken from the file name.
   For example, talk.fr.vtt gives a book called talk in French unless the header supplies a different title or language.
-  The Text Encoding pop-up in Book Information works as for other text files.
+- An LRC file's title and artist tags, and a TTML file's title and language, describe the book in the same way.
+- The Text Encoding pop-up in Book Information works as for other text files.
+  A TTML book has none, since the file names its own encoding.
+- A file without a single time is refused, as in "The LRC file holds no timed text TextMouth can use."
+  A damaged TTML file is refused with "The file isn't a TTML transcript TextMouth can read."
+- Not read: ruby (small print that repeats a word) in a TTML file, and one made of pictures.
 - It can be searched and edited like any text book.
 - Update TextMouth on every device first: an older version hides a caption book, and after going back to an older version, sync can drop it from the Reading List.
   See [Syncing your library](syncing-your-library.md).
@@ -282,7 +294,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 ## SSML files
 <!-- id: ssml-files; keys: .ssml, speak, sub alias, break, voice, lexicon, markup; src: TextMouth/Parsers/SSMLReader.swift -->
 
-- TextMouth reads SSML files (.ssml) as text: the markup is removed, and the paragraphs and sentences are kept.
+- TextMouth reads SSML files (.ssml, or .xml) as text: the markup is removed, and the paragraphs and sentences are kept.
 - A sub element's alias is read in place of its written text: `<sub alias="World Wide Web Consortium">W3C</sub>` reads "World Wide Web Consortium".
 - The text of desc, meta, metadata, and lexicon elements is left out.
 - An audio element's sound file is never read or fetched, and only the text inside the element is read.

@@ -611,6 +611,68 @@ final class BookExportServiceTests: XCTestCase {
         )
     }
 
+    /// A text book freed by Remove Download, which leaves nothing in the
+    /// file's place, offers its original file as in the cloud while sync can
+    /// bring it back, and its text is exported all the same (FR115). With
+    /// sync off, the file is just not here.
+    func testAFreedBooksOriginalFileIsOfferedAsInTheCloud() throws {
+        let world = try makeIntegrationWorld("Export Freed Book")
+        let book = try world.importBook(from: writeSource(named: "Harbour Pilots.md", Self.twoChapters))
+        let destination = try makeSandboxDirectory("Export Freed Book Destination")
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        try book.freeDownload()
+
+        let offer = BookExportService.offer(for: book)
+        let outcome = BookExportService.export([offer], kinds: [.originalFile, .markdown], to: destination)
+
+        XCTAssertEqual(offer.items.map(\.kind), [.originalFile, .markdown, .plainText, .spokenAudio])
+        XCTAssertEqual(offer.items.map(\.isInCloud), [true, false, false, false])
+        XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["\(BookExportService.fileNameStem(for: book.title)) - Text.md"])
+        XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(book)])
+
+        SyncActivity.set(false)
+        XCTAssertNil(BookExportService.offer(for: book).item(.originalFile))
+    }
+
+    /// An audiobook freed by Remove Download offers its audio as in the
+    /// cloud while sync can bring it back, and with it its headings and its
+    /// bookmarks, which name its files (B187). With one of its two tracks
+    /// still to come, it is not offered as if the other were all of it. With
+    /// sync off, the audio is just not here.
+    func testAFreedAudiobookIsOfferedAsInTheCloud() throws {
+        let world = try makeIntegrationWorld("Export Freed Audiobook")
+        var book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 0, label: "The bell")]
+        try book.saveBookInfoThrowing()
+        let destination = try makeSandboxDirectory("Export Freed Audiobook Destination")
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let whole = BookExportService.offer(for: book)
+        XCTAssertEqual(whole.items.map(\.kind), [.audio, .headings, .bookmarks])
+        XCTAssertEqual(whole.items.map(\.isInCloud), [false, false, false])
+
+        let track = book.bookFileURL.appendingPathComponent("02.wav")
+        try book.writeSyncPointer(away: ["Tracks/02.wav"], here: ["Tracks/01.wav"])
+        try FileManager.default.removeItem(at: track)
+        XCTAssertEqual(BookExportService.offer(for: book).item(.audio)?.fileInCloud?.lastPathComponent, "02.wav")
+
+        try book.freeDownload()
+        let offer = BookExportService.offer(for: book)
+        let outcome = BookExportService.export([offer], kinds: Set(BookExportKind.allCases), to: destination)
+        XCTAssertEqual(offer.items.map(\.kind), [.audio, .headings, .bookmarks])
+        XCTAssertEqual(offer.items.map(\.isInCloud), [true, true, true])
+        XCTAssertEqual(outcome.exported, [])
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(book)])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
+
+        SyncActivity.set(false)
+        XCTAssertEqual(BookExportService.offer(for: book).items, [])
+    }
+
     /// A package only in the cloud, as iCloud Drive keeps a book it has
     /// evicted, lists nothing and exports nothing.
     func testAPackageOnlyInTheCloudListsNothing() throws {
@@ -685,6 +747,104 @@ final class BookExportServiceTests: XCTestCase {
         let cut = BookExportService.safeFileName(long, fallback: "x")
         XCTAssertLessThanOrEqual(cut.utf8.count, BookExportService.maximumStemByteCount)
         XCTAssertEqual(cut, String(repeating: "é", count: BookExportService.maximumStemByteCount / 2))
+    }
+
+    /// A stem whose UTF-8 bytes fit in 180 but whose decomposed UTF-16 units
+    /// do not is cut to `maximumStemLength` (B83), leaving room for suffixes
+    /// and extensions; letters that Foundation does not lengthen stay whole,
+    /// and a single character wider than the limit falls back.
+    func testSafeFileNameCutsToDecomposedUnitsAndLeavesRoomForSuffixes() throws {
+        // 90 "ǖ" are 180 UTF-8 bytes but 270 decomposed UTF-16 units; 60 fit in 180 units.
+        let umlautMacron = BookExportService.safeFileName(String(repeating: "\u{1D6}", count: 90), fallback: "x")
+        XCTAssertEqual(Array(umlautMacron.unicodeScalars), Array(String(repeating: "\u{1D6}", count: 60).unicodeScalars))
+        XCTAssertEqual(FileNameLength(of: umlautMacron), FileNameLength(bytes: 120, units: 180))
+        try assertFileNameCanBeMade(umlautMacron + " - Original Recording.m4a")
+
+        // 60 U+1F82 are 180 UTF-8 bytes but 240 decomposed UTF-16 units; 45 fit in 180 units.
+        let greek = BookExportService.safeFileName(String(repeating: "\u{1F82}", count: 60), fallback: "x")
+        XCTAssertEqual(Array(greek.unicodeScalars), Array(String(repeating: "\u{1F82}", count: 45).unicodeScalars))
+        XCTAssertEqual(FileNameLength(of: greek), FileNameLength(bytes: 135, units: 180))
+        try assertFileNameCanBeMade(greek + " - Original Recording.m4a")
+
+        // Foundation leaves the angstrom sign as one unit, so 60 (180 bytes, 60 units) stay whole.
+        let angstroms = String(repeating: "\u{212B}", count: 60)
+        let keptAngstroms = BookExportService.safeFileName(angstroms, fallback: "x")
+        XCTAssertEqual(Array(keptAngstroms.unicodeScalars), Array(angstroms.unicodeScalars))
+        XCTAssertEqual(FileNameLength(of: keptAngstroms), FileNameLength(bytes: 180, units: 60))
+        try assertFileNameCanBeMade(keptAngstroms + " - Original Recording.m4a")
+
+        // One character wider than 180 bytes (four runs of 31 marks separated by U+FE0F) falls back.
+        let run = String(repeating: "\u{301}", count: 31)
+        let tooWide = "a" + [run, run, run, run].joined(separator: "\u{FE0F}")
+        XCTAssertEqual(BookExportService.safeFileName(tooWide, fallback: "Untitled"), "Untitled")
+    }
+
+    /// A letter under more combining marks than APFS allows in a row (31 once
+    /// decomposed) loses the extra marks so the disk accepts the name (B83),
+    /// and a series of such letters is then cut between whole characters.
+    func testSafeFileNameDropsCombiningMarksADiskRefuses() throws {
+        let fortyMarks = "e" + String(repeating: "\u{301}", count: 40)
+        let thirtyOneMarks = "e" + String(repeating: "\u{301}", count: 31)
+        let single = BookExportService.safeFileName(fortyMarks, fallback: "x")
+        XCTAssertEqual(Array(single.unicodeScalars), Array(thirtyOneMarks.unicodeScalars))
+        try assertFileNameCanBeMade(single)
+
+        // "ǖ" carries two marks of its own decomposed, so it keeps 29 more.
+        let markedU = BookExportService.safeFileName("\u{1D6}" + String(repeating: "\u{301}", count: 30), fallback: "x")
+        XCTAssertEqual(
+            Array(markedU.unicodeScalars),
+            Array(("\u{1D6}" + String(repeating: "\u{301}", count: 29)).unicodeScalars)
+        )
+        try assertFileNameCanBeMade(markedU)
+
+        // The angstrom sign carries one mark canonically, so it keeps 30 more.
+        let markedAngstrom = BookExportService.safeFileName("\u{212B}" + String(repeating: "\u{301}", count: 31), fallback: "x")
+        XCTAssertEqual(
+            Array(markedAngstrom.unicodeScalars),
+            Array(("\u{212B}" + String(repeating: "\u{301}", count: 30)).unicodeScalars)
+        )
+        try assertFileNameCanBeMade(markedAngstrom)
+
+        // Each kept letter takes 63 bytes and 32 units, so two fit in 180 bytes (126 bytes).
+        let repeated = BookExportService.safeFileName(String(repeating: fortyMarks, count: 5), fallback: "x")
+        XCTAssertEqual(Array(repeated.unicodeScalars), Array(String(repeating: thirtyOneMarks, count: 2).unicodeScalars))
+        try assertFileNameCanBeMade(repeated)
+    }
+
+    /// Across sizes from 1 to 100 letters, `safeFileName` stays within
+    /// `maximumStemLength` by both bytes and decomposed UTF-16 units, leaves
+    /// room within `FileNameLength.limit` for the longest suffixes callers
+    /// add, cuts only between whole characters, and never cuts while one more
+    /// letter fits (B83).
+    func testSafeFileNameSizeSweepFitsWithinLimitAndKeepsWholeCharacters() throws {
+        let suffixes = [
+            FileNameLength(of: " - การบันทึกเสียงต้นฉบับ 99.m4a"),
+            FileNameLength(of: " - Enregistrement d\u{2019}origine 99.m4a"),
+            FileNameLength(of: "0001 -  99.flac"),
+        ]
+        // Bytes decide for the first two; decomposed UTF-16 units decide for the last two.
+        for letter in ["e" + String(repeating: "\u{301}", count: 7), "\u{672C}", "\u{1D6}", "\u{1F82}"] {
+            let oneMore = FileNameLength(of: letter)
+            var longest = ""
+            for count in stride(from: 1, through: 100, by: 3) {
+                let name = String(repeating: letter, count: count)
+                let cut = BookExportService.safeFileName(name, fallback: "x")
+                let length = FileNameLength(of: cut)
+                let about = { "\(count) of \(letter.debugDescription): \(length)" }
+                XCTAssertTrue(length.fits(in: BookExportService.maximumStemLength), about())
+                for suffix in suffixes {
+                    XCTAssertTrue((length + suffix).fits(in: .limit), about())
+                }
+                XCTAssertTrue(name.unicodeScalars.starts(with: cut.unicodeScalars), about())
+                XCTAssertEqual(cut.unicodeScalars.count % letter.unicodeScalars.count, 0, about())
+                // Nothing that is cut could have kept one more whole letter.
+                if cut.count < count {
+                    XCTAssertFalse(oneMore.fits(in: BookExportService.maximumStemLength - length), about())
+                }
+                longest = cut
+            }
+            try assertFileNameCanBeMade(longest + " - Original Recording.m4a")
+        }
     }
 
     // MARK: - Never Removing a File

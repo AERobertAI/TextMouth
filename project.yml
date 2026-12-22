@@ -1576,6 +1576,7 @@ targets:
       - TextMouthProductionTests/AppleConvertedImportTests.swift
       - TextMouthProductionTests/AppleConvertedSamples.swift
       - TextMouthProductionTests/ArchiveBudgetTests.swift
+      - TextMouthModuleTests/ArchiveEntryNameTests.swift
       - TextMouthProductionTests/ArchiveListingTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
@@ -1622,7 +1623,9 @@ targets:
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/ConfigServiceTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
+      - TextMouthProductionTests/DTBookPictureTests.swift
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
+      - TextMouthModuleTests/DAISYAudioFileTests.swift
       - TextMouthProductionTests/DAISYPackageFixtures.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
@@ -1750,6 +1753,7 @@ targets:
       - TextMouthProductionTests/ListeningDayKeyMigrationTests.swift
       - TextMouthProductionTests/LogLocationTests.swift
       - TextMouthProductionTests/LogTestSupport.swift
+      - TextMouthProductionTests/LostPackageTests.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
       - TextMouthModuleTests/MPEG4SoundTracksTests.swift
@@ -1918,6 +1922,8 @@ targets:
       - TextMouthProductionTests/SyncWordingTests.swift
       - TextMouthProductionTests/TMBNameTests.swift
       - TextMouthModuleTests/TTMLReaderTests.swift
+      - TextMouthProductionTests/TableCellPictureRereadTests.swift
+      - TextMouthProductionTests/TableCellPictureTests.swift
       - TextMouthProductionTests/TestClockSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift
       - TextMouthProductionTests/TimedWorkSupport.swift

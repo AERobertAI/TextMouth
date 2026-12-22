@@ -94,16 +94,11 @@ package enum PasswordEncoding {
             // Latin-1 and DOS' CP437, where the characters fit.
             for form in forms {
                 if let latin = form.data(using: .isoLatin1) { add([UInt8](latin)) }
-                if let dos = form.data(using: dosLatinUS) { add([UInt8](dos)) }
+                if let dos = form.data(using: .dosLatinUS) { add([UInt8](dos)) }
             }
         case .utf16LittleEndian:
             forms.forEach { form in add(form.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }) }
         }
         return found
     }
-
-    /// DOS Latin US (code page 437), as Foundation names it.
-    private static let dosLatinUS = String.Encoding(
-        rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosLatinUS.rawValue))
-    )
 }

@@ -642,7 +642,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: zip) }
         let archive = try Archive(url: zip, accessMode: .read)
         let provider = ArchiveFileProvider(archive: archive)
-        let entry = try XCTUnwrap(archive["text.html"], "the fixture has no text.html")
+        let entry = try XCTUnwrap(archive.file(at: "text.html"), "the fixture has no text.html")
 
         // A write that fails: the error comes out as it went in.
         XCTAssertThrowsError(

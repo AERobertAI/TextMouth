@@ -123,7 +123,7 @@ extension AudioEditorModel {
             let entry = try await work()
             outcome = AudioEditorEditOutcome(entry: entry, before: before, after: duration)
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             return nil
         }
         followMarkers { AudioEditorTimeMap.forward($0, through: outcome.entry.edit, before: outcome.before, after: outcome.after) }
@@ -151,12 +151,26 @@ extension AudioEditorModel {
         selectionEnd = nil
     }
 
+    // MARK: What Lies Beside a Selection
+
+    /// Whether there is audio before `range`, enough for an edit to tell.
+    private func hasAudioBefore(_ range: AudioTimeRange) -> Bool {
+        range.start > Self.timeTolerance
+    }
+
+    /// Whether there is audio after `range`, enough for an edit to tell.
+    private func hasAudioAfter(_ range: AudioTimeRange) -> Bool {
+        range.end < duration - Self.timeTolerance
+    }
+
     // MARK: Cut, Copy, and Paste
 
     /// Cuts the selection out, keeping it for Paste when it isn't too long;
-    /// the cursor goes to where it was.
+    /// the cursor goes to where it was. A selection of all the audio is
+    /// refused before anything is kept.
     func cut() async {
         guard let range = selection else { return announce(AudioEditorWording.noSelection) }
+        guard hasAudioBefore(range) || hasAudioAfter(range) else { return announce(AudioEditorWording.cutIsEverything) }
         guard beginWork() else { return }
         defer { isWorking = false }
         let kept = await keepClip(of: range)
@@ -221,10 +235,12 @@ extension AudioEditorModel {
         do {
             _ = try await session.undo()
         } catch {
-            return announce(error.localizedDescription)
+            return announceFailure(error)
         }
         followMarkers { AudioEditorTimeMap.backward($0, through: .cut(cut.range), before: beforeCut, after: afterCut) }
-        guard abs(place - cut.range.start) > Self.timeTolerance else {
+        // Asked of the cursor, on the audio after the cut: a hair past the
+        // cut's place, `place` already lies past the audio put back.
+        guard abs(cursor - cut.range.start) > Self.timeTolerance else {
             clip = AudioEditorClip(file: clip?.file, duration: cut.range.duration, cut: nil)
             cursor = cut.range.end
             await loadPreview()
@@ -257,7 +273,7 @@ extension AudioEditorModel {
             try await session.renderStretch(range, to: file)
             return file
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             return nil
         }
     }
@@ -281,8 +297,8 @@ extension AudioEditorModel {
     /// it, are removed, as one step undone in one.
     func trimToSelection() async {
         guard let range = selection else { return announce(AudioEditorWording.noSelection) }
-        let trimsEnd = range.end < duration - Self.timeTolerance
-        let trimsStart = range.start > Self.timeTolerance
+        let trimsEnd = hasAudioAfter(range)
+        let trimsStart = hasAudioBefore(range)
         guard trimsEnd || trimsStart else { return announce(AudioEditorWording.selectionIsEverything) }
         guard beginWork() else { return }
         defer { isWorking = false }
@@ -377,7 +393,7 @@ extension AudioEditorModel {
             await loadPreview()
             announce(AudioEditorWording.undid(name, now: duration))
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             await loadPreview()
         }
     }
@@ -423,7 +439,7 @@ extension AudioEditorModel {
             await loadPreview()
             announce(AudioEditorWording.redid(name, now: duration))
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             await loadPreview()
         }
     }

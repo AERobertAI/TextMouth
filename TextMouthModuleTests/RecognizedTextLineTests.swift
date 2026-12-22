@@ -36,11 +36,12 @@ final class RecognizedTextLineTests: XCTestCase {
     }
 
     /// Each price is read after its own dish on a page that leans in the
-    /// picture, however it was photographed: level, askew, or from the side,
-    /// where the rows at the top lean one way and those at the foot the other.
-    /// A slanted title doesn't pull the rows beside it along.
+    /// picture, however it was photographed: level, nearly level, askew, or
+    /// from the side, where the rows at the top lean one way and those at the
+    /// foot the other. A slanted title doesn't pull the rows beside it along.
     func testARowIsReadWholeOnAPagePhotographedAskew() {
-        for (lean, fromTheSide) in [(0, 0), (0.03, 0), (-0.1, 0), (0, 0.1), (0.02, -0.06)] as [(CGFloat, CGFloat)] {
+        let nearlyLevel = (-10...10).map { (0.002 * CGFloat($0), CGFloat(0)) }
+        for (lean, fromTheSide) in nearlyLevel + [(0.03, 0), (-0.1, 0), (0, 0.1), (0.02, -0.06)] {
             let title = line("SUMMER MENU", from: 0.2, to: 0.6, at: 0.95, leaning: lean + 0.2)
             let rows = (0..<50).flatMap { number in
                 let level = 0.9 - 0.016 * CGFloat(number), lean = lean + fromTheSide * (level - 0.5)
@@ -76,10 +77,11 @@ final class RecognizedTextLineTests: XCTestCase {
     }
 
     /// The paragraphs of a page photographed askew are those of the page: the
-    /// space between two of them is measured along the way it leans.
+    /// space between two of them is measured along the way it leans, however
+    /// little that is.
     func testParagraphsAreFoundOnAPagePhotographedAskew() {
         let texts = [["Dear neighbour,"], ["the well is dry again,", "so please bring water", "when you come over."], ["Yours, R."]]
-        for lean in [0, 0.05, -0.08] as [CGFloat] {
+        for lean in (-10...10).map({ 0.002 * CGFloat($0) }) + [0.05, -0.08] {
             var level: CGFloat = 0.8
             let lines = texts.flatMap { paragraph in
                 level -= 0.016
@@ -90,5 +92,29 @@ final class RecognizedTextLineTests: XCTestCase {
             }
             XCTAssertEqual(PageImageText.paragraphs(of: RecognizedTextLine.inReadingOrder(lines.reversed())), texts, "leaning by \(lean)")
         }
+    }
+
+    /// Short lines whose corners were found a little off make no paragraphs,
+    /// on a level page or on one photographed askew.
+    func testCornersThatAreALittleOffMakeNoParagraphs() {
+        for lean in [0, 0.05, -0.08] as [CGFloat] {
+            let rows = (0..<12).map { number in
+                let off = 0.02 * CGFloat(number % 3 - 1)
+                // On a level page each box would be 0.012 high, whatever the line in it does.
+                return line("Item \(number)", from: 0.45, to: 0.55, at: 0.9 - 0.02 * CGFloat(number), leaning: lean + off, height: 0.012 - abs(off) * 0.1)
+            }
+            XCTAssertEqual(PageImageText.paragraphs(of: rows), [rows.map(\.text)], "leaning by \(lean)")
+        }
+    }
+
+    /// A page that leans by less than would bring two rows together is read
+    /// as it is: the corners of a level page's short lines may all be found a
+    /// little off the same way.
+    func testAPageAsGoodAsLevelIsReadAsItIs() {
+        let menu = (0..<20).flatMap { number in
+            let level = 0.9 - 0.02 * CGFloat(number)
+            return [line("Dish \(number)", from: 0.1, to: 0.3, at: level, leaning: -0.005), line("\(number).50", from: 0.8, to: 0.9, at: level, leaning: 0)]
+        }
+        XCTAssertEqual(RecognizedTextLine.levelled(menu), menu)
     }
 }

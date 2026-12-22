@@ -11,7 +11,11 @@ import TextMouthParsers
 /// Remove, Delete Episode…, and Delete Feed…) refuse it, saying why, since
 /// the work under way reads the file and would lose what it makes with it:
 /// a transcript is saved into the package only once all its audio has been
-/// heard, which can take many minutes.
+/// heard, which can take many minutes. A download that is only open has no
+/// such work: the Mac refuses it until the listener closes its window, and
+/// the iPhone, which has no command that closes a book, closes its reader,
+/// the place saved, and goes on (B184,
+/// `LibraryViewModel.readyFeedBooksForDeletion`).
 ///
 /// The listener's deletions refuse rather than wait, as the rules do: each
 /// is asked for now, by someone who hears what it did, and a deletion that
@@ -76,9 +80,10 @@ enum FeedBookUse: Equatable, Sendable {
         InterfaceText.line("feedBookUse.deletingItsDownload", "deleting its download")
     }
 
-    /// The action Replace Existing (ST04) names in the clause.
+    /// The action Replace Existing (ST04) names in the clause, and so does
+    /// Reload from Web, which replaces the book's copy too.
     static var replacingIt: String {
-        // Translators: What the listener tried, inside the sentence that says why Replace Existing waits: "is being transcribed, and replacing it now would lose the transcript". "It" is the book, the library's copy. Written as a phrase that can follow "and" and start a clause.
+        // Translators: What the listener tried, inside the sentence that says why Replace Existing or Reload from Web waits: "is being transcribed, and replacing it now would lose the transcript". "It" is the book, the library's copy. Written as a phrase that can follow "and" and start a clause.
         InterfaceText.line("feedBookUse.replacingIt", "replacing it")
     }
 

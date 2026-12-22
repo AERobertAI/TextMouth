@@ -93,6 +93,8 @@ Editing:
 Saving and exporting:
 
 - Command-S saves into the book's file, in the format it keeps, saying the length and the format first; a save that takes a while announces each quarter.
+- If TextMouth is stopped while it saves, the book's audio stays as it was.
+  The unfinished file is deleted when TextMouth starts an hour or more later.
 - A save moves the book's bookmarks and its saved reading position with the sound: one before every edit stays, one after an edit moves with the sound, and one inside a stretch cut or trimmed away goes to where that stretch was.
   In a book of several tracks, only those in the track saved move.
   A bookmark keeps its number and note.
@@ -114,10 +116,12 @@ Saving and exporting:
 A waveform of the audio, with the cursor, the selection, the chapter markers, and the markers, is drawn for sighted helpers; VoiceOver never meets it, and no command needs it.
 
 ## Kinds of edit
-<!-- id: audio-editor-edit-kinds; keys: edit list, chapter markers follow, refused edit; src: TextMouth/Models/AudioEdit.swift, TextMouth/Models/AudioEditTimeline.swift, TextMouth/Models/AudioEditWording.swift -->
+<!-- id: audio-editor-edit-kinds; keys: edit list, chapter markers follow, refused edit; src: TextMouth/Models/AudioEdit.swift, TextMouth/Models/AudioEditTimeline.swift, TextMouth/Models/AudioEditWording.swift, TextMouth/ViewModels/AudioEditorModel+Editing.swift, TextMouth/Services/AudioEditing/AudioEditError.swift -->
 
 Edits: trimming either end, cutting, moving a stretch, inserting silence or audio (a paste, or a recording at the cursor), replacing a stretch with a new take (punch-in), adding, renaming, and removing chapter markers, filters, and volume changes.
-Every edit lands on the same sample however often it is applied, and an edit that doesn't fit the audio is refused with a sentence saying why.
+Every edit lands on the same sample however often it is applied.
+Cut refuses a selection of all the audio, Insert Chapter Marker the very end of the audio, and Insert Silence a length shorter than one sample, each with a sentence saying why.
+An edit saved earlier that no longer fits, because the audio file has changed since, says "An edit doesn't fit the audio.", and the debug log gives the reason.
 Chapter markers follow the sound: a marker where sound is inserted, replaced, or filtered stays at the stretch's start, markers inside a cut move to where it was, and markers inside a replaced or filtered stretch move in proportion.
 
 ## Podcast chapters when edits are saved
@@ -240,7 +244,7 @@ The reader does not open again when the editor closes, whether Edit Audio… was
 A book that was playing stays paused.
 
 ### The screen
-<!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift -->
+<!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Views/ShortcutKeys.swift -->
 
 VoiceOver's order is the title, "Edit Audio:" and the book's name, Close, Position, Step, Status, Last message, then the Mac's four groups of buttons under their headings, which the Headings rotor moves between.
 VoiceOver starts on Position, which says the time as the Mac's does, and is adjustable: a swipe up or down moves the cursor by the step and reads the new time, and says "At the start." or "At the end." when it can go no further.
@@ -251,6 +255,9 @@ Position has three rotors of its own, Chapters, Markers, and Pauses, each offere
 None is offered while a punch-in records.
 With a hardware keyboard, press Command-Slash to list the editor's shortcuts.
 They work while no sheet or question covers the editor.
+While a keyboard is connected, each button's hint ends with its keys, as in "Moves the cursor back one second.
+Shortcuts: J or Comma."
+A dimmed button names none, nor does a command that has no key on the iPhone, and Position's actions follow the same rule.
 On the iPhone, Escape presses Close, as VoiceOver's two-finger scrub does.
 It asks about unsaved edits and leaves a recording in progress alone.
 To clear a selection, press Clear Selection.

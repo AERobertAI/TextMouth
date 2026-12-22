@@ -565,6 +565,45 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(try current(book, in: model).format, .audio)
     }
 
+    /// On the iPhone a played audiobook stays open behind the Library, so a
+    /// reload closes its reader itself, once a changed copy is here (B192).
+    /// The same copy, and one of another kind, leave it open. What the reload
+    /// came to is said once the reader's screen has had time to leave.
+    func testAChangedAudiobookClosesItsReaderOnTheIPhone() async throws {
+        let first = try epub(reading: "The ferry left.", isNarrated: true)
+        server.serve(
+            "/ferry.epub", first, first, try epub(reading: "The ferry left late.", isNarrated: false),
+            try epub(reading: "The ferry left late.", isNarrated: true)
+        )
+        let model = makeLibrary()
+        let book = try await addPage("/ferry.epub", to: model)
+        XCTAssertEqual(book.format, .audio)
+        var closed: [UUID] = []
+        model.openBookIDs = [book.id]
+        model.closesReaders = true
+        model.readerCloser = { [weak model] bookID in
+            closed.append(bookID)
+            model?.openBookIDs = []
+        }
+
+        let same = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(same, .unchanged(WebSourceWording.unchanged(bookTitle: book.title)))
+        let unread = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .kept = unread else { return XCTFail("a copy without the narration was taken: \(unread)") }
+        XCTAssertEqual(closed, [], "a reload that changed nothing closed the reader")
+
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+        /// What was said since.
+        func heard() -> [String] { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).map(\.message) }
+        let said = await model.reloadFromWebSayingOutcome(bookID: book.id, network: network)
+        XCTAssertTrue(said.hasPrefix(WebSourceWording.updated(bookTitle: book.title)), said)
+        XCTAssertEqual(closed, [book.id])
+        XCTAssertNotEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName, "the changed copy was not taken")
+        XCTAssertTrue(heard().contains(WebSourceWording.working))
+        XCTAssertFalse(heard().contains(said), "said while the reader's screen leaves")
+        await waitFor("the outcome is said") { heard().contains(said) }
+    }
+
     /// A book read as text stays one when its copy gains a narration.
     func testATextBookStaysOneWhenItsCopyGainsANarration() async throws {
         server.serve(

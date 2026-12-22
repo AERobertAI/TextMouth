@@ -108,6 +108,25 @@ final class LibraryComparisonTests: XCTestCase {
         )
     }
 
+    /// One reading and one bookmark with their words, in two versions of the
+    /// book's text, are no differences: each copy numbers them in its own
+    /// text, and nothing is lost with either (B197).
+    func testPlacesNumberedInTwoTextsDifferInNothing() {
+        let id = UUID()
+        let words = TextAnchor(before: "words before", after: "words after", fraction: 0.5)
+        var here = place(chapter: 0, offset: 500, at: 1_000), there = place(chapter: 1, offset: 20, at: 1_000)
+        here.anchor = words
+        there.anchor = words
+        var mark = bookmark(1, chapter: 0, note: "Kept")
+        mark.anchor = words
+        var markThere = mark
+        markThere.chapterIndex = 1
+        let this = copy(Library(books: [book("Emma", id: id, position: here, bookmarks: [mark])]))
+        let other = copy(Library(books: [book("Emma", id: id, position: there, bookmarks: [markThere])]))
+
+        XCTAssertEqual(LibraryComparison.compare(this: this, other: other).differences, [])
+    }
+
     /// A copy's place is the newer of its row's and its package record's,
     /// as the reader saves into both, so the record can hold the newer.
     func testARecordNewerThanItsRowIsTheCopysPosition() {
@@ -420,6 +439,113 @@ final class LibraryComparisonTests: XCTestCase {
                 + "Compare Libraries in Storage settings lists every difference."
         )
         XCTAssertFalse(LibraryComparisonWording.newerCopySentence(same, reason: nil).contains("may not have its latest changes"))
+    }
+
+    // MARK: - Unreadable Index Rows (B97)
+
+    /// Copies without unreadable rows record zero counts and add no warning to
+    /// the heading or to Use This Library's account.
+    func testNoUnreadableRowsAddsNoWarning() {
+        let shared = book("Moby-Dick")
+        let comparison = LibraryComparison.compare(
+            this: copy(Library(books: [shared])),
+            other: copy(Library(books: [shared]))
+        )
+
+        XCTAssertEqual(comparison.thisUnreadableRowCount, 0)
+        XCTAssertEqual(comparison.otherUnreadableRowCount, 0)
+        XCTAssertEqual(LibraryComparisonWording.unreadableBooksSentences(thisCopy: 0, otherCopy: 0), [])
+        XCTAssertEqual(
+            LibraryComparisonModel.present(.compared(comparison), folder: "/Drive/TextMouthLibrary").heading,
+            "No differences between this library and the copy in /Drive/TextMouthLibrary."
+        )
+    }
+
+    /// One or several unreadable rows in either copy (or both) are counted in
+    /// the comparison, and a sentence for each such copy warns that
+    /// differences may be missing.
+    func testUnreadableRowCountsUsePlainSingularAndPluralSentences() {
+        let oneRow = [UnreadableLibraryRow(json: .object(["format": .string("future")]))]
+        let threeRows = [
+            UnreadableLibraryRow(json: .object(["format": .string("future")])),
+            UnreadableLibraryRow(json: .object(["format": .string("future")])),
+            UnreadableLibraryRow(json: .object(["format": .string("future")])),
+        ]
+
+        // One unreadable row in this copy.
+        let oneHere = LibraryComparison.compare(
+            this: copy(Library(unreadableRows: oneRow)),
+            other: copy(Library())
+        )
+        XCTAssertEqual(oneHere.thisUnreadableRowCount, 1)
+        XCTAssertEqual(oneHere.otherUnreadableRowCount, 0)
+        XCTAssertEqual(
+            LibraryComparisonModel.present(.compared(oneHere), folder: "/Drive/Library").heading,
+            "No differences between this library and the copy in /Drive/Library. "
+                + "1 book in this copy couldn't be read, so the comparison may be missing differences."
+        )
+
+        // Several unreadable rows in the other copy.
+        let threeThere = LibraryComparison.compare(
+            this: copy(Library()),
+            other: copy(Library(unreadableRows: threeRows))
+        )
+        XCTAssertEqual(threeThere.thisUnreadableRowCount, 0)
+        XCTAssertEqual(threeThere.otherUnreadableRowCount, 3)
+        XCTAssertEqual(
+            LibraryComparisonModel.present(.compared(threeThere), folder: "/Drive/Library").heading,
+            "No differences between this library and the copy in /Drive/Library. "
+                + "3 books in the other copy couldn't be read, so the comparison may be missing differences."
+        )
+
+        // Unreadable rows in both copies, and Use This Library's account carries the warning too.
+        let both = LibraryComparison.compare(
+            this: copy(Library(unreadableRows: oneRow)),
+            other: copy(Library(unreadableRows: threeRows))
+        )
+        XCTAssertEqual(
+            LibraryComparisonModel.present(.compared(both), folder: "/Drive/Library").heading,
+            "No differences between this library and the copy in /Drive/Library. "
+                + "1 book in this copy couldn't be read, so the comparison may be missing differences. "
+                + "3 books in the other copy couldn't be read, so the comparison may be missing differences."
+        )
+        XCTAssertEqual(
+            LibraryComparisonWording.newerCopySentence(both, reason: nil),
+            "This folder holds another copy of the library TextMouth is using. "
+                + "It has the same books, places, bookmarks, reading list, and folders. "
+                + "1 book in the library in use couldn't be read, so the comparison may be missing differences. "
+                + "3 books in the copy in this folder couldn't be read, so the comparison may be missing differences."
+        )
+    }
+
+    /// A book whose row one copy cannot read, but whose ID that unreadable row
+    /// still carries, is not reported as being only in the other copy; the
+    /// unreadable-row count still warns that differences may be missing.
+    func testBookPresentAsUnreadableRowWithIDIsNotListedAsOnlyInOtherCopy() {
+        let readableHere = book("Future Format Book")
+        let readableThere = book("Another Future Book")
+        let trulyOnlyHere = book("Only In This Copy")
+
+        let thisLibrary = Library(
+            books: [readableHere, trulyOnlyHere],
+            unreadableRows: [UnreadableLibraryRow(json: .object(["id": .string(readableThere.id.uuidString)]))]
+        )
+        let otherLibrary = Library(
+            books: [readableThere],
+            unreadableRows: [UnreadableLibraryRow(json: .object(["id": .string(readableHere.id.uuidString)]))]
+        )
+
+        let comparison = LibraryComparison.compare(this: copy(thisLibrary), other: copy(otherLibrary))
+
+        XCTAssertEqual(sentences(of: comparison), ["Book only in this copy: Only In This Copy."])
+        XCTAssertEqual(comparison.thisUnreadableRowCount, 1)
+        XCTAssertEqual(comparison.otherUnreadableRowCount, 1)
+        XCTAssertEqual(
+            LibraryComparisonModel.present(.compared(comparison), folder: "/Drive/Library").heading,
+            "1 difference between this library and the copy in /Drive/Library. "
+                + "1 book in this copy couldn't be read, so the comparison may be missing differences. "
+                + "1 book in the other copy couldn't be read, so the comparison may be missing differences."
+        )
     }
 
     // MARK: - Fixtures

@@ -9,7 +9,7 @@ What BraillePageAnalyzer finds in a braille file's rows; how the file is read be
 
 BraillePageAnalyzer.structure(of:), pure and bounded, finds the blocks.
 A BRL is unformatted: each row that is not blank is a paragraph.
-Otherwise it takes the line width from a PEF's cols, else from the rows that end in page numbers, else from the longest line, which leaves out the longest lines of up to one page in twenty (`longestLine(ofPages:)`), or the centered headings.
+Otherwise it takes the line width from a PEF's cols, else from the pages' last rows that end in a page number, when one page in ten has them, else from the longest line, which leaves out the longest lines of up to one page in twenty (`longestLine(ofPages:)`), or the centered headings.
 It takes each page's braille page number, print page number, and print-page change lines out of its rows (BraillePageNumbers, with where the page begins: its first block, and the cell of that block's braille its first row begins at, firstCellOffset, PG12).
 BraillePageNumbers.braillePageLabel reads the braille page number as print through BraillePageAnalyzer.printLabel(of:), cell by cell, and falls back to the number the page's place implies (see Braille page numbers and print page numbers, below).
 The cells are letters, then the number sign with its digits (a to j for 1 to 9 and 0), then letters, a capital sign or a letter sign standing where one is needed, as "⠼⠁⠃" reads 12 and "⠏⠼⠁" reads p1.
@@ -23,18 +23,23 @@ It also applies three rules of layout.
 - Running heads (see Running heads, below): extractNumbers(fromPage:width:dropsTopBlankRows:runningHeads:) takes the head's row out of the page's text, and takes its left number word as the braille page number when the page's last row held none.
 - Print-page change lines: a Roman numeral word (isRomanNumeralWord: a letter sign or a capital sign, then one to maxNumberWordLength of i, v, x, l, c, d, and m) ends a change line like a number word, so ------;IX is left out of the text.
 - Chapter rows: a centered run of at most maxRunOnHeadingRows (3) rows of text that no blank row follows and that runs straight into an indented row (indent 2, cell 3) is a level-1 heading (runsOnIntoIndentedText(_:)), as a transcriber writes "Chapter 1" on the line above its text.
-  A rule row (isRule(_:in:): at least minRuleCells (4) of one cell among dots 5, 2-5, 3-6, 4-5-6, and all six) is never part of a heading's text, and a run of rules alone makes no heading.
+  A rule row (isRule(_:in:): at least minRuleCells (4) of one cell among dots 2, 5, 2-5, 3-6, 4-5-6, and all six) is never part of a heading's text, and a run of rules alone makes no heading.
+  British books end a section with a row of ⠂ or ⠒.
 
 ## Lists
-<!-- id: braille-lists; keys: ListStretch, list item, ItemMark, runover, nested list, verse, hasRunover, DR08; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/BrailleBookPageTests.swift -->
+<!-- id: braille-lists; keys: ListStretch, list item, ItemMark, runover, nested list, verse, hasRunover, DR08; status: incomplete; issues: FU85; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/BrailleBookPageTests.swift -->
 
 `ListStretch` holds the paragraphs read since the last break (a blank row, a heading, or the book's start) and judges them as one list at the next break; each paragraph of a list becomes a `.listItem` of its depth, its text and its place among the blocks unchanged (DR08).
 
 - The margins: an item begins in cell 1 and runs over in cell 3 (Braille Formats 2016, 8.3.1), and an item of a list inside it begins two cells further in.
+  Where a transcriber lays such lists out, every item runs over in one cell, two right of where the deepest item begins (8.5.1b), and `nestedRunover` keeps that cell.
   Every paragraph has to begin where such an item does, no deeper than one level under the one before, and to run over there or nowhere.
 - Verse has the same margins (13.3), and no paragraph may turn into an item, so the items have to say what they are.
   Either each one in cell 1 has an `ItemMark` (a bullet ⠸⠲, or a number with a period or a closing parenthesis), or one at least runs over and none ends in punctuation.
 - A row in cell 1 goes on the paragraph above, as a BANA paragraph's does, unless it begins with the next number or bullet, or an item has run over as a list's does and the row could have fitted on the one above.
+- Whether a row could have fitted on the one above counts the room that a page number left there (`Row.room`: 1.11.2, 1.15.1g).
+  After the line of a new print page the row above says nothing, so a row in the cell the item ran over in goes on it (`Row.followsChangeLine`).
+- A row that numbers the first part of the open paragraph's own section, "1.2.1" under "1.2", begins that part (`numbersPart(_:ofSection:)`): the section's title fills the row above it.
 - At a page's top nothing shows whether a blank row came before, so a paragraph there that is no item ends the list, while one that is an item goes on with it.
 - Limits: items of one row with no marks read as one paragraph, a list right after a full page joins the paragraph before it, and a stanza with no punctuation at its lines' ends and a line that runs over reads as a list.
   Among 22,662 paragraphs of books that TextMouth's own writer laid out, none read as an item.
@@ -42,7 +47,7 @@ It also applies three rules of layout.
 - A BRL has no layout and so no lists, and an eBraille book's lists come from its HTML.
 
 ## Words divided between two lines
-<!-- id: braille-divided-words; keys: BrailleDividedWords, BrailleDivision, endsInWordHyphen, Vocabulary, holdsRelative, numberReading, hyphen, DR07; src: TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleCells.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BrailleDividedWordsTests.swift -->
+<!-- id: braille-divided-words; keys: BrailleDividedWords, BrailleDivision, endsInWordHyphen, Vocabulary, holdsRelative, numberReading, hyphen, DR07; status: incomplete; issues: FU85; src: TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleCells.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BrailleDividedWordsTests.swift -->
 
 `BrailleStructure.divisions` holds, for each row that ends in a word's hyphen and goes on in the same block, the block and the cell the next row begins at, over a page break too.
 `BrailleCells.endsInWordHyphen(_:)` tells that hyphen ⠤ from each code's dashes and minus sign.
@@ -53,6 +58,8 @@ The cells don't say whether a hyphen is the line's or the print's, so `BrailleDi
 - with neither, the word's nearest relative in the book is asked the same (`Vocabulary.holdsRelative(of:)`: the longest shared beginning, six letters or more).
 
 Anything else is left as it is read, a hyphen and a space, and so are one-letter halves and a hanging hyphen ("five- or six-pointed").
+That one is told by an "or" or an "and" on the next row with a hyphenated word after it.
+A web or mail address keeps its hyphen and loses only the space, since nobody adds a hyphen to divide one, unless the book has the word whole.
 In three novels laid out in lines of 40 cells, 87 to 95 in 100 of each one's divided words were joined, and none wrongly.
 
 - Each divided word is also translated whole, after the blocks and the pieces, since a half may read as something else alone ("ac-" is "according").

@@ -1,10 +1,10 @@
-# Imports: DAISY 3 books
-<!-- id: imports-daisy-3-books; keys: DAISY, DTBook, talking book, OPF, SMIL; src: -->
+# Imports: DAISY 3 books and narrated EPUBs
+<!-- id: imports-daisy-3-books; keys: DAISY, DTBook, talking book, OPF, SMIL, Media Overlays; src: -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## DAISY 3 books of several DTBook files
-<!-- id: daisy-3-books-several-dtbook; keys: talking book, NCX, wordless page, reading order, audio clip, WebArchiveReader, SSMLReader, page markers; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/FeedTextConverter.swift -->
+<!-- id: daisy-3-books-several-dtbook; keys: talking book, NCX, wordless page, reading order, audio clip, WebArchiveReader, SSMLReader, page markers; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouthModuleTests/DAISYAudioFileTests.swift -->
 
 DAISY 3 books of several DTBook files, and SMIL clocks: DAISYParser reads the package's DTBook files in one fixed order, orderedDTBookPaths(of:opfPath:in:), the same on every launch since pages are numbered through that order:
 
@@ -16,22 +16,39 @@ A SMIL file that is missing or damaged orders nothing, so the files it would hav
 For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFileProvider.readFileIfPresent(at:)` returns nil only for `DAISYParserError.missingContent`.
 `extractDAISY202Fragments`, `DAISY202SMILCache.references(at:)` and `DAISYAudioConverter.cachedAudioSMIL` pass over missing files and propagate damage.
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
+A talking book that lacks a track is refused by the track's name (`PackageDamage.missingFile`), once the conversion has looked for a file of that name in the book's other folders (B189).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
-DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.1" (it shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [Text caches and content indexes](text-caches.md)).
+DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.2" (it shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
 DAISYParser.parseTime reads a SMIL timecount, a number with ms, min, h, or s ("500ms" is 0.5, "2min" 120, "1h" 3,600), as well as "npt=38.228s", "0:02:43.650", and plain seconds.
+A time that is no place in a recording ("inf", "nan", or one below 0) is 0, as text that is no time is.
 Clips are measured at import, so only a DAISY book imported again gains the times, and no text changes, so no version was raised for it.
 A web page named .doc (TextutilDocumentReader.extract), a web archive (MainPage.markdown(includesPages:)), and SSML honour includesPages: false, so a read "without pages" gives the text written before pages (PG09).
 With pages, which every written cache has, the output is as before, so no book is read again.
 FeedTextConverter has no pages flag and stays as it is, since dropping page-break numbers would make a feed article read a page number's text ("One 12two").
 
+## Pictures and links of a DAISY 3 book
+<!-- id: dtbook-pictures-links; keys: DTBook, imggroup, caption, brackets, indented line, code block, PictureMarkdown, B194; src: TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouthProductionTests/DTBookPictureTests.swift -->
+
+The DTBook converter writes a picture and a link as the HTML converter does (`PictureMarkdown.image(_:source:)`, `MarkdownLiteral.destination(_:)`): the words escaped, the address in angle brackets.
+Written as the file has them, a bracket in a description or a space in an address ended the form early, and all of it was read aloud (B194).
+
+- The converter keeps a file's own indentation, which Markdown takes for code from four columns on.
+  A block of such lines that holds a picture or a link moves to the margin; lines of code without either stay, with the numbers heard there.
+- A caption is a paragraph of its own, so it never runs into its picture's description.
+- A place that links lead to, a link without an address, is read without brackets.
+- Read without pages, the Markdown stays what cache format 3.0.7 wrote, since the launch compares it with the text of books from before pages.
+
 ## Naming a talking book's chapters at import
-<!-- id: daisy-chapter-naming-import; keys: FMT63, D2, D4, talking book, iPhone, background, leaving the screen, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift, TextMouthProductionTests/ChapterNamingStepTests.swift; status: incomplete; issues: FMT63 -->
+<!-- id: daisy-chapter-naming-import; keys: FMT63, D2, D4, talking book, iPhone, background, leaving the screen, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift, TextMouthProductionTests/ChapterNamingStepTests.swift, TextMouth/Parsers/DAISYParser.swift; status: incomplete; issues: FMT63 -->
 
 A talking book's placeholder chapter names are named from its audio on the Mac (FMT63, D2) and the iPhone (D4).
 
 - `DAISYAudioConverter.convert(from:version:toDirectory:)` returns a `DAISYAudioConversion`: the manifest and `language`, the first non-empty `dc:language` of the OPF or the NCC (`DAISY202NCCResult.language`), empty when the book gives none.
   `convertToAudioBook` still returns the manifest alone.
-  While copying audio (`copyIfNeeded`), a missing track is skipped with a warning, while `ImportCancelled`, `ArchiveBudgetError`, and a full disk (`ErrorLogDescription.isOutOfSpace`) stop the copy and propagate.
+  While copying audio, `copyIfNeeded` passes over a track that isn't where the book says, since `copyRemainingAudioFiles` may still find a file of its name in another folder.
+  After that, `sectionSegments` refuses a book that lacks a track one of its sections plays, and names the track (B189).
+  Any other error stops the copy and propagates: a damaged track, which is named (B86), `ImportCancelled`, or a full disk.
+  `DirectoryFileProvider.contents(ofFileAt:named:)` refuses a file past `ArchiveEntryLimits.current` before it reads it, and `copyFile(at:to:)` has no limit.
 - `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.
   `copyIfNeeded` checks before each track, so the check after conversion also catches a Cancel during the final copy.
 - Only the library's import of an archive passes a recognizer: `LibraryViewModel.importZipAsync` reads `LibraryViewModel.chapterNames` on the main actor and hands it to `importCollection(...chapterNames:)`.
@@ -56,11 +73,32 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   A `CancellationError` with no stop given counts as a Cancel; another error leaves that chapter with the book's name.
 - The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line.
   That line says the chapters named, the naming cancelled, or the naming stopped as the app left the screen.
-  After a naming stopped by leaving the screen, the words wait for the app's return (`ListenerPlace.away`).
+  After a naming stopped by leaving the screen, the words wait for the app's return (`ListenerPlace.away`), and then for the book or recording that runs to stop (FU52).
 - Left (FMT63): no command names a book again, and `BookManifestEditing.renameTrack` leaves `nameClip.file` on the old file after a conversion, which D3 must mend.
   The book's language is not kept in `manifest.json`, a language written as a word ("English") gives no locale, and a book marked only "en" is heard in whichever English the system picks.
 - The overlay says "Cancelling now..." for a DAISY book, since it is told by the file's name that Cancel stops it (see [Imports](imports.md#import-progress)).
   The duplicate question holds the chapter naming report until the copy is kept and drops it if discarded.
+
+## An EPUB's narration
+<!-- id: epub-narration-import; keys: FMT46, EPUBNarration, Media Overlays, NarrationTranscript, importNarration, takesNarration, tookOnlyPartOfOriginal, EPUB_NARRATION; status: incomplete; issues: FU83; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouthModuleTests/EPUBMediaOverlayTests.swift, TextMouthProductionTests/MediaOverlayImportTests.swift, TextMouthProductionTests/NarrationTranscriptTests.swift -->
+
+- `FileImportService.importFileWithReport` asks `importNarration(of:run:)` first for an EPUB whose package document names Media Overlays, and imports the text when it answers `.text`.
+  Only `ImportCancelled` is thrown: any other failure is logged (`EPUB_NARRATION_UNUSED`) and told with the text's import.
+  What the failed narration's conversion noted in the run (`lacksSound`, `audioNotice`) is dropped, since the text's package holds the whole EPUB (B165).
+  Overlays that name no recording, written for a synthesized voice, are no narration, and nothing is told.
+- `EPUBNarration` reads the overlays with `DAISYAudioSMILParser` into phrases: a clip, and the words of the element it reads (`EPUBNarratedDocument`).
+  A reference out of the book fails the narration, and a clip of a file the book lacks, or holds encrypted, is passed over, its words counted as left out.
+- `readsTheBook` wants half the letters, or no more than 5,000 left out, which is a guess at what title and copyright pages hold.
+- A heading of the navigation starts a section at the first phrase that reads from its place on; one that leads to text nobody reads is left out.
+  `joiningContinuousClips(_:acrossPausesUpTo:)` joins clips that are up to 2 seconds apart.
+- The book is an audio folder with a manifest, as a DAISY audio ZIP's is, and `publishReadableBook` converts its audio, as it does theirs.
+  A clip that ends past its file's end plays to that end, as the standard asks (`endClipsWithTheirFiles`), but a phrase that begins past it fails the narration.
+- `NarrationTranscript.attach` writes the transcript into the staged package.
+  Each paragraph is cut into sentences by itself, and a sentence that begins inside a phrase gets the time its share of the letters gives, an estimate.
+- `ImportedBook.tookOnlyPartOfOriginal` keeps the EPUB, and `ZipImportResult.tookOnlyPartOfABook` a ZIP that holds one.
+- `WebImportOrigin.takesNarration` is false for the reload of a book read as text, and a reload that gives another kind of book keeps the copy.
+- `DuplicateReplacement.transcriptOutcome` calls the narration's transcript no file (`.asBefore`), and an untouched transcript from outside gives way to it.
+- The copy names tracks apart that differ only in capitals (`uniqueAudioFileName`), as a DAISY book's copy does, since most disks take such names for one.
 
 ## The rules of a placeholder chapter name
 <!-- id: chapter-name-rules; keys: ChapterNameRules, generic name, Roman numeral, label word, Section 3, window, heardName, ChapterNameRulesTests; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouthProductionTests/ChapterNameRulesTests.swift -->
@@ -72,4 +110,4 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - A Roman numeral alone, up to 399, counts only when the book's names also hold the numeral before or after it (`genericNames(in:language:)` judges the whole list), so a glossary's "C" and a chapter called "Liv" are names.
 - Names, which stay: a number in words alone, an ordinal, a year, a date or time ("12/5", "10:30"), a label alone, and a number in words after a word that only says "number" ("No One").
 - The label words are English's always, the book's own language's among German, Spanish, French, Italian, Dutch, and Portuguese (`Words.byLanguage`, with three-letter codes mapped by `languageCode(of:)`), and the interface's (`DAISYAudioWording.untitledSection`).
-- What is heard is read more loosely (`isNumberOnly(heard:)`): labels, numbers, and joining words in any order, since a narrator reading "3" says "three".
+- What is heard is read more loosely (`isNumberOnly(_:words:heard:)`): labels, numbers, and joining words in any order, since a narrator reading "3" says "three".

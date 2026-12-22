@@ -5,6 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 The import overlay, every refusal's sentence, and the Book Imported alert are in [Import progress and errors](import-progress-and-errors.md).
 The duplicate question, Replace Existing, and the questions that wait their turn are in [Duplicate books and Replace Existing](duplicate-books.md).
+Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md).
 
 ## The Add to Library sheet
 <!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift; status: incomplete; issues: FU68 -->
@@ -29,6 +30,8 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, and New Recording…, under Works in in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
 - On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New from Text…, New Recording…, Add Feed…, and Add from URL…
+  When you close it without choosing, VoiceOver returns to the button.
+  With a hardware keyboard connected, each row's hint ends with its key, and the key works in the sheet too.
 
 ## Open Book… and Finder
 <!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->
@@ -40,15 +43,17 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - rich text with attachments,
   - Word 97-2003 documents and templates,
   - Word templates and macro documents,
-  - OpenDocument text and templates,
+  - OpenDocument text, its templates, and flat .fodt files,
   - web archives,
   - SSML files,
+  - FictionBooks (.fb2),
   - Kindle books (.mobi, .prc, .azw, and .azw3, and .kfx, .kfx-zip, .azw8, and .kpf),
   - Kindle page numbers (.apnx), which open only with their book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)),
   - BRF, BRL, and PEF braille files,
   - eBraille books (.ebrl),
   - BARD braille packages (.bopf),
   - M3U, M3U8, PLS, and XSPF playlists,
+  - transcript files (.vtt, .srt, .ttml, .dfxp, .itt, and .lrc),
   - pictures of pages (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) and comic book archives (.cbz), whose words are found by text recognition,
   - MPEG-4, M4V, and QuickTime video files (.mp4, .m4v, and .mov, whose sound alone it plays),
   - the audio formats it converts,
@@ -68,7 +73,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - A package for a book the library lists opens that book, and a copy of the package, such as a Finder duplicate, or the old copy that Replace Existing left in the Trash and you put back, opens the listed book and never takes its place.
 
 ## New from Text…
-<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift -->
+<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Phone/PhoneNewFromText.swift -->
 
 - File menu, New from Text… makes a book from text you type or paste.
 - Its key, Shift-Command-T, works in Library windows, and with no window open, when it opens New from Text… in a new Library window.
@@ -92,13 +97,19 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
-- Cancel (and Escape on the Mac) asks "Discard your changes?" when the text area holds text, and closes at once otherwise; [unsaved drafts](this-macs-folders.md#text-drafts) return at startup unless you discard them.
+- Cancel (and Escape on the Mac) asks "Discard your changes?" when the text area holds text, and closes at once otherwise.
+  On the Mac, Return and Escape keep the text there, and only the Discard button gives it up.
+- [Unsaved drafts](this-macs-folders.md#text-drafts) come back at the next start, or when you next choose New from Text… after Not Now, unless you discard them.
   A failed save brings back your text and the reason.
   Try Add to Library again.
+
+### New from Text… on the iPhone
+<!-- id: adding-new-from-text-iphone; keys: New Book from Text, Paste from Clipboard, two-finger scrub, dictation, Discard your changes; src: TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift -->
+
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
   - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Save in, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
-    A swipe down doesn't close it while it holds text, and Cancel or a two-finger scrub asks "Discard your changes?"
+    A swipe down doesn't close it while it holds text, and Cancel, Escape or a two-finger scrub asks "Discard your changes?"
   - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
     No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
@@ -180,13 +191,13 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
 
 ## A transcript chosen with its audio
-<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: transcript-chosen-audio; keys: WebVTT, SubRip, TTML, LRC, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
 
-- A WebVTT (.vtt) or SubRip (.srt) file chosen or opened together with its audio is attached to that audio's book as the audio is imported.
+- A transcript file (.vtt, .srt, .ttml, .dfxp, .itt, or .lrc) chosen or opened together with its audio is attached to that audio's book as the audio is imported.
 - It works with Open Book… and when you open the files from Finder or drop them on the Dock icon.
-- The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, when both are beside the audio, the .vtt (see [Transcribing an audiobook](transcribing.md)).
+- The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, of several, the one TextMouth prefers (see [A transcript beside the audio at import](transcribing.md#a-transcript-beside-the-audio-at-import)).
   A .srt chosen beside an audio file that has a .vtt of its own is not that audio's transcript.
-- A .vtt or .srt file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
+- A transcript file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
   With tracks from the same folder, a different name brings a notice instead.
   Choose the caption alone to read it, or use Attach Transcript… to attach it.
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
@@ -212,48 +223,6 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   Choose the files together to keep the playlist's order and titles, or use Import Folder… to add the folder's tracks as one book.
 - On the Mac, choose the list alone.
   The Mac skips missing tracks and names them if it can import the rest.
-
-## M3U, M3U8, PLS and XSPF playlists
-<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
-
-- Open Book… makes one audiobook from an M3U, M3U8, PLS or XSPF playlist.
-  In M3U and M3U8, #PLAYLIST names the book and each #EXTINF names a heading in playlist order.
-  Without a title, the book takes the playlist's file name without its extension and a track takes its file name.
-  TextMouth copies the tracks into the book's package and [converts](reads-audiobooks.md) any that need it.
-- Importing the same playlist again finds a duplicate.
-- Only ordinary audio files in or beneath the playlist's folder count.
-  Book Imported lists skipped entries by reason and leaves the book closed.
-  The reasons are "a web address", "outside the playlist's folder", "not found", "a folder", "not an audio file", "hidden", "not an ordinary file", or "listed before".
-  The alert names up to ten entries within 600 characters, then says "and N more".
-  It shortens an entry over 60 characters with "…", keeping the start and file name.
-  The iPhone [refuses an incomplete list](#choosing-a-playlist-or-cue-sheet-on-the-iphone).
-- A playlist and its tracks are never changed, deleted, or offered for deletion, whatever After Importing a Book says.
-- TextMouth never fetches an address: a streaming playlist, for audio on the web, is refused, and so is one that lists only web addresses.
-
-## CUE sheets and label files
-<!-- id: adding-cue-sheets-label-files; keys: .cue, CUE sheet, CD rip, Audacity labels, label file, headings from a sheet, Book Imported notice; src: TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/CueSheetWording.swift -->
-
-- Open a CUE sheet (.cue) to make one audiobook with a heading for each track.
-  The book takes the sheet's title or file name and lists its performer as the author.
-  TextMouth copies and converts the audio as for a playlist, keeps the originals and recognizes a duplicate.
-  On the Mac, choose the sheet alone.
-  On the iPhone, [choose it with its audio](#choosing-a-playlist-or-cue-sheet-on-the-iphone).
-- A selected sheet can be refused with these messages.
-  - "It lists no audio track with a start that TextMouth can read."
-  - "Its tracks run past the end of the audio it names, so it was made for another copy of that audio."
-  - "The cue sheet “NAME” is too large to read." for a sheet over 1 MiB.
-- A folder or a ZIP of audio tracks with no manifest.json is arranged by the cue sheets in it, and a folder also by its Audacity label files; a manifest.json always wins.
-  - Several sheets arrange the tracks they name, each at the place of its first file in the folder's order, and a track no sheet names stays a section of its own.
-  - A label file arranges the audio file that has its name, or the only audio file beside it.
-  - The checksum includes the sheets, so adding one makes the folder a different book.
-- When a sheet or label file can't be used, the tracks import without its headings, and the alert titled Book Imported says why:
-  - "The cue sheet “NAME” names none of the audio beside it, so its headings were not used."
-  - "The label file “NAME” matches no audio file beside it by name, so its headings were not used."
-  - "TextMouth could not read the cue sheet “NAME”, so its headings were not used."
-  - "The tracks of the cue sheet “NAME” run past the end of its audio, so its headings were not used."
-  - "The headings from “NAME” run past the end of the audio, so the tracks were imported without them." for a sheet whose times only turned out too long once the audio was read.
-  - The names a sheet gives that are not files of the book are told as a playlist's are, with a name outside the folder "outside the cue sheet's folder".
-- A label file alone imports as text, and a ZIP with one beside audio imports as a batch of books.
 
 ## Add Feed…
 <!-- id: add-feed; keys: subscribe, podcast, RSS, Shift-Command-F, Add Feed sheet; src: TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
@@ -292,12 +261,21 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
 - A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
 - Reader mode looks for the article in a page of up to about 2,000,000 characters of text, and in up to about 5,000,000 for a file of your own whose Reading is set to Article only; a longer page is read whole.
+- A file that a site sends as plain XML is known by the ending of its name or address, as .ttml, .ssml, .fb2, or .fodt.
+  Without one, TextMouth goes by the element it begins with, which tells a TTML, SSML, DTBook, Word 2003 XML, or PEF file; a FictionBook or .fodt file is then refused.
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
-<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/BookFormat.swift -->
 
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
+- Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
+  Any other book there makes it a batch of books.
+- A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
+  Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:
+  - An EPUB gains its missing chapters through Redo Text Extraction, in Storage settings.
+  - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
+    Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
   For a ZIP stopped partway, the alert says how many books TextMouth got through.
@@ -309,60 +287,22 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - A TextMouth package inside a ZIP, as one mailed or compressed in Finder, imports as one book, with its places, bookmarks, and settings, not as its book file and its text cache apart.
 - A package whose book the library lists is skipped as a duplicate, and one that cannot be identified is a failure, so the archive is kept.
 
-## Importing audio that TextMouth converts
-<!-- id: importing-audio-that-textmouth-converts; keys: Ogg, AC-3, afconvert, ImportAudioConverter, watchdog, mix to stereo, Converting its audio; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/ImportFailure.swift -->
-
-- Importing audio that TextMouth converts (Ogg, AC-3, and the other formats listed in [What TextMouth reads](reads-audiobooks.md)) adds a step, Converting its audio, after the archive is extracted and its manifest checked.
-- The overlay counts the tracks, as in "converting its audio: 12 of 176 tracks".
-- The archive, folder, or file you import from is never changed.
-- A track that can't be converted stops the import, and nothing is added.
-- The alert says which track and why, as in "Could not import “My Tracks.zip”.
-  Converting its audio failed: Converting 01.ogg was stopped because it used more than 960 seconds of processor time."
-- That number is four times the converter's time limit, a minute plus a tenth of the track's length, here for a track of 30 minutes.
-  [Where TextMouth keeps your library](helper-programs.md) lists what else stops the converter.
-- Cancel kills the conversions at once, and the import ends as a cancelled one.
-- The reasons, with X the track's file name:
-  - "“X” uses 64-bit integer samples, which TextMouth can't play.
-    Convert it to 16-bit or 24-bit integer samples, then import it again."
-    The file is valid, in a form of samples no decoder on the Mac reads: see [Audio whose samples TextMouth can't decode](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode).
-  - "The audio file X could not be read for converting."
-    The Mac's tool could not read the file as audio, or the file's header claims a length that its size cannot hold, or more than a year.
-  - "The audio converted from X failed its check: ..." and why: the converted file would not play, or lasts a different time from its source, as in "it lasts 12.0 seconds, not 600.0".
-  - "The audio converted from X could not be given its name."
-  - "Converting X was stopped because ..." and the watchdog's reason.
-    "It ran longer than N seconds", "it held more than N MB of memory", "its output did not grow for N seconds", "it used more than N seconds of processor time", or "its output passed N MB", which is more than four times what the track should come to, and 16 MB more.
-  - "Converting X failed (the converter ended with code N)."
-  - "There is not enough free disk space to convert X: it needs N GB free."
-    This is said before anything is converted, for audio of more than two channels, which is mixed to stereo through a hidden file of uncompressed sound that must fit on the disk.
-  - "The audio file X has N channels but does not say which is which, so TextMouth cannot mix it to stereo."
-
-## Importing audio that only ffmpeg reads
-<!-- id: importing-audio-only-ffmpeg-reads; keys: ffmpeg, FFmpeg, WMA, left out, Trailer.avi, converter, Converting its audio; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13 -->
-
-- Audio in WMA, Speex, Musepack, WebM, Matroska, AVI, Flash video, or RealMedia (see [What TextMouth reads](reads-audiobooks.md)) is converted at the same step, Converting its audio, with the converter inside TextMouth, so nothing needs installing.
-  Musepack is accepted, but no Musepack file has been tried yet on the Mac or the iPhone, so it may fail.
-- On the Mac, a single file of one of them, or a book whose only tracks are of them, is refused only when TextMouth has lost its converter, with the sentence that says to install TextMouth again.
-  The iPhone has the converter inside the app, so it never lacks it.
-- A folder, ZIP, or playlist that holds other tracks too leaves out what the converter is needed for when it is missing, and the alert titled Book Imported names the files:
-  - "TextMouth left out “Trailer.avi”, which needs TextMouth's converter, missing from the app." followed by "Install TextMouth again, then import the book again.";
-  - "TextMouth left out 2 files, “Trailer.avi” and “Intro.wmv”, which need TextMouth's converter, ..." for several, with at most five named and then "and N more";
-  - "TextMouth left out “Report.spx”, which holds no sound it can read." for a file named like one of these formats that is none (a System Information report is .spx too).
-- The sound of a video file in a folder of tracks becomes a track of the book.
-- A track that fails to convert stops the import, as any track does, and the alert says why, in the words of the section above and these:
-  - "TextMouth can't read “NAME” as WMA.
-    It may be damaged, or named for another format.";
-  - "“NAME” holds no sound to import."
-- The iPhone imports these files as the Mac does; how it differs, in time and memory, is in [What TextMouth reads](reads-audiobooks.md#on-the-iphone).
-
 ## The original file after an import
-<!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+MediaOverlays.swift -->
 
 - After Importing a Book in Storage settings can keep the original (the default), delete it or ask.
 - That setting skips TextMouth's own downloads from Add from URL…, including archives.
 - Import Folder… folders and .rtfd folders are always kept.
 - When After Importing a Book is set to Delete After Import or Ask Each Time, an alert titled "Book Imported" says "The original file was kept: it is a folder, and an import never deletes a folder.", and the book is added without opening, even if it came from Finder.
+- An EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is always kept, since it is the only copy of the book's pictures and layout.
+  The alert says "The original file was kept: TextMouth imported the recorded narration of “Harbour Pilots” with its words, and the file is the only copy of its pictures and layout."
+  A ZIP that holds such an EPUB is kept too, with nothing said.
+- The original also stays when the book lacks some of its sound: a stretch that could not be decoded, or a track left out.
+  The alert says which and, where the setting would have deleted the file or asked, "The original file was kept: TextMouth could not read all of it."
+  A ZIP's alert ends with "The original file was kept."
+  With [Keep originals of converted audio](settings-storage.md) on, a file decoded only in part may go, since the book's package holds it.
 - TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
-- It is kept with nothing said, and the debug log notes it.
+  They are kept with nothing said, and the debug log notes it.
 
 ## A ZIP holding a DAISY book with audio
 <!-- id: zip-holding-daisy-book-audio; keys: DAISY ZIP, talking book, SMIL, archive kept, audio only; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift -->

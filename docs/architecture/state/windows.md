@@ -97,6 +97,7 @@ Each Library window's place.
   - and kept afterwards, even when the view is hidden in Settings or lists nothing, until the listener chooses another, so nothing moves under VoiceOver's cursor.
 
   LibraryView receives it as the binding shownViewID and makes a LibraryLocation of the view it names and the folder path (Models/LibrarySortState.swift), which every list, title, and sort of the window follows.
+  The binding is the state's own (`$viewID[or:]`), never one made of closures: SwiftUI takes that for changed at every change around the list, such as another window coming to the front or a changed shortcut, and draws the whole list again (FR22).
   A view deleted while the window shows it is no longer in the list: shownView falls back to the first view offered, LibraryView.followDeletedView sets shownViewID to it, and the window announces LibraryViewPickerWording.deletedView(nowShowing:), "The view this window showed was deleted.
   It now shows Folders." from itself.
   Unopened (LibraryCategory.unopened) replaced No Folder (noFolder), which listed the root's books, and the type's decoder reads a category saved under No Folder's name as Unopened.
@@ -217,6 +218,9 @@ Menus.
   Full Summary after Where Am I?, posting whereAmIFull ([Where Am I announcement](reader-playback.md)).
   FileCommands, PlaybackCommands, and LibraryCommands give each menu command whose key is a shortcut action (ShortcutAction.keyEquivalentActions) View.menuCommandKey(_:shortcuts:frontKind:).
   The item shows the key in force while its action's scope admits the kind of window in front (FrontWindowKind.shared, ShortcutScope.admitsMenuCommand(in:), which admits every scope while no window is in front), and otherwise shows no key and is dimmed, so the key reaches that window's own shortcut.
+  While an Open or Save panel or an alert has the keyboard, every command TextMouth adds to the menu bar is dimmed (B170).
+  `WindowMenu` dims the Playback, Navigate, Library, Bookmarks and Book menus, `admitsMenuCommand(in:)` the File and Edit menus' commands, and Export… and Show Text As dim themselves.
+  `FrontWindowKind.refresh()` brings the items up to date when the panel comes and when it goes.
   Every other item whose command is a shortcut action names its keys with `View.menuKey(_:in:)` ([The keys a menu names](key-presses.md#the-keys-a-menu-names)).
   The Record window's Record, Pause or Resume, Stop, and Add Marker buttons take their keys from StoredKeyEquivalents, and their hints name the keys in force ([Keyboard shortcuts](preferences-shortcuts.md)).
   The File and Library menus' New Recording… and the Library menu's Add Feed… are titled by their actions (ShortcutAction.newRecording.title, ShortcutAction.addFeed.title), one name for the menu, the Shortcuts tab, and config.json.

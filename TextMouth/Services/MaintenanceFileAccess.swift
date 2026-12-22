@@ -141,7 +141,10 @@ struct MaintenanceFileAccess: Sendable {
     /// Answering reads no file: it lists the book's package with dataless
     /// files left in the cloud and asks each item `isDataless`. A package
     /// that is itself in the cloud, or that cannot be listed without
-    /// downloading, is the answer; a missing file is not in the cloud.
+    /// downloading, is the answer. A missing file is in the cloud only when
+    /// the sync still has to fetch it here (FR115): Remove Download leaves
+    /// nothing in its place, and a book read without some of its files would
+    /// lose their text.
     func fileInCloud(of book: Book, reading files: MaintainedFiles) -> URL? {
         let source = book.bookFileURL
         guard !book.tmbDirectoryName.isEmpty else {
@@ -164,6 +167,9 @@ struct MaintenanceFileAccess: Sendable {
             return file
         }
         guard files.contains(.content) else { return nil }
+        if let file = SyncPlaceholder.missingContent(at: package, contentFile: source) {
+            return file
+        }
         // The book's own content: its file wherever it is, and every content
         // file its package holds, which reading the book can open (a DAISY
         // book's many files, or a folder of audio tracks).
@@ -191,6 +197,19 @@ struct MaintenanceFileAccess: Sendable {
         if let file = fileInCloud(of: book, reading: files) {
             throw Self.refusal(of: file)
         }
+    }
+
+    /// Why a command that reads `book`'s files can't go on now, for the
+    /// listener who chose it, or nil while they are all here (FR115). Files
+    /// that Download Now brings aren't downloaded, as the library says it;
+    /// where nothing here could download them, as with sync off, or a file
+    /// deleted in Finder that no sync has, they just aren't on this device.
+    func missingFileRefusal(of book: Book) -> String? {
+        let away = fileInCloud(of: book, reading: .all)
+        if let away, SyncActivity.isOn || isInCloud(away) {
+            return LibraryCloudWording.notDownloaded(titles: [book.title])
+        }
+        return away != nil || isGone(book.bookFileURL) ? SavedTextWording.fileIsNotHere() : nil
     }
 
     /// The item at `url` when it is in the cloud, or else the first item in

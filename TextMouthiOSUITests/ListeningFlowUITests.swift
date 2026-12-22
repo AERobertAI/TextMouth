@@ -125,7 +125,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         tap(settings, until: sheet, in: app, what: "Folder Settings")
         // The switch and both sliders at once: they are seen to be back before they are seen to go.
         let sliders = [adjustable("Audio speed", in: app), adjustable("Audio pitch", in: app)]
-        try scrollToTheRun(from: audio, through: sliders[1], in: app)
+        try scrollToTheEnd(showing: sliders, in: app)
         XCTAssertEqual(audio.value as? String, "1", "The switch was not kept")
         press(switch: audio, expecting: false, in: app)
         for slider in sliders {
@@ -343,11 +343,24 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         app.otherElements[label]
     }
 
+    /// Scrolls a place's options to their end, where `sliders` stand whole on
+    /// the screen, and checks that they do, by their frames. The slider inside
+    /// such an element takes its touch, so XCUITest never counts the element
+    /// as hittable, and `scrollToTheRun` scrolled until it gave up with both
+    /// on the screen (run 50968448763).
+    private func scrollToTheEnd(showing sliders: [XCUIElement], in app: XCUIApplication) throws {
+        try swipeThroughTheList(of: app, towardTheEnd: true)
+        let window = app.windows.firstMatch.frame
+        for slider in sliders {
+            XCTAssertTrue(slider.exists && window.contains(slider.frame), "\(slider) is not on the screen:\n\(app.debugDescription)")
+        }
+    }
+
     /// Checks that the sliders `speed` and `pitch` show, and that each says
     /// its value and that it is the global setting's.
     private func assertTheSlidersFollowTheGlobalSettings(_ speed: String, _ pitch: String, in app: XCUIApplication) throws {
         let sliders = [adjustable(speed, in: app), adjustable(pitch, in: app)]
-        try scrollToTheRun(from: sliders[0], through: sliders[1], in: app)
+        try scrollToTheEnd(showing: sliders, in: app)
         for slider in sliders {
             let value = slider.value as? String ?? ""
             XCTAssertTrue(value.hasSuffix(", the global setting"), "\(slider.label) says \"\(value)\"")

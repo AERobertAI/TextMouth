@@ -17,7 +17,7 @@ The iPhone transcribes too (see [On the iPhone](transcribing.md#on-the-iphone)).
 - Where Am I? ends with the sentence being heard, the one the text is shown around, quoting up to 40 words of it.
 - Edit Text opens that text in your own editor (see [Editing a book's text](editing-book-text.md)).
 
-- To read a WebVTT or SubRip file on its own, see [Caption files as books](reads-text-files.md#caption-files-as-books).
+- To read a caption file on its own, see [Caption files as books](reads-text-files.md#caption-files-as-books).
 
 ### The language of a transcript
 <!-- id: language-transcript; keys: transcriptionLocale, locale, speech model, download, en-GB; src: TextMouth/Models/TranscriptionLanguage.swift, TextMouth/Services/TranscriptionModelInstaller.swift -->

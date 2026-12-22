@@ -108,14 +108,22 @@ Each reader window has a sleep timer of its own, which belongs to the window and
 A book you open in a second window while the first has a timer, running or paused, starts with no timer, and playing it neither runs nor stops the first window's.
 A window keeps its timer when the book it shows changes in place, as when listening goes on to the next book in the same window (see [When a book ends](reader-book-end.md#when-a-book-ends)).
 A new window that listening goes on to takes the timer once its book has loaded; closing a window stops only its own timer.
+The iPhone has one timer, which goes with the book you play (see [Moving to another book](reader-on-iphone.md#moving-to-another-book)).
 
 ### Showing, setting, and restarting the timer
-<!-- id: reader-showing-setting-restarting-timer; keys: Show Sleep Timer, Restart Sleep Timer, AirPods gesture, MediaGestureDetector, Timer reset, Timer restarted; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Services/MediaGestureDetector.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: reader-showing-setting-restarting-timer; keys: Show Sleep Timer, Restart Sleep Timer, AirPods gesture, MediaGestureDetector, Timer reset, Timer restarted; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Services/MediaGestureDetector.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Services/ReaderAutoplayRequests.swift, TextMouth/Phone/PhoneReaderModel.swift -->
 
 Each window's Sleep Timer sheet shows, sets, restarts, and cancels that window's timer, and the sheets of two windows can be open at once.
 Show Sleep Timer and Restart Sleep Timer from the menu or the keyboard act in the window in front.
+On the iPhone, Restart Sleep Timer's key acts on the book on the screen.
 Restart Sleep Timer from the AirPods or the media gesture acts on the book you are hearing: the window of the book that is playing or, while none plays, of the book whose window you used last.
-A restart in a window with no timer running starts a timer there, with the duration last started in any window, and VoiceOver says "Timer restarted: 10 minutes."; with a timer running it says "Timer reset." as before.
+A restart in a window with no timer running starts a timer there, with the duration last started in any window, and VoiceOver says "Timer restarted: 10 minutes."; with a timer running it says "Timer reset.", and on the iPhone the time left too.
+
+A timer set while the book loads, downloads, or asks for its password plays the book once it has loaded, and counts from then.
+The book doesn't start when you cancel the timer first, when the download fails or you cancel it, when it takes more than 20 minutes, or when you start another book first.
+Playing on a book you had paused in another window doesn't count as starting one.
+A timer set in a finished book stands still until that book plays.
+On the iPhone either timer goes on at once with the book you hear behind the one on the screen, when one plays (see [The reader on the iPhone](reader-on-iphone.md#the-sleep-timer-on-the-iphone)).
 
 Turn on Enable restart-timer gesture in Miscellaneous on the Mac or under Sleep Timer on the iPhone.
 Each device keeps its own pattern of one to eight media commands.

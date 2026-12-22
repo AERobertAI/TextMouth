@@ -222,6 +222,40 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         }
     }
 
+    /// A book whose package is gone, as a restored phone may have lost it, goes along with its renamed folder by its row
+    /// alone (B173): nothing is made for it, and the other books move. While the folder's disk is only away, nothing changes.
+    @MainActor
+    func testABookWithoutItsPackageGoesAlongWithItsFolder() async throws {
+        let (model, folder) = try makeShelf(bookCount: 2)
+        let before = model.library
+        let directory = TextMouthPaths.libraryDir.appendingPathComponent(folder.fullPath)
+        let name = uniqueFolder("Renamed"), away = uniqueFolder("Not Connected")
+        var proposed = before
+        try proposed.renameFolderThrowing(id: folder.id, to: name, equivalence: .library)
+        let moving = model.bookIDsChangingFolder(in: proposed)
+
+        // The folder's disk is away: a link that leads nowhere, until its books are back.
+        let kept = TextMouthPaths.libraryDir.appendingPathComponent(uniqueFolder("Kept"))
+        try FileManager.default.moveItem(at: directory, to: kept)
+        try FileManager.default.createSymbolicLink(at: directory, withDestinationURL: TextMouthPaths.libraryDir.appendingPathComponent(away))
+        do {
+            try await model.performLibraryTransition(proposed, affectedBookIDs: moving)
+            XCTFail("a book out of reach was taken for one that is gone")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileNoSuchFile)
+        }
+        XCTAssertEqual(model.library, before)
+        try FileManager.default.removeItem(at: directory)
+        try FileManager.default.moveItem(at: kept, to: directory)
+
+        try FileManager.default.removeItem(at: before.books[0].tmbDirectory)
+        try await model.performLibraryTransition(proposed, affectedBookIDs: moving)
+        let (lost, whole) = (model.library.books[0], model.library.books[1])
+        XCTAssertEqual([lost.folderPath, whole.folderPath], [name, name])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lost.tmbDirectory.path), "something was made for the lost book")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: whole.filePath))
+    }
+
     /// While another operation holds the library's storage work, a folder
     /// edit is refused, saying what that operation is doing (#673): a
     /// data-directory move, Rebuild Directory, or another folder edit. It

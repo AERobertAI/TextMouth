@@ -517,6 +517,20 @@ final class StoreRemovalTests: XCTestCase {
         }
     }
 
+    /// A file that a power cut filled with zeros can have the size and date it should, so no backup looks at it (B174).
+    /// It is no change either: Remove Download takes it, and the next download brings the book back.
+    func testAFileOfOnlyZerosIsRemovedAndDownloadedAgain() async throws {
+        let world = try makeWorld(), file = world.file("book.txt")
+        let date = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
+        try Data(count: text.count).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        _ = try await world.removal.removeDownload(of: world.package, bookID: bookID, mayDownload: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        for blob in world.backup.manifest.files.map(\.blob) + [world.backup.manifestName] { world.drive.setNotDownloaded(blob, false) }
+        try await StoreFetch(folder: world.folder, storeID: world.storeID, staging: world.staging).fetch(package: world.package)
+        XCTAssertEqual(try Data(contentsOf: file), text)
+    }
+
     /// A symbolic link in the package is never followed: the book stays.
     func testASymbolicLinkInThePackageIsRefused() async throws {
         let world = try makeWorld()

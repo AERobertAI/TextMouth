@@ -16,7 +16,7 @@ On the iPhone, Settings is one list of sections, each under a heading that Voice
 They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles choice (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
-A row that offers several choices opens them as a list, with the present one selected.
+A row that offers several choices opens them as a list, with the present one selected, and VoiceOver starts on it.
 When you choose one or leave with Cancel, VoiceOver returns to the row.
 Sounds is a row under Reading, which says On or Off and opens what the Mac has in its Sounds tab (see [Sound effects](reader-speech-problems.md#sound-effects)).
 
@@ -171,7 +171,7 @@ Each device keeps its own Move VoiceOver to the spoken paragraph (see [Editing s
 ## Audiobooks
 <!-- id: settings-audiobooks; keys: Default audio speed, Default audio pitch, defaultAudioSpeed, defaultAudioPitch, Audiobooks group, FR74, time left, FU33; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/AudioPitch.swift, TextMouth/Models/Book.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Phone/PhoneLibraryRows.swift -->
 
-The Playback tab's Audiobooks group, before the Transcription group, sets the speed and the pitch of every audiobook that keeps none of its own.
+The Playback tab's Audiobooks group, before the Transcription group, sets the speed and the pitch of every audiobook that has none of its own, nor from [its feed, its folder, or the Reading List](own-voice-and-speed.md).
 On the iPhone it is a section of Settings called Audiobooks, after End of Book.
 It has two sliders and no steppers:
 - Default audio speed, which VoiceOver reads as "Default audio speed, 1.25 times speed", from 0.25 to 4 times.
@@ -184,7 +184,7 @@ It has two sliders and no steppers:
 Each moves by 0.05 times and starts at 1.0.
 Save to Global Settings in a book's Audio Settings sets both from that book (see [Reader windows](reader-windows.md#a-books-own-settings)), and an audiobook open in a reader takes a new default at once.
 Both are kept in config.json as defaultAudioSpeed and defaultAudioPitch (see [Editing settings in config.json](config-json.md#audiobooks-settings)).
-The Library counts an audiobook's time left at the speed it plays at, its own or else Default audio speed, so with a default of 1.5 an hour-long audiobook has 40 minutes left.
+The Library counts an audiobook's time left at the speed it plays at, so with a default of 1.5 an hour-long audiobook has 40 minutes left.
 Its rows, the Continue button, the summary line, and Speak Info, in the Library and in a reader, all do; so do the iPhone Library's rows, its Continue row, and its summary.
 A new default changes the Mac's Library at once, and the iPhone's list when you go back to it.
 

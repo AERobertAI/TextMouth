@@ -110,7 +110,7 @@ extension AudioEditorModel {
             previewedFilter = filterPreview
             player.play(from: start, until: start + max(0, processed))
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             await loadPreview(measuring: false)
         }
     }

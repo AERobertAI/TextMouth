@@ -13,17 +13,15 @@ final class DuplicateFinderModel: ObservableObject {
     /// A removal waiting for confirmation: the books it captured when it was
     /// requested, the groups it leaves without a book, the words of the
     /// question, and whether sync was on, which takes the books from the
-    /// other devices too.
+    /// other devices too. The message names a book of theirs that plays,
+    /// which stops on the iPhone (`LibraryViewModel.deletionMessage(_:deleting:)`).
     struct PendingRemoval {
         let bookIDs: Set<UUID>
         let emptied: [DuplicateGroup]
         let wording: RemovalWording
         let syncIsOn: Bool
-
         /// The question's message.
-        var question: String {
-            DuplicateRemoval.question(for: wording, emptying: emptied, syncIsOn: syncIsOn)
-        }
+        let question: String
     }
 
     /// The criteria checked.
@@ -231,8 +229,12 @@ final class DuplicateFinderModel: ObservableObject {
         let bookIDs = Set(books.map(\.id))
         switch DuplicateRemoval.firstStep(removing: books, preferences: preferences) {
         case .confirm(let wording):
+            let emptied = emptiedGroups(by: bookIDs)
+            let syncIsOn = self.syncIsOn()
+            let question = DuplicateRemoval.question(for: wording, emptying: emptied, syncIsOn: syncIsOn)
             pendingRemoval = PendingRemoval(
-                bookIDs: bookIDs, emptied: emptiedGroups(by: bookIDs), wording: wording, syncIsOn: syncIsOn()
+                bookIDs: bookIDs, emptied: emptied, wording: wording, syncIsOn: syncIsOn,
+                question: library.deletionMessage(question, deleting: books)
             )
         case .removeNow:
             // No question names the groups left without a book. The list does, and it still shows a copy that a sync took.

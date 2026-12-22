@@ -77,7 +77,8 @@ The source folders:
     - FFmpeg's session (see [Imports: audio only FFmpeg reads](state/imports-audio-ffmpeg.md));
   - Services/Feeds holds the feed engine, whose FeedCenter.shared LibraryViewModel starts and offers as feeds, over the readers and network of the Feeds library;
   - Services/AudioEditing the audio editing engine, which works without a window (see [Audio edits](state/audio-edits.md));
-  - Services/Export the app's side of text export: the braille writers, which need the braille translator, and what ties a Book or a Transcript to the Export library's model, walker, and writers, which the Export dialog's Convert to picker chooses among (see [Exports](state/exports.md));
+  - Services/Export the app's side of text export: the braille writers, which need the braille translator, and what ties a Book or a Transcript to the Export library's model, walker, and writers.
+    The Export dialog's Convert to picker chooses among them (see [Exports: the text's formats](state/exports-writers.md));
   - Services/Sync, whose pure types are in Models/Sync, the library sync (see [Library sync](state/library-sync.md));
   - and Services/MP3 the MP3 encoder over the LAME library that project.yml builds from Vendor/lame (see MP3 files TextMouth writes in [Audio edits](state/audio-edits.md)).
 - ViewModels: LibraryViewModel and ReaderViewModel, each split into extensions by topic, plus SettingsViewModel, BookSearchModel, and LibraryBookUpdates.

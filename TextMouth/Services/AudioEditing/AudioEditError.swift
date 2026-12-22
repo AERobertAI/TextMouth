@@ -24,8 +24,14 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
     /// The edit history could not be read, for the reason given; a copy of
     /// it was kept beside it.
     case historyUnusable(String)
-    /// The edit does not fit the audio, for the reason given as a sentence.
+    /// The edit can't be made, for the reason given: a sentence for the
+    /// listener, in the interface's language.
     case invalidEdit(String)
+    /// An edit does not fit the audio, for the reason given, in English for
+    /// the debug log. The editor asks for none, since it checks first; what
+    /// is left is an edit saved earlier whose audio file has changed since.
+    /// The listener hears one sentence for every reason.
+    case editDoesNotFit(String)
     /// A filter or a gain change was asked for where nothing can render one.
     case processingUnavailable
     /// The book is open in a reader, which plays the file a render replaces.
@@ -72,6 +78,9 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
             return InterfaceText.line("audioEditError.historyUnusable", "The edit history couldn't be read. A copy was kept in the book's package.")
         case .invalidEdit(let reason):
             return reason
+        case .editDoesNotFit:
+            // Translators: Said when an edit of a book's audio can't be applied to it, whatever the technical reason, which goes to the debug log: mostly an edit saved earlier, when the audio file has been changed since. It can follow a sentence saying that the audio couldn't be opened for editing, or that the edits couldn't be saved.
+            return InterfaceText.line("audioEditError.editDoesNotFit", "An edit doesn't fit the audio.")
         case .processingUnavailable:
             // Translators: Said when a filter or a volume change is asked for where nothing can render one.
             return InterfaceText.line("audioEditError.processingUnavailable", "Filters can't be applied here.")
@@ -114,6 +123,7 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
         case .historyFromNewerVersion: return "historyFromNewerVersion"
         case .historyUnusable: return "historyUnusable"
         case .invalidEdit: return "invalidEdit"
+        case .editDoesNotFit: return "editDoesNotFit"
         case .processingUnavailable: return "processingUnavailable"
         case .bookIsOpen: return "bookIsOpen"
         case .audioInCloud: return "audioInCloud"

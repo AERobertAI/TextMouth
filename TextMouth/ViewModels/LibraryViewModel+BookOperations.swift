@@ -188,7 +188,9 @@ extension LibraryViewModel {
             }
             return true
         }
-        allowed.forEach { readerCloser($0.id) }
+        // The feeds' own deletion, below, closes an episode's, once it has
+        // found it neither being transcribed nor exported (B184).
+        for book in allowed where !book.isFeedItem { readerCloser(book.id) }
         for book in allowed.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
@@ -242,6 +244,16 @@ extension LibraryViewModel {
         let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
         let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
+    }
+
+    /// `message`, which the question before deleting `books` says, with one
+    /// sentence more while one of them plays: that it stops, since its reader
+    /// closes as it goes (`playingBookID`). So does the hint of a button that
+    /// replaces a book or removes its download, which close it too (B192).
+    func deletionMessage(_ message: String, deleting books: some Sequence<Book>) -> String {
+        let playing = playingBookID()
+        guard let book = books.first(where: { $0.id == playing }) else { return message }
+        return SentenceWording.joined([message, RemovalText.playbackStops(title: book.title)])
     }
 
     /// The report of a removal that deleted `removed` in `mode`, or nil when
@@ -1181,16 +1193,25 @@ enum LibraryTransitionDiskWork {
     /// is checked before any moves: its source must be there and its
     /// destination free, and the destination's folder is made. `model` is
     /// the library model the failures' retries look the books up in.
+    ///
+    /// A book whose package is certainly gone (B173) has nothing to move or to
+    /// write into, so only its row goes along. It would otherwise hold back
+    /// every edit of its folder, and each later merge of a sync that asks for
+    /// one. A package that is only out of reach still stops everything.
     static func perform(
         _ plan: LibraryTransitionPlan,
         disk: LibraryTransitionDisk,
         restoringThrough model: LibraryViewModel?
     ) throws {
         let fileManager = FileManager.default
-        for move in plan.moves where move.needsDiskMove {
-            guard fileManager.fileExists(atPath: move.source.path) else {
+        let moves = try plan.moves.filter { move in
+            if fileManager.fileExists(atPath: move.source.path) { return true }
+            guard MaintenanceFileAccess.live.isGone(move.source) else {
                 throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: move.source.path])
             }
+            return false
+        }
+        for move in plan.moves where move.needsDiskMove {
             guard !fileManager.fileExists(atPath: move.destination.path) else {
                 throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: move.destination.path])
             }
@@ -1200,11 +1221,11 @@ enum LibraryTransitionDiskWork {
         var completedMoves: [LibraryTransitionMove] = []
         var rewrittenRecordIDs: Set<UUID> = []
         do {
-            for move in plan.moves where move.needsDiskMove {
+            for move in moves where move.needsDiskMove {
                 try disk.moveItem(move.source, move.destination)
                 completedMoves.append(move)
             }
-            for move in plan.moves {
+            for move in moves {
                 try disk.writeRecord(move.updated)
                 rewrittenRecordIDs.insert(move.original.id)
             }
@@ -1214,7 +1235,7 @@ enum LibraryTransitionDiskWork {
                 try TextMouthPaths.ensureLibrarySubfolder(folder.fullPath)
             }
         } catch {
-            rollBack(plan.moves, completed: completedMoves, rewrittenRecordIDs: rewrittenRecordIDs, disk: disk, model: model)
+            rollBack(moves, completed: completedMoves, rewrittenRecordIDs: rewrittenRecordIDs, disk: disk, model: model)
             throw error
         }
     }

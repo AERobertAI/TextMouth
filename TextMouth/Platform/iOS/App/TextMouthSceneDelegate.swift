@@ -27,6 +27,7 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.session = model.session
         // UIKit's bars and VoiceOver's language follow the interface language (FR39).
         window.followInterfaceLanguage()
+        window.forgetKeysWithTheKeyboard()
         window.rootViewController = UIHostingController(rootView: PhoneRootView(model: model).followsInterfaceLanguage())
         self.window = window
         window.makeKeyAndVisible()

@@ -43,7 +43,7 @@ package struct PageImageArchive: PageImageBook {
     /// One page: its file in the archive and the title of its chapter.
     package struct Page {
         /// The page's file.
-        package let entry: Entry
+        package let entry: ArchiveEntry
         /// The page's chapter title.
         package let title: String
     }
@@ -79,7 +79,7 @@ package struct PageImageArchive: PageImageBook {
         let archive = try UnlockedSources.openArchive(at: url) { $0 is any OwnArchiveError ? $0 : PageImageError.notAnArchive }
         let contents = try Self.contents(of: archive, maximumPages: maximumPages)
         let comicInfo = try contents.comicInfo.flatMap { try Self.comicInfo(in: $0, of: archive) }
-        let pages = contents.pictures.enumerated().compactMap { index, entry -> (entry: Entry, listing: PageImageComicInfo.Page?)? in
+        let pages = contents.pictures.enumerated().compactMap { index, entry -> (entry: ArchiveEntry, listing: PageImageComicInfo.Page?)? in
             let listing = comicInfo?.pages[index]
             return listing?.isDeleted == true ? nil : (entry, listing)
         }
@@ -106,9 +106,7 @@ package struct PageImageArchive: PageImageBook {
         let data: Data
         do {
             let read = try ArchiveEntryReader.read(entry, in: archive)
-            // ZIPFoundation reports 0 for a checksum it could not read, which
-            // can judge nothing, as the EPUB reader allows.
-            guard entry.checksum == 0 || read.checksum == entry.checksum else {
+            guard entry.matches(read.checksum) else {
                 throw PageImageError.damagedPage(file: entry.path, reason: PageImageWording.failsChecksum)
             }
             data = read.data
@@ -142,15 +140,15 @@ package struct PageImageArchive: PageImageBook {
     ///   listing is cancelled, and what `ArchiveListing` throws for an archive
     ///   that could be read only in part (B76): `.damagedPage` names the first
     ///   file left out.
-    private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [Entry], comicInfo: Entry?) {
-        let inNaturalOrder: (Entry, Entry) -> Bool = {
+    private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [ArchiveEntry], comicInfo: ArchiveEntry?) {
+        let inNaturalOrder: (ArchiveEntry, ArchiveEntry) -> Bool = {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
         }
-        let depth = { (entry: Entry) in entry.path.split(separator: "/").count }
-        var pictures: [Entry] = []
-        var description: Entry?
+        let depth = { (entry: ArchiveEntry) in entry.path.split(separator: "/").count }
+        var pictures: [ArchiveEntry] = []
+        var description: ArchiveEntry?
         var listed = 0
-        for entry in archive {
+        for entry in archive.entries {
             // Cancel is heard every so many entries: a look takes a lock, and
             // an entry takes a few microseconds.
             listed += 1
@@ -184,9 +182,9 @@ package struct PageImageArchive: PageImageBook {
     /// What `entry`, a ComicInfo.xml, says, or nil when it is too large or
     /// cannot be read: it is only a description, so a book never fails for
     /// it.
-    private static func comicInfo(in entry: Entry, of archive: Archive) throws -> PageImageComicInfo? {
+    private static func comicInfo(in entry: ArchiveEntry, of archive: Archive) throws -> PageImageComicInfo? {
         guard let read = try? ArchiveEntryReader.read(entry, in: archive, limit: maximumComicInfoBytes),
-              entry.checksum == 0 || read.checksum == entry.checksum else { return nil }
+              entry.matches(read.checksum) else { return nil }
         return try PageImageComicInfo(data: read.data)
     }
 

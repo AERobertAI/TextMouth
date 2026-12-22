@@ -186,8 +186,10 @@ final class PlaybackUITests: TextMouthUITestCase {
         try pressPause(in: app)
         // Pausing brings Book content to the sentence just spoken, a moment later: wait for it to change.
         let after = try waitForBookContent(movingFrom: opening, in: app)
+        // Some sentences are shorter than the words compared, as each line of the title page is one (B158), and Book
+        // content runs on after them.
         let landed = firstWords(after)
-        if let reached = starts.dropLast().firstIndex(of: landed) {
+        if let reached = starts.dropLast().firstIndex(where: { landed.hasPrefix($0) }) {
             XCTFail("\(skips) skips forward while playing reached only sentence \(reached + 1): Book content begins \(after.prefix(120))")
         }
         XCTAssertNotEqual(landed, openingWords, "\(skips) skips forward while playing left Book content at the opening")

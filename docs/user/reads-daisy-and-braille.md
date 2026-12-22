@@ -5,15 +5,21 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## DAISY books
-<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
+<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/AudioBookParser.swift -->
 
 - TextMouth reads DAISY books, versions 2.02 and 3: a book's folder, its navigation or package file (ncc.html or a .opf file), or a ZIP holding the book.
-- If TextMouth can't unpack a text or SMIL file it needs for the words or audio, it refuses the book and names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
+- If TextMouth can't unpack a text, SMIL or audio file of the book, or an audio file doesn't match the ZIP's checksum, it refuses the book.
+  It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
-  A missing file or a link that leads to no file is skipped, except a DAISY 3 book's text file, without which the book is refused.
+- A missing file or a link that leads to no file is skipped, with two exceptions:
+  - Without a DAISY 3 book's text file, the book is refused.
+  - Without an audio file that a section plays, a talking book is refused and the file named, as in "The file “audio/03.mp3” in this book is damaged or incomplete: the book's package lists it, but it is not there.
+    Get a fresh copy of the book, then import it again."
+    A file of that name in another folder of the book is used instead, if there is one.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
+- In a DAISY 3 book a picture is read by its description, a link by its words, and a caption as a paragraph of its own.
 - A DAISY book's audio times may be written as clock values, as 0:02:43.650, as seconds, or, as SMIL allows, with a unit: "500ms", "38.228s", "2min", or "1h".
   Each unit reads as the time it names.
   A book's audio times are measured when it is imported, so a DAISY book gains them when it is imported again.
@@ -25,6 +31,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - A DTBook goes to the DAISY reader.
   - Word 2003 XML goes to TextMouth's own Word 2003 XML reader.
   - A PEF braille file goes to the braille reader (below).
+  - A TTML file is read as a [caption file](reads-text-files.md#caption-files-as-books), and an SSML file as [SSML](reads-text-files.md#ssml-files).
   - Any other XML is refused by name.
 
 ## Braille files
@@ -131,12 +138,13 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   A row of dashes or other rule marks that sets the heading off is never part of its words.
 
 ### Lists and divided words
-<!-- id: braille-lists-divided-words; keys: bullet, numbered list, nested list, verse, hyphen, line end, divided number, DR07; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift -->
+<!-- id: braille-lists-divided-words; keys: bullet, numbered list, nested list, verse, hyphen, line end, divided number, DR07; status: incomplete; issues: FU85; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift -->
 
 These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself what its lists are, and lists inside lists are kept there too.
 
 - Items that begin in cell 1 and run over in cell 3 are a list when each begins with a number or a bullet, or when at least one runs over and none ends in punctuation.
   An item that begins two cells further in belongs to a list inside the one above it.
+  Where such lists are laid out as Braille Formats 2016 asks, every item runs over in one cell, two to the right of where the deepest item begins, and each is read whole.
 - Anything else laid out so stays paragraphs, since verse has the same margins; a list of full sentences with neither numbers nor bullets is read so.
 - An item's own bullet is left out, and its own number stays and is spoken, as in "1. nets and rope".
   Formatted text puts its own bullet before each item.
@@ -146,6 +154,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
   A compound that the book has elsewhere with its hyphen keeps the hyphen, as "self-control" does.
 - When the book has the word both ways, or neither way, it stays as the lines have it, with its hyphen and a space, as in "pumper- nickel", and a search for the whole word misses it there.
 - A number divided at a line's end is one number again, as in "1960-62".
+- A web address divided after its own hyphen keeps the hyphen and loses only the space.
 
 ### Braille emphasis
 <!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c; status: incomplete; issues: DR10 -->
@@ -176,15 +185,16 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 <!-- id: english-braille-american-edition-words; keys: EBAE fixes, en_US table, numbers, decimals, initials, St., before, micro sign; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c; status: incomplete; issues: DR12 -->
 
 - A book in contracted (Grade 2) English Braille, American Edition, read with a table that writes it, such as an English EBAE table of this Mac's, is read with fixes for what liblouis's own EBAE table misreads.
-  Uncontracted EBAE gets the fixes for numbers alone.
+  Uncontracted EBAE gets the fixes for numbers, marks, and brackets.
   Unified English Braille and every other table are read as they were, contracted British braille apart (below).
 - A number is read whole through its marks, as "4,500", "3.5", "10:30", "1/2", and "1960-62", where the digits after a mark read as letters, "3.5" as "3.e".
 - So are a number after letters or beside a sign of money, "B12", "MP3", and "£25", a chapter and verse, "Hebrews 6:9", and a number beside brackets or a minus sign, "47(1)" and "-5".
 - Words that EBAE writes joined are read as separate words: "of the", "and the", "of a", "with a", "for the", and "with the", where they read run together as "ofthe".
   A name such as Thea, which is the signs for "the" and "a" with a capital, stays one word.
 - "ing" before a hyphen or dash is read as "ing": "moving-in", where it read "mov±in".
-- Initials with periods between single letters are read as letters and periods: "p.b.u.h." reads "p. b. u. h.", where the table read each period between letters as "dd".
-  Each letter and its period are now a word apart, so the book's text holds "e. g." with a space, and a search in the book or the library for "e.g." won't find it: search for "e. g." instead.
+- Initials and abbreviations keep their periods, as in "p.b.u.h.", "e.g.", "U.S.", and "Ph.D.", where the table read each period between letters as "dd", or as 4 in uncontracted braille.
+- Brackets inside a word are read as brackets, as in "letter(s)", "u(ni)form", and "(pre-)war", where the table read "gg" or 7.
+  So are ");" and "(because", which it read as "}" and "}can".
 - "St." and "Still." are told apart.
   "St." is read only where it stands before a capitalized word ("St. Paul") or after a capitalized word that does not end a sentence ("Main St.").
   Any other such sign is "still."
@@ -199,7 +209,8 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 <!-- id: contracted-british-braille; keys: British Braille, en_GB.tbl, U.K., EBAE table, 10 30, dates, macOS update; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 A book whose Braille Code is "English braille as used in the U.K., contracted (Grade 2)" is read with the table for English Braille, American Edition, once the numbers, capitals, and italics that the two codes write differently have been put in that code's signs.
-Read so, 99.9 words in 100 of three novels came back right; with the British table itself it was 82.
+Read so, 99.9 words in 100 of three novels that liblouis had put into braille came back right, and about 95 in 100 of the Braille Authority of the United Kingdom's own books.
+With the British table itself it was 82 for both.
 
 - Two numbers that stand together read with a space between them, "10 30" for 10:30 and "8 9 36" for a date, since the braille leaves out what stood there.
 - Some words still read wrongly: "friend's" reads "fr's", a closing quotation mark after a dash reads "was", and so do a few words such as "hereafter" and "besieged", and accented letters.

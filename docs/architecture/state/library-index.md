@@ -92,10 +92,10 @@ Live reading positions: where readers are in their books between checkpoints, fo
 - How others observe it: a book's row (BookRow) observes its own book's entry, so a live position redraws that row alone, and the summary bar (TimeRemainingBar) observes the store; the library model publishes nothing.
   The store keeps liveBookIDs, the books whose entries hold a live position, which entries a reader's report adds to and keepOnly removes from, and estimatedTimeRemaining(of:wpm:defaultAudioSpeed:) answers a book with none from the book itself, without copying it.
   The bar adds the list up through a TimeRemainingTally (the audit's C7), a @State of the bar.
-  Its sum(of:wpm:defaultAudioSpeed:livePositions:) estimates every book once, at the positions the list shows, and keeps each book's time left, in the list's order.
+  Its sum(of:wpm:defaultAudioSpeed:livePositions:places:fromReadingList:) estimates every book once, at the positions the list shows, and keeps each book's time left, in the list's order.
   A redraw then takes the kept figures and estimates again only the books in liveBookIDs, so the total is the one a full addition gives, to the last bit.
-  What is kept is good for the same array of books, told by its storage (which the tally holds, so it is never another array's), at the same wpm and defaultAudioSpeed; a change of either, or of the library, makes it afresh.
-  The static sum(of:wpm:defaultAudioSpeed:livePositions:) adds a list from nothing, for a folder's facts and the phone's summary.
+  What is kept is good for the same array of books, told by its storage (which the tally holds, so it is never another array's), at the same speeds, the global ones and [a place's own](voices.md#a-places-own-voice-speed-and-pitch); a change of any, or of the library, makes it afresh.
+  The static function of that name adds a list from nothing, for a folder's facts and the phone's summary.
   A live position carries no anchor, the words around the place, which only a checkpoint takes (makeCurrentReadingPosition(withAnchor:)).
   A live position is shown in place of the row's own only while it is the newer (ReadingPosition.lastUpdated), so a checkpoint, or a position another window saved, takes over at once.
 
@@ -250,7 +250,7 @@ Retirement markers: books removed with Remove from Library Only.
   - the repair spares, unread, a book whose marker is only in the cloud, which a read would download.
 
 ## Duplicate books
-<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift -->
+<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement, ISBN, skippedInCloud, library changed; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Parsers/EPUBMetadata.swift -->
 
 Duplicate books: what Find Duplicate Books, in Storage settings, groups and removes.
 
@@ -261,9 +261,14 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
   So the former titleAndAuthor case is gone, and a book without an author is left out while author is checked.
   DuplicateGroup.matchDescription names the criteria with ListFormatter, and its matchKey gives the values shared, a title and author matched together as "Title by Author"; the two make one heading.
 - Who may write it: the sheet's checkboxes and its Scan for Duplicates, which runs the engine over the library's own books, never a feed's items (LibraryViewModel.booksForDuplicateScan, FR11).
-  `confirm` compares the groups losing every copy with those named when the question opened.
-  A difference cancels removal and starts another scan.
   The iPhone always asks and uses Recently Deleted.
+- What a removal checks first, asked or not: the last scan still lists every book selected, the groups that would keep none are those the question or the list showed, and no book of their groups has another file, or another value of a criterion, since the scan.
+  `confirm` also refuses when sync went on or off while the question was open.
+  A refusal removes nothing, says `RemovalText.libraryChanged`, and scans again.
+- ISBNs (`DuplicateISBNCache`): one that an EPUB's row lacks is read while the sheet is open, from the book's record when that is of the same file, or else from the file, off Swift's own threads (`OffMainWork`).
+  A file in the cloud is not downloaded, and counts as skipped (`skippedInCloud`).
+  A kept ISBN counts only while the row has the file it was read from, and `syncDidUpdateContent` clears the row's own when a sync replaces the file.
+  Two match by `ISBN.canonical(_:)`, the 13 digits of either form; a placeholder (`isPlaceholder(_:)`) matches nothing, and any other text only itself (B179).
 - How others observe it: DuplicateFinderWording makes each row's label and the scan-result phrase (scanResult(groupCount:), through CountWording).
   The results carry the phrase as their accessibility label, and VoiceOverAnnouncer announces it after a scan the user asks for (runScan()), not after the rescan that follows a removal (runScan(afterRemoval: true)), whose outcome is announced instead.
   On the Mac that rescan keeps the page now holding the group that headed the page shown (DuplicateGroupPages.page(keeping:of:orElse:)).

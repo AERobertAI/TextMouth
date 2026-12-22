@@ -20,9 +20,9 @@ The book's own file, under its original name.
 An audiobook made of several tracks keeps them in a folder instead; one converted from a DAISY audio ZIP also has a manifest.json listing its sections and the stretches of audio each one plays.
 
 ## .convertedOriginals, the originals of converted audio
-<!-- id: convertedoriginals-originals-converted; keys: Keep originals, converted audio, Export originals; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
+<!-- id: convertedoriginals-originals-converted; keys: Keep originals, converted audio, Export originals; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
 
-.convertedOriginals: a hidden folder, present only in an audiobook that was imported while Keep originals of converted audio was on, and whose import converted audio.
+.convertedOriginals: a hidden folder, present only in an audiobook whose audio TextMouth converted while Keep originals of converted audio was on, or [converted in the library](helper-programs.md#converting-audio-already-in-the-library) with part of its sound lost.
 It holds each original as it was, under its path from the book's folder of tracks, or by its own name for a single file.
 A copy that replaced such an audiobook has the folder too (see [Duplicate books](duplicate-books.md#what-else-the-new-copy-keeps)).
 Nothing in TextMouth opens these files; Export copies them out (see [Exporting books](exporting-books.md)).
@@ -108,7 +108,7 @@ DAISY 2.02 follows the same rule for what a page entry points at.
 A Word 6 or Word 95 document, which textutil read until version 0.4.1, with a table of contents or a link got every page, with the words kept apart at each break, where it got only its first page before.
 
 ### How the launch that adds pages treats your text
-<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
 First it compares the whole of the book's content.md with what the book's file gives.
 A book whose text you changed with Edit Text keeps that text, without pages, until Redo Text Extraction, and so does one whose content.md was changed in another editor since TextMouth last wrote it.
@@ -121,7 +121,7 @@ is read again with its pages too, once TextMouth has kept a copy of its text bes
 If no copy can be made, the book keeps its text, without pages, and every automatic rebuild keeps it, as it keeps text you changed with Edit Text.
 If the file is missing from its folder or TextMouth recognizes damage or copy protection, the book keeps its existing text and pages.
 TextMouth checks again when it detects a change to the file or has a new way to read it.
-It retries at each launch after a temporary problem such as a disconnected drive, a full disk or an empty file.
+It retries at each launch after a temporary problem such as a disconnected drive, a full disk, an empty file, or text recognition that fails on a page whose words the book has already.
 It also retries when it can't read a DAISY or BARD book made up of several files in a folder.
 Files only in the cloud wait until they're on the device.
 If an automatic update or Redo Text Extraction stops halfway through saving a book's text, the next launch restores its earlier text unless you've edited it since.
@@ -180,6 +180,14 @@ It keeps no copy of its old text, unless that text is from before version 0.2.2 
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
+The first launch of version 0.6.11 reads them all once more, for [a DAISY 3 book's pictures, links, and captions](reads-daisy-and-braille.md#daisy-books), and for a picture alone in a table cell.
+
+### Pictures and comics read again
+<!-- id: pictures-comics-read-again; keys: comic, CBZ, picture of a page, text recognition, lost lines; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+The first launch of version 0.6.11 reads every picture of a page and every comic book archive again, once, in the way just described.
+A comic's words then come in the order of its story, and [lines that text recognition had lost](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are there.
+It also reads again each EPUB, HTML, and Kindle book whose tables are read with commas, since a picture alone in a table cell had been left out of its text.
 
 ### Kindle books read again
 <!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->
@@ -284,7 +292,7 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 .storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
-So does a book whose own files were all deleted from its package in Finder, after the next sync.
+So does a book whose package, or all of its own files, someone deleted in Finder.
 For a book backed up before, it also says which version of the book the files are, so a later change to the package uploads only what changed, and another device's change is taken over the files here without writing over a change made here and not yet uploaded.
 A new copy made by Replace Existing keeps it.
 Its leading dot keeps it out of export and out of the files a book is said to have.

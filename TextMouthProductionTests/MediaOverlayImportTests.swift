@@ -283,6 +283,30 @@ final class MediaOverlayImportTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: folder).count, failures.count, "part of an audiobook stayed behind")
     }
 
+    /// A narration that fails once a damaged sound file of it is converted
+    /// leaves the book its text, whose package holds the EPUB whole, that
+    /// file included. So the EPUB may go as after any narration that fails,
+    /// and nothing is told of a sound the text doesn't have (B165).
+    func testAFailedNarrationsDamagedAudioDoesNotKeepTheOriginal() throws {
+        let voice = "audio/voice.wma"
+        var fixture = narratedBook(
+            Document("one", "<p id=\"a\">Words to read.</p>", pars: [Par("one.xhtml#a", 30, 31, audio: voice)])
+        )
+        fixture.audio = [voice: try Data(contentsOf: formatSampleURL("wma/tones-wma1.wma"))]
+        let epub = try fixture.write(in: self)
+
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))
+        let imported = try FFmpegAudioConverter.$tool.withValue(tool) { try importBook(epub) }
+
+        XCTAssertEqual(imported.book.format, .epub)
+        XCTAssertTrue(imported.mayDeleteOriginal)
+        XCTAssertNil(imported.originalKeptNotice)
+        let notice = try XCTUnwrap(imported.notice)
+        // The reason names the converted file: the failure came after the conversion.
+        XCTAssertTrue(notice.contains("voice.m4a"), notice)
+        XCTAssertFalse(notice.contains("could not be decoded"), notice)
+    }
+
     // MARK: Cancel
 
     /// Cancel pressed while the narration is copied, when the overlay says

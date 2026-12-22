@@ -6,7 +6,8 @@ import SwiftUI
 ///
 /// The button stays in its place, dimmed, once the book is away or can't be removed, so VoiceOver's focus is not
 /// lost when it has been pressed. A refusal is shown as words under it and spoken once; a success is spoken by the
-/// command itself.
+/// command itself. On the iPhone the button's hint says when the book stops playing, whose reader the command closes
+/// (B192).
 struct SyncRemoveDownloadRow: View {
     /// The book the sheet shows.
     let book: Book
@@ -23,7 +24,7 @@ struct SyncRemoveDownloadRow: View {
         if states.syncIsOn {
             Button(LibraryCloudWording.removeDownloadTitle(count: 1, forSelection: false)) { remove() }
                 .disabled(isWorking || !states.canRemoveDownload(book))
-                .accessibilityHint(SyncWording.removeDownloadHint)
+                .accessibilityHint(library.deletionMessage(SyncWording.removeDownloadHint, deleting: [book]))
             if let refusal {
                 // The words say why, so nothing is told by a color alone.
                 Text(refusal).fixedSize(horizontal: false, vertical: true)
