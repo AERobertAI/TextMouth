@@ -178,6 +178,28 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(headings.waitForNonExistence(timeout: Self.patience), "Escape left Headings open")
     }
 
+    /// A web link in a book asks before it opens the browser, and that
+    /// question's Cancel holds Return. Escape has to cancel as well, which
+    /// on the Mac it did not (B183). Neither key may open the link.
+    func testEscapeAndReturnCancelTheQuestionBeforeAWebLink() throws {
+        try requireSound("Sending keys to a web link's question")
+        typealias Sample = FormattedTextVoiceOverUITests
+        let book = try writeFileToSend(named: "\(Sample.linksTitle).md", data: Data(Sample.linksText.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
+        let link = app.webViews.firstMatch.links[Sample.linkWords]
+        let question = app.alerts[Sample.linkQuestion]
+        let keys: [(UIKeyboardHIDUsage, String)] = [(.keyboardReturnOrEnter, "Return"), (.keyboardEscape, "Escape")]
+        for (key, name) in keys {
+            tap(link, until: question, in: app, what: "the web link")
+            try waitUntilStill(app)
+            try pressHardwareKey(key, called: name)
+            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(name) left the question up:\n\(app.debugDescription)")
+            // A browser needs a moment to come in front of TextMouth.
+            XCTAssertFalse(app.wait(for: .runningBackground, timeout: 3), "\(name) opened the link")
+        }
+    }
+
     /// A long press opens a heading's menu without following the heading.
     /// Leave the menu before checking the sheet so a hidden title cannot
     /// look like a dismissal.
@@ -367,10 +389,16 @@ extension TextMouthUITestCase {
         return String(cString: types).filter { !$0.isNumber }
     }
 
-    /// The keyboard usage page is 7. A single down and up of usage 41
-    /// is bare Escape. Check both the runner's answer and the screen.
+    /// Presses a keyboard's Escape alone, as `pressHardwareKey` does.
     func pressHardwareEscape() throws {
-        try requireSound("Sending a keyboard Escape")
+        try pressHardwareKey(.keyboardEscape, called: "Escape")
+    }
+
+    /// A single down and up of `key` alone, on the keyboard's usage page,
+    /// 7. `name` is the key's name in a failure. Check both the runner's
+    /// answer and the screen.
+    func pressHardwareKey(_ key: UIKeyboardHIDUsage, called name: String) throws {
+        try requireSound("Sending a keyboard \(name)")
         let type: AnyClass = try XCTUnwrap(NSClassFromString("XCDeviceEvent"))
         let create = #selector(KeyboardTestEvent.makeTestKey(page:usage:duration:))
         let deliver = #selector(KeyboardTestEvent.performTestKey(_:error:))
@@ -380,10 +408,9 @@ extension TextMouthUITestCase {
             XCTFail("XCTest's device key interface changed (\(factorySignature ?? "missing"), \(sendSignature ?? "missing"))")
             return
         }
-        let usage = UInt32(UIKeyboardHIDUsage.keyboardEscape.rawValue)
-        let event = try XCTUnwrap((type as AnyObject).makeTestKey?(page: 7, usage: usage, duration: 0.1))
+        let event = try XCTUnwrap((type as AnyObject).makeTestKey?(page: 7, usage: UInt32(key.rawValue), duration: 0.1))
         var reason: NSError?
         let sent = (XCUIDevice.shared as AnyObject).performTestKey?(event, error: &reason)
-        XCTAssertEqual(sent, true, "Sending Escape failed. \(reason?.localizedDescription ?? "No response from XCTest.")")
+        XCTAssertEqual(sent, true, "Sending \(name) failed. \(reason?.localizedDescription ?? "No response from XCTest.")")
     }
 }
