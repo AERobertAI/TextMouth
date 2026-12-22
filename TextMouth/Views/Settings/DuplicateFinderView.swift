@@ -660,12 +660,16 @@ struct DuplicateFinderView: View {
                     .disabled(!finder.canScan)
                     .accessibilityHint(DuplicateFinderWording.scanHint)
 
-                    if finder.hasScanned && !finder.selectedBooks.isEmpty {
+                    if finder.hasScanned {
                         Spacer()
+                        let selected = finder.selectedBooks
                         DuplicateRemovalButton(
-                            wording: RemovalWording(removalPreferences.deletionMode, books: finder.selectedBooks),
+                            wording: RemovalWording(removalPreferences.deletionMode, books: selected),
                             action: requestRemoval
                         )
+                        // Dimmed and not gone while nothing is selected, as on the iPhone. VoiceOver is on it when a
+                        // removal ends, which leaves nothing selected.
+                        .disabled(selected.isEmpty)
                     }
                 }
                 .padding(.top, 4)
