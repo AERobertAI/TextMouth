@@ -1440,7 +1440,9 @@ extension LibraryViewModel {
     ///   wrote, which read its pages (`PageReaderVersions.notesSuccess(_:)`),
     ///   when its record still describes it and the book's file (V05): a
     ///   build that records every edit wrote it. One changed since its
-    ///   record is looked at as below.
+    ///   record is looked at as below. When only its line breaks can differ
+    ///   (`PageReaderVersions.isBehindInLineBreaksAlone(_:)`), it is read again
+    ///   where two of its lines run together, and only stamped otherwise.
     /// - A content.md that is exactly the file's text with its pages is
     ///   TextMouth's own too (`writtenWithPages`): a batch wrote it, then
     ///   stopped before it committed the book's record, since a quit does
@@ -1499,6 +1501,12 @@ extension LibraryViewModel {
             case .stale(.cacheChanged):
                 contentChanged = true
             }
+        }
+        // Text whose page reader has changed only its line breaks since tells
+        // by itself whether the reader of now would give it other words (B159).
+        if contentAsRecorded, PageReaderVersions.isBehindInLineBreaksAlone(book) {
+            let markdown = String(decoding: try access.read(cacheURL) { try Data(contentsOf: cacheURL) }, as: UTF8.self)
+            return MarkdownTree.read(markdown) { $0.runsLinesTogether } ? .readAgain : .writtenWithPages
         }
         // Text an earlier page reader wrote, which read its pages, as its
         // record describes it, is read again without the compare (V05): a
@@ -1560,7 +1568,8 @@ extension LibraryViewModel {
 
     /// Settles a book whose content.md is TextMouth's own text with its
     /// format's pages, written by a batch that stopped before it committed
-    /// the book's record (PG16): only the record is stamped, with the page
+    /// the book's record (PG16), or by an earlier page reader whose words the
+    /// one of now would not change: only the record is stamped, with the page
     /// reader its format has now, as the batch would have stamped it. The
     /// text is not read again, nor taken for an edit, and the places stay
     /// where they are: the launch's place recovery moved them with the text
@@ -2601,7 +2610,8 @@ enum PageUpgradeCheck: Equatable {
     /// pages.
     case readAgain
     /// content.md is exactly the file's text with its pages, TextMouth's own
-    /// from a batch that stopped before it committed the book's record: only
+    /// from a batch that stopped before it committed the book's record, or an
+    /// earlier page reader's whose words the one of now would not change: only
     /// the record is stamped.
     case writtenWithPages
     /// The file changed since content.md was written, or content.md did and

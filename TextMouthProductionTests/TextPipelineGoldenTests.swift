@@ -47,6 +47,8 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// that only some checkouts hold, at 6cef1d0 with them present. The
     /// books that gained pages (PG05 to PG08) were recorded again with their
     /// pages; the two audio books last, in a checkout that holds them.
+    /// alice.docx was recorded again with B159, which keeps the line breaks
+    /// of a Word document.
     ///
     /// test_book.docx was recorded again when the DOCX reader's emphasis went
     /// through MarkdownEmphasis (its struck sentence is plain text now, and the
@@ -57,7 +59,7 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// the three DAISY 3 books (Lathe, Hyperion, and Are You Ready?) with
     /// their words as the files have them and the numbers of their lists.
     private static let recordedCaches: [String: String] = [
-        "alice.docx": "1a06c9f538a8d627",
+        "alice.docx": "cd992e3bc284fb3a",
         "alice.epub": "7693c954870e8e27",
         "are-you-ready-d3-audio.zip": "9783baedc22b2f4b",
         "converted-12.epub": "65ea3c4fb57ed662",
@@ -82,9 +84,10 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// of the chapters and index `BookContentAnalysisService.load` returns),
     /// recorded on main before PERF18, as `recordedCaches` was.
     /// navigation.epub was recorded again with B95, which counts its
-    /// "日本語です." as three words, not one, and changes nothing else of it.
+    /// "日本語です." as three words, not one, and changes nothing else of it,
+    /// and alice.docx with B159: 153 of its spaces are the ends of lines.
     private static let recordedReadings: [String: String] = [
-        "alice.docx": "6a2383388d488ef7",
+        "alice.docx": "62362ecdf4403677",
         "alice.epub": "98ad24b7bb26f619",
         "are-you-ready-d3-audio.zip": "6610790ff80afa81",
         "converted-12.epub": "a9fe607222334425",
@@ -602,6 +605,9 @@ final class TextPipelineGoldenTests: XCTestCase {
             "# Heading #", "###", "####### seven", "## ", "===", "---", "--", "=====", "-----", "", "   ", "\t",
             String(repeating: "A", count: 80), String(repeating: "A", count: 81), "A\u{0}BC", "\u{0}",
             "PART \u{2160}: THE \u{C6}THER", "ONE\u{2028}TWO", "x", "plain prose of an ordinary line",
+            // Lines that begin a paragraph (B198), and one wider than a page (B210).
+            "\u{3000}\u{65E5}\u{672C}\u{3002}", "\u{300C}\u{65E5}\u{672C}\u{300D}",
+            Array(repeating: "prose", count: 40).joined(separator: " "),
         ]
         let separators = ["\n", "\n", "\n", "\r\n", "\r", "\u{2028}", "\u{85}", "\n\n"]
         var random = SeededGenerator(state: seed)

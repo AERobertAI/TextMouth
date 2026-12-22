@@ -74,6 +74,27 @@ enum MillBook {
     }
 }
 
+/// A story in Japanese, which puts no space between its words, as a narrow
+/// page or a text file has it: in lines. Readings before B159 put a space at
+/// each line's end, and those before B198 took each line of a text file for
+/// a heading.
+enum FerryStory {
+    /// Its blocks in order: a part's number alone, or a paragraph's lines.
+    static let blocks = [
+        ["一"],
+        ["島へ渡る船は朝と夕方だけ出る。切符売", "り場の窓口はもう開いていて、帽子をか", "ぶった男が立ったまま新聞を読んでいた。"],
+        ["待合室の隅では、大きな荷物を抱えたお", "ばあさんが眠っている。売店の娘は湯を", "沸かしながら、窓の外の風見鶏を何度も", "見上げた。風が強ければ船は出ない。"],
+        ["二"],
+        ["八時を過ぎたころ、ようやく汽笛が鳴っ", "た。男は新聞をたたみ、荷物の一つを黙", "って持ち上げた。"],
+        ["甲板に出ると、港の家々がゆっくりと小", "さくなっていった。誰かが歌を口ずさみ、", "子どもたちは手すりのそばでカモメに餌", "を投げている。"],
+    ]
+
+    /// The story read as one chapter, each paragraph's lines joined by `lineEnd`.
+    static func text(joiningLinesBy lineEnd: String) -> String {
+        blocks.map { $0.joined(separator: lineEnd) }.joined(separator: "\n\n")
+    }
+}
+
 /// A test that reads the mill book's chapters by their names (`MillBook`).
 protocol MillBookReading {}
 

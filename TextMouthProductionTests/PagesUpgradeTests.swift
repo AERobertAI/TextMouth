@@ -33,12 +33,13 @@ final class PagesUpgradeTests: XCTestCase {
 
     /// The page reader's version each format with pages is at: EPUB at 1.0.4 (a picture alone in a table cell, B171),
     /// HTML at 1.0.6 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
-    /// ISO-2022-JP declarations), plain text at 1.0.1 (those declarations), rich text (.rtf and .rtfd), read by TextMouth's own reader
+    /// ISO-2022-JP declarations), plain text at 1.1.0 (no heading at a line without capitals, B198; at 1.0.1 the same
+    /// decoder), rich text (.rtf and .rtfd), read by TextMouth's own reader
     /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
     /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
-    /// with its table styles and document defaults, and its symbols by font,
-    /// since) and Word 2003 XML (.wordml, read by its own reader since FMT53,
-    /// with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
+    /// with its table styles and document defaults, its symbols by font, and its
+    /// line breaks as lines, B159, since) at 1.4.0, Word 2003 XML (.wordml, read by its own
+    /// reader since FMT53, with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
     /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.3 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and a picture alone in a table cell, B171),
     /// DAISY at 1.0.2 (empty pages numbered through all of a book's files, B171's pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
@@ -48,9 +49,10 @@ final class PagesUpgradeTests: XCTestCase {
         switch format {
         case .epub: return "1.0.4"
         case .html: return "1.0.6"
-        case .txt: return "1.0.1"
+        case .txt: return "1.1.0"
         case .rtf, .rtfd: return "1.2.0"
-        case .doc, .docx, .wordml: return "1.3.0"
+        case .doc, .wordml: return "1.3.0"
+        case .docx: return "1.4.0"
         case .odt: return "1.1.0"
         case .mobi: return "1.1.3"
         case .braille: return "1.3.0"
@@ -66,7 +68,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// stopped taking "Page" alone for a page's label, then took a leading
     /// "Page" off every label, and then kept a table cell's lone picture, are
     /// at 1.0.4 (HTML was at 1.0.4 already, and plain text at 1.0.1, with the
-    /// text decoder's new steps); the others have not
+    /// text decoder's new steps, and each went on since, `expectedVersion(of:)`);
+    /// the others have not
     /// changed since they gained pages, except rich text and Word 97-2003, which
     /// went to TextMouth's own readers at 1.1.0.
     func testOnlyTheFormatsWithPagesHaveAPageReader() {
@@ -579,6 +582,99 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .txt))
         XCTAssertEqual(keptCopies(of: row), [])
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+    }
+
+    /// A Japanese plain text book that page reader 1.0.1 read with a heading
+    /// at nearly every line (B198) is read again at the next launch, as the
+    /// paragraphs it has, without a space at their lines' ends (B159). Its
+    /// position and bookmark stay on their words, and the skip of a line that
+    /// is no heading now waits.
+    func testAJapaneseTextOfFalseHeadingsIsReadAgainWithItsPlacesOnTheirWords() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade False Headings")
+        let file = try makeSandboxDirectory("Japanese Text").appendingPathComponent("ferry.txt")
+        try Data(FerryStory.text(joiningLinesBy: "\n").utf8).write(to: file)
+        let skipped = "見上げた。風が強ければ船は出ない。"
+        let fixture = try makeBookBeforePages(
+            file: file, places: FixturePlaces(position: "荷物の一つを", bookmark: "子どもたちは", skippedHeading: skipped),
+            withPages: true, changingText: Self.asAHeadingAtEachLine, stamp: "1.0.1", in: world
+        )
+        XCTAssertEqual(fixture.oldText.allHeadings.count, FerryStory.blocks.joined().count { $0.count >= 3 })
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(content.chapters.map(\.text), [FerryStory.text(joiningLinesBy: "")])
+        XCTAssertEqual(content.allHeadings, [])
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .txt))
+        assertPlaces(of: row, areAt: FixturePlaces(position: "荷物の一つを", bookmark: "子どもたちは", skippedHeading: nil), in: content)
+        XCTAssertEqual(row.skippedHeadings ?? [], [])
+        XCTAssertEqual(row.waitingSkippedHeadings?.map(\.label), [skipped])
+        XCTAssertEqual(keptCopies(of: row), [])
+    }
+
+    /// A Japanese Word document whose line breaks page reader 1.3.0 wrote as
+    /// the ends of wrapped lines, which would run together now (B159), is
+    /// read again at the next launch, and each line is a line. Its position
+    /// and bookmark, saved while such an end was read as a space, stay on
+    /// their words, and no copy of its text is kept.
+    func testAWordDocumentWhoseLinesWouldRunTogetherIsReadAgain() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Word Lines")
+        let places = FixturePlaces(position: "荷物の一つを", bookmark: "子どもたちは", skippedHeading: nil)
+        let textThen = [FerryStory.text(joiningLinesBy: " ")]
+        let (position, bookmark) = (try Self.place(of: places.position, in: textThen), try Self.place(of: places.bookmark, in: textThen))
+        let (positionWords, bookmarkWords) = (try SavedPlace.anchor(at: position, in: textThen), try SavedPlace.anchor(at: bookmark, in: textThen))
+        let fixture = try makeBookBeforePages(
+            file: wordDocument(of: FerryStory.blocks), places: places, withPages: true, changingText: Self.withPlainLineEnds, stamp: "1.3.0",
+            adjustingBook: { book in
+                book.readingPosition = ReadingPosition(
+                    characterOffset: position.offset, globalCharacterOffset: position.offset, anchor: positionWords
+                )
+                book.bookmarks = [Bookmark(
+                    number: 1, chapterIndex: bookmark.chapter, characterOffset: bookmark.offset, label: "Marked", anchor: bookmarkWords
+                )]
+            },
+            in: world
+        )
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .readAgain)
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(content.chapters.map(\.text), [FerryStory.text(joiningLinesBy: "\n")])
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
+        assertPlaces(of: row, areAt: places, in: content)
+        XCTAssertEqual(keptCopies(of: row), [])
+    }
+
+    /// A Word document whose lines stay apart as they are stored reads as it
+    /// did, so it is not read again: only its stamp is raised, and content.md
+    /// is not touched. So it is with one in English, and with one of Japanese lines too
+    /// short to be a page's. One an older page reader wrote is read again.
+    func testAWordDocumentWhoseLinesStayApartIsOnlyStamped() async throws {
+        for (language, lines) in [
+            ("English", ["The ferry is late again,", "the lamps are lit along the quay,", "and nobody has gone home."]),
+            ("Japanese", ["海は遠く", "山は近く", "風は歌う"]),
+        ] {
+            let world = try makeIntegrationWorld("Pages Upgrade Word \(language)")
+            let places = FixturePlaces(position: lines[1], bookmark: lines[2], skippedHeading: nil)
+            let fixture = try makeBookBeforePages(
+                file: wordDocument(of: [lines]), places: places, withPages: true, changingText: Self.withPlainLineEnds, stamp: "1.3.0", in: world
+            )
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .writtenWithPages, language)
+            var older = fixture.book
+            older.pageReaderVersion = "1.2.0"
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: older, access: .live), .readAgain, language)
+
+            await runBatch(in: world)
+
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, language)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx), language)
+            assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], language)
+        }
     }
 
     /// A batch that stopped after writing a textutil document's content.md
@@ -1156,6 +1252,27 @@ final class PagesUpgradeTests: XCTestCase {
             ("4\\,500", "4;ejj"), ("\\,", "1"), ("4;ejj", "4\\,ejj"), ("lay", "£1y"), ("and a", "anda"), ("laughed", "£1ughed"),
             ("light", "£9ght"), ("warm", "w//more"), ("It is from", "X is from"),
         ].reduce(markdown) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
+    /// The text of `FerryStory` as TextMouth 0.6.10 wrote it from a plain
+    /// text file: each line of three characters or more a heading.
+    private static let asAHeadingAtEachLine: @Sendable (String) -> String = { _ in
+        FerryStory.blocks.joined().map { $0.count < 3 ? $0 : "## " + $0 }.joined(separator: "\n\n")
+    }
+
+    /// A Word document of `paragraphs`, each given as its lines, with a line
+    /// break between them.
+    private func wordDocument(of paragraphs: [[String]]) throws -> URL {
+        let body = paragraphs.map { lines in
+            docxParagraph(lines.map { docxRun($0) }.joined(separator: "<w:r><w:br/></w:r>"))
+        }
+        return try makeDOCXPackage(document: docxDocumentXML(body.joined()))
+    }
+
+    /// A Word document's text as page reader 1.3.0 wrote it: each line break
+    /// a plain line feed.
+    private static let withPlainLineEnds: @Sendable (String) -> String = {
+        $0.replacingOccurrences(of: "  \n", with: "\n")
     }
 
     /// The places the form feed fixture saves: one at page 2's first words,

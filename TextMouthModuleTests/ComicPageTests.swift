@@ -225,6 +225,17 @@ final class ComicPageTests: XCTestCase {
         )
     }
 
+    /// The lines of a balloon in Japanese run on as one, a word divided
+    /// between two of them too, however short the balloon makes them (B159).
+    /// Beside another script a line stays a line, read apart from the next.
+    func testABalloonsLinesOfJapaneseRunOn() throws {
+        let page = try page([CGRect(x: 20, y: 20, width: 320, height: 500)])
+        let lines = lines(of: [("船はもう/出てしま/ったのか", 100, 80), ("YES, AT/正午に", 260, 92)], on: page)
+        XCTAssertEqual(
+            ComicPage.paragraphs(of: lines, on: try page.picture(), reading: .leftToRight), [["船はもう出てしまったのか"], ["YES, AT", "正午に"]]
+        )
+    }
+
     /// In a panel without balloons, speeches are told apart by the space
     /// between them.
     func testSpeechesWithoutBalloonsAreTwo() throws {

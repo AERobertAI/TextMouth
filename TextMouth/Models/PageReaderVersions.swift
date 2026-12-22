@@ -116,8 +116,12 @@ enum PageReaderVersions {
             // every .docx book is read again once more. At "1.3.0" a symbol
             // (w:sym) and text typed in a symbol font (U+F020 to U+F0FF) are
             // read through the tables by font that the Word 97 reader uses,
-            // so every .docx book is read again once more.
-            return "1.3.0"
+            // so every .docx book is read again once more. At "1.4.0" a line
+            // break (w:br) is a line's end, as in an EPUB, where it was
+            // written as the end of a wrapped line. That reads as a space, so
+            // only a Chinese or Japanese document, whose lines would run
+            // together (B159), is read again for it (`lineBreakReaders`).
+            return "1.4.0"
         case .rtf, .rtfd:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -227,8 +231,15 @@ enum PageReaderVersions {
             // page reader and no version: its books read the new way
             // whenever their text is built again, by Redo Text Extraction or
             // a stale cache, and a Markdown file imported from now on reads
-            // so at once.)
-            return "1.0.1"
+            // so at once.) At "1.1.0" a short line is a heading only where
+            // most of its letters are capitals, so a text in Chinese, Arabic,
+            // or another script without any no longer has one at nearly every
+            // line; a line that an ideographic space indents, or of Japanese
+            // speech, begins a paragraph (B198); and so does every line of a
+            // text with a paragraph on each (B210). Every plain text book is
+            // read again once more, one without such lines byte for byte as
+            // before.
+            return "1.1.0"
         case .mobi:
             // A Kindle book of the MOBI family has pages when it is in KF8
             // (FMT48): that format keeps the page-break elements of the EPUB
@@ -301,6 +312,20 @@ enum PageReaderVersions {
     private static let cellPictureReaders: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3")
     ]
+
+    /// The page readers that write a line break as one and changed nothing
+    /// else, each with the version before it. A stored text without two lines
+    /// that run together (`MarkdownNode.runsLinesTogether`) has the words the
+    /// newer one would give it, so its book is not read again: only its stamp
+    /// is raised (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
+    private static let lineBreakReaders: [BookFormat: (before: String, now: String)] = [.docx: ("1.3.0", "1.4.0")]
+
+    /// Whether `book` is behind its format's page reader in its line breaks
+    /// alone, so that its text says whether to read it again.
+    static func isBehindInLineBreaksAlone(_ book: Book) -> Bool {
+        guard let reader = lineBreakReaders[book.format] else { return false }
+        return book.pageReaderVersion == reader.before && current(for: book.format) == reader.now
+    }
 
     /// The page reader that `stamp` names, without the note of a failure, for
     /// a book of `format` that records `tables` as its table reading

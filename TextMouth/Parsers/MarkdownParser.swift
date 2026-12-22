@@ -310,8 +310,9 @@ private struct PlainTextExtractor {
             // contents; inline code is read as its characters.
             append(node.literalBytes, isBookText: true)
         case .softBreak:
-            // A wrapped Markdown source line is a space in the spoken paragraph.
-            append(" ", isBookText: true)
+            // A wrapped Markdown source line is a space in the spoken
+            // paragraph, but not inside Chinese or Japanese.
+            if node.isReadAsSpace { append(" ", isBookText: true) }
         case .lineBreak:
             // Explicit Markdown hard breaks retain a newline.
             append("\n", isBookText: true)
@@ -628,7 +629,8 @@ private struct PlainTextExtractor {
 
     /// The plain text of one inline node, as swift-markdown 0.9.0 defined it
     /// for each kind: a text's characters; code between backticks; a soft
-    /// break as a space and a hard one as a line feed; raw HTML as it is;
+    /// break as a space (since B159 not inside Chinese or Japanese, as in the
+    /// reading text) and a hard one as a line feed; raw HTML as it is;
     /// emphasis, strong text, a link, an image, and inline attributes as what
     /// they hold; and struck-through text as what it holds between tildes.
     /// A block, which a heading never holds, has none.
@@ -639,7 +641,7 @@ private struct PlainTextExtractor {
         case .inlineCode:
             return "`\(node.literal)`"
         case .softBreak:
-            return " "
+            return node.isReadAsSpace ? " " : ""
         case .lineBreak:
             return "\n"
         case .inlineHTML:

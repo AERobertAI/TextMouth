@@ -92,9 +92,11 @@ enum FormattedTextAlignment {
     /// that lined up, that must line up. An estimate.
     static let spanFloor = 0.5
 
-    /// The page's text: its text nodes end to end, with a line feed
-    /// between two nodes of different blocks, so the last word of one
-    /// paragraph never runs into the first of the next, and a word the
+    /// The page's text: its text nodes end to end, with a control
+    /// character between two nodes of different blocks, so the last word of
+    /// one paragraph never runs into the first of the next (a line feed
+    /// would leave a character of Chinese to be compared with the next
+    /// paragraph's first, `FineWords`), and a word the
     /// document splits between two elements of one paragraph (a raised
     /// first letter) stays one word. Returns the text with each node's
     /// start in it, in UTF-16 units.
@@ -105,7 +107,7 @@ enum FormattedTextAlignment {
         var length = 0
         for (index, node) in page.texts.enumerated() {
             if index > 0, page.blocks[index] != page.blocks[index - 1] {
-                text.append("\n")
+                text.append("\u{1E}") // the record separator
                 length += 1
             }
             starts.append(length)

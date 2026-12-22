@@ -288,6 +288,90 @@ final class ParserContentFidelityTests: XCTestCase {
         XCTAssertEqual(chapter.headings.map(\.level), [1])
     }
 
+    /// A line in capitals is a heading only where most of its letters are
+    /// capitals. Uppercasing changes nothing in a script without any, so
+    /// each short line of one was a heading (B198). A heading in capitals may
+    /// hold a letter that has none ("º").
+    func testALineWithoutCapitalsIsNoHeading() {
+        let headings = ["CAPÍTULO Nº 3", "ΚΕΦΑΛΑΙΟ ΠΡΩΤΟ", "ГЛАВА ПЕРВАЯ", "ÉCOLE", "III", "AKB48"]
+        let prose = ["他终于明白了", "朝の駅は静かだった", "ＮＨＫ日本放送協会", "오늘의 날씨", "ฉันรักประเทศไทย", "مرحبا بالعالم", "שלום לכולם", "नमस्ते दुनिया"]
+        let chapter = assertPlainTextReadingsAgree((headings + prose).joined(separator: "\n\n"))
+        XCTAssertEqual(chapter.headings.map(\.text), headings)
+        XCTAssertEqual(chapter.text, (headings + prose).joined(separator: "\n\n"))
+    }
+
+    /// Chinese and Japanese begin a paragraph with an ideographic space, and
+    /// many of their texts put no empty line between paragraphs. A page that
+    /// a form feed begins at such a line begins at its paragraph.
+    func testAnIdeographicSpaceBeginsAParagraph() {
+        let chapter = assertPlainTextReadingsAgree("\u{3000}那天下着雨。\n\u{3000}他没有带伞，\n就这样走了。\n\u{3000}\u{3000}没人看见。")
+        XCTAssertEqual(chapter.text, "那天下着雨。\n\n他没有带伞， 就这样走了。\n\n没人看见。")
+        XCTAssertEqual(
+            PlainTextParser.pagedBlocks(in: "\u{3000}那天下着雨。\u{0C}\u{3000}他没有带伞。").pages,
+            [PlainTextParser.FormFeedPage(block: 1, line: 0)]
+        )
+    }
+
+    /// Japanese sets speech on a line of its own, without the indent. A line
+    /// that opens a quotation inside a sentence goes on from the line before.
+    func testALineOfJapaneseSpeechIsAParagraph() {
+        let chapter = assertPlainTextReadingsAgree(
+            "\u{3000}下人は戸口で振り返った。\n「どこへ行く」\n「駅まで」\n『急げ』\n\u{3000}窓の向こうで誰かがそう叫び、\n「早く」と続けた。"
+        )
+        XCTAssertEqual(chapter.text, "下人は戸口で振り返った。\n\n「どこへ行く」\n\n「駅まで」\n\n『急げ』\n\n窓の向こうで誰かがそう叫び、「早く」と続けた。")
+    }
+
+    /// Most programs write plain text with a whole paragraph on each line, and
+    /// one line in 20 too wide for any page shows it (B210), so a story of
+    /// short speech keeps its paragraphs. The title between two of them is one
+    /// too, and no heading, since only a line in capitals is. A page that a
+    /// form feed begins there begins at its paragraph.
+    func testATextWithAParagraphOnEachLineHasThemAll() {
+        let speech = "“Not before the tide turns,” said the ferryman."
+        let lines = Array(repeating: speech, count: 9) + [Self.wideLine, "Chapter 2", "THE FERRY"] + Array(repeating: speech, count: 9)
+        let chapter = assertPlainTextReadingsAgree(lines.joined(separator: "\n"))
+        XCTAssertEqual(chapter.text, lines.joined(separator: "\n\n"))
+        XCTAssertEqual(chapter.headings.map(\.text), ["THE FERRY"])
+        XCTAssertEqual(
+            PlainTextParser.pagedBlocks(in: "\(Self.wideLine)\u{0C}\(speech)").pages,
+            [PlainTextParser.FormFeedPage(block: 1, line: 0)]
+        )
+
+        // Chinese is two columns wide: a line past 100 characters shows it.
+        let chinese = ["第一章 渡口", String(repeating: "船慢慢地离开了岸边，", count: 11), "“你来了？”他问。"]
+        XCTAssertEqual(assertPlainTextReadingsAgree(chinese.joined(separator: "\n")).text, chinese.joined(separator: "\n\n"))
+    }
+
+    /// A wrapped text stays one, whatever few lines of it are wide: a table's
+    /// in a book, or a web address in a letter, which no page breaks. So does
+    /// a text of short lines alone, which could be either.
+    func testAWrappedTextWithAFewWideLinesStaysWrapped() {
+        var book = Array(repeating: "The ferry was late again, and the harbour master had long gone home.", count: 40)
+        book.insert(Self.wideLine, at: 20)
+        let address = "https://example.org/" + String(repeating: "timetable/", count: 30)
+        // 199 columns of English and 200 of Chinese, and no more.
+        let english = Array(repeating: "harbour", count: 25).joined(separator: " ")
+        let chinese = String(repeating: "船慢慢地离开了岸边，", count: 10)
+        let texts: [[String]] = [
+            book,
+            ["The boats of the summer are listed at", address, "and the last one leaves at six."],
+            ["Bread", "Two lemons", "Rope for the boat"],
+            [english, english],
+            [chinese, "谁也没有说话。"],
+            // No line follows it to tell anything.
+            [Self.wideLine],
+        ]
+        for lines in texts {
+            let text = lines.joined(separator: "\n")
+            XCTAssertEqual(PlainTextParser.blocks(in: text), [.paragraph(lines: lines)])
+            assertPlainTextReadingsAgree(text)
+        }
+        XCTAssertEqual(PlainTextParser.blocks(in: ""), [])
+    }
+
+    /// A line of 239 columns.
+    private static let wideLine = Array(repeating: "harbour", count: 30).joined(separator: " ")
+
     /// Escapes apply per Unicode scalar: a quote, dash, or period followed by
     /// a combining mark is one Swift Character, yet the Markdown parser would
     /// still curl the quote or merge the dashes. A byte-order mark at the

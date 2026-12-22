@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The words TextMouth finds a saved place by when a book's text is read
 /// anew (T06): fine words. Every way of finding a place again reads words
@@ -17,6 +18,14 @@ import Foundation
 /// sections 2 and 9): with words split this way, the saved words alone put
 /// 2 of 57,472 places of the real extraction changes on wrong words, against
 /// 9 with words split only at spaces.
+///
+/// Chinese and Japanese put no space between words, so each of their
+/// characters is a word, compared together with the character after it,
+/// since a common one alone stands on every page (B159). The two go together
+/// across one white space, which can be a line's end that one reading gives
+/// as a space and another leaves out, but not across a paragraph's end or a
+/// mark. Until then such a word was all the text between two marks, so one
+/// space or character changed lost most places near it.
 ///
 /// These words serve only to find places again. Speech, search, word
 /// counts (`Chapter.wordCount`), and what the reader shows count words their
@@ -49,16 +58,15 @@ enum FineWords {
         /// Neither a letter nor a digit: it ends a word and is part of none.
         case other
         /// A digit: any scalar with a numeric value, from "7" to "½" and
-        /// the Roman numeral "Ⅻ", as the measured rule has it. That takes in
-        /// the Chinese numerals too ("京", ten quadrillion), so a run of
-        /// Chinese text splits around one; text without spaces between
-        /// words was not measured.
+        /// the Roman numeral "Ⅻ", as the measured rule has it.
         case digit
-        /// A small letter, or a letter without case (as in Chinese or
-        /// Arabic).
+        /// A small letter, or a letter without case (as in Arabic or Thai).
         case letter
         /// A capital letter or a title-case one ("ǅ").
         case capital
+        /// A Chinese character, the numerals among them, or a kana: a word
+        /// by itself.
+        case character
     }
 
     /// The FNV-1a offset basis: a word's key before its first letter.
@@ -80,10 +88,22 @@ enum FineWords {
         var offset = 0
         // Where the word being read began, or nil between words.
         var start: Int?
+        // The character whose key waits for the character after it, or nil.
+        var waiting: Range<Int>?
         var key = keyBasis
         var previous = Kind.other
         for scalar in text.unicodeScalars {
             let kind = kind(of: scalar)
+            // A scalar beyond the Basic Multilingual Plane takes two
+            // UTF-16 units (a surrogate pair); every other takes one.
+            let next = offset + (scalar.value > 0xFFFF ? 2 : 1)
+            // The character waits past one white space; anything else, or a
+            // second white space, completes its word.
+            if let character = waiting, offset > character.upperBound || !scalar.properties.isWhitespace {
+                if kind == .character { fold(scalar, into: &key) }
+                body(character.lowerBound, character.upperBound, key)
+                waiting = nil
+            }
             if kind == .other {
                 if let wordStart = start {
                     body(wordStart, offset, key)
@@ -94,18 +114,21 @@ enum FineWords {
                     body(wordStart, offset, key)
                     start = nil
                 }
-                if start == nil {
+                if kind == .character {
+                    waiting = offset..<next
+                    key = keyBasis
+                } else if start == nil {
                     start = offset
                     key = keyBasis
                 }
                 fold(scalar, into: &key)
             }
             previous = kind
-            // A scalar beyond the Basic Multilingual Plane takes two
-            // UTF-16 units (a surrogate pair); every other takes one.
-            offset += scalar.value > 0xFFFF ? 2 : 1
+            offset = next
         }
-        if let wordStart = start {
+        if let character = waiting {
+            body(character.lowerBound, character.upperBound, key)
+        } else if let wordStart = start {
             body(wordStart, offset, key)
         }
         return offset
@@ -127,9 +150,10 @@ enum FineWords {
         return keys
     }
 
-    /// What `scalar` is to the fine-word rule: a digit when it has a
-    /// numeric value, else a capital or a letter when it is alphabetic (a
-    /// capital when it is upper case or title case), else neither.
+    /// What `scalar` is to the fine-word rule: a character when it is a
+    /// letter of Chinese or Japanese, a digit when it has a numeric value,
+    /// else a capital or a letter when it is alphabetic (a capital when it
+    /// is upper case or title case), else none of them.
     static func kind(of scalar: Unicode.Scalar) -> Kind {
         let value = scalar.value
         if value < 0x80 {
@@ -140,6 +164,7 @@ enum FineWords {
             default: return .other
             }
         }
+        if let script = WordScript.script(ofLetter: scalar), script == .han || script == .kana { return .character }
         let properties = scalar.properties
         if properties.numericType != nil { return .digit }
         guard properties.isAlphabetic else { return .other }
@@ -147,11 +172,40 @@ enum FineWords {
     }
 
     /// Whether a word ends between a scalar of kind `previous` and one of
-    /// kind `next`, both letters or digits: where letters meet digits, and
-    /// where a small letter (or one without case) meets a capital. A
-    /// capital followed by a small letter stays one word ("Chapter").
+    /// kind `next`, both letters or digits: where letters meet digits,
+    /// where a small letter (or one without case) meets a capital, and
+    /// before a character, a word by itself. A capital followed by a small
+    /// letter stays one word ("Chapter").
     static func splits(after previous: Kind, before next: Kind) -> Bool {
-        (previous == .digit) != (next == .digit) || (previous == .letter && next == .capital)
+        next == .character || (previous == .digit) != (next == .digit) || (previous == .letter && next == .capital)
+    }
+
+    // MARK: A Piece Cut from a Longer Text
+
+    /// Where the words begin that `units`, cut from the middle of a longer
+    /// text, are sure to hold whole. The cut may have divided the first run
+    /// of letters or digits, up to a white space or a character, so that run
+    /// doesn't count (it may be whole: the rule can't know).
+    static func startOfWholeWords(in units: [UInt16]) -> Int {
+        units.firstIndex { isSpace($0) || isCharacter($0) } ?? units.count
+    }
+
+    /// Where the words end that `units`, a longer text up to a cut, are sure
+    /// to hold whole. The cut may have divided the last run of letters or
+    /// digits, back to a white space or a character, or have parted the last
+    /// character from the one it is compared with.
+    static func endOfWholeWords(in units: [UInt16]) -> Int {
+        guard let last = units.lastIndex(where: { !isSpace($0) }) else { return units.count }
+        let spaces = units.count - 1 - last
+        if isCharacter(units[last]) { return spaces > 1 ? units.count : last }
+        guard spaces == 0 else { return units.count }
+        return (units.lastIndex { isSpace($0) || isCharacter($0) } ?? -1) + 1
+    }
+
+    /// Whether a UTF-16 unit is a character that is a word by itself; false
+    /// for half of a surrogate pair.
+    private static func isCharacter(_ unit: UInt16) -> Bool {
+        Unicode.Scalar(unit).map { kind(of: $0) == .character } ?? false
     }
 
     /// Whether a UTF-16 unit is white space (Unicode's White_Space

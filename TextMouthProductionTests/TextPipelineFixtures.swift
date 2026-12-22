@@ -4,6 +4,7 @@ import Foundation
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The inputs shared by the text pipeline's golden and benchmark tests
@@ -1149,13 +1150,21 @@ enum TextPipelineBefore {
     }
 
     /// The plain-text line analysis as it was before PERF23
-    /// (`PlainTextParser.blocks(in:)` with its heading rules).
+    /// (`PlainTextParser.blocks(in:)` with its heading rules), but for what
+    /// changed since: a line in capitals has to hold some, a line that an
+    /// ideographic space indents, or of Japanese speech, begins a paragraph
+    /// (B198), and each line does where one in 20 is too wide for a page (B210).
     enum PlainText {
         static func blocks(in text: String) -> [PlainTextParser.Block] {
-            let lines = TextFileDecoder.normalizingLineEndings(text)
-                .components(separatedBy: .newlines)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
+            let rawLines = TextFileDecoder.normalizingLineEndings(text).components(separatedBy: .newlines)
+            let lines = rawLines.map { $0.trimmingCharacters(in: .whitespaces) }
             let underlines = Set(lines.indices.filter { isSetextUnderline(lines[$0]) })
+            let followed = zip(lines, lines.dropFirst()).filter { !$0.isEmpty && !$1.isEmpty }
+            let tooWide = followed.filter { line, next in
+                line.unicodeScalars.dropFirst(line.takesSpace(before: next) ? 200 : 100)
+                    .contains { $0.properties.isWhitespace || WordScript.holds($0) }
+            }
+            let isParagraphALine = !tooWide.isEmpty && 20 * tooWide.count >= followed.count
             var blocks: [PlainTextParser.Block] = []
             var paragraph: [String] = []
             var consumedUnderline: Int?
@@ -1173,6 +1182,11 @@ enum TextPipelineBefore {
                 } else if line.isEmpty {
                     endParagraph()
                 } else {
+                    let endedSpeechOrSentence = paragraph.last.map { $0.endsSentence || $0.hasSuffix("」") || $0.hasSuffix("』") } ?? false
+                    if isParagraphALine || rawLines[index].hasPrefix("\u{3000}")
+                        || endedSpeechOrSentence && (line.hasPrefix("「") || line.hasPrefix("『")) {
+                        endParagraph()
+                    }
                     paragraph.append(readable(line))
                 }
             }
@@ -1198,7 +1212,8 @@ enum TextPipelineBefore {
             if line.count >= 3 && line.count <= 80
                 && line.uppercased() == line
                 && line.rangeOfCharacter(from: .letters) != nil
-                && line.filter({ $0.isLetter }).count >= 3 {
+                && line.filter({ $0.isUppercase }).count >= 3
+                && line.filter({ $0.isUppercase }).count > line.filter({ $0.isLetter && !$0.isUppercase }).count {
                 return (2, line, false)
             }
             return nil

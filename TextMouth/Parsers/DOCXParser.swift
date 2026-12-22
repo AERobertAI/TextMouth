@@ -86,7 +86,7 @@ package enum DOCXParser {
     package static func parse(url: URL) throws -> DocumentContent {
         // This parse reads no page markers (its Markdown goes to the plain
         // `MarkdownDocParser.parse`), so none are written (PG07).
-        let markdown = try extractMarkdown(from: url, includesPages: false)
+        let markdown = try extractMarkdown(from: url, includesPages: false, keepsLineBreaks: true)
         let title = url.deletingPathExtension().lastPathComponent
         let metadata = try readMetadata(from: url)
 
@@ -113,6 +113,9 @@ package enum DOCXParser {
     /// used by MarkdownCacheService for generating the content.md cache.
     /// - Parameter includesPages: whether page markers are written where each
     ///   page begins (PG07); false writes what cache format 3.0.7 wrote, byte for byte.
+    /// - Parameter keepsLineBreaks: whether a line break inside a paragraph
+    ///   stays one, as it does where pages are included unless this says
+    ///   otherwise; false writes the plain line feed of cache format 3.0.7.
     /// - Parameter reportIncompleteContent: receives a diagnostic when the
     ///   document's text part broke off after some of its text was read.
     ///   That text stays in the result; the diagnostic never enters it. The
@@ -127,9 +130,11 @@ package enum DOCXParser {
     package static func extractMarkdown(
         from url: URL,
         includesPages: Bool = true,
+        keepsLineBreaks: Bool? = nil,
         reportIncompleteContent: (DOCXParserError) -> Void = DOCXParser.logIncompleteContent
     ) throws -> String {
         let archive = try openArchive(at: url)
+        let keepsLineBreaks = keepsLineBreaks ?? includesPages
 
         // Parse styles first so we can identify heading paragraph styles
         try ImportCancellation.throwIfCancelled()
@@ -154,7 +159,8 @@ package enum DOCXParser {
             styles: styles,
             numbering: numbering,
             relationships: relationships,
-            includesPages: includesPages
+            includesPages: includesPages,
+            keepsLineBreaks: keepsLineBreaks
         ).convert()
         if let diagnostic = conversion.diagnostic {
             reportIncompleteContent(diagnostic)
@@ -172,7 +178,7 @@ package enum DOCXParser {
             do {
                 let notes = try convertNotes(
                     from: archive, at: notesPart, ids: ids, referenceStyles: references.runStyles,
-                    styles: styles, numbering: numbering
+                    styles: styles, numbering: numbering, keepsLineBreaks: keepsLineBreaks
                 )
                 if let diagnostic = notes?.diagnostic {
                     reportIncompleteContent(diagnostic)
@@ -209,7 +215,8 @@ package enum DOCXParser {
         ids: Set<String>,
         referenceStyles: Set<String>,
         styles: DOCXStyles,
-        numbering: DOCXNumbering
+        numbering: DOCXNumbering,
+        keepsLineBreaks: Bool
     ) throws -> DOCXConversion? {
         guard let data = try extractOptionalData(from: archive, path: path) else { return nil }
         return try DOCXToMarkdownConverter(
@@ -219,6 +226,7 @@ package enum DOCXParser {
             numbering: numbering,
             relationships: [:],
             includesPages: false,
+            keepsLineBreaks: keepsLineBreaks,
             readsNotes: true,
             noteIDs: ids,
             referenceStyles: referenceStyles

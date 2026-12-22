@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Reads plain-text (.txt) books.
 ///
@@ -22,8 +23,13 @@ import Foundation
 ///   separators, tab, and zero-width space) at both ends. Whitespace inside a
 ///   line, tabs included, is kept exactly.
 /// - Consecutive non-empty lines form a paragraph, read with one space where
-///   each line ended. Empty lines separate paragraphs; a run of them is one
-///   separation.
+///   each line ended, but with none where a wrapped line of Chinese or
+///   Japanese goes on (`lineTakesSpace(before:)`). Empty lines separate
+///   paragraphs; a run of them is one separation. Chinese and Japanese often
+///   put none, so there a line that an ideographic space (U+3000) indents
+///   begins a paragraph too, and so does a line of speech (`isSpeech(_:after:)`).
+/// - In a text with a paragraph on each line, not wrapped to a page's width,
+///   every non-empty line is a paragraph (`areParagraphs(_:)`).
 /// - Paragraphs and headings are separated by exactly "\n\n", with nothing
 ///   before the first block or after the last.
 ///
@@ -42,7 +48,7 @@ package enum PlainTextParser {
     package enum Block: Equatable {
         /// A line the heading heuristics recognized, read as its label.
         case heading(level: Int, text: String)
-        /// Consecutive trimmed body lines, read joined by single spaces.
+        /// Consecutive trimmed body lines, read joined into one text (`joined(_:)`).
         case paragraph(lines: [String])
     }
 
@@ -77,7 +83,8 @@ package enum PlainTextParser {
     /// is written as a Markdown literal, so text that merely looks like
     /// Markdown or HTML is read exactly as written. Headings become ATX
     /// headings of their heuristic level; each paragraph line stays its own
-    /// Markdown line, whose line break the reader speaks as a space.
+    /// Markdown line, whose line break the reader speaks as a space, or as
+    /// nothing inside Chinese or Japanese (`MarkdownNode.isReadAsSpace`).
     ///
     /// A text whose form feeds begin pages (PG13, `pagedBlocks(in:)`) has a
     /// page marker where each page's first line begins, page 1 at the
@@ -161,7 +168,8 @@ package enum PlainTextParser {
     /// 2. Setext style: a non-empty line directly above an underline of three
     ///    or more `=` (level 1) or `-` (level 2) characters.
     /// 3. A short all-caps line: 3 to 80 characters, unchanged by uppercasing,
-    ///    containing letters, at least three of them (level 2).
+    ///    with at least three capitals, more than half of its letters
+    ///    (level 2).
     /// A line shaped like an underline is never a heading itself. Only the
     /// underline directly below a setext heading is dropped as heading syntax;
     /// any other one, like every other line, is read as written.
@@ -204,6 +212,8 @@ package enum PlainTextParser {
         // and the next of them to meet.
         let afterFormFeed = findingPages ? linesAfterFormFeeds(in: normalized) : []
         var nextFormFeed = afterFormFeed.startIndex
+        let indented = indentedLines(in: normalized)
+        let isParagraphALine = areParagraphs(lines)
 
         var blocks: [Block] = []
         var paragraph: [String] = []
@@ -256,6 +266,7 @@ package enum PlainTextParser {
             } else if line.isEmpty {
                 endParagraph()
             } else {
+                if isParagraphALine || indented.contains(index) || isSpeech(line, after: paragraph.last) { endParagraph() }
                 // The paragraph being collected becomes block `blocks.count`.
                 noteLineRead(block: blocks.count, line: paragraph.count)
                 paragraph.append(readable(line))
@@ -286,6 +297,62 @@ package enum PlainTextParser {
         return lines
     }
 
+    /// The indexes of the lines of `text`, cut in the same way, that an
+    /// ideographic space begins: the indent of a paragraph's first line in
+    /// Chinese and Japanese. Empty for a text without one, found without
+    /// counting its lines.
+    private static func indentedLines(in text: String) -> Set<Int> {
+        // The first byte of U+3000 (E3 80 80), and of kana.
+        guard text.containsUTF8Byte(0xE3) else { return [] }
+        var lines: Set<Int> = []
+        var lineIndex = 0
+        var isAtStart = true
+        for unit in text.utf16 {
+            if isAtStart, unit == 0x3000 { lines.insert(lineIndex) }
+            isAtStart = isLineEnding(unit)
+            if isAtStart { lineIndex += 1 }
+        }
+        return lines
+    }
+
+    /// Whether each of `lines` is a whole paragraph, as most programs write
+    /// plain text, and not a piece of one wrapped over several (B210): whether
+    /// one in 20 of those that another follows at once is too wide for a page.
+    /// The few wide lines of a wrapped book, such as a table's, are fewer. In
+    /// 27 real texts in 13 languages, no wrapped line had more than 80 columns,
+    /// and where each line was a paragraph one in 20 had 530 or more. A text
+    /// of short paragraphs alone can't be told, and stays joined.
+    private static func areParagraphs(_ lines: [String]) -> Bool {
+        var followed = 0
+        var tooWide = 0
+        for (line, next) in zip(lines, lines.dropFirst()) where !line.isEmpty && !next.isEmpty {
+            followed += 1
+            if isTooWideForAPage(line, before: next) { tooWide += 1 }
+        }
+        return tooWide > 0 && 20 * tooWide >= followed
+    }
+
+    /// Whether `line`, which `next` follows, goes on past 200 columns with
+    /// another word, where wrapping would have broken it; so a long web
+    /// address alone doesn't count. A character of Chinese or Japanese is
+    /// two columns wide.
+    private static func isTooWideForAPage(_ line: String, before next: String) -> Bool {
+        // A line has no more characters than bytes, which cost no counting.
+        guard line.utf8.count > 100 else { return false }
+        return line.unicodeScalars.dropFirst(line.takesSpace(before: next) ? 200 : 100)
+            .contains { $0.properties.isWhitespace || WordScript.holds($0) }
+    }
+
+    /// Whether `line` is a paragraph of speech, `previous` being the line
+    /// before it in the paragraph so far: Japanese sets speech on a line of
+    /// its own, and leaves out the indent before its quotation mark. The line
+    /// before it has ended a sentence, or speech, whose last mark may be the
+    /// closing quotation mark alone.
+    private static func isSpeech(_ line: String, after previous: String?) -> Bool {
+        guard line.first == "「" || line.first == "『", let previous else { return false }
+        return previous.endsSentence || previous.last == "」" || previous.last == "』"
+    }
+
     /// Whether the UTF-16 unit `unit` is one of `CharacterSet.newlines`: LF,
     /// VT, FF, CR, NEL, LS, or PS.
     private static func isLineEnding(_ unit: UInt16) -> Bool {
@@ -305,7 +372,8 @@ package enum PlainTextParser {
 
     /// Apply the heading heuristics to one trimmed line. The rules and their
     /// order are the plain-text heading detection TextMouth has always used,
-    /// so existing books keep the same headings.
+    /// so existing books keep the same headings, but for the lines without
+    /// capitals that rule 3 took for some (`isMostlyCapitals(_:)`).
     private static func heading(at index: Int, in lines: [String], underlines: Set<Int>) -> HeadingLine? {
         let line = lines[index]
 
@@ -342,11 +410,21 @@ package enum PlainTextParser {
         if line.count >= 3 && line.count <= 80
             && line.uppercased() == line
             && line.rangeOfCharacter(from: .letters) != nil
-            && line.filter({ $0.isLetter }).count >= 3 {
+            && isMostlyCapitals(line) {
             return HeadingLine(level: 2, label: line, isUnderlined: false)
         }
 
         return nil
+    }
+
+    /// Whether `line` holds at least three capitals, and more of them than of
+    /// other letters ("CAPÍTULO Nº 3" has one other). Uppercasing changes no
+    /// letter of a script without capitals either, so without this nearly
+    /// every short line of Chinese, Arabic, or Korean was a heading (B198).
+    private static func isMostlyCapitals(_ line: String) -> Bool {
+        let letters = line.filter(\.isLetter)
+        let capitals = letters.filter(\.isUppercase).count
+        return capitals >= 3 && 2 * capitals > letters.count
     }
 
     /// Three or more `=`, or three or more `-`, and nothing else.
@@ -365,7 +443,7 @@ package enum PlainTextParser {
 
     /// Render blocks as the reading text and headings `MarkdownDocParser`
     /// produces for `markdown(text:)`: blocks joined by "\n\n", paragraph
-    /// lines joined by a space, and each heading placed at the UTF-16 offset
+    /// lines by `joined(_:)`, and each heading placed at the UTF-16 offset
     /// where its label begins.
     private static func readingContent(of blocks: [Block]) -> (text: String, headings: [Heading]) {
         var text = ""
@@ -388,9 +466,21 @@ package enum PlainTextParser {
                 headings.append(Heading(level: level, text: label, characterOffset: utf16Length))
                 append(label)
             case let .paragraph(lines):
-                append(lines.joined(separator: " "))
+                append(joined(lines))
             }
         }
         return (text, headings)
+    }
+
+    /// A paragraph's lines as one text, with a space where a line takes one
+    /// before the next (`lineTakesSpace(before:)`), as the Markdown reader
+    /// reads their line breaks.
+    private static func joined(_ lines: [String]) -> String {
+        var text = lines.first ?? ""
+        for (line, next) in zip(lines, lines.dropFirst()) {
+            if line.lineTakesSpace(before: next) { text += " " }
+            text += next
+        }
+        return text
     }
 }

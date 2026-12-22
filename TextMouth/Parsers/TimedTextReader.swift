@@ -109,13 +109,7 @@ extension TimedTextReader {
     /// Join a physical line, cue or sentence without inserting a space
     /// inside a Japanese or Chinese word. Hangul still uses word spaces.
     private static func separator(between left: String, and right: some StringProtocol) -> String {
-        /// Ideographs, kana and their punctuation, including closing quotes.
-        func runsTogether(_ scalar: Unicode.Scalar) -> Bool {
-            scalar.properties.isIdeographic || (0x3000...0x30FF).contains(scalar.value)
-                || "！？，".unicodeScalars.contains(scalar)
-        }
-        guard let before = left.last?.unicodeScalars.first, let after = right.unicodeScalars.first else { return "" }
-        return runsTogether(before) && runsTogether(after) ? "" : " "
+        !left.isEmpty && !right.isEmpty && left.takesSpace(before: right) ? " " : ""
     }
 
     /// Keep the spaces the speaker supplied within each piece.
