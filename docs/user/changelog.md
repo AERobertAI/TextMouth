@@ -97,6 +97,8 @@ A device that still has one can also bring back an earlier place in a book.
 - Next Bookmark goes on past a bookmark at the end of its chapter.
   It used to say that one again and again.
 - On the iPhone, the Sentences rotor goes back past a paragraph break, and Book content turns its pages in a long chapter without full stops, such as a list or a book in Thai.
+- On the Mac, [Headings and Bookmarks](reader-windows.md#the-readers-panels) open at once in a book with hundreds or thousands of them.
+  With VoiceOver on, TextMouth could stand still for a minute or more.
 - Skip Forward by sentence no longer stops inside 3.14, "U.S." or a web address, or before a closing quotation mark.
 - Moving by sentence works in Chinese, Japanese, Hindi, Arabic and other languages with full stops or question marks of their own.
   Chinese and Japanese podcast transcripts are divided into sentences.

@@ -5,8 +5,9 @@ import TextMouthBase
 // MARK: - Speech Let Go Of (FU38)
 
 /// A value that crosses to the main thread, to be used only there: what a
-/// synthesizer reported. Neither a synthesizer nor an utterance is Sendable.
-private struct MainThreadBound<Value>: @unchecked Sendable {
+/// synthesizer reported (neither a synthesizer nor an utterance is Sendable),
+/// or an answer that AppKit asks for on that thread without declaring it.
+struct MainThreadBound<Value>: @unchecked Sendable {
     /// The value, used on the main thread only.
     let value: Value
 }

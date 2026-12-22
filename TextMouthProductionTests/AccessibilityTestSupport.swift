@@ -225,15 +225,23 @@ extension XCTestCase {
             KeyEquivalent.space.character: 49,
             KeyEquivalent.upArrow.character: 126,
             KeyEquivalent.downArrow.character: 125,
+            KeyEquivalent.home.character: 115,
+            KeyEquivalent.pageUp.character: 116,
+            KeyEquivalent.end.character: 119,
+            KeyEquivalent.pageDown.character: 121,
         ]
         guard let keyCode = keyCodes[key.character] else { return nil }
         let characters = String(key.character)
-        // The keyboard flags arrow keys as function keys on the numeric pad.
-        let isArrow = key == .upArrow || key == .downArrow
+        // The keyboard flags the arrows and the paging keys as function keys, and the arrows as on the numeric pad too.
+        let flags: NSEvent.ModifierFlags = switch key {
+        case .upArrow, .downArrow: [.function, .numericPad]
+        case .home, .end, .pageUp, .pageDown: .function
+        default: []
+        }
         return NSEvent.keyEvent(
             with: type,
             location: .zero,
-            modifierFlags: isArrow ? [.function, .numericPad] : [],
+            modifierFlags: flags,
             timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber,
             context: nil,

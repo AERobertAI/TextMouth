@@ -68,12 +68,25 @@ One file's chapter marks are not on the clock as marked: the content index keeps
 Mending it needs the parser to keep mark starts and chaptered books analyzed again.
 With SettingsViewModel.includeSpeedWithTimes on, namedListeningSpeed (a ReaderTimeWording.ListeningSpeed) names the speed beside the status row's time left and total, Where Am I?'s time left and total, and Copy Reading Position's time left.
 It also names it beside the Headings sheet's durations (ReaderTimeWording.shown(_:speed:) and spoken(_:speed:)), and an audiobook at 1x names none.
-The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, and keeps every result row alive in a VStack, as the headings and bookmarks panels do, so VoiceOver's cursor is not sent back up a long list.
+The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, and keeps every result row alive in a VStack, as short lists of headings and bookmarks do, so VoiceOver's cursor is not sent back up a long list.
 A kept row costs about half a millisecond and a tenth of a megabyte to draw.
 Find Duplicate Books' list (DuplicateGroupList) keeps every row of the page it shows the same way, and shows a scan's groups in pages of whole groups listing at most 40 books (DuplicateGroupPages).
 Each book's native checkbox costs 4 to 8 ms and a quarter of a megabyte to draw, so an author scan of a 700-book library (688 books in 116 groups) took 4 to 5.4 seconds and 184 MB to show at once, and its first page 0.23 seconds and 10 MB (measured in a Debug build by an opt-in benchmark).
 The library sees the cursor through LibraryViewModel: the live position about once a second (updateLiveReadingPosition, into live reading positions).
 A durable checkpoint (persistReadingPosition) comes every 30 seconds of active playback (PlaybackCheckpointPolicy) and whenever the reader pauses, stops, closes, finishes a chapter, or navigates.
+
+### Headings and Bookmarks with very many rows
+<!-- id: reader-long-lists; keys: B221, LongList, thousands of headings, freeze with VoiceOver, updateFocusResponder, accessibility element for each row, List, LazyVStack; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouthProductionTests/LongListTests.swift -->
+
+On the Mac, the Headings and Bookmarks sheets keep all their rows alive in a VStack while the rows hold at most 250 controls together, and show a LongList beyond that (LongListRule).
+At an accessibility client's first question, SwiftUI makes an element for every row it keeps, and for each control it searches the whole window for the keyboard's focus (AccessibilityNode.updateFocusResponder).
+So the time grows with the square of the rows: 2,912 headings took 66 seconds, and 400 bookmarks of three buttons each 4.9.
+A LazyVStack is no cure, since VoiceOver loses its place with each row that leaves the view, nor is a List, a table to VoiceOver.
+A LongList draws only the rows in view, all of one height.
+LongListElementsView gives VoiceOver a light LongListElement for every row, kept by the row's ID for as long as the row is listed, which makes its words when asked.
+VoiceOver lands in it as in any sheet: the landing row's button carries voiceOverFocusID, and the list scrolls that row to its middle.
+The keyboard has the list as one stop, and the view behind the rows takes its keys.
+The iPhone's sheets are Lists, whose rows are made as they come into view.
 
 ## A reader's copy of its book
 <!-- id: reader-copy-book; keys: Book copy, library row, LibraryFields, metadata edit, stale update, text encoding, Book Information; src: TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Models/TextEncodingRecord.swift -->

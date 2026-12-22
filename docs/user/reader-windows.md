@@ -264,6 +264,9 @@ And VoiceOver says, once focus has settled, "Could not add the bookmark: “Moby
 
 Close Headings or the Sleep Timer and VoiceOver returns to the control you left, or to Play if the control has gone.
 
+In a book with more than 250 headings or 83 bookmarks, Tab stops at the list once.
+Up and Down Arrow, Page Up, Page Down, Home and End then move from row to row, and Return or Space goes to the row you are on.
+
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
 
