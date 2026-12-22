@@ -102,8 +102,7 @@ Book Information's Text Encoding pop-up (encodingchoice): what the Book Info she
   If the book can be, it asks off the main actor whether content.md holds text TextMouth did not write (LibraryViewModel.unwrittenText(of:access:), reading nothing from the cloud), and sets pending, with stopsEditing from library.textEditSessions.isEditing(_:).
   Its confirm(_:) clears pending and the failure, sets isWorking, awaits LibraryViewModel.readTextAgain(bookID:choosing:access:) (in [Text caches](text-caches-rereads-edits.md)), shows its failure the same way, loads the reading again, and ends isWorking.
   The re-read is called through RereadChoiceFlow, which the Braille File Characters and Braille Code pop-ups share.
-  BookRereadPopUp is generic over BookRereadChoosing models (TextEncodingChoiceModel, BrailleFileCodeChoiceModel, and BrailleCodeChoiceModel, in ViewModels/BookRereadChoosing.swift).
-  A TextRereadChoice is .textEncoding, .brailleFileCode, or .brailleTable.
+  BookRereadPopUp is generic over BookRereadChoosing (ViewModels/BookRereadChoosing.swift), which four models are: TextEncodingChoiceModel, BrailleFileCodeChoiceModel, BrailleCodeChoiceModel, and HTMLReadingChoiceModel.
   Each pop-up carries its own alert, and a stored code becomes words in BrailleFileCodeWording.name(ofStored:) only.
   The model's cancel() clears pending.
 - How others observe it: LibraryBookInfoSheet draws the row as a BookRereadPopUp (Views/Library/LibrarySheetViews.swift) over the model, a Picker in the menu style whose label and hint are set for VoiceOver (TextEncodingWording.bookInfoLabel and popUpHint).
