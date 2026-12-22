@@ -423,8 +423,11 @@ final class LongListTests: XCTestCase {
                 hostingView.layoutSubtreeIfNeeded()
                 return self.listView(in: hostingView)?.elements.count == matches
             })
-            // VoiceOver goes far down, and after another search the list begins anew.
+            // The results in view are there before VoiceOver, which is in the field, comes to them.
             let view = try XCTUnwrap(listView(in: hostingView))
+            XCTAssertTrue(waitUntil(timeout: 10) { view.givenRows.contains(integersIn: 0...2) }, "\(view.givenRows)")
+
+            // VoiceOver goes far down, and after another search the list begins anew.
             VoiceOverLanding.shared.voiceOverLanded(on: view.elements[200])
             let former = view.elements[200]
             try typeReplacingText("ferry", in: field, of: hostingView)
