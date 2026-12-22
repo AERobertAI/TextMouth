@@ -800,6 +800,8 @@ final class ExportDeepChapterExportTests: XCTestCase {
                 XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "\(titles) never came up")
                 let alert = try XCTUnwrap(window.attachedSheet?.contentView)
                 let keys = descendants(of: alert, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
+                // For the log: whether Return presses a Cancel that is the only button is not promised by anything.
+                print("ALERT KEYS \(keys)")
                 _ = pressKey(.escape, in: alert)
                 XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Escape left \(keys) up")
                 XCTAssertEqual(question.pressed, ["Cancel"], "\(keys)")
