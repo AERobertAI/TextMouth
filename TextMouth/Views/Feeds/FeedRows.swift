@@ -51,11 +51,12 @@ struct LibraryFeedsSection<FolderMenu: View>: View {
                         open(row)
                     }
                     .voiceOverActions(actions.map { action in
-                        VoiceOverAction(action.title) { perform(action) }
+                        VoiceOverAction(action.title, shortcut: action.shortcut) { perform(action) }
                     })
                     .contextMenu {
                         ForEach(actions) { action in
                             Button(action.title, role: action.role) { perform(action) }
+                                .menuKey(action.shortcut)
                         }
                         folderMenu(row)
                     }
@@ -248,7 +249,7 @@ struct FeedFolderSections<BookRowView: View>: View {
                 }
             }
             .voiceOverActions(actions.map { action in
-                VoiceOverAction(action.title) { perform(action) }
+                VoiceOverAction(action.title, shortcut: action.shortcut(onBookRow: false)) { perform(action) }
             })
             .contextMenu {
                 ForEach(actions) { action in
@@ -258,6 +259,7 @@ struct FeedFolderSections<BookRowView: View>: View {
                     Button(action.title, role: action.role) {
                         perform(action)
                     }
+                    .menuKey(action.shortcut(onBookRow: false))
                 }
             }
             .tag(content.selectionID)

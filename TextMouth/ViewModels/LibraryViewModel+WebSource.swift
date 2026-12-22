@@ -239,10 +239,13 @@ extension LibraryViewModel {
 
     /// Whether the copy at `file` is of `book`'s kind, told as the import tells it: an EPUB whose
     /// `dc:format` names eBraille is a braille book (`BookFormat.promotingEBraille`), so a web book
-    /// kept as `.ebrl` reloads from an eBraille `.epub`, and an EPUB book is refused one.
+    /// kept as `.ebrl` reloads from an eBraille `.epub`, and an EPUB book is refused one. An EPUB
+    /// may hold an audiobook too, its publisher's narration (FMT46): only its import finds that out,
+    /// so an audiobook's copy is judged once it is imported (`replace`).
     private func copyIsOfBooksKind(_ file: URL, _ book: Book) -> Bool {
         guard let detected = BookFormat.detect(from: file) else { return false }
-        return BookFormat.promotingEBraille(detected, at: file) == book.format
+        let format = BookFormat.promotingEBraille(detected, at: file)
+        return format == book.format || (format == .epub && book.format.isAudio)
     }
 
     /// Decides what `download`, a copy the server sent, does to `book`: it
@@ -362,7 +365,7 @@ extension LibraryViewModel {
         if !isFirstLoad, book.reloadsInPlace, isBookOpenNow(book.id), !FileImportService.isCompressedFile(download.file) {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
-        let web = WebImportOrigin(source: source, reading: webReading(of: book))
+        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio)
         let copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
@@ -370,7 +373,8 @@ extension LibraryViewModel {
         case .failure(let error):
             return keepCopy(of: book, because: error.localizedDescription, logging: "the new copy could not be imported", host: host, origin: origin) // l10n: no (debug log text)
         }
-        // The copy's kind, now that it is imported: what a compressed file held may be another kind of book.
+        // The copy's kind, now that it is imported: what a compressed file held may be another kind of book,
+        // and an EPUB may hold no narration for an audiobook.
         guard isFirstLoad || copy.format == book.format else {
             try? FileImportService.deleteBookPackage(copy)
             return keepCopy(

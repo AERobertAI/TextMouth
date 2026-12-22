@@ -18,6 +18,9 @@ struct PhoneReaderSheetContent: View {
     /// Tells the session a jump from a sheet moved the book, so it counts as
     /// opened.
     let noteJumped: @MainActor () -> Void
+    /// Plays the reader's book for a sleep timer, once it has loaded
+    /// (`PhoneReaderModel.playScreenBookUnlessUnderWay(ifItIs:)`).
+    let playBook: @MainActor () -> Void
     /// The library Book Info saves to.
     let library: LibraryViewModel
     /// Pauses the book that plays for the Voice sheet's Preview Voice
@@ -59,7 +62,7 @@ struct PhoneReaderSheetContent: View {
         case .bookmarks:
             PhoneBookmarksSheet(reader: reader, farewell: farewell, noteJumped: noteJumped)
         case .sleepTimer:
-            PhoneSleepTimerSheet(reader: reader, farewell: farewell)
+            PhoneSleepTimerSheet(reader: reader, farewell: farewell, playBook: playBook)
         case .voice:
             PhoneVoiceSheet(reader: reader, farewell: farewell, pauseBookForPreview: pauseBookForPreview)
         case .bookInfo:

@@ -38,7 +38,7 @@ struct PhoneBookRow: View, Equatable {
         .accessibilityAddTraits(selected == true ? .isSelected : [])
         .accessibilityHint(BookRow.accessibilityHint(isEditMode: selected != nil, isEditSelected: selected == true))
         .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: selected != nil, selectionCount: selectionCount),
-                          perform: perform)
+                          on: value.id, perform: perform)
     }
 
     /// A change of mode or check must redraw the actions, trait and hint.
@@ -70,7 +70,7 @@ struct PhoneFolderRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(FolderRow.accessibilityHint)
-        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), on: value.id, perform: perform)
     }
 
     /// Mode changes must refresh the rotor and menu too.
@@ -103,7 +103,7 @@ struct PhoneFeedRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(value.hint ?? FeedWording.feedRowHint)
-        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), on: value.id, perform: perform)
     }
 
     /// Mode changes must refresh the rotor and menu too.
@@ -131,7 +131,7 @@ struct PhoneFeedItemRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(value.hint ?? "")
-        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), on: value.id, perform: perform)
     }
 
     /// Mode changes must refresh the rotor and menu too.
@@ -244,23 +244,51 @@ extension View {
     /// Actions rotor, and as a context menu for touch, in the same order
     /// under the same names (the spec, "Lists"). Apple's criteria ask for the
     /// context menu's commands as custom actions too, and a context menu
-    /// alone is a touch and hold.
+    /// alone is a touch and hold. Both name the key that runs a command on
+    /// `row` while a hardware keyboard is connected (FR22).
     func phoneRowCommands(
         _ commands: [PhoneLibraryOffer.Command],
+        on row: PhoneRowID,
         perform: @escaping (PhoneLibraryOffer.Action) -> Void
     ) -> some View {
-        self
+        modifier(PhoneRowCommands(commands: commands, row: row, perform: perform))
+    }
+}
+
+/// A row's commands as its VoiceOver actions and its context menu
+/// (`View.phoneRowCommands(_:on:perform:)`), each named with the screen's
+/// keys, read here so the names follow a changed key though the row compares
+/// equal and is not drawn again.
+private struct PhoneRowCommands: ViewModifier {
+    /// The commands, in the order offered.
+    let commands: [PhoneLibraryOffer.Command]
+    /// The row they act on.
+    let row: PhoneRowID
+    /// Runs one of them.
+    let perform: (PhoneLibraryOffer.Action) -> Void
+    /// The Library's keys, none without a keyboard.
+    @Environment(\.shortcutKeys) private var keys
+
+    func body(content: Content) -> some View {
+        content
             .accessibilityActions {
                 ForEach(commands) { command in
-                    Button(command.title) { perform(command.action) }
+                    Button(keys.title(command.title, naming: shortcut(of: command))) { perform(command.action) }
                 }
             }
             .contextMenu {
                 ForEach(commands) { command in
-                    Button(command.title, role: command.isDestructive ? .destructive : nil) {
+                    PhoneMenuItem(command.title, shortcut: shortcut(of: command), role: command.isDestructive ? .destructive : nil) {
                         perform(command.action.inMenu)
                     }
                 }
             }
+    }
+
+    /// The action whose key runs `command` on this row, or nil.
+    private func shortcut(of command: PhoneLibraryOffer.Command) -> ShortcutAction? {
+        PhoneShortcuts.shortcut(
+            for: command.action, on: row, in: keys, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }
+        )
     }
 }

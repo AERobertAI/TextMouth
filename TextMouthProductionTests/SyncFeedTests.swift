@@ -120,6 +120,8 @@ final class SyncFeedTests: XCTestCase {
         show.itemPolicyOverride = FeedItemPolicy(choice: .onlyNewestListed, newestCount: 3)
         show.deleteDownloadsDaysAfterPlayedOverride = 4
         show.listeningOptions = ListeningOptions(skipsFinished: false)
+        // Its own speeds have a key only while they are on (`PlaybackScopeSyncTests`).
+        show.playbackScope = PlaybackScope(speech: PlaybackChoices(speed: 300), audio: PlaybackChoices(speed: 1.5))
         let projection = SyncProjection.of(Fixtures.library(folders: [folder]), contents: [:], feeds: [show])
         XCTAssertEqual(projection.values[.feed(show.id, .presence)], .bool(true))
         XCTAssertEqual(projection.values[.feed(show.id, .address)], .string("https://example.com/show.xml"))

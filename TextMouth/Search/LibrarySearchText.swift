@@ -16,9 +16,10 @@ import TextMouthParsers
 // MARK: - The Key
 
 /// What a book's search text was read from: content.md's identity as it was
-/// when it was read, and the book's title, which a book of one chapter
+/// when it was read, the book's title, which a book of one chapter
 /// without headings gives its chapter
-/// (`ContentMarkdown.parseMultiChapterMarkdown`). A book's file is used
+/// (`ContentMarkdown.parseMultiChapterMarkdown`), and how the book records
+/// that its tables are read. A book's file is used
 /// only for the key it was stored under, so any change to content.md, by Edit
 /// Text, a rebuild, Redo Text Extraction, or a sync, makes it unusable.
 package struct LibrarySearchTextKey: Codable, Hashable, Sendable {
@@ -27,6 +28,8 @@ package struct LibrarySearchTextKey: Codable, Hashable, Sendable {
     package var content: ContentFileIdentity
     /// The book's title when it was read.
     package var bookTitle: String
+    /// The table reading the book recorded when it was read.
+    package var tableReading: TableReading? = nil
 }
 
 // MARK: - A Book's Chapters
@@ -93,7 +96,7 @@ package struct LibrarySearchTextBook: Sendable {
 ///   the book's content.md and stores its text (`LibrarySearchEngine`);
 ///   nothing else writes here.
 /// - **What makes one unusable:** another content.md, by its identity, or
-///   another title (`LibrarySearchTextKey`); another layout of this file;
+///   another title or table reading (`LibrarySearchTextKey`); another layout of this file;
 ///   or another producer (`currentProducer`): another content index version,
 ///   another build of the app, or another reading of a fixed sample by the
 ///   parser. The build is keyed on as the reader's `ReadingTextCache` keys on

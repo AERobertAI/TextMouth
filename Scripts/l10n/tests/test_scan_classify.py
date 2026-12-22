@@ -49,6 +49,17 @@ class CountedBucketTests(ScanCase):
         code = 'enum Recovery {\n    static let quit = "Quits TextMouth without writing the library index."\n}'
         self.assertClass(code, "prose", "sentence", "unlocalized")
 
+    def test_the_words_of_a_format_string_are_interface_text(self) -> None:
+        # B94: `format:` was a code label, so these lines were shown in English in every language and never counted.
+        # Services/ImportAudioConverter.swift:1174 at 2f625d500, and ViewModels/ReaderViewModel+WhereAmI.swift:243.
+        self.assertClass('let reason = String(format: "it lasts %.1f seconds, not %.1f", seconds, duration)',
+                         "prose", "sentence", "unlocalized")
+        self.assertClass('parts.append(String(format: "%.0f percent through the book", percent))', "prose", "sentence", "unlocalized")
+        # Views/Reader/HeadingNavigatorView.swift:658: one word beside a value is no key.
+        self.assertClass('return String(format: "%.1f percent", percent)', "prose", "sentence", "unlocalized")
+        self.assertClass('return String(format: "%.1f percent", percent)', "wording", "wording-type", "unlocalized", path=WORDING)
+        self.assertClass('return String(format: "%.1f GB", size)', "prose", "sentence", "unlocalized")
+
     def test_word_a_capitalized_single_word_returned_from_code(self) -> None:
         # Services/MediaGestureDetector.swift:58.
         code = 'var displayName: String {\n    switch self {\n    case .play: return "Play"\n    }\n}'
@@ -91,10 +102,19 @@ class UncountedBucketTests(ScanCase):
         found = scan_snippet('s = s.replacingOccurrences(of: " ", with: "_")')
         self.assertEqual([(l.bucket, l.rule) for l in found], [("code", "no-letters")] * 2)
 
+    def test_code_a_format_string_with_no_word(self) -> None:
+        # Digests, clocks, and numbers, such as Parsers/FileDigest.swift:39 and Parsers/DocumentContent.swift:431.
+        for text in ("%02hhx", "%d:%02d", "%.1f%%", "%.15G", "%.*f"):
+            self.assertClass(f'String(format: "{text}", value)', "code", "no-letters", "")
+        # A letter or a file's name that touches the value is no word: a speed, and Services/Sync/SyncNames.swift:17.
+        self.assertClass('String(format: "%.2fx", speed)', "token", "identifier", "")
+        self.assertClass('String(format: "%012d.%@.json", seq, kind.rawValue)', "token", "lowercase-word", "")
+        # The label also names a file format.
+        self.assertClass('Item(format: "epub")', "token", "identifier", "")
+
     def test_code_a_label_that_names_a_key_or_a_symbol(self) -> None:
-        # Models/KeyboardShortcut.swift:1701 and Views/Library/LibraryView.swift:963.
+        # Models/KeyboardShortcut.swift:1701.
         self.assertClass('KeyBinding(key: "w", isDoublePress: true)', "code", "code-label")
-        self.assertClass('return String(format: "%d:%02d", minutes, secs)', "code", "code-label")
 
     def test_code_a_call_whose_arguments_are_code(self) -> None:
         # Parsers/ODTStyles.swift:213.

@@ -121,8 +121,8 @@ final class ImportDecisionSheetTests: XCTestCase {
         }
     }
 
-    /// The launch's question about unsaved text is announced like any other
-    /// and sends VoiceOver nowhere, since the user names each new place it is
+    /// The question about unsaved text is announced like any other and
+    /// sends VoiceOver nowhere, since the user names each new place it is
     /// sent to (B104); a duplicate's still sends it to Keep Both. Return
     /// continues the text, and Escape is Not Now.
     func testTheQuestionAboutUnsavedTextIsAnnouncedAndSendsVoiceOverNowhere() throws {

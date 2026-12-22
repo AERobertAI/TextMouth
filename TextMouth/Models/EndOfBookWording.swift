@@ -181,19 +181,6 @@ enum EndOfBookWording {
         InterfaceText.line("endOfBook.downloadNotStartedReason", "TextMouth is not downloading right now.")
     }
 
-    /// "article" for an article, "episode" for any other item.
-    static func kind(of item: FeedItem) -> String {
-        kind(isArticle: item.isArticle)
-    }
-
-    /// "article" or "episode": a noun that `FolderNavigationWording` still
-    /// puts inside its own English sentences. English until that area's
-    /// sentences are made whole (FR34): a translated noun inside an English
-    /// sentence read "Downloading the next episodio: ...".
-    static func kind(isArticle: Bool) -> String {
-        isArticle ? "article" : "episode" // l10n: no (inside FolderNavigationWording's English sentences until that area converts)
-    }
-
     // MARK: - A Book Resting at Its End
 
     /// What a surface that says how far a book has got says of a book

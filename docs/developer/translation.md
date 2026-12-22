@@ -49,7 +49,7 @@ Run every command as `python3 -I -B Scripts/l10n/l10n.py COMMAND`; `--help` afte
 - plural forms for an English string that has none, or for an ID whose English has no number placeholder (`%lld`);
 - a `one` form that leaves out the number, except in a language whose `one` means exactly 1 (Spanish, English, German, Italian, Dutch, Portuguese of Portugal): in French `one` also covers 0 and in Russian 21, so there the number stays;
 - empty text, and control characters other than a line break and a tab;
-- leading or trailing whitespace that differs from the English's, form by form;
+- leading or trailing whitespace that differs from the English's, form by form, and in French a plain space for a no-break one (`check` finds that too);
 - a different number of `%%` (a literal percent sign), and a lone `%` in a text that has placeholders;
 - the English left as it was, unless the item has `keepEnglish` or the text is only names, numbers, and placeholders;
 - a name from the glossary's `doNotTranslate` list that the English has and the translation lacks;

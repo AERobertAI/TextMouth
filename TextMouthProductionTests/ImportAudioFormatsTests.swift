@@ -220,8 +220,8 @@ final class ImportAudioFormatsTests: XCTestCase {
             "The audio converted from a.ac3 could not be given its name."
         )
         XCTAssertEqual(
-            ImportAudioConverter.Failure.killed(fileName: "a.ac3", reason: "it ran too long").errorDescription,
-            "Converting a.ac3 was stopped because it ran too long."
+            ImportAudioConverter.Failure.killed(fileName: "a.ac3", reason: .tookTooLong(seconds: 62)).errorDescription,
+            "Converting a.ac3 was stopped because it ran longer than 62 seconds."
         )
         XCTAssertEqual(
             ImportAudioConverter.Failure.processFailed(fileName: "a.ac3", status: 3).errorDescription,

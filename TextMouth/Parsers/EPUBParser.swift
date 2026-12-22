@@ -298,20 +298,10 @@ package enum EPUBParser {
     ///   `.copyProtected` when a chapter of its reading order is encrypted
     ///   (B28), and `.noReadableChapters` when no chapter holds text.
     package static func prepareBook(url: URL, includesPages: Bool = true) throws -> PreparedBook {
-        // Every document the book holds is looked up, so its archive's
-        // entries are read into an index once (PERF20).
-        let archive = IndexedArchive(try openArchive(at: url))
+        let (archive, opfPath, opfData) = try openPackage(at: url)
 
-        // Step 1: Read container.xml to find OPF path
-        let containerXML = try extractString(archive: archive, path: containerPath)
-        let opfPath = try parseContainerForOPFPath(containerXML)
-
-        // Step 2: Read and parse OPF
-        let opfXML = try extractString(archive: archive, path: opfPath)
-        let opfData = try parseOPF(opfXML, file: opfPath)
-
-        // Step 3: Read the chapters in spine order, recording any left out.
-        // A chapter the book's encryption list encrypts stops the whole book
+        // Read the chapters in spine order, recording any left out. A
+        // chapter the book's encryption list encrypts stops the whole book
         // as copy-protected (B28), so no part of it is ever kept. The list
         // is read only now, since what it names counts only when it is a
         // chapter, and the container and package document it may never
@@ -326,6 +316,19 @@ package enum EPUBParser {
             chapters: prepared.chapters,
             report: prepared.report
         )
+    }
+
+    /// Open the EPUB at `url` and read its package document, which its
+    /// container file names. Every document the book holds is looked up, so
+    /// its archive's entries are read into an index once (PERF20).
+    /// - Throws: what `openArchive(at:wholeArchive:)` throws, and
+    ///   `EPUBParserError` when the container or the package document is
+    ///   missing or cannot be read.
+    static func openPackage(at url: URL) throws -> (archive: IndexedArchive, opfPath: String, opfData: OPFData) {
+        let archive = IndexedArchive(try openArchive(at: url))
+        let opfPath = try parseContainerForOPFPath(try extractString(archive: archive, path: containerPath))
+        let opfData = try parseOPF(try extractString(archive: archive, path: opfPath), file: opfPath)
+        return (archive, opfPath, opfData)
     }
 
     /// Open the EPUB at `url` for reading.
@@ -416,7 +419,10 @@ package enum EPUBParser {
                 isbn: isbn,
                 language: language,
                 identifier: mainIdentifier,
-                epubVersion: version
+                epubVersion: version,
+                hasMediaOverlays: index.elements(named: "item").contains {
+                    $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false
+                }
             )
         }
     }
@@ -865,10 +871,16 @@ package enum EPUBParser {
         package var guideTOCHrefs: [String] = []
     }
 
+    /// The manifest attribute that names an item's Media Overlay.
+    private static let mediaOverlayAttribute = "media-overlay"
+
     package struct ManifestItem {
         package var href: String
         package var mediaType: String
         package var properties: String = ""
+        /// The ID of the item's Media Overlay, the SMIL file that reads it
+        /// aloud (EPUB 3.3, 9.3.5.1); empty for an item without one (FMT46).
+        package var mediaOverlay: String = ""
     }
 
     /// - Parameter file: The package document's path inside the book, which a
@@ -893,7 +905,8 @@ package enum EPUBParser {
                 }
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
-                    properties: element.attribute(forName: "properties")?.stringValue ?? ""
+                    properties: element.attribute(forName: "properties")?.stringValue ?? "",
+                    mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? ""
                 )
             }
 

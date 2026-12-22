@@ -1,7 +1,7 @@
 import XCTest
 
-/// The question the iPhone asks as TextMouth opens about a text typed in New from Text that never became a book (B106): how
-/// it reads, and that its answers do what they say.
+/// The question the iPhone asks as TextMouth opens about a text typed in New from Text that never became a book (B106), and
+/// asks again as New from Text… is chosen after Not Now (Q30): how it reads, and that its answers do what they say.
 ///
 /// Each launch finds the text it asks for (`PhoneLaunchRequest.textDraftVariable`), so nothing is typed and nothing sounds.
 ///
@@ -50,6 +50,31 @@ final class TextDraftUITests: TextMouthUITestCase {
         XCTAssertFalse(app.textViews["Text content"].waitForExistence(timeout: 3), "The text opened all the same:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Add to Library"].exists, "The Library is not back:\n\(app.debugDescription)")
         XCTAssertFalse(button(beginning: Self.title, in: app).exists, "Not Now made a book:\n\(app.debugDescription)")
+    }
+
+    /// New from Text… offers the text again that Not Now left for later (Q30), before the empty screen it was chosen for. Not
+    /// Now then opens that screen, whose Cancel has nothing to ask about; the next time, Continue opens the text.
+    func testNewFromTextOffersTheTextThatNotNowLeft() throws {
+        let app = try launchFindingTheText()
+        let question = app.staticTexts[Self.question]
+        let textArea = app.textViews[Self.newBookTextArea]
+        app.buttons["Not Now"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Not Now left the question up:\n\(app.debugDescription)")
+
+        for answer in ["Not Now", "Continue"] {
+            tap(app.buttons["Add to Library"], until: app.buttons["New from Text…"], in: app, what: "Add to Library")
+            tap(app.buttons["New from Text…"], until: question, in: app, what: "New from Text…")
+            XCTAssertFalse(textArea.exists, "The screen opened with the question:\n\(app.debugDescription)")
+            app.buttons[answer].tap()
+            XCTAssertTrue(textArea.appears(within: Self.patience), "\(answer) opened no screen:\n\(app.debugDescription)")
+            if answer == "Continue" {
+                XCTAssertEqual(textArea.value as? String, Self.text)
+            } else {
+                XCTAssertFalse(app.buttons[Self.newBookAddButton].isEnabled, "Not Now opened a screen with text:\n\(app.debugDescription)")
+                app.buttons["Cancel"].tap()
+                XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Cancel did not close the empty screen:\n\(app.debugDescription)")
+            }
+        }
     }
 
     /// A launch that finds the library's index damaged as well (B98) shows the recovery sheet first, and the question once

@@ -12,7 +12,9 @@ import Foundation
 /// each row that holds anything, its cells joined by ", ", an empty cell
 /// between two others kept as an empty place, trailing empty cells and
 /// empty rows dropped, and hidden rows and columns left out. A formula's
-/// cell holds its last result, which is what is read.
+/// cell holds its last result, which is what is read. A Numbers table is a
+/// sheet, so its rows say their columns' names when a sheet's do
+/// (`SheetRowLines`, FR58); a Pages or Keynote table's never do.
 extension IWorkContentReader {
 
     /// Adds the table `info` (`TST.TableInfoArchive`): its name, when the
@@ -32,6 +34,7 @@ extension IWorkContentReader {
         // the rows before it are read, so a table past its limit on rows,
         // and one of a million rows, never has all its rows in memory.
         var rowsRead = 0
+        var sheetLines = documentKind == .numbers ? SheetRowLines() : nil
         tiles: for tile in table.tiles {
             // A tile that could not be found for want of work ends the document.
             try checkWork()
@@ -49,7 +52,7 @@ extension IWorkContentReader {
                 // Every cell of a row may name one long string: the row is
                 // measured before its cells are joined into one text.
                 try checkRoom(forBytes: cells.reduce(0) { $0 + $1.utf8.count })
-                try append(.paragraph(cells.joined(separator: SheetBookWriter.cellSeparator)))
+                try append(.paragraph(sheetLines?.line(of: cells) ?? cells.joined(separator: SheetBookWriter.cellSeparator)))
                 rowsRead += 1
             }
         }

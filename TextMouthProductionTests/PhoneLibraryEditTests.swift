@@ -184,13 +184,19 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(own.question.title, "Remove 2 Books?")
         XCTAssertEqual(own.buttonTitle, "Remove")
         XCTAssertTrue(own.message.contains(RecentlyDeletedWording.warning(.month)), own.message)
-        XCTAssertTrue(own.message.contains(PhoneRowWording.removalReach(count: 2, syncIsOn: false)), own.message)
+        XCTAssertTrue(own.message.contains(PhoneRowWording.removalReach(syncIsOn: false)), own.message)
         let mixed = PhoneLibraryRemoval(books: [book, other, episode], syncIsOn: true)
         XCTAssertEqual(PhoneLibraryAlert.selection(mixed).title, "Remove 2 Books? Delete Download?")
         var another = PhoneLibraryFixture.audiobook("Debate")
         another.feedLink = FeedBookLink(feedID: UUID(), itemID: "debate")
         XCTAssertEqual(PhoneLibraryRemoval.mixedTitle(for: [episode, book, another]), "Remove Book? Delete 2 Downloads?")
-        XCTAssertTrue(mixed.message.contains(PhoneRowWording.removalReach(count: 2, syncIsOn: true)), mixed.message)
+        // The download on another device stays, so only the books are said to go there.
+        let reach = "Sync is on, so books you remove here are also deleted on your other devices."
+        XCTAssertTrue(mixed.message.contains(reach), mixed.message)
+        XCTAssertFalse(mixed.message.contains(PhoneRowWording.removalReach(syncIsOn: true)), mixed.message)
+        let unsynced = PhoneLibraryRemoval(books: mixed.books, syncIsOn: false)
+        XCTAssertTrue(unsynced.message.contains(PhoneRowWording.removalReach(syncIsOn: false)), unsynced.message)
+        XCTAssertFalse(unsynced.message.contains("Sync is on"), unsynced.message)
         XCTAssertTrue(mixed.message.contains(feed.message), mixed.message)
         XCTAssertTrue(mixed.message.contains("2 books"), mixed.message)
         let bar = PhoneLibraryEdit(books: [episode], checked: [episode.id], inList: [], atReadingList: false)
@@ -573,8 +579,8 @@ extension PhoneLibraryEditTests {
 // MARK: - Recently Deleted on disk (FR103)
 
 extension PhoneLibraryEditTests {
-    /// A real package with a nested file and a complete library row.
-    private func removalFixture(current: Bool = false) throws -> (RecentlyDeleted, Book, BookFolder) {
+    /// A real package holding the book's text at `file`, nested unless a test asks otherwise, and a complete library row.
+    private func removalFixture(current: Bool = false, file: String = "Text/book.txt") throws -> (RecentlyDeleted, Book, BookFolder) {
         let root = try current ? makeCurrentDataDirectory("phone-removal") : makeSandboxDirectory("recently-deleted")
         let store = RecentlyDeleted(root: root)
         let folder = BookFolder(name: "Travel")
@@ -583,7 +589,7 @@ extension PhoneLibraryEditTests {
         book.localWPM = 275
         book.tmbDirectoryName = "Venice.tmb"
         let package = book.packageDirectory(inDataDirectory: store.root)
-        let source = package.appendingPathComponent("Text/book.txt")
+        let source = package.appendingPathComponent(file)
         try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         book.filePath = source.path
         try Data("Edited text".utf8).write(to: source)
@@ -788,7 +794,8 @@ extension PhoneLibraryEditTests {
     /// its removal first, a later recovery must reach the Mac with its ID.
     func testRecoverAfterTwoRemovalsInEitherOrder() async throws {
         for phoneFirst in [false, true] {
-            let (store, book, _) = try removalFixture()
+            // At the top of its package, as every book of one file is: a download names the row by what is there.
+            let (store, book, _) = try removalFixture(file: "book.txt")
             let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("sync-recovery"))
             // Use real blobs, then remove every local content file. A
             // successful row merge alone cannot prove the book survived.
@@ -822,8 +829,8 @@ extension PhoneLibraryEditTests {
             let target = row.packageDirectory(inDataDirectory: store.root)
             let fetch = StoreFetch(folder: world.folder, storeID: storeID, staging: world.phone.files.stagingFolder)
             let contentPath = try await fetch.fetch(package: target)
-            XCTAssertEqual(contentPath, "Text/book.txt")
-            XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("Text/book.txt")), Data("Edited text".utf8))
+            XCTAssertEqual(contentPath, "book.txt")
+            XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("book.txt")), Data("Edited text".utf8))
             XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("transcript.txt")), Data("Transcript".utf8))
             _ = try await world.sync(world.phone.engine, holding: restored)
             let returned = try await world.sync(world.mac.engine, holding: Library()).library

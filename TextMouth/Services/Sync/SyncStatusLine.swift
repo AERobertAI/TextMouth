@@ -12,8 +12,8 @@ enum SyncStatusLine {
     /// - Parameters:
     ///   - status: What the center knows now.
     ///   - isPhone: Whether this device is an iPhone, for "this iPhone" and "this Mac".
-    ///   - time: Formats a time of day ("9:41 AM"); the caller's own formatter, so a test fixes the zone.
-    static func text(for status: SyncStatus, isPhone: Bool, time: (Date) -> String) -> String {
+    ///   - time: Writes a time of day ("9:41 AM"); a test gives its own, so that no time zone changes it.
+    static func text(for status: SyncStatus, isPhone: Bool, time: (Date) -> String = timeOfDay) -> String {
         let device = SyncWording.thisDevice(isPhone: isPhone)
         guard status.isOn else { return SyncWording.statusOff }
         if status.isSyncing { return SyncWording.statusSyncing }
@@ -52,7 +52,7 @@ enum SyncStatusLine {
 
     /// The lines that follow the status line as they apply: when each other device was last
     /// heard from, how far the backup is, and what this device's choice of books left undone.
-    static func detailLines(for status: SyncStatus, time: (Date) -> String, isPhone: Bool = ThisDevice.isPhone) -> [String] {
+    static func detailLines(for status: SyncStatus, time: (Date) -> String = timeOfDay, isPhone: Bool = ThisDevice.isPhone) -> [String] {
         var lines = status.lastHeard.sorted { $0.key < $1.key }.map { SyncWording.lastHeard(from: $0.key, at: time($0.value)) }
         if let done = status.booksBackedUp, let total = status.booksToBackUp, done < total {
             lines.append(SyncWording.backingUp(done: done, total: total))
@@ -62,5 +62,10 @@ enum SyncStatusLine {
         if status.removalsWaiting > 0 { lines.append(SyncWording.removalsWaiting(books: status.removalsWaiting, device: device)) }
         if status.booksShortOfRoom > 0 { lines.append(SyncWording.shortOfRoom(books: status.booksShortOfRoom, device: device)) }
         return lines
+    }
+
+    /// A date as a time of day, as the interface's language writes one: "9:41 AM", "09:41" in Germany.
+    static func timeOfDay(_ date: Date) -> String {
+        date.interfaceFormatted(date: .omitted, time: .shortened)
     }
 }

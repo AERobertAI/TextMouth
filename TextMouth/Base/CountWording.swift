@@ -8,35 +8,18 @@ import Foundation
 /// They now share these functions, so every count follows one rule, and the
 /// words on screen agree with the words VoiceOver speaks.
 package enum CountWording {
-    /// A noun as a count says it: `singular` after exactly one, `plural`
-    /// after every other count, as in "1 book processed" and "3 books
-    /// processed". A progress overlay is given the noun it counts its
-    /// items by this way.
-    package struct Noun: Equatable, Sendable {
-        /// The words after a count of exactly one.
-        package let singular: String
-        /// The words after every other count.
-        package let plural: String
-
-        /// Makes one from each stored property, as the initializer Swift writes does; written
-        /// out so that code outside this module can call it (FR76).
-        package init(singular: String, plural: String) {
-            self.singular = singular
-            self.plural = plural
-        }
-    }
-
-    /// `count` followed by the words for that many: `singular` for exactly
-    /// one and `plural` for every other count, zero included, as in "0 days",
-    /// "1 day", "2 days". The words may include a verb that agrees with the
-    /// count, as in "1 book has" and "2 books have".
+    /// `count` followed by the English words for that many, for the debug
+    /// log: `singular` for exactly one and `plural` for every other count,
+    /// zero included, as in "0 days", "1 day", "2 days". The words may
+    /// include a verb that agrees with the count, as in "1 book has" and "2
+    /// books have". What a listener meets is a line with plural forms.
     package static func phrase(_ count: Int, singular: String, plural: String) -> String {
         "\(count) \(count == 1 ? singular : plural)"
     }
 
     /// `count` seconds in English whatever the interface language, "1 second"
     /// and "62 seconds", for text that goes into the debug log, which stays
-    /// English (`WatchedProcess.KillReason.words`). Never shown to a listener
+    /// English (`StopReason.words`). Never shown to a listener
     /// by itself; the localized `seconds(_:)` is the one to show.
     package static func englishSeconds(_ count: Int) -> String {
         phrase(count, singular: "second", plural: "seconds") // l10n: no (debug log text, which stays English)
@@ -68,15 +51,16 @@ package enum CountWording {
         InterfaceText.line("count.bookmarks", "\(number: count) bookmarks")
     }
 
-    /// `count` hours: "1 hour", "2 hours", as spoken durations and the
-    /// audio editor's lengths count them.
+    /// `count` hours: "1 hour", "2 hours", as the settings that say how often
+    /// feeds and web books are looked at count them. A length of time is
+    /// said by `Duration.interfaceWords(fractionDigits:)`.
     package static func hours(_ count: Int) -> String {
-        // Translators: A count of hours inside a duration, such as "2 hours, 3 minutes". %lld is the number of hours.
+        // Translators: A number of hours in a setting that says how often something happens, such as "Refresh feeds every 2 hours" or "Every 6 hours". %lld is the number of hours.
         InterfaceText.line("count.hours", "\(number: count) hours")
     }
 
-    /// `count` minutes: "1 minute", "30 minutes", as the sleep timer and
-    /// spoken durations count them.
+    /// `count` minutes: "1 minute", "30 minutes", as the sleep timer counts
+    /// them.
     package static func minutes(_ count: Int) -> String {
         // Translators: A sleep timer's length, as its preset button and the custom minutes' value say it, such as "10 minutes". %lld is the number of minutes.
         InterfaceText.line("common.countMinutes", "\(number: count) minutes")
@@ -84,7 +68,7 @@ package enum CountWording {
 
     /// `count` seconds: "1 second", "5 seconds".
     package static func seconds(_ count: Int) -> String {
-        // Translators: A count of whole seconds inside a duration or a setting's length. %lld is the number of seconds.
+        // Translators: A count of whole seconds, such as a setting's length: "10 seconds". %lld is the number of seconds.
         InterfaceText.line("count.seconds", "\(number: count) seconds")
     }
 
@@ -119,31 +103,16 @@ package enum CountWording {
         }
         // A decimal has no plural form that varies with it, so it is one
         // string of its own around the formatted number.
-        let decimal = (tenths / 10).interfaceTenths()
+        let decimal = (tenths / 10).interfaceFormatted(fractionDigits: 1)
         // Translators: A length of time in seconds with one decimal digit, such as "0.5 seconds". %@ is the already formatted number.
         return InterfaceText.line("common.valueSeconds", "\(decimal) seconds")
-    }
-
-    /// `part` of `whole` things, the noun agreeing with the whole, which it
-    /// counts: "0 of 1 book", "1 of 1 book", "2 of 5 books", as the
-    /// Library's edit bar counts the books selected (TODO A10; it said "0 of
-    /// 1 books").
-    package static func part(_ part: Int, of whole: Int, singular: String, plural: String) -> String {
-        "\(part) of \(phrase(whole, singular: singular, plural: plural))" // l10n: no (a plural that agrees with the second number waits for TL14; each caller's wave rewrites its sentence)
-    }
-
-    /// `part` of `whole` things named by `noun`, which agrees with the
-    /// whole: "0 of 1 book processed", "3 of 10 books processed", as the
-    /// import overlay and the text cache's overlay count their books (REV13;
-    /// they said "0 of 1 books processed").
-    package static func part(_ part: Int, of whole: Int, _ noun: Noun) -> String {
-        self.part(part, of: whole, singular: noun.singular, plural: noun.plural)
     }
 
     /// `done` of a total that names what it counts, `total`: "3 of 10 books
     /// processed". The total is a whole phrase with its own plural forms,
     /// so each language agrees the noun with it. An import's lines count so
-    /// (`ImportProgressWording`), and so does a book of pictures its pages
+    /// (`ImportProgressWording`), as do the text extraction's and the audio
+    /// conversion's, and a book of pictures its pages
     /// (`PageImageWording.pages(done:of:)`); the line keeps the import's ID.
     package static func part(_ done: Int, of total: String) -> String {
         // Translators: A count done, then "of", then a phrase that names the total and what is counted, such as "3 of 10 books processed" or "12 of 176 tracks". %lld is the number done and %@ the total's phrase, which has its own plural forms.

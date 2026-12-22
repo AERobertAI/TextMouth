@@ -221,6 +221,14 @@ final class IOSBranchTests: XCTestCase {
         XCTAssertTrue(launch.contains("model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }"))
     }
 
+    /// The audio session tells its policy of a sleep timer's fade, so that a
+    /// call that comes then leaves the book paused (`PhoneAudioEventPolicy`).
+    func testTheAudioSessionTellsOfASleepTimersFade() throws {
+        XCTAssertTrue(try Self.source("Platform/iOS/Services/PhoneAudioSession.swift").contains(
+            "isFadingToSleep: session?.reader?.sleepTimerService.isFadingOut == true\n"
+        ))
+    }
+
     /// The Sounds sheet's two section titles are headings on the iPhone, as
     /// Settings' own are, so the Headings rotor stops at both.
     func testTheSoundsSheetsTitlesAreHeadings() throws {

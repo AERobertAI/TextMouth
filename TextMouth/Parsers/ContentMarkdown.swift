@@ -6,15 +6,50 @@ import TextMouthBase
 /// HTML-based reader (including chapters of EPUBs) passes through the same
 /// converter. Scope the choice to that extraction, leaving concurrent legacy
 /// rebuilds, comparisons, and direct reads of protected books alone.
+///
+/// A spreadsheet's rows read as this extraction says too (FR58): with their
+/// columns' names, or, as they read without any extraction, as their cells
+/// alone (`SheetRowLines`).
 package final class TableExtraction: Sendable {
     @TaskLocal package static var current: TableExtraction?
 
     /// Only mark a file whose converter encountered a table or whose source
     /// can hold a Markdown table. Keep every other cache byte for byte.
     private let flattened = OSAllocatedUnfairLock(initialState: false)
+    /// Whether a spreadsheet's cells follow their columns' names.
+    private let namesColumns: Bool
+    /// The rows of the spreadsheet read so far, kept only for a book whose
+    /// places are to be carried from one reading to the other; nil otherwise.
+    private let rows: OSAllocatedUnfairLock<[SheetRow]>?
 
-    /// Begin an extraction without any flattened rows.
-    package init() {}
+    /// Begin an extraction without any flattened rows, which reads tables as
+    /// `reading` says. With `keepingSheetRows` it keeps each row of a
+    /// spreadsheet in both its readings (`sheetRows`).
+    package init(reading: TableReading = .commas, keepingSheetRows: Bool = false) {
+        namesColumns = reading == .columnNames
+        rows = keepingSheetRows ? OSAllocatedUnfairLock(initialState: []) : nil
+    }
+
+    /// Whether a spreadsheet's rows need their columns' names, to be read
+    /// with them or to be kept both ways.
+    var readsSheetsByColumn: Bool { namesColumns || rows != nil }
+
+    /// The line `row` reads as here, once it is kept where rows are.
+    func line(of row: SheetRow) -> String {
+        rows?.withLock { $0.append(row) }
+        return namesColumns ? row.named : row.alone
+    }
+
+    /// The rows kept, in the order they were read; nil when none are.
+    var sheetRows: [SheetRow]? { rows?.withLock { $0 } }
+
+    /// The map to `content`, the text this extraction gave a spreadsheet,
+    /// from the text its file reads as the other way; nil when it kept no
+    /// rows.
+    /// - Throws: `SheetCellMap.Refusal.rowMissing` when a row is not in the text.
+    package func sheetCells(in content: DocumentContent) throws -> SheetCellMap? {
+        try sheetRows.map { try SheetCellMap(of: $0, in: content, namesColumns: namesColumns) }
+    }
 
     /// Remember the rule even if conversion removes every trace of the table.
     func noteTable() {
@@ -71,13 +106,15 @@ package struct TableRowMarkdown {
     ///     holds anything but whitespace.
     ///   - standsApart: Whether the cell holds a block needing lines of its own.
     package mutating func append(_ cell: String, readsWords: Bool = true, standsApart: Bool, to row: inout String) {
+        // The space between two cells of the source comes here as nothing.
+        guard standsApart || !cell.isEmpty else { return }
         let (markers, words) = Self.leadingMarkers(of: cell)
+        waitingMarkers += markers
         guard standsApart || (readsWords && !words.isEmpty) else {
             // No cell: only its markers count, wherever they stand in it.
-            waitingMarkers += Self.markers(in: cell)
+            waitingMarkers += Self.markers(in: words)
             return
         }
-        waitingMarkers += markers
         // Whitespace a source puts between its cells is no word.
         while row.hasSuffix(" ") {
             row.removeLast()
@@ -132,7 +169,7 @@ package struct TableRowMarkdown {
         // label (`HTMLReadingText.label(of:)`).
         let scalars = rest.unicodeScalars
         guard let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return (markers, "") }
-        return (markers, String(String.UnicodeScalarView(scalars[..<scalars.index(after: last)])))
+        return (markers, String(rest[..<scalars.index(after: last)]))
     }
 
     /// Every marker of ours that `markdown` holds, in order and as written.
@@ -158,11 +195,18 @@ package struct TableRowMarkdown {
 /// read again (FMT16). A book that records none reads each row's cells
 /// joined by one space, as every book was read before B26, unless its
 /// content.md begins with the marker (`ContentMarkdown.tableMarker`), which
-/// records the same reading for the one copy it begins.
+/// records the same reading for the one copy it begins. A copy that lost the
+/// marker reads as its book records (`ContentMarkdown.cacheText(from:at:tables:)`,
+/// B92). A spreadsheet that
+/// records none reads as `.commas` does, as spreadsheets always have.
 package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// Each row's cells joined by a comma and a space, as the spreadsheet
     /// readers join them (`SheetBookWriter.cellSeparator`).
     case commas
+    /// A spreadsheet's cells each after its column's name, as in "Amount: 40
+    /// metres" (FR58, `SheetRowLines`): only a spreadsheet records it, and a
+    /// table of any other book would read as with `.commas`.
+    case columnNames
 
     /// The reading the content.md text `markdown` records for itself: commas
     /// when it begins with the marker (`ContentMarkdown.tableMarker`), as an
@@ -188,6 +232,11 @@ package enum ContentMarkdown {
     /// and adds no words when an older app reads it.
     package static let tableMarker = "<!-- TextMouth: table commas -->\n\n" // l10n: no (cache marker)
 
+    /// `markdown` without the marker it begins with, if it does.
+    package static func withoutTableMarker(_ markdown: String) -> String {
+        markdown.hasPrefix(tableMarker) ? String(markdown.dropFirst(tableMarker.count)) : markdown
+    }
+
     /// The comment prefix used to separate chapters in the cached Markdown file.
     /// Each chapter begins with <!-- chapter: Title --> on its own line.
     private static let chapterMarkerPrefix = "<!-- chapter: "
@@ -199,20 +248,31 @@ package enum ContentMarkdown {
         "\(chapterMarkerPrefix)\(title)\(chapterMarkerSuffix)"
     }
 
-    /// The text of a content.md whose bytes, read from `url`, are `bytes`.
-    /// They are decoded as UTF-8 exactly as reading the file as a string
-    /// decodes it, a leading byte-order mark dropped, so a load that needs
-    /// the bytes for their digest reads the file once. Bytes that are not
-    /// UTF-8 throw the error that reading the file as a string throws.
-    package static func cacheText(from bytes: Data, at url: URL) throws -> String {
+    /// The text of a content.md whose bytes, read from `url`, are `bytes`, to
+    /// be parsed. They are decoded as UTF-8 exactly as reading the file as a
+    /// string decodes it, a leading byte-order mark dropped, so a load that
+    /// needs the bytes for their digest reads the file once. Bytes that are
+    /// not UTF-8 throw the error that reading the file as a string throws.
+    ///
+    /// Everything that parses content.md for its reading text takes it from
+    /// here, so that all of them count the same characters.
+    /// - Parameter tables: How the book records that its tables are read
+    ///   (`Book.tableReading`), nil for a book that records nothing and for
+    ///   a reader the cells' separator doesn't concern. A book that records
+    ///   a reading keeps it when the file has lost its marker (B92): the
+    ///   marker is the first line of the text Edit Text opens, so a listener
+    ///   may well delete it, and their tables would be read with spaces
+    ///   again. The text then has the marker in front, and the file stays as
+    ///   the listener saved it.
+    package static func cacheText(from bytes: Data, at url: URL, tables: TableReading?) throws -> String {
         guard let text = String(data: bytes, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
-        return text
+        return tables == nil || text.hasPrefix(tableMarker) ? text : tableMarker + text
     }
 
     /// The text whose UTF-8 is `bytes`, byte for byte; nil when they are not
-    /// UTF-8. A leading byte-order mark stays, which `cacheText(from:at:)`
+    /// UTF-8. A leading byte-order mark stays, which `cacheText(from:at:tables:)`
     /// drops: a text that is written again, or compared by its digest, must
     /// give the same bytes.
     package static func exactText(of bytes: Data) -> String? {

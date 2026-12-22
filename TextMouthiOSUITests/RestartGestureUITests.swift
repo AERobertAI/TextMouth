@@ -6,9 +6,10 @@ import XCTest
 ///
 /// Where VoiceOver goes as a step comes or goes, and what it says then, is `PhoneTimerAndMoveVoiceOverUITests`'.
 final class RestartGestureUITests: TextMouthUITestCase {
-    /// The steps show only while the gesture is on: each a choice that says its event and opens a sheet of them all, with
-    /// its Remove button after it. The only step left can't be removed. After the steps come Add step, the whole pattern
-    /// in words, which follows every change, and the time window, one adjustable element that says seconds.
+    /// The steps show only while the gesture is on: each a choice that says its event and opens a sheet of them all, which
+    /// starts VoiceOver on that event (FR109), with its Remove button after it. The only step left can't be removed. After
+    /// the steps come Add step, the whole pattern in words, which follows every change, and the time window, one
+    /// adjustable element that says seconds.
     func testTheStepsShowWhileTheGestureIsOnAndThePatternFollowsThem() throws {
         let app = try launch(sendingTheBook: false)
         let first = app.buttons["Step 1"]
@@ -39,6 +40,7 @@ final class RestartGestureUITests: TextMouthUITestCase {
         // Step 1 is made Next track in its sheet, and a step is added after it.
         tap(first, until: app.navigationBars["Step 1"], in: app, what: "Step 1")
         XCTAssertTrue(app.buttons["Previous track"].isSelected, "The event in force is not marked selected:\n\(app.debugDescription)")
+        assertListStarts(on: "Previous track", of: "Step 1", in: app)
         app.buttons["Next track"].tap()
         XCTAssertTrue(app.navigationBars["Step 1"].waitForNonExistence(timeout: Self.patience), "Choosing left the sheet open:\n\(app.debugDescription)")
         XCTAssertEqual(first.value as? String, "Next track")

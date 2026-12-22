@@ -278,6 +278,12 @@ Transcription, the Playback tab's Transcription group: transcriptionLocale, the 
 An underscore reads as a hyphen, as in "en_GB"; an empty value, or anything that can't be a language identifier, keeps the current language.
 TextMouth writes the language in use, this Mac's English until one is chosen. offerTranscriptionAfterImport, whether TextMouth offers to transcribe each audiobook it imports (false by default).
 
+### Spreadsheet settings
+<!-- id: config-spreadsheet-settings; keys: namesSpreadsheetColumns, column names, Say column names before cells, FR58; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SpreadsheetReading.swift -->
+
+Spreadsheets, the Playback tab's Spreadsheets group: namesSpreadsheetColumns, whether each cell of a spreadsheet is read after its column's name (false by default).
+A change here reads the library's spreadsheets again, as the switch does (see [Settings](settings.md#spreadsheets)).
+
 ### Picture settings
 <!-- id: config-picture-settings; keys: pictureReading, pictureDescriptionInstructions, Pictures read, Description instructions; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/PictureReading.swift -->
 

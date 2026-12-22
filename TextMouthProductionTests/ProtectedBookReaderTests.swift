@@ -86,7 +86,23 @@ final class ProtectedBookReaderTests: XCTestCase {
         wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
         XCTAssertNil(reader.content)
         XCTAssertNil(reader.loadErrorMessage, "a locked book is asked about, not failed")
+        XCTAssertTrue(reader.isYetToLoad, "a press of Play would not wait for the password")
         XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL))
+    }
+
+    /// A sleep timer set over the password panel asks that the book play once it is unlocked and has loaded, as its
+    /// button says (B148).
+    func testATimerSetOverThePasswordPanelAsksForThePlay() {
+        preserveSleepTimers()
+        XCTAssertNoThrow(try prepare())
+        let reader = makeReader()
+        wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
+
+        reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+
+        XCTAssertTrue(reader.autoplayRequests.hasRequest(for: book.id), "the book would not play once unlocked")
+        reader.cancelSleepTimer()
+        XCTAssertFalse(reader.autoplayRequests.hasRequest(for: book.id), "a request was left")
     }
 
     /// A wrong password is said aloud and shown, the field is asked to take focus again, and the book stays locked.
@@ -105,6 +121,25 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(spoken.contains(ProtectionWording.wrongPassword), "\(spoken)")
     }
 
+    /// While the panel shows, Return is Unlock's and Escape is Cancel's wherever the keyboard is, whatever shortcut has
+    /// them elsewhere (B143).
+    func testThePasswordPanelKeepsReturnAndEscapeForItsButtons() throws {
+        try prepare()
+        let reader = makeReader()
+        wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
+        let hosted = hostOffscreen(
+            ReaderView(viewModel: reader)
+                .environmentObject(SoundEffectService(player: SilentSoundEffectPlayer()))
+                .environmentObject(reader.settingsViewModel)
+        )
+        defer { takeDown(hosted.window) }
+        XCTAssertTrue(waitUntil(timeout: 5) {
+            hosted.hostingView.layoutSubtreeIfNeeded()
+            return !self.descendants(of: hosted.hostingView, as: KeptWindowKeysView.self).isEmpty
+        }, "the reader never drew its password panel")
+        try assertWindow(of: hosted.hostingView, keeps: KeyBinding.buttonKeys)
+    }
+
     // MARK: - Unlocking
 
     /// The right password loads the book from memory, remembers the password, and writes nothing.
@@ -115,6 +150,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         reader.submitUnlock(UnlockChoice(password: Secret("secret"), remember: true, removePassword: false))
         wait(for: reader, "the book") { $0.content != nil }
         XCTAssertNil(reader.unlockPrompt)
+        XCTAssertFalse(reader.isYetToLoad, "a press of Play would wait for a book already here")
         let text = reader.content?.chapters.map(\.text).joined() ?? ""
         XCTAssertTrue(text.contains("sluice gate"), text)
         XCTAssertEqual(store.password(forBook: book.md5Hash), Secret("secret"))

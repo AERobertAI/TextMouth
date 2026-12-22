@@ -146,6 +146,10 @@ final class PhoneRecordingInputsTests: XCTestCase {
     func testTheAudioSessionHeldForRecording() throws {
         let session = try source("Platform/iOS/Services/PhoneAudioSession.swift")
         XCTAssertTrue(session.contains("guard !isHeldForRecording, activateForPlayback() else {"), "a book could start into a recording")
+        XCTAssertTrue(
+            session.contains("audio.$recordingHolds.filter { $0 > 0 }.sink { [weak session] _ in\n            session?.dropWaitingPlays()"),
+            "a book that loads during a recording would say why it can't play"
+        )
         let letGo = try XCTUnwrap(session.range(of: "func deactivateIfIdle() {"))
         let held = try XCTUnwrap(session.range(of: "guard !isHeldForRecording else {", range: letGo.upperBound..<session.endIndex))
         let idle = try XCTUnwrap(session.range(of: "guard !aBookPlaysOrWaits() else {", range: letGo.upperBound..<session.endIndex))

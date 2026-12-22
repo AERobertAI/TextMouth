@@ -113,6 +113,14 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
 - `currentSpeech` gives announcements back too, as the last thing VoiceOver was given to say: words it was cut off in count as said.
   Only the app gets `UIAccessibility.announcementDidFinishNotification`, so these tests cannot establish whether VoiceOver finished or retried the announcement.
 
+## The keys a menu names, under VoiceOver
+<!-- id: menu-keys-voiceover-test; keys: ShortcutKeyNamesUITests, menu-keys, VOPROBE, FR22, hardware keyboard, Book Actions; src: TextMouthiOSUITests/ShortcutKeyNamesUITests.swift, TextMouthiOSUITests/VoiceOverUITestSupport.swift -->
+
+`ShortcutKeyNamesUITests.testVoiceOverSaysAnItemsNameThenItsKeys` turns VoiceOver on, by the probe's rules, with `"classes": ["ShortcutKeyNamesUITests"]` and `"voiceover_probe": true`; its lines begin `VOPROBE menu-keys`.
+It opens the reader's Book Actions and walks VoiceOver through the menu both ways, and expects each name, then its keys, once.
+The service has no rotor, so what VoiceOver says for a VoiceOver action's keys stays a hand check.
+The class's other two tests read the items' labels without VoiceOver.
+
 ## Recovery, storage and reader commands
 <!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/PhoneChoicesVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
 
