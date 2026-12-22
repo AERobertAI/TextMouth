@@ -32,9 +32,12 @@ final class DTBookPictureTests: XCTestCase {
     }
 
     /// A place that links can lead to is written as a link without an
-    /// address, and is read as its words alone.
+    /// address, and is read as its words alone. So is a link inside a link,
+    /// which only a faulty file has: the outer one stays a link.
     func testALinkWithoutAnAddressIsItsWords() throws {
         XCTAssertEqual(try reading("<p><a id=\"top\"/>Soundings <a id=\"depths\">in fathoms</a></p>"), "Soundings in fathoms")
+        XCTAssertEqual(try reading("<p>See <a href=\"#a\"><a id=\"b\"/>the <a href=\"#c\">tide</a> tables</a>.</p>"), "See the tide tables.")
+        XCTAssertEqual(try markdown("<p><a href=\"#a\">the <a href=\"#c\">tide</a> tables</a></p>"), "[the tide tables](<#a>)")
     }
 
     /// Read without pages, as a book from before pages is compared with its
@@ -63,8 +66,7 @@ final class DTBookPictureTests: XCTestCase {
         }
     }
 
-    /// A link in a list that the file indents is read by its words, and the
-    /// rest of its line as it was read before, the hyphen too.
+    /// A link in a list that the file indents is read by its words.
     func testALinkInAnIndentedListIsReadByItsWords() throws {
         let body = """
             <p>Write to us:</p>
@@ -74,7 +76,7 @@ final class DTBookPictureTests: XCTestCase {
               </list>
             """
 
-        XCTAssertEqual(try reading(body), "Write to us:\n\n- Report an error\n\n- Ask the desk for a copy")
+        XCTAssertEqual(try reading(body), "Write to us:\n\nReport an error\n\nAsk the desk for a copy")
     }
 
     /// A paragraph that the file begins on an indented line of its own is one
@@ -90,17 +92,6 @@ final class DTBookPictureTests: XCTestCase {
             """
 
         XCTAssertEqual(try reading(body), "Ahead\n\n1. From the pier, see the map and the light: A white light\n\nAstern")
-    }
-
-    /// Indented lines that hold neither a picture nor a link are written as
-    /// they were, and so is a list in a list that no indentation broke apart.
-    func testOtherIndentedLinesAreWrittenAsBefore() throws {
-        let steps = "<p>Ahead</p><list type=\"ol\">\n      <li><p>Cast off.</p></li>\n</list><p>Astern</p>\n    <img src=\"map.png\" alt=\"A map\"/>"
-        XCTAssertEqual(try markdown(steps), "Ahead\n\n\n      1.\n\nCast off.\n\n\nAstern\n\n\n![A map](<map.png>)")
-
-        let nested = "<list type=\"ul\"><li>Charts\n<list type=\"ul\">\n<li><a href=\"#north\">North</a></li>\n</list></li></list>"
-        XCTAssertEqual(try markdown(nested), "- Charts\n\n    - [North](<#north>)")
-        XCTAssertEqual(try reading(nested), "Charts\n\nNorth")
     }
 
     // MARK: - Captions
@@ -120,6 +111,10 @@ final class DTBookPictureTests: XCTestCase {
         XCTAssertEqual(
             try reading("<table><caption>Sailings</caption><tr><td>Boat</td><td>Departs</td></tr></table>"), "Sailings\n\nBoat Departs"
         )
+        // In a table's cell the two stay in the cell's row, a space apart.
+        let cell = "<table><tr><td><imggroup>\(picture)<caption>The pier</caption></imggroup></td><td>Berth 2</td></tr></table>"
+        XCTAssertEqual(try reading(cell), "A pier at dawn The pier Berth 2")
+        XCTAssertEqual(try TableExtraction.$current.withValue(TableExtraction()) { try reading(cell) }, "A pier at dawn The pier, Berth 2")
     }
 
     // MARK: - Helpers

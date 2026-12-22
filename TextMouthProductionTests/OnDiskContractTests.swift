@@ -729,7 +729,8 @@ final class OnDiskContractTests: XCTestCase {
         // Since December 21, 2026 a picture alone in a table cell read with
         // commas stays in the text (B171): EPUB is at 1.0.4, HTML at 1.0.6,
         // and Kindle at 1.1.3, for books with such tables. DAISY is at 1.0.2
-        // for that and for the pictures and links of DAISY 3 (B194).
+        // for that and for the words, pictures, and links of DAISY 3 (B194,
+        // B201).
         XCTAssertEqual(
             versions,
             Dictionary(uniqueKeysWithValues: withPages.map { name -> (String, String) in

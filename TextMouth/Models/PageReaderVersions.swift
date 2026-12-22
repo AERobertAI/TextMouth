@@ -93,13 +93,15 @@ enum PageReaderVersions {
             // only a book of several DTBook files with a wordless page after
             // an earlier page, or one whose files were read out of order,
             // makes another text. The rest read byte for byte as before. At
-            // "1.0.2" the pictures and links of a DAISY 3 book are read by
-            // their words where a file's indentation, a bracket in a
-            // description, or a space in an address had their Markdown read
+            // "1.0.2" the words of a DAISY 3 book are written as literal text
+            // (B201): a number, a sign, or a word in brackets that Markdown
+            // took for its own is read, no asterisks of emphasis are, and a
+            // heading or a list is found however the file breaks and indents
+            // its lines. Pictures and links are read by their words alone
             // (B194), a caption is a paragraph of its own, and a picture
             // alone in a table cell stays in the text (B171). Every stamped
-            // DAISY book is read again once more; one with none of these
-            // reads as before.
+            // DAISY book is read again once more; a DAISY 2.02 book without
+            // such a picture reads as before.
             return "1.0.2"
         case .docx:
             // The DOCX reader follows the policy every document reader of

@@ -309,27 +309,6 @@ package struct MarkdownNode {
         return deepest
     }
 
-    /// The lines of each indented block of code under this node, counted from
-    /// 0, in order: what cmark takes for code because of its indentation
-    /// alone, not a fenced block. Found with cmark's iterator, as
-    /// `levels(stopAbove:)` counts, so on any stack.
-    package var indentedCodeLines: [Range<Int>] {
-        guard let iterator = cmark_iter_new(pointer) else { return [] }
-        defer { cmark_iter_free(iterator) }
-        var blocks: [Range<Int>] = []
-        // cmark gives a fence's length, offset, and character with its answer.
-        var (length, offset, character) = (Int32(0), Int32(0), CChar(0))
-        while true {
-            let event = cmark_iter_next(iterator)
-            guard event != CMARK_EVENT_DONE, let node = cmark_iter_get_node(iterator) else { break }
-            guard event == CMARK_EVENT_ENTER, cmark_node_get_type(node) == CMARK_NODE_CODE_BLOCK,
-                  cmark_node_get_fenced(node, &length, &offset, &character) == 0 else { continue }
-            let first = Int(cmark_node_get_start_line(node)) - 1
-            blocks.append(first..<max(first + 1, Int(cmark_node_get_end_line(node))))
-        }
-        return blocks
-    }
-
     /// The node's level in its tree, the root at 1: how many nodes there are
     /// from the root down to it, itself included.
     package var level: Int {

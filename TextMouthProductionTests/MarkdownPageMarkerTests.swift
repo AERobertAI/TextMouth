@@ -699,16 +699,16 @@ final class MarkdownPageMarkerTests: XCTestCase {
     /// Ten thousand page numbers in a row after a line of 2 MB, each placed
     /// at the end of that line, are written in a fraction of a second in a
     /// DTBook (5,000 took 15.7 s before the converter remembered where the last
-    /// went). The limit is thirty seconds. A space stands between the line and
-    /// the first number, as between the numbers: without it the numbers are
-    /// placed in a few milliseconds even by a converter that forgets, and the
-    /// test would not notice the memory removed.
+    /// went). The limit is thirty seconds. A line break stands between the
+    /// line and the first number: without it the numbers are placed in a few
+    /// milliseconds even by a converter that forgets, and the test would not
+    /// notice the memory removed.
     func testManyPageNumbersAfterALongLineAreConvertedInLinearTime() throws {
         let count = 10_000
         let numbers = (0..<count).map { "<pagenum>\($0)</pagenum> " }.joined()
         let line = String(repeating: "word ", count: 400_000)
-        let dtbook = "<?xml version=\"1.0\"?><dtbook xmlns=\"http://www.daisy.org/z3986/2005/dtbook/\"><book><bodymatter><level1><poem>"
-            + "<line>\(line)</line> \(numbers)</poem></level1></bodymatter></book></dtbook>"
+        let dtbook = "<?xml version=\"1.0\"?><dtbook xmlns=\"http://www.daisy.org/z3986/2005/dtbook/\"><book><bodymatter><level1><p>"
+            + "\(line)<br/> \(numbers)</p></level1></bodymatter></book></dtbook>"
         let clock = ContinuousClock()
         let start = clock.now
         let conversion = try DTBookToMarkdownConverter(data: Data(dtbook.utf8), file: "book.xml").convert()

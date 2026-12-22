@@ -82,7 +82,8 @@ test("DTBook nested lists indent correctly") {
     """
     let markdown = try convertDTBookSnippet(dtbook)
     try assertTrue(markdown.contains("- Outer A"), "Should have outer bullet")
-    try assertTrue(markdown.contains("    - Inner 1"), "Should have indented inner bullet")
+    // The inner list stands where the outer item's words do.
+    try assertTrue(markdown.contains("\n  - Inner 1\n  - Inner 2\n"), "Should have indented inner bullets")
     try assertTrue(markdown.contains("- Outer B"), "Should have second outer bullet")
 }
 
@@ -101,8 +102,8 @@ test("DTBook poem preserves line structure") {
     </level1></bodymatter></book></dtbook>
     """
     let markdown = try convertDTBookSnippet(dtbook)
-    try assertTrue(markdown.contains("Roses are red,"), "Should contain first line")
-    try assertTrue(markdown.contains("Violets are blue."), "Should contain second line")
+    // Each line is a paragraph, and its punctuation is written as literal text.
+    try assertTrue(markdown.contains("Roses are red\\,\n\nViolets are blue\\."), "Should contain both lines, apart")
 }
 
 // DTBook horizontal rule
