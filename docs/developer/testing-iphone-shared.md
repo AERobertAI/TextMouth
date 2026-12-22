@@ -97,7 +97,8 @@ The two hosts share the model and import tests.
 - `NewFromTextUITests` (`TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
   A swipe down must keep typed text, and Cancel asks before it goes.
 - `TextDraftUITests` covers Continue, Not Now and the offer New from Text makes after it, waiting for index recovery and hearing the question.
-- `ProtectedImportTests` (the Mac's host) covers the order of password questions, and of a Library window's sheets, and `ProtectedImportUITests` covers Import Locked, large text, password masking, wrong answers and VoiceOver staying inside the question.
+- `ProtectedImportTests` (the Mac's host) covers the order of password questions, and of a Library window's sheets, and `ProtectedImportUITests` covers Import Locked, password masking, wrong answers and VoiceOver staying inside the question.
+  It also reaches every control at the largest text with the keyboard up, and hears where VoiceOver lands in a locked book's question and after a refused password.
 - `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
 
 ## Recovery on each test host
@@ -121,7 +122,7 @@ Recording and editing audio on the iPhone (FR53, see [Recording and the audio ed
   `PhoneRecordingEventPolicyTests`, `PhoneRecordingInputsTests`, and `PhoneRecordingSourceTests` cover the policy, the Microphone list, and the source.
 - `PhoneAudioEditorTests` (the step, VoiceOver's words, the rotors, the buttons) and `PhoneAudioEditorHubTests` (opening, the questions, closing, punch-ins the system interrupts) are the editor's, on the same host.
 - `PhoneRecordingTests` (`TextMouthiOSTests`) tests what only the iPhone compiles of the screen's opening and closing, counting the audio session's holds in place of touching it.
-- `RecordingUITests` reads the New Recording screen's order, labels, values, and audit, and `AudioEditorUITests` the editor's order, a cut, the question about unsaved edits, Go to Time, and an export into a folder the launch names.
+- `RecordingUITests` reads the New Recording screen's order, labels, values, and audit, and `AudioEditorUITests` the editor's order, a cut, the question about unsaved edits, Go to Time, a marker's renaming cancelled, and an export into a folder the launch names.
   Neither presses Record, Pause, Resume, Stop, Add Marker, or Punch In, so no microphone opens and iOS's permission question never appears; the editor's tests that move the cursor play half a second and run only where sound is allowed (`requireSound`).
   `writeSilentWAV(named:seconds:)` makes the audiobook they edit, and removes it as the test ends.
 

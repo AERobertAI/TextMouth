@@ -156,8 +156,12 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
 
 - On the iPhone the password panel and the audio editor's one-field questions (Go to Time, Insert Silence, Insert Chapter Marker) scroll in `PhoneFieldScrollView`, a plain list of one row, since a `List` or a `Form` answers at once.
   Whether that ends the freeze is not shown yet: it waits for a run of the probe on GitHub.
+  A control that the keyboard covers isn't scrolled into sight as VoiceOver moves to it, but it is met in its order and can be pressed.
 - `make lint-tests` refuses a text field in a `ScrollView` in the iPhone's code, and `KeyboardChainTests` checks that the containers it lets pass never wait.
-- `KeyboardFreezeProbeTests` opens the password prompt over and over with the freeze's moment forced, and runs only for a request sent by hand with `"keyboard_probe"`, the seconds for each test (10 to 230).
+  It also fails when a `ScrollView` is no longer seen to wait, up to iOS 27.2, the newest one known to freeze.
+- `KeyboardFreezeProbeTests` opens the password panel, the audio editor's question, a `List`, and a `Form` over and over, and, in three tests that should freeze, a `ScrollView`.
+  At each new size of the keyboard's suggestion bar it takes SwiftUI's lock, and it counts how often UIKit then climbs from the field to the app.
+  It runs only for a request sent by hand with `"keyboard_probe"`, the seconds for each test (10 to 230).
   A freeze ends the test host, so it reads as a crashed test; the probe's lines begin with `KEYBOARDPROBE`.
 
 ## PhoneTextStyle: the phone's text at full contrast

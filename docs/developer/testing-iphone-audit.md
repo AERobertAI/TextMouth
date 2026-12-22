@@ -203,7 +203,8 @@ Part of [TextMouth's documentation](../../README.md).
   - `testAResultTakesTheReaderToItsPlace`: choosing the first result closes the sheet, puts Search in Book back on the reader, leaves Play unpressed, and within the patience puts the word into Book content's text.
   - `testTheSearchSheetPassesTheAudit`: the audit of the sheet with results.
 - The audit's keyboard.
-  The field takes the keyboard, which the audit reads too: with it up, the audit finds contrast findings on result rows under the keyboard and "TUIPredictionViewCell" element-description findings of the system keyboard's own.
+  The field takes the keyboard, which the audit reads too: with it up, the audit finds contrast findings on result rows under the keyboard.
+  It also finds the empty places of iOS's suggestion bar ("TUIPredictionViewCell") without a description, which every screen's audit accepts (`TextMouthUITestCase`).
   A swipe of the whole app does not put the keyboard away.
   So the test drags from the "Search results" heading to the navigation bar, a scroll of the list, which is silent and puts the keyboard away (`scrollDismissesKeyboard`).
   If the keyboard stays up, the audit runs all the same and a note says so.

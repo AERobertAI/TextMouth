@@ -141,8 +141,8 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
 The checks on added lines compare against `main` unless you set `LINT_BASE=REF` on the `make` line.
 
 - `make lint-tests` runs
-  - `source_rules.py`, which checks the whole working tree against rules from the Swift tests, including where shared code may name iPhone types, which helpers tests use, and how imports carry the Reading List choice.
-    It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone.
+  - `source_rules.py`, which holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
+    It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
     Run it before asking for a train; `make check` and the merge script run it too.
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
     Its `async-blocking-wait` rule, an error, also reads the iPhone's unit tests: an `async` test that waits by blocking, itself or in a helper of its file, holds the main actor that should do the work.
@@ -221,7 +221,7 @@ Quitting while work is held (0.4.4): what the hosted suite cannot do, because no
 - One known flake: in one full run the control `old-second` printed "NOT REPRODUCED ... the work never ran" and the script ended with one case not showing what it should.
   Run alone, it reproduced.
   The real cases and the scan passed in every run.
-- The hosted side is `QuitWhileHeldTests` (24 tests, in the windows and storage areas of `Scripts/test/areas.conf`), which pins the decisions:
+- The hosted side is `QuitWhileHeldTests` (in the windows and storage areas of `Scripts/test/areas.conf`), which pins the decisions:
   - every ask goes through the helper;
   - the words;
   - the finisher cancelling, saying the words again, giving up after the longest wait, and keeping Quit Anyway;
