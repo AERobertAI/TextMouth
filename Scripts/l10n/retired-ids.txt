@@ -39,3 +39,5 @@ audioEditingSettings.cleanup
 phoneRow.removalMessage.permanently
 phoneSettings.ignoreArticles
 recent.final
+phoneRow.removalMessage.synced.one
+phoneRow.removalMessage.synced.several

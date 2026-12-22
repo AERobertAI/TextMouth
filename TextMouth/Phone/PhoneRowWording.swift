@@ -164,33 +164,24 @@ enum PhoneRowWording {
 
     // MARK: Removing a Book
 
-    /// A batch names its books first. With sync on, end with the
-    /// consequence for the other library even when the files stay here.
-    static func removalMessage(
-        syncIsOn: Bool, count: Int = 1, retention: BookRetention = RecentlyDeletedBooks.retention
-    ) -> String {
-        SentenceWording.joined([
-            RecentlyDeletedWording.warning(retention),
-            removalReach(count: count, syncIsOn: syncIsOn),
-        ])
+    /// How long removed books can be recovered and what space they take, and
+    /// then what the removal does elsewhere. A batch names its books first.
+    static func removalMessage(syncIsOn: Bool, retention: BookRetention = RecentlyDeletedBooks.retention) -> String {
+        SentenceWording.joined([RecentlyDeletedWording.warning(retention), removalReach(syncIsOn: syncIsOn)])
     }
 
-    /// What deleting `count` books from this iPhone does to the Mac's
-    /// library. With sync on, the removal travels
-    /// (`SyncProjection.changes(from:to:atLaunch:)`), and the Mac takes the books out of
-    /// its library too, for good or to its Trash as its own setting says. A
-    /// question that still promised "Your Mac's library isn't touched" would
-    /// let a listener delete their only copy believing that another is safe.
-    static func removalReach(count: Int, syncIsOn: Bool) -> String {
+    /// What removing books from this iPhone does elsewhere. With sync on, the
+    /// removal travels (`SyncProjection.changes(from:to:atLaunch:)`), and the
+    /// Mac and any other iPhone or iPad take the books out of their
+    /// libraries too, each as its own setting says. A question that still
+    /// promised "Your Mac's library isn't touched" would let a listener
+    /// delete their only copy believing that another is safe.
+    static func removalReach(syncIsOn: Bool) -> String {
         guard syncIsOn else {
             // Translators: Last sentence of the message of the iPhone's question before a book is removed, while sync is off: a copy of the book in a Mac's library stays.
             return InterfaceText.line("phoneRow.removalMessage.library", "Your Mac's library isn't touched.")
         }
-        return count == 1
-            // Translators: Last sentence of the message of the iPhone's question before one book is deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the book as well.
-            ? InterfaceText.line("phoneRow.removalMessage.synced.one", "Sync is on, so the book is removed from your Mac's library too.")
-            // Translators: Last sentence of the message of the iPhone's question before two or more books are deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the books as well.
-            : InterfaceText.line("phoneRow.removalMessage.synced.several", "Sync is on, so the books are removed from your Mac's library too.")
+        return SentenceWording.joined(RemovalWording.syncSentences(syncIsOn: true))
     }
 
     /// The removal question's title, the Mac's "Remove Book?".
@@ -213,16 +204,9 @@ enum PhoneRowWording {
 }
 
 extension DuplicateRemoval {
-    /// What the iPhone's question says of the books: which go, how long they
-    /// can be recovered and what space they take, and then whom sync reaches.
-    /// That last sentence is the one the Mac's question ends with, since a
-    /// second iPhone or an iPad loses its copies too.
+    /// What the iPhone's question says of the books: which go, and then what
+    /// the Library's own question says.
     static func phoneWarning(_ wording: RemovalWording, syncIsOn: Bool) -> String {
-        let reach = syncIsOn
-            ? RemovalWording.syncSentences(syncIsOn: true)
-            : [PhoneRowWording.removalReach(count: wording.count, syncIsOn: false)]
-        return SentenceWording.joined(
-            [wording.removalSentence, RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention)] + reach
-        )
+        SentenceWording.joined([wording.removalSentence, PhoneRowWording.removalMessage(syncIsOn: syncIsOn)])
     }
 }
