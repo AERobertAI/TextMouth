@@ -34,7 +34,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
 - **Rows** say Transcribed, or Transcribing, after the title, as on the Mac.
 - **Cleaning up a transcript.**
   Edit Rules… opens the rules in TextMouth's own editor.
-  Save makes your copy, and refuses rules that can't be used, saying why.
+  Save makes your copy, and refuses rules that can't be used, saying why and, when one line is wrong, which.
   To go back to TextMouth's own rules, delete all the text and save.
   Your rules stay on this iPhone; a cleaned-up transcript and its Undo Cleanup sync with the book.
 - TextMouth declares the .vtt and .srt types for the Files picker; whether it offers every .srt file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
@@ -178,7 +178,7 @@ Your copy can't be used when TextMouth can't read it in that format,
 
 In each case:
 
-- the sheet says why, naming the field, as in "rules[2].replacement is empty",
+- the sheet says why, naming the field and, when one line of the file is wrong, that line, as in "Your rules file can't be used because of line 7: rules[2].replacement is empty.",
 - a copy of it is kept beside it, its name followed by .unreadable- and the date and time,
 - and TextMouth's own rules stand in until you correct it.
 

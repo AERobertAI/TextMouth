@@ -88,8 +88,6 @@ enum ListenerPlace {
     }
 }
 
-// MARK: - The Sheets of a Library Window
-
 /// Shows the sheets of a Library window that can be asked for while another
 /// of them is up: the import questions (TODO I01), the passwords of protected
 /// books, and New from Text.
@@ -99,7 +97,7 @@ enum ListenerPlace {
 /// is up already (measured on macOS 27, Q30). Someone typing a password would
 /// answer, with the next key, a question they never heard. So each sheet here
 /// waits for those attached after it, unless it is up itself: the one that is
-/// up stays until it closes.
+/// up stays until it has nothing more to ask.
 struct LibraryWindowSheets: ViewModifier {
     @ObservedObject var library: LibraryViewModel
     /// The window's own New from Text.
@@ -120,36 +118,6 @@ struct LibraryWindowSheets: ViewModifier {
     }
 }
 
-extension View {
-    /// Shows `sheet` while there is a `question`, the ID of what it asks.
-    /// While `waits`, a question that isn't up yet stays back.
-    func questionSheet(_ question: UUID?, waits: Bool, @ViewBuilder sheet: @escaping () -> some View) -> some View {
-        modifier(QuestionSheet(question: question, waits: waits, sheet: sheet))
-    }
-}
-
-/// `questionSheet`'s sheet, which remembers the question that is up.
-private struct QuestionSheet<Sheet: View>: ViewModifier {
-    let question: UUID?
-    let waits: Bool
-    let sheet: () -> Sheet
-    /// The question that is up.
-    @State private var shown: UUID?
-
-    /// The question to show now, if any.
-    private var asked: UUID? { waits && question != shown ? nil : question }
-
-    func body(content: Content) -> some View {
-        content
-            // Only an answer settles a question, so the sheet's own dismissal,
-            // which no control asks for, changes nothing.
-            .sheet(isPresented: .constant(asked != nil), content: sheet)
-            .onChange(of: asked, initial: true) { shown = $1 }
-    }
-}
-
-// MARK: - The Import Questions
-
 /// Shows a Library window's import questions (TODO I01).
 ///
 /// Every Library window watches the one queue of questions, and exactly one
@@ -167,9 +135,11 @@ struct ImportDecisionPresenter: ViewModifier {
     let router: LibraryWindowRouter
     /// Whether another sheet of the window goes first (`LibraryWindowSheets`).
     let waits: Bool
+    /// Whether this window's question sheet is up, which then waits for none.
+    @State private var isUp = false
 
     func body(content: Content) -> some View {
-        content.questionSheet(questionHere, waits: waits) {
+        content.sheet(isPresented: isAsking) {
             if let decision = libraryViewModel.importDecisions.current,
                let wording = libraryViewModel.currentImportDecisionWording {
                 ImportDecisionSheet(
@@ -189,14 +159,22 @@ struct ImportDecisionPresenter: ViewModifier {
                 .id(decision.id)
             }
         }
+        .onChange(of: asksCurrentQuestion, initial: true) { isUp = $1 }
     }
 
-    /// The current question, when this window is the one to ask it.
-    private var questionHere: ImportDecision.ID? {
-        guard let decision = libraryViewModel.importDecisions.current,
-              let thisWindow = ImportOrigin(window: window) else { return nil }
+    /// Whether this window asks the current question. Only answering a
+    /// question settles it, so the sheet's own dismissal, which no control
+    /// asks for, changes nothing.
+    private var isAsking: Binding<Bool> {
+        Binding(get: { asksCurrentQuestion }, set: { _ in })
+    }
+
+    /// Whether a question is waiting and this window is the one to ask it now.
+    private var asksCurrentQuestion: Bool {
+        guard isUp || !waits, let decision = libraryViewModel.importDecisions.current,
+              let thisWindow = ImportOrigin(window: window) else { return false }
         let openWindows = router.registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }
-        return ImportDecisionQueue.askingWindow(for: decision.request.origin, among: openWindows) == thisWindow ? decision.id : nil
+        return ImportDecisionQueue.askingWindow(for: decision.request.origin, among: openWindows) == thisWindow
     }
 
     /// Whether the user is in `window`, a Library window, or in the sheet

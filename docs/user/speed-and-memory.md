@@ -110,7 +110,7 @@ Quitting while work is under way (0.4.4):
 
 - TextMouth waits for four kinds of work before it quits, and no longer cuts it off or hangs:
   - feed episodes downloading or waiting to download keep their place, for up to 3 seconds;
-  - a book's text being read again in another encoding finishes, for up to 10 seconds;
+  - a book's text being read again, as in another encoding or with a spreadsheet's column names, finishes, for up to 10 seconds;
   - a speech export stops with the chapters it finished kept, for up to 5 seconds;
   - changes to your feed subscriptions still waiting to be written finish, for up to 10 seconds, saying "saving the changes to your feed subscriptions", and one it gives up on is named in the unsaved-changes question.
 - When you press Command-Q, choose Quit from the TextMouth menu, or choose Quit in the Dock while any of that runs, a small window titled "Quitting TextMouth" appears.
@@ -118,7 +118,7 @@ Quitting while work is under way (0.4.4):
   TextMouth quits by itself when the work has ended.
 - What it says for each kind of work:
   - Downloads: "keeping the place of your feed downloads for next time".
-  - A re-read: "reading a book's text again in another encoding", or "reading the text of 3 books again in another encoding" when several run.
+  - A re-read: "reading a book's text again", or "reading the text of 3 books again" when several run.
   - A speech export: "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
   - Work of several kinds is said in one sentence, joined with "and".
 - The window does not take the keyboard from the window you were in.

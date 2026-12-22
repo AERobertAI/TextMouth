@@ -257,7 +257,7 @@ Each reader then answers without AVFoundation.
 For an Ogg file, extractFullMetadata fills the title, artist, album, genre, year, and length from OggHeaderReader (see [Imports: audio](imports-audio.md)), getDuration gives its length, and extractChapters gives none.
 For a CAF file, extractChapters lists the markers it reads from the file's own bytes (CAFMarkerReader; see [Imports: audio](imports-audio.md)).
 Also, extractChapters reads an M4A, M4B, MP4, M4V, or MOV file's Nero chapter list by hand when AVFoundation finds none (NeroChapterReader).
-Both paths of extractFullMetadata write the length with one helper, durationString(_:): h:mm:ss from an hour on, else m:ss.
+Both paths of extractFullMetadata write the length with one helper, durationString(_:): h:mm:ss from an hour on, else m:ss, in the region's digits.
 
 ## Rendered speech feeder exceptions
 <!-- id: rendered-speech-feeder-exceptions; keys: crash, exception, NSException, speech player, output stops; src: TextMouth/Services/AudioEngineService.swift, TextMouth/Services/ObjCException.swift -->

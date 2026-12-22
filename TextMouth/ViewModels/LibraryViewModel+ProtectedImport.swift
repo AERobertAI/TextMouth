@@ -358,16 +358,21 @@ private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
     /// Whether another sheet of the window goes first.
     let waits: Bool
+    /// Whether the sheet is up, which then waits for none.
+    @State private var isUp = false
 
-    /// The question to ask, of either kind.
-    private var question: UUID? {
-        guard libraryViewModel.mayPresentImportSheet(.password) else { return nil }
-        return libraryViewModel.importPasswordRequest?.id ?? libraryViewModel.collectionQuestion?.id
+    /// Whether a password question is to be asked now.
+    private var isAsking: Bool {
+        (isUp || !waits) && libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
     }
 
     /// Bind both kinds of password question to one presentation.
     func body(content: Content) -> some View {
-        content.questionSheet(question, waits: waits) {
+        content.sheet(isPresented: Binding(
+            get: { isAsking },
+            // Only an answer settles it, as with the import questions.
+            set: { _ in }
+        )) {
             Group {
                 if let request = libraryViewModel.importPasswordRequest {
                     UnlockBookPanel(
@@ -395,5 +400,6 @@ private struct ImportPasswordPresenter: ViewModifier {
             .accessibilityAction(.escape) { libraryViewModel.cancelImportSheet() }
             #endif
         }
+        .onChange(of: isAsking, initial: true) { isUp = $1 }
     }
 }
