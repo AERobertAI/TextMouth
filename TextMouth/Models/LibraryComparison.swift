@@ -377,6 +377,8 @@ private struct BookComparison {
             let thisName = placeName(hereAt, in: here)
             let otherName = placeName(thereAt, in: there)
             if abs(gap) < 1 {
+                // One reading, numbered in each copy's own version of the text, where its words are found (B197).
+                if hereAt.anchor != nil, thereAt.anchor != nil { return [] }
                 return [.positionDiffersAtOnce(name, this: thisName, other: otherName)]
             }
             return gap > 0
@@ -404,8 +406,10 @@ private struct BookComparison {
                 found.append(.bookmarkOnlyIn(.thisCopy, name, bookmarkName(bookmark)))
                 continue
             }
-            if bookmark.label != counterpart.label || bookmark.chapterIndex != counterpart.chapterIndex
-                || bookmark.characterOffset != counterpart.characterOffset {
+            // With their words, the numbers are those of each copy's own version of the text (B197).
+            let hasWords = bookmark.anchor != nil && counterpart.anchor != nil
+            if bookmark.label != counterpart.label
+                || !hasWords && (bookmark.chapterIndex, bookmark.characterOffset) != (counterpart.chapterIndex, counterpart.characterOffset) {
                 found.append(.bookmarkDiffers(name, this: bookmarkName(bookmark), other: bookmarkName(counterpart)))
             }
         }
