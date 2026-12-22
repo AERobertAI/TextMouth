@@ -430,14 +430,19 @@ struct StoreFetch: Sendable {
             let destination = package.appendingPathComponent(file.path)
             let previous = existing.map { pointer.files[$0].sha256 }
             var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
-            // A file changed here downloads too: only then can it be told from what a power cut left of it (B174).
-            if state.needsDownload || state == .changedHere {
+            /// Whether a file changed here can be what a power cut left of it, which only its copy tells (B174). One saved
+            /// since it came is a change. One that never was whole here has no date to go by.
+            func isDoubtful() -> Bool {
+                let recorded = existing.map { pointer.files[$0].modified } ?? 0
+                return state == .changedHere && (recorded == 0 || Self.modified(destination) <= recorded)
+            }
+            if state.needsDownload || isDoubtful() {
                 let staged = try await stage(file, from: bookFolder)
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
                 try Self.requirePackage(package, holding: pointer)
                 state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
-                if state == .changedHere, try StoreBackup.isRemnant(destination, of: staged) { state = .install }
+                if isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
                 if case .keepBeforeInstalling(let digest) = state {
                     try keep(destination, digest: digest, in: package)
                 }
@@ -484,9 +489,8 @@ struct StoreFetch: Sendable {
     /// change made here and goes up over the good copies (B174). One that holds nothing at all is told without this
     /// (`StoreBackup.isEmptied`).
     ///
-    /// Such a file isn't as the pointer has it, but no larger, and no newer than the pointer, which was written once the
-    /// file had landed. An older edition copied here with its date looks the same, so the store's own copy decides
-    /// (`StoreBackup.isRemnant`).
+    /// Such a file isn't as the pointer has it, but no larger, and no newer. An older edition copied here with its date
+    /// looks the same, so the store's own copy decides (`StoreBackup.isRemnant`).
     /// - Parameters:
     ///   - mayFetch: asked with a file's bytes before its copy is fetched.
     ///   - mayReplace: asked once the copy is here, since a person may have opened the book meanwhile.
@@ -496,12 +500,11 @@ struct StoreFetch: Sendable {
     ) async throws {
         // A book that another sync folder knew has no good copy in this one.
         guard var pointer = Self.pointer(in: package), pointer.storeID == storeID else { return }
-        let arrived = Self.modified(package.appendingPathComponent(StorePointer.fileName))
         // A time of 0 marks a file put here on purpose, as by Replace Existing.
         for (index, known) in pointer.files.enumerated() where known.onThisDevice && known.travels && known.modified != 0 {
             let url = package.appendingPathComponent(known.path)
             guard FileManager.default.fileExists(atPath: url.path), !StoreBackup.isAsRecorded(url, by: known),
-                  StoreBackup.size(of: url) <= known.size, Self.modified(url) <= arrived,
+                  StoreBackup.size(of: url) <= known.size, Self.modified(url) <= known.modified,
                   !StoreBackup.isEmptied(url, size: known.size), try FileDigest.sha256(of: url) != known.sha256 else { continue }
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             guard mayFetch(known.size),

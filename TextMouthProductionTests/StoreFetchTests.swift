@@ -1193,7 +1193,20 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: file(of: world)), change)
             XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
         }
-        // One that holds nothing isn't kept beside the download, though an older TextMouth has sent just such a file.
+        // A removal that stopped left the book here, and it was saved since: a change, even one that ends just where a
+        // power cut would end it. A file of nothing never is one.
+        for (cut, stays) in [(PowerCut.cutShort, true), (.emptied, false)] {
+            let world = try makeWorld(content: PowerCut.whole)
+            try await world.fetch.fetch(package: world.placeholder)
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
+            for index in pointer.files.indices { pointer.files[index].onThisDevice = false }
+            try StoreFetch.write(pointer, in: world.placeholder)
+            try cut.left.write(to: file(of: world))
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: file(of: world).path)
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTAssertEqual(try Data(contentsOf: file(of: world)), stays ? cut.left : PowerCut.whole, "\(cut)")
+        }
+        // Nor is one kept beside the download, though an older TextMouth has sent just such a file.
         for cut in PowerCut.toNothing {
             let world = try makeWorld(content: PowerCut.whole)
             try cut.left.write(to: file(of: world))
@@ -1284,7 +1297,11 @@ final class StoreFetchTests: XCTestCase {
         try await compare()
 
         try PowerCut.cutShort.left.write(to: file(of: world))
-        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: file(of: world).path)
+        // The pointer can be written later still, as when another file of the book comes.
+        let pointer = world.placeholder.appendingPathComponent(StorePointer.fileName)
+        for (url, seconds) in [(file(of: world), 60.0), (pointer, 120)] {
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(seconds)], ofItemAtPath: url.path)
+        }
         try await compare()
         XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
 
