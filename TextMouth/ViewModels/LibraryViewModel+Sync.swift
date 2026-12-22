@@ -297,10 +297,14 @@ extension LibraryViewModel: SyncLibraryHost {
     /// use by a feed rule, being exported or transcribed, being fetched, or
     /// having its download taken off this device (`booksBeingFreed`).
     func isBookBusyForSync(_ id: UUID) -> Bool {
-        if isBookOpenNow(id) || audioEditActivity.isInUse(id) || feedBooksInUse.contains(id) { return true }
-        if booksBeingFreed.contains(id) { return true }
-        if case .downloading? = BookCloudStates.shared.state(of: id) { return true }
-        return false
+        isBookOpenNow(id) || feedBooksInUse.contains(id) || isPackageBeingWritten(id)
+    }
+
+    /// Whether something is writing the package of the book `id`, so that it must not be taken away or put back
+    /// meanwhile: an edit of its audio, a transcription, a download, or the removal of one.
+    func isPackageBeingWritten(_ id: UUID) -> Bool {
+        audioEditActivity.isBeingEdited(id) || TranscribedBooks.shared.transcribingBookID == id
+            || booksBeingFreed.contains(id) || BookCloudStates.shared.state(of: id)?.isDownloading == true
     }
 
     /// Applies a merge to the library, on the main actor (plan, section 6),
