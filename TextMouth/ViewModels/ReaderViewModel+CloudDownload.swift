@@ -853,8 +853,9 @@ extension ReaderViewModel {
     /// book downloads, with the same view, as a short pause, and the chapter
     /// plays once it is here; the reader shows Playing meanwhile. Offline,
     /// the download fails at once and the reader stops at the chapter with
-    /// the reason and Try Again. Before all that, nothing Ogg is handed to
-    /// the player (`chapterAudioIsClearOfOgg()`, B06).
+    /// the reason and Try Again. Before all that, nothing that must be
+    /// converted first is handed to the player
+    /// (`chapterAudioIsClearOfOgg()`, B06, B88).
     func chapterFilesReadyToPlay() -> Bool {
         guard chapterAudioIsClearOfOgg() else { return false }
         guard checksChapterFiles else { return true }

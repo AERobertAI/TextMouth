@@ -3,6 +3,10 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 
+/// The phrase the test engines name their work by. It stands outside the test
+/// case, since an engine asks for its work's name each time it says it.
+private let work = "the test work"
+
 /// Tests of `InProcessEngine` (DR34), the iPhone's way of running a C library
 /// inside the app, with plain Swift work standing in for the library: one
 /// call at a time on one thread with the helper's stack, each call's limit
@@ -16,8 +20,6 @@ import XCTest
 /// for at most 30 seconds, and work made to hang waits on a gate that the
 /// test opens when it ends (`makeGate()`), so no thread is left stuck.
 final class InProcessEngineTests: XCTestCase {
-    /// The phrase the test engines name their work by.
-    private let work = "the test work"
 
     // MARK: - Helpers
 
@@ -590,5 +592,24 @@ final class InProcessEngineTests: XCTestCase {
         XCTAssertEqual(AsyncBridgeWording.abandonedEarlier, sentence)
         XCTAssertEqual(AsyncBridge.AbandonedEarlier().errorDescription, sentence)
         XCTAssertEqual(InProcessEngineWording.refused("reading this audio"), sentence)
+        // The whole sentence follows the interface's language, with the work it names (B150).
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(
+                AsyncBridge.AbandonedEarlier().errorDescription,
+                "TextMouth hat das Lesen dieses Audios zuvor gestoppt, weil es zu lange dauerte, "
+                    + "und versucht es erst wieder, wenn TextMouth beendet und neu geöffnet wird."
+            )
+        }
+    }
+
+    /// An engine names its work in the interface's language, also after the language changes while TextMouth is open: an
+    /// engine lives as long as the app, so it asks for the name each time (B150).
+    func testAnEngineNamesItsWorkInTheLanguageOfTheMoment() {
+        let engine = InProcessEngine(name: "test-language", work: FFmpegImportWording.inAppWork)
+        XCTAssertEqual(engine.work, "the audio conversion")
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(engine.work, "die Audioumwandlung")
+        }
+        XCTAssertEqual(engine.work, "the audio conversion")
     }
 }

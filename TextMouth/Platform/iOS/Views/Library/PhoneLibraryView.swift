@@ -183,6 +183,8 @@ struct PhoneLibraryView: View {
                 // A transcription that goes on with its sheet closed (DR27): its title, how far it has come, and Cancel;
                 // then how it ended, and Close. It shows nothing while no transcription has its card.
                 PhoneTranscriptionProgressCard(focus: $focus)
+                // A book's audio being converted to a format TextMouth plays (B146): its title, and how far it has come.
+                PhoneConversionProgressCard(progress: library.oggConversion)
                 // The feed downloads under way, as the Mac's section shows them (FR53): its title, Cancel, how many are done and
                 // how far the one under way has come, in one element for VoiceOver. It shows nothing while none runs, and
                 // observes only the downloads' progress, so a download redraws it and nothing else of the list.

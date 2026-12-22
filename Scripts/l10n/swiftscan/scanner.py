@@ -36,6 +36,7 @@ class Scan:
     literals: List[Literal]
     files: List[str]         # every file scanned, relative to the root, in order
     seconds: float
+    waiting_marks: List[Tuple[str, int, str]]   # see `waiting_marks`
 
 
 def _split_top_level(text: str) -> List[str]:
@@ -115,6 +116,13 @@ def scan_texts(texts: Mapping[str, str]) -> List[Literal]:
     return literals
 
 
+def waiting_marks(texts: Mapping[str, str]) -> List[Tuple[str, int, str]]:
+    """Each ``// l10n: no`` that says "until" (see classify.WAITING_MARK), as (path, line, mark), whether or not a literal
+    stands beside it: the words it leaves English can be another line's."""
+    return [(path, text.count("\n", 0, found.start()) + 1, found.group())
+            for path, text in texts.items() for found in classify.WAITING_MARK.finditer(text)]
+
+
 def swift_files(repo_root: Path, source_dir: str = SOURCE_DIR) -> List[Path]:
     """The Swift files of the source folder, sorted, as paths relative to the repository root."""
     base = repo_root / source_dir
@@ -127,4 +135,4 @@ def scan_tree(repo_root: Path, source_dir: str = SOURCE_DIR) -> Scan:
     files = swift_files(repo_root, source_dir)
     texts = {p.as_posix(): (repo_root / p).read_text(encoding="utf-8", errors="replace") for p in files}
     literals = scan_texts(texts)
-    return Scan(literals, [p.as_posix() for p in files], time.monotonic() - started)
+    return Scan(literals, [p.as_posix() for p in files], time.monotonic() - started, waiting_marks(texts))

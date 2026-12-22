@@ -144,6 +144,11 @@ package final class OwnAudioBytes: Sendable {
     private let memory: [UInt8]
     /// How many bytes there are.
     package let count: Int
+    /// What tells this file, as it was when it was opened, from every other
+    /// and from itself once it changes: its volume, its number there, its
+    /// size, and when its content and its record last changed. Empty for
+    /// bytes in memory.
+    package let identity: [Int]
 
     /// The bytes of the regular file at `path`; nil when it cannot be
     /// opened or is not a regular file. The file is opened non-blocking and
@@ -159,6 +164,10 @@ package final class OwnAudioBytes: Sendable {
         descriptor = opened
         memory = []
         count = Int(clamping: status.st_size)
+        identity = [
+            Int(status.st_dev), Int(truncatingIfNeeded: status.st_ino), count,
+            status.st_mtimespec.tv_sec, status.st_mtimespec.tv_nsec, status.st_ctimespec.tv_sec, status.st_ctimespec.tv_nsec,
+        ]
     }
 
     /// Bytes already in memory.
@@ -166,6 +175,7 @@ package final class OwnAudioBytes: Sendable {
         descriptor = -1
         memory = bytes
         count = bytes.count
+        identity = []
     }
 
     deinit {

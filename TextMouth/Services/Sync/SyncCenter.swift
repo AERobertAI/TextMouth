@@ -735,7 +735,7 @@ struct SyncCenterEnvironment {
             return
         }
         guard await renewBookmarkIfStale() else {
-            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
+            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone)) }
             return refuseRun()
         }
         // Another request may have started while the bookmark was looked at.
@@ -748,7 +748,7 @@ struct SyncCenterEnvironment {
         guard self.engine === engine else { return }
         guard let access, let storeID, let host else { return refuseRun() }
         guard host.maySyncNow else {
-            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
+            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone)) }
             return refuseRun()
         }
         isRunning = true
@@ -802,11 +802,11 @@ struct SyncCenterEnvironment {
             let pending = await engine.pendingChanges()
             guard self.engine === engine else { return }
             status.pendingChanges = pending
-            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
         } catch {
             guard self.engine === engine else { return }
             status.problem = .folderMissing
-            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
         }
         if reason == .syncNow {
             let held = status.heldRemovals > 0 || status.heldFeedRemovals > 0
@@ -842,7 +842,7 @@ struct SyncCenterEnvironment {
             // began). What was read waits for the next sync, which finds nothing new in the folder and must apply it anyway.
             applyAgain = true
             guard host.maySyncNow else {
-                return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+                return SyncStatusLine.text(for: status, isPhone: environment.isPhone)
             }
             let recorder = self.recorder
             recorder?.isApplying = true
@@ -862,7 +862,7 @@ struct SyncCenterEnvironment {
             let writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
             try requireCurrent(engine)
             guard !wasReadAgain, host.maySyncNow else {
-                return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+                return SyncStatusLine.text(for: status, isPhone: environment.isPhone)
             }
             deviceNames.merge(result.read.names) { _, new in new }
             writers = writerIDs.compactMapValues { deviceNames[$0] }
@@ -903,17 +903,12 @@ struct SyncCenterEnvironment {
         // A feed check is not time granted for a book backup.
         if reason != .feedRefresh { startBackup() }
 
-        let line = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+        let line = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
         guard status.problem == nil, status.pendingChanges == 0 else { return line }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
         // The device the changes came from is the one that wrote them, never an old identity of this one.
         let device = result.read.names.sorted { $0.key < $1.key }.first?.value ?? ""
         return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
-    }
-
-    /// A time of day, as the status line shows it.
-    static func timeOfDay(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
     }
 
     // MARK: The backup

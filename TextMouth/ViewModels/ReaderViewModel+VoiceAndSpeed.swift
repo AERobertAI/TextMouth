@@ -409,7 +409,7 @@ enum VoiceAndSpeedWording {
     /// Germany), as the pitch slider's own value writes it
     /// (`SpeechService.pitchLabel`).
     static func pitchAnnouncement(_ pitch: Double) -> String {
-        let multiplier = pitch.interfaceTenths()
+        let multiplier = pitch.interfaceFormatted(fractionDigits: 1)
         // Translators: Announcement of the voice's new pitch after it changed. %@ is the pitch multiplier with one decimal, such as 1.2.
         return InterfaceText.line("voiceAndSpeed.pitchAnnouncement", "Pitch \(multiplier)")
     }

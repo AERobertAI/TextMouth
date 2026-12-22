@@ -2076,9 +2076,10 @@ enum ReaderViewWording {
 
     // MARK: Status row
 
-    /// What VoiceOver says for the percent button: "29% through the book".
+    /// What VoiceOver says for the percent button, "22.9% through the book",
+    /// and the full Where Am I? summary, "30 percent through the book".
     static func throughTheBook(percent: String) -> String {
-        // Translators: What VoiceOver says for the reader's percent button. %@ is the percent, such as 22.9%.
+        // Translators: What VoiceOver says for the reader's percent button, and part of the full Where Am I? summary. %@ is the percent, such as 22.9%, or in words, such as 30 percent.
         InterfaceText.line("readerView.throughTheBook", "\(percent) through the book")
     }
     /// The percent button's hint while no panel is open.

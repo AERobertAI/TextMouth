@@ -1,0 +1,96 @@
+import XCTest
+@testable import TextMouthParsers
+
+/// The question asked of every file before an Apple framework opens it:
+/// whether it holds Ogg, Opus, or Vorbis (`XiphAudio`, B06, B88). The files
+/// are a few bytes of a format's start, with no sound in them.
+final class XiphAudioTests: XCTestCase {
+    /// Writes `bytes` to a new file named `name` in `folder`.
+    private func write(_ bytes: [UInt8], named name: String, in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data(bytes).write(to: url)
+        return url
+    }
+
+    /// The start of a CAF file whose sound is in the codec `codec`.
+    private func caf(_ codec: String) -> [UInt8] {
+        Array("caff".utf8) + [0, 1, 0, 0] + Array("desc".utf8) + MPEG4TestFile.words(0, 32) + MPEG4TestFile.words(0x40E7_7000, 0)
+            + Array(codec.utf8) + [UInt8](repeating: 0, count: 20)
+    }
+
+    /// What a file holds decides, under any name: Ogg, a CAF file or a track
+    /// of an MPEG-4 file in Opus or Vorbis, and WebM, which only FFmpeg
+    /// reads. Other sound, text, and an empty file are none of it.
+    func testWhatAFileHoldsDecidesUnderAnyName() throws {
+        let folder = try makeSandboxDirectory("xiph-audio")
+        let files: [(name: String, bytes: [UInt8], holds: Bool)] = [
+            ("ogg", Array("OggS".utf8) + [UInt8](repeating: 0, count: 60), true),
+            ("caf-opus", caf("opus"), true), ("caf-vorbis", caf("vorb"), true), ("caf-aac", caf("aac "), false),
+            ("m4a-opus", MPEG4TestFile.header(MPEG4TestFile.opus()), true),
+            ("m4a-opus-second", MPEG4TestFile.header(MPEG4TestFile.mp4a(), MPEG4TestFile.opus()), true),
+            ("3gp-vorbis", MPEG4TestFile.header(MPEG4TestFile.mp4a(object: 0xDD), brand: "3gp5"), true),
+            ("m4a-aac", MPEG4TestFile.header(MPEG4TestFile.mp4a()), false),
+            ("webm", [0x1A, 0x45, 0xDF, 0xA3, 0x9F] + [UInt8](repeating: 0, count: 59), true),
+            ("mp3", [0xFF, 0xFB, 0x90, 0x64] + [UInt8](repeating: 0, count: 60), false),
+            ("wave", Array("RIFF".utf8) + [36, 0, 0, 0] + Array("WAVEfmt ".utf8), false),
+            ("text", Array("The mark OggS is not at the start.".utf8), false),
+            ("short", Array("Ogg".utf8), false), ("empty", [], false),
+        ]
+        for file in files {
+            for suffix in ["m4a", "mp3", "wav", "book"] {
+                XCTAssertEqual(XiphAudio.isIn(try write(file.bytes, named: "\(file.name).\(suffix)", in: folder)), file.holds, "\(file.name).\(suffix)")
+            }
+        }
+    }
+
+    /// A file is looked into once, whatever address it is asked about by, and
+    /// again only when it has changed.
+    func testAFileIsLookedIntoOnceUntilItChanges() throws {
+        let folder = try makeSandboxDirectory("xiph-audio-once")
+        let file = try write(MPEG4TestFile.header(MPEG4TestFile.opus()), named: "book.m4b", in: folder)
+        var looks = 0
+        /// The answer about `url`, counting each look into a file.
+        func ask(_ url: URL) -> Bool {
+            XiphAudio.isIn(url) { looks += 1; return XiphAudio.holds($0) }
+        }
+        for _ in 0..<3 { XCTAssertTrue(ask(file)) }
+        let link = folder.appendingPathComponent("link.m4b")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertTrue(ask(link))
+        XCTAssertEqual(looks, 1, "an answer is kept")
+
+        // Another file in its place, as a conversion leaves one, is asked about again.
+        try Data(MPEG4TestFile.header(MPEG4TestFile.mp4a())).write(to: file, options: .atomic)
+        for _ in 0..<3 { XCTAssertFalse(ask(file)) }
+        XCTAssertEqual(looks, 2)
+    }
+
+    /// Hours of plain samples are not taken for the boxes of an MPEG-4 file,
+    /// of which they could spell more than one reading looks at: a WAVE file
+    /// whose first word, read as a box's size, ends where such samples start.
+    /// The file is all hole but for its header and those samples.
+    func testPlainSamplesAreNotReadAsBoxes() throws {
+        let folder = try makeSandboxDirectory("xiph-audio-samples")
+        let file = try write(Array("RIFF".utf8) + [36, 0, 0, 0] + Array("WAVEfmt ".utf8), named: "long.wav", in: folder)
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: 0x5249_4646)
+        try handle.write(contentsOf: Data(Array(repeating: MPEG4TestFile.box("free"), count: MPEG4Boxes.mostBoxes + 1).joined()))
+        XCTAssertFalse(XiphAudio.isIn(file))
+    }
+
+    /// Nothing but a regular file is looked into: a folder and a missing file
+    /// give no answer to keep, and a pipe is not waited on.
+    func testOnlyARegularFileIsLookedInto() throws {
+        let folder = try makeSandboxDirectory("xiph-audio-pipe")
+        let pipe = folder.appendingPathComponent("pipe.m4a")
+        XCTAssertEqual(mkfifo(pipe.path, 0o644), 0, "could not make the pipe")
+        for url in [folder, pipe, folder.appendingPathComponent("missing.m4a")] {
+            let isIn = XiphAudio.isIn(url) { _ in
+                XCTFail("\(url.lastPathComponent) was looked into")
+                return true
+            }
+            XCTAssertFalse(isIn, url.lastPathComponent)
+        }
+    }
+}

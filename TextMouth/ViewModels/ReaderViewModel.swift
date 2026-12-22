@@ -1172,10 +1172,6 @@ final class ReaderViewModel: ObservableObject {
         TimeFormatting.format(timeRemaining)
     }
 
-    var formattedPercentComplete: String {
-        String(format: "%.1f%%", percentComplete)
-    }
-
     /// Time estimate for a specific heading (time from heading start to next
     /// heading or end of doc). The heading's span is `estimatedCharsInHeading`,
     /// the one place that finds it.
@@ -1945,7 +1941,7 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
-        errorMessage = error.localizedDescription
+        errorMessage = loadFailureMessage(for: error, readFrom: filePath)
         isLoading = false
         loadHeldByTextEdit = error is BookTextEditPending
         // A book that cannot load cannot play for a finished
@@ -2392,8 +2388,10 @@ final class ReaderViewModel: ObservableObject {
         TimeFormatting.format(displayTimeRemaining)
     }
 
+    /// The status row's percent, in the region's form: "47.0%" in the United
+    /// States, "47,0 %" in Germany.
     var displayFormattedPercentComplete: String {
-        String(format: "%.1f%%", displayPercentComplete)
+        ReaderTimeWording.shownPercent(displayPercentComplete, fractionDigits: 1)
     }
 
     // MARK: - Position Saving

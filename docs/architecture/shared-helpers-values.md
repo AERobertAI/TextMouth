@@ -52,9 +52,9 @@ It is the one rule by which a feed item's package is kept once its file goes (Fe
 <!-- id: countwording; keys: pluralization, count text, grammatical number, plural forms, localized list, FR34, TL14; status: incomplete; issues: FR34, TL14; src: TextMouth/Base/CountWording.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/TextExtractionProgress.swift -->
 
 CountWording (Base/CountWording.swift): a count with the right singular or plural word, so the screen and VoiceOver say the same thing:
-- hours(_:), minutes(_:), and seconds(_:), as in "1 minute", which TimeFormatting.spoken's durations use too, and part(_:of:singular:plural:), as in "0 of 1 book", the noun agreeing with the whole;
+- hours(_:), minutes(_:), and seconds(_:), as in "1 minute" (TimeFormatting.spoken's durations are the system's own form for a language, B151);
 - a time kept in tenths of a second (secondsToTheTenth(_:), "0.5 seconds" or "2 seconds", for the gesture time window and the double-press time);
-- how far a batch has got, as in "3 of 10 books processed" and "0 of 1 book processed" (part(_:of:_:), with the CountWording.Noun a progress overlay counts by, ProgressOverlay.itemNoun: ImportProgressWording.itemNoun and TextExtractionProgress.itemNoun, REV13);
+- how far a batch has got, as in "3 of 10 books processed" and "0 of 1 book processed" (part(_:of:), given the total's own line, whose noun agrees with it: ImportProgressWording.count, TextExtractionProgress.count, and OggConversionProgress.count, the progress overlays' counts, REV13);
 - and the library's books with its feeds beside them, as in "743 books, 2 feeds" (booksAndFeeds(books:feeds:), FR11), which every count of the library's books uses.
 
 Where episodes and articles are listed beside books, as in Recently Opened and the Reading List, each kind is counted apart, "9 books, 1 article" (listItems(books:episodes:articles:feeds:) and listItems(of:feeds:), of which booksAndFeeds is the case without feed items).
@@ -67,9 +67,7 @@ A list of two reads "A and B", and a count of one reads "1 item", since every co
 list(_:), listItems, and booksAndFeeds join through the interface locale's list style (`.list(type: .and)`), so the English follows the region too.
 In en_US that is "A, B, and C", and in en_GB "A, B and C".
 booksHeader and the decimal of secondsToTheTenth are localized strings of their own.
-phrase(_:singular:plural:) and part(_:of:singular:plural:) are still English, which is the limitation.
-A caller that uses them has a sentence that is not whole, and the code marks them as not localized.
-part needs a plural that agrees with a second number, which `l10n.py plural` does not write yet (TL14).
+phrase(_:singular:plural:) is English, for the debug log only.
 How a count becomes a plural line is in [Localizing TextMouth's code](../developer/localization.md#plural-lines).
 
 ## ManualBookOrder and LibraryBookSorter

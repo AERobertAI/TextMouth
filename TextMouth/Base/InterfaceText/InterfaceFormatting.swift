@@ -9,20 +9,43 @@ extension BinaryInteger {
     package func interfaceFormatted() -> String {
         formatted(IntegerFormatStyle<Self>().locale(InterfaceLanguage.current.locale))
     }
+
+    /// This many bytes as the size of a file, in decimal units as Finder counts them: "61.2 MB" in the United States,
+    /// "61,2 Mo" in France. None are "Zero KB", or "0 bytes" without `spellsOutZero`, for a size that counts up from nothing.
+    package func interfaceFileSize(spellsOutZero: Bool = true) -> String {
+        let interface = InterfaceLanguage.current
+        var bytes = Int64(clamping: self), units = ByteCountFormatStyle.Units.all
+        // The format style is the system's one writer of sizes that takes a locale, and it differs from Finder in three things.
+        // It makes a kilobyte of 999 bytes, so fewer than a thousand are counted in bytes. It rounds an exact half to the
+        // even figure, 2,500 bytes to 2 KB, so an even size gets one byte more, which sends a half up; all that then differs
+        // is the last two bytes before a larger unit (999,498 are 1 MB). And it writes "kB", where English has Finder's "KB".
+        if bytes >= 1_000 { bytes |= 1 } else if bytes > 0 { units = .bytes }
+        let size = bytes.formatted(
+            ByteCountFormatStyle(style: .file, allowedUnits: units, spellsOutZero: spellsOutZero, locale: interface.locale)
+        )
+        return interface.language == "en" ? size.replacingOccurrences(of: "kB", with: "KB") : size
+    }
 }
 
 extension InterfaceLanguage {
     /// `text` as `Int` and `Double` read it, when it was typed as the interface locale writes a decimal, or with a point:
     /// the locale's decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal digit of any script
-    /// its ASCII digit. The mark is the one every number the interface writes carries (`interfaceTenths()`, the audio
-    /// editor's clock), so what a field starts with reads back. Every other character stays as it was, so a second mark,
-    /// or a comma where the region groups thousands with one, still fails to read: "1,5" in the United States and "1,500"
-    /// in Mexico are refused, never read as 15 or 1.5. A point stays a point, since one is always typeable, even where
-    /// the region groups thousands with it: "1.500" in Germany reads as one and a half.
+    /// its ASCII digit. The mark is the one every decimal the interface writes carries
+    /// (`Double.interfaceFormatted(fractionDigits:)`), so what a field starts with reads back; so does a number copied from
+    /// the interface, since the invisible controls of writing direction are dropped: Arabic writes them beside a percent
+    /// sign, and Foundation puts them round a number in a sentence written from right to left. The Arabic decimal mark "٫"
+    /// is read in every region, also where Arabic writes a point (the Emirates), and so is the full-width point "．" that a
+    /// Chinese or Japanese keyboard types: no locale of the system groups thousands with either.
+    ///
+    /// Every other character stays as it was, so a second mark, or a comma where the region groups thousands with one,
+    /// still fails to read: "1,5" in the United States and "1,500" in Mexico are refused, never read as 15 or 1.5. A point
+    /// stays a point, since one is always typeable, even where the region groups thousands with it: "1.500" in Germany
+    /// reads as one and a half.
     package static func decimalInput(_ text: String) -> String {
         let mark = current.locale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
-        let normalized = text.replacingOccurrences(of: mark, with: ".")
-        return String(normalized.map { character in
+        let normalized = ([mark] + decimalMarksOfEveryRegion).reduce(text) { $0.replacingOccurrences(of: $1, with: ".") }
+        let visible = normalized.filter { !$0.unicodeScalars.allSatisfy(\.properties.isBidiControl) }
+        return String(visible.map { character in
             // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
             guard !character.isASCII, character.unicodeScalars.count == 1,
                   character.unicodeScalars.first?.properties.numericType == .decimal,
@@ -30,14 +53,58 @@ extension InterfaceLanguage {
             return Character(String(digit))
         })
     }
+
+    /// The decimal marks read whatever the region: the Arabic script's, "٫", which Egypt, Saudi Arabia, and Iran write among
+    /// others, and the full-width point, "．".
+    private static let decimalMarksOfEveryRegion = ["\u{066B}", "\u{FF0E}"]
 }
 
 extension Double {
-    /// This number to one decimal place as the interface locale writes it, with the region's decimal mark and digits:
-    /// "1.2" in the United States, "1,2" in Germany, "١٫٢" in Egypt. A pitch multiplier and a percent through the book
-    /// are written this way, and `InterfaceLanguage.decimalInput(_:)` reads them back.
-    package func interfaceTenths() -> String {
-        formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.current.locale))
+    /// This number with `fractionDigits` decimal places as the interface locale writes it, with the region's decimal mark
+    /// and digits: 47.5 with one is "47.5" in the United States, "47,5" in Germany, "٤٧٫٥" in Egypt. Every decimal the
+    /// interface shows or speaks is written here, and `InterfaceLanguage.decimalInput(_:)` reads it back.
+    package func interfaceFormatted(fractionDigits: Int) -> String {
+        interfaceFormatted(fractionDigits: fractionDigits...fractionDigits)
+    }
+
+    /// This number with as many decimal places within `fractionDigits` as it needs: within 1...2, 1 is "1.0" and 1.25 is
+    /// "1.25"; within 0...2, 4 is "4".
+    package func interfaceFormatted(fractionDigits: ClosedRange<Int>) -> String {
+        formatted(.number.precision(.fractionLength(fractionDigits)).locale(InterfaceLanguage.current.locale))
+    }
+
+    /// This number as one part of a clock time, with the interface locale's digits and its decimal mark before a tenth: at
+    /// least `digits` digits before the mark, "04" and "04.3" with two, and no grouping, however many hours it counts.
+    package func interfaceClockPart(digits: Int) -> String {
+        formatted(
+            .number.precision(.integerAndFractionLength(integerLimits: digits..., fractionLimits: 0...1))
+                .grouping(.never).locale(InterfaceLanguage.current.locale)
+        )
+    }
+
+    /// This number, a percent from 0 to 100, with the region's percent sign on the side the interface locale puts it: 47
+    /// with one decimal place is "47.0%" in the United States, "47,0 %" in Germany, "%47,0" in Turkey, "٤٧٫٠٪" in Egypt.
+    package func interfacePercent(fractionDigits: Int) -> String {
+        // The format writes a fraction of one as a percent, so 0.47 is 47%.
+        (self / 100).formatted(.percent.precision(.fractionLength(fractionDigits)).locale(InterfaceLanguage.current.locale))
+    }
+}
+
+extension Int {
+    /// This many seconds, 0 or more, and `tenths` of one, as the interface shows a place or a length on the clock: "0:54",
+    /// "12:04.3", "1:02:03" in the United States, "١:٠٢:٠٣" in Egypt. Hours are there only when there are any, and a tenth only
+    /// when it isn't 0.
+    ///
+    /// A colon stands between the parts in every language, since Go to Time starts with such a time and reads it back at its
+    /// colons (`TimeEntry.reading(_:)`). The system's own clock has points in Indonesian, where its "1.30" for a minute and a
+    /// half would read back as 1.3 seconds.
+    package func interfaceClock(tenths: Int = 0) -> String {
+        var parts = [Double(self / 60 % 60), Double(self % 60) + Double(tenths) / 10]
+        if self >= 3_600 { parts.insert(Double(self / 3_600), at: 0) }
+        // Every part after the first has two digits.
+        return parts.enumerated()
+            .map { index, part in part.interfaceClockPart(digits: index == 0 ? 1 : 2) }
+            .joined(separator: ":")
     }
 }
 

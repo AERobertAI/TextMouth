@@ -473,7 +473,7 @@ private extension View {
     @ViewBuilder
     func editorStepper(_ value: Int) -> some View {
         #if os(iOS)
-        accessibilityValue(value.formatted())
+        accessibilityValue(value.interfaceFormatted())
         #else
         labelsHidden()
         #endif

@@ -151,13 +151,13 @@ struct LibraryWindowView: View {
                             current: extraction.current,
                             total: extraction.total,
                             message: extraction.message,
-                            itemNoun: TextExtractionProgress.itemNoun
+                            count: TextExtractionProgress.count(done:of:)
                         )
                     }
                 }
 
-                // The conversion of the library's Ogg audio to AAC, a book at
-                // a time, redrawn alone as each track is converted (B06)
+                // The conversion of audio the library already has, a book at
+                // a time, redrawn alone as each track is converted (B06, B88)
                 ProgressObserver(progress: libraryViewModel.oggConversion) { conversion in
                     if conversion.isConverting {
                         ProgressOverlay(
@@ -165,7 +165,7 @@ struct LibraryWindowView: View {
                             current: conversion.current,
                             total: conversion.total,
                             message: conversion.message,
-                            itemNoun: OggConversionProgress.itemNoun
+                            count: OggConversionProgress.count(done:of:)
                         )
                     }
                 }
@@ -575,9 +575,10 @@ struct ProgressOverlay: View {
     let current: Int
     let total: Int
     let message: String
-    /// The noun the count names the items by, agreeing with the total:
-    /// "0 of 1 book extracted", "3 of 10 books processed".
-    let itemNoun: CountWording.Noun
+    /// Words the count of the items done of the total, the noun agreeing
+    /// with the total: "0 of 1 book extracted", "3 of 10 books processed".
+    /// Each caller's own line, so every language counts by its own rules.
+    let count: (_ done: Int, _ total: Int) -> String
     /// Lines shown under the message, each on its own: the import overlay's
     /// time on the book under way and its time left, or that the imports
     /// are cancelling (FR10). A caller that shows any words `spokenSummary`
@@ -600,6 +601,10 @@ struct ProgressOverlay: View {
     /// (`ImportProgressWording.cancelButtonHint`).
     static let cancelButtonHint = ImportProgressWording.cancelButtonHint
 
+    /// The items done of the total, as the overlay shows them and VoiceOver
+    /// reads them.
+    var shownCount: String { count(current, total) }
+
     var body: some View {
         VStack(spacing: 16) {
             Text(title)
@@ -611,7 +616,7 @@ struct ProgressOverlay: View {
                     .progressViewStyle(.linear)
                     .frame(width: 300)
 
-                Text(CountWording.part(current, of: total, itemNoun))
+                Text(shownCount)
                     .font(.body)
             } else {
                 ProgressView()
@@ -660,7 +665,7 @@ struct ProgressOverlay: View {
             return spokenSummary
         }
         if total > 0 {
-            return SentenceWording.labelled(title, CountWording.part(current, of: total, itemNoun))
+            return SentenceWording.labelled(title, shownCount)
         }
         return message.isEmpty ? title : SentenceWording.labelled(title, message)
     }
@@ -681,7 +686,7 @@ extension LibraryWindowView {
             current: state.current,
             total: state.total,
             message: state.message,
-            itemNoun: ImportProgressWording.itemNoun,
+            count: ImportProgressWording.count(done:of:),
             details: state.details(at: now),
             spokenSummary: state.spokenStatus(at: now),
             onCancel: libraryViewModel.cancelImports

@@ -275,7 +275,6 @@ final class ConvertedOriginalTests: XCTestCase {
         XCTAssertEqual(AudioManifestLocation.find(in: audio)?.url.lastPathComponent, "manifest.json")
         XCTAssertNil(AudioManifestLocation.find(in: package), "the package's own files are not a folder of tracks")
         XCTAssertEqual(try BookContentAnalysisService.load(book: imported.book).content.chapters.count, 2)
-        XCTAssertEqual(ImportAudioConverter.oggFiles(in: package), [])
         XCTAssertEqual(ImportAudioConverter.filesToConvert(in: package), [])
     }
 

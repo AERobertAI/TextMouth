@@ -346,7 +346,7 @@ extension BookExportWording {
         // A converted or spoken file's size is unknown until it is written,
         // and the Markdown's would mislead, so neither says one.
         if availableItemCount > 0, !converted, !spoken {
-            let size = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+            let size = byteCount.interfaceFileSize()
             parts.append(kind == .plainText ? aboutSize(size) : size)
         }
         if inCloudCount > 0 {

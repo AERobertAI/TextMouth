@@ -584,7 +584,7 @@ final class AudioChannelDownmixTests: XCTestCase {
     /// A hung step 1 is killed and fails the conversion, leaving nothing.
     func testAKillInStepOneLeavesNothing() async throws {
         let failed = try await failure(of: tool(downmix: ("/bin/sleep", ["60"]), stalled: 0.5))
-        XCTAssertEqual(failed, .killed(fileName: "film.ac3", reason: "its output did not grow for 1 second"))
+        XCTAssertEqual(failed, .killed(fileName: "film.ac3", reason: .madeNoProgress(seconds: 0.5)))
         XCTAssertEqual(names, ["film.ac3"])
     }
 
@@ -607,7 +607,7 @@ final class AudioChannelDownmixTests: XCTestCase {
 
         let failed = try await failure(of: runaway)
 
-        XCTAssertEqual(failed, .killed(fileName: "film.ac3", reason: WatchedProcess.KillReason.wroteTooMuch(bytes: cap).words))
+        XCTAssertEqual(failed, .killed(fileName: "film.ac3", reason: .wroteTooMuch(bytes: cap)))
         XCTAssertEqual(names, ["film.ac3"])
     }
 
@@ -615,7 +615,7 @@ final class AudioChannelDownmixTests: XCTestCase {
     /// step 1 wrote is removed.
     func testAKillInStepTwoRemovesTheIntermediate() async throws {
         let failed = try await failure(of: tool(convert: ("/bin/sleep", ["60"]), stalled: 2))
-        XCTAssertEqual(failed, .killed(fileName: "film.ac3", reason: "its output did not grow for 2 seconds"))
+        XCTAssertEqual(failed, .killed(fileName: "film.ac3", reason: .madeNoProgress(seconds: 2)))
         XCTAssertEqual(names, ["film.ac3"])
     }
 

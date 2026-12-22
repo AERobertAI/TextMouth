@@ -171,16 +171,11 @@ enum LibrarySubviewWording {
         InterfaceText.line("librarySubview.selected", "Selected")
     }
 
-    /// The row's author part.
+    /// The row's author part, and the author in the text Copy Reading
+    /// Position copies.
     static func byAuthor(_ author: String) -> String {
-        // Translators: Part of a book's spoken row label, after the title. %@ is the author's name, or Unknown.
+        // Translators: Part of a book's spoken row label, after the title, and of the text Copy Reading Position copies. %@ is the author's name, or Unknown.
         InterfaceText.line("librarySubview.byAuthor", "by \(author)")
-    }
-
-    /// A reading progress spoken, "42 percent".
-    static func spokenPercent(_ percent: String) -> String {
-        // Translators: A book's reading progress as VoiceOver says it. %@ is a whole number, such as 42.
-        InterfaceText.line("librarySubview.spokenPercent", "\(percent) percent")
     }
 
     /// A reading progress spoken beside a download's percentage, "42 percent read".
@@ -886,8 +881,10 @@ struct BookRow: View {
             return (visible: EndOfBookWording.finishedProgress, spoken: EndOfBookWording.finishedProgress)
         }
         guard let percent = book.percentComplete else { return nil }
-        let wholePercent = String(format: "%.0f", percent)
-        return (visible: "\(wholePercent)%", spoken: LibrarySubviewWording.spokenPercent(wholePercent))
+        return (
+            visible: ReaderTimeWording.shownPercent(percent, fractionDigits: 0),
+            spoken: ReaderTimeWording.spokenPercent(percent, fractionDigits: 0)
+        )
     }
 
     /// The reading progress as the row's label speaks it: "42 percent", or

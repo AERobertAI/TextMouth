@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The Headings sheet's times (P08): an audiobook's time into the book
@@ -169,6 +170,41 @@ final class HeadingSheetRecordingTimeTests: XCTestCase {
                 XCTAssertEqual(seconds, readingTime * Double(content.chapters[chapterIndex].text.utf16Length) / total, accuracy: 1e-6)
                 XCTAssertEqual(row.infoText, TimeFormatting.format(seconds), "\(row.heading.text)")
             }
+        }
+    }
+
+    /// Each heading's percent is its place's share of the book to a tenth,
+    /// shown with the region's mark and sign and said with the language's
+    /// word (B94); in English in the United States as it always read.
+    func testEachHeadingsPercentIsInTheRegionsForm() {
+        let reader = Fixtures.makeReader(format: .txt)
+        defer { reader.close() }
+        let content = Fixtures.textContent()
+        reader.content = content
+        let tenths = content.allHeadings.map { heading in
+            let offset = content.globalOffset(chapterIndex: heading.chapterIndex, localOffset: heading.characterOffset)
+            return String(format: "%.1f", content.percentComplete(globalOffset: offset))
+        }
+        XCTAssertGreaterThan(Set(tenths).count, 2, "too few places to tell the rows apart")
+
+        let english = rows(of: reader, mode: .percentage)
+        XCTAssertEqual(english.map(\.infoText), tenths.map { "\($0)%" })
+        XCTAssertEqual(english.map(\.accessibilitySuffix), tenths.map { "\($0) percent" })
+
+        InterfaceLanguage.withScope(language: "tr", region: "TR") {
+            let turkish = rows(of: reader, mode: .percentage)
+            let commas = tenths.map { $0.replacingOccurrences(of: ".", with: ",") }
+            XCTAssertEqual(turkish.map(\.infoText), commas.map { "%\($0)" })
+            XCTAssertEqual(turkish.map(\.accessibilitySuffix), commas.map { "yüzde \($0)" })
+        }
+    }
+
+    /// The Time In display says each heading's start in the interface's
+    /// language (B94); its last word was English in every language.
+    func testTheTimeInIsSaidInTheInterfaceLanguage() {
+        XCTAssertEqual(HeadingNavigatorView.timeIn(3_720), "1 hour, 2 minutes in")
+        InterfaceLanguage.withScope(language: "es", region: "ES") {
+            XCTAssertEqual(HeadingNavigatorView.timeIn(3_720), "1 hora, 2 minutos desde el inicio")
         }
     }
 
