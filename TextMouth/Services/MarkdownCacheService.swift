@@ -502,7 +502,7 @@ enum MarkdownCacheService {
         if let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access),
            recorded.source.digest != source?.digest { return nil }
         let url = cacheURL(for: book)
-        return DatalessFiles.withoutDownloading { try? cacheText(from: Data(contentsOf: url), at: url) }
+        return DatalessFiles.withoutDownloading { try? cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading) }
     }
 
     /// The map to `content`, the text of the spreadsheet `book` here, from
