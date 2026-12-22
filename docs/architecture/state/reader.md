@@ -211,7 +211,7 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
   A part of the one file left that the sync service publishes gives the bar its percentage, and with it the milestones: VoiceOver hears the download start, 25, 50, and 75 percent, or the time waited every 30 seconds while there is no percentage, and the end.
   ReaderCloudWording words everything the view shows and speaks.
 - A placeholder of library sync opens through the same download view: StoreBookStorage answers its state and fetches its files from the sync folder ([Library sync: books and rules](library-sync-store.md)).
-  An open audiobook that became one ([its package was deleted](library-sync-store.md#a-book-whose-whole-package-is-gone)) downloads before its next chapter plays (`chapterHasFileOnlyInCloud`).
+  An open audiobook that became one ([its package was deleted](library-sync-devices.md#a-book-whose-whole-package-is-gone)) downloads before its next chapter plays (`chapterHasFileOnlyInCloud`).
 
 ## Reading the saved text without the book's file
 <!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->

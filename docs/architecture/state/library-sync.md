@@ -7,7 +7,7 @@ FR43 keeps one library the same on the Mac and the iPhone through a TextMouth Sy
 Each device keeps its whole library on its own disk and records its changes; unlike a version control system, the folder keeps each value's latest change, not a history.
 research/CLOUD-SYNC-BUILD-PLAN-2026-11-25.md is the design, and where it and the code differ, the code wins.
 This page is the model: files, outbox, clock, merge, and saves.
-[Library sync: books, platforms, and the rules](library-sync-store.md) is the rest.
+[Library sync: books, platforms, and the rules](library-sync-store.md) and [what each device holds](library-sync-devices.md) are the rest.
 What a person hears is in [Syncing your library between your devices](../../user/syncing-your-library.md), and the tests are in [Testing library sync](../../developer/testing-sync.md).
 
 The parts, all under TextMouth/Services/Sync/ and TextMouth/Models/Sync/:
