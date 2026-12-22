@@ -508,7 +508,9 @@ enum BookContentAnalysisService {
         // recovered either while the launch re-read is switched on: the book
         // is read again for its pages (PG09).
         guard info.state.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
-              !PageReaderVersions.isDueForPages(format: book.format, stored: info.state.pageReaderVersion),
+              !PageReaderVersions.isDueForPages(
+                  format: book.format, stored: info.state.pageReaderVersion, tables: info.metadata.tableReading ?? book.tableReading
+              ),
               let index = info.contentIndex,
               let trustedIndex = trusted(index, for: book, audioBaseURL: nil) else { return nil }
         guard let recorded = info.state.textCacheFingerprint else { return RecoveredTextCache(index: trustedIndex, record: info) }

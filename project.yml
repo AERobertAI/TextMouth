@@ -1917,6 +1917,7 @@ targets:
       - TextMouthProductionTests/SyncWordingTests.swift
       - TextMouthProductionTests/TMBNameTests.swift
       - TextMouthModuleTests/TTMLReaderTests.swift
+      - TextMouthProductionTests/TableCellPictureRereadTests.swift
       - TextMouthProductionTests/TableCellPictureTests.swift
       - TextMouthProductionTests/TestClockSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift

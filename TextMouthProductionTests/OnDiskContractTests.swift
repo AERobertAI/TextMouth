@@ -726,6 +726,9 @@ final class OnDiskContractTests: XCTestCase {
         // of its pages is passed over, and then to 1.0.3, where a label's
         // leading "Page" is taken off; both changed those books' pages, and
         // their text where a page-break element holds its page's number.
+        // Since December 21, 2026 a picture alone in a table cell read with
+        // commas stays in the text (B171): EPUB is at 1.0.4, HTML at 1.0.6,
+        // Kindle at 1.1.3, and DAISY at 1.0.2, for books with such tables.
         XCTAssertEqual(
             versions,
             Dictionary(uniqueKeysWithValues: withPages.map { name -> (String, String) in
@@ -739,11 +742,11 @@ final class OnDiskContractTests: XCTestCase {
                 // own readers at 1.1.0; Word 2003 XML is at 1.2.0 (a row marked hidden hides
                 // nothing of its own) and 1.3.0 (symbols by font).
                 let raised = [
-                    "epub": "1.0.3", "html": "1.0.5", "txt": "1.0.1", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
+                    "epub": "1.0.4", "html": "1.0.6", "txt": "1.0.1", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
                     "docx": "1.3.0", "odt": "1.1.0", "wordml": "1.3.0",
-                    // DAISY is at 1.0.1: a page with no words is labelled by its place in the
+                    // DAISY was at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
-                    "daisy": "1.0.1",
+                    "daisy": "1.0.2",
                     // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
@@ -761,7 +764,7 @@ final class OnDiskContractTests: XCTestCase {
                     "braille": "1.3.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
-                    "mobi": "1.1.2",
+                    "mobi": "1.1.3",
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
