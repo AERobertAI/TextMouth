@@ -768,7 +768,9 @@ final class PhoneSession: ObservableObject {
     /// anything audible, pauses it; from silence, plays the book on screen, or
     /// else the book in reach (`bookInReach`), opened where the listener is,
     /// and played once it has loaded, as a press of Play would, so a finished
-    /// book says what Play says of it.
+    /// book says what Play says of it. A book read from the Reading List when
+    /// the app was last left is read from it again, as a launch reopens it
+    /// (`takeReopeningAtLaunch`), and so plays at the list's own speed.
     ///
     /// - Returns: False when there is no book to play, so that the system's
     ///   own fallback runs.
@@ -785,7 +787,9 @@ final class PhoneSession: ObservableObject {
         // A Play that wakes a killed app opens the book in the background; the
         // app is held until it has loaded, as a hand-over's is (`goOn`).
         let endHold = beginHold("Playing from the lock screen") // l10n: no (a background task's name, in the system's diagnostics only)
-        guard let opened = open(book) else {
+        let wasReadFromReadingList = preferences.string(forKey: Self.reopenBookKey) == book.id.uuidString
+            && preferences.bool(forKey: Self.reopenFromReadingListKey)
+        guard let opened = open(book, readFromReadingList: wasReadFromReadingList) else {
             endHold()
             return false
         }

@@ -568,6 +568,10 @@ final class LibraryViewModel: ObservableObject {
     /// folders (FR11): the app's (`FeedCenter.shared`) while nil, or the one
     /// a test starts in this library, as `FeedTestWorld` does (`feeds`).
     var feedEngine: FeedCenter?
+    /// Which feeds, folders, and reading list have a voice, speed, and pitch
+    /// of their own (FR23), for the readers, the rows, and the exports. Made
+    /// when first asked for, once a test has given its feed engine.
+    private(set) lazy var playbackScopes = PlaybackScopes(library: self)
     /// Each feed's rows by item, and the library's books by ID, worked out
     /// once for each change of the library (FR11, branch A2): what the feed
     /// engine's counts and states find rows through

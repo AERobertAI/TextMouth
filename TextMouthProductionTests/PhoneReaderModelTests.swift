@@ -257,6 +257,28 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted, [])
     }
 
+    /// While a folder around the book has settings of its own, Speed's value
+    /// says whose speed a step changes (FR23): the folder's, then the book's
+    /// once it keeps its own. The value is all that is said of it.
+    func testSpeedsValueSaysWhoseSpeedAStepChanges() {
+        let (model, reader) = makeModel()
+        reader.playbackLayers = [
+            PlaybackLayer(place: .folder(UUID()), name: "Field Notes", choices: PlaybackChoices(speed: 200))
+        ]
+        XCTAssertEqual(
+            model.description(of: .speed)?.value,
+            "\(Int(reader.speechService.wordsPerMinute)) words per minute, for the folder Field Notes"
+        )
+
+        reader.keepsOwnPlayback = true
+        model.adjustSpeed(up: true)
+        XCTAssertEqual(
+            model.description(of: .speed)?.value,
+            "\(Int(reader.speechService.wordsPerMinute)) words per minute, for this book only"
+        )
+        XCTAssertEqual(posted, [])
+    }
+
     // MARK: - The Sleep Timer Under Play (FR55)
 
     /// The Sleep Timer's Reset Timer starts the running timer again at its

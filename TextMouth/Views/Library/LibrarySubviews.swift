@@ -372,6 +372,11 @@ struct TimeRemainingBar: View {
     /// default, where it lists none, and the bar then counts the books
     /// alone. A feed's episodes and articles are never among `books`.
     var feedCount: Int = 0
+    /// The feeds, folders, and Reading List whose own speeds count for the
+    /// books around them (FR23).
+    var places: PlaybackPlaces = .none
+    /// Whether `books` are the Reading List's, whose own speed counts first.
+    var fromReadingList = false
 
     /// The figures of the books' times left, kept between redraws: a redraw
     /// when a reader moves estimates only the books readers have open
@@ -379,7 +384,10 @@ struct TimeRemainingBar: View {
     @State private var tally = TimeRemainingTally()
 
     var body: some View {
-        let sum = tally.sum(of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
+        let sum = tally.sum(
+            of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions,
+            places: places, fromReadingList: fromReadingList
+        )
         // Built once for the bar's text and its label.
         let counted = countText
         if sum.known > 0 || sum.unknown > 0 || feedSummary != nil || feedCount > 0 {
@@ -468,7 +476,10 @@ struct TimeRemainingBar: View {
 
     /// What VoiceOver says for the whole bar, as its body sets it.
     var summaryAccessibilityLabel: String {
-        let sum = TimeRemainingTally.sum(of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
+        let sum = TimeRemainingTally.sum(
+            of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions,
+            places: places, fromReadingList: fromReadingList
+        )
         return accessibilityLabel(for: sum, counting: countText)
     }
 
@@ -598,9 +609,11 @@ struct BookRow: View {
     /// shows the book's title as written. The book keeps its title.
     var shownTitle: String? = nil
     var isOpenInWindow: Bool = false
+    /// The speed a book read aloud with none of its own plays at here, which
+    /// its time left is figured at: its feed's or folder's, or the global one
+    /// (`PlaybackPlaces.speeds(around:fromReadingList:wpm:defaultAudioSpeed:)`).
     var wpm: Double = 200
-    /// The speed an audiobook with none of its own plays at, which its time
-    /// left is figured at (FU33).
+    /// The speed an audiobook with none of its own plays at, likewise (FU33).
     var defaultAudioSpeed: Double = AudioSpeed.normal
     var isEditMode: Bool = false
     var isEditSelected: Bool = false

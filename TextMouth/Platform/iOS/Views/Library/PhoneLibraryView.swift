@@ -509,11 +509,15 @@ struct PhoneLibraryView: View {
         { action in
             // A menu or rotor action can outlive the mode that offered it.
             guard rows.editSelection == nil || action.availableWhileEditing else { return }
+            // The Reading List's own speed counts for the time left there.
+            let fromList = rows.location.keepsItsOwnOrder
             switch action {
             case .spokenInfo(let detail):
-                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings, fromReadingList: fromList)
             case .spokenInfoFromMenu(let detail):
-                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings, afterMenu: true)
+                PhoneSpeakInfo.shared.press(
+                    detail, onRow: row, in: library, settings: model.settings, fromReadingList: fromList, afterMenu: true
+                )
             default:
                 own(action)
             }
@@ -1373,14 +1377,16 @@ struct PhoneLibraryView: View {
         }
     }
 
-    /// Opens the settings of `target`, a folder's or a feed's, as the bottom
-    /// bar's button and a folder row's command both ask. Focus returns to
-    /// `opener` once the sheet has closed, whichever of the two it was.
+    /// Opens the settings of `target`, a folder's, a feed's, or the Reading
+    /// List's, as the bottom bar's button, a folder row's command, and the
+    /// keyboard's ask. Focus returns to `opener` once the sheet has closed,
+    /// whichever it was.
     private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus?) {
         LibraryFolderSettingsTarget.open(
             target,
             showFeedInfo: { openFeedInfo($0, from: opener) },
             showFolderSettings: { open(.folder(.settings($0)), from: opener) },
+            showReadingListSettings: { open(.readingListOptions, from: opener) },
             announce: { PhoneAnnouncer.say($0) }
         )
     }

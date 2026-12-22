@@ -677,6 +677,33 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertTrue(eventually { ended == 1 }, "The hold never ended, or ended twice")
     }
 
+    /// A Play that wakes the app reads the book from the Reading List again
+    /// when it was read from it as the app was left, and so at the list's own
+    /// speed (FR23); a book kept as any book stays one.
+    func testARemotePlayReadsTheBookAsItWasRead() throws {
+        let world = try makeIntegrationWorld("PhoneRemoteList")
+        preserveLastOpenedBook()
+        let book = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5, 5])
+        world.library.library.readingList = ReadingList(bookIDs: [book.id])
+        world.library.setPlaybackScope(PlaybackScope(audio: PlaybackChoices(speed: 2)), of: .readingList)
+        world.settings.defaultAudioSpeed = 1.2
+        ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+
+        for (fromList, speed) in [(true, 2), (false, 1.2)] {
+            let preferences = makeSandboxedPreferences("PhoneRemoteList\(fromList)")
+            preferences.set(book.id.uuidString, forKey: PhoneSession.reopenBookKey)
+            preferences.set(fromList, forKey: PhoneSession.reopenFromReadingListKey)
+            let session = makeSession(in: world, preferences: preferences)
+
+            XCTAssertTrue(session.togglePlayPauseFromAnywhere())
+
+            let reader = try XCTUnwrap(session.reader)
+            XCTAssertEqual(reader.isOpenedFromReadingList, fromList)
+            XCTAssertEqual(reader.audioSpeed, speed, accuracy: 0.001)
+            session.closeReader()
+        }
+    }
+
     /// A Play with no book to open begins no hold that is left running.
     func testARemotePlayWithNoBookInReachLeavesNoHold() throws {
         let world = try makeIntegrationWorld("PhoneRemoteNoHold")

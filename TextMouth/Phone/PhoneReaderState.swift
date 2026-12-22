@@ -468,4 +468,10 @@ struct PhoneReaderState: Equatable {
     /// episode or article in its feed (`Book.hasReadOnlyBookInfo`), which
     /// Book Info's hint says, as the Mac's reader button's label does.
     var hasReadOnlyBookInfo: Bool = false
+    /// Whether a feed, a folder, or the Reading List around the book has
+    /// settings of its own, so that Speed's value says whose speed a step
+    /// changes (FR23).
+    var liesInAPlace: Bool = false
+    /// The place whose speed a step changes; nil when it is the book's own.
+    var playbackOwner: PlaybackLayer?
 }

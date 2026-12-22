@@ -118,13 +118,16 @@ final class IntegrationWorld {
     ///     gives the readers it puts in one window, as a window gives each
     ///     book it shows (`ReaderWindowContent`); nil gives the reader the
     ///     default (`ReaderViewModel.init(sleepTimer:)`).
+    ///   - readingListRequests: Where the reader finds that its book is opened
+    ///     from the Reading List; nil uses the app's shared store.
     func openReader(
         for book: Book,
         renderScheduler: (any SpeechRenderScheduling)? = nil,
         nowPlaying: NowPlayingService? = nil,
         loadQueue: DispatchQueue? = nil,
         cloud: ReaderCloudServices? = nil,
-        sleepTimer: SleepTimerService? = nil
+        sleepTimer: SleepTimerService? = nil,
+        readingListRequests: ReadingListOpenRequests? = nil
     ) -> ReaderViewModel {
         let reader = ReaderViewModel(
             book: book,
@@ -132,6 +135,7 @@ final class IntegrationWorld {
             settingsViewModel: settings,
             substitutionService: TextSubstitutionService(rules: []),
             autoplayRequests: autoplayRequests,
+            readingListRequests: readingListRequests,
             notificationCenter: notifications,
             renderScheduler: renderScheduler,
             cloud: cloud,

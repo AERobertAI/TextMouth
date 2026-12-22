@@ -358,7 +358,17 @@ final class ReaderViewModel: ObservableObject {
     /// reached through the list by a book that continued to it. Nil while it
     /// does not, as for a book opened any other way, even one in the list.
     /// Set only by ReaderViewModel+ReadingList.
-    @Published var readingListPlace: ReadingListPlace?
+    @Published var readingListPlace: ReadingListPlace? {
+        didSet {
+            // The list's own voice, speed, and pitch count only while the
+            // book is read from it (FR23).
+            if (oldValue == nil) != (readingListPlace == nil) { followPlaybackPlaces() }
+        }
+    }
+    /// The places around the book whose own voice, speed, and pitch count for
+    /// it, nearest first (FR23); none while no feed, folder, or list has any.
+    /// Set only by ReaderViewModel+PlaybackScope.
+    @Published var playbackLayers: [PlaybackLayer] = []
     /// Whether this reader has told the library that it rests on its finished
     /// book, read from the reading list, so a finished book the list is to
     /// drop stays on it until this reader moves on or closes
@@ -957,14 +967,17 @@ final class ReaderViewModel: ObservableObject {
             currentCharacterOffset = pos.characterOffset
         }
 
-        // Apply per-book voice/speed/pitch overrides (never an audio multiplier)
-        applyLocalSpeechOverrides()
-
         setupCallbacks()
         setupNotifications()
         observeSpokenAudioSettings()
         observeLibraryUpdates()
         observeReadingList()
+        // Once the list is claimed, whose own settings may count.
+        libraryViewModel.playbackScopes.$places
+            .sink { [weak self] in self?.followPlaybackPlaces($0) }
+            .store(in: &cancellables)
+        // Apply per-book voice/speed/pitch overrides (never an audio multiplier)
+        applyLocalSpeechOverrides()
         observeSyncedReadingStates()
         observeLibrarySearchJumps()
         observeSleepTimerHandOvers()
@@ -976,11 +989,12 @@ final class ReaderViewModel: ObservableObject {
             setupAudioCallbacks()
             // Audio books keep their multiplier in `localWPM`. Restore it
             // clamped and snapped, exactly as the player and estimates use it;
-            // a book with none follows the global default (FR71). The pitch,
+            // a book with none follows its feed's, its folder's, or the
+            // Reading List's (FR23), or the global default (FR71). The pitch,
             // kept in `localPitch`, likewise (FR81): the player keeps it for
             // every file it loads.
-            audioSpeed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
-            audioPitch = book.effectiveAudioPitch(fallback: settingsViewModel.defaultAudioPitch)
+            audioSpeed = audioSpeedInForce
+            audioPitch = audioPitchInForce
             audioPlaybackService.setPitch(audioPitch)
         }
 

@@ -1303,22 +1303,28 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         localVoiceID != nil || localWPM != nil || localPitch != nil
     }
 
-    struct LocalVoiceSettings: Equatable {
-        var voiceID: String? = nil
-        var wordsPerMinute: Double? = nil
-        var pitch: Double? = nil
+    /// The voice, speed, and pitch this book keeps of its own, together: what
+    /// a reader sets, and what Save to Global Settings copies. The speed is in
+    /// words a minute, or a multiple for an audiobook (`PlaybackKind`).
+    var localVoiceSettings: PlaybackChoices {
+        get { PlaybackChoices(voiceID: localVoiceID, speed: localWPM, pitch: localPitch) }
+        set {
+            localVoiceID = newValue.voiceID
+            localWPM = newValue.speed
+            localPitch = newValue.pitch
+        }
     }
 
-    /// Snapshot used when copying this book's overrides into global settings.
-    var localVoiceSettings: LocalVoiceSettings {
-        LocalVoiceSettings(voiceID: localVoiceID, wordsPerMinute: localWPM, pitch: localPitch)
+    /// Whether this book keeps a setting of its own of the kind it plays as,
+    /// so that a change made while reading it changes the book alone (FR23).
+    /// An audiobook's voice is none: only "Where Am I?" speaks in it.
+    var keepsOwnPlayback: Bool {
+        format.isAudio ? localWPM != nil || localPitch != nil : hasLocalVoiceSettings
     }
 
     /// Remove all per-book voice overrides atomically from the model.
     mutating func clearLocalVoiceSettings() {
-        localVoiceID = nil
-        localWPM = nil
-        localPitch = nil
+        localVoiceSettings = PlaybackChoices()
     }
 
     /// The metadata the library's and the reader's metadata editors change:
