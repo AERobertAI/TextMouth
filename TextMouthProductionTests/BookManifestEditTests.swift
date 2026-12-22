@@ -663,14 +663,17 @@ final class BookManifestEditTests: XCTestCase {
 
     /// An open reader shows the new headings at once, its cursor on the
     /// same track at the same time, its chapter files in the new order, and
-    /// saves its place there; nothing starts playing.
+    /// saves its place there, dated just after its listening, since an edit is
+    /// none (B197); nothing starts playing.
     func testAnOpenReaderShowsTheNewHeadingsWithItsCursorOnItsTrack() async throws {
         let world = try makeIntegrationWorld("Edit Manifest Open Reader")
-        let book = try world.makeSilentAudioBook(title: "Harbour Soundings", trackDurations: [0.4, 0.4, 0.4])
+        let offset = AudioBookParser.characterOffset(forTime: 0.3)
+        var listened = ReadingPosition(chapterIndex: 2, characterOffset: offset)
+        listened.lastUpdated = Date(timeIntervalSince1970: 1_790_000_000)
+        let book = try world.makeSilentAudioBook(title: "Harbour Soundings", trackDurations: [0.4, 0.4, 0.4], savedPosition: listened)
         let reader = world.openReader(for: book)
         let files = try await loadedTrackFiles(of: reader, count: 3)
-        let offset = AudioBookParser.characterOffset(forTime: 0.3)
-        reader.navigateTo(chapterIndex: 2, characterOffset: offset)
+        XCTAssertEqual(reader.currentChapterIndex, 2, "The reader did not open at its place")
         let editor = makeEditor()
         defer { editor.editor.endAll() }
         let announcements = AnnouncementCapture()
@@ -687,7 +690,9 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(reader.currentCharacterOffset, offset, "The cursor left its time")
         XCTAssertEqual(reader.audioChapterFiles.map(resolvedPath), [files[2], files[0], files[1]])
         XCTAssertFalse(reader.isCurrentlyPlaying, "The edit started playback")
-        XCTAssertEqual(world.library.bookByID(book.id)?.readingPosition?.chapterIndex, 0, "The reader's place was not saved on its track")
+        let saved = try XCTUnwrap(world.library.bookByID(book.id)?.readingPosition)
+        XCTAssertEqual(saved.chapterIndex, 0, "The reader's place was not saved on its track")
+        XCTAssertEqual(saved.lastUpdated, ReadingPosition.nextDate(after: listened.lastUpdated), "The edit was taken for listening")
     }
 
     /// A playing reader plays on in the same file, on the same player, in

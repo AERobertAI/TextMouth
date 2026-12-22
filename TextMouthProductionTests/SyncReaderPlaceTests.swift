@@ -39,11 +39,16 @@ final class SyncReaderPlaceTests: XCTestCase {
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: SettingsViewModel(initializeServices: false)
         )
-        let chapters = texts.enumerated().map { Chapter(title: "Part \($0.offset + 1)", text: $0.element, headings: []) }
-        reader.content = DocumentContent(title: book.title, author: book.author, chapters: chapters)
+        reader.content = content(texts, of: book)
         reader.isLoading = false
         addTeardownBlock { @MainActor in reader.close() }
         return (reader, library, book)
+    }
+
+    /// The text of `book` with the chapters `texts`.
+    private func content(_ texts: [String], of book: Book) -> DocumentContent {
+        let chapters = texts.enumerated().map { Chapter(title: "Part \($0.offset + 1)", text: $0.element, headings: []) }
+        return DocumentContent(title: book.title, author: book.author, chapters: chapters)
     }
 
     /// The reading state of `book` with its place at `offset` of chapter 1,
@@ -269,6 +274,25 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(announcements, [])
         reader.savePositionIfMoved()
         XCTAssertEqual(library.bookByID(book.id)?.readingState, state)
+    }
+
+    /// The book is read again while a reader at rest shows it: the cursor goes
+    /// with its words, and the place keeps its date, since nobody has read on
+    /// (B197).
+    func testATextReadAgainKeepsThePlacesDate() throws {
+        let (reader, library, book) = makeReader(showing: MillBook.chapters)
+        reader.currentCharacterOffset = try Phrase.offset(of: "spirit level", in: MillBook.millrace)
+        reader.savePosition()
+        let read = try XCTUnwrap(library.bookByID(book.id)?.readingPosition)
+
+        let rained = MillBook.millrace.replacingOccurrences(of: "By noon", with: "It had rained all February. By noon")
+        reader.showEditedText(content([rained] + MillBook.chapters.dropFirst(), of: book))
+
+        XCTAssertEqual(reader.currentCharacterOffset, try Phrase.offset(of: "spirit level", in: rained))
+        XCTAssertNotEqual(reader.currentCharacterOffset, read.characterOffset)
+        let saved = try XCTUnwrap(library.bookByID(book.id)?.readingPosition)
+        XCTAssertEqual(saved.characterOffset, reader.currentCharacterOffset)
+        XCTAssertEqual(saved.lastUpdated, read.lastUpdated)
     }
 
     /// Another book's state is not this reader's business.
