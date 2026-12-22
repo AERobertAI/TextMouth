@@ -143,6 +143,23 @@ final class SyncRuleDeviceTests: XCTestCase {
         }
     }
 
+    /// Reset to Defaults on one device brings each standard rule back on the other, in its place and turned on, and
+    /// takes the rules added on either.
+    func testAResetReachesTheOtherDevice() async throws {
+        let (world, mac, phone) = try makeDevices()
+        mac.service.addRule(bree)
+        mac.service.removeRule(id: mac.service.rules[1].id)
+        mac.service.toggleRule(id: mac.service.rules[3].id)
+        for device in [mac, phone] { try await device.sync(in: world.folder) }
+        XCTAssertFalse(SyncRules(text: phone.service.rules).isStandard)
+
+        phone.service.resetToDefaults()
+        for device in [phone, mac] { try await device.sync(in: world.folder) }
+        XCTAssertTrue(SyncRules(text: mac.service.rules).isStandard)
+        let sentByTheMac = try await mac.unsent()
+        XCTAssertEqual(sentByTheMac, 0)
+    }
+
     /// The same rule changed on both before they met stands on both in both versions, and is named there until one of
     /// them is deleted.
     func testTheSameRuleChangedOnBothIsNamedOnBoth() async throws {

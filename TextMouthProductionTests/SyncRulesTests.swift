@@ -265,7 +265,7 @@ final class SyncRulesTests: XCTestCase {
 
         XCTAssertEqual(SyncRules.namesOfVersions(versions, among: Self.standard + doctors + towns), ["Dr.", "Bree"])
         XCTAssertEqual(SyncRules.namesOfVersions(versions, among: doctors + towns.dropLast(2)), ["Dr."])
-        XCTAssertEqual(SyncRules.namesOfVersions(versions, among: Self.standard), [])
+        XCTAssertEqual(SyncRules.namesOfVersions(versions, among: Self.standard + [doctors[0], doctors[0]]), [])
         XCTAssertEqual(SyncRules.namesOfVersions([], among: doctors), [])
 
         let set = try TranscriptCleanupRuleSet.decoded(Data(#"""

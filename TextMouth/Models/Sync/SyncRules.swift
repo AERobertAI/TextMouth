@@ -414,10 +414,11 @@ struct SyncRules: Equatable, Sendable {
     ) -> [String] {
         // Most lists have none, and a long list's IDs take a moment to make.
         guard !versions.isEmpty else { return [] }
-        let ids = rules.map(id)
+        // Where each rule stands first: the same rule twice is no second version.
+        let places = Dictionary(rules.indices.map { (id(rules[$0]), $0) }, uniquingKeysWith: { first, _ in first })
         return versions.compactMap { version in
-            let places = ids.indices.filter { version.contains(ids[$0]) }
-            return places.count > 1 ? name(rules[places[0]]) : nil
+            let standing = version.compactMap { places[$0] }
+            return standing.count > 1 ? standing.min().map { name(rules[$0]) } : nil
         }
     }
 }
