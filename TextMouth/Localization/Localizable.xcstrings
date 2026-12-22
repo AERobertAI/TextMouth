@@ -283310,7 +283310,7 @@
       }
     },
     "feedBookUse.replacingIt" : {
-      "comment" : "What the listener tried, inside the sentence that says why Replace Existing waits: \"is being transcribed, and replacing it now would lose the transcript\". \"It\" is the book, the library's copy. Written as a phrase that can follow \"and\" and start a clause.",
+      "comment" : "What the listener tried, inside the sentence that says why Replace Existing or Reload from Web waits: \"is being transcribed, and replacing it now would lose the transcript\". \"It\" is the book, the library's copy. Written as a phrase that can follow \"and\" and start a clause.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

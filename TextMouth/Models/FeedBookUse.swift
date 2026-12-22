@@ -76,9 +76,10 @@ enum FeedBookUse: Equatable, Sendable {
         InterfaceText.line("feedBookUse.deletingItsDownload", "deleting its download")
     }
 
-    /// The action Replace Existing (ST04) names in the clause.
+    /// The action Replace Existing (ST04) names in the clause, and so does
+    /// Reload from Web, which replaces the book's copy too.
     static var replacingIt: String {
-        // Translators: What the listener tried, inside the sentence that says why Replace Existing waits: "is being transcribed, and replacing it now would lose the transcript". "It" is the book, the library's copy. Written as a phrase that can follow "and" and start a clause.
+        // Translators: What the listener tried, inside the sentence that says why Replace Existing or Reload from Web waits: "is being transcribed, and replacing it now would lose the transcript". "It" is the book, the library's copy. Written as a phrase that can follow "and" and start a clause.
         InterfaceText.line("feedBookUse.replacingIt", "replacing it")
     }
 
