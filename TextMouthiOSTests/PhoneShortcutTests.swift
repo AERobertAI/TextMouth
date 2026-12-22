@@ -754,6 +754,11 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(PhoneShortcuts.rowActions[.removeFromLibrary], .remove)
         XCTAssertTrue(PhoneShortcuts.recording.isDisjoint(with: PhoneShortcuts.reader))
         XCTAssertFalse(PhoneShortcuts.library.contains(.showSleepTimer))
+        // Headings has one key of its own, which can be changed but works nowhere else (FR119).
+        XCTAssertEqual(PhoneShortcuts.headings, [.goToCurrentHeading])
+        XCTAssertFalse(PhoneShortcuts.reader.union(PhoneShortcuts.library).contains(.goToCurrentHeading))
+        XCTAssertTrue(PhoneShortcutSettings.actions.contains(.goToCurrentHeading))
+        XCTAssertTrue(PhoneShortcuts.scopes(for: .goToCurrentHeading).isEmpty)
         XCTAssertEqual(PhoneShortcuts.scopes(for: .speakInfo), [.app, .library, .reader])
         XCTAssertTrue(PhoneShortcuts.scopes(for: .newFolder).isEmpty)
         XCTAssertTrue(PhoneShortcuts.library.isSuperset(of: [.goForward, .toggleEditMode, .goBack]))
