@@ -1939,7 +1939,7 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
  *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right.
  * - A mark between letters, the same, in uncontracted EBAE and after a letter
  *   sign, where nothing is contracted: "x,y" ⠰⠭⠂⠽, "5a.m." ⠼⠑⠰⠁⠲⠍⠲ (13.2).
- *   Elsewhere it is "ea", "bb", "cc", or "ff", but for one before a hyphen,
+ *   Elsewhere it is "ea", "bb", "cc", or "ff", but for those before a hyphen,
  *   ""yes"-man", and the full stop: "p.12" (17.5a), and `is_full_stop`.
  * - A semicolon after a round bracket (`is_semicolon_after_bracket`).
  * - A round bracket ⠶, a 7 or "gg", beside a number, as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and
@@ -1947,8 +1947,10 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
  *   contracted EBAE beside a hyphen and where `is_bracket_among_letters` says
  *   so; but for the one that begins a word.
  * - A hyphen ⠤ that begins a number, "com" before "ble", "-5"; one after a
- *   mark, since "com" only begins a word (7.6), "(a)-b"; and the dollar sign
- *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)".
+ *   mark, since "com" only begins a word (7.6), "boys'-man"; and the dollar sign
+ *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)". After a mark that
+ *   has a cell of its own liblouis reads ⠤ right, and a short word before the two as a
+ *   word, ""it"-girl", which was ""x"-girl" with two such cells.
  */
 static widechar
 mark_inside_word(const widechar *cells, int start, int i, int end, int n, const word_part *part, int contracted,
@@ -2005,8 +2007,10 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 	if (mark == CELL_36) {
 		/* "com" never comes before "gg", so ⠤⠶ begins "-(e)s". */
 		int is_before_bracket = next == CELL_2356 && i + 2 < end;
-		int follows_mark = contracted && is_trailing_mark(before) && !opens_word(cells, start, i) &&
-				is_before_hyphen(cells, i, end);
+		/* A word with a number is a reference, with letters after its hyphen: "30.a.-f.". */
+		int is_read_right = is_after && numbers->number_end < 0;
+		int follows_mark = contracted && is_trailing_mark(before) && !is_read_right &&
+				!opens_word(cells, start, i) && is_before_hyphen(cells, i, end);
 		return before != mark && (follows_mark || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;
 	}
 	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))

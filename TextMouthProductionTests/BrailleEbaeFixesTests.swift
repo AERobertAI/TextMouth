@@ -186,6 +186,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// After a word's letters the marks alone are cells of TextMouth's own, and the hyphen
+    /// after them stays ⠤: liblouis reads a short word before them as a word then, as it
+    /// does before a blank. With a cell of its own for the hyphen too it read ""x"-girl".
+    func testAShortWordBeforeAMarkAndAHyphenIsAWord() throws {
+        try assertFixed([
+            ("! 8X0-GIRL", "the \"it\"-girl"), ("8S0-CALL$", "\"so\"-called"), ("7AF7-!", "(after)-the"), ("8D40-GO", "\"do.\"-go"),
+            ("78X607-MAN", "(\"it!\")-man"),
+        ])
+    }
+
     /// The signs of money alone have dot 4 before them (the manual, 13.1b and
     /// 13.1e); liblouis read "the £" as "the `like". Beside a letter ⠈ is that
     /// letter's accent.
