@@ -49,6 +49,7 @@ final class LostPackageTests: XCTestCase {
             book.readingPosition = ReadingPosition(characterOffset: 120, globalCharacterOffset: 120)
             book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 28, label: "Harbour lights")]
             book.localWPM = 275
+            book.epubISBN = "9780000000002"
             let file = FileFingerprint(stamp: FileStamp(byteCount: 9, modificationTimeNanoseconds: 1), digest: "a file")
             book.contentAnalysisFields = Book.ContentAnalysisFields(
                 totalWordCount: 900, totalCharacterCount: 5_000, audioDuration: nil, contentIndexVersion: "1",
@@ -581,7 +582,8 @@ final class LostPackageTests: XCTestCase {
     }
 
     /// The row takes what the sync folder holds by now, which another device may have changed: the format, the counts, and
-    /// the checksum, unless another book here has that one, since the library lists one book for each.
+    /// the checksum, unless another book here has that one, since the library lists one book for each. The ISBN of the file
+    /// that was here goes with it.
     func testTheRowTakesTheFilesAsTheSyncFolderHasThem() async throws {
         let world = try makeWorld()
         let changed = try world.addBook("Changed", lost: true), sameFile = try world.addBook("Same File", lost: true)
@@ -598,6 +600,7 @@ final class LostPackageTests: XCTestCase {
             let row = try XCTUnwrap(world.model.bookByID(book.id))
             XCTAssertEqual(row.format, .epub, book.title)
             XCTAssertEqual(row.totalWordCount, 1_200, book.title)
+            XCTAssertNil(row.epubISBN, book.title)
         }
         XCTAssertEqual(world.model.library.books.map(\.md5Hash), ["new-file", sameFile.md5Hash, there.md5Hash])
     }

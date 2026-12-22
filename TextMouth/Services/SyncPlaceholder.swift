@@ -151,6 +151,9 @@ extension Book {
     ///   since the library lists one book for each.
     mutating func takeFiles(of content: SyncContent, checksumIsFree: Bool) {
         format = content.format
+        // Read from another file, the ISBN would make another edition a copy in Find Duplicate Books, which reads the new
+        // file's once the row has none.
+        if md5Hash != content.md5Hash { epubISBN = nil }
         if checksumIsFree, !content.md5Hash.isEmpty { md5Hash = content.md5Hash }
         totalWordCount = content.totalWordCount ?? totalWordCount
         audioDuration = content.audioDuration ?? audioDuration
