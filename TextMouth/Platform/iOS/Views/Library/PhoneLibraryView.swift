@@ -401,7 +401,7 @@ struct PhoneLibraryView: View {
                 Button(PhoneAppWording.close, role: .cancel) {}
             }
         } message: { shown in
-            Text(shown.message(syncIsOn: SyncCenter.shared.status.isOn))
+            Text(shown.message(syncIsOn: SyncCenter.shared.status.isOn, in: library))
         }
     }
 
@@ -1128,12 +1128,10 @@ struct PhoneLibraryView: View {
         typing.observedFocus { .init(inSearchField: searchFieldFocused, target: focus) }
     }
 
-    /// Prefer a just-typed row while VoiceOver catches up to the scroll.
+    /// The row a key acts on now. Read it only at a key press, since it
+    /// reads the focus of the list's own rows (B140).
     private var keyboardRow: PhoneRowID? {
-        guard !typing.missed else { return nil }
-        if let reached = typing.reached { return reached }
-        if case .row(let id) = focus { return id }
-        return nil
+        typing.row(focus: focus, voiceOverOn: UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject)
     }
 
     /// Cancel any delayed focus before another screen, field or list takes over.
@@ -1260,9 +1258,10 @@ struct PhoneLibraryView: View {
             case .note: return nil
             }
         }
-        guard let row = rows.sections.lazy.flatMap({ $0.rows }).first(where: { $0.id == id }),
-              let choice = PhoneShortcuts.rowChoice(action, on: id, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }),
-              PhoneLibraryOffer.actions(on: row, editing: bar != nil).contains(where: { $0.action == choice }) else { return nil }
+        guard let row = rows.row(id),
+              let choice = PhoneShortcuts.rowCommand(
+                  action, on: row, editing: bar != nil, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }
+              ) else { return nil }
         return {
             performing(on: row) { command in
                 switch id {
@@ -1455,7 +1454,12 @@ struct PhoneLibraryView: View {
             return
         }
         let neighbor = rows.neighbor(of: .book(book.id))
+        let follow = rows.row(.book(book.id)).flatMap {
+            PhoneFeedFocusRequest.following(removalOf: book, from: $0, among: rows.rowIDs)
+        }
         if let downloadReport = library.removeBooksAndDelete([book]) {
+            // Command-Delete leaves VoiceOver where the row's own Delete Download does (`feedRowsChanged(to:)`).
+            feedFocus = follow
             PhoneLibraryEdit.announceResult(downloadReport)
             rows.rebuild()
             return

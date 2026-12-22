@@ -130,6 +130,68 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(window.permits(.keyboardT, flags: [.command, .shift], at: 5))
     }
 
+    /// Command-Slash opens its list while the key is still down, and the
+    /// list can keep the release from the window. The key then stayed
+    /// taken, and the next Command-Slash counted as a repeat and did
+    /// nothing (B168). The application shows the window each release
+    /// before UIKit delivers it, which must be enough to free the key.
+    func testAReleaseThatOnlyTheApplicationSeesFreesTheKey() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = MagicTapWindow(windowScene: scene)
+        let first = CommandSlash(.began, at: 1)
+        _ = window.beforeKeyDispatch(first.event)
+        XCTAssertTrue(window.permits(first))
+        let second = CommandSlash(.began, at: 4)
+        XCTAssertFalse(window.permits(second), "No release was seen, and yet the key is free")
+
+        // The release reaches the application alone. Nothing calls the window's pressesEnded.
+        _ = window.beforeKeyDispatch(CommandSlash(.ended, at: 1.1).event)
+        _ = window.beforeKeyDispatch(second.event)
+        XCTAssertTrue(window.permits(second), "The second press still counts as a repeat of the first")
+    }
+
+    /// One stage of a hardware press of Command-Slash, as the application
+    /// gets it from UIKit, which has not given it a window yet.
+    private final class CommandSlash: UIPress {
+        /// The key, held with Command.
+        private final class Slash: UIKey {
+            override var keyCode: UIKeyboardHIDUsage { .keyboardSlash }
+            override var modifierFlags: UIKeyModifierFlags { .command }
+            override var characters: String { "/" }
+            override var charactersIgnoringModifiers: String { "/" }
+        }
+
+        /// The event that brings this one press.
+        private final class Event: UIPressesEvent {
+            private let press: UIPress
+            override var allPresses: Set<UIPress> { [press] }
+
+            /// Holds `press`, as UIKit's event holds its presses.
+            init(_ press: UIPress) {
+                self.press = press
+                super.init()
+            }
+        }
+
+        private let stage: UIPress.Phase
+        private let time: TimeInterval
+        private let slash: UIKey
+        override var phase: UIPress.Phase { stage }
+        override var timestamp: TimeInterval { time }
+        override var key: UIKey? { slash }
+
+        /// The key going down or coming up at `time`, in seconds.
+        @MainActor init(_ stage: UIPress.Phase, at time: TimeInterval) {
+            self.stage = stage
+            self.time = time
+            slash = Slash()
+            super.init()
+        }
+
+        /// What `PhoneApplication.sendEvent` would be given for it.
+        @MainActor var event: UIPressesEvent { Event(self) }
+    }
+
     /// UIKit can omit the flags on a key even when the app saw the
     /// modifier go down. Wait for its release before treating Escape as bare.
     func testObservedModifiersBlockEscapeEvenWithEmptyFlags() {
@@ -523,6 +585,38 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(navigation.shouldEnd(from: match, to: between, scrolling: false))
         XCTAssertTrue(navigation.shouldEnd(from: match, to: before, scrolling: false))
         XCTAssertTrue(navigation.shouldEnd(from: match, to: field, scrolling: true))
+    }
+
+    /// After a return the focus state can name the row left last while
+    /// VoiceOver stands on Back, the title or a heading (B104). No key may
+    /// act on that row: Command-Delete would ask about a book the listener
+    /// isn't on, or delete it without asking.
+    func testNoKeyActsOnARowThatVoiceOverIsNotOn() {
+        let left = PhoneRowID.book(UUID())
+        let typed = PhoneRowID.book(UUID())
+        let bar = UINavigationBar()
+        let list = UIView()
+        // An accessibility element doesn't keep its container alive.
+        defer { withExtendedLifetime((bar, list)) {} }
+        let back = UIAccessibilityElement(accessibilityContainer: bar)
+        let heading = UIAccessibilityElement(accessibilityContainer: list)
+        heading.accessibilityTraits = .header
+        let row = UIAccessibilityElement(accessibilityContainer: list)
+        var navigation = PhoneTitleNavigation()
+        XCTAssertEqual(navigation.row(focus: .row(left), voiceOverOn: row), left)
+        XCTAssertEqual(navigation.row(focus: .row(left), voiceOverOn: nil), left, "UIKit names no element, so the focus state decides")
+        XCTAssertNil(navigation.row(focus: .row(left), voiceOverOn: back), "VoiceOver is on Back")
+        XCTAssertNil(navigation.row(focus: .row(left), voiceOverOn: heading), "VoiceOver is on a heading")
+        XCTAssertNil(navigation.row(focus: .continueRow, voiceOverOn: row))
+
+        // A title just typed has its row at once, before VoiceOver has followed the scroll. A miss has none.
+        func type(_ character: String) -> Bool {
+            navigation.type(character, at: 1, revision: 1, selection: nil, articles: .partOfTitle) { [TypedRow(id: typed, name: "Book")] }
+        }
+        XCTAssertTrue(type("b"))
+        XCTAssertEqual(navigation.row(focus: .row(left), voiceOverOn: back), typed)
+        XCTAssertTrue(type("z"))
+        XCTAssertNil(navigation.row(focus: .row(left), voiceOverOn: row), "“bz” begins no title")
     }
 
     /// Installing and refreshing the bridge before a key press must leave

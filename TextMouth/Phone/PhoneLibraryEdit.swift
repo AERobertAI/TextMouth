@@ -158,23 +158,20 @@ extension PhoneLibraryEdit {
         )
     }
 
-    /// The open reader follows a move and closes before an ordinary book's
-    /// deletion. A feed download in use keeps the feed's refusal. Leave an
-    /// export or transcription alone even if the book is also open. A cloud
-    /// placeholder moves intact to Recently Deleted. Ordinary folder moves
-    /// still wait for the files. A mixed move leaves feed downloads in place.
+    /// The open reader follows a move and closes before a deletion, a feed
+    /// download's too (B184). Leave an export or transcription alone even if
+    /// the book is also open. A cloud placeholder moves intact to Recently
+    /// Deleted. Ordinary folder moves still wait for the files. A mixed move
+    /// leaves feed downloads in place.
     static func fileRefusal(
         for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
-        open: Set<UUID> = [], cloud: (UUID) -> BookCloudState?
+        cloud: (UUID) -> BookCloudState?
     ) -> String? {
         if moving && books.allSatisfy(\.isFeedItem) {
             return LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title))
         }
         var missing: [String] = []
         for book in books where !moving || !book.isFeedItem {
-            if book.isFeedItem && open.contains(book.id) {
-                return FeedDownloadInUseError(title: book.title, use: .openInReader).sentence
-            }
             if book.id == transcribing { return TranscriptionError.busy(book.title).localizedDescription }
             if exporting.contains(book.id) { return TextEncodingWording.exportingRefusal(bookTitle: book.title) }
             switch cloud(book.id) {
@@ -374,9 +371,8 @@ extension PhoneLibraryRows {
         return question
     }
 
-    /// Answer a removal question once. Keep the feed service's
-    /// protection for an open episode before the library closes readers
-    /// through readerCloser, as for a single book. Let the shared
+    /// Answer a removal question once. The removal closes the readers of
+    /// what goes through readerCloser, as for a single book. Let the shared
     /// removal report name successes and failures together, then rebuild to
     /// keep only the failed, still-visible rows checked.
     func removeConfirmed(

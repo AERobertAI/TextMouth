@@ -10,7 +10,9 @@ import XCTest
 /// An item shows its keys as its second line, and iOS makes the one label
 /// VoiceOver reads from the two. No interface test can list VoiceOver actions,
 /// which name the same keys: `PhoneShortcutKeysTests` reads a control's.
-/// Nothing here presses a key or chooses a command that speaks.
+/// The test of an episode's row also presses the key its menu names. It types,
+/// so it runs only where nobody is listening (`requireSound`). No other test
+/// here presses a shortcut or chooses a command that speaks.
 ///
 /// **Two tests turn VoiceOver on**, to hear what it says for a menu's items
 /// and for the editor's buttons, whose hints nothing else can read. They
@@ -23,6 +25,13 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
     /// The moves that take VoiceOver past every item of the reader's Book
     /// Actions, eight for a book like this one, with a few to spare.
     private static let movesThroughTheMenu = 11
+    /// Launch arguments that give Remove from Library a key of the listener's
+    /// own, Shift-Command-Y, as the app's preferences keep it: data, which a
+    /// launch argument writes as `<` its bytes in hexadecimal `>`.
+    private static let ownRemovalKey: [String] = {
+        let record = #"{"Remove from Library":[{"key":"y","command":true,"option":false,"shift":true,"control":false}]}"#
+        return ["-keyboardShortcutEdits", "<\(record.utf8.map { String(format: "%02x", $0) }.joined())>"]
+    }()
     /// The keys of the two commands that end every menu of a book.
     private static let spokenInfo: [(name: String, keys: String?)] = [
         ("Speak Info", "Shift + Command + I"), ("Speak Full Info", "Shift + Command + I twice"),
@@ -80,6 +89,47 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         tap(actions, until: remove, in: app, what: "Book Actions with nothing checked")
         XCTAssertFalse(remove.isEnabled, "Remove is not dimmed with nothing checked:\n\(app.debugDescription)")
         assertItems([(nothingChecked, nil)], in: app)
+    }
+
+    /// A downloaded episode's row offers Delete Download in place of the
+    /// library's removal, and names that command's key with it (B162). The key
+    /// asks, then deletes the download, and the feed's folder goes on listing
+    /// the episode.
+    ///
+    /// The key is one of the listener's own: XCTest gets a letter with Command
+    /// to the app, but not every other key (FU78). Command-Delete, the key it
+    /// has by default, is `PhoneShortcutKeysTests`' to check.
+    func testADownloadedEpisodesRowNamesTheKeyThatDeletesItsDownload() throws {
+        try requireSound("Typing the feed's address, and sending the Library's keyboard shortcuts")
+        let app = try launchWithTheStandInFeed(arguments: Self.ownRemovalKey, environment: Self.keyboard)
+        let episode = try downloadTheNewestEpisode(in: app)
+
+        episode.press(forDuration: 1.5)
+        assertItems([("Delete Download", "Shift + Command + Y")], in: app)
+        keepScreenshot(of: app, named: "Downloaded episode's row with its keys")
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        XCTAssertTrue(
+            button(beginning: "Delete Download", in: app).waitForNonExistence(timeout: Self.patience),
+            "Escape left the row's menu open:\n\(app.debugDescription)"
+        )
+        try waitUntilStill(app)
+
+        // Without VoiceOver, the row a key acts on is the one that typing its title reached, marked as selected.
+        app.typeKey("a", modifierFlags: [])
+        let marked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: episode)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [marked], timeout: Self.patience), .completed,
+            "Typing “a” never reached the episode's row:\n\(app.debugDescription)"
+        )
+        app.typeKey("y", modifierFlags: [.command, .shift])
+        let question = app.alerts["Delete Download?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "The key asked nothing on the episode's row:\n\(app.debugDescription)")
+        question.buttons["Delete Download"].tap()
+        XCTAssertTrue(
+            button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app).appears(within: Self.patience),
+            "The episode is not listed as not downloaded:\n\(app.debugDescription)"
+        )
     }
 
     /// What VoiceOver says for the items of the reader's Book Actions: each

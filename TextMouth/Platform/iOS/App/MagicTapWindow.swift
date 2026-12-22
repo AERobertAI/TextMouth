@@ -1,3 +1,4 @@
+import Combine
 import GameController
 import TextMouthBase
 import UIKit
@@ -46,6 +47,9 @@ final class MagicTapWindow: UIWindow {
     /// The recorder, the active screen and the application fallback
     /// share one decision about each physical down.
     private var strokes = PhoneKeyPresses()
+
+    /// Hears the last keyboard go (`forgetKeysWithTheKeyboard(center:)`).
+    private var keyboardWatch: AnyCancellable?
 
     /// Only a sheet presented directly over the screen that handled a
     /// shortcut can inherit the shortcut's modifier flags.
@@ -230,6 +234,18 @@ final class MagicTapWindow: UIWindow {
     func resetHardwareKeys() {
         strokes = PhoneKeyPresses()
         shortcutPresenter = nil
+    }
+
+    /// Resets the keys from now on whenever GameController tells `center`
+    /// that the last keyboard has gone. One switched off, or whose battery
+    /// ends, with a key down may never send the release. VoiceOver's two
+    /// keys would then count as down and refuse every shortcut of the next
+    /// keyboard, until they were pressed and released again.
+    func forgetKeysWithTheKeyboard(center: NotificationCenter = .default) {
+        keyboardWatch = center.publisher(for: .GCKeyboardDidDisconnect)
+            // Which thread it tells on is not documented.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.resetHardwareKeys() }
     }
 
     /// Switching windows can also take a release away from this window.
@@ -495,3 +511,37 @@ struct PhoneKeyPresses {
         return true
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension MagicTapWindow {
+    /// Notes what a key going down meets, for an interface test whose key
+    /// did nothing (`PhoneLaunchRequest.keysVariable`, B168). `window` is the
+    /// app's window that has the keyboard, if one does. Call it before UIKit
+    /// delivers the key, and what it returns afterward, when a key that was
+    /// used has changed a screen. A release or a modifier alone has no note.
+    static func noteKey(_ event: UIPressesEvent, to window: MagicTapWindow?) -> (@MainActor () -> Void)? {
+        guard let folder = PhoneLaunchRequest.noteFolder(PhoneLaunchRequest.keysVariable, ProcessInfo.processInfo.environment),
+              let press = event.allPresses.first(where: { $0.phase == .began }),
+              let key = press.key, let name = KeyBinding.phoneKey(key)?.accessibleDisplayString else { return nil }
+        guard let window else {
+            return { PhoneLaunchRequest.note("\(name): no MagicTapWindow had the keyboard", in: folder) } // l10n: no (test diagnostic)
+        }
+        // Asked of a copy, which leaves the press itself unspent.
+        var strokes = window.strokes
+        let isFree = strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp)
+        let before = window.screensWithShortcuts
+        return {
+            PhoneLaunchRequest.note("\(name): free \(isFree), before \(before), after \(window.screensWithShortcuts)", in: folder) // l10n: no (test diagnostic)
+        }
+    }
+
+    /// Each screen that takes shortcuts, with all that decides whether it
+    /// takes one now (`PhoneShortcutHost.acceptsKeys`).
+    private var screensWithShortcuts: [String] {
+        shortcutHosts.allObjects.map { host in
+            let isAvailable = host.shortcuts?.available() == true
+            return "in front \(host.belongsToFrontScreen), list open \(host.showingList()), available \(isAvailable), typing \(editingText)" // l10n: no (test diagnostic)
+        }
+    }
+}
+#endif

@@ -122,12 +122,12 @@ final class PhoneLibraryRows: ObservableObject {
         )
     }
 
-    /// Check the live reader and transcription stores before closing any
+    /// Check the live transcription and export stores before closing any
     /// reader. Their published row notes may still be a turn behind.
     func fileRefusal(for books: [Book], moving: Bool) -> String? {
         PhoneLibraryEdit.fileRefusal(
             for: books, moving: moving, transcribing: transcribedBooks.transcribingBookID,
-            exporting: BookExportModel.booksBeingExported, open: library.openBookIDsNow,
+            exporting: BookExportModel.booksBeingExported,
             cloud: { BookCloudStates.shared.listedState(of: $0) }
         )
     }
@@ -384,9 +384,14 @@ final class PhoneLibraryRows: ObservableObject {
         sections.flatMap { $0.rows.map(\.id) }
     }
 
+    /// The row `id` as the list shows it now, or nil.
+    func row(_ id: PhoneRowID) -> PhoneRowValue? {
+        sections.lazy.flatMap(\.rows).first { $0.id == id }
+    }
+
     /// Whether the list has a row `id`.
     func contains(_ id: PhoneRowID) -> Bool {
-        sections.contains { section in section.rows.contains { $0.id == id } }
+        row(id) != nil
     }
 
     /// The row focus goes to once the row `id` leaves the list: the row after

@@ -463,6 +463,27 @@ extension PhoneShortcuts {
         }
     }
 
+    /// What a key runs for `command`, one the row `id` offers: the command
+    /// itself. But a downloaded episode's or article's row offers Delete
+    /// Download in place of the library's removal, and there the removal's
+    /// key asks first, as on the Mac (B162). An item's own row stands for no
+    /// book, and has no such key.
+    static func keyed(_ command: PhoneLibraryOffer.Action, on id: PhoneRowID) -> PhoneLibraryOffer.Action {
+        if case .book = id, command == .feedItem(.deleteDownload) { return .remove }
+        return command
+    }
+
+    /// The command `action`'s key runs on `row`, or nil while the row offers
+    /// nothing for it.
+    static func rowCommand(
+        _ action: ShortcutAction, on row: PhoneRowValue, editing: Bool, feedInFolder: (UUID) -> UUID?
+    ) -> PhoneLibraryOffer.Action? {
+        guard let choice = rowChoice(action, on: row.id, feedInFolder: feedInFolder),
+              PhoneLibraryOffer.actions(on: row, editing: editing).contains(where: { keyed($0.action, on: row.id) == choice })
+        else { return nil }
+        return choice
+    }
+
     static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
     static let library = Set(rowActions.keys).union(common).union(imports).union(ShortcutAction.goToViewActions).union([
         .openSelectedBook, .folderOrFeedSettings,
@@ -483,6 +504,20 @@ struct PhoneTitleNavigation {
     /// A failed continuation must never leave a prior row armed for
     /// Return or Command-Delete while the old VoiceOver focus remains.
     var missed: Bool { hasQuery && reached == nil }
+
+    /// The row a key acts on, or nil. A title just typed gives its own row
+    /// while VoiceOver catches up to the scroll. Otherwise it is the row that
+    /// `focus` names, but not while VoiceOver stands on `element` and that is
+    /// no row. On a return VoiceOver can stay on Back or the title while the
+    /// state names the row left last (B104), and Command-Delete would delete
+    /// a book the listener isn't on.
+    @MainActor
+    func row(focus: @autoclosure () -> PhoneLibraryFocus?, voiceOverOn element: @autoclosure () -> NSObject?) -> PhoneRowID? {
+        guard !missed else { return nil }
+        if let reached { return reached }
+        guard case .row(let id) = focus(), !VoiceOverLanding.isOffTheRows(element()) else { return nil }
+        return id
+    }
 
     /// The two kinds of focus that can end title typing. A nil target
     /// can occur between rows while the list scrolls to the match.

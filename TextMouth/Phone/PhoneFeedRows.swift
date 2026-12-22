@@ -106,6 +106,14 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
             return nil
         }
     }
+
+    /// The request the removal's key makes once it has deleted `book`, whose row is `row`, with the list's rows as they
+    /// were before, `rows`: the one the row's own Delete Download makes, so either leaves VoiceOver on the episode's row
+    /// (B162). Nil for a row that doesn't offer Delete Download, as in the Reading List.
+    static func following(removalOf book: Book, from row: PhoneRowValue, among rows: [PhoneRowID]) -> PhoneFeedFocusRequest? {
+        guard let link = book.feedLink, row.commands.contains(where: { $0.action == .feedItem(.deleteDownload) }) else { return nil }
+        return following(.deleteDownload, feedID: link.feedID, itemID: link.itemID, from: row.id, among: rows)
+    }
 }
 
 /// The rows of feeds on the iPhone's Library (FR53, phase F1): a feed's row in

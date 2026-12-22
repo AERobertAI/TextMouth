@@ -188,7 +188,9 @@ extension LibraryViewModel {
             }
             return true
         }
-        allowed.forEach { readerCloser($0.id) }
+        // The feeds' own deletion, below, closes an episode's, once it has
+        // found it neither being transcribed nor exported (B184).
+        for book in allowed where !book.isFeedItem { readerCloser(book.id) }
         for book in allowed.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
@@ -242,6 +244,15 @@ extension LibraryViewModel {
         let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
         let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
+    }
+
+    /// `message`, which the question before deleting `books` says, with one
+    /// sentence more while one of them plays: that it stops, since its reader
+    /// closes as it goes (`playingBookID`).
+    func deletionMessage(_ message: String, deleting books: some Sequence<Book>) -> String {
+        let playing = playingBookID()
+        guard let book = books.first(where: { $0.id == playing }) else { return message }
+        return SentenceWording.joined([message, RemovalText.playbackStops(title: book.title)])
     }
 
     /// The report of a removal that deleted `removed` in `mode`, or nil when

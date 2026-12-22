@@ -94,20 +94,22 @@ extension FeedCenter {
     ///
     /// An item the listener moved into the library (Move to Library…) is a
     /// book of the library's own, which stays.
-    /// - Parameter leavingLibraryFolder: true for a deletion another device
-    ///   made (FR56), which skips step 5: that device chose the folder's fate
-    ///   by what it held there, and the folder's own sync keys carry the
-    ///   choice, so this device's reading, which may lack a book not arrived
-    ///   yet, never removes a folder that device kept. The outcome then says
-    ///   `.none`.
+    /// - Parameter fromSync: true for a deletion another device made (FR56),
+    ///   which waits for a download open in a reader here, on the iPhone too,
+    ///   where the listener's own deletion closes it
+    ///   (`FeedLibraryHost.readyFeedBooksForDeletion(_:fromSync:)`). It also
+    ///   skips step 5: that device chose the folder's fate by what it held
+    ///   there, and the folder's own sync keys carry the choice, so this
+    ///   device's reading, which may lack a book not arrived yet, never
+    ///   removes a folder that device kept. The outcome then says `.none`.
     /// - Returns: What deleting did, for the words the listener hears; nil
     ///   for a feed TextMouth has no record of, or one being deleted already.
     /// - Throws: `FeedDeleteError`, the feed then staying with what was not
     ///   deleted.
     @discardableResult
-    func deleteFeed(_ feedID: UUID, leavingLibraryFolder: Bool = false) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
+    func deleteFeed(_ feedID: UUID, fromSync: Bool = false) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
         guard store.record(of: feedID) != nil, let library, !downloads.isClosed(feedID) else { return nil }
-        if let inUse = downloadInUse(of: feedID, in: library) {
+        if let inUse = downloadInUse(of: feedID, in: library, fromSync: fromSync) {
             throw inUse
         }
 
@@ -115,12 +117,13 @@ extension FeedCenter {
         // is left to land.
         downloads.closeFeed(feedID)
         await downloads.runBesideImports {}
-        // The feed, the library, or the readers may have changed meanwhile.
+        // The feed, the library, or the readers may have changed meanwhile:
+        // an episode opened during the wait is readied again.
         guard let feed = store.record(of: feedID)?.feed, let library = self.library else {
             downloads.reopenFeed(feedID)
             return nil
         }
-        if let inUse = downloadInUse(of: feedID, in: library) {
+        if let inUse = downloadInUse(of: feedID, in: library, fromSync: fromSync) {
             downloads.reopenFeed(feedID)
             throw inUse
         }
@@ -172,7 +175,7 @@ extension FeedCenter {
         rulePauses[feedID] = nil
 
         // 5. Its library folder, when nothing else is in it, unless the folder's fate is another device's.
-        let folder = leavingLibraryFolder ? FeedFolderFate.none : await library.removeFolderOfDeletedFeed(feed.folderID)
+        let folder = fromSync ? FeedFolderFate.none : await library.removeFolderOfDeletedFeed(feed.folderID)
         let outcome = FeedDeleteOutcome(
             title: feed.title,
             deletedDownloads: removal.removed.filter { !$0.wasOnShelf }.count,
@@ -183,20 +186,14 @@ extension FeedCenter {
         return outcome
     }
 
-    /// The refusal for the first download of the feed `feedID` in use in
-    /// `library` (`FeedBookUse`): open in a reader, which nothing may
-    /// delete, or being transcribed or exported, whose work would be lost
-    /// with it, as Delete Download and Delete Episode refuse such a book;
-    /// nil when none is in use. The debug log says which, and why.
-    private func downloadInUse(of feedID: UUID, in library: FeedLibraryHost) -> FeedDeleteError? {
-        let inUse = library.feedBooksInUse
-        guard !inUse.isEmpty else { return nil }
-        for row in library.everyRow(ofFeed: feedID) where inUse.contains(row.id) {
-            guard let use = library.feedBookUse(of: row.id) else { continue }
-            DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: \(row.title): it \(use.logName); nothing was deleted")
-            return .downloadInUse(title: row.title, use: use)
-        }
-        return nil
+    /// Readies the downloads of the feed `feedID` in `library` for the
+    /// deletion, as Delete Download and Delete Episode ready one, and returns
+    /// the refusal for the first still in use, or nil. The debug log says
+    /// which, and why.
+    private func downloadInUse(of feedID: UUID, in library: FeedLibraryHost, fromSync: Bool) -> FeedDeleteError? {
+        guard let inUse = library.readyFeedBooksForDeletion(library.everyRow(ofFeed: feedID), fromSync: fromSync) else { return nil }
+        DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: \(inUse.title): it \(inUse.use.logName); nothing was deleted")
+        return .downloadInUse(title: inUse.title, use: inUse.use)
     }
 
     /// Removes the feed `feedID`'s own folder in the data directory at
