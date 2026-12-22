@@ -174,12 +174,23 @@ DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectory
 OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
 
 ## Archive extraction, budget, and reader
-<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, central directory, unzip; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift -->
+<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift -->
 
 `ArchiveExtractor` and `ArchiveBudget` bound ZIP extraction and check for cancellation.
 `ArchiveEntryReader` reads one entry and `IndexedArchive` finds many.
+Its `stream` copies a track a megabyte at a time and holds it to the size the archive records, which the budget and the free-disk check have admitted (B190).
+So `ArchiveEntryLimits.audio` (256 MB) binds only a password-protected archive's track, held in memory while the archive is made plain.
 `Entry.matches(_:)` holds the bytes read to the checksum the archive stores, and a stored 0 passes.
 ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
+
+One rule reads an entry's name (`ZipCentralDirectory.name(from:isMarkedUTF8:extra:)`, B188), as the first of these that fits:
+- UTF-8, when the entry's flag says so;
+- the Info-ZIP Unicode path field, when it goes with the stored name;
+- UTF-8, when the bytes are valid UTF-8, since the Mac's "zip" and "ditto" write it without the flag;
+- DOS code page 437, which ZIPFoundation takes for every unmarked name.
+
+So list an archive with `Archive.entries`, whose `ArchiveEntry` pairs ZIPFoundation's entry with its name, or look files up in an `IndexedArchive`, which tries the former name last.
+The checksum of a BARD braille ZIP is still made from the former names (`formerPath`), so a library's books keep theirs.
 
 ## PackageGuard
 <!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
