@@ -70,11 +70,16 @@ struct LongListRow {
     let hint: String
     /// Whether the row is the current one, such as the heading being read.
     var isSelected = false
-    /// The row's commands, which are VoiceOver's actions on it and its context menu. Pressing the row does the first.
-    let actions: [VoiceOverAction]
+    /// The row's commands, which are VoiceOver's actions on it and its context menu.
+    var actions: [VoiceOverAction] = []
     /// The buttons beside the row's own, as many in every row of a list. With any, the row is a group to VoiceOver, named by
     /// `label`, that holds its own button and these.
     var sideButtons: [SideButton] = []
+    /// What pressing a row without commands does.
+    var ownPress: (() -> Void)?
+
+    /// What pressing the row does: the first of its commands, if it has any.
+    var press: (() -> Void)? { actions.first?.perform ?? ownPress }
 }
 
 /// Where VoiceOver lands in a `LongList`.
@@ -145,7 +150,7 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .onTapGesture { content.actions.first?.perform() }
+                    .onTapGesture { content.press?() }
                 ForEach(Array(content.sideButtons.enumerated()), id: \.offset) { _, button in
                     Image(systemName: button.systemImage)
                         .frame(width: LongListElement.sideButtonWidth)
@@ -464,7 +469,7 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     /// Presses the row the keyboard is on. A key held down presses it once.
     private func pressRow(with event: NSEvent) {
-        if !event.isARepeat { row(at: keyboardIndex)?.actions.first?.perform() }
+        if !event.isARepeat { row(at: keyboardIndex)?.press?() }
     }
 
     /// Whether the keyboard is on the row at `index`.
@@ -561,7 +566,7 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
 
     /// What pressing the element does; nil for a group, and once the row has gone.
     private var press: (() -> Void)? {
-        isMainButton ? row?.actions.first?.perform : sideButton?.perform
+        isMainButton ? row?.press : sideButton?.perform
     }
 
     /// Where the element is on the screen.

@@ -3,10 +3,12 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
+@testable import TextMouthSearch
 
-/// Headings and Bookmarks of a book that has hundreds or thousands of them (B221). SwiftUI's own rows took over a minute to
-/// answer VoiceOver's first question about 2,912 headings. A `LongList` is read, pressed and typed in here as VoiceOver and the
-/// keyboard do it, in windows that never come on the screen. Where VoiceOver would land, the tests say that it did.
+/// Headings and Bookmarks of a book that has hundreds or thousands of them (B221), and hundreds of search results (B222).
+/// SwiftUI's own rows took over a minute to answer VoiceOver's first question about 2,912 headings. A `LongList` is read,
+/// pressed and typed in here as VoiceOver and the keyboard do it, in windows that never come on the screen. Where VoiceOver
+/// would land, the tests say that it did.
 @MainActor
 final class LongListTests: XCTestCase {
     /// The most seconds a long list may take to answer about all its rows, on a busy Mac too. SwiftUI's rows took 66 seconds
@@ -345,6 +347,55 @@ final class LongListTests: XCTestCase {
             let (list, edited) = (try readList(in: hostingView).list, try row(700, in: hostingView))
             XCTAssertTrue(list.frame.contains(edited.frame), "\(edited.frame) isn't in \(list.frame)")
         }
+    }
+
+    // MARK: - Search in Book
+
+    /// Hundreds of results are a long list too (B222), with a short list's words and no commands, and pressing one goes there.
+    func testSearchInBookShowsHundredsOfResults() throws {
+        let matches = 400
+        var place: (chapter: Int, offset: Int)?
+        let sheet = BookSearchView(
+            chapterTexts: [String(repeating: "ferry boat ", count: matches)],
+            chapterTitles: ["Crossings"],
+            headings: [],
+            bookTitle: "Ferry Timetables",
+            totalCharacterCount: 11 * matches,
+            totalWordCount: 2 * matches,
+            currentWPM: 200,
+            announce: { _ in },
+            onNavigate: { place = ($0, $1) }
+        )
+        try withSheet(sheet) { hostingView in
+            let field = try XCTUnwrap(descendants(of: hostingView, as: NSTextField.self).first { $0.isEditable })
+            try typeReplacingText("boat", in: field, of: hostingView)
+            XCTAssertTrue(waitUntil(timeout: 10) {
+                hostingView.layoutSubtreeIfNeeded()
+                return self.listView(in: hostingView)?.elements.count == matches
+            })
+            let result = try row(300, in: hostingView)
+            XCTAssertEqual(result.role, "AXButton")
+            XCTAssertEqual(result.accessibilityLabel()?.hasSuffix("at 75.1 percent of book"), true, result.summary)
+            XCTAssertEqual(result.accessibilityHelp(), BookSearchWording.resultHint)
+            XCTAssertEqual(result.accessibilityCustomActions().count, 0)
+            XCTAssertTrue(result.perform(kAXPressAction))
+            XCTAssertTrue(waitUntil(timeout: 10) { place != nil })
+            XCTAssertEqual(place?.chapter, 0)
+            XCTAssertEqual(place?.offset, 300 * 11 + 6)
+        }
+    }
+
+    /// A result's two lines of context and the line of its place have room in a long list's row.
+    func testASearchResultFitsItsRow() {
+        let result = BookSearchResult(
+            chapterIndex: 0, characterOffset: 0, matchedText: "boat",
+            contextSnippet: String(repeating: "The ferry boat waits. ", count: 12), globalOffset: 0, locationTitle: "Crossings"
+        )
+        let row = SearchResultRow(result: result, displayMode: .percentage, totalCharacterCount: 10, totalWordCount: 2, currentWPM: 200)
+        let height = NSHostingView(rootView: row.padding(.horizontal).frame(width: 480)).fittingSize.height
+        XCTAssertGreaterThan(height, 40, "The context has one line")
+        // The line under a row takes a point.
+        XCTAssertLessThan(height, BookSearchView.longListRowHeight - 1)
     }
 
     // MARK: - The Pointer
