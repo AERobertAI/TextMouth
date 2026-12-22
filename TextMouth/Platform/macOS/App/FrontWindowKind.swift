@@ -55,10 +55,32 @@ final class FrontWindowKind: ObservableObject {
     }
 
     /// Takes the kind of the window now in front, published when it changed.
+    ///
+    /// The menus' items give up their keys to a panel or an alert at once,
+    /// though an item keeps its key until its menu is asked: the event
+    /// monitor asks at a key press
+    /// (`KeyboardShortcutManager.handleKeyEvent(_:before:)`), but an Open or
+    /// Save panel runs in a process of its own, whose keys may come to the
+    /// menus without passing the monitor.
     func refresh() {
         let current = Self.kind(of: frontWindow())
         guard current != kind else { return }
         kind = current
+        if current == .panelOrAlert {
+            bringMenusUpToDate()
+        }
+    }
+
+    /// Brings the menus' items up to date with the kind just published, once
+    /// the run loop has done its work and is about to wait. SwiftUI had
+    /// always taken the change by then, in the mode an alert run on its own
+    /// runs in too, while the main queue's next turn often came too early
+    /// (measured on macOS 27.2).
+    private func bringMenusUpToDate() {
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, .max) { _, _ in
+            MainActor.assumeIsolated { MenuVisibilityManager.bringItemsUpToDate(in: NSApp.mainMenu) }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     /// The kind of `window`, as the shortcut manager tells kinds of window

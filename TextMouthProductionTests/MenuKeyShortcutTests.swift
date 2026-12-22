@@ -846,6 +846,44 @@ final class MenuKeyShortcutTests: XCTestCase {
         }
     }
 
+    /// The running app's Library menu gives its keys up to an alert by
+    /// itself, before any key press and with nothing asked of it (B170): the
+    /// keys of an Open or Save panel, which runs in a process of its own, may
+    /// come to the menus without passing the event monitor, which asks them.
+    /// They do so whether the alert comes from a block of the main queue or
+    /// not, which SwiftUI takes at different moments, and in the run loop's
+    /// mode of an alert run on its own as in the ordinary one. Skipped when
+    /// this run's menu bar has no Library menu.
+    func testAnAlertTakesTheMenusKeysBeforeAnyPress() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        let library = makeShortcutWindow(.library)
+        let alert = makeShortcutAlert(over: library)
+        for mode in [RunLoop.Mode.default, .modalPanel] {
+            for fromABlock in [false, true] {
+                putInFront(library)
+                XCTAssertTrue(waitUntil(timeout: 5) {
+                    MenuVisibilityManager.bringItemsUpToDate(in: NSApp.mainMenu)
+                    return Self.keyOfEditMode == "e"
+                })
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+                if fromABlock {
+                    DispatchQueue.main.async { self.putInFront(alert) }
+                } else {
+                    putInFront(alert)
+                }
+
+                let deadline = Date().addingTimeInterval(5)
+                while Self.keyOfEditMode != "", Date() < deadline {
+                    _ = RunLoop.main.run(mode: mode, before: Date().addingTimeInterval(0.02))
+                }
+                XCTAssertEqual(Self.keyOfEditMode, "", "\(mode.rawValue), \(fromABlock ? "from a block" : "at once")")
+            }
+        }
+    }
+
     // MARK: - A Menu Command Acts Where Its Action Works (FR12's Branch E)
 
     /// A menu command working in every window acts in any, an audio
