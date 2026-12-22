@@ -55,7 +55,7 @@ final class MetadataReaderVersionTests: XCTestCase {
 
         let book = try TextPipelineFixtures.imported(copy, for: self)
 
-        XCTAssertEqual(book.metadataReaderVersion, ImportedFileMetadata.readerVersion)
+        XCTAssertEqual(book.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .epub))
         XCTAssertEqual(book.author, "Lewis Carroll")
     }
 

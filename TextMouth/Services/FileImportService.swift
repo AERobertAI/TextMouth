@@ -249,15 +249,23 @@ struct ImportedFileMetadata {
     /// The version of the braille books' reader. 1.1.0: a BRF's title and
     /// author are read from its braille title page (`BrailleTitlePage`), so
     /// each braille book is read again once at launch, and no other format's
-    /// book is (`readerVersion(for:)`).
-    static let brailleReaderVersion = "1.1.0"
+    /// book is (`readerVersion(for:)`). 1.2.0: as `detailsReaderVersion`, for
+    /// an eBraille book.
+    static let brailleReaderVersion = "1.2.0"
+    /// The version of the reader of the formats that may name a series or a
+    /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
+    static let detailsReaderVersion = "1.1.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
     /// with, so a better reader of one format reads only that format's books
     /// again.
     static func readerVersion(for format: BookFormat) -> String {
-        format == .braille ? brailleReaderVersion : readerVersion
+        switch format {
+        case .braille: return brailleReaderVersion
+        case .epub, .fictionBook, .comic, .daisy, .audio: return detailsReaderVersion
+        default: return readerVersion
+        }
     }
 
     /// Whether this reader opens a file of `format` at all: a plain text,
@@ -523,6 +531,14 @@ struct ImportedFileMetadata {
         if let title, nameLength.contains(title.count) { self.title = title }
         if let author, nameLength.contains(author.count) { self.author = author }
         if let tag = language.flatMap(ExportBookDetails.languageTag) { captionLanguage = tag }
+    }
+
+    /// The series and the narrator of the book whose tracks lie in `folder`
+    /// (FR110, FR114): what its first track's tags name, since the tracks of
+    /// one book are tagged alike. `scan` says which files are tracks.
+    static func details(ofTracksIn folder: URL, scan: AudioBookParser.TrackScan) -> NamedDetails {
+        guard let first = try? AudioBookParser.audioFiles(in: folder, scan: scan).first else { return NamedDetails() }
+        return audioTags(of: first).details
     }
 
     /// The common metadata tags of the audio file at `url`, read through
@@ -1101,6 +1117,9 @@ enum FileImportService {
         if repaired.localSkipBackwardUnit == nil {
             repaired.localSkipBackwardUnit = managedPackageBook.localSkipBackwardUnit
         }
+        if !repaired.hasUnreadableDetails {
+            repaired.details = repaired.details.filled(from: managedPackageBook.details)
+        }
 
         return repaired
     }
@@ -1338,6 +1357,7 @@ enum FileImportService {
                 // names from elsewhere than the file the refresh reads, and
                 // a package keeps the record it carries.
                 handEdits: .noneSinceImport,
+                details: BookDetails(metadata.details),
                 // A braille book keeps the table it is read with (FMT21): the
                 // Braille setting's, as it stands for this import. Every
                 // later reading of the book uses this one, and one of this
@@ -3233,6 +3253,7 @@ enum FileImportService {
                 id: bookID,
                 title: metadata.title,
                 author: metadata.author,
+                details: metadata.details,
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -3501,6 +3522,8 @@ enum FileImportService {
                 id: bookID,
                 title: title,
                 author: author,
+                // Read here, before the conversion, which keeps fewer tags.
+                details: ImportedFileMetadata.details(ofTracksIn: audioDirectory, scan: .importing),
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -3530,6 +3553,7 @@ enum FileImportService {
         id: UUID,
         title: String,
         author: String,
+        details: NamedDetails,
         audioDirectory: URL,
         md5Hash: String,
         folderPath: String,
@@ -3547,7 +3571,8 @@ enum FileImportService {
             folderPath: folderPath,
             dateAdded: dateAdded,
             tmbDirectoryName: staging.name,
-            sourceFilePath: source.path
+            sourceFilePath: source.path,
+            details: BookDetails(details)
         )
     }
 
