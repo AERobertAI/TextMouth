@@ -135,9 +135,10 @@ package struct PlainAreas {
     ///
     /// That is the page's margin, the area that has at least half of its edge.
     /// Where panels run off the page, the gaps between them reach its edge
-    /// too: areas of the margin's colour, or white, or black, and thin, unlike
-    /// a white panel that runs off the page. From these the paper goes on into
-    /// gaps too narrow for a cell of their own, up to the panels' borders.
+    /// too: areas of the margin's colour, or white, or black, and long and
+    /// thin (`isGap(_:)`). From these the paper goes on into gaps too narrow
+    /// for a cell of their own, up to the panels' borders, but never through a
+    /// break in a border into a white panel.
     package func paper() -> [Bool] {
         var onEdge: [Int: Int] = [:]
         for x in 0..<width { for y in [0, height - 1] { onEdge[area(atX: x, y: y), default: 0] += 1 } }
@@ -145,7 +146,7 @@ package struct PlainAreas {
         let margin = onEdge.max { ($0.value, $1.key) < ($1.value, $0.key) }.flatMap { $0.value >= width + height ? $0.key : nil }
         let colours = [[0, 0, 0], [255, 255, 255]] + (margin.map { [areas[$0].colour] } ?? [])
         let isPaper = areas.enumerated().map { number, area in
-            number == margin || (isGround(area) && isThin(area) && colours.contains { colour in
+            number == margin || (isGround(area) && isGap(area) && colours.contains { colour in
                 zip(colour, area.colour).allSatisfy { abs($0 - $1) <= Self.sameColour }
             })
         }
@@ -156,7 +157,7 @@ package struct PlainAreas {
         while let (cell, from) = reached.popLast() {
             let x = cell % width
             for next in [x > 0 ? cell - 1 : -1, x + 1 < width ? cell + 1 : -1, cell - width, cell + width]
-            where next >= 0 && next < paper.count && !paper[next] && isNear(next, from) {
+            where next >= 0 && next < paper.count && !paper[next] && isThin(areas[Int(areaOfCell[next])]) && isNear(next, from) {
                 paper[next] = true
                 reached.append((next, from))
             }
@@ -164,8 +165,14 @@ package struct PlainAreas {
         return paper
     }
 
-    /// Whether `area` is long and thin, or a net of such: a gap between
-    /// panels, or several that meet.
+    /// Whether `area` may be a gap between panels, or several that meet: thin,
+    /// unlike a white panel that runs off the page, and a tenth of the page
+    /// long, unlike the white between a drawing's lines or dots that do.
+    private func isGap(_ area: Area) -> Bool {
+        10 * max(area.right - area.left, area.bottom - area.top) >= width + height && isThin(area)
+    }
+
+    /// Whether `area` is thin, or a net of thin ones.
     private func isThin(_ area: Area) -> Bool {
         let across = area.right - area.left, down = area.bottom - area.top
         return 40 * min(across, down) <= width + height || 4 * area.cells <= across * down

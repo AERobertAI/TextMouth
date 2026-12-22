@@ -119,6 +119,14 @@ struct DrawnPage {
         }
     }
 
+    /// Covers `box` with a printer's screen: dots of one pixel, one apart.
+    func drawScreen(in box: CGRect) {
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        for x in stride(from: box.minX, to: box.maxX, by: 2) {
+            context.fill(stride(from: box.minY, to: box.maxY, by: 2).map { upright(CGRect(x: x, y: $0, width: 1, height: 1)) })
+        }
+    }
+
     /// Draws a panel: `box` in the gray `ground`, with a border.
     func panel(_ box: CGRect, ground: CGFloat = 0.75) {
         context.setFillColor(CGColor(gray: ground, alpha: 1))
