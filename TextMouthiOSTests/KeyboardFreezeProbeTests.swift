@@ -18,8 +18,8 @@ import XCTest
 /// Left to chance, the freeze is too rare to show a cure: it never came in 84
 /// openings of the panel that can freeze. So the tests make its moment come at
 /// every opening (`FreezeMoment`). The panel, the keyboard, and all that the
-/// main thread does stay the app's and iOS's own; the test only decides when
-/// SwiftUI's drawing thread has which lock.
+/// main thread does stay the app's and iOS's own; only the thread that has
+/// SwiftUI's lock is the test's, in place of SwiftUI's drawing thread.
 ///
 /// **Opt-in.** The tests run only for a request sent by hand that says how many
 /// seconds each goes on, as `"keyboard_probe": 200` (10 to 230). Then
@@ -54,78 +54,17 @@ final class KeyboardFreezeProbeTests: XCTestCase {
         try await super.tearDown()
     }
 
-    // MARK: - The Places
-
-    /// Prints where the prompt's field, its switches, and its end stand in a
-    /// `ScrollView`, in the app's own container, and in the app's panel, at the
-    /// default text size and the largest: as it comes up, with the keyboard,
-    /// and scrolled to its end. All three are to scroll alike.
-    func test05PlacesInAScrollViewAndInTheAppsContainer() throws {
-        let keyboard = KeyboardWatch()
-        for size in [DynamicTypeSize.large, .accessibility5] {
-            for container in [FieldContainer.scrollView, .fieldScrollView, .panel] {
-                let controller = try windows.show(container.view(asksForKeyboard: true).dynamicTypeSize(size), isKey: true)
-                let window = try XCTUnwrap(controller.view.window)
-                /// Prints the places as they are `when`.
-                func report(_ when: String) {
-                    say("PLACES \(container) at \(size), \(when): \(Self.places(in: window, above: keyboard.top))")
-                }
-                _ = runMainLoop(for: 0.1) { false }
-                report("as it comes up")
-                XCTAssertTrue(runMainLoop(for: 40) { keyboard.isUp }, "The software keyboard never came up")
-                // A scroll that shows the field is animated.
-                _ = runMainLoop(for: 1) { false }
-                report("with the keyboard")
-                if let scroll = Self.scrollView(around: ResponderChain.textInputs(under: window).first) {
-                    let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
-                    scroll.setContentOffset(CGPoint(x: 0, y: max(end, -scroll.adjustedContentInset.top)), animated: false)
-                }
-                _ = runMainLoop(for: 0.5) { false }
-                report("scrolled to its end")
-                windows.closeLast()
-                _ = runMainLoop(for: 8) { !keyboard.isUp }
-            }
-        }
-    }
-
-    /// Where the parts of the prompt in `window` stand, in points from its
-    /// top, and whether its field shows whole above the keyboard, whose top is
-    /// at `keyboardTop`.
-    private static func places(in window: UIWindow, above keyboardTop: CGFloat?) -> String {
-        guard let field = ResponderChain.textInputs(under: window).first else { return "no text field" }
-        /// The top and the bottom of `view`.
-        func span(_ view: UIView) -> ClosedRange<Int> {
-            let frame = view.convert(view.bounds, to: window)
-            return Int(frame.minY)...Int(frame.maxY)
-        }
-        let top = Int(window.safeAreaInsets.top)
-        let shown = top...max(top, Int(keyboardTop ?? window.bounds.maxY))
-        let switches = ResponderChain.views(under: window) { $0 is UISwitch }.map(span)
-        var words = "field \(span(field))\(shown.contains(span(field)) ? "" : " OUT OF VIEW") of \(shown), switches \(switches)"
-        if let scroll = scrollView(around: field) {
-            words += ", \(type(of: scroll)) \(span(scroll)) over \(Int(scroll.contentSize.height)) points at "
-                + "\(Int(scroll.contentOffset.y)), insets \(Int(scroll.adjustedContentInset.top)) and "
-                + "\(Int(scroll.adjustedContentInset.bottom))"
-        }
-        return words
-    }
-
-    /// The scroll view nearest around `view`.
-    private static func scrollView(around view: UIView?) -> UIScrollView? {
-        var current = view?.superview
-        while let candidate = current, !(candidate is UIScrollView) { current = candidate.superview }
-        return current as? UIScrollView
-    }
-
     // MARK: - SwiftUI's Scroll View, Which Freezes
 
+    /// Three times over, since each can freeze only once.
     func test11OpeningsInAScrollView() throws { try openAndClose(.scrollView) }
-    func test12OpeningsInAScrollViewWithGlass() throws { try openAndClose(.scrollView, withGlass: true) }
+    func test12OpeningsInAScrollViewAgain() throws { try openAndClose(.scrollView) }
+    func test13OpeningsInAScrollViewOnceMore() throws { try openAndClose(.scrollView) }
 
-    // MARK: - The App's Panel, and Other Containers
+    // MARK: - The App's Two Questions, and the Containers of Its Other Fields
 
-    func test21OpeningsOfTheAppsPanel() throws { try openAndClose(.panel) }
-    func test22OpeningsOfTheAppsPanelWithGlass() throws { try openAndClose(.panel, withGlass: true) }
+    func test21OpeningsOfThePasswordPanel() throws { try openAndClose(.panel) }
+    func test22OpeningsOfTheAudioEditorsQuestion() throws { try openAndClose(.audioEditorQuestion) }
     func test23OpeningsInAList() throws { try openAndClose(.list) }
     func test24OpeningsInAForm() throws { try openAndClose(.form) }
 
@@ -134,20 +73,15 @@ final class KeyboardFreezeProbeTests: XCTestCase {
     /// Opens and closes the prompt until `seconds` have passed, printing a line
     /// every 10 rounds. A round opens it twice: in a sheet, and in a screen
     /// pushed as the sheet closes.
-    ///
-    /// The drawing thread needs Core Animation's lock because a shape asks for
-    /// it, or, `withGlass`, because SwiftUI's own glass changes its shape.
-    private func openAndClose(_ screen: FieldContainer, withGlass: Bool = false, line: UInt = #line) throws {
-        let label = "\(Self.mark) \(screen)\(withGlass ? " with glass" : "")"
+    private func openAndClose(_ screen: FieldContainer, line: UInt = #line) throws {
+        let label = "\(Self.mark) \(screen)"
         let navigation = ProbeNavigation()
         let library = try windows.show(ProbeLibrary(navigation: navigation, screen: screen), isKey: true)
         let window = try XCTUnwrap(library.view.window)
-        let hold = RendererHold(asksForCoreAnimation: !withGlass)
-        try windows.showPulsingMark(hold, hasGlass: withGlass)
-        let moment = try FreezeMoment(hold: hold)
-        defer { moment.stopComing() }
         let keyboard = KeyboardWatch()
         let watch = MainThreadWatch(label: label)
+        let moment = try FreezeMoment(watch: watch)
+        defer { moment.stopComing() }
         watch.start()
         defer { watch.stop() }
 
@@ -163,14 +97,14 @@ final class KeyboardFreezeProbeTests: XCTestCase {
             rounds += 1
             // The sheet, as when a protected book is sent to the app. The very
             // first keyboard of a simulator takes its time.
-            watch.beat("opening the sheet of round \(rounds), after \(moment.summary)")
+            watch.beat("opening the sheet of round \(rounds)")
             navigation.isAsking = true
             let cameUp = runMainLoop(for: rounds == 1 ? 40 : 8, eachTurn: { watch.beat() }) { keyboard.isUp }
             guard cameUp || rounds > 1 else {
                 return XCTFail("The software keyboard never came up, so nothing was measured", line: line)
             }
             // Import Locked: the sheet closes, and the locked reader opens.
-            watch.beat("opening the locked reader of round \(rounds), after \(moment.summary)")
+            watch.beat("opening the locked reader of round \(rounds)")
             navigation.path = [rounds]
             navigation.isAsking = false
             _ = runMainLoop(for: 8, eachTurn: { watch.beat() }) {
@@ -183,7 +117,7 @@ final class KeyboardFreezeProbeTests: XCTestCase {
             if rounds.isMultiple(of: 10) { report("goes on") }
         }
         report("DONE, no freeze")
-        XCTAssertGreaterThan(moment.made, 0, "The freeze's moment never came, so nothing was shown", line: line)
+        XCTAssertGreaterThan(moment.climbs, 0, "The freeze's moment never came, so nothing was shown", line: line)
     }
 
     /// Whether a text field of the window has the keyboard.
@@ -205,10 +139,10 @@ final class KeyboardFreezeProbeTests: XCTestCase {
 ///
 /// In both samples of the freeze, UIKit climbs from the field because it hears
 /// of that new size, and it hears of it while the main thread holds Core
-/// Animation's lock. This steps in as the word comes: it lets SwiftUI's drawing
-/// thread take SwiftUI's lock, and only then passes the word on. The drawing
-/// thread goes on a moment later, and asks for Core Animation's lock. If the
-/// climb waits for SwiftUI's, the app stands still for good.
+/// Animation's lock. This steps in as the word comes: it has another thread
+/// take SwiftUI's lock, and only then passes the word on. The other thread goes
+/// on a moment later, and asks for Core Animation's lock. If the climb waits
+/// for SwiftUI's, the app stands still for good.
 @MainActor
 private final class FreezeMoment {
     /// UIKit's class that hears of the suggestion bar's size, and climbs.
@@ -217,57 +151,96 @@ private final class FreezeMoment {
     private typealias Hear = @convention(c) (
         NSObject, Selector, NSString?, AnyObject?, NSDictionary?, UnsafeMutableRawPointer?
     ) -> Void
+    /// `UIResponder.next` as a C function.
+    private typealias Next = @convention(c) (UIResponder, Selector) -> UIResponder?
 
     /// How often the bar's size changed.
     private var sizes = 0
     /// How many of those changes came while the main thread held Core
     /// Animation's lock.
     private var underLock = 0
-    /// How many of these found the drawing thread with SwiftUI's lock.
-    private(set) var made = 0
+    /// How many of these met SwiftUI's lock in another thread's hands.
+    private var meetings = 0
+    /// In how many of these meetings UIKit climbed all the way to the app.
+    private(set) var climbs = 0
+    /// Whether a meeting goes on, in which UIKit hasn't come to the app yet.
+    private var isMeeting = false
 
-    private let hold: RendererHold
-    private let method: Method
-    private let original: IMP
+    private let lock: SwiftUILock
+    /// Told of each meeting as it begins, so that a freeze's line counts its own.
+    private let watch: MainThreadWatch
+    /// Both methods this steps in on, with what each did before.
+    private var steppedInOn: [(method: Method, original: IMP)] = []
 
     /// Steps in from now on, until `stopComing`.
-    init(hold: RendererHold) throws {
-        let selector = #selector(NSObject.observeValue(forKeyPath:of:change:context:))
-        self.hold = hold
-        method = try XCTUnwrap(
-            NSClassFromString(Self.listener).flatMap { class_getInstanceMethod($0, selector) },
-            "This iOS has no \(Self.listener) that hears of the suggestion bar's size"
-        )
-        original = method_getImplementation(method)
-        let passOn = unsafeBitCast(original, to: Hear.self)
-        let stepIn: @convention(block) (NSObject, NSString?, AnyObject?, NSDictionary?, UnsafeMutableRawPointer?) -> Void = {
-            [weak self] listener, keyPath, object, change, context in
-            MainActor.assumeIsolated { self?.come() }
-            passOn(listener, selector, keyPath, object, change, context)
+    init(watch: MainThreadWatch) throws {
+        self.watch = watch
+        lock = try SwiftUILock(thenCoreAnimations: true)
+
+        let hears = #selector(NSObject.observeValue(forKeyPath:of:change:context:))
+        try stepIn(on: hears, of: NSClassFromString(Self.listener)) { original in
+            let passOn = unsafeBitCast(original, to: Hear.self)
+            let hear: @convention(block) (NSObject, NSString?, AnyObject?, NSDictionary?, UnsafeMutableRawPointer?) -> Void = {
+                [weak self] listener, keyPath, object, change, context in
+                MainActor.assumeIsolated { self?.begin() }
+                passOn(listener, hears, keyPath, object, change, context)
+                MainActor.assumeIsolated { self?.isMeeting = false }
+            }
+            return imp_implementationWithBlock(hear)
         }
-        method_setImplementation(method, imp_implementationWithBlock(stepIn))
+        let asks = #selector(getter: UIResponder.next)
+        try stepIn(on: asks, of: UIApplication.self) { original in
+            let passOn = unsafeBitCast(original, to: Next.self)
+            let next: @convention(block) (UIResponder) -> UIResponder? = { [weak self] app in
+                MainActor.assumeIsolated { self?.climbed() }
+                return passOn(app, asks)
+            }
+            return imp_implementationWithBlock(next)
+        }
+    }
+
+    /// Has the function that `make` returns, given what the method did before,
+    /// answer for the method `selector` of `type`.
+    private func stepIn(on selector: Selector, of type: AnyClass?, make: (IMP) -> IMP) throws {
+        let method = try XCTUnwrap(
+            type.flatMap { class_getInstanceMethod($0, selector) }, "This iOS has no such class or method for \(selector)"
+        )
+        let original = method_getImplementation(method)
+        steppedInOn.append((method, original))
+        method_setImplementation(method, make(original))
     }
 
     /// Steps in no more.
     func stopComing() {
-        method_setImplementation(method, original)
+        for (method, original) in steppedInOn { method_setImplementation(method, original) }
+        steppedInOn = []
     }
 
-    /// The three counts, for the probe's lines.
+    /// The four counts, for the probe's lines.
     var summary: String {
-        "\(sizes) new sizes of the bar, \(underLock) under Core Animation's lock, \(made) of them against the drawing thread"
+        "\(sizes) new sizes of the bar, \(underLock) under Core Animation's lock, \(meetings) of them with SwiftUI's taken, "
+            + "\(climbs) of those with UIKit climbing to the app"
     }
 
-    /// Lets the drawing thread take SwiftUI's lock, if the main thread holds
-    /// Core Animation's.
-    private func come() {
+    /// Has the other thread take SwiftUI's lock, if the main thread holds Core
+    /// Animation's.
+    private func begin() {
         sizes += 1
         guard Self.mainThreadHoldsCoreAnimation() else { return }
         underLock += 1
-        guard hold.takeHold(within: 0.2) else { return }
-        made += 1
+        guard let hold = lock.take(within: 0.2) else { return }
+        meetings += 1
+        isMeeting = true
+        watch.beat("meeting SwiftUI's lock, with \(summary)")
         // By then the main thread climbs, or has climbed.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { [hold] in hold.letGo() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { hold.letGo() }
+    }
+
+    /// Counts a climb that comes to the app, once for each meeting.
+    private func climbed() {
+        guard isMeeting else { return }
+        isMeeting = false
+        climbs += 1
     }
 
     /// Whether another thread has to wait for Core Animation's lock now.
@@ -286,29 +259,26 @@ private final class FreezeMoment {
 
 // MARK: - The Keyboard
 
-/// Whether the keyboard is up, where its top is, and how often it came.
+/// Whether the keyboard is up, and how often it came.
 @MainActor
 private final class KeyboardWatch: NSObject {
     private(set) var isUp = false
-    private(set) var top: CGFloat?
     private(set) var shown = 0
 
     override init() {
         super.init()
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(cameUp(_:)), name: UIResponder.keyboardDidShowNotification, object: nil)
+        center.addObserver(self, selector: #selector(cameUp), name: UIResponder.keyboardDidShowNotification, object: nil)
         center.addObserver(self, selector: #selector(wentAway), name: UIResponder.keyboardDidHideNotification, object: nil)
     }
 
-    @objc private func cameUp(_ notification: Notification) {
+    @objc private func cameUp() {
         isUp = true
         shown += 1
-        top = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
     }
 
     @objc private func wentAway() {
         isUp = false
-        top = nil
     }
 }
 

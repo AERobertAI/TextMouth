@@ -122,153 +122,6 @@ struct UnknownSwiftUILock: Error, CustomStringConvertible {
     var description: String { "SwiftUI has no \(name) here, so its lock can't be taken. The tests must learn the lock's new name." }
 }
 
-// MARK: - Holding SwiftUI's Lock
-
-/// Keeps SwiftUI's lock on SwiftUI's own drawing thread, so that a test can ask
-/// whether the main thread waits for it.
-///
-/// SwiftUI draws an animation's frames on `com.apple.SwiftUI.AsyncRenderer`,
-/// and holds one lock, the whole process's, for each. A shape that changes with
-/// the animation is asked for its path within the frame, on that thread. So a
-/// path that takes its time keeps the lock for as long. `PulsingMark` is a view
-/// with such a shape.
-///
-/// With `asksForCoreAnimation`, a path that kept the lock then asks for Core
-/// Animation's, as a frame does that changes a layer itself. A test that holds
-/// that lock meanwhile, and waits for SwiftUI's, never goes on.
-final class RendererHold: Sendable {
-    /// The paths asked for so far, and what the next one does.
-    private struct State {
-        /// How many paths the drawing thread asked for.
-        var drawnOffMain = 0
-        /// How many paths the main thread asked for.
-        var drawnOnMain = 0
-        /// Whether the next path on the drawing thread is to keep the lock.
-        var isArmed = false
-        /// Whether a path keeps the lock now.
-        var isHeld = false
-    }
-
-    /// The longest a path keeps the lock, in seconds. The main thread never
-    /// waits longer than this for it, so no test can hang here.
-    static let longestHold: TimeInterval = 0.4
-
-    private let state = OSAllocatedUnfairLock(initialState: State())
-    /// Signalled to let the path go that keeps the lock.
-    private let release = DispatchSemaphore(value: 0)
-    private let asksForCoreAnimation: Bool
-
-    init(asksForCoreAnimation: Bool = false) {
-        self.asksForCoreAnimation = asksForCoreAnimation
-    }
-
-    /// Whether a path keeps the lock now.
-    var isHeld: Bool { state.withLock { $0.isHeld } }
-
-    /// How many paths were asked for on the drawing thread, and on the main one.
-    var paths: (offMain: Int, onMain: Int) { state.withLock { ($0.drawnOffMain, $0.drawnOnMain) } }
-
-    /// Waits until the drawing thread keeps the lock. Called on the main
-    /// thread, whose run loop does not run meanwhile. False when the drawing
-    /// thread asked for no path within `limit` seconds.
-    func takeHold(within limit: TimeInterval) -> Bool {
-        // A signal left over from the last hold would end this one at once.
-        while release.wait(timeout: .now()) == .success {}
-        state.withLock { $0.isArmed = true }
-        let deadline = DispatchTime.now() + limit
-        while DispatchTime.now() < deadline {
-            if isHeld { return true }
-            usleep(500)
-        }
-        return state.withLock { state in
-            state.isArmed = false
-            return state.isHeld
-        }
-    }
-
-    /// `takeHold`, tried again until it holds. SwiftUI hands a frame to the
-    /// main thread now and then, and the drawing thread goes on only after that
-    /// one, so the main run loop turns for a moment between two tries.
-    @MainActor
-    func takeHoldBetweenTurns() throws {
-        let deadline = Date().addingTimeInterval(10)
-        while !takeHold(within: 0.25) {
-            guard Date() < deadline else { throw DrawingThreadIsIdle(paths: paths) }
-            _ = runMainLoop(for: 0.05) { false }
-        }
-    }
-
-    /// Lets the path go that keeps the lock, if one does.
-    func letGo() {
-        release.signal()
-    }
-
-    /// Called by the moving shape for each path, on the thread that asked.
-    fileprivate func pathAsked() {
-        guard !Thread.isMainThread else {
-            state.withLock { $0.drawnOnMain += 1 }
-            return
-        }
-        let keepsLock = state.withLock { state in
-            state.drawnOffMain += 1
-            guard state.isArmed else { return false }
-            state.isArmed = false
-            state.isHeld = true
-            return true
-        }
-        guard keepsLock else { return }
-        _ = release.wait(timeout: .now() + Self.longestHold)
-        state.withLock { $0.isHeld = false }
-        if asksForCoreAnimation {
-            CATransaction.lock()
-            CATransaction.unlock()
-        }
-    }
-}
-
-/// A dot that grows and shrinks for ever, which keeps SwiftUI's drawing thread
-/// at work.
-struct PulsingMark: View {
-    /// Told of every path the dot is asked for.
-    let hold: RendererHold
-    /// Whether glass changes its shape along with the dot, in the same frames.
-    var hasGlass = false
-    @State private var isSmall = false
-
-    var body: some View {
-        ZStack {
-            PulsingDot(shrinking: isSmall ? 1 : 0, hold: hold)
-            if hasGlass {
-                Color.clear
-                    .frame(width: isSmall ? 20 : 40, height: 20)
-                    .glassEffect()
-            }
-        }
-        .frame(width: 40, height: 40)
-        .accessibilityHidden(true)
-        .onAppear {
-            withAnimation(.linear(duration: 1).repeatForever(autoreverses: true)) { isSmall = true }
-        }
-    }
-}
-
-/// `PulsingMark`'s shape.
-private struct PulsingDot: Shape {
-    /// 0 for the whole frame, 1 for half of it.
-    var shrinking: Double
-    let hold: RendererHold
-
-    var animatableData: Double {
-        get { shrinking }
-        set { shrinking = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        hold.pathAsked()
-        return Path(ellipseIn: rect.insetBy(dx: rect.width * shrinking / 4, dy: rect.height * shrinking / 4))
-    }
-}
-
 // MARK: - The Way Up from a Text Field
 
 /// One responder on the way from a text field to the app.
@@ -283,15 +136,6 @@ struct ResponderStep: CustomStringConvertible {
 
     var description: String {
         name + (answeredBy.map { " [next by \($0)]" } ?? "") + (waitsForSwiftUI ? " WAITS" : "")
-    }
-}
-
-/// The drawing thread asked for no path, so no answer could be tried against
-/// its lock.
-struct DrawingThreadIsIdle: Error, CustomStringConvertible {
-    let paths: (offMain: Int, onMain: Int)
-    var description: String {
-        "SwiftUI's drawing thread asked for no path (\(paths.offMain) off the main thread so far, \(paths.onMain) on it)"
     }
 }
 
@@ -457,18 +301,16 @@ final class PhoneTestWindows {
     /// The window that had the keyboard before a test's window took it.
     private weak var formerKeyWindow: UIWindow?
 
-    /// Shows `view` in a window that fills the scene, or `frame` of it.
-    /// `isKey` gives the window the keyboard, which a text field needs before
-    /// it can be typed in.
-    @discardableResult
-    func show(_ view: some View, frame: CGRect? = nil, isKey: Bool = false) throws -> UIHostingController<AnyView> {
+    /// Shows `view` in a window that fills the scene. `isKey` gives the window
+    /// the keyboard, which a text field needs before it can be typed in.
+    func show(_ view: some View, isKey: Bool = false) throws -> UIHostingController<AnyView> {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first,
             "The test host has no window scene"
         )
         let controller = UIHostingController(rootView: AnyView(view))
         let window = UIWindow(windowScene: scene)
-        window.frame = frame ?? scene.screen.bounds
+        window.frame = scene.screen.bounds
         window.rootViewController = controller
         if isKey {
             formerKeyWindow = scene.keyWindow
@@ -478,17 +320,6 @@ final class PhoneTestWindows {
         }
         windows.append(window)
         return controller
-    }
-
-    /// Shows a `PulsingMark` in a small window of its own, over the others, so
-    /// that SwiftUI's drawing thread is at work whatever the test's screen does,
-    /// and waits until it is: an animation's first frames are the main thread's.
-    func showPulsingMark(_ hold: RendererHold, hasGlass: Bool = false) throws {
-        let mark = PulsingMark(hold: hold, hasGlass: hasGlass)
-        let controller = try show(mark, frame: CGRect(x: 0, y: 200, width: 40, height: 40))
-        controller.view.window?.windowLevel = .alert
-        controller.view.window?.isUserInteractionEnabled = false
-        guard runMainLoop(for: 10, until: { hold.paths.offMain > 2 }) else { throw DrawingThreadIsIdle(paths: hold.paths) }
     }
 
     /// Takes the window down that was shown last.
