@@ -137978,7 +137978,7 @@
       }
     },
     "common.countMore" : {
-      "comment" : "Last item of a list of skipped playlist entries, counting the entries not named. %lld is how many more there are.\nLast item of a list of the files a book left out, counting the files not named. %lld is how many more there are.\nThe last entry of a short list of names: how many more names there are. %lld is that number.\nThe last item of a list of file names, standing for the files not named. %lld is how many more files there are.",
+      "comment" : "Last item of a list of file names, counting the files not named. %lld is how many more there are.\nLast item of a list of skipped playlist entries, counting the entries not named. %lld is how many more there are.\nThe last entry of a short list of names: how many more names there are. %lld is that number.\nThe last item of a list of file names, standing for the files not named. %lld is how many more files there are.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -314845,6 +314845,162 @@
         }
       }
     },
+    "ffmpegImport.partlyDecodedNotice.part" : {
+      "comment" : "Notice that part of the sound of one or more files could not be decoded, so the book lacks it. %@ is their names in curly quotes, listed as a sentence lists them, such as \"“a.wma”\" or \"“a.wma”, “b.wma”, and 3 more\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر فك ترميز جزء من %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এর একটি অংশ ডিকোড করা যায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Teil von %@ konnte nicht decodiert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of %@ could not be decoded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una parte de %@ no se pudo decodificar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بخشی از %@ رمزگشایی نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une partie de %@ n’a pas pu être décodée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חלק מ-%@ לא ניתן היה לפענח."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ का एक हिस्सा डीकोड नहीं हो सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sebagian dari %@ tidak dapat didekode."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una parte di %@ non si è potuta decodificare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@の一部をデコードできませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@의 일부를 디코딩하지 못했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een deel van %@ kon niet worden gedecodeerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się zdekodować części %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte de %@ não pôde ser decodificada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Часть %@ не удалось декодировать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En del av %@ kunde inte avkodas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถอดรหัสบางส่วนของ %@ ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ içeriğinin bir kısmı çözülemedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Частину %@ не вдалося декодувати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ کا ایک حصہ ڈی کوڈ نہیں ہو سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một phần của %@ không giải mã được."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@的一部分无法解码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@有一部分無法解碼。"
+          }
+        }
+      }
+    },
     "ffmpegImport.partlyDecodedNotice.silence" : {
       "comment" : "Notice that part of one file's sound could not be decoded and the book keeps it as silence. %@ is the file's name in curly quotes.",
       "extractionState" : "manual",
@@ -352537,6 +352693,162 @@
         }
       }
     },
+    "importProgress.sameApplies" : {
+      "comment" : "Sentence of the library's alert after several books were imported together. It follows what was said of one of them, such as \"Part of “01.wma” could not be decoded and is kept as silence.\", and says that the same is true of the others. %@ is their file names in curly quotes, one or more, listed as a sentence lists them, such as \"“02.wma”\" or \"“02.wma”, “03.wma”, and 4 more\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وينطبق الأمر نفسه على %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এর ক্ষেত্রেও একই কথা প্রযোজ্য।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dasselbe gilt für %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The same applies to %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lo mismo ocurre con %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همین درباره‌ی %@ هم صدق می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il en va de même pour %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אותו הדבר נכון גם לגבי %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यही बात %@ पर भी लागू होती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hal yang sama berlaku untuk %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lo stesso vale per %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@も同様です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@도 마찬가지입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hetzelfde geldt voor %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "To samo dotyczy %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O mesmo vale para %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "То же самое относится к %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Detsamma gäller %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ก็เช่นเดียวกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aynısı %@ için de geçerli."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Те саме стосується %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہی بات %@ پر بھی لاگو ہوتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Điều tương tự cũng đúng với %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@也是如此。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@也是如此。"
+          }
+        }
+      }
+    },
     "importProgress.someFilesNotImportedTitle" : {
       "comment" : "Title of the library's alert as a ZIP batch that added at least one book ends having left some files out: a file failed or the batch was cancelled. Title case.",
       "extractionState" : "manual",
@@ -356973,6 +357285,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已保留原始檔案：它是檔案夾，而輸入絕不會刪除檔案夾。"
+          }
+        }
+      }
+    },
+    "importedBook.originalKeptNotice.sound" : {
+      "comment" : "Notice after an audiobook was imported: the original file was kept, though a setting would have deleted it, because some of its sound could not be read and is not in the book. \"TextMouth\" is the app's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم الاحتفاظ بالملف الأصلي: تعذّر على TextMouth قراءته كاملًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "মূল ফাইলটি রাখা হয়েছে: TextMouth এটি পুরোপুরি পড়তে পারেনি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Originaldatei wurde behalten: TextMouth konnte sie nicht vollständig lesen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original file was kept: TextMouth could not read all of it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conservó el archivo original: TextMouth no pudo leerlo por completo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل اصلی نگه داشته شد: TextMouth نتوانست همه‌ی آن را بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier d’origine a été conservé : TextMouth n’a pas pu le lire en entier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ המקור נשמר: TextMouth לא הצליח לקרוא את כולו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मूल फ़ाइल रखी गई: TextMouth उसे पूरा नहीं पढ़ सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File asli dipertahankan: TextMouth tidak dapat membaca seluruh isinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file originale è stato conservato: TextMouth non ha potuto leggerlo per intero."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "元のファイルは保持されました。TextMouth はその一部を読み取れませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "원본 파일이 유지되었습니다. TextMouth가 파일 전체를 읽지 못했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het originele bestand is bewaard: TextMouth kon het niet volledig lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oryginalny plik został zachowany: TextMouth nie zdołał odczytać go w całości."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo original foi mantido: o TextMouth não conseguiu lê-lo por inteiro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Исходный файл сохранён: TextMouth не удалось прочитать его полностью."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Originalfilen behölls: TextMouth kunde inte läsa hela filen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เก็บไฟล์ต้นฉบับไว้: TextMouth อ่านไฟล์นี้ได้ไม่ครบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Orijinal dosya saklandı: TextMouth dosyanın tamamını okuyamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оригінальний файл збережено: TextMouth не вдалося прочитати його повністю."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اصل فائل رکھی گئی: TextMouth اسے پورا نہیں پڑھ سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp gốc đã được giữ lại: TextMouth không đọc được toàn bộ tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "原始文件已保留：TextMouth 无法读取它的全部内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已保留原始檔案：TextMouth 無法讀取其全部內容。"
           }
         }
       }
