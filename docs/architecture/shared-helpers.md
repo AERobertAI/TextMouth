@@ -125,9 +125,10 @@ RowNoteBadge (Views/Library/BookCloudNote.swift): the outlined badge a library r
 PersistenceFailureCenter (Services/PersistenceFailureCenter.swift): where every failed save is reported and settled.
 
 ## ImportStaging
-<!-- id: importstaging; keys: atomic publish, package build, temporary folder, half-written package; src: TextMouth/Services/ImportStaging.swift -->
+<!-- id: importstaging; keys: atomic publish, package build, temporary folder, half-written package; src: TextMouth/Services/ImportStaging.swift, TextMouth/Base/SavedFile.swift -->
 
-ImportStaging (Services/ImportStaging.swift): builds a package out of sight and publishes it with one rename.
+ImportStaging (Services/ImportStaging.swift): builds a package out of sight, puts its files on the disk (`SavedFile.flushAllToDisk`), and publishes it with one rename.
+So a power cut never leaves a package's name over files whose bytes were never written (B174).
 
 ## Managed package names in a row
 <!-- id: managed-package-names-row; keys: package name, package directory, symbolic link, book folder; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryListCache.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
