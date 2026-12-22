@@ -194,7 +194,7 @@ A closed reader: what a reader keeps after its window closes.
 ## Getting a book from the cloud
 <!-- id: getting-book-from-cloud; keys: iCloud, dataless file, download progress, ReaderCloudPhase, sync wait, BookCloudStates; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Models/CloudStorageContract.swift -->
 
-Getting a book from the cloud: a reader's download, in a library in a cloud location.
+Getting a book from the cloud: a reader's download, in a library in a cloud location or, while sync is on, of a book whose files are only in the sync folder.
 
 - Owner: ReaderViewModel.cloudPhase (a ReaderCloudPhase: downloading, not downloaded after a cancel, failed, or waiting for sync), which ReaderView shows in place of the book (ReaderCloudPhaseView).
   The other owner is ReaderViewModel.cloudSession (a ReaderCloudSession): where the library was found, the download under way and what it is for, its announcements, and the working copy.
@@ -211,6 +211,7 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
   A part of the one file left that the sync service publishes gives the bar its percentage, and with it the milestones: VoiceOver hears the download start, 25, 50, and 75 percent, or the time waited every 30 seconds while there is no percentage, and the end.
   ReaderCloudWording words everything the view shows and speaks.
 - A placeholder of library sync opens through the same download view: StoreBookStorage answers its state and fetches its files from the sync folder ([Library sync: books and rules](library-sync-store.md)).
+  An open audiobook that became one ([its package was deleted](library-sync-store.md#a-book-whose-whole-package-is-gone)) downloads before its next chapter plays (`chapterHasFileOnlyInCloud`).
 
 ## Reading the saved text without the book's file
 <!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
