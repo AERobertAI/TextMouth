@@ -281,6 +281,43 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertTrue(label.hasPrefix("Episode 1, Not Downloaded"), label)
     }
 
+    /// The iPhone closes a book's reader before it removes the book, since nothing else there closes a book that has
+    /// played: an episode that is only open goes. One being transcribed or exported stays, whose removal is refused for
+    /// that work, and its reader stays open too, rather than close for nothing (B162).
+    func testARefusedRemovalLeavesTheEpisodesReaderOpen() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedRowsOpenEpisode")
+        let (_, books) = try await feedWithDownloads(episodes: 1, downloading: 1, in: world)
+        let book = try XCTUnwrap(books.first)
+        let library = world.library
+        // An iPhone's library, which keeps removed books, with a reader that has the episode open until it is closed.
+        library.recentlyDeleted = RecentlyDeletedBooks()
+        library.openBookIDs = [book.id]
+        library.readerCloser = { [weak library] id in library?.openBookIDs.remove(id) }
+        let transcriptions = TranscribedBooks.shared
+        let transcribingBefore = transcriptions.transcribingBookID
+        addTeardownBlock { @MainActor in
+            transcriptions.setTranscribing(transcribingBefore)
+            BookExportModel.noteExportEnded([book.id])
+        }
+
+        for work in [FeedBookUse.transcribing, .exporting] {
+            transcriptions.setTranscribing(work == .transcribing ? book.id : nil)
+            if work == .exporting { BookExportModel.noteExportStarted([book.id]) }
+            let outcome = library.removeBooksAndDeleteReturningOutcome([book])
+
+            let refusal = FeedDownloadInUseError(title: book.title, use: work).localizedDescription
+            XCTAssertEqual(outcome.failureMessage, RemovalMode.keepFiles.failureMessage(["\(book.title): \(refusal)"]))
+            XCTAssertTrue(library.isBookOpenNow(book.id), "the reader closed though the episode is \(work)")
+            XCTAssertNotNil(library.bookByID(book.id), "the episode went though it is \(work)")
+        }
+        BookExportModel.noteExportEnded([book.id])
+
+        let outcome = library.removeBooksAndDeleteReturningOutcome([book])
+        XCTAssertTrue(outcome.succeeded, outcome.failureMessage ?? "")
+        XCTAssertFalse(library.isBookOpenNow(book.id), "the deleted episode plays on")
+        XCTAssertNil(library.bookByID(book.id))
+    }
+
     /// A book the listener put in a feed's folder, which came from no item, is listed under the Mac's "Books" heading
     /// after the items, as its row always reads.
     func testABookOfNoItemIsListedAfterTheItems() async throws {

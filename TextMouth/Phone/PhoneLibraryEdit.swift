@@ -301,9 +301,16 @@ extension LibraryViewModel {
     }
 
     /// Recheck every entry point before closing a reader. In particular
-    /// a refused export must not stop a book playing behind Settings.
+    /// a refused export must not stop a book playing behind Settings. A
+    /// feed's download being transcribed or exported has its feed's refusal;
+    /// one that is only open has none, since its reader closes first.
     func phoneRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
-        guard recentlyDeleted != nil, !book.isFeedItem else { return nil }
+        guard recentlyDeleted != nil else { return nil }
+        if book.isFeedItem {
+            return feedBookWork(on: book.id).map { work in
+                "\(book.title): \(FeedDownloadInUseError(title: book.title, use: work).localizedDescription)"
+            }
+        }
         if shared.contains(RecentlyDeleted.Recovery.key(book)) {
             return "\(book.title): \(PhoneLibraryEditWording.changed)"
         }

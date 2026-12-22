@@ -287,6 +287,14 @@ extension LibraryViewModel: FeedLibraryHost {
         feedBookUses.first { $0.bookIDs.contains(bookID) }?.use
     }
 
+    /// The transcription or export under way on the book `bookID`, whether
+    /// or not a reader has it open too, or nil: what a deletion would lose
+    /// even where it closes the reader itself, as on the iPhone
+    /// (`readerCloser`).
+    func feedBookWork(on bookID: UUID) -> FeedBookUse? {
+        feedBookUses.first { $0.use != .openInReader && $0.bookIDs.contains(bookID) }?.use
+    }
+
     /// Each way a book can be in use that the listener's own deletions
     /// refuse, with the books in use that way now: the list
     /// `feedBookUse(of:)` reads, and `feedBooksInUse` adds to.
