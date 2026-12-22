@@ -637,10 +637,11 @@ final class KeyboardShortcutManager: ObservableObject {
     /// keyboard. Returns whether the press was a shortcut and is consumed.
     ///
     /// Any other press goes on to the menu bar, `mainMenu`, whose items are
-    /// brought up to date first when one could have its key: an item keeps
-    /// the key it had when its menu last opened, so a key the user has since
-    /// changed or removed, or one of a window no longer in front, would still
-    /// run its command (FR22). Typing asks nothing of the menus.
+    /// brought up to date first when one could have its key
+    /// (`MenuVisibilityManager.bringItemsUpToDate(in:)`): a key the user has
+    /// changed or removed, or one of a window no longer in front, must run
+    /// nothing from an item that still holds it (FR22). Typing asks nothing
+    /// of the menus.
     func handleKeyEvent(_ event: NSEvent, before mainMenu: NSMenu?) -> Bool {
         let keyWindow = NSApp.keyWindow
         if handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder) {

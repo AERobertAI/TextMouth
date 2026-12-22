@@ -251,10 +251,10 @@ final class MenuVisibilityManager {
     }
 
     /// Brings the items of `mainMenu`'s menus up to date, with the keys they have now, by asking each menu's delegate, as
-    /// AppKit does when a menu opens. SwiftUI changes the items of a menu, and of the menus inside it, only then, and
-    /// AppKit matches a key press against the items as they are (macOS 27.2), so whoever is about to leave a press to the
-    /// menus asks first (`KeyboardShortcutManager.handleKeyEvent(_:before:)`). With nothing changed it takes well under a
-    /// millisecond.
+    /// AppKit does when a menu opens. SwiftUI changes the items of a menu, and of the menus inside it, only when asked.
+    /// Apple's documentation has AppKit ask for a key press too, but made-up presses met the items as they were (macOS
+    /// 27.2, in programs that were never active), so whoever is about to leave a press to the menus asks first
+    /// (`KeyboardShortcutManager.handleKeyEvent(_:before:)`). With nothing changed it takes well under a millisecond.
     static func bringItemsUpToDate(in mainMenu: NSMenu?) {
         for menu in mainMenu?.items.compactMap(\.submenu) ?? [] {
             menu.delegate?.menuNeedsUpdate?(menu)
