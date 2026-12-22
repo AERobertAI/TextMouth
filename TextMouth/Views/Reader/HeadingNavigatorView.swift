@@ -179,6 +179,7 @@ struct HeadingNavigatorView: View {
         headings.filter { $0.level <= maximumLevel }
     }
 
+    /// The levels `headings` have, each once, sorted: what the level filter is built from.
     static func levelsPresent(in headings: [Heading]) -> [Int] {
         Array(Set(headings.map(\.level))).sortedStably()
     }
@@ -418,21 +419,24 @@ struct HeadingNavigatorView: View {
 
             if !shown.value.headings.isEmpty {
                 // The filter grows with the book's levels: the button goes under it where it leaves no room beside it, and where
-                // it is wider than the sheet itself, its choices are in a menu (B231).
+                // it is wider than the sheet itself, its choices are in a menu (B231). All three are made at each drawing, so what
+                // they show is worked out once for them.
+                let levels = Self.levelsPresent(in: shown.value.headings)
+                let button = currentHeadingButton
                 ViewThatFits(in: .horizontal) {
                     HStack {
-                        levelFilter()
+                        levelFilter(levels)
                         Spacer(minLength: 0)
-                        currentHeadingButton
+                        button
                     }
                     VStack(alignment: .leading) {
-                        levelFilter()
-                        currentHeadingButton
+                        levelFilter(levels)
+                        button
                     }
                     HStack {
-                        levelFilter(asMenu: true)
+                        levelFilter(levels, asMenu: true)
                         Spacer(minLength: 0)
-                        currentHeadingButton
+                        button
                     }
                 }
                 .padding(.horizontal)
@@ -502,14 +506,15 @@ struct HeadingNavigatorView: View {
         }
     }
 
-    /// Heading level filter: one control with one name, which the screen
-    /// shows beside it and VoiceOver speaks once, as the filter's own. A
-    /// caption naming it again used to be a second stop, and the picker's own
-    /// title, "Max level", showed as a second label beside the caption (TODO
-    /// A10). A segmented picker's label view never reaches VoiceOver, so the
-    /// name is its accessibility label, and the caption is for the eye.
-    @ViewBuilder private func levelFilter(asMenu: Bool = false) -> some View {
-        if headingLevelsPresent.count > 1 {
+    /// Heading level filter, for a book with more than one of `levels`: one
+    /// control with one name, which the screen shows beside it and VoiceOver
+    /// speaks once, as the filter's own. A caption naming it again used to be a
+    /// second stop, and the picker's own title, "Max level", showed as a second
+    /// label beside the caption (TODO A10). A segmented picker's label view
+    /// never reaches VoiceOver, so the name is its accessibility label, and the
+    /// caption is for the eye.
+    @ViewBuilder private func levelFilter(_ levels: [Int], asMenu: Bool = false) -> some View {
+        if levels.count > 1 {
             HStack(spacing: 8) {
                 Text(Self.levelFilterCaption)
                     .font(.caption)
@@ -517,7 +522,7 @@ struct HeadingNavigatorView: View {
                     .accessibilityHidden(true)
 
                 let picker = Picker(selection: $maxHeadingLevel) {
-                    ForEach(Self.filterLevels(for: headingLevelsPresent), id: \.self) { level in
+                    ForEach(Self.filterLevels(for: levels), id: \.self) { level in
                         Text(Self.filterChoiceTitle(maximumLevel: level)).tag(level)
                     }
                     Text(Self.filterChoiceTitle(maximumLevel: Self.deepestFilterLevel)).tag(Self.deepestFilterLevel)
@@ -821,11 +826,6 @@ struct HeadingNavigatorView: View {
         headingItems = makeHeadingItems()
         let elapsed = CFAbsoluteTimeGetCurrent() - startedAt
         voiceOverFocusLog("rebuilt headings items in \(String(format: "%.3f", elapsed))s")
-    }
-
-    /// Distinct heading levels present in this document (sorted), for building the filter picker
-    private var headingLevelsPresent: [Int] {
-        Self.levelsPresent(in: shown.value.headings)
     }
 
     /// Where each chapter starts, in UTF-16 code units: the counts before
