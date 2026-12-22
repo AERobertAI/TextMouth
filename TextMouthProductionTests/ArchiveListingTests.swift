@@ -275,6 +275,9 @@ final class ArchiveListingTests: XCTestCase {
         let package = try Archive(url: formatSampleURL("keynote/tide-table-talk-package.key"), accessMode: .read)
         let objects = try makeSandboxDirectory("ArchiveListing").appendingPathComponent("Index.zip")
         _ = try package.extract(XCTUnwrap(package["Tide Table Talk.key/Index.zip"]), to: objects)
+        let talkingBook = try archive(of: DAISYPackageFixtures.navigationBook.sorted { $0.key < $1.key }.map {
+            TestZIPEntry($0.key, Data($0.value.utf8))
+        })
         let braille = try EBrailleFixtures.archive(
             EBrailleFixtures.files(body: "<p>\(EBrailleFixtures.cells("HELLO WORLD"))</p>", pageList: [("ebraille/vol0.html", "1")]), for: self
         )
@@ -297,6 +300,16 @@ final class ArchiveListingTests: XCTestCase {
             },
             Reader(book: requireFile("daisy202_test.zip"), namesTheFile: true, goesByFirstBytes: false) {
                 try DAISYParser.extractMarkdown(from: $0)
+            },
+            // An audio import, which holds each track to its checksum (B86).
+            Reader(book: talkingBook, namesTheFile: true, goesByFirstBytes: false) { url in
+                try UnlockedSources.refuseIfLocked(at: url)
+                let provider = try ArchiveFileProvider(wholeArchive: Archive(url: url, accessMode: .read), holdingToDeclaredSizes: true)
+                let folder = try self.makeSandboxDirectory("ArchiveListing")
+                _ = try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: folder)
+                return try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted().map { track in
+                    try track + ": " + String(contentsOf: folder.appendingPathComponent(track), encoding: .utf8)
+                }.joined(separator: "\n")
             },
             Reader(book: braille, namesTheFile: true, goesByFirstBytes: false) {
                 try String(describing: EBraillePackage.open(at: $0).pageListTitles())
