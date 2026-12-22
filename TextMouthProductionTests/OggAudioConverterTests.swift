@@ -140,16 +140,15 @@ final class OggAudioConverterTests: XCTestCase {
         XCTAssertTrue(ImportAudioConverter.ownWorkingExtensions.contains("caf"))
     }
 
-    /// `filesToConvert(in:)` and `oggFiles(in:)` list a folder's tracks by
-    /// the reader's own rules, skipping a hidden file and a file of another
-    /// format; an unreadable folder has none.
+    /// `filesToConvert(in:)` lists a folder's tracks by the reader's own
+    /// rules, skipping a hidden file and a file of another format; an
+    /// unreadable folder has none.
     func testTheFolderListingsKeepTheConvertedTracksAndSkipTheRest() throws {
         for name in ["01.ogg", "02.OGG", "03.mp3", ".04.ogg"] {
             try Data("x".utf8).write(to: folder.appendingPathComponent(name))
         }
         let names = { (urls: [URL]) in urls.map(\.lastPathComponent).sorted() }
         XCTAssertEqual(names(ImportAudioConverter.filesToConvert(in: folder)), ["01.ogg", "02.OGG"])
-        XCTAssertEqual(names(ImportAudioConverter.oggFiles(in: folder)), ["01.ogg", "02.OGG"])
         XCTAssertEqual(ImportAudioConverter.filesToConvert(in: folder.appendingPathComponent("missing")), [])
     }
 

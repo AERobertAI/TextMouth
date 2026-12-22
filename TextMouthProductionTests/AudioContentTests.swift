@@ -109,6 +109,23 @@ final class AudioContentTests: XCTestCase {
         XCTAssertEqual(kind([0, 0, 0, 8] + Array("abcd".utf8)), .unknown)
     }
 
+    /// A file that starts with any other box is MPEG-4 when it has a movie
+    /// header, as AVFoundation finds it: QuickTime's preview, a user's own
+    /// box, or an old editor's leftovers may come first (FU69). A box with no
+    /// header after it says nothing.
+    func testAMovieHeaderBehindAnotherBoxIsMPEG4() throws {
+        for type in ["pnot", "uuid", "junk", "udta"] {
+            let first = MPEG4TestFile.box(type, [1, 2, 3, 4])
+            let movie = folder.appendingPathComponent("\(type).mov")
+            try Data(first + MPEG4TestFile.movie([MPEG4TestFile.mp4a()])).write(to: movie)
+            XCTAssertEqual(AudioContentSniffer.kind(of: movie), .mpeg4, type)
+            XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: movie), .mpeg4, type)
+            let alone = folder.appendingPathComponent("\(type)-alone.mov")
+            try Data(first).write(to: alone)
+            XCTAssertEqual(AudioContentSniffer.kind(of: alone), .unknown, type)
+        }
+    }
+
     /// An MP3 frame pair after an ID3v2 tag is layer III; the tag's size is
     /// a synchsafe integer (here 300, which needs two size bytes).
     func testAnMP3FramePairAfterAnID3TagIsLayerIII() {
@@ -211,7 +228,7 @@ final class AudioContentTests: XCTestCase {
         let fifo = folder.appendingPathComponent("pipe.m4a")
         XCTAssertEqual(mkfifo(fifo.path, 0o644), 0, "Could not create the named pipe")
         XCTAssertEqual(AudioContentSniffer.kind(of: fifo), .unknown)
-        XCTAssertFalse(AudioContentSniffer.isOgg(at: fifo))
+        XCTAssertEqual(XiphAudio.isIn(fifo), false)
         XCTAssertNil(AudioContentSniffer.firstBytes(of: folder, upTo: 4), "a folder is not a regular file")
     }
 
@@ -322,24 +339,10 @@ final class AudioContentTests: XCTestCase {
         XCTAssertEqual(names, ["episode.mp3", "episode.aiff", "elegy.m4a", "elegy.flac"])
     }
 
-    /// An afinfo stand-in: a child process (`/bin/cat`) that prints the XML
-    /// afinfo prints for a file whose first track holds `codec` in a
-    /// `container` ("ac-3" in 'm4af'), or fails when `codec` is nil.
+    /// `AudioFileInfo.Tool.standIn(codec:container:in:)`, in this test's
+    /// folder.
     private func standInAfinfo(codec: String?, container: String = "m4af") throws -> AudioFileInfo.Tool {
-        let xml = codec.map { """
-            <audio_info><audio_file><file_type>'\(container)'</file_type><tracks><track>\
-            <num_channels>2</num_channels><sample_rate>44100</sample_rate>\
-            <format_type>\($0)</format_type><duration>1.0</duration></track></tracks></audio_file></audio_info>
-            """ } ?? ""
-        let output = folder.appendingPathComponent("afinfo-\(UUID().uuidString).xml")
-        try Data(xml.utf8).write(to: output)
-        let path = output.path
-        let command = codec == nil ? ("/usr/bin/false", [String]()) : ("/bin/cat", [path])
-        return AudioFileInfo.Tool(
-            command: { _ in (URL(fileURLWithPath: command.0), command.1) },
-            limits: AudioFileInfo.Tool.afinfo.limits,
-            residentMemory: AudioFileInfo.Tool.afinfo.residentMemory
-        )
+        try .standIn(codec: codec, container: container, in: folder)
     }
 
     /// An MPEG-4 file (an `ftyp` box, named .m4a) is settled by what afinfo
@@ -374,6 +377,65 @@ final class AudioContentTests: XCTestCase {
         let inCAF = try standInAfinfo(codec: "aac ", container: "caff")
         let other = try await ImportAudioConverter.needsConversion(among: [mpeg4], using: inCAF)
         XCTAssertEqual(other.count, 1)
+    }
+
+    /// An MPEG-4 file with Opus or Vorbis in any of its tracks, whatever its
+    /// name, is converted, though afinfo, which reads the first track alone,
+    /// would leave it; and no reader in the app opens it (B88). The tag
+    /// reader takes its title, author, and length from its own bytes.
+    func testAnMPEG4FileWithOpusInAnyTrackIsConvertedAndNeverOpened() async throws {
+        let aac = MPEG4TestFile.mp4a()
+        let named = MPEG4TestFile.box("udta", MPEG4TestFile.box("©nam", [0, 7, 0, 0], Array("Slipway".utf8)),
+                                      MPEG4TestFile.box("©ART", [0, 9, 0, 0], Array("A. Reader".utf8)))
+        let saysAAC = try standInAfinfo(codec: "aac ")
+        for (track, other) in [("opus", MPEG4TestFile.opus()), ("vorbis", MPEG4TestFile.mp4a(object: 0xDD))] {
+            for name in ["\(track).m4a", "\(track).m4b", "\(track).mp4", "\(track).mov"] {
+                let file = folder.appendingPathComponent(name)
+                try Data(MPEG4TestFile.fileType() + MPEG4TestFile.movie([aac, other], duration: 62_500, rest: named)).write(to: file)
+                let needed = try await ImportAudioConverter.needsConversion(among: [file], using: saysAAC)
+                XCTAssertEqual(needed, [file], name)
+                XCTAssertTrue(ImportAudioConverter.isNeverDecodedInApp(file), name)
+                XCTAssertNil(AudioPlaybackService.metadataAsset(for: file), name)
+                let tags = await AudioPlaybackService.extractFullMetadata(from: file)
+                XCTAssertEqual([tags.title, tags.artist, tags.duration, tags.fileFormat],
+                               ["Slipway", "A. Reader", "1:02", file.pathExtension.uppercased()], name)
+            }
+        }
+    }
+
+    /// What the iPhone converts by an MPEG-4 file's header, having no afinfo
+    /// (FU69): what the Mac converts, where its FFmpeg decodes it. AAC, MP3,
+    /// and Apple Lossless stay, but for 20-bit Lossless, which Apple's reader
+    /// can't read (B15); so does a codec it has no decoder for, or a file
+    /// that is no MPEG-4 file. The first track decides, as afinfo's does.
+    func testWhatTheIPhoneConvertsByAFilesHeader() throws {
+        typealias File = MPEG4TestFile
+        let aac = File.mp4a()
+        let files: [(name: String, bytes: [UInt8], converts: Bool)] = [
+            ("AC-3", File.header(File.sound("ac-3")), true), ("Enhanced AC-3", File.header(File.sound("ec-3")), true),
+            ("AC-3 by its object type", File.header(File.mp4a(object: 0xA5)), true), ("FLAC", File.header(File.sound("fLaC")), true),
+            ("PCM", File.header(File.sound("sowt")), true), ("DTS", File.header(File.sound("dtsc")), true),
+            ("20-bit Lossless", File.header(File.appleLossless(bits: 20)), true), ("24-bit Lossless", File.header(File.appleLossless(bits: 24)), false),
+            ("AAC", File.header(aac), false), ("MP3", File.header(File.mp4a(object: 0x6B)), false),
+            ("an unknown codec", File.header(File.sound("zzzz")), false),
+            ("AC-3 after AAC", File.header(aac, File.sound("ac-3")), false), ("AC-3 before AAC", File.header(File.sound("ac-3"), aac), true),
+            ("no track", File.header(), false), ("text", Array("not audio at all".utf8), false),
+        ]
+        for (index, file) in files.enumerated() {
+            let url = folder.appendingPathComponent("\(index).m4a")
+            try Data(file.bytes).write(to: url)
+            XCTAssertEqual(ImportAudioConverter.isConvertedByItsHeader(url), file.converts, file.name)
+        }
+        XCTAssertFalse(ImportAudioConverter.isConvertedByItsHeader(folder.appendingPathComponent("missing.m4a")))
+    }
+
+    /// A file only FFmpeg reads is converted under a name TextMouth plays
+    /// too, and no reader in the app opens it (FU69).
+    func testAMatroskaFileNamedMP3IsConverted() throws {
+        let file = folder.appendingPathComponent("Episode.mp3")
+        try Data([0x1A, 0x45, 0xDF, 0xA3] + [UInt8](repeating: 0, count: 60)).write(to: file)
+        XCTAssertEqual(ImportAudioConverter.verdict(for: file), .convert)
+        XCTAssertNil(AudioPlaybackService.metadataAsset(for: file))
     }
 
     /// A file the bytes already settle is never put to afinfo: an Ogg file
@@ -632,5 +694,28 @@ final class AudioContentTests: XCTestCase {
 
         XCTAssertFalse(refused)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    }
+}
+
+extension AudioFileInfo.Tool {
+    /// An afinfo stand-in: a child process (`/bin/cat`) that prints the XML
+    /// afinfo prints for a file whose first track holds `codec` in a
+    /// `container` ("ac-3" in 'm4af'), written to a file in `folder`, or
+    /// fails when `codec` is nil. It opens no sound file.
+    static func standIn(codec: String?, container: String = "m4af", in folder: URL) throws -> AudioFileInfo.Tool {
+        let xml = codec.map { """
+            <audio_info><audio_file><file_type>'\(container)'</file_type><tracks><track>\
+            <num_channels>2</num_channels><sample_rate>44100</sample_rate>\
+            <format_type>\($0)</format_type><duration>1.0</duration></track></tracks></audio_file></audio_info>
+            """ } ?? ""
+        let output = folder.appendingPathComponent("afinfo-\(UUID().uuidString).xml")
+        try Data(xml.utf8).write(to: output)
+        let path = output.path
+        let command = codec == nil ? ("/usr/bin/false", [String]()) : ("/bin/cat", [path])
+        return AudioFileInfo.Tool(
+            command: { _ in (URL(fileURLWithPath: command.0), command.1) },
+            limits: afinfo.limits,
+            residentMemory: afinfo.residentMemory
+        )
     }
 }

@@ -1873,11 +1873,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// player plays (stable020 review, finding 5).
     /// Returns nil for a file of a format the import converts (by extension,
     /// any case; CAF too, since an import runs this on a source before
-    /// converting it, so `isConvertedAtImport` and not `isNeverDecodedInApp`),
-    /// and for a file whose bytes start with "OggS" whatever its name
-    /// (`AudioContentSniffer.isOgg(at:)`), which closes the case the
-    /// extension leaves open: an Ogg file named "episode.mp3" or ".m4a",
-    /// whose tags an import reads before it converts the file. Since
+    /// converting it, so `isConvertedAtImport` as well as `isNeverDecodedInApp`),
+    /// and for a file that holds Ogg, Opus, or Vorbis whatever its name
+    /// (`XiphAudio`), which closes the case the extension leaves open: an Ogg
+    /// file named "episode.mp3", or an .m4a or .m4b of Opus (B88), whose tags
+    /// an import reads before it converts the file. Since
     /// October 14, 2026 such audio never reaches Apple's decoders or
     /// AVFoundation's probing in the app's process, where a spinning Ogg
     /// demuxer hung the Mac. A time limit does not make that safe:
@@ -1888,21 +1888,19 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// (`AsyncBridge.waitForResult(reading:timeLimit:abandoned:of:)`), so
     /// no more pile up beside it. Only `afconvert`, in a child process under
     /// a watchdog, reads such audio; an Ogg file's tags and length come from
-    /// `OggHeaderReader` instead.
+    /// `OggHeaderReader` instead, and an MPEG-4 file's from `MPEG4Tags`.
     static func metadataAsset(for url: URL) -> AVURLAsset? {
-        metadataAssetOptions(for: url).map { AVURLAsset(url: url, options: $0) } // lint-ok: refuses every converted format by extension, and Ogg by its content
+        metadataAssetOptions(for: url).map { AVURLAsset(url: url, options: $0) } // lint-ok: refuses every converted format by extension, and Ogg, Opus, and Vorbis by content
     }
 
     /// The options `metadataAsset(for:)` opens the file at `url` with: the
     /// player's (`playerAssetOptions(for:)`, ST06), so the chapter-marker
-    /// reader and the length readers read the times the player plays; nil
+    /// reader and the tag reader read the times the player plays; nil
     /// for a file it never opens: one of a format the import converts, by
-    /// its extension, or one whose bytes start with "OggS", whatever its
-    /// name. The extension is asked first, since it reads nothing; the
-    /// content check costs one open and four bytes.
+    /// its extension, or one no reader may decode by what it holds. The
+    /// extension is asked first, since it reads nothing.
     static func metadataAssetOptions(for url: URL) -> [String: Any]? {
-        if ImportAudioConverter.isConvertedAtImport(url) { return nil }
-        if AudioContentSniffer.isOgg(at: url) { return nil } // lint-ok: the line above refuses every converted format by extension; this adds Ogg under any other name
+        if ImportAudioConverter.isConvertedAtImport(url) || ImportAudioConverter.isNeverDecodedInApp(url) { return nil }
         return playerAssetOptions(for: url)
     }
 
@@ -1984,34 +1982,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         // Set the file format from the extension
         result.fileFormat = url.pathExtension.uppercased()
 
-        #if os(iOS)
-        // On the iPhone, AVFoundation opens an MPEG-4 file only once
-        // FFmpeg's container check clears it (B66): a single-file import
-        // reads tags before it converts the file. A failed check reads no
-        // tags. A file whose sound the import converts (Opus, Vorbis, or
-        // AC-3), and a 3GPP file under any name, which the import always
-        // converts, have their tags read by FFmpeg. The opening box type and
-        // brand fit in the first twelve bytes.
-        if let head = AudioContentSniffer.firstBytes(of: url, upTo: 12) {
-            switch AudioContentSniffer.kind(of: head) {
-            case .mpeg4:
-                guard let convert = try? await FFmpegAudioConverter.mpeg4NeedsConversion(url, using: ffmpeg) else { return result }
-                if convert {
-                    return await ffmpegMetadata(of: url, container: .mpeg4, using: ffmpeg, fallback: result)
-                }
-            case .threeGPP:
-                return await ffmpegMetadata(of: url, container: .threeGPP, using: ffmpeg, fallback: result)
-            default:
-                break
-            }
-        }
-        #endif
-
         // An Ogg file is never opened by AVFoundation (see `metadataAsset`):
-        // its tags and length are read from its own bytes. Nor is a file
-        // only FFmpeg reads, whose tags the FFmpeg helper reads in a watched
-        // child, choosing among artist, author, and album artist as the
-        // report says (`FFmpegReport.bookTags(in:)`).
+        // its tags and length are read from its own bytes, as those of an
+        // MPEG-4 file that the import converts are (B88). Nor is a file only
+        // FFmpeg reads, whose tags FFmpeg reads (the Mac's helper in a
+        // watched child), choosing among artist, author, and album artist as
+        // the report says (`FFmpegReport.bookTags(in:)`).
         guard let asset = metadataAsset(for: url) else {
             if let header = OggHeaderReader.read(at: url) {
                 result.title = header.tags.title
@@ -2020,10 +1996,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 result.genre = header.tags.genre
                 result.year = header.tags.date
                 result.duration = durationString(header.duration)
-            } else {
-                return await ffmpegMetadata(of: url, container: nil, using: ffmpeg, fallback: result)
+                return result
             }
-            return result
+            if let movie = MPEG4Tags(at: url) { return metadata(movie.tags, lasting: movie.duration, fileFormat: result.fileFormat) }
+            guard let probed = await FFmpegAudioConverter.tags(of: url, using: ffmpeg) else { return result }
+            return metadata(probed.tags, lasting: probed.duration, fileFormat: result.fileFormat)
         }
 
         do {
@@ -2068,15 +2045,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         return result
     }
 
-    /// Map FFmpeg's file tags to the library fields, keeping the file's
-    /// extension even when a damaged file supplies no tags.
-    private static func ffmpegMetadata(
-        of url: URL, container: FFmpegContainer?, using tool: FFmpegAudioConverter.Tool, fallback: AudioMetadata
-    ) async -> AudioMetadata {
-        guard let probed = await FFmpegAudioConverter.tags(of: url, using: tool, container: container) else { return fallback }
-        let tags = probed.tags
-        return AudioMetadata(title: tags.title, artist: tags.artist, album: tags.album, genre: tags.genre,
-                             year: tags.date, duration: probed.duration.map(durationString) ?? "", fileFormat: fallback.fileFormat)
+    /// The library's fields for `tags`, read without AVFoundation from a file
+    /// named with the extension `fileFormat`, that lasts `duration` seconds.
+    private static func metadata(_ tags: OwnAudioTags, lasting duration: TimeInterval?, fileFormat: String) -> AudioMetadata {
+        AudioMetadata(title: tags.title, artist: tags.artist, album: tags.album, genre: tags.genre,
+                      year: tags.date, duration: duration.map(durationString) ?? "", fileFormat: fileFormat)
     }
 
     /// `seconds` as the library shows a length: `h:mm:ss` from an hour on,
@@ -2088,20 +2061,6 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// (a year, the longest length TextMouth believes) shows as that year.
     static func durationString(_ seconds: TimeInterval) -> String {
         TimeFormatting.format(seconds.isFinite ? min(seconds, OggHeaderReader.maximumDuration) : 0)
-    }
-
-    /// Get duration of an audio file without playing it.
-    static func getDuration(of url: URL) async -> TimeInterval? {
-        // An Ogg file is never opened by AVFoundation (see `metadataAsset`):
-        // its length is read from its own bytes.
-        guard let asset = metadataAsset(for: url) else { return OggHeaderReader.read(at: url)?.duration }
-        do {
-            let dur = try await asset.load(.duration)
-            let secs = CMTimeGetSeconds(dur)
-            return secs.isFinite && secs > 0 ? secs : nil
-        } catch {
-            return nil
-        }
     }
 
     // MARK: - Observers

@@ -111,9 +111,11 @@ final class AudioEditSession: ObservableObject {
     /// file when nil) of the book `bookID` in `library` for editing.
     /// With `startingOver`, a history that cannot be read, already preserved
     /// beside itself, is replaced by an empty one.
-    /// - Throws: `AudioEditError.bookNotInLibrary`, the history store's
-    ///   errors (`.historyUnusable` without `startingOver`), or the base
-    ///   audio's (`.missingAudio`, `.audioInCloud`, `.unreadableAudio`).
+    /// - Throws: `AudioEditError.bookNotInLibrary`, `AudioConversionNeeded`
+    ///   for a book with audio no reader may open, whose conversion this asks
+    ///   for (B88), the history store's errors (`.historyUnusable` without
+    ///   `startingOver`), or the base audio's (`.missingAudio`,
+    ///   `.audioInCloud`, `.unreadableAudio`).
     static func open(
         bookID: UUID,
         audioFile: String? = nil,
@@ -126,6 +128,7 @@ final class AudioEditSession: ObservableObject {
         guard let book = library.bookByID(bookID), book.format.isAudio, !book.tmbDirectoryName.isEmpty else {
             throw AudioEditError.bookNotInLibrary
         }
+        try await library.requireConvertedAudio(ofBook: bookID)
         let place = AudioBookPlace(book: book)
         let file = audioFile ?? place.bookFile
         // The use begins before the history is read, so the original policy
