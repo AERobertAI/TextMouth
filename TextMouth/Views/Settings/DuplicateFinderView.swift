@@ -647,6 +647,8 @@ struct DuplicateFinderView: View {
                     .checkboxToggleStyle()
                     .accessibilityLabel(filter.title)
                     .accessibilityHint(filter.hint)
+                    // A scan ends by the criteria it began with, as on the iPhone.
+                    .disabled(finder.isLoadingISBNs)
                 }
 
                 HStack {
