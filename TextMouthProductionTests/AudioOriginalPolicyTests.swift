@@ -837,7 +837,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
 }
 
 /// Stands in for a library on a volume that another Mac can open too.
-struct SharedVolume: CloudItemStatusProviding {
+private struct SharedVolume: CloudItemStatusProviding {
     func location(of folder: URL) -> StorageLocation { .otherVolume(name: "Shelf") }
     func status(of file: URL) -> CloudItemStatus { LocalItemStatusProvider().status(of: file) }
     func requestDownload(of file: URL) throws {}

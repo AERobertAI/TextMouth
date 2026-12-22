@@ -433,8 +433,8 @@ final class EPUBMetadataWritebackTests: XCTestCase {
     // MARK: - What a Stopped Save Left
 
     /// The library's pass over its packages, which launch runs, deletes the copy that a stopped save of the metadata left
-    /// (B182), and the one that a stopped removal of a password left. In a library that another Mac can open too, an EPUB
-    /// of the last hour stays, since a save there may be writing it.
+    /// (B182), and the one that a stopped removal of a password left. An EPUB of the last hour stays, since another
+    /// TextMouth may be saving it.
     func testTheLaunchDeletesWhatStoppedSavesLeft() throws {
         let book = try makePackagedEPUB(), library = makeLibrary(with: book), package = book.tmbDirectory
         let before = namesOfFiles(in: package)
@@ -442,22 +442,17 @@ final class EPUBMetadataWritebackTests: XCTestCase {
         for name in [copy, ProtectionRemoval.temporaryPrefix + UUID().uuidString] {
             try FileManager.default.copyItem(at: book.bookFileURL, to: package.appendingPathComponent(name))
         }
-        let previous = CloudServices.itemStatus
-        addTeardownBlock { @MainActor in CloudServices.itemStatus = previous }
-
-        CloudServices.itemStatus = SharedVolume()
-        XCTAssertEqual(sweepInBackground(library), 0)
+        XCTAssertEqual(sweepInBackground(library, now: Date()), 0)
         XCTAssertEqual(namesOfFiles(in: package), (before + [copy]).sorted())
-        CloudServices.itemStatus = LocalItemStatusProvider()
-        XCTAssertEqual(sweepInBackground(library), 1)
+        XCTAssertEqual(sweepInBackground(library, now: Date(timeIntervalSinceNow: AudioOriginalSweep.leftoverAge + 60)), 1)
         XCTAssertEqual(namesOfFiles(in: package), before)
     }
 
-    /// How many EPUBs `library`'s pass over its packages deleted, waiting for it.
-    private func sweepInBackground(_ library: LibraryViewModel) -> Int? {
+    /// How many EPUBs `library`'s pass over its packages at `now` deleted, waiting for it.
+    private func sweepInBackground(_ library: LibraryViewModel, now: Date) -> Int? {
         let swept = expectation(description: "the pass finished")
         let deleted = OSAllocatedUnfairLock<Int?>(initialState: nil)
-        library.sweepLeftoversOfStoppedSaves { epubs in
+        library.sweepLeftoversOfStoppedSaves(now: now) { epubs in
             deleted.withLock { $0 = epubs }
             swept.fulfill()
         }

@@ -117,7 +117,7 @@ enum AudioEditPackage {
         let staged = AudioEditBookRender.stagedFile(beside: source, extension: source.pathExtension)
         defer { try? FileManager.default.removeItem(at: staged) }
         try copy(source, staged)
-        SavedFile.unlock(staged)
+        SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)
         try FileManager.default.moveItem(at: staged, to: destination)
         return AudioOriginal(file: path, lastEditedAt: date)

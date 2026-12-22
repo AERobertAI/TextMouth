@@ -530,9 +530,11 @@ final class AudioEditListTests: XCTestCase {
 
     /// A stop part way through the copy, which takes long where the file system can't clone, leaves no original (B182).
     /// What it leaves has a hidden name beside the track, stays on this device, and goes with the next launch's sweep.
-    /// A track locked in the Finder has an original all the same, though a copy of it is locked too.
+    /// A track locked in the Finder has an original all the same, though a copy of it is locked too, and an old one's copy
+    /// doesn't pass for what a stop left long ago.
     func testAnOriginalWhoseCopyWasStoppedIsNoOriginal() throws {
         let package = try makePackage(), track = "audio/Disc 2/03.mp3", file = package.appendingPathComponent(track)
+        try FileManager.default.setAttributes([.modificationDate: moment(0)], ofItemAtPath: file.path)
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
         defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
         struct Stopped: Error {}
@@ -548,6 +550,8 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(AudioEditBookRender.removeLeftovers(beside: [track], inPackage: package, writtenBefore: .distantFuture), 1)
         let original = try AudioEditPackage.keepOriginal(ofAudioFile: track, inPackage: package, at: moment(2))
         XCTAssertEqual(original.file, "audioEdits/originals/\(track)")
+        let kept = try package.appendingPathComponent(original.file).resourceValues(forKeys: [.contentModificationDateKey])
+        XCTAssertGreaterThan(try XCTUnwrap(kept.contentModificationDate), Date(timeIntervalSinceNow: -60))
         XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audio/Disc 2")), ["03.mp3"])
     }
 

@@ -318,17 +318,16 @@ extension LibraryViewModel {
     /// that was being removed (FR41), and one of an EPUB with new metadata
     /// (B182). `completion` is given the number of these EPUBs, there.
     ///
-    /// The library runs it at launch. In a library that another Mac can open
-    /// too, an EPUB that may be in use there stays for now
+    /// The library runs it at launch; tests give it a time of their own.
+    /// Such an EPUB that changed within the last hour stays: another
+    /// TextMouth may be saving, here or on a Mac that shares the library
     /// (`AudioOriginalSweep.leftoverAge`). Looks at nothing in the cloud.
-    func sweepLeftoversOfStoppedSaves(completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
+    func sweepLeftoversOfStoppedSaves(now: Date = Date(), completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
         // Only paths here: `bookFileURL` looks at the disk for each book.
         let books = library.books.filter { !$0.tmbDirectoryName.isEmpty }
             .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.filePath : nil) }
-        let root = TextMouthPaths.root, itemStatus = CloudServices.itemStatus
+        let limit = now.addingTimeInterval(-AudioOriginalSweep.leftoverAge)
         DispatchQueue.global(qos: .utility).async {
-            let isShared = itemStatus.location(of: root) != .local
-            let limit = isShared ? Date(timeIntervalSinceNow: -AudioOriginalSweep.leftoverAge) : .distantFuture
             var epubs = 0
             DatalessFiles.withoutDownloading {
                 for book in books where !DatalessFiles.isDataless(book.package) {

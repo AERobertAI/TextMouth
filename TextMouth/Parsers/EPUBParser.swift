@@ -1,5 +1,4 @@
 import Foundation
-import os
 import ZIPFoundation
 import SwiftSoup
 import TextMouthArchives
@@ -511,17 +510,12 @@ package enum EPUBParser {
         // We need to create a new archive with the updated OPF. Under a
         // hidden name no one takes it for the book, on this device or, by the
         // sync, on another, should TextMouth be stopped here (B182).
-        let copyName = ".\(UUID().uuidString)\(workingCopySuffix)"
-        let tempURL = url.deletingLastPathComponent().appendingPathComponent(copyName)
-        copiesInUse.withLock { _ = $0.insert(copyName) }
-        defer {
-            try? FileManager.default.removeItem(at: tempURL)
-            copiesInUse.withLock { _ = $0.remove(copyName) }
-        }
+        let tempURL = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(workingCopySuffix)")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
 
         // Copy original
         try FileManager.default.copyItem(at: url, to: tempURL)
-        SavedFile.unlock(tempURL)
+        SavedFile.prepareCopy(at: tempURL)
 
         // Replace the OPF entry in the copy
         let writeArchive: Archive
@@ -585,15 +579,11 @@ package enum EPUBParser {
     /// `writeMetadata` prepares beside a book's file.
     private static let workingCopySuffix = ".saving.epub"
 
-    /// The names of the copies that saves are preparing now, so that none is
-    /// taken for a leftover.
-    private static let copiesInUse = OSAllocatedUnfairLock<Set<String>>(initialState: [])
-
     /// Deletes those of `names`, the files beside the EPUB at `book`, that
     /// saves of it were preparing when TextMouth was stopped, if they last
-    /// changed before `limit` (B182): in a library that another Mac can open
-    /// too, it may be saving there. Beside such a file the book is read, so
-    /// run this where nothing is downloaded.
+    /// changed before `limit` (B182): a save may still need a newer one.
+    /// Beside such a file the book is read, so run this where nothing is
+    /// downloaded.
     ///
     /// Before 0.6.11 such a copy had a plain name, and the sync sent it to
     /// other devices as a file of the book. Each save into a book locked in
@@ -605,13 +595,15 @@ package enum EPUBParser {
     package static func removeLeftovers(among names: [String], ofSavesOf book: URL, changedBefore limit: Date) -> Int {
         var removed = 0
         for name in names {
-            let isHidden = PackageFileNames.isHalfWritten(name) && name.hasSuffix(workingCopySuffix)
-            guard isHidden || PackageFileNames.isStrayEPUB(name, among: [book.lastPathComponent]),
-                  !copiesInUse.withLock({ $0.contains(name) }) else { continue }
+            // Only the very names a save gives: a dot and a UUID, 37
+            // characters, then the suffix.
+            let isHidden = PackageFileNames.isHalfWritten(name) && name.dropFirst(37) == workingCopySuffix
+            guard isHidden || PackageFileNames.isStrayEPUB(name, among: [book.lastPathComponent]) else { continue }
             let copy = book.deletingLastPathComponent().appendingPathComponent(name)
-            // A copy keeps the date the book's file was written, so only that
-            // of its attributes tells since when it is here.
-            guard let changed = try? copy.resourceValues(forKeys: [.attributeModificationDateKey]).attributeModificationDate, changed < limit,
+            // Before 0.6.11 a copy kept the date of the book's file, so only
+            // that of its attributes tells since when it is here.
+            guard let values = try? copy.resourceValues(forKeys: [.attributeModificationDateKey, .isRegularFileKey]),
+                  values.isRegularFile == true, let changed = values.attributeModificationDate, changed < limit,
                   // Never the last good copy of a book whose own file is gone or damaged.
                   let own = Archive.openedForReading(at: book),
                   isHidden || holdsAll(of: copy, IndexedArchive(own)) else { continue }
