@@ -9,6 +9,9 @@ import ZIPFoundation
 /// whatever the file claims about its own size.
 final class ODTHostileReaderTests: XCTestCase {
 
+    /// The mark of a document's first page, with which its first paragraph begins.
+    private let page1 = "<span role=\"\(TextutilPageBreaks.pageBreakRole)\" aria-label=\"1\"></span>"
+
     // MARK: - Helpers
 
     /// The longest any one hostile read may take. A read takes a fraction of
@@ -210,7 +213,6 @@ final class ODTHostileReaderTests: XCTestCase {
         }
         let html = try XCTUnwrap(read(makeODT(body: "<text:p text:style-name=\"S0\">words</text:p>", automaticStyles: chain), "long chain"))
         // The read has pages, so the first words follow the span of page 1.
-        let page1 = "<span role=\"\(TextutilPageBreaks.pageBreakRole)\" aria-label=\"1\"></span>"
         XCTAssertEqual(odfBodyLines(html), [page1 + "<p><strong>words</strong></p>"])
 
         // One more than the most styles a document may define: the edge, and
