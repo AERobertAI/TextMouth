@@ -149,6 +149,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
   A compound that the book has elsewhere with its hyphen keeps the hyphen, as "self-control" does.
 - When the book has the word both ways, or neither way, it stays as the lines have it, with its hyphen and a space, as in "pumper- nickel", and a search for the whole word misses it there.
 - A number divided at a line's end is one number again, as in "1960-62".
+- A web address divided after its own hyphen keeps the hyphen and loses only the space.
 
 ### Braille emphasis
 <!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c; status: incomplete; issues: DR10 -->
