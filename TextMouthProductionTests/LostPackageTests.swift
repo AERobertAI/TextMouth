@@ -282,13 +282,14 @@ final class LostPackageTests: XCTestCase {
         }
         try recorded.saveBookInfoThrowing(inPackageAt: world.package(of: recorded))
         let elsewhere = try makeSandboxDirectory("lost-packages-elsewhere")
+        try linked.saveBookInfoThrowing(inPackageAt: elsewhere)
         try FileManager.default.createSymbolicLink(at: world.package(of: linked), withDestinationURL: elsewhere)
 
         await world.pass()
 
         XCTAssertTrue(world.hasPlaceholder(empty))
         XCTAssertTrue(world.hasPlaceholder(recorded))
-        XCTAssertEqual(world.files(at: elsewhere), [:])
+        XCTAssertEqual(world.files(at: elsewhere).map { Array($0.keys) }, [TextMouthPaths.bookInfoFileName])
         XCTAssertEqual(world.model.bookByID(linked.id), linked)
     }
 
@@ -463,6 +464,19 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(world.model.bookByID(book.id), book)
     }
 
+    /// Nothing is put back once another library is open, which may be a copy of this one with the same books.
+    func testNothingIsPutBackOnceAnotherLibraryIsOpen() throws {
+        let world = try makeWorld()
+        let book = try world.addBook("In Both", lost: true)
+        let staged = world.stage()
+        _ = try makeCurrentDataDirectory("lost-packages-other")
+
+        world.putBack(staged)
+
+        XCTAssertEqual(world.files(at: world.libraryDirectory), [:])
+        XCTAssertEqual(world.model.bookByID(book.id), book)
+    }
+
     /// A book that the library moved to another folder meanwhile gets nothing at its old place, and one book stays one.
     func testABookMovedMeanwhileGetsNothingAtItsOldPlace() throws {
         let world = try makeWorld()
@@ -485,11 +499,13 @@ final class LostPackageTests: XCTestCase {
     }
 
     /// A package that was moved in Finder to another folder of the library isn't lost: the next launch follows it there. A
-    /// placeholder at the old place would keep it from doing so, and leave the book's files unused.
+    /// placeholder at the old place would keep it from doing so, and leave the book's files unused. Files that are named as
+    /// packages are don't hide it.
     func testAPackageMovedInFinderIsFollowedAtTheNextLaunch() async throws {
         let world = try makeWorld()
         let book = try world.addBook("Moved In Finder")
         let shelf = world.libraryDirectory.appendingPathComponent("Shelf", isDirectory: true)
+        for number in 1...20 { try Data().write(to: world.libraryDirectory.appendingPathComponent("Loose File \(number).tmb")) }
         try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: world.package(of: book), to: shelf.appendingPathComponent(book.tmbDirectoryName))
 
@@ -501,14 +517,19 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(next.map(\.folderPath), ["Shelf"])
     }
 
-    /// A package that came back meanwhile, from the Trash, say, stays as it is, and so does whatever else took its place.
+    /// A package that came back meanwhile, from the Trash, say, stays as it is, and so does whatever else took its place. A
+    /// book whose folder can't be written keeps its row.
     func testAPackageThatCameBackMeanwhileStays() throws {
         let world = try makeWorld()
         let returned = try world.addBook("From The Trash", lost: true), replaced = try world.addBook("Replaced", lost: true)
+        let refused = try world.addBook("Refused", in: "Read Only", lost: true)
         let staged = world.stage()
-        XCTAssertEqual(staged.count, 2)
+        XCTAssertEqual(staged.count, 3)
         try world.writePackage(of: returned)
         try Data("a file by the package's name".utf8).write(to: world.package(of: replaced))
+        let folder = world.package(of: refused).deletingLastPathComponent().path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o555])
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
         let files = world.files(at: world.libraryDirectory), library = world.model.library
 
         world.putBack(staged)
@@ -557,6 +578,28 @@ final class LostPackageTests: XCTestCase {
 
         XCTAssertEqual(world.model.bookByID(book.id)?.title, "After")
         XCTAssertEqual(try BookInfo.load(from: world.package(of: book)).metadata.title, "After")
+    }
+
+    /// The row takes what the sync folder holds by now, which another device may have changed: the format, the counts, and
+    /// the checksum, unless another book here has that one, since the library lists one book for each.
+    func testTheRowTakesTheFilesAsTheSyncFolderHasThem() async throws {
+        let world = try makeWorld()
+        let changed = try world.addBook("Changed", lost: true), sameFile = try world.addBook("Same File", lost: true)
+        let there = try world.addBook("There")
+        for (book, checksum) in [(changed, "new-file"), (sameFile, there.md5Hash)] {
+            world.contents[book.id]?.format = .epub
+            world.contents[book.id]?.md5Hash = checksum
+            world.contents[book.id]?.totalWordCount = 1_200
+        }
+
+        await world.pass()
+
+        for book in [changed, sameFile] {
+            let row = try XCTUnwrap(world.model.bookByID(book.id))
+            XCTAssertEqual(row.format, .epub, book.title)
+            XCTAssertEqual(row.totalWordCount, 1_200, book.title)
+        }
+        XCTAssertEqual(world.model.library.books.map(\.md5Hash), ["new-file", sameFile.md5Hash, there.md5Hash])
     }
 
     // MARK: - The Download
