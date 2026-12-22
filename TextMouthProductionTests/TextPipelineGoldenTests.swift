@@ -52,16 +52,20 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// through MarkdownEmphasis (its struck sentence is plain text now, and the
     /// quotation marks around two italic phrases stand outside the marks:
     /// the reading text did not change).
+    /// With B201 fire-safety-d202-audio.zip was recorded again with its line
+    /// breaks, the WIPO treaty with the numbers its sentences begin with, and
+    /// the three DAISY 3 books (Lathe, Hyperion, and Are You Ready?) with
+    /// their words as the files have them and the numbers of their lists.
     private static let recordedCaches: [String: String] = [
         "alice.docx": "1a06c9f538a8d627",
         "alice.epub": "7693c954870e8e27",
-        "are-you-ready-d3-audio.zip": "46771522d7cf9c19",
+        "are-you-ready-d3-audio.zip": "9783baedc22b2f4b",
         "converted-12.epub": "65ea3c4fb57ed662",
         "daisy202_test.zip": "73cbd773fe100236",
-        "fire-safety-d202-audio.zip": "22a292ece75845b7",
+        "fire-safety-d202-audio.zip": "8fca63ff28f00244",
         "frankenstein.html": "ca20689835e6a4af",
-        "hyperion_daisy.zip": "538946f073739b22",
-        "lathe_of_heaven_daisy.zip": "45e42548d77dc262",
+        "hyperion_daisy.zip": "5fa17a0eac64f6e8",
+        "lathe_of_heaven_daisy.zip": "a955088a959f39ae",
         "navigation.epub": "81a7213b61c9db3a",
         "ncx.epub": "f7ee1d34be3f7637",
         "pride.txt": "b66f077f6e38e5db",
@@ -71,7 +75,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "synthetic-256k.md": "c16d170995d4e3ea",
         "synthetic-256k.txt": "806aeb6f5aae9ae1",
         "test_book.docx": "8e775b2745f139cb",
-        "wipo-treaty-d202-text-only.zip": "ed5780d1c2b47e85",
+        "wipo-treaty-d202-text-only.zip": "4e7e9fa5d219e012",
     ]
 
     /// What each golden book opens to (`TextPipelineFixtures.digest(of:index:)`
@@ -82,13 +86,13 @@ final class TextPipelineGoldenTests: XCTestCase {
     private static let recordedReadings: [String: String] = [
         "alice.docx": "6a2383388d488ef7",
         "alice.epub": "98ad24b7bb26f619",
-        "are-you-ready-d3-audio.zip": "225dce740444f269",
+        "are-you-ready-d3-audio.zip": "6610790ff80afa81",
         "converted-12.epub": "a9fe607222334425",
         "daisy202_test.zip": "62d8163491526652",
-        "fire-safety-d202-audio.zip": "223ac40dd3f7dcba",
+        "fire-safety-d202-audio.zip": "48e552dadeeca35d",
         "frankenstein.html": "33e7c31909a348d3",
-        "hyperion_daisy.zip": "eaa1858c33d55019",
-        "lathe_of_heaven_daisy.zip": "dc67c311ce8c03dc",
+        "hyperion_daisy.zip": "3767ee59ea3f5f4f",
+        "lathe_of_heaven_daisy.zip": "473e4869bbc80966",
         "navigation.epub": "d53e52873599ef05",
         "ncx.epub": "e30260221f303883",
         "pride.txt": "13cc79a1071a228a",
@@ -98,7 +102,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "synthetic-256k.md": "aebbd93e18ff88df",
         "synthetic-256k.txt": "9279d920ee2030b6",
         "test_book.docx": "073d8be3776366b6",
-        "wipo-treaty-d202-text-only.zip": "274542e5146da72a",
+        "wipo-treaty-d202-text-only.zip": "c466bbacbbc6eeab",
     ]
 
     /// content.md as the import wrote it before pages, for the golden books
@@ -106,11 +110,13 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// until those commits recorded them again with pages: navigation.epub
     /// (9636b41d, PG05), alice.docx and test_book.docx (94e38ad9, PG07), the
     /// two DAISY books (122509a0, PG08), and the two DAISY audio books only
-    /// some checkouts hold (79f74958).
+    /// some checkouts hold (79f74958). hyperion_daisy.zip has no pages: its
+    /// words are what changed (B201), and only with pages.
     private static let recordedCachesBeforePages: [String: String] = [
         "alice.docx": "3cd03f3458bf2cb1",
         "are-you-ready-d3-audio.zip": "d1d3f9c2159d5732",
         "fire-safety-d202-audio.zip": "38d5759450e06358",
+        "hyperion_daisy.zip": "538946f073739b22",
         "lathe_of_heaven_daisy.zip": "c64cfa237817b844",
         "navigation.epub": "7fb5af1466eab9ab",
         "test_book.docx": "6527183089c8c32c",

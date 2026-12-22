@@ -433,7 +433,7 @@ final class XMLInputGuardTests: XCTestCase {
         let body = "<dtbook><book><bodymatter><level1><p>Words here.</p></level1></bodymatter></book></dtbook>"
         let external = "<?xml version=\"1.0\"?><!DOCTYPE dtbook PUBLIC \"-//NISO//DTD dtbook 2005-3//EN\" "
             + "\"http://www.daisy.org/z3986/2005/dtbook-2005-3.dtd\">" + body
-        XCTAssertTrue(try DTBookToMarkdownConverter(data: Data(external.utf8), file: "book.xml").convert().markdown.contains("Words here."))
+        XCTAssertTrue(try DTBookToMarkdownConverter(data: Data(external.utf8), file: "book.xml").convert().markdown.contains("Words here\\."))
         let own = "<?xml version=\"1.0\"?><!DOCTYPE dtbook [<!ENTITY e \"x\">]>" + body
         XCTAssertThrowsError(try DTBookToMarkdownConverter(data: Data(own.utf8), file: "book.xml").convert()) { error in
             XCTAssertEqual(
@@ -601,6 +601,6 @@ final class XMLInputGuardTests: XCTestCase {
         let finished = try ImportCancellation.$current.withValue(ImportCancellation()) {
             try DTBookToMarkdownConverter(data: Data(dtbook.utf8), file: "book.xml").convert()
         }
-        XCTAssertTrue(finished.markdown.contains("Words here."))
+        XCTAssertTrue(finished.markdown.contains("Words here\\."))
     }
 }

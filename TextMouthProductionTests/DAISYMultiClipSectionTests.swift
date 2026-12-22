@@ -329,6 +329,42 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         }
     }
 
+    /// The clip of a producer's note plays where the synchronization file has
+    /// it, in the section the note stands in. The book's text, which reads the
+    /// note once, after the picture it is about (B207), moves no clip.
+    func testAProducersNoteKeepsItsClipInItsSection() throws {
+        var files = Self.daisy3Files(
+            headings: [("Moorings", "content/book.smil#h1"), ("Tides", "content/book.smil#h2")],
+            smilFiles: ["content/book.smil": Self.smil([
+                ("h1", "a.mp3", 0, 2), ("n1", "b.mp3", 0, 4), ("i1", "a.mp3", 2, 3), ("p1", "a.mp3", 3, 8), ("h2", "a.mp3", 8, 9)
+            ])]
+        )
+        files["content/book.xml"] = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3"><book><bodymatter>
+        <level1><h1 id="h1">Moorings</h1>
+        <imggroup><prodnote id="n1" render="optional">It is low water.</prodnote><img id="i1" src="pier.png" alt="A pier"/></imggroup>
+        <p id="p1">The ferry berths here.</p></level1>
+        <level1><h1 id="h2">Tides</h1></level1>
+        </bodymatter></book></dtbook>
+        """
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Moorings", in: makeAudioDirectory())
+
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        let markdown = try DAISYParser.extractMarkdown(from: folder.appendingPathComponent("book.opf"))
+
+        XCTAssertEqual(Self.describe(manifest.segments), [
+            "Moorings: a.mp3 0.0–2.0, b.mp3 0.0–4.0, a.mp3 2.0–8.0",
+            "Tides: a.mp3 8.0–9.0"
+        ])
+        XCTAssertEqual(
+            try DAISYPackageFixtures.spokenText(of: markdown),
+            "Moorings\n\nA pier\n\nIt is low water.\n\nThe ferry berths here.\n\nTides"
+        )
+    }
+
     // MARK: - Converting DAISY 2.02
 
     /// A DAISY 2.02 heading spanning three audio files gets every clip in
