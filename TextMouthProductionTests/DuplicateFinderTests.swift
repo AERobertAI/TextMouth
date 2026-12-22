@@ -101,10 +101,10 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(DuplicateFinderWording.libraryRoot, "Library Root")
     }
 
-    /// Deleting is for good on the iPhone, so a duplicate's row there also
-    /// says which copy is the one being read: what the Library's rows say of
-    /// the reading list, the open book, its files, and its progress, after
-    /// the Mac's row. A copy never opened is "New".
+    /// A duplicate's row on the iPhone also says which copy is the one being
+    /// read: what the Library's rows say of the reading list, the open book,
+    /// its files, and its progress, after the Mac's row. A copy never opened
+    /// is "New".
     func testThePhonesRowSaysWhichCopyIsBeingRead() {
         let added = Date(timeIntervalSince1970: 1_790_000_000)
         func copy(opened: Bool, at offset: Int?) -> Book {
