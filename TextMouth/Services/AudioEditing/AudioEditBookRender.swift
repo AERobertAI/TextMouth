@@ -1,4 +1,5 @@
 import AVFoundation
+import TextMouthBase
 import TextMouthParsers
 
 /// Renders the edits of one audio file of a book into that file, replacing
@@ -181,9 +182,10 @@ enum AudioEditBookRender {
             )
         }
 
-        // 4. In the book file's place.
+        // 4. In the book file's place, once it is on the disk (B174).
         guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
         do {
+            try SavedFile.flushAllToDisk(at: staged)
             if destination == bookFileURL {
                 _ = try FileManager.default.replaceItemAt(bookFileURL, withItemAt: staged)
             } else {

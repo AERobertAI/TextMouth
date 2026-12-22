@@ -581,6 +581,21 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(contents(of: place), Data("old".utf8))
     }
 
+    /// A reloaded file takes the book's place only once it is on the disk
+    /// (B174): one that can't be put there leaves the book's own.
+    func testAReloadedFileNotOnTheDiskIsNotInstalled() throws {
+        let folder = folderURL.appendingPathComponent("Unflushed \(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let place = folder.appendingPathComponent("book.html")
+        let new = folder.appendingPathComponent("download.html")
+        try Data("old".utf8).write(to: place)
+        try Data("new".utf8).write(to: new)
+        XCTAssertEqual(chmod(new.path, 0o000), 0)
+
+        XCTAssertThrowsError(try ReloadedBookFile.install(new, inPlaceOf: place))
+        XCTAssertEqual(contents(of: place), Data("old".utf8))
+    }
+
     /// An audiobook open in a reader still waits: its reader plays the file
     /// a reload would replace.
     func testAnOpenAudiobookStillWaits() throws {

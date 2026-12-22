@@ -1131,6 +1131,25 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent("book.txt").path))
     }
 
+    /// A download takes a file's place only once it is on the disk (B174): one that can't be put there leaves the file
+    /// that was here.
+    func testAFileNotOnTheDiskReplacesNothing() throws {
+        let sandbox = try makeSandboxDirectory("store-flush")
+        let package = sandbox.appendingPathComponent("A.tmb", isDirectory: true), staged = sandbox.appendingPathComponent("staged")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("book.txt")
+        try Data("old".utf8).write(to: file)
+        try Data("new".utf8).write(to: staged)
+        XCTAssertEqual(chmod(staged.path, 0o000), 0)
+        XCTAssertThrowsError(try StoreFetch.moveIn(staged, to: "book.txt", in: package))
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "old")
+
+        // One nobody may write to, as the copy of a locked book is, takes its place.
+        XCTAssertEqual(chmod(staged.path, 0o444), 0)
+        try StoreFetch.moveIn(staged, to: "book.txt", in: package)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new")
+    }
+
     /// A blob not downloaded stops the fetch at once offline, or at the limit; the next fetch goes on from there.
     func testAStopResumesWhereItLeftOff() async throws {
         let world = try makeWorld()

@@ -639,7 +639,8 @@ struct StoreFetch: Sendable {
     }
 
     /// Moves the checked file `staged` to `path` in `package`: over the old version in one step, so the book
-    /// never has a half file under its name, or into place where there was none.
+    /// never has a half file under its name, or into place where there was none. It is on the disk first, or a power
+    /// cut could leave the name over no bytes, which the next backup would take for a change made here (B174).
     ///
     /// A package that is gone stays gone (`PackageGone`). Made again, it would hold files no list shows, until the
     /// next launch took them for a book and brought the deleted one back.
@@ -655,6 +656,7 @@ struct StoreFetch: Sendable {
                 try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
             }
         }
+        try SavedFile.flushAllToDisk(at: staged)
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
         } else {

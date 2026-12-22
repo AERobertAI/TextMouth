@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 import TextMouthFeeds
 
 // MARK: - The Folder's File Work, Shared by Both Platforms (FR43)
@@ -167,8 +168,9 @@ enum SyncFolderIO {
     // MARK: Staged writes
 
     /// Makes the file at `file` whole under a hidden `.partial-<uuid>` name beside it, then moves it in, so a
-    /// crash or an app ended mid-copy never leaves a half file under its final name. A file already there is
-    /// `.exists` unless `replacing`.
+    /// crash or an app ended mid-copy never leaves a half file under its final name, nor a power cut one without its
+    /// bytes: nothing would ever write a blob again whose name is there (B174). A file already there is `.exists`
+    /// unless `replacing`.
     static func stagedPlace(at file: URL, replacing: Bool, _ make: (URL) throws -> Void) throws {
         let fileManager = FileManager.default
         if !replacing, fileManager.fileExists(atPath: file.path) { throw SyncProblem.exists }
@@ -176,6 +178,7 @@ enum SyncFolderIO {
         let staged = file.deletingLastPathComponent().appendingPathComponent(".partial-" + UUID().uuidString.lowercased())
         try make(staged)
         do {
+            try SavedFile.flushAllToDisk(at: staged)
             try coordinated(writing: file, replacing: replacing) { destination in
                 let fileManager = FileManager.default
                 if replacing {
