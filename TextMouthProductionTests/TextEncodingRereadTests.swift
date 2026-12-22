@@ -318,6 +318,15 @@ final class TextEncodingRereadTests: CloudMaintenanceTestCase {
         model.library.books.append(typed)
         let (offered, _) = await readAgain(typed, as: .encoding("koi8-r"), in: model)
         XCTAssertEqual(offered, .failure("TextMouth couldn't read “\(typed.title)” again, so it left the book as it was."))
+
+        // Remove Download leaves nothing in the file's place (FR115). Only
+        // with sync on can Download Now bring it back.
+        try book.freeDownload()
+        await expectRefusal(SavedTextWording.fileIsNotHere())
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        await expectRefusal(LibraryCloudWording.notDownloaded(titles: [title]))
     }
 
     /// A commit the book's record drops, here because its file was replaced

@@ -380,7 +380,7 @@ extension LibraryViewModel {
             // Its paths in the data directory in use now, should a move have
             // published while the work waited to begin.
             let book = StorageBoundary.shared.rebasedToCurrent(book)
-            guard access.fileInCloud(of: book, reading: .all) == nil else { return notDownloaded }
+            if let refusal = access.missingFileRefusal(of: book) { return .refused(refusal) }
             do {
                 return try access.read(book.bookFileURL) {
                     try rereadFiles(of: book, as: choice, access: access, isOpenInReader: isOpenInReader)

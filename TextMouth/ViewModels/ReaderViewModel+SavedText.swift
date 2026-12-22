@@ -50,11 +50,7 @@ enum SavedTextWording {
     private static func lacking(_ missing: MissingBookFiles, title: String, isPhone: Bool) -> String {
         switch missing {
         case .file:
-            return isPhone
-                // Translators: Shown in a book's reader on an iPhone and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
-                ? InterfaceText.line("savedText.file.phone", "This book's file isn't on this iPhone.")
-                // Translators: Shown in a book's reader and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
-                : InterfaceText.line("savedText.file.mac", "This book's file isn't on this Mac.")
+            return fileIsNotHere(isPhone: isPhone)
         case .undownloadedFile:
             return isPhone
                 // Translators: Shown in a book's reader on an iPhone and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
@@ -64,6 +60,17 @@ enum SavedTextWording {
         case .part:
             return ReaderCloudWording.partNotOnThisMac(title: title, isPhone: isPhone)
         }
+    }
+
+    /// That the book's file isn't on this device, where nothing here could
+    /// download it: in the note, and as why a command that reads the file
+    /// can't go on (`MaintenanceFileAccess.missingFileRefusal`).
+    static func fileIsNotHere(isPhone: Bool = ThisDevice.isPhone) -> String {
+        isPhone
+            // Translators: Shown in a book's reader on an iPhone and spoken as the book opens; also why a command that needs the file can't go on. The file is the EPUB, PDF or other file the book was added from.
+            ? InterfaceText.line("savedText.file.phone", "This book's file isn't on this iPhone.")
+            // Translators: Shown in a book's reader and spoken as the book opens; also why a command that needs the file can't go on. The file is the EPUB, PDF or other file the book was added from.
+            : InterfaceText.line("savedText.file.mac", "This book's file isn't on this Mac.")
     }
 
     /// Shown after the note for a book whose pictures TextMouth shows from

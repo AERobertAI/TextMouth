@@ -199,6 +199,19 @@ struct MaintenanceFileAccess: Sendable {
         }
     }
 
+    /// Why a command that reads `book`'s files can't go on now, for the
+    /// listener who chose it, or nil while they are all here (FR115). Files
+    /// that Download Now brings aren't downloaded, as the library says it;
+    /// where nothing here could download them, as with sync off, or a file
+    /// deleted in Finder that no sync has, they just aren't on this device.
+    func missingFileRefusal(of book: Book) -> String? {
+        let away = fileInCloud(of: book, reading: .all)
+        if let away, SyncActivity.isOn || isInCloud(away) {
+            return LibraryCloudWording.notDownloaded(titles: [book.title])
+        }
+        return away != nil || isGone(book.bookFileURL) ? SavedTextWording.fileIsNotHere() : nil
+    }
+
     /// The item at `url` when it is in the cloud, or else the first item in
     /// the cloud inside it, when it is a folder; nil when none is. For a
     /// repair that copies or moves a whole package, every item counts.
