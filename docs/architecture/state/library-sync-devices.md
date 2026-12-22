@@ -46,7 +46,7 @@ After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `
 - the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
 
 ## Freeing a synced book
-<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; status: incomplete; issues: B203; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
+<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
 
 `StoreRemoval.removeDownload(of:bookID:mayDownload:)` frees a book's own files (`StoreBackup.role` content) and leaves the record, the text, and every other file.
 Never the last copy.
@@ -60,12 +60,13 @@ A refusal is a `SyncRemovalRefusal`, with the package unchanged; `SyncWording.re
 `mayDownload` is false on a costly path, checked before anything is hashed.
 
 `SyncCenter.removeBookDownload` refuses while the backup has the book queued or awaiting its upload record, and unless the registers hold its content (`backupForbidsFreeing`).
-`StoreBackup.back(up:)` refuses a package whose pointer says a file is away, and `markUploaded` takes each file's `onThisDevice` from the files found.
-`StoreRemoval` refuses, as for a book changed here, while a track deleted here has not gone up as a deletion, since nothing could tell the two apart afterwards.
-Another file deleted here, such as a transcript, stays deleted through Remove Download and Download Now, and the next backup uploads that (B38).
+`StoreBackup.back(up:)` refuses a package that lacks a file, unless TextMouth itself deleted it, and `markUploaded` takes each file's `onThisDevice` from the files found.
+`StoreRemoval` refuses, as for a book changed here, while a track that TextMouth deleted has not gone up as a deletion, since nothing could tell the two apart afterwards.
+One that only went missing holds nothing back (B203).
+Another file that TextMouth deleted, such as a transcript, stays deleted through Remove Download and Download Now, and the next backup uploads that (B38).
 `BookCloudStorage.removeDownloadAsync` is the seam; `StoreBookStorage` answers it, refusing a book being fetched, and with sync off in a local library.
 
 The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `removalsBeganAt`, with `freedOnPurpose`: machine-local keys, never in config.json.
 `SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
 `LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
-`downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books deleted in Finder among them (B149).
+`downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books that lost files in Finder among them (B149, B203).

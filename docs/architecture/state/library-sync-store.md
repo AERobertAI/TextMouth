@@ -6,16 +6,20 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The second half of [Library sync: the folder, the outbox, and the merge](library-sync.md): how a book's files travel, how each platform reaches the folder, when sync runs, and the nine rules.
 
 ## Placeholders and the pointer
-<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; status: incomplete; issues: B203; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift -->
+<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift -->
 
 A book another device added, and this one hasn't fetched, is a placeholder: a package holding only its bookInfo.json, made from the row the merge gave it, and `.storeCopy.json`, its pointer.
 The pointer (`StorePointer`) names the store, the book's manifest, the manifest's `uploaded` copy, and each file with its digest, size, modification time, and whether it is `onThisDevice`.
 `onThisDevice` false means that only the sync folder has the file.
-A file marked true that the package lacks was deleted here, and the book's next version uploads that deletion (B38).
-But once none of the book's own files is left, `StoreFetch.pointer(in:)` reads them as away, and what went with them, as after Remove Download (`markingDeletedBookAway`, B149).
+A file marked true that the package lacks counts as away too: `StoreFetch.pointer(in:)` corrects it at each read (`StorePointer.markingMissingFilesAway`, B149, B203), so no version goes up without it, and a download brings it back.
+Only what TextMouth itself deletes is a deletion that the book's next version uploads (B38).
+Code that deletes a file inside a package says so right after, with `StoreFetch.noteDeleted(_:replacedBy:in:)`: the pointer's `deleted` then holds the file's path, with the path of the file that took its place, or an empty string.
+A stop before the note leaves a file that comes back.
+A note ends once its file is back, once the file that took its place is gone too, or once none of the book's own files is left.
+Replace Existing, a saved audio edit, a conversion, the sweeps of kept originals, unused takes and stopped saves, podcast chapters set aside or put back, and the transcript's commands all note what they delete.
 Its dot keeps it out of `isPackageContentName`, export, and an older TextMouth's search.
 `SyncPlaceholder.make` writes it, writing the same files again after a crash changes nothing, and `SyncPlaceholder.isPlaceholder` is the question: a pointer, or a web marker (below), and the book's file not on this device.
-`SyncPlaceholder.filesAreAway`, by which a row says In Cloud, also counts a book whose files were deleted here (B149).
+`SyncPlaceholder.filesAreAway`, by which a row says In Cloud, also counts a book that lacks any of its files here (B149, B203).
 
 So every file-level check reads a placeholder as a book not downloaded, and the cloud machinery is reused:
 - `StoreBookStorage` is a `BookCloudStorage` over the live one: it answers `notDownloaded` for a placeholder and fetches it on `download(_:)`, keeping the state of a fetch under way or failed, which the package's own files can't say.
@@ -28,7 +32,7 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
-A book whose files someone deleted outside TextMouth (`StoreFetch.wereFilesDeleted`) also gets Remove Download's mark (`LibraryCloudCommands.leaveInCloud`), so under All books it stays in the cloud until it is opened or asked for.
+A book that lost files outside TextMouth, some or all (`StoreFetch.wereFilesDeleted`), also gets Remove Download's mark (`LibraryCloudCommands.leaveInCloud`), so under All books it stays in the cloud until it is opened or asked for.
 Neither a kept book nor one whose download stopped part way gets the mark, so both download again.
 A book whose whole package is gone gets its placeholder back ([what each device holds](library-sync-devices.md)).
 
@@ -83,7 +87,7 @@ A book's files are copied into `Books/<book id>/` as blobs named by their SHA-25
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
 - a package holding a symbolic link isn't backed up;
-- nor is one with a folder that can't be read or with none of the book's own files, since what it lacks would pass for deleted on every device (B38);
+- nor is one with a folder that can't be read, or that lacks a file which TextMouth didn't delete itself (B203), since what it lacks would pass for deleted on every device (B38);
 - `cachedAudio`, and what a stopped save, audio edit or conversion left half-written, stay out of the manifest (`StoreBackup.isLeftOut`); every hidden name that begins with a UUID is one of these (`isHalfWritten`).
 - Backup lists a top-level .apnx file with the role other, and fetch brings it with the book.
   `StoreManifest.contentPath` skips them even when an older manifest calls them content.

@@ -198,9 +198,9 @@ A device that still has one can also bring back an earlier place in a book.
 
 ### Syncing
 
-- A synced book whose files you all deleted in Finder, or that an iPhone restored from its backup no longer has, says [In Cloud](syncing-your-library.md#books-on-each-device).
-  Open it or choose Download Now, and it comes back.
-  If you delete only one of its audio files in Finder, that file is still deleted on your other devices too.
+- A synced book whose files you deleted in Finder, one or all, or that an iPhone restored from its backup no longer has, says [In Cloud](syncing-your-library.md#books-on-each-device).
+  Open it or choose Download Now, and the files come back.
+  Before, a single audio file that you deleted in Finder was deleted on your other devices too.
 - When a book's text changes, the place that moves with it keeps its date.
   It no longer undoes later reading on another device.
 - Closing a book that you paused on one device no longer undoes what you have read on another since.
@@ -212,7 +212,7 @@ A device that still has one can also bring back an earlier place in a book.
   Now they open the book, and the copy goes at the next launch.
 - A file whose name changes only in its capitals, such as Book.MP3 for book.mp3, is renamed on your other devices.
   Before, a Mac could delete its only copy and pass the deletion on.
-- A file deleted from a book while the book uploads stays deleted on all your devices, and the book's later changes keep syncing.
+- An audio file or transcript that TextMouth deletes or replaces while the book uploads stays deleted on all your devices, and the book's later changes keep syncing.
 - A book's folder that can't be read, or a version that an older TextMouth sent without the book's files, no longer deletes them from your devices.
 - Replace Existing reaches your other devices even when the new file has the old one's name, size and date, or a name that starts with `content.md.`.
 - Loading a book again just as its download ends no longer downloads it twice or fails offline.
