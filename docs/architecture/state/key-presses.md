@@ -74,7 +74,7 @@ Leave the audio editor unmarked: its Escape is a shortcut, which clears the sele
 The import overlay is unmarked too, so Escape never cancels an import.
 
 ### The keys a menu names
-<!-- id: keys-a-menu-names; keys: FR22, badge, key equivalent, ShortcutMenuItem, context menu, VoiceOver action, dimmed item; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthProductionTests/ShortcutKeysTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift -->
+<!-- id: keys-a-menu-names; keys: FR22, badge, key equivalent, ShortcutMenuItem, context menu, VoiceOver action, dimmed item; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthProductionTests/ShortcutKeysTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift -->
 
 `KeyboardShortcutManager.keys(in:)` gives the keys in force in one kind of window, by action, as a `ShortcutKeys`.
 - A `ShortcutMenuItem` posts its action's notification when it is chosen, as its key does, and names the action's keys with `View.menuKey(_:in:)`.
@@ -88,7 +88,7 @@ The import overlay is unmarked too, so Escape never cancels an import.
   So it gives none while an alert, an Open or Save panel or another window has the keyboard.
 - Context menus and VoiceOver actions read their window's keys from the environment, as `shortcutKeys`, which `View.namesShortcutKeys(of:in:)` puts on the window's root.
   `VoiceOverAction` says them after the action's name.
-- `View.accessibilityHint(_:naming:)` ends a button's hint with its keys, as the iPhone's audio editor does (FR111).
+- `View.accessibilityHint(_:naming:)` ends a button's hint with its keys, as in the iPhone's audio editor (FR111), its New Recording screen, and its Add to Library sheet (B200).
   Put `disabled(_:)` after it, or a dimmed button names its keys.
 
 On the iPhone the keys come from `PhoneShortcuts.namedKeys(of:on:)` ([A hardware keyboard on iPhone](preferences-shortcuts.md#a-hardware-keyboard-on-iphone)).
