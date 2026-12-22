@@ -181,6 +181,16 @@ A closed reader: what a reader keeps after its window closes.
   What is left is the reader and its services, whose size does not depend on the book.
 - How others observe it: nothing reads a closed reader; ViewsAndWindowsClosedWindowTests checks that it keeps nothing that grows with its book.
 
+## Moving back while the book plays
+<!-- id: reader-move-back; keys: lastJump, targetOfMoveBack, sentenceMoveBackWindow, headingMoveBackWindow, moveBackGraceZone, jump(to:), B157, B193; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+
+- Owner: `ReaderViewModel.lastJump`, where the last jump landed and when.
+- Who may write it: `navigateTo(chapterIndex:characterOffset:)`, as the jump ends, and a skip by time, which clears it.
+- How others observe it: `targetOfMoveBack(within:before:)` looks before that landing while the jump is younger than the window or the place still stands there, and otherwise before the place being read.
+  The window is 2 seconds by sentence and paragraph (`sentenceMoveBackWindow`) and 5 by heading, subheading, page, and bookmark (`headingMoveBackWindow`); both are guesses.
+  From a landing there is no grace zone (`moveBackGraceZone`), so a heading or a page of a word or two isn't passed over.
+- The moves by heading and by subheading all go through `jump(to:)`, which keeps the place they leave for Go Back.
+
 ## Getting a book from the cloud
 <!-- id: getting-book-from-cloud; keys: iCloud, dataless file, download progress, ReaderCloudPhase, sync wait, BookCloudStates; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Models/CloudStorageContract.swift -->
 
