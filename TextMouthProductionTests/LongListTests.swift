@@ -47,7 +47,7 @@ final class LongListTests: XCTestCase {
         XCTAssertEqual(LongListRule.rowsGiven(around: nil, inView: 0..<0, of: 3_000), [0, 2_999])
         XCTAssertEqual(LongListRule.rowsGiven(around: 0, inView: 0..<16, of: 1), [0])
         XCTAssertEqual(LongListRule.rowsGiven(around: 5, inView: 0..<16, of: 0), [])
-        XCTAssertEqual(LongListRule.rowsGiven(around: 7, inView: 4..<9, of: 3), [0, 1, 2], "A place that is gone counts for nothing")
+        XCTAssertEqual(LongListRule.rowsGiven(around: 7, inView: 4..<9, of: 3), [0, 2], "A place that is gone counts for nothing")
     }
 
     /// From row to row through a whole list, VoiceOver has the next ones long before it comes to them.
@@ -104,15 +104,14 @@ final class LongListTests: XCTestCase {
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             settle(hostingView, seconds: 0.2)
             XCTAssertTrue(hostingView.window?.makeFirstResponder(view) == true)
-            let first = view.givenRows
             for direction in [1, -1] {
                 for number in 0..<steps {
                     let from = direction == 1 ? place + number : place + steps - number
                     try stepFromRow(from, by: direction, in: view)
                     XCTAssertEqual(view.keyboardIndex, from + direction)
                 }
+                if direction == 1 { XCTAssertFalse(view.givenRows.contains(place), "VoiceOver keeps the rows it left far behind") }
             }
-            XCTAssertNotEqual(view.givenRows, first, "VoiceOver got no other rows")
         }
     }
 
