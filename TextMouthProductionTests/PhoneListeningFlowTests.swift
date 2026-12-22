@@ -564,6 +564,7 @@ final class PhoneListeningFlowTests: XCTestCase {
             XCTAssertTrue(eventually { timer.ownerID == next.readerID }, "plays: \(plays): the book moved to never took the timer")
             XCTAssertTrue(timer.isActive, "plays: \(plays): the move stopped the timer")
             XCTAssertEqual(timer.duration, .minutes(30), "plays: \(plays)")
+            assertSleepTimerShows(on: next, in: flow.session, "plays: \(plays)")
             if plays {
                 XCTAssertTrue(
                     eventually(within: 30) { flow.session.snapshot?.isPlaying == true },
