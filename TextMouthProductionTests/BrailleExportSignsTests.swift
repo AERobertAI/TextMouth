@@ -180,9 +180,10 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(prints, contracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: = P4#AB4", ".,,NET"])
         XCTAssertEqual(try written(prints, uncontracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: FOR P4#AB4", ".,,NET"])
         for table in [contracted, uncontracted] {
-            try assertWrites(
-                [("on -- .hello", "ON--.HELLO"), ("x/.hello", ";X_/.HELLO"), ("cat-.dog", "CAT-.DOG"), ("(.dog)", "7.DOG7")], table
-            )
+            try assertWrites([
+                ("on -- .hello", "ON--.HELLO"), ("x/.hello", ";X_/.HELLO"), ("cat-.dog", "CAT-.DOG"), ("(.dog)", "7.DOG7"),
+                ("to .hello", "TO .HELLO"), ("on -- .5", "ON--#.E"),
+            ], table)
         }
     }
 
