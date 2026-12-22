@@ -20,6 +20,8 @@ import XCTest
         whileRecording?()
         return nil
     }
+    /// The lists of rules the host keeps (FR117).
+    var syncRules = SyncRuleFiles()
     /// How often the center asked for the device's voices, and which it has.
     var voiceReads = 0
     var availableVoiceIDs: Set<String>? {
@@ -737,6 +739,35 @@ final class SyncCenterTests: XCTestCase {
         _ = try await other.exchange(in: folder)
         XCTAssertNotNil(storeID)
         return book
+    }
+
+    // MARK: - Rules changed on several devices (FR117)
+
+    /// Once a rule changed here and on another device has come together, the center says so, for the lists' screens to
+    /// name it, and it stops when the sync does.
+    func testTheCenterTellsWhichRulesStandInSeveralVersions() async throws {
+        /// The standard text rules, with "Dr." read as `replacement`.
+        func rules(doctor replacement: String) -> SyncRuleFiles {
+            var rules = TextSubstitutionService.defaultRules
+            rules[2].replacement = replacement
+            return SyncRuleFiles(text: rules)
+        }
+        let world = try makeWorld()
+        world.host.syncRules = rules(doctor: "Doc")
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.ruleVersions[.text] ?? [], [])
+
+        let (other, folder) = try anotherDevice(in: world)
+        try await other.record(library: Library(), rules: rules(doctor: "Physician"))
+        _ = try await other.exchange(in: folder)
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.ruleVersions[.text]?.map(\.count), [2])
+
+        world.center.stop()
+        XCTAssertEqual(world.center.ruleVersions, [:])
     }
 
     // MARK: - A library read again (B98)

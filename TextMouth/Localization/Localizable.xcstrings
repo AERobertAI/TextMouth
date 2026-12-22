@@ -808094,7 +808094,7 @@
       }
     },
     "sync.rulesChangedApart" : {
-      "comment" : "A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name, such as \"Dr.\", or the names of several such rules, separated by commas.",
+      "comment" : "A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name in quotation marks, such as “Dr.”, or a list of several such names.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

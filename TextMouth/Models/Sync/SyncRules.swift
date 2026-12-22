@@ -325,6 +325,9 @@ struct SyncRules: Equatable, Sendable {
                 stamps[id] = entry.stamp
             case .ruleOrder:
                 order = Self.ids(entry.value) ?? Self.standard(list).rules.map(\.id)
+            case .ruleEdition where entry.value == .null:
+                // The list is untouched where this comes from. A copy here keeps its own.
+                break
             case .ruleEdition:
                 guard Self.isUsable(edition: entry.value) else { continue }
                 edition = entry.value
