@@ -91,7 +91,7 @@ Each page opens at its top.
 Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
 
 ### Removing the copies you select
-<!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; status: incomplete; issues: FU86; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
 
 The books you check, on every page, are moved to the Trash or deleted together, as Removal Behavior says, after asking when it says to.
 The Mac's button for it is there from the first scan on, dimmed while no book is checked.

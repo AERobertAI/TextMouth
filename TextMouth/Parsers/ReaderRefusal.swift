@@ -73,7 +73,7 @@ package enum ReaderRefusal {
              EPUBParserError.missingOPF, EPUBParserError.invalidOPF, EPUBParserError.missingSpine, EPUBParserError.damagedFile,
              EPUBParserError.unsafeFile, EPUBParserError.noReadableChapters:
             return true
-        case FileImportError.noTextToRead, FileImportError.unreadableArchive:
+        case FileImportError.noTextToRead, FileImportError.unreadableArchive, FileImportError.damagedFile:
             return true
         case PDFParserError.cannotOpenPDF, PDFParserError.passwordProtected, PDFParserError.noTextContent:
             return true

@@ -163,14 +163,18 @@ It is each device's own choice.
 With no network, or with the folder missing, your changes stay on this Mac and go the next time a sync reaches the folder.
 
 ## Books on each device
-<!-- id: sync-books-each-device; keys: In Cloud, Download Now, download view, placeholder, Keep on This Mac, backing up books; src: TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/SyncEngine.swift -->
+<!-- id: sync-books-each-device; keys: In Cloud, Download Now, download view, placeholder, Keep on This Mac, backing up books; status: incomplete; issues: B203; src: TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+LostPackages.swift -->
 
 A book that another device added, and this one hasn't fetched, is a row like any cloud book: it shows and speaks In Cloud, and its context menu and VoiceOver actions offer Download Now.
 Opening it shows the reader's download view, with its progress, Cancel, and Try Again; see [Keeping your library in the cloud](cloud-library.md).
 Each file is checked after it arrives, so a book is never half there.
 A book you delete here while its files are arriving stays deleted; the arriving files don't bring it back.
-If you delete all of a book's own files from inside its package in Finder, that does what Remove Download does: after the next sync the row says In Cloud, and opening the book or Download Now brings them back.
-If you delete only some of them, such as one track of an audiobook, the next sync deletes those from your other devices too.
+If you delete a book's package in Finder, or all of the book's own files inside it, that does what Remove Download does, once the book's copy is in the sync folder.
+The row says In Cloud, with your place, bookmarks and choices, and opening the book or Download Now brings it back.
+For a whole package the row changes when you come back to TextMouth, otherwise after the next sync.
+A kept book downloads again by itself.
+An audiobook that is open meanwhile downloads when you play it, or when its next chapter begins.
+Known wrong (B203): if you delete only some of a book's own files, such as one track of an audiobook, the next sync deletes those from your other devices too.
 If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
 If a power cut or a forced restart damages a book's file on one device, the damaged file isn't sent to the others, and the good copy comes back from iCloud Drive.
 It comes back by itself when the file was cut short, and with the next download when it is empty: the book's row then says In Cloud.
@@ -214,7 +218,7 @@ The check downloads the book again if this Mac gave its copy in the folder up, s
 The status line counts books kept for want of a proven copy, and books not downloaded for want of room.
 
 ## A text book without its file
-<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
+<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
 
 TextMouth saves the text of each text book beside its file, and Remove Download leaves that text on the device.
 So a text book still opens when its file can't be downloaded, as while you are offline: TextMouth tries the download first, then opens the book from the saved text.
@@ -226,6 +230,7 @@ When only some of a book's files are missing, they begin "Part of Moby-Dick isn'
 With sync off, a text book whose file was deleted opens in the same way, with "This book's file isn't on this Mac."
 
 A file that arrives while the book is open takes the words away and leaves your place where it is; the book's own pages show from the next chapter that opens.
+With sync off, a file you put back in Finder takes them away only when you open the book again (FU90).
 
 The book stays closed when you press Cancel while it downloads.
 It also stays closed, and one more sentence follows the reason why the download failed, when
@@ -265,7 +270,7 @@ A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 
 ## Reading while another device changes your place
-<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift -->
+<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; status: incomplete; issues: B214; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
 The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
@@ -273,6 +278,7 @@ When those words aren't in the text shown here, it stays where it is and says no
 A book that is playing, or paused in the middle of its speech, is never moved.
 If you play it on, its next saved place wins.
 If you close it without playing on, the later place from the other device stays.
+Known wrong (B214): a bookmark added on another device shows in an open book only once a later place comes with it, or when you open the book again.
 
 Only reading, a jump, a skip, or Start Over gives your place a new time.
 When TextMouth reads a book's text again, or you edit its text or its audio, your place moves with its words and keeps its time, so later reading on another device still wins.

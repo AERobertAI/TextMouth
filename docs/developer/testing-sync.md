@@ -3,7 +3,8 @@
 
 Part of [Testing TextMouth](testing.md).
 
-The design is in [Library sync: the folder, the outbox, and the merge](../architecture/state/library-sync.md) and [its second half](../architecture/state/library-sync-store.md); what a person hears is in [Syncing your library between your devices](../user/syncing-your-library.md).
+The design is in [Library sync: the folder, the outbox, and the merge](../architecture/state/library-sync.md), [its second half](../architecture/state/library-sync-store.md), and [what each device holds](../architecture/state/library-sync-devices.md).
+What a person hears is in [Syncing your library between your devices](../user/syncing-your-library.md).
 No test touches the user's drive or library: every file is made up, in the test's own sandbox.
 
 ## The sync area

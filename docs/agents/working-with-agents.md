@@ -178,6 +178,7 @@ The train does not run the iOS census on this Mac: the run builds the iPhone app
 Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; it does not change the train's verdict on the tests).
 When the run was asked for the iPhone tests, they are a part of the train's verdict, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
 The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
+When an iPhone job reported nothing, it adds how many of your iPhone classes did not run, or that some may not have (TL92): no failure is then no pass.
 With `--soon 5`, a train is due 5 minutes after the first waiting request.
 Each sender waits for earlier runs on `TestBuild` under [the push lock](../developer/testing-github.md#what-runs-where).
 If the board says "the run on GitHub failed, so your request waits for the next train", your request is back in the queue.

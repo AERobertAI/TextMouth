@@ -11,7 +11,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
 
 ## EPUB books with a recorded narration
-<!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
+<!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; status: incomplete; issues: FU83; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
 
 - An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
   It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.

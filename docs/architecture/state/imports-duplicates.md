@@ -96,7 +96,7 @@ Replacing a duplicate (ST04): what Replace Existing does with the two copies of 
 The new copy, which its import has already published in a package of its own, takes the place in the library of the copy the library holds, as that same book.
 
 ### What the new copy keeps
-<!-- id: what-new-copy-keeps; keys: bookmarks, settings per book, metadata edits, chapters, audiobook, carry over, relocate; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/TrackPlaces.swift -->
+<!-- id: what-new-copy-keeps; keys: bookmarks, settings per book, metadata edits, chapters, audiobook, carry over, relocate; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
 
 Owner: the library's row of the replaced copy, which the new copy takes over under the same ID.
 DuplicateReplacement (Services/DuplicateReplacement.swift) decides what the new copy keeps (carriedBook(replacing:with:places:location:)):
@@ -114,6 +114,8 @@ An audiobook's places count time in its recording (P08) and follow the new chapt
 - the same list leaves them;
 - a book of tracks, one track to a chapter with every old track among the new copy's, moves each place to its track at the same time into it, a skipped heading with it (TrackPlaces.moved);
 - any other list moves each place through time on the recording (PlaceClock) to the new chapter that holds the time where its old chapter starts plus its offset's time, never held to that chapter's end, and its skipped headings wait, naming no heading, since another chapter list does not keep them.
+
+An old track whose accented name was misread before B188 first gets its right name (`rightPaths(of:)`), so its places and its transcript follow it.
 
 A copy of the other kind keeps only the ID, the place in the library, and the hand-edited metadata, since a text's places and speed mean nothing to a recording.
 Everything else is the new copy's: its file and text, what reading them measured, its title and author where the user edited neither, and where it came from.
@@ -151,7 +153,7 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
 
 The transcript is kept only when the new copy's audio is proven to be the audio transcribed (fitted(_:to:index:sourceMatches:access:)), and nothing is hashed, since this runs on the main thread:
 - a book of one file whose content hash (Book.md5Hash) is the digest the transcript recorded for its file, whatever its name (the transcript's file is then renamed to the new copy's);
-- the same source imported again (the two copies' content hashes equal, an archive's own or a folder's), with every file the transcript names at the same path and of the same size, since extracting an archive gives every file a new date; or
+- the same source imported again (the two copies' content hashes equal, an archive's own or a folder's), with every file the transcript names at the same path, once a misread name is put right, and of the same size, since extracting an archive gives every file a new date; or
 - each file the same by path, size, and date (TranscriptTextLoader.audioCheck with no hasher).
 
 A file only in the cloud proves nothing, and a transcript of a later layout goes into the new package as it is.

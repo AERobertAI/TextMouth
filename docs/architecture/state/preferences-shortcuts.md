@@ -136,12 +136,14 @@ A change of either in the store reaches the manager through its PreferenceObserv
   The Bookmarks menu (App/MenuCommands.swift) titles each of its items from its ShortcutAction raw value, so the menu, the Shortcuts tab, and config.json cannot name a command differently.
 
 ## A hardware keyboard on iPhone
-<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift -->
+<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; status: incomplete; issues: FU89; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift -->
 
 `PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
 The shared `ShortcutPressDispatcher` handles double presses.
 While a keyboard is connected (`PhoneHardwareKeyboard`), menus, VoiceOver actions, and the hints of buttons name the keys their screen takes (`PhoneShortcuts.namedKeys(of:on:)`).
 The Add to Library sheet takes the Library's keys for its own choices (`PhoneShortcuts.imports`), so that a press does what the row's hint says (B200).
+`PhoneBookmarksSheet` takes Add Bookmark's key the same way while its list is empty.
+The other sheets take no key of the screen under them, though the Mac's sheets do (FU89).
 A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
 A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.

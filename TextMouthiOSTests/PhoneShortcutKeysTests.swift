@@ -130,11 +130,14 @@ final class PhoneShortcutKeysTests: XCTestCase {
     func testNewRecordingsButtonsNameTheKeysThatPressThem() {
         let keyboard = PhoneHardwareKeyboard(isConnected: true, center: NotificationCenter())
         let keys = screen(.recording, PhoneShortcuts.recording).namedKeys(of: makeManager("recording"), on: keyboard)
-        let states: [(state: RecordingService.State, title: String, key: String)] = [
-            (.idle, "Record", "Command + R"), (.recording, "Pause", "Command + P"), (.paused, "Resume", "Command + P"),
+        // The first button in a state, with a microphone, and allowed to record; nothing records here.
+        let primary = PhoneRecordSheet.primary(in:device:canRecord:)
+        let buttons = [
+            (primary(.idle, "AirPods Pro", true), "Record", "Command + R"),
+            (primary(.recording, "AirPods Pro", true), "Pause", "Command + P"),
+            (primary(.paused, "AirPods Pro", true), "Resume", "Command + P"),
         ]
-        for (state, title, key) in states {
-            let button = PhoneRecordSheet.primary(in: state, device: "AirPods Pro", canRecord: true)
+        for (button, title, key) in buttons {
             XCTAssertEqual(button.title, title)
             XCTAssertEqual(keys.hint(button.hint, naming: button.action), "\(button.hint) Shortcut: \(key).", title)
         }

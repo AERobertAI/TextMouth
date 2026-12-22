@@ -10,7 +10,7 @@ A manifest's title and author (FR17): publishTracks and AudioBookParser take the
 The manifest's stored title and author keep every byte.
 
 ## Audio the import converts
-<!-- id: audio-import-converts; keys: convert audio, Ogg, MP2, AC-3, afinfo codec, sniffer, ZIP of tracks, feed episode; src: TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
+<!-- id: audio-import-converts; keys: convert audio, Ogg, MP2, AC-3, afinfo codec, sniffer, ZIP of tracks, feed episode; status: incomplete; issues: B204; src: TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
 
 `FileImportService.publishReadableBook` runs `convertImportedAudio(of:in:keepingOriginals:run:)` before reading a staged book (step .convertingImportedAudio).
 ZIPs, folders, files, playlists and feed episodes share this path, with `BookManifestFile.change` updating names.

@@ -425,6 +425,14 @@ package enum ZipCentralDirectory {
             ?? ""
     }
 
+    /// What TextMouth can have read before B188 for an entry named `name`: its
+    /// UTF-8, composed or decomposed, taken for DOS code page 437.
+    package static func misreadings(of name: String) -> [String] {
+        [name.precomposedStringWithCanonicalMapping, name.decomposedStringWithCanonicalMapping].compactMap {
+            String(data: Data($0.utf8), encoding: .dosLatinUS)
+        }
+    }
+
     /// The name in the Info-ZIP Unicode path field (id 0x7075) of `extra`, or
     /// nil when there is none. A writer adds one when the name it stores is
     /// in its system's own encoding, or has lost letters to it. The field is

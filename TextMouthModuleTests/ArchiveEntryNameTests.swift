@@ -65,6 +65,7 @@ final class ArchiveEntryNameTests: XCTestCase {
     /// An entry is found by its name with composed and with separate accents,
     /// by either in other capitals, and last by the name TextMouth read before,
     /// which a text saved then, or a book whose maker misread it too, may hold.
+    /// The one read before can be told from the right one.
     func testAnEntryIsFoundByItsNameAndByTheOneReadBefore() throws {
         let path = "Reli\u{E9}s/Caf\u{E9}.xhtml"
         for naming in ZIPNaming.allCases {
@@ -75,6 +76,9 @@ final class ArchiveEntryNameTests: XCTestCase {
             let entry = try XCTUnwrap(index.entries.first)
             // Of the four, only a DOS name was read right.
             XCTAssertEqual(entry.formerPath == path, naming == .dos, naming.rawValue)
+            if naming == .zip || naming == .ditto {
+                XCTAssertTrue(ZipCentralDirectory.misreadings(of: path).contains(entry.formerPath), naming.rawValue)
+            }
             for spelling in [path, path.decomposedStringWithCanonicalMapping, path.uppercased(), entry.formerPath] {
                 XCTAssertEqual(index.file(at: spelling)?.entry, entry.entry, "\(naming): \(spelling)")
                 XCTAssertEqual(archive.file(at: spelling)?.entry, entry.entry, "\(naming): \(spelling)")

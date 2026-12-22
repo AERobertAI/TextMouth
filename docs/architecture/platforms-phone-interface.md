@@ -98,6 +98,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   A sheet or an alert above it keeps the key.
   Shared buttons use `phoneCancelButton` on the iPhone to keep Command-Period without a second binding for Escape.
   The reader's password panel uses the same rule even though it covers the reader without opening a sheet.
+  Its modal trait is added before `phoneSheetEscape`: SwiftUI gives a trait added after it to the empty `PhoneSheetEscapeHost` too, and a snapshot of the screen in XCUITest then holds neither panel nor reader (B145).
   A choice sheet cancels without making a selection.
   Add from URL, Add Feed and Import OPML can cancel their work first even while a swipe cannot dismiss the sheet.
   The audio writer's progress sheet waits for the writer to finish.
@@ -149,7 +150,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - Settings and the reader's Voice sheet both use it.
 
 ## PhoneFieldScrollView: a scrolling panel with a text field
-<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; status: incomplete; issues: B145; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
+<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; status: incomplete; issues: B145, FU86; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
 
 A text field in a SwiftUI `ScrollView` can freeze the app for good as its keyboard opens, from iOS 26.2 on (B145, Apple's FB22832280).
 As the keyboard opens, UIKit holds Core Animation's lock and asks each view around the field for its next responder; a `ScrollView` waits there for SwiftUI's lock, which the thread drawing SwiftUI's animations may hold while it waits for Core Animation's.

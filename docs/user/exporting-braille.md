@@ -12,6 +12,7 @@ A BRF writes each cell as a character, North American Braille ASCII unless you c
 In American (EBAE) and British braille, TextMouth mends what liblouis writes against their rules.
 Letters after a number have their letter sign, so that "5a" isn't read as "51".
 In American braille the pound sign, and the marks inside a word such as "a.m.", have their own cells.
+A book exported before version 0.6.11 keeps its old braille, so export it again to get this.
 A PEF is XML that holds the same pages as Unicode braille, for embossers; its head names the book's title, its author when the library has one, its language (English when the book names none), a unique identifier, and the date it was made.
 
 ## The braille options

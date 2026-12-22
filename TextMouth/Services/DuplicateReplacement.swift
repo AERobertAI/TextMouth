@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -396,6 +397,7 @@ enum DuplicateReplacement {
         from old: BookContentIndex,
         to new: BookContentIndex
     ) -> PlaceRelocator.Places {
+        let old = old.renamingAudioFiles(rightPaths(of: Set(new.chapters.compactMap(\.audioFilePath))))
         guard chapterLayout(of: old) != chapterLayout(of: new) else { return places }
         let oldTracks = old.chapters.compactMap(\.audioFilePath)
         if playsOneTrackPerChapter(old), playsOneTrackPerChapter(new),
@@ -433,6 +435,15 @@ enum DuplicateReplacement {
         moved.waitingSkippedHeadings = places.waitingSkippedHeadings + places.skippedHeadings
         moved.skippedHeadings = []
         return moved
+    }
+
+    /// The right path of each of an audiobook's tracks, which are now at
+    /// `paths`, by the wrong ones it can have in a copy imported before B188:
+    /// TextMouth misread accented names in some archives, and extracted the
+    /// tracks under what it read, which can sort in another order.
+    private static func rightPaths(of paths: Set<String>) -> [String: String] {
+        let misread = paths.flatMap { path in ZipCentralDirectory.misreadings(of: path).map { ($0, path) } }
+        return Dictionary(misread.filter { !paths.contains($0.0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The time on `clock` of `chapter` and `offset`: where the chapter
@@ -1104,8 +1115,8 @@ enum DuplicateReplacement {
         // the transcript was. One that cannot be read as a transcript is
         // carried as it is.
         if let bytes = try beforeCleanupBytes(in: old, names: names) {
-            if renamed, var earlier = try? TranscriptStore.decoded(bytes), earlier.files.count == 1 {
-                earlier.files[0].path = fitted.files[0].path
+            if renamed, var earlier = try? TranscriptStore.decoded(bytes), earlier.files.count == fitted.files.count {
+                for index in earlier.files.indices { earlier.files[index].path = fitted.files[index].path }
                 result.beforeCleanup = try TranscriptStore.encoded(earlier)
             } else {
                 result.beforeCleanup = bytes
@@ -1140,9 +1151,10 @@ enum DuplicateReplacement {
     /// - The same source imported again (`sourceMatches`: the two copies'
     ///   content hashes are equal, an archive's own for a book imported from
     ///   a ZIP, a folder's for a folder of tracks): every file the
-    ///   transcript names is the new copy's file at the same path when it has
-    ///   the same size. Dates prove nothing here, since extracting an archive
-    ///   gives every file a new one (`ArchiveExtraction`).
+    ///   transcript names is the new copy's file at the same path, or at the
+    ///   one misread as it (`rightPaths(of:)`), when it has the same size.
+    ///   Dates prove nothing here, since extracting an archive gives every
+    ///   file a new one (`ArchiveExtraction`).
     /// - Otherwise each new file must be the one transcribed by its path,
     ///   size, and date (`TranscriptTextLoader.audioCheck`), a book of one
     ///   file by its name or the new one; a file whose date moved would need
@@ -1159,11 +1171,7 @@ enum DuplicateReplacement {
         let isOneFile = index.audioFilesInPlayingOrder == nil
         let newName = copy.bookFileURL.lastPathComponent
         /// `transcript` with its one file named as the new copy's.
-        func renamed() -> Transcript {
-            var renamed = transcript
-            renamed.files[0].path = newName
-            return renamed
-        }
+        func renamed() -> Transcript { renaming(transcript, [transcript.files[0].path: newName]) }
         if isOneFile, transcript.files.count == 1, transcript.files[0].fingerprint.digest == copy.md5Hash {
             return transcript.files[0].path == newName ? transcript : renamed()
         }
@@ -1174,9 +1182,10 @@ enum DuplicateReplacement {
                 locations.compactMap { location in FileStamp(of: location.url).map { (location.path, $0.byteCount) } },
                 uniquingKeysWith: { first, _ in first }
             )
-            let sameFiles = Set(sizes.keys) == Set(transcript.files.map(\.path))
-                && transcript.files.allSatisfy { sizes[$0.path] == $0.fingerprint.byteCount }
-            if sameFiles { return transcript }
+            let named = renaming(transcript, rightPaths(of: Set(sizes.keys)))
+            let sameFiles = Set(sizes.keys) == Set(named.files.map(\.path))
+                && named.files.allSatisfy { sizes[$0.path] == $0.fingerprint.byteCount }
+            if sameFiles { return named }
         }
         /// Whether `candidate` describes the new copy's files by their
         /// paths, sizes, and dates alone.
@@ -1195,6 +1204,17 @@ enum DuplicateReplacement {
         guard isOneFile, transcript.files.count == 1, transcript.files[0].path != newName else { return nil }
         let candidate = renamed()
         return describesTheAudio(candidate) ? candidate : nil
+    }
+
+    /// `transcript` with every audio file `names` maps renamed, as
+    /// `BookContentIndex.renamingAudioFiles(_:)` renames an index's.
+    private static func renaming(_ transcript: Transcript, _ names: [String: String]) -> Transcript {
+        var renamed = transcript
+        for index in renamed.files.indices {
+            let path = renamed.files[index].path
+            renamed.files[index].path = names[path] ?? path
+        }
+        return renamed
     }
 
     /// A hasher that hashes no file, for checks made on the main thread: a

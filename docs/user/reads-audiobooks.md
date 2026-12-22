@@ -101,7 +101,7 @@ Not yet checked:
 - A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Adding books](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
 
 ### Converted audio on the iPhone
-<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
+<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; status: incomplete; issues: B204; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
 
 - The iPhone converts every format above too, and each file becomes the same book as on the Mac: the same title and author, the same chapters, and an .m4a of the same kind.
 - An iPhone can start no separate program, so the converter built into the app does the work: the one that reads [the formats only ffmpeg reads](#formats-only-ffmpeg-reads).
@@ -118,7 +118,8 @@ Not yet checked:
     A file of more than two channels that does not say which is which is refused on the Mac, and on the iPhone is mixed as the usual layout for that many channels.
   - An AC-3, MP2, or AMR file does not state its length, so the iPhone estimates it before converting, and the AAC bit rate can be one step from the Mac's.
 - The iPhone converts the same .m4a, .m4b, .mp4, .m4v, and .mov files as the Mac (see [What a file holds decides](#what-a-file-holds-decides)), with two differences:
-  - MP2 sound in one, and any kind its converter doesn't read, stays as it is on the iPhone.
+  - Any kind its converter doesn't read stays as it is on the iPhone.
+    Known wrong (B204): so does MP2 sound, which the Mac converts.
   - Vorbis in one, which few programs write, is converted on the iPhone alone: the Mac's converter can't take it out.
 - A book already in the library whose file holds Ogg, Opus, or Vorbis is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 
@@ -222,7 +223,7 @@ Not yet checked:
 - A folder, ZIP, or playlist with a file named for these formats whose bytes are of none leaves it out, as on the Mac.
 
 ## Chapter lists in Nero format
-<!-- id: chapter-lists-nero-format; keys: Nero chapters, chpl, M4B chapters, untitled chapter; src: TextMouth/Parsers/NeroChapterReader.swift -->
+<!-- id: chapter-lists-nero-format; keys: Nero chapters, chpl, M4B chapters, untitled chapter; status: incomplete; issues: FU81; src: TextMouth/Parsers/NeroChapterReader.swift -->
 
 - An M4B, M4A, MP4, M4V, or MOV file whose only chapter list is a Nero list (some audiobook tools write only that) has its chapters as headings, an untitled one called "Chapter" and its number.
 - When the import converts such a file, for sound that TextMouth doesn't play, the Nero list's chapters are kept.

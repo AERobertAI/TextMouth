@@ -27,7 +27,7 @@ It also applies three rules of layout.
   British books end a section with a row of ⠂ or ⠒.
 
 ## Lists
-<!-- id: braille-lists; keys: ListStretch, list item, ItemMark, runover, nested list, verse, hasRunover, DR08; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/BrailleBookPageTests.swift -->
+<!-- id: braille-lists; keys: ListStretch, list item, ItemMark, runover, nested list, verse, hasRunover, DR08; status: incomplete; issues: FU85; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/BrailleBookPageTests.swift -->
 
 `ListStretch` holds the paragraphs read since the last break (a blank row, a heading, or the book's start) and judges them as one list at the next break; each paragraph of a list becomes a `.listItem` of its depth, its text and its place among the blocks unchanged (DR08).
 
@@ -47,7 +47,7 @@ It also applies three rules of layout.
 - A BRL has no layout and so no lists, and an eBraille book's lists come from its HTML.
 
 ## Words divided between two lines
-<!-- id: braille-divided-words; keys: BrailleDividedWords, BrailleDivision, endsInWordHyphen, Vocabulary, holdsRelative, numberReading, hyphen, DR07; src: TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleCells.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BrailleDividedWordsTests.swift -->
+<!-- id: braille-divided-words; keys: BrailleDividedWords, BrailleDivision, endsInWordHyphen, Vocabulary, holdsRelative, numberReading, hyphen, DR07; status: incomplete; issues: FU85; src: TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleCells.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouthProductionTests/BrailleDividedWordsTests.swift -->
 
 `BrailleStructure.divisions` holds, for each row that ends in a word's hyphen and goes on in the same block, the block and the cell the next row begins at, over a page break too.
 `BrailleCells.endsInWordHyphen(_:)` tells that hyphen ⠤ from each code's dashes and minus sign.

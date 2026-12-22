@@ -174,13 +174,15 @@ DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectory
 OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
 
 ## Archive extraction, budget, and reader
-<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift -->
+<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift, TextMouth/Parsers/FileImportError.swift -->
 
 `ArchiveExtractor` and `ArchiveBudget` bound ZIP extraction and check for cancellation.
 `ArchiveEntryReader` reads one entry and `IndexedArchive` finds many.
 Its `stream` copies a track a megabyte at a time and holds it to the size the archive records, which the budget and the free-disk check have admitted (B190).
 So `ArchiveEntryLimits.audio` (256 MB) binds only a password-protected archive's track, held in memory while the archive is made plain.
-`Entry.matches(_:)` holds the bytes read to the checksum the archive stores, and a stored 0 passes.
+In every reader that compares checksums, `ArchiveEntry.matches(_:)` holds the bytes read to the one the archive stores, and a stored 0 passes, which a writer that never filled it in leaves (B191).
+An extraction that can't read a file whole, or whose listing ends before one, names it (`FileImportError.damagedFile(file:reason:)`).
+A broken directory, a file past the archive's count, and damage in a protected collection name none (`FileImportError.unreadableArchive`).
 ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
 
 One rule reads an entry's name (`ZipCentralDirectory.name(from:isMarkedUTF8:extra:)`, B188), as the first of these that fits:
@@ -207,7 +209,7 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
 - For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
   BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
   ZIPFoundation 0.9.21 refuses a compressed size past that limit with `invalidEntrySize`.
-  `ArchiveEntryReader` checks first and throws the same error for either size (`Entry.recordsSizePastInt64`).
+  `ArchiveEntryReader` checks first and throws the same error for either size (`ArchiveEntry.recordsSizePastInt64`).
   `KFXPackage` skips the entry.
   `ZipDecryptor.admit` adds the offset, 30-byte header and compressed size with `clampedPlus` and refuses an end at or past 2^64.
 - ZIPFoundation stops listing at the first unreadable entry.
@@ -330,6 +332,7 @@ SavedFile.preserveUnusable reaches it with dataless files left in the cloud.
 SavedFile (Services/SavedFile+App.swift): reads a small file that TextMouth reads whole and replaces whole, one another Mac writes too or one of this Mac's own, with dataless files left in the cloud.
 It tells a missing file, one only in the cloud, and one that can't be read apart, and preserves one that can't be used before anything replaces it.
 SavedFile.renameReplacing(_:_:) (Base/SavedFile.swift) is the one rename(2) helper, which puts a file in place of another in one step: the log writer's rotation, the reading-text cache, and a filtered audio render's result use it.
+SavedFile.flushToDisk(_:) and flushAllToDisk(at:) put a file, or every file of a package, on the disk before it takes the place of the library's only copy (B174).
 SavedFile.OnDiskMemory is the one memory of what this process last read or wrote of some files in one data directory (holds(_:for:at:), remember(_:for:), write(_:for:using:), forget(_:), startOver(unlessIn:)), so a save writes a file only when its freshly encoded bytes differ.
 The file library.json and each feed's index use it (see [The library index](state/library-index.md)).
 A write goes through write(_:for:using:), which runs it and remembers the bytes only when it succeeds.

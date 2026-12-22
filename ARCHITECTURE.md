@@ -36,6 +36,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Cloud state](docs/architecture/state/cloud-state.md)
 - [Library sync](docs/architecture/state/library-sync.md): the folder, outbox, and merge.
   - [Library sync: books and rules](docs/architecture/state/library-sync-store.md): blobs, folder access, R1 to R9.
+  - [Library sync: what each device holds](docs/architecture/state/library-sync-devices.md): lost, kept, freed books.
 - [Preferences](docs/architecture/state/preferences.md)
   - [Preferences: keyboard shortcuts](docs/architecture/state/preferences-shortcuts.md)
 

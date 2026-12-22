@@ -106,7 +106,7 @@ In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule
 - Of 102 numbers and phrases that liblouis wrote, 96 read back right in contracted EBAE and 94 in uncontracted, where 44 did before.
 
 ## Contracted British braille
-<!-- id: contracted-british-reading; keys: BritishBraille, inEBAE, isContractedBritish, en_GB.tbl, bauk, ITALIC_BEGINS, British Braille 2004, B155; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BritishBrailleTests.swift -->
+<!-- id: contracted-british-reading; keys: BritishBraille, inEBAE, isContractedBritish, en_GB.tbl, bauk, ITALIC_BEGINS, British Braille 2004, B155; status: incomplete; issues: FU85; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BritishBrailleTests.swift -->
 
 liblouis's contracted British table (`en_GB.tbl`, system bauk) writes British braille and reads it badly: 82 words in 100 of three novels came back right (B155).
 The code shares its contractions, punctuation, and letter sign with EBAE, so `BrailleTranslator.translate` reads it with the contracted EBAE table, once `BritishBraille.inEBAE(_:)` has rewritten what the two write differently, by the rules of *British Braille* (2004): 99.9 in 100 are right so.
