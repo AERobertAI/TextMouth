@@ -15,7 +15,9 @@ import Foundation
 ///
 /// A song's lyrics, as Apple's Video and Audio Asset Guide describes them,
 /// write their times otherwise than the W3C (`TTMLClock.countsFromStart`), and
-/// are read too.
+/// are read too. So are the transcripts Apple Podcasts makes, with the same
+/// times: they mark each word, with no space before the next, and each
+/// sentence, which is then a cue of its own.
 ///
 /// The file is third-party data: it is never trusted, and the reader never
 /// logs (its callers do, without the file's words).
@@ -60,11 +62,11 @@ package enum TTMLReader {
 /// The reader of a TTML document's XML, which its base refuses when it is
 /// damaged, nests too deeply, or declares a document type.
 private final class TTMLDocument: OfficeXMLReader {
-    /// The prefix each of TTML's namespaces is read as. The two of 2006 are
-    /// those of the drafts that named the format DFXP, whose files are still
-    /// about.
+    /// The prefix each of TTML's namespaces is read as, and that of Apple
+    /// Podcasts. The two of 2006 are those of the drafts that named the format
+    /// DFXP, whose files are still about.
     private static let usualPrefixes: [String: String] = {
-        var prefixes: [String: String] = [:]
+        var prefixes = ["http://podcasts.apple.com/transcript-ttml-internal": "podcasts"]
         for root in ["http://www.w3.org/ns/ttml", "http://www.w3.org/2006/10/ttaf1", "http://www.w3.org/2006/04/ttaf1"] {
             prefixes[root] = "tt"
             for (part, prefix) in ["metadata": "ttm", "parameter": "ttp", "styling": "tts", "style": "tts"] {
@@ -139,7 +141,7 @@ private final class TTMLDocument: OfficeXMLReader {
         guard paragraph != nil, let element = open.last else { return }
         if !text.allSatisfy(\.isWhitespace) {
             paragraph?.addWords(of: element)
-            open[open.count - 1].hold(until: element.end)
+            open[open.count - 1].hold(until: element.words.end)
         }
         paragraph?.text.append(decoded: text)
         // The names put in a paragraph can make it far longer than it is in
@@ -219,8 +221,15 @@ private final class TTMLDocument: OfficeXMLReader {
         var origin: Int? = 0
         /// Whether its children play one after another, not together.
         var isSequence = false
+        /// Whether Apple Podcasts marked it as a sentence.
+        var isSentence = false
         /// The name of whoever speaks in it; "" for nobody.
         var voice = ""
+
+        /// When words that stand right in it are shown: as long as it is, or
+        /// for no time, after what comes before them, when its children play
+        /// one after another (TTML2, 12.4).
+        var words: (begin: Int?, end: Int) { isSequence ? (origin, origin ?? end) : (begin, end) }
 
         /// When it is over: at the end it gives, or else with the last thing
         /// in it, and at once when it holds nothing. `openEnd` when that
@@ -260,8 +269,9 @@ private final class TTMLDocument: OfficeXMLReader {
         /// Notes that words stand in `element`: when they are shown, and who
         /// says them.
         mutating func addWords(of element: Element) {
-            if element.isTimed, let start = element.begin {
-                (begin, end) = (min(begin, start), max(end, element.end))
+            let words = element.words
+            if element.isTimed, let start = words.begin {
+                (begin, end) = (min(begin, start), max(end, words.end))
             } else {
                 isUntimed = true
             }
@@ -279,6 +289,7 @@ private final class TTMLDocument: OfficeXMLReader {
         if readsHeadOnly { return finishEarly() }
         open.append(element(attributes))
         if name == "tt:p", paragraph == nil { paragraph = Paragraph(depth: depth) }
+        if attributes["podcasts:unit"] == "word" { paragraph?.text.append(decoded: " ") }
     }
 
     /// The element with `attributes`, timed within the one it stands in: its
@@ -301,13 +312,14 @@ private final class TTMLDocument: OfficeXMLReader {
         }
         element.origin = element.begin
         element.isSequence = attributes["timeContainer"] == "seq"
+        element.isSentence = attributes["podcasts:unit"] == "sentence"
         if let agents = attributes["ttm:agent"] { element.voice = voice(ofAgents: agents) }
         return element
     }
 
-    /// Reads the end of the element open last, and of the paragraph when it is
-    /// one. An element that nothing ends leaves no time for those after it in
-    /// a sequence.
+    /// Reads the end of the element open last, and of the cue when it is a
+    /// paragraph or a sentence. An element that nothing ends leaves no time
+    /// for those after it in a sequence.
     private func endBodyElement() {
         let closed = open.removeLast()
         if let parent = open.indices.last {
@@ -317,10 +329,18 @@ private final class TTMLDocument: OfficeXMLReader {
                 open[parent].isTimed = closed.isTimed || closed.isOver != closed.begin
             }
         }
-        guard var ended = paragraph, ended.depth == depth else { return }
-        paragraph = nil
+        let endsParagraph = paragraph?.depth == depth
+        if endsParagraph || closed.isSentence { finishCue() }
+        if endsParagraph { paragraph = nil }
+    }
+
+    /// Keeps the text of the paragraph read since it began, or since its last
+    /// sentence, as a cue.
+    private func finishCue() {
+        guard var ended = paragraph else { return }
+        paragraph = Paragraph(depth: ended.depth)
         let (text, voice, lastVoice, wasCut) = ended.text.finished(keepingLines: keepingLines)
-        // An empty paragraph is no cue.
+        // White space alone is no cue.
         guard !text.isEmpty else { return }
         guard !ended.isUntimed else { return cues.passOver() }
         do {

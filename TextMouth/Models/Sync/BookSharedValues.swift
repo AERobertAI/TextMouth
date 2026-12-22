@@ -186,12 +186,14 @@ enum BookSharedValues {
         isUsableHere: { value in value.stringValue.flatMap(HTMLReading.init(rawValue:)) != nil }
     )
 
-    // MARK: How a book's tables are read (B26)
+    // MARK: How a book's tables are read (B26, FR58)
 
     /// How a book's tables are read, by its raw value: `"commas"`, once an import or Redo Text
-    /// Extraction read a table of the book with commas. A book that records none reads one space
-    /// between a row's cells, as before B26, and projects no key, so only the books whose tables a
-    /// device read with commas stamp an entry. A device that has read the book reads it again with
+    /// Extraction read a table of the book with commas; for a spreadsheet, `"columnNames"` or
+    /// `"commas"`, as the Spreadsheets switch of the device where it was last turned says. A book that
+    /// records none reads one space between a row's cells, as before B26, or, a spreadsheet, commas and
+    /// no names, and projects no key, so only the books whose tables a device read with commas or
+    /// names stamp an entry. A device that has read the book reads it again with
     /// the reading, its places moving with the text, so every device reads the book alike; one that
     /// has not takes it for its first reading, which a content.md lost there would not tell it.
     static let tableReading = BookSharedValue(

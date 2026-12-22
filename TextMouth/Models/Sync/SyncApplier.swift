@@ -128,15 +128,33 @@ private struct SyncApplier {
 
     // MARK: - Folders
 
-    /// Puts the planned folders in the library, with the sort settings of the folders that moved.
+    /// Puts the planned folders in the library, with the sort settings of the folders that moved, and then
+    /// gives each its own voice, speed, and pitch as the winners say (FR23).
     private mutating func applyFolders() {
         entriesToRecord.merge(plan.entriesToRecord, uniquingKeysWith: { _, new in new })
         appliedKeys.formUnion(plan.appliedKeys)
-        guard plan.changesFolders else { return }
-        library.folders = plan.folders
-        movesPackages = true
-        // A folder's sort setting is named by its path, so it follows the folder.
-        library.folderSortSettings = plan.sortPaths.applying(to: source.folderSortSettings)
+        if plan.changesFolders {
+            library.folders = plan.folders
+            movesPackages = true
+            // A folder's sort setting is named by its path, so it follows the folder.
+            library.folderSortSettings = plan.sortPaths.applying(to: source.folderSortSettings)
+        }
+        for index in library.folders.indices {
+            let folder = library.folders[index]
+            library.folders[index].playbackScope = winning(folder.playbackScope, of: .folder(folder.id))
+        }
+    }
+
+    /// `scope`, the voice, speed, and pitch `place` has of its own, with the winners' choices in it (FR23). A
+    /// value this TextMouth can't use leaves the place's own, and is offered again.
+    private mutating func winning(_ scope: PlaybackScope?, of place: PlaybackPlace) -> PlaybackScope? {
+        var scope = scope
+        for kind in PlaybackKind.allCases {
+            guard let entry = entries[SyncPlaybackValues.key(of: place, for: kind)],
+                  SyncPlaybackValues.set(kind, to: entry.value, in: &scope) else { continue }
+            appliedKeys.insert(entry.key)
+        }
+        return scope
     }
 
     // MARK: - Books
@@ -454,6 +472,7 @@ private struct SyncApplier {
             removesFinished: option(.removesFinished).flatMap(flag(in:)) ?? source.readingList.removesFinished
         )
         list.unknownKeys = source.readingList.unknownKeys
+        list.playbackScope = winning(source.readingList.playbackScope, of: .readingList)
         library.readingList = list
     }
 
@@ -476,6 +495,9 @@ private struct SyncApplier {
             guard entry.value.stringValue.flatMap(ReadingList.Continuation.init(rawValue:)) != nil else { return nil }
         case .skipsFinished, .removesFinished:
             guard flag(in: entry.value) != nil else { return nil }
+        case .speechPlayback, .audioPlayback:
+            // `winning(_:of:)` takes these.
+            return nil
         }
         appliedKeys.insert(entry.key)
         return entry.value

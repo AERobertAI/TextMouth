@@ -1,5 +1,44 @@
 import XCTest
 
+extension TextMouthUITestCase {
+    /// Launches the app, sending it an archive of `files` named `name`, as another app would.
+    func launch(sendingArchiveOf files: [(name: String, text: String)], named name: String) throws -> XCUIApplication {
+        try launch(sendingBookAt: writeFileToSend(named: name, data: Self.tarArchive(of: files)))
+    }
+
+    /// A tar archive of `files`, each a text under its name: a block of 512 bytes that says what the file is, then its
+    /// words, filled up to the next block.
+    private static func tarArchive(of files: [(name: String, text: String)]) -> Data {
+        var archive = Data()
+        for file in files {
+            var header = [UInt8](repeating: 0, count: 512)
+            /// Writes `field` into the header at `offset`.
+            func put(_ field: String, at offset: Int) {
+                guard header.indices.contains(offset), field.utf8.count <= header.count - offset else {
+                    return XCTFail("The tar field does not fit in the header")
+                }
+                header.replaceSubrange(offset..<offset + field.utf8.count, with: field.utf8)
+            }
+            put(file.name, at: 0)
+            put("0000644", at: 100)
+            put(String(format: "%011lo", file.text.utf8.count), at: 124)
+            put("00000000000", at: 136)
+            put("0", at: 156)
+            put("ustar", at: 257)
+            put("00", at: 263)
+            // The checksum counts its own eight bytes as spaces, and ends in an empty byte.
+            put("        ", at: 148)
+            put(String(format: "%06lo", header.reduce(0) { $0 + Int($1) }), at: 148)
+            put("\0", at: 154)
+            archive += header
+            archive += Data(file.text.utf8)
+            archive += Data(count: (512 - file.text.utf8.count % 512) % 512)
+        }
+        // Two empty blocks end it.
+        return archive + Data(count: 1024)
+    }
+}
+
 /// How an import that has several things to tell ends on the iPhone (B85): one after the other, none lost, since iOS
 /// shows one thing at a time over the screen.
 ///
@@ -26,7 +65,7 @@ final class ImportEndUITests: TextMouthUITestCase {
     /// question about a folder for the books. The alert comes first. Once OK is pressed the question is asked, and its
     /// answer closes it, with both books in the Library.
     func testAnArchivesAlertAndItsQuestionAreBothShown() throws {
-        let app = try launch(sendingArchiveOf: Self.booksAndADamagedOne)
+        let app = try launch(sendingArchiveOf: Self.booksAndADamagedOne, named: Self.archiveName)
         let alert = app.alerts["Some Files Not Imported"]
         XCTAssertTrue(alert.appears(within: Self.patience), "No alert named the file that failed:\n\(app.debugDescription)")
         let failure = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Broken Log")).firstMatch
@@ -56,7 +95,7 @@ final class ImportEndUITests: TextMouthUITestCase {
         let (service, record) = try voiceOver(place: "import-finished")
         try turnOn(service, record: record)
         let book = try XCTUnwrap(Self.booksAndADamagedOne.first)
-        _ = try launch(sendingArchiveOf: [book])
+        _ = try launch(sendingArchiveOf: [book], named: Self.archiveName)
 
         let heard = listen(service, record: record, after: "the archive was sent", for: 25)
         XCTAssertTrue(
@@ -70,7 +109,7 @@ final class ImportEndUITests: TextMouthUITestCase {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "import-alert")
         try turnOn(service, record: record)
-        let app = try launch(sendingArchiveOf: Self.booksAndADamagedOne)
+        let app = try launch(sendingArchiveOf: Self.booksAndADamagedOne, named: Self.archiveName)
         let alert = app.alerts["Some Files Not Imported"]
         let question = app.navigationBars[Self.folderQuestion]
 
@@ -119,42 +158,5 @@ final class ImportEndUITests: TextMouthUITestCase {
         try type("Low water came forty minutes late.", into: area, named: "text area", in: app)
         app.buttons["newFromTextAdd"].tap()
         XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "The screen never closed:\n\(app.debugDescription)")
-    }
-
-    /// Launches the app, sending it an archive of `files`, as another app would.
-    private func launch(sendingArchiveOf files: [(name: String, text: String)]) throws -> XCUIApplication {
-        try launch(sendingBookAt: writeFileToSend(named: Self.archiveName, data: Self.tarArchive(of: files)))
-    }
-
-    /// A tar archive of `files`, each a text under its name: a block of 512 bytes that says what the file is, then its
-    /// words, filled up to the next block.
-    private static func tarArchive(of files: [(name: String, text: String)]) -> Data {
-        var archive = Data()
-        for file in files {
-            var header = [UInt8](repeating: 0, count: 512)
-            /// Writes `field` into the header at `offset`.
-            func put(_ field: String, at offset: Int) {
-                guard header.indices.contains(offset), field.utf8.count <= header.count - offset else {
-                    return XCTFail("The tar field does not fit in the header")
-                }
-                header.replaceSubrange(offset..<offset + field.utf8.count, with: field.utf8)
-            }
-            put(file.name, at: 0)
-            put("0000644", at: 100)
-            put(String(format: "%011lo", file.text.utf8.count), at: 124)
-            put("00000000000", at: 136)
-            put("0", at: 156)
-            put("ustar", at: 257)
-            put("00", at: 263)
-            // The checksum counts its own eight bytes as spaces, and ends in an empty byte.
-            put("        ", at: 148)
-            put(String(format: "%06lo", header.reduce(0) { $0 + Int($1) }), at: 148)
-            put("\0", at: 154)
-            archive += header
-            archive += Data(file.text.utf8)
-            archive += Data(count: (512 - file.text.utf8.count % 512) % 512)
-        }
-        // Two empty blocks end it.
-        return archive + Data(count: 1024)
     }
 }

@@ -34,7 +34,7 @@ final class FormattedChapterWriterTests: XCTestCase {
             let book = try TextPipelineFixtures.imported(fixture.url, for: self)
             guard !book.format.isAudio else { continue }
             let url = book.tmbDirectory.appendingPathComponent("content.md")
-            let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: url), at: url)
+            let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
             let content = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: "")
             for (index, chapter) in content.chapters.enumerated() {
                 chapters += 1

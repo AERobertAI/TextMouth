@@ -387,7 +387,8 @@ def readable(cat):
 def english_problems(cat, found=None):
     """The sentences about the English of the catalog (FR39 phase 7). Without `found` (the code's calls, see sync.read_code)
     each entry to be translated must hold an English text, and each text of every language that the pack ships must use only
-    the five specifiers the pack allows (`%@`, `%n$@`, `%lld`, `%n$lld`, and `%%`, see pack.text_problems); a translation
+    the five specifiers the pack allows (`%@`, `%n$@`, `%lld`, `%n$lld`, and `%%`, see pack.text_problems) and have French's
+    no-break spaces (catalog.spacing_problems); a translation
     with plural forms where the English has none is a problem too (a sync that changed the English dropped its plural forms:
     `plural` writes the new ones). With `found`, the code's English is the catalog's: each ID's `en` (a plural's `other`
     form) equals the code's English exactly, each ID the code calls is in the catalog, and each ID that is not stale has a
@@ -402,7 +403,8 @@ def english_problems(cat, found=None):
             for unit in cat.units(key, language):
                 if catalog.counts_as_text(unit.state) and unit.value:
                     where = f" ({unit.path})" if unit.path else ""
-                    problems += [f"{language} {label}{where}: {sentence}" for sentence in pack.text_problems(unit.value)]
+                    problems += [f"{language} {label}{where}: {sentence}" for sentence in
+                                 pack.text_problems(unit.value) + catalog.spacing_problems(language, unit.value)]
             if language != cat.source_language and english and "" in english and any(
                     unit.category and unit.path == f"plural.{unit.category}" for unit in cat.units(key, language)):
                 problems.append(f"{language} {label}: the translation has plural forms and the English has none (write the "

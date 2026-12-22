@@ -2,7 +2,6 @@ import Foundation
 import os
 private import TextMouthFFmpegProtocol
 private import TextMouthFFmpegSession
-import TextMouthParsers
 
 // FMT54: FFmpeg's session inside the iPhone app.
 //
@@ -15,8 +14,7 @@ import TextMouthParsers
 // step (`SessionStopCheck`), and a call that runs past its limit abandoned. The stream is pulled one record a call into the reader both
 // platforms share (`FFmpegHelperStream`), so every bound of it stays in one
 // place, and a run ends as the helper's would, so every sentence is the Mac's.
-// The MPEG-4 import check uses the same engine and limits for a single
-// container read, without opening a decoder or producing records (B66).
+// `FFmpegAudioConverter.runSession` is the one caller.
 
 // MARK: - The Session in the App
 
@@ -234,13 +232,6 @@ final class LinkedFFmpegSession: InProcessFFmpegSession, @unchecked Sendable {
         self.descriptor = descriptor
     }
 
-    /// Open only a regular file and apply the run's allocation cap on the
-    /// engine thread. The caller owns the descriptor on success.
-    static func openFile(_ file: URL, check: SessionStopCheck) -> Int32 {
-        tmff_set_allocation_cap(check.memory.allocationCap)
-        return file.withUnsafeFileSystemRepresentation { path in path.map { tmff_open_regular_file($0) } ?? -1 }
-    }
-
     /// Opens the file at `file` as the Mac's helper opens its own
     /// (`tmff_open_regular_file`: a regular file only, never a FIFO waited
     /// on), then the session on it with the demuxer `demuxer` in `mode`,
@@ -252,8 +243,9 @@ final class LinkedFFmpegSession: InProcessFFmpegSession, @unchecked Sendable {
         mode: FFmpegAudioConverter.SessionMode,
         check: SessionStopCheck
     ) -> (session: (any InProcessFFmpegSession)?, status: Int32) {
-        let descriptor = openFile(file, check: check)
+        let descriptor = file.withUnsafeFileSystemRepresentation { path in path.map { tmff_open_regular_file($0) } ?? -1 }
         guard descriptor >= 0 else { return (nil, TMFF_EXIT_UNREADABLE) }
+        tmff_set_allocation_cap(check.memory.allocationCap)
         var status = TMFF_EXIT_DONE
         let opened = demuxer.withCString { name in
             tmff_session_open_checked(
@@ -309,49 +301,6 @@ extension FFmpegAudioConverter {
     /// seconds, and won't try again until TextMouth is closed and opened
     /// again."
     static let sessionEngine = InProcessEngine(name: "FFmpeg", work: FFmpegImportWording.inAppWork)
-
-    /// B66. Inspect the sound tracks before either the tag reader or the
-    /// player opens an MPEG-4 file. A failed or stopped check must never
-    /// authorize passing the original to Apple's frameworks.
-    ///
-    /// FFmpeg's mov demuxer reads the movie header alone
-    /// (`tmff_mpeg4_audio`), in the app on `tool`'s engine, within the time
-    /// of `tool.probeLimits` and above `tool.memoryFloor`.
-    /// - Returns: true when a sound track is Opus, AC-3, or Vorbis, so the
-    ///   file must be converted; false to leave it as it is.
-    /// - Throws: `CancellationError` when the task is cancelled;
-    ///   `ImportAudioConverter.Failure.killed` when the check is stopped for
-    ///   its time or the app's memory; what the session's exit status says
-    ///   (`failure(forExitStatus:fileName:kind:limits:)`) when FFmpeg can't
-    ///   read the file; `InProcessEngine.Failure` when the engine abandons
-    ///   or refuses the call.
-    static func mpeg4NeedsConversion(_ source: URL, using tool: Tool) async throws -> Bool {
-        try Task.checkCancellation()
-        let file = source.resolvingSymlinksInPath()
-        let limits = tool.probeLimits(ImportAudioConverter.fileSize(of: file))
-        let memory = tool.memoryFloor.run(beganWith: tool.memoryFloor.left)
-        let result = try await tool.engine.runForTask(limit: limits.maximumSeconds) { call in
-            let check = SessionStopCheck(call: call, memory: memory)
-            let descriptor = LinkedFFmpegSession.openFile(file, check: check)
-            defer { if descriptor >= 0 { Darwin.close(descriptor) } }
-            var convert: Int32 = 0
-            let status = descriptor < 0 ? TMFF_EXIT_UNREADABLE
-                : tmff_mpeg4_audio(descriptor, SessionStopCheck.function, check.context, &convert)
-            return (status: status, convert: convert != 0, memoryLeft: check.memoryLeftWhenStopped)
-        }
-        try Task.checkCancellation()
-        if let left = result.memoryLeft {
-            throw killed(memory.stopReason(whenLeft: left), fileName: source.lastPathComponent, logTag: "AUDIO_INFO_KILLED")
-        }
-        if result.status == TMFF_EXIT_STOPPED {
-            throw killed(.tookTooLong(seconds: limits.maximumSeconds), fileName: source.lastPathComponent, logTag: "AUDIO_INFO_KILLED")
-        }
-        guard result.status == TMFF_EXIT_DONE else {
-            throw failure(forExitStatus: result.status, fileName: source.lastPathComponent,
-                          kind: FFmpegImportWording.kindName(of: .mpeg4), limits: limits)
-        }
-        return result.convert
-    }
 
     /// Runs the session on `file`, read with the demuxer named `demuxer`
     /// (`FFmpegContainer.demuxer`), in `mode`, in this process on the tool's

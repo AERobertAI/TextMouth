@@ -343,8 +343,15 @@ struct RemovalWording: Equatable {
     /// Questions about removing books, folders or feeds end with this warning
     /// while sync is on. Each device deletes its own copy according to its
     /// settings, including the phone's own recovery period.
-    static func syncSentences(syncIsOn: Bool) -> [String] {
+    /// - Parameter besideDownloads: Whether the question also deletes the
+    ///   downloads of episodes or articles, which stay on the other devices
+    ///   (`SyncProjection.of(_:contents:feeds:)`).
+    static func syncSentences(syncIsOn: Bool, besideDownloads: Bool = false) -> [String] {
         guard syncIsOn else { return [] }
+        if besideDownloads {
+            // Translators: Sentence of a question that removes books and also deletes the downloads of episodes or articles, while sync between devices is on. Only the books, one or more, are deleted on the listener's other devices; the downloads there stay.
+            return [InterfaceText.line("removal.syncSentences.books", "Sync is on, so books you remove here are also deleted on your other devices.")]
+        }
         // Translators: Last sentence of a question that removes books, folders or feeds, while sync between devices is on. Whatever the listener removes from this library is deleted on their other devices too.
         return [InterfaceText.line("removal.syncSentences", "Sync is on, so what you remove here is also deleted on your other devices.")]
     }
@@ -373,9 +380,12 @@ struct RemovalChoiceWording: Equatable {
     /// The words of Delete Download, which the confirmation speaks instead
     /// when every book is a feed item; nil otherwise.
     let feedDownloads: FeedDownloadRemovalWording?
+    /// Whether any of the books is a feed item.
+    private let holdsDownloads: Bool
 
     /// The choice for `books` under the Trash preference.
     init(books: [Book], movesToTrash: Bool) {
+        holdsDownloads = books.contains(where: \.isFeedItem)
         let mode = RemovalMode.deleting(movesToTrash: movesToTrash)
         deletion = RemovalWording(mode, books: books)
         keeping = RemovalWording(.keepFiles, books: books)
@@ -444,7 +454,9 @@ struct RemovalChoiceWording: Equatable {
             RemovalChoiceWording.optionSentence(deleteButtonTitle, deletion.mode.filesClause(plural: plural)),
             RemovalChoiceWording.optionSentence(keepButtonTitle, keeping.mode.filesClause(plural: plural)),
         ]
-        return SentenceWording.joined(choices + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+        return SentenceWording.joined(
+            choices + RemovalWording.syncSentences(syncIsOn: syncIsOn, besideDownloads: holdsDownloads)
+        )
     }
 
     /// "With <button>, <what happens>.": one choice of the question and its

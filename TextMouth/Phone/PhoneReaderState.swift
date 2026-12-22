@@ -290,6 +290,9 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// Attach Transcript…: asks for a transcript file in the Files
     /// app's picker to make the audiobook's transcript.
     case attachTranscript
+    /// Clean Up Transcript (Experimental)… (FR96): opens the Clean Up sheet
+    /// for an audiobook with a transcript, as the Mac's Book menu does.
+    case cleanUpTranscript
     /// Delete Transcript…: asks, then deletes a transcribed audiobook's
     /// transcript.
     case deleteTranscript
@@ -312,6 +315,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         case .transcribe: return TranscriptionWording.transcribeCommandTitle
         case .retranscribe: return TranscriptionWording.retranscribeCommandTitle
         case .attachTranscript: return TranscriptionWording.attachCommandTitle
+        case .cleanUpTranscript: return TranscriptCleanupWording.commandTitle
         case .deleteTranscript: return TranscriptionWording.deleteCommandTitle
         case .describePictures: return PictureWording.describeCommand
         case .moveToLibrary: return ShortcutAction.moveToLibrary.title
@@ -329,8 +333,9 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// The transcript commands are for the audiobooks the Mac's Book menu
     /// offers them for (`LibraryAudioCommand.isTranscribable(_:)`), a feed's
     /// episode included: Transcribe Audio… while the book has no transcript,
-    /// as `isTranscribed` says (`TranscribedBooks`), and Retranscribe Audio…
-    /// and Delete Transcript… once it has; Attach Transcript… either way.
+    /// as `isTranscribed` says (`TranscribedBooks`), and Retranscribe Audio…,
+    /// Clean Up Transcript (Experimental)…, and Delete Transcript… once it
+    /// has; Attach Transcript… either way.
     ///
     /// Move to Library… is for an episode or article still in its feed
     /// (`Book.isFeedItem`), as its row offers it: once moved, the book is the
@@ -340,7 +345,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         case .goToSpokenPassage: return !book.format.isAudio
         case .editAudio: return LibraryAudioCommand.isAudioEditable(book)
         case .transcribe: return LibraryAudioCommand.isTranscribable(book) && !isTranscribed
-        case .retranscribe, .deleteTranscript: return LibraryAudioCommand.isTranscribable(book) && isTranscribed
+        case .retranscribe, .cleanUpTranscript, .deleteTranscript: return LibraryAudioCommand.isTranscribable(book) && isTranscribed
         case .attachTranscript: return LibraryAudioCommand.isTranscribable(book)
         case .describePictures: return LibraryViewModel.canDescribePictures(of: book)
         case .moveToLibrary: return book.isFeedItem
@@ -352,11 +357,11 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// book, Go to Spoken Passage first (FR78); Edit Audio… right after
     /// Export this book, as on the Library row, then the transcript
     /// commands in the Mac's Book menu's order (Transcribe Audio… or
-    /// Retranscribe Audio…, Attach Transcript…, Delete Transcript…), then
-    /// Describe Pictures…, Move to Library…, and Reload from Web, in that
-    /// menu's order too. No book has both transcript commands and Describe
-    /// Pictures…: one kind is for audiobooks, the other for books with
-    /// pictures.
+    /// Retranscribe Audio…, Attach Transcript…, Clean Up Transcript
+    /// (Experimental)…, Delete Transcript…), then Describe Pictures…, Move to
+    /// Library…, and Reload from Web, in that menu's order too. No book has
+    /// both transcript commands and Describe Pictures…: one kind is for
+    /// audiobooks, the other for books with pictures.
     static func commands(for book: Book, isTranscribed: Bool = false) -> [PhoneBookActionCommand] {
         allCases.filter { $0.isOffered(for: book, isTranscribed: isTranscribed) }
     }
@@ -368,6 +373,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         case .editAudio: return .editAudio(book)
         case .transcribe: return .transcribe([book])
         case .retranscribe: return .retranscribe(book)
+        case .cleanUpTranscript: return .cleanUpTranscript(book)
         case .deleteTranscript: return .deleteTranscript(book)
         case .goToSpokenPassage, .attachTranscript, .describePictures, .moveToLibrary, .reloadFromWeb: return nil
         }
@@ -462,4 +468,10 @@ struct PhoneReaderState: Equatable {
     /// episode or article in its feed (`Book.hasReadOnlyBookInfo`), which
     /// Book Info's hint says, as the Mac's reader button's label does.
     var hasReadOnlyBookInfo: Bool = false
+    /// Whether a feed, a folder, or the Reading List around the book has
+    /// settings of its own, so that Speed's value says whose speed a step
+    /// changes (FR23).
+    var liesInAPlace: Bool = false
+    /// The place whose speed a step changes; nil when it is the book's own.
+    var playbackOwner: PlaybackLayer?
 }

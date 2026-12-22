@@ -71,28 +71,30 @@ struct AudioEditorView: View {
 
     /// The window's groups of command buttons, in order, each under its
     /// heading: every editor command has a button in one of them.
-    static let groups: [AudioEditorCommandList] = [
-        AudioEditorCommandList(heading: AudioEditorWording.listenHeading, actions: [
-            .editorPlayPause, .editorStop,
-            .editorSkipBack, .editorSkipForward, .editorSkipBackLong, .editorSkipForwardLong,
-            .editorSkipBackShort, .editorSkipForwardShort,
-            .editorGoToStart, .editorGoToEnd, .editorGoToTime,
-            .editorPreviousChapter, .editorNextChapter, .editorPreviousPause, .editorNextPause,
-            .editorWhereAmI,
-        ]),
-        AudioEditorCommandList(heading: AudioEditorWording.selectHeading, actions: [
-            .editorMarkIn, .editorMarkOut, .editorSelectToPreviousPause, .editorSelectToNextPause,
-            .editorSelectChapter, .editorSelectAll, .editorClearSelection, .editorSpeakSelection,
-            .editorPlaySelection, .editorAddMarker, .editorShowMarkers,
-        ]),
-        AudioEditorCommandList(heading: AudioEditorWording.editHeading, actions: [
-            .editorUndo, .editorRedo, .editorCut, .editorCopy, .editorPaste, .editorTrimToSelection,
-            .editorInsertSilence, .editorInsertChapter, .editorApplyFilter, .editorPunchIn,
-        ]),
-        AudioEditorCommandList(heading: AudioEditorWording.fileHeading, actions: [
-            .editorSave, .editorExport, .editorRevert, .editorInfo,
-        ]),
-    ]
+    nonisolated static var groups: [AudioEditorCommandList] {
+        [
+            AudioEditorCommandList(heading: AudioEditorWording.listenHeading, actions: [
+                .editorPlayPause, .editorStop,
+                .editorSkipBack, .editorSkipForward, .editorSkipBackLong, .editorSkipForwardLong,
+                .editorSkipBackShort, .editorSkipForwardShort,
+                .editorGoToStart, .editorGoToEnd, .editorGoToTime,
+                .editorPreviousChapter, .editorNextChapter, .editorPreviousPause, .editorNextPause,
+                .editorWhereAmI,
+            ]),
+            AudioEditorCommandList(heading: AudioEditorWording.selectHeading, actions: [
+                .editorMarkIn, .editorMarkOut, .editorSelectToPreviousPause, .editorSelectToNextPause,
+                .editorSelectChapter, .editorSelectAll, .editorClearSelection, .editorSpeakSelection,
+                .editorPlaySelection, .editorAddMarker, .editorShowMarkers,
+            ]),
+            AudioEditorCommandList(heading: AudioEditorWording.editHeading, actions: [
+                .editorUndo, .editorRedo, .editorCut, .editorCopy, .editorPaste, .editorTrimToSelection,
+                .editorInsertSilence, .editorInsertChapter, .editorApplyFilter, .editorPunchIn,
+            ]),
+            AudioEditorCommandList(heading: AudioEditorWording.fileHeading, actions: [
+                .editorSave, .editorExport, .editorRevert, .editorInfo,
+            ]),
+        ]
+    }
 
     // MARK: - Pieces
 

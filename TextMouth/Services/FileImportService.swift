@@ -45,6 +45,9 @@ struct WebImportOrigin: Equatable, Sendable {
     var source: WebSource
     /// How a web page is read (`Book.htmlReading`); other formats ignore it.
     var reading: HTMLReading = .article
+    /// Whether an EPUB its publisher narrated becomes an audiobook (FMT46).
+    /// A reload of a book read as text says no, so the book stays one.
+    var takesNarration = true
 }
 
 /// A book an import produced, with the report of what its source could not
@@ -52,9 +55,10 @@ struct WebImportOrigin: Equatable, Sendable {
 /// may be deleted and whether the reader must be warned.
 struct ImportedBook {
     var book: Book
-    /// The chapters the source names that could not be read and, for a PDF,
-    /// the pages whose pictures OCR could not read. It reports nothing
-    /// missing for a complete book and for formats that do not report yet.
+    /// The chapters the source names that could not be read, the pictures
+    /// and contents list a damaged EPUB lost, and, for a PDF, the pages whose
+    /// pictures OCR could not read. It reports nothing missing for a
+    /// complete book and for formats that do not report yet.
     var report = ExtractionReport()
     /// Whether the book was copied from a folder of files, not from one
     /// file: a DAISY book kept as loose files (its folder, or its OPF or
@@ -69,8 +73,9 @@ struct ImportedBook {
     /// so the original is the only copy of the rest: a DAISY audio ZIP,
     /// whose audio becomes the book while its text (the DTBook a braille
     /// reader uses), its images, and anything else the archive holds stay
-    /// in the archive. Such an original is never deleted or offered for
-    /// deletion.
+    /// in the archive; or a narrated EPUB (FMT46), whose narration becomes
+    /// the book with its words, while its pictures and layout stay in the
+    /// EPUB. Such an original is never deleted or offered for deletion.
     var tookOnlyPartOfOriginal = false
     /// What a DAISY audio ZIP's import left in the archive, and the archive's
     /// name, when it took only part of its original: names the book and the
@@ -102,7 +107,7 @@ struct ImportedBook {
     var packageIdentity: FileIdentity?
 
     /// Whether the original file must stay exactly where it is: an import
-    /// that left chapters or pages out never deletes it or offers to,
+    /// that left part of the book out never deletes it or offers to,
     /// whatever the "After Importing a Book" preference says.
     var keepsOriginal: Bool { !report.isComplete }
 
@@ -119,14 +124,18 @@ struct ImportedBook {
     /// deleted this book's original, or asked about it, but cannot: the
     /// words of every kept original, then why. An RTFD's original is a
     /// folder, which an import never deletes; an original the import took
-    /// only part of is the only copy of the rest, and the only import that
-    /// does that is a DAISY audio ZIP's, so the words name it. Nil for any
+    /// only part of is the only copy of the rest, and the only imports that
+    /// do that are a DAISY audio ZIP's, which names its leftovers, and a
+    /// narrated EPUB's, so the words name what is left. Nil for any
     /// other import, whose original is deleted, offered, or kept without a
-    /// word (a DAISY folder or a folder of tracks is kept silently, as it
-    /// always was).
+    /// word (a folder other than an RTFD is kept silently, as it always
+    /// was, an EPUB kept unpacked in one included).
     var originalKeptNotice: String? {
         if tookOnlyPartOfOriginal, let leftovers = archiveLeftovers {
             return DAISYArchiveWording.originalKept(bookTitle: book.title, leftovers: leftovers)
+        }
+        if tookOnlyPartOfOriginal, !isFromFolder {
+            return NarrationImportWording.originalKept(bookTitle: book.title)
         }
         if isFromFolder, book.format == .rtfd {
             // Translators: Notice after a book was imported from a folder, such as an RTFD: the original was kept because an import never deletes a folder.
@@ -135,7 +144,7 @@ struct ImportedBook {
         return nil
     }
 
-    /// The warning an import that left chapters or pages out presents once:
+    /// The warning an import that left part of the book out presents once:
     /// what is missing, then that the original was kept. Nil for a complete
     /// import.
     var warning: String? {
@@ -550,7 +559,11 @@ struct ImportedFileMetadata {
     /// before the file is converted. A file only FFmpeg reads is asked of
     /// TextMouth's FFmpeg helper with the tool this thread sees (FMT31,
     /// FMT50), read here, since the wait's task does not inherit it.
+    /// A source that is only in the cloud is brought here first, by reading a
+    /// byte of it, as the import's copy of it would next: before that, no
+    /// guard can tell that it holds Opus (B88).
     private static func audioTags(of url: URL) -> AudioMetadata {
+        _ = OwnAudioBytes(path: url.path)?.readUpTo(at: 0, count: 1)
         if let own = OwnAudioConverter.tags(of: url) {
             return AudioMetadata(title: own.title, artist: own.artist, album: own.album, genre: own.genre, year: own.date,
                                  details: own.details)
@@ -565,19 +578,33 @@ struct ImportedFileMetadata {
 /// A file from a ZIP import that did not import in full, with what went
 /// wrong: why it failed, or what its book is missing.
 struct ZipImportFailure: Equatable {
-    /// What a book imported without all of its text is missing, which
-    /// decides where the batch's summary lists it.
+    /// What an incomplete book is missing, which decides where the batch's
+    /// summary lists it.
     enum Missing: Equatable {
-        /// Chapters its reading order names.
+        /// Chapters its reading order names, whatever else it is missing.
         case chapters
-        /// Pages of a PDF whose pictures OCR could not read.
+        /// Pages of a PDF, or of a book of pictures (FMT34), that text
+        /// recognition could not read.
         case pages
+        /// None of its text, but some of its pictures, or its own contents
+        /// list (B103).
+        case otherParts
+
+        /// What the book that `report`, which is not complete, describes is
+        /// missing.
+        init(_ report: ExtractionReport) {
+            if report.pdf?.isComplete == false {
+                self = .pages
+            } else {
+                self = report.omissions.isEmpty ? .otherParts : .chapters
+            }
+        }
     }
 
     let fileName: String
     let message: String
-    /// For a book imported without all of its text, what it is missing. A
-    /// file that failed keeps the default, which nothing reads.
+    /// For an incomplete book, what it is missing. A file that failed keeps
+    /// the default, which nothing reads.
     var missing: Missing = .chapters
 }
 
@@ -598,9 +625,8 @@ struct FolderWithoutBookError: LocalizedError, Equatable {
 struct ZipImportResult {
     let books: [Book]
     let failures: [ZipImportFailure]
-    /// Books that were imported without all of their text (some chapters,
-    /// or pages of a PDF whose pictures OCR could not read), by file, each
-    /// with its extraction report's sentence. They keep the ZIP.
+    /// Books that were imported without all they hold (`Missing`), by file,
+    /// each with its extraction report's sentences. They keep the ZIP.
     var incompleteBooks: [ZipImportFailure] = []
     /// Where the batch stopped when the reader cancelled it (TODO I05); nil
     /// when it ran to its end. A cancelled batch keeps the ZIP.
@@ -612,6 +638,10 @@ struct ZipImportResult {
     /// The files the batch passed over as no book TextMouth imports, which
     /// the alert of a batch that found no book names by kind.
     var nonBookFiles = NonBookFiles()
+    /// Whether a book was made from only part of its file, which the ZIP
+    /// then holds the only copy of (`ImportedBook.tookOnlyPartOfOriginal`):
+    /// the ZIP is neither deleted nor offered for deletion.
+    var tookOnlyPartOfABook = false
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
@@ -624,39 +654,40 @@ struct ZipImportResult {
 
     /// Whether the original ZIP must be kept whatever the "After Importing
     /// a Book" preference says: a file in it failed, a book from it is
-    /// missing chapters or pages, or the batch was cancelled before every
-    /// book was imported, so the ZIP is still the only complete copy of
-    /// something.
+    /// incomplete, or the batch was cancelled before every book was
+    /// imported, so the ZIP is still the only complete copy of something.
     var keepsOriginal: Bool {
         !failures.isEmpty || !incompleteBooks.isEmpty || cancellation != nil
     }
 
     /// What the library's alert says about the batch: where it stopped, when
     /// it was cancelled; the files that failed; the books missing chapters;
-    /// then the PDFs with pages that could not be read. A cancelled batch,
-    /// or one with books missing chapters or pages, also says the original
-    /// ZIP was kept. Nil when every file imported in full and the batch ran
-    /// to its end.
+    /// the books missing other parts; then the PDFs with pages that could
+    /// not be read. A cancelled batch, or one with incomplete books, also
+    /// says the original ZIP was kept. Nil when every file imported in full
+    /// and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
-        // Each section is a heading that counts its entries, then one line
-        // for each of them.
-        if !failures.isEmpty {
+        /// Adds a section of `entries`, unless there are none: a heading
+        /// that counts them, then one line for each.
+        func addSection(of entries: [ZipImportFailure], heading: (_ count: Int) -> String) {
+            if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
+        }
+        addSection(of: failures) { count in
             // Translators: Heading in the alert about a ZIP batch: how many files failed to import. One line for each file follows. %lld is the number of files.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: failures.count) files failed:")
-            sections.append(heading + "\n" + Self.lines(failures))
+            InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: count) files failed:")
         }
-        let missingChapters = incompleteBooks.filter { $0.missing == .chapters }
-        if !missingChapters.isEmpty {
+        addSection(of: incompleteBooks.filter { $0.missing == .chapters }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many books were imported without some of their chapters. One line for each book follows. %lld is the number of books.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.chapters", "\(number: missingChapters.count) books are missing chapters:")
-            sections.append(heading + "\n" + Self.lines(missingChapters))
+            InterfaceText.line("zipImportResult.failureSummary.chapters", "\(number: count) books are missing chapters:")
         }
-        let missingPages = incompleteBooks.filter { $0.missing == .pages }
-        if !missingPages.isEmpty {
+        addSection(of: incompleteBooks.filter { $0.missing == .otherParts }) { count in
+            // Translators: Heading in the alert about a ZIP batch: how many books were imported with all of their chapters but without some of their pictures or their own contents list. One line for each book follows. %lld is the number of books.
+            InterfaceText.line("zipImportResult.failureSummary.otherParts", "\(number: count) books are incomplete:")
+        }
+        addSection(of: incompleteBooks.filter { $0.missing == .pages }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many books have pages that text recognition could not read. One line for each book follows. %lld is the number of books.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: missingPages.count) books have pages that could not be read:")
-            sections.append(heading + "\n" + Self.lines(missingPages))
+            InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: count) books have pages that could not be read:")
         }
         guard !sections.isEmpty || cancellation != nil else { return nil }
 
@@ -1307,6 +1338,21 @@ enum FileImportService {
             let dateAdded = Date()
             try refuseProtectedKindleBook(at: sourceURL, format: format)
 
+            // An EPUB its publisher narrated becomes an audiobook with its
+            // text; one whose narration can't be used is imported as its
+            // text, below, as an EPUB without one is (FMT46).
+            var narrationNotice: String?
+            if format == .epub, metadata.epub?.hasMediaOverlays == true, web?.takesNarration != false {
+                let epub = NarratedEPUB(
+                    file: sourceURL, shown: original ?? sourceURL, metadata: metadata, md5Hash: hash,
+                    folderPath: folderPath, web: web
+                )
+                switch try importNarration(of: epub, run: &run) {
+                case .audiobook(let audiobook): return audiobook
+                case .text(let notice): narrationNotice = notice
+                }
+            }
+
             try run.begin(.preparingPackage)
             let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
                 title: metadata.title,
@@ -1373,6 +1419,9 @@ enum FileImportService {
                 // page the reading it starts in, set before its text is
                 // read below, so the first reading is already that one (FR67).
                 htmlReading: format == .html || format == .webarchive ? web?.reading : nil,
+                // A spreadsheet says its columns' names when the switch is on
+                // (FR58), a locked one too, whose reading never changes after.
+                tableReading: SpreadsheetPreferences.tableReading(ofNew: format, in: TextMouthRuntime.current.preferences),
                 webSource: web?.source
             )
             // A book whose file has a password is added locked: nothing of it
@@ -1396,6 +1445,7 @@ enum FileImportService {
             // is a folder, whole, which no import deletes.
             imported.isFromFolder = package != nil || isRTFDFolder(sourceURL)
             imported.isFromWeb = web != nil
+            imported.notice = joinedNotices(narrationNotice, imported.notice)
             return imported
         }
     }
@@ -1635,12 +1685,11 @@ enum FileImportService {
         return try DAISYPackageInventory.ofSource(source)
     }
 
-    /// The name the book's own file `source` is copied into its package
-    /// under: its own name, unless that is the name of the package's text
-    /// cache (`TextMouthPaths.contentMarkdownFileName`), compared without
-    /// regard to case as the Mac's volumes compare names, when it is
-    /// "content (book)" with the source's own extension, spelled as the
-    /// source spells it. Otherwise the cache, written beside the book's
+    /// Most sources keep their names. A name sync takes for a kept copy
+    /// or a variant of the text cache becomes "book" with its extension.
+    /// The cache's exact name, compared without regard to case as the
+    /// Mac's volumes compare names, becomes "content (book)" with the
+    /// source's own extension. Otherwise the cache, written beside the book's
     /// file, would replace it, and with it the exact bytes (line endings,
     /// encoding, anything the reading drops) that Redo Text Extraction or a
     /// re-read in another encoding reads again. The book's record names the
@@ -1651,12 +1700,13 @@ enum FileImportService {
     /// `.ebrl`, so the one extension tells every eBraille book's file
     /// (`BrailleBookReader.isEBraille(_:)`).
     static func stagedFileName(for source: URL, format: BookFormat? = nil) -> String {
-        // Rename only the staged copy. Even a device predating the
-        // source exception must see ordinary content on its next backup.
+        // Rename only the staged copy. Even 0.6.9 and 0.6.10 must see
+        // ordinary content when taking a replacement. Both skip changes
+        // to every content.md.* path, including content.md.edited.txt.
         let staged = format == .braille && BrailleBookReader.isNamedLikeAnEPUB(source)
             ? source.deletingPathExtension().appendingPathExtension(EBraillePackage.fileExtension) : source
         let name = staged.lastPathComponent
-        if PackageFileNames.isKeptCopy(name) {
+        if PackageFileNames.isKeptCopy(name) || PackageFileNames.hasTextCachePrefix(name) {
             return PackageFileNames.isKeptDownload(name) || staged.pathExtension.isEmpty
                 ? "book" : "book." + staged.pathExtension // l10n: no (package file name)
         }
@@ -2205,7 +2255,11 @@ enum FileImportService {
     /// attached once its content reads (`TranscriptPairing.attach`, FMT23),
     /// and the book returned carries the notice of those that were not,
     /// after the notice of the tracks a book of several left out because
-    /// only ffmpeg reads them and they can't be converted here.
+    /// only ffmpeg reads them and they can't be converted here. An import
+    /// that has the book's transcript already, as a narrated EPUB's does
+    /// (FMT46), writes it into the staged package with `attachingTranscript`,
+    /// which is given the book and its index; an error it throws fails the
+    /// import.
     static func publishReadableBook(
         _ staged: Book,
         from staging: ImportStaging,
@@ -2217,6 +2271,7 @@ enum FileImportService {
         guessingEncoding: Bool = false,
         adoptingTableCommas: Bool = false,
         pairingTranscripts pairing: TranscriptPairing? = nil,
+        attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
         var staged = staged
@@ -2236,6 +2291,7 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
+        try attachingTranscript(staged, content.index)
         let book = staging.published(staged)
 
         try run.begin(.savingRecord, in: staging.directory)
@@ -2328,7 +2384,8 @@ enum FileImportService {
     /// import (a file the user chose, New from Text, a feed's download, a
     /// recording) reads into a newly staged package holding no record and no
     /// content.md, for a row recording no edit, so its text is always read
-    /// from its file.
+    /// from its file. Such a package's text stays, too, when text recognition
+    /// can't read pages again that have words in it (`PagesNotReadAgain`).
     static func readableContent(
         of book: inout Book,
         run: inout ImportRun,
@@ -2373,8 +2430,8 @@ enum FileImportService {
                 throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookNoPackage", "The book has no package to hold its text."))
             }
             generated = written
-        } catch is EditedTextKept {
-            // The user's edit stands, and nothing was written: content.md is
+        } catch let kept where kept is EditedTextKept || kept is MarkdownCacheService.PagesNotReadAgain {
+            // The text there stands, and nothing was written: content.md is
             // indexed as it is, as the reader indexes it, checked against the
             // record the package holds.
             var index = try BookContentAnalysisService.load(book: book).index
@@ -2631,7 +2688,8 @@ enum FileImportService {
                 incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
-                nonBookFiles: candidates.nonBookFiles
+                nonBookFiles: candidates.nonBookFiles,
+                tookOnlyPartOfABook: imported.tookOnlyPartOfABook
             )
         }
         if let cancellation = result.cancellation {
@@ -2772,7 +2830,7 @@ enum FileImportService {
     }
 
     /// Import files discovered inside a ZIP while retaining individual errors
-    /// and the books imported without some of their chapters.
+    /// and the books imported without all they hold.
     /// This is separate from archive discovery so partial-import behavior is
     /// deterministic and independently testable.
     ///
@@ -2826,6 +2884,7 @@ enum FileImportService {
         // The books skipped as duplicates, which the batch's end says when
         // it brings no new book (FR10).
         var skippedDuplicates = 0
+        var tookOnlyPartOfABook = false
         // Track hashes from this batch to avoid creating duplicate .tmbs
         // when the same file appears multiple times in a single zip
         var seenHashes = existingHashes
@@ -2901,16 +2960,13 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if !imported.report.isComplete {
-                    // A PDF whose pictures OCR could not read, or a book of
-                    // pictures with a page that could not be read (FMT34),
-                    // is missing pages; any other incomplete book is missing
-                    // chapters.
                     incompleteBooks.append(
                         ZipImportFailure(
                             fileName: fileURL.lastPathComponent,
                             message: imported.report.message,
-                            missing: imported.report.pdf?.isComplete == false ? .pages : .chapters
+                            missing: ZipImportFailure.Missing(imported.report)
                         )
                     )
                 }
@@ -2942,7 +2998,8 @@ enum FileImportService {
             books: books,
             failures: failures,
             incompleteBooks: incompleteBooks,
-            skippedDuplicates: skippedDuplicates
+            skippedDuplicates: skippedDuplicates,
+            tookOnlyPartOfABook: tookOnlyPartOfABook
         )
     }
 
@@ -3166,9 +3223,8 @@ enum FileImportService {
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
-    /// the size the archive records for it. The converter carries on past an
-    /// audio file it cannot copy, so a file refused for its size is kept on
-    /// the budget and fails the import once conversion ends.
+    /// the size the archive records for it. A damaged audio file refuses the
+    /// book, naming it (B86); only one the archive lacks is passed over.
     /// - Parameter observer: told as each step on the staged package begins.
     /// - Throws: an `ImportFailure` naming the archive and the step that
     ///   failed; whatever was staged is removed first.
@@ -3202,10 +3258,9 @@ enum FileImportService {
             try run.begin(.readingSource)
             let hash = try md5Hash(of: zipURL)
             let archive = try ArchiveExtractor.open(zipURL)
-            let budget = ArchiveBudget()
-            let provider = try ArchiveFileProvider(wholeArchive: archive, budget: budget)
+            let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
             // Keep the same checked listing for the names, budget, audio
-            // and leftovers. Only conversion draws on the audio budget.
+            // and leftovers. Only conversion is held to the sizes budgeted.
             let source = provider.outsideBudget
             let metadata = try ImportedFileMetadata.readForImport(
                 from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
@@ -3225,7 +3280,7 @@ enum FileImportService {
 
             try run.begin(.convertingAudio, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try budget.admit(provider.inspection, extractingInto: audioDirectory)
+            try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = provider.listFiles().contains { path in
                 let lowercased = path.lowercased()
@@ -3236,9 +3291,6 @@ enum FileImportService {
                 version: isDAISY202 ? .daisy202 : .daisy3,
                 toDirectory: audioDirectory
             )
-            if let violation = budget.violation {
-                throw violation
-            }
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
@@ -3549,7 +3601,7 @@ enum FileImportService {
 
     /// The book an audio archive becomes: one audio book whose file path is
     /// its folder of tracks inside the staged package, imported from `source`.
-    private static func stagedAudioBook(
+    static func stagedAudioBook(
         id: UUID,
         title: String,
         author: String,

@@ -352,6 +352,14 @@ extension TimedTextModelTests {
                        ["أين أنت؟ متى؟ هنا؟ الآن؟", "نعم"])
     }
 
+    /// A quoted Japanese sentence is a whole one too, so the fifth begins a
+    /// paragraph, as the fifth of any other language does (B96).
+    func testCaptionBookCountsQuotedJapaneseSentences() throws {
+        let cues = (0..<5).map { "00:0\($0) --> 00:0\($0 + 1)\n「はい。」" }
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(cues.joined(separator: "\n\n"), as: .subRip),
+                       ["「はい。」「はい。」「はい。」「はい。」", "「はい。」"])
+    }
+
     /// A four-line display still joins words across every line and rolls
     /// its last three lines into the beginning of the next display.
     func testCaptionBookRollsThreeLinesWithinLongDisplays() throws {

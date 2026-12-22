@@ -211,20 +211,19 @@ enum PhoneReaderControls {
 
     /// Speed's words: a text book's "Speed, 200 words per minute", stepping
     /// by 25; an audiobook's "Audio speed, 1.25 times speed", stepping by
-    /// 0.1, both the Mac's.
+    /// 0.1, both the Mac's. While a feed, a folder, or the Reading List
+    /// around the book has settings of its own, the value goes on to whose
+    /// speed a step changes, "1.25 times speed, for this feed" (FR23), as the
+    /// Mac says it after a step: here VoiceOver reads the value instead.
     private static func speed(in state: PhoneReaderState) -> PhoneControlDescription {
-        if state.isAudioBook {
-            return PhoneControlDescription(
-                label: BookSettingsWording.audioSpeedLabel,
-                value: AudioSpeed.spokenLabel(for: state.audioSpeed),
-                hint: AudioSpeed.stepHint(AudioSpeed.coarseStep),
-                traits: .adjustable
-            )
-        }
+        let isAudio = state.isAudioBook
+        let speed = isAudio
+            ? AudioSpeed.spokenLabel(for: state.audioSpeed)
+            : PhoneReaderVocabulary.wordsPerMinute(state.wordsPerMinute)
         return PhoneControlDescription(
-            label: PhoneVoiceVocabulary.speedLabel,
-            value: PhoneReaderVocabulary.wordsPerMinute(state.wordsPerMinute),
-            hint: PhoneReaderWording.textSpeedHint,
+            label: isAudio ? BookSettingsWording.audioSpeedLabel : PhoneVoiceVocabulary.speedLabel,
+            value: state.liesInAPlace ? PlaybackScopeWording.said(speed, for: state.playbackOwner) : speed,
+            hint: isAudio ? AudioSpeed.stepHint(AudioSpeed.coarseStep) : PhoneReaderWording.textSpeedHint,
             traits: .adjustable
         )
     }

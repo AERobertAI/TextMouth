@@ -200,6 +200,30 @@ final class PhoneBookTextEditingTests: XCTestCase {
         await document.close()
     }
 
+    /// The editor doesn't show the marker that begins the text of a book
+    /// whose tables are read with commas, so VoiceOver doesn't read it (B92).
+    /// A save of the text as it was shown changes nothing, and an edit is
+    /// written behind the marker, once, even from a draft that holds it.
+    func testTheEditorLeavesOutTheTableMarkerAndSaveWritesIt() async throws {
+        let table = "| Berth | Depth |\n| --- | --- |\n| North Quay | 4.2 |\n"
+        let fixture = try makeFixture("Phone Edit Text Marker", markdown: table)
+        XCTAssertEqual(try contentMarkdown(of: fixture.book), ContentMarkdown.tableMarker + table)
+        let document = try await open(fixture)
+        XCTAssertEqual(document.text, table)
+
+        let unchanged = await document.save(document.text)
+        XCTAssertEqual(unchanged, .saved(announcement: nil))
+
+        let edited = table + "\nThe tide sets across the quay.\n"
+        let mended = edited + "\nSpring tides run higher.\n"
+        for (text, saved) in [(edited, edited), (ContentMarkdown.tableMarker + mended, mended)] {
+            let outcome = await document.save(text)
+            XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+            XCTAssertEqual(try contentMarkdown(of: fixture.book), ContentMarkdown.tableMarker + saved)
+        }
+        await document.close()
+    }
+
     // MARK: - A Save Refused
 
     /// A text with no chapter left is refused in the Mac's words, and the

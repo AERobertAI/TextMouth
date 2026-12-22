@@ -170,10 +170,11 @@ Until one is changed, the premade presets stand in and nothing is written.
 In a library in the cloud it is read and written as substitutions.json is (see [Keeping your library in the cloud](cloud-library.md)).
 
 ## transcript-cleanup.json
-<!-- id: transcript-cleanup-json; keys: Edit Rules, cleanup rules, transcript rules; src: TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/Models/TranscriptCleanupRules.swift -->
+<!-- id: transcript-cleanup-json; keys: Edit Rules, cleanup rules, transcript rules; src: TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Phone/PhoneCleanupRulesEditing.swift -->
 
 transcript-cleanup.json: your own rules for Clean Up Transcript (Experimental)…, once Edit Rules… has made it from TextMouth's own (see [Transcribing an audiobook](transcribing.md)).
-TextMouth writes it only then, never over a copy of yours.
+On the Mac TextMouth writes it only then, never over a copy of yours.
+On the iPhone the editor's Save writes it, and saving with all the text deleted removes it.
 It is read as substitutions.json is: one only in the cloud is asked for and waits there, and a copy of one that can't be used is kept beside it, its name followed by .unreadable- and a date and time; TextMouth's own rules stand in for either.
 
 ## reading_stats.json

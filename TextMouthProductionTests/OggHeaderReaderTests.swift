@@ -55,11 +55,9 @@ final class OggMetadataGuardTests: XCTestCase {
         XCTAssertEqual(metadata.title, "")
         XCTAssertEqual(metadata.artist, "")
         XCTAssertEqual(metadata.duration, "")
-        let oggDuration = await AudioPlaybackService.getDuration(of: ogg)
-        XCTAssertNil(oggDuration)
 
-        let wavDuration = await AudioPlaybackService.getDuration(of: wav)
-        XCTAssertEqual(try XCTUnwrap(wavDuration), 2, accuracy: 0.1)
+        let wavMetadata = await AudioPlaybackService.extractFullMetadata(from: wav)
+        XCTAssertEqual(wavMetadata.duration, "0:02")
     }
 }
 
@@ -1214,8 +1212,7 @@ final class OggMetadataReadersTests: XCTestCase {
         XCTAssertEqual(metadata.year, "2019")
         XCTAssertEqual(metadata.duration, "0:02")
         XCTAssertEqual(metadata.fileFormat, "OGG")
-        let seconds = await AudioPlaybackService.getDuration(of: url)
-        XCTAssertEqual(try XCTUnwrap(seconds), 2.0, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(OggHeaderReader.read(at: url)?.duration), 2.0, accuracy: 0.0001)
     }
 
     func testAnOpusFileGivesItsTagsAndDuration() async throws {
@@ -1228,8 +1225,7 @@ final class OggMetadataReadersTests: XCTestCase {
         XCTAssertEqual(metadata.artist, "Voice")
         XCTAssertEqual(metadata.duration, "1:02:03")
         XCTAssertEqual(metadata.fileFormat, "OPUS")
-        let seconds = await AudioPlaybackService.getDuration(of: url)
-        XCTAssertEqual(try XCTUnwrap(seconds), 3_723, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(OggHeaderReader.read(at: url)?.duration), 3_723, accuracy: 0.0001)
     }
 
     func testTheQuickTitleAndArtistReadComeFromTheSameTags() async throws {
@@ -1252,8 +1248,6 @@ final class OggMetadataReadersTests: XCTestCase {
         XCTAssertEqual(metadata.title, "")
         XCTAssertEqual(metadata.artist, "")
         XCTAssertEqual(metadata.duration, "")
-        let seconds = await AudioPlaybackService.getDuration(of: url)
-        XCTAssertNil(seconds)
     }
 
     /// The `h:mm:ss` and `m:ss` strings are those the other formats show.

@@ -146,7 +146,7 @@ final class SyncOpenAndRemoveTests: XCTestCase {
 
         /// Leaves the placeholder at `package` as a whole fetch leaves it: its file in place, and its pointer
         /// listing that file as on this device, so the book's files are no longer away.
-        private static func bringFiles(into package: URL) throws {
+        static func bringFiles(into package: URL) throws {
             guard var pointer = StoreFetch.pointer(in: package) else { throw CocoaError(.fileReadNoSuchFile) }
             let file = package.appendingPathComponent(SyncPlaceholder.defaultContentName)
             let text = Data("The text the fetch brought.".utf8)
@@ -222,6 +222,22 @@ final class SyncOpenAndRemoveTests: XCTestCase {
         let reader = openPlaceholder(book, fetches: fetches, started: [started])
         wait(for: [started], timeout: 20)
         XCTAssertEqual(fetches.askedBooks, [book.id], "one open asks for one fetch of the one book")
+        XCTAssertNotNil(reader.cloudPhase, "the reader shows the download")
+    }
+
+    /// A book whose file was deleted outside TextMouth opens as a placeholder
+    /// does, though its pointer says that the file is here: the reader
+    /// fetches it, where it once tried to read the file that is gone.
+    func testABookWhoseFileWasDeletedIsFetchedAsItOpens() throws {
+        let book = try makePlaceholder("Deleted Outside")
+        try Fetches.bringFiles(into: book.tmbDirectory)
+        XCTAssertFalse(SyncPlaceholder.filesAreAway(book.tmbDirectory))
+        try FileManager.default.removeItem(at: book.tmbDirectory.appendingPathComponent(SyncPlaceholder.defaultContentName))
+        let fetches = makeFetches()
+        let started = expectation(description: "the fetch of the deleted file starts")
+        let reader = openPlaceholder(book, fetches: fetches, started: [started])
+        wait(for: [started], timeout: 20)
+        XCTAssertEqual(fetches.askedBooks, [book.id])
         XCTAssertNotNil(reader.cloudPhase, "the reader shows the download")
     }
 

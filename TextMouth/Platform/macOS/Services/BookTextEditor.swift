@@ -42,12 +42,14 @@ final class BookTextEditor {
     typealias Opener = PackageFileEditing.Opener
 
     /// The words of Edit Text's explanation and app chooser.
-    static let wording = PackageFileEditing.Wording(
-        explanationTitle: BookTextEditWording.explanationTitle(bookTitle:),
-        explanation: BookTextEditWording.explanation,
-        appPanelTitle: BookTextEditWording.appPanelTitle,
-        appPanelMessage: BookTextEditWording.appPanelMessage(bookTitle:)
-    )
+    static var wording: PackageFileEditing.Wording {
+        PackageFileEditing.Wording(
+            explanationTitle: BookTextEditWording.explanationTitle(bookTitle:),
+            explanation: BookTextEditWording.explanation,
+            appPanelTitle: BookTextEditWording.appPanelTitle,
+            appPanelMessage: BookTextEditWording.appPanelMessage(bookTitle:)
+        )
+    }
 
     /// The sessions of the books being edited.
     let sessions: BookTextEditSessions

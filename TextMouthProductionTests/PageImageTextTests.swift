@@ -46,6 +46,28 @@ final class PageImageTextTests: XCTestCase {
         )
     }
 
+    /// A Japanese page's paragraphs begin with an indent too, after 。 or
+    /// after the 」 that closes a speech, which has no 。 before it (B96). A
+    /// line that runs on is followed by no paragraph.
+    func testAnIndentAfterAJapaneseSentenceBeginsAParagraph() {
+        let lines = [
+            Script.line("朝の駅は静かだった。", top: 0.90, left: 0.10),
+            Script.line("老人は遠くの電車の", top: 0.85, left: 0.15),
+            Script.line("音を聞いて、", top: 0.80, left: 0.10),
+            Script.line("「もう帰るの」", top: 0.75, left: 0.15),
+            Script.line("と彼女は言った。", top: 0.70, left: 0.10),
+            Script.line("「まだ早いよ」", top: 0.65, left: 0.15),
+            Script.line("誰も答えなかった", top: 0.60, left: 0.20),
+        ]
+
+        XCTAssertEqual(PageImageText.paragraphs(of: lines), [
+            ["朝の駅は静かだった。"],
+            ["老人は遠くの電車の", "音を聞いて、", "「もう帰るの」", "と彼女は言った。"],
+            ["「まだ早いよ」"],
+            ["誰も答えなかった"],
+        ])
+    }
+
     /// A dish and its price on one row stay together, whatever the gap
     /// between them, and empty lines are left out.
     func testLinesOnOneRowStayTogether() {

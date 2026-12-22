@@ -97,6 +97,30 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(read, SpeechExportVoiceSettings(voiceIdentifier: "global.voice", wordsPerMinute: 300, pitch: 1.25))
     }
 
+    /// What the book leaves unset comes from the places around it before the
+    /// global settings (FR23), each value from the nearest that has it, and a
+    /// place's voice that is not installed gives way to the next. An
+    /// audiobook's places speak of its recording, never of a voice's speed.
+    func testThePlacesAroundTheBookComeBeforeTheGlobalSettings() {
+        let layers = [
+            PlaybackLayer(place: .folder(UUID()), name: "Timetables", choices: PlaybackChoices(voiceID: "near.voice", speed: 210)),
+            PlaybackLayer(place: .folder(UUID()), name: "Ferries", choices: PlaybackChoices(voiceID: "far.voice", speed: 260, pitch: 0.9)),
+        ]
+        func read(_ book: Book, isInstalled: (String) -> Bool = { _ in true }) -> SpeechExportVoiceSettings {
+            SpeechExportVoiceSettings.of(
+                book, around: layers, defaults: preferences(), isInstalled: isInstalled, fallback: { "fallback.voice" }
+            )
+        }
+        XCTAssertEqual(read(book()), SpeechExportVoiceSettings(voiceIdentifier: "near.voice", wordsPerMinute: 210, pitch: 0.9))
+        XCTAssertEqual(read(book(), isInstalled: { $0 != "near.voice" }).voiceIdentifier, "far.voice")
+        XCTAssertEqual(
+            read(book(voice: "book.voice", pitch: 1.5)),
+            SpeechExportVoiceSettings(voiceIdentifier: "book.voice", wordsPerMinute: 210, pitch: 1.5)
+        )
+        XCTAssertEqual(read(book(format: .audio)).wordsPerMinute, 300)
+        XCTAssertEqual(read(book(format: .audio)).pitch, 1.25)
+    }
+
     /// A book's voice that is not installed gives way to the global voice,
     /// a global voice not installed gives way to the fallback, and with no
     /// fallback either there is no voice.

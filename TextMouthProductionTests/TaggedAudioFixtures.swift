@@ -3,35 +3,20 @@ import XCTest
 
 /// Audio files of silence whose tags a test chooses, byte by byte: nothing
 /// macOS offers writes a narrator or a series into an MP3 or an iTunes tag.
+/// Unlike `MPEG4TestFile`'s own, these files hold sound, so they import.
 enum TaggedAudioFixtures {
     /// A tag's name and its value.
     typealias Tag = (name: String, value: String)
 
-    /// `value` as four bytes, the highest first.
-    private static func bigEndian(_ value: UInt32) -> Data {
-        withUnsafeBytes(of: value.bigEndian) { Data($0) }
-    }
-
     // MARK: - MPEG-4
 
-    /// `body` as a box of the type `type`, whose characters are bytes: "©nrt".
-    private static func box(_ type: String, _ body: Data) -> Data {
-        bigEndian(UInt32(body.count + 8)) + type.unicodeScalars.map { UInt8(truncatingIfNeeded: $0.value) } + body
-    }
-
-    /// `tag` as an iTunes tag: a name of four characters, such as "©nam", is
-    /// the tag of that type, and any other a tag under a name its writer
-    /// chose. "©mvi" holds a whole number, and every other tag text.
-    private static func item(_ tag: Tag) -> Data {
-        /// The tag's value, of the well-known type `kind`: 1 is UTF-8 text,
-        /// and 21 a whole number.
-        func data(_ value: Data, kind: UInt32) -> Data { box("data", bigEndian(kind) + bigEndian(0) + value) }
-        let text = data(Data(tag.value.utf8), kind: 1)
-        guard tag.name.count == 4 else {
-            return box("----", box("mean", bigEndian(0) + Data("com.apple.iTunes".utf8)) + box("name", bigEndian(0) + Data(tag.name.utf8)) + text)
-        }
-        guard tag.name == "©mvi" else { return box(tag.name, text) }
-        return box(tag.name, data(bigEndian(UInt32(tag.value) ?? 0).suffix(2), kind: 21))
+    /// `tag` as an item of iTunes' list (`MPEG4TestFile`): a name of four
+    /// characters, such as "©nam", is that item, and any other a name its
+    /// writer chose. "©mvi" holds a whole number, and every other text.
+    private static func item(_ tag: Tag) -> [UInt8] {
+        guard tag.name.count == 4 else { return MPEG4TestFile.ownTag(tag.name, tag.value) }
+        guard tag.name == "©mvi" else { return MPEG4TestFile.iTunesTag(tag.name, tag.value) }
+        return MPEG4TestFile.iTunesTag(tag.name, [0, UInt8(tag.value) ?? 0], type: 21)
     }
 
     /// Writes a second of silence as an MPEG-4 file with `tags` as its iTunes
@@ -50,9 +35,7 @@ enum TaggedAudioFixtures {
         let free = Data("free".utf8)
         if let writers = content.range(of: Data("udta".utf8)) { content.replaceSubrange(writers, with: free) }
         file.replaceSubrange(type, with: free)
-        let handler = box("hdlr", bigEndian(0) + bigEndian(0) + Data("mdirappl".utf8) + Data(count: 9))
-        let list = box("ilst", tags.map(item).reduce(Data(), +))
-        file += box("moov", content + box("udta", box("meta", bigEndian(0) + handler + list)))
+        file += MPEG4TestFile.box("moov", Array(content), MPEG4TestFile.box("udta", MPEG4TestFile.iTunesList(tags.map(item))))
         try file.write(to: url)
     }
 
@@ -70,7 +53,7 @@ enum TaggedAudioFixtures {
         let frames = tags.reduce(into: Data()) { frames, tag in
             let isText = textFrames.contains(tag.name)
             let content = Data([1]) + (isText ? Data() : wide(tag.name) + Data(count: 2)) + wide(tag.value)
-            frames += Data((isText ? tag.name : "TXXX").utf8) + bigEndian(UInt32(content.count)) + Data(count: 2) + content
+            frames += Data((isText ? tag.name : "TXXX").utf8) + MPEG4TestFile.words(UInt32(content.count)) + Data(count: 2) + content
         }
         let size = [21, 14, 7, 0].map { UInt8((frames.count >> $0) & 0x7F) }
         var file = Data("ID3".utf8) + Data([3, 0, 0]) + Data(size) + frames

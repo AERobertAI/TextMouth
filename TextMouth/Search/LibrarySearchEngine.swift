@@ -23,6 +23,9 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     package let packageURL: URL?
     /// Whether it is an audiobook, whose text is its transcript.
     package let isAudiobook: Bool
+    /// How it records that its tables are read, so that the text searched is
+    /// the reader's to the character (`ContentMarkdown.cacheText(from:at:tables:)`).
+    package var tableReading: TableReading?
     /// The name of the feed it was downloaded from, which its results say
     /// (DR03); nil for a book of the library's own.
     package var feedTitle: String?
@@ -481,7 +484,7 @@ extension LibrarySearchTextStore {
         guard let identity = ContentFileIdentity(of: book.contentURL) else {
             return .withoutText
         }
-        let key = LibrarySearchTextKey(content: identity, bookTitle: book.title)
+        let key = LibrarySearchTextKey(content: identity, bookTitle: book.title, tableReading: book.tableReading)
         if let file = open(bookID: book.id, key: key) {
             return .stored(file, key: key)
         }
@@ -514,7 +517,9 @@ extension LibrarySearchTextStore {
             return DatalessFiles.isDownloadRefusal(error) ? .inCloud : .unreadable
         }
         guard !isCancelled() else { return .cancelled }
-        guard let markdown = try? ContentMarkdown.cacheText(from: bytes, at: book.contentURL) else { return .unreadable }
+        guard let markdown = try? ContentMarkdown.cacheText(from: bytes, at: book.contentURL, tables: key.tableReading) else {
+            return .unreadable
+        }
         let chapters = ContentMarkdown.parseMultiChapterMarkdown(
             markdown, bookTitle: book.title, bookAuthor: book.author
         ).chapters

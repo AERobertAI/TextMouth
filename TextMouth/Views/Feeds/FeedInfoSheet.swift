@@ -22,8 +22,9 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     let center: FeedCenter
     /// The library, for its folders.
     let library: LibraryViewModel
-    /// The preferences the global "When book ends" is read from.
-    private let defaults: UserDefaults
+    /// The preferences the global settings are read from: "When book ends",
+    /// and the voice, speed, and pitch (FR23).
+    let defaults: UserDefaults
     /// Publish changes for SwiftUI. Direct callers still read defaults
     /// synchronously, including before the main queue receives the change.
     @Published private var lastPublishedEnd: EndOfBookBehavior = .stop
@@ -253,7 +254,7 @@ struct FeedInfoSheet: View {
                 Text(feed.title)
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                ScrollView {
+                ScrollView { // lint-ok: the Mac's sheet; the iPhone shows PhoneFeedInfoSheet (B145)
                     VStack(alignment: .leading, spacing: 12) {
                         details(of: feed, counts: counts)
                         Divider()
@@ -426,6 +427,10 @@ struct FeedInfoSheet: View {
                 isDisabled: model.deletesAfterGlobalDays
             )
             listeningControls(noun: ListeningOptionsWording.Noun(noun))
+            PlaybackScopeControls(
+                place: .feed(model.feedID), library: model.library, defaults: model.defaults,
+                offering: PlaybackKind.kinds(of: noun)
+            )
         }
     }
 

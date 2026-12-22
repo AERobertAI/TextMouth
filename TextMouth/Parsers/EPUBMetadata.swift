@@ -16,6 +16,9 @@ package struct EPUBMetadata {
     package var language: String
     package var identifier: String
     package var epubVersion: String
+    /// Whether the package names a Media Overlay for any of its documents,
+    /// so that the book may be the publisher's narration of its text (FMT46).
+    package var hasMediaOverlays: Bool
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
@@ -28,6 +31,7 @@ package struct EPUBMetadata {
         language: String,
         identifier: String,
         epubVersion: String,
+        hasMediaOverlays: Bool = false,
         details: NamedDetails = NamedDetails()
     ) {
         self.title = title
@@ -38,6 +42,7 @@ package struct EPUBMetadata {
         self.language = language
         self.identifier = identifier
         self.epubVersion = epubVersion
+        self.hasMediaOverlays = hasMediaOverlays
         self.details = details
     }
 }

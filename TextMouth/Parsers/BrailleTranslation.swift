@@ -31,9 +31,9 @@ package enum BrailleTranslation {
     package enum Failure: LocalizedError, LogDescribing, Equatable {
         /// TextMouth has no braille table of this name.
         case unknownTable(String)
-        /// The watchdog stopped the helper, for this reason in words
-        /// (`WatchedProcess.KillReason.words`).
-        case stopped(reason: String)
+        /// The watchdog stopped the helper, or the iPhone's own limits the
+        /// translation in the app, for this reason.
+        case stopped(reason: StopReason)
         /// The helper could not translate: it is missing, could not start,
         /// failed, or wrote something other than one line for each piece.
         case failed
@@ -55,13 +55,13 @@ package enum BrailleTranslation {
                 // Translators: Why a braille translation was refused: no braille table has this name. %@ is the table's name as liblouis or macOS gives it.
                 return InterfaceText.line("failure.unknownTable", "TextMouth has no braille table named \u{201C}\(name)\u{201D}.")
             case let .stopped(reason):
-                // Translators: Why a braille translation ended. %@ is the reason, a clause such as "an earlier call was abandoned", which stays English until the engine's sentences convert.
-                return InterfaceText.line("failure.stopped.translation", "TextMouth stopped the braille translation because \(reason).")
+                // Translators: Why a braille translation ended: it ran too long, used too much memory, or wrote too much. %@ is the reason, a clause that follows "because", such as "it ran longer than 62 seconds".
+                return InterfaceText.line("failure.stopped.translation", "TextMouth stopped the braille translation because \(reason.clause).")
             case .failed:
                 // Translators: Why a braille translation failed, when no more is known.
                 return InterfaceText.line("failure.failed", "TextMouth could not translate this braille.")
             case let .uncheckedTable(name, why):
-                // Translators: Why a braille translation was refused: one of this Mac's braille tables could not be checked. %1$@ is the table's name as macOS gives it and %2$@ the reason, which stays English.
+                // Translators: Why a braille translation was refused: one of this Mac's braille tables could not be checked. %1$@ is the table's name as macOS gives it and %2$@ the reason, such as "the braille helper failed".
                 return InterfaceText.line("failure.uncheckedTable", "TextMouth could not check this Mac's braille table \u{201C}\(name)\u{201D}: \(why). Try again.")
             #if os(iOS)
             case let .changedTable(name, then, now):
@@ -84,7 +84,7 @@ package enum BrailleTranslation {
             case let .unknownTable(name):
                 return "TextMouth has no braille table named \u{201C}\(name)\u{201D}." // l10n: no (debug log)
             case let .stopped(reason):
-                return "TextMouth stopped the braille translation because \(reason)." // l10n: no (debug log)
+                return "TextMouth stopped the braille translation because \(reason.words)." // l10n: no (debug log)
             case .failed:
                 return "TextMouth could not translate this braille." // l10n: no (debug log)
             case let .uncheckedTable(name, why):

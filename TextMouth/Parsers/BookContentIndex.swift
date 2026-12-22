@@ -48,6 +48,12 @@ package struct BookContentIndex: Codable, Hashable {
     /// audio leaves it to its own check, and an index without one is
     /// written exactly as before.
     package var transcript: BookContentTranscriptIndex? = nil
+    /// The rule a text's words were counted by (`WordTally.rule`): nil for
+    /// audio, and for words counted before B95, when a Chinese paragraph was
+    /// one word. The next load of such a text counts its words again
+    /// (`recountWords(in:)`). It says nothing about the rest of the index, so
+    /// it leaves `currentVersion` as it is.
+    package var wordRule: Int? = nil
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
@@ -62,7 +68,8 @@ package struct BookContentIndex: Codable, Hashable {
         audioLayout: AudioLayout? = nil,
         chapters: [BookContentChapterIndex],
         textCacheFingerprint: TextCacheFingerprint? = nil,
-        transcript: BookContentTranscriptIndex? = nil
+        transcript: BookContentTranscriptIndex? = nil,
+        wordRule: Int? = nil
     ) {
         self.version = version
         self.kind = kind
@@ -75,6 +82,7 @@ package struct BookContentIndex: Codable, Hashable {
         self.chapters = chapters
         self.textCacheFingerprint = textCacheFingerprint
         self.transcript = transcript
+        self.wordRule = wordRule
     }
 
     package var isCurrent: Bool { version == Self.currentVersion }
@@ -243,8 +251,28 @@ package struct BookContentIndex: Codable, Hashable {
                 ? chapterIndexes.reduce(0) { $0 + ($1.audio?.duration ?? 0) }
                 : nil,
             audioLayout: layout,
-            chapters: chapterIndexes
+            chapters: chapterIndexes,
+            wordRule: isAudio ? nil : WordTally.rule
         )
+    }
+
+    /// Whether a text's words were counted by an older rule than today's
+    /// (`wordRule`). The counts of a newer TextMouth stand.
+    package var holdsOldWordCounts: Bool {
+        kind == .text && (wordRule ?? 0) < WordTally.rule
+    }
+
+    /// Counts the words again when an older rule counted them (B95), from
+    /// `chapters`, the text this index describes. Returns whether it did, so
+    /// that the caller saves the index.
+    package mutating func recountWords(in chapters: [Chapter]) -> Bool {
+        guard holdsOldWordCounts, self.chapters.count == chapters.count else { return false }
+        for (position, chapter) in chapters.enumerated() {
+            self.chapters[position].wordCount = chapter.wordCount
+        }
+        totalWordCount = self.chapters.reduce(0) { $0 + $1.wordCount }
+        wordRule = WordTally.rule
+        return true
     }
 
     /// Where the index records a heading that the parser placed at `offset`

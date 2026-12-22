@@ -491,7 +491,7 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(PhoneBookActionCommand.goToSpokenPassage.title, ShortcutAction.goToSpokenPassage.title)
         XCTAssertEqual(
             PhoneBookActionCommand.allCases,
-            [.goToSpokenPassage, .editAudio, .transcribe, .retranscribe, .attachTranscript, .deleteTranscript,
+            [.goToSpokenPassage, .editAudio, .transcribe, .retranscribe, .attachTranscript, .cleanUpTranscript, .deleteTranscript,
              .describePictures, .moveToLibrary, .reloadFromWeb],
             "Go to Spoken Passage first, then Edit Audio… and the transcript commands (DR27), and then the Mac's order: Describe Pictures…, Move to Library… (FR101), Reload from Web (FR69)"
         )

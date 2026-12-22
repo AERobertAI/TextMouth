@@ -160,6 +160,18 @@ FILE_READING = Allowance(
 # Every allowance. A file is in one at most.
 ALLOWANCES = (SPEECH_WRITING, FILE_READING)
 
+# The names-only allowance: a word of SOUND_PATTERN's that one file may name, since nothing plays through it there. Only that
+# word is taken out of that file's code, which is then read with the whole rule, so a call that plays is refused in it as
+# everywhere. Each entry says why, and is added on purpose.
+NAMES_ONLY = {
+    # A stopped reader held in memory, over a book without a file; what it would play is the test's own counter.
+    "PhoneBookTextViewTests.swift": "ReaderViewModel",
+    # The name of a source file, which the test reads as text.
+    "PhoneLaunchRequestTests.swift": "PhoneAppModel",
+    # The Play or Pause command, a case of ShortcutAction: the test reads the words for its keys and runs no command.
+    "PhoneShortcutKeysTests.swift": "togglePlayback",
+}
+
 # A word of Swift code (a name, or a keyword).
 _WORD = re.compile(r"\b[A-Za-z_]\w*")
 # The shapes of an audio name (see is_audio_name): a start of AV, AU, or MP and a capital, or Audio, Music, or MIDI anywhere;
@@ -244,11 +256,15 @@ def _first_refused(code, allowed):
 
 def sound_in_source(text, name=""):
     """The first thing in the Swift source `text` that would make sound (see SOUND_PATTERN), or "" when there is none.
-    Only code counts (`_code_of`). There are two kinds of allowance: the `makeReader() -> ReaderViewModel` helper (see
-    _READER_HELPER_HEAD), whose body is read with the type's name removed; and a file `name`d in one of ALLOWANCES, which
-    may use the audio names its allowance lists and nothing else of SOUND_PATTERN's (`_first_refused`)."""
+    Only code counts (`_code_of`). There are three kinds of allowance: the `makeReader() -> ReaderViewModel` helper (see
+    _READER_HELPER_HEAD), whose body is read with the type's name removed; a file `name`d in one of ALLOWANCES, which
+    may use the audio names its allowance lists and nothing else of SOUND_PATTERN's (`_first_refused`); and a file of
+    NAMES_ONLY, which is read without the one word listed for it."""
     allowed = allowed_names(name)
-    helper, rest = _cut_reader_helper(_code_of(text))
+    code = _code_of(text)
+    if name in NAMES_ONLY:
+        code = re.sub(rf"\b{NAMES_ONLY[name]}\b", "Named", code)
+    helper, rest = _cut_reader_helper(code)
     # Outside the helper every name counts, ReaderViewModel included; inside it only that one name is let through.
     for part in (rest, re.sub(r"\bReaderViewModel\b", "Reader", helper)):
         found = _first_refused(part, allowed)

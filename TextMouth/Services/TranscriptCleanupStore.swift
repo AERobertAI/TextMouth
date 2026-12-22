@@ -8,8 +8,8 @@ enum TranscriptCleanupError: LocalizedError, Equatable {
     /// The book's transcript can't be read now: it is gone, only in the
     /// cloud, unusable, or of a layout this TextMouth does not read.
     case transcriptUnavailable
-    /// transcript.json changed since the sheet showed what would change, as
-    /// when another Mac transcribed the book again.
+    /// transcript.json changed since the sheet showed it, as when another
+    /// device transcribed the book again, or the user edited it meanwhile.
     case transcriptChanged
     /// The rules change nothing in the transcript.
     case nothingToChange
@@ -79,7 +79,7 @@ extension TranscriptStore {
     ///
     /// transcript.json as it was is kept beside it first, as
     /// transcript.json.before-cleanup, replacing a copy an earlier cleanup
-    /// kept, so Undo Cleanup can put it back (`undoCleanup(of:)`). The
+    /// kept, so Undo Cleanup can put it back (`undoCleanup(of:expecting:)`). The
     /// cleaned transcript records the cleanup (`TranscriptCleanupNote`), and
     /// is installed as a transcription installs one
     /// (`install(_:for:hasher:)`): transcript.json, content.md written from
@@ -163,16 +163,22 @@ extension TranscriptStore {
     /// kept beside it before the cleanup, transcript.json.before-cleanup, is
     /// installed again as a transcription installs one, and the copy goes.
     /// Edits made in the user's editor since the cleanup go with it, as the
-    /// Clean Up sheet says first.
+    /// Clean Up sheet says first. So transcript.json must still hold
+    /// `expected`, the transcript that sheet showed: an edit taken since, or
+    /// one that sync brought, is not lost unsaid.
     ///
     /// Runs as storage work, and blocks while it reads and writes; call it
     /// off the main thread.
     /// - Throws: `TranscriptionError.notAnAudiobook`; `TranscriptCleanupError`
-    ///   when there is no cleanup to undo, the copy can't be used, or the
-    ///   book's audio changed since it was transcribed; and what installing
-    ///   it throws.
+    ///   when there is no cleanup to undo, the transcript changed, the copy
+    ///   can't be used, or the book's audio changed since it was transcribed;
+    ///   and what installing it throws.
     @discardableResult
-    static func undoCleanup(of book: Book, hasher: FingerprintHasher = .md5) throws -> TranscriptInstallation {
+    static func undoCleanup(
+        of book: Book,
+        expecting expected: Transcript,
+        hasher: FingerprintHasher = .md5
+    ) throws -> TranscriptInstallation {
         guard book.format.isAudio else { throw TranscriptionError.notAnAudiobook }
         let boundary = StorageBoundary.shared
         return try boundary.perform(.textExtraction) { _ in
@@ -180,6 +186,7 @@ extension TranscriptStore {
             guard case .found(let current) = read(from: book.tmbDirectory), current.cleanedUp != nil else {
                 throw TranscriptCleanupError.nothingToUndo
             }
+            guard current == expected else { throw TranscriptCleanupError.transcriptChanged }
             let copyURL = TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory)
             let previous: Transcript
             switch SavedFile.read(copyURL, using: SavedFile.readWithoutDownloading) {

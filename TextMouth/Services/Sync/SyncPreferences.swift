@@ -70,8 +70,9 @@ enum SyncPreferences {
         }
     )
 
-    /// The books a person freed with Remove Download, each with the time it was freed (seconds since 1970), by the
-    /// book's ID: under "All books" such a book is not downloaded again until it is opened (`BooksFreedOnPurpose`).
+    /// The books a person freed, with Remove Download or by deleting their files outside TextMouth, each with the time
+    /// it was freed (seconds since 1970), by the book's ID: under "All books" such a book is not downloaded again until
+    /// it is opened (`BooksFreedOnPurpose`).
     static let freedOnPurpose = StoredPreference<[String: Double]>(
         key: "textMouthSyncFreedOnPurpose",
         read: { store, key in store.dictionary(forKey: key) as? [String: Double] ?? [:] },

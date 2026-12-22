@@ -26,12 +26,15 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - A PowerPoint 97-2003 file is read whole, with its pictures, up to 256 MB, and its text counts toward the 64 MB limit.
 
 ## Spreadsheets and delimited text
-<!-- id: spreadsheets-delimited-text; keys: Excel, .xlsx, .xls, .ods, CSV, TSV, rows, merged cells; src: TextMouth/Parsers/SheetBookWriter.swift, TextMouth/Parsers/SheetModel.swift, TextMouth/Parsers/SheetCellFormatter.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/XLSXReader.swift, TextMouth/Parsers/ODSReader.swift, TextMouth/Parsers/LegacyExcelSheets.swift, TextMouth/Parsers/DelimitedTextReader.swift -->
+<!-- id: spreadsheets-delimited-text; keys: Excel, .xlsx, .xls, .ods, CSV, TSV, rows, merged cells; src: TextMouth/Parsers/SheetBookWriter.swift, TextMouth/Parsers/SheetModel.swift, TextMouth/Parsers/SheetCellFormatter.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/XLSXReader.swift, TextMouth/Parsers/ODSReader.swift, TextMouth/Parsers/LegacyExcelSheets.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Parsers/SheetRows.swift -->
 
 - Read: Excel workbooks and templates (.xlsx, .xltx, and the macro-enabled .xlsm, .xltm), OpenDocument spreadsheets (.ods, .ots, and flat .fods), Excel 97-2003 workbooks (.xls, .xlt), and comma-separated and tab-separated values (.csv, .tsv).
 - Each sheet is a heading of level 1, its name; a sheet with no words is left out with its heading, and a .csv or .tsv has no heading.
 - Each row is one paragraph, its cells joined by ", ", the header row first as the sheet has it.
 - An empty cell between two others keeps its place ("Pens, , 12"); empty cells at a row's end and rows with no words are dropped.
+- With "Say column names before cells" on, in [Settings](settings.md#spreadsheets), each cell follows its column's name ("Item: Pens, Count: 12"), and an empty cell says nothing.
+  The names are the first row in which two or more cells say something.
+  That row, and a title above it, is read as its cells alone.
 - A cell's line breaks and runs of spaces are one space.
 - Hidden sheets, hidden rows, and hidden columns are not read, and a merged range's words are read once, where its first cell is.
 - A number is read as the sheet shows it: a price has its decimals and currency sign, a share its percent sign, and a date or time kept as a number is read as a date or time in full, with its month in words.
@@ -53,7 +56,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   Pages keeps no page numbers in its file, so a Pages book has no pages.
 - Keynote: a heading and a page for each slide, its title or "Slide 3", then what is on the slide, then the presenter notes after "Notes:".
   A slide skipped in the show is not read and keeps its number.
-- Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ".
+- Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ", or after their columns' names, as in other spreadsheets.
   Hidden sheets, rows, and columns are left out, and a formula is read as its last result.
 - A table is cut at 100,000 rows or 1,000 columns, and a table cut at the row limit ends with a sentence that says so.
 - A document is titled by its file's name, since these files name no title or author.

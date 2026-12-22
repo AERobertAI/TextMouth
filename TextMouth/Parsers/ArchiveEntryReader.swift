@@ -184,11 +184,16 @@ package enum ArchiveListing {
     @TaskLocal package static var isEnforced = true
 
     /// Refuses `archive` when its listing left out an entry it holds
-    /// (`ZipCentralDirectory.shortfall(ofListing:of:)`). The caller counts
-    /// the entries as it reads them, so the archive is not listed again.
+    /// (`ZipCentralDirectory.shortfall(ofListing:of:lookingPastCount:)`). The
+    /// caller counts the entries as it reads them, so the archive is not
+    /// listed again.
     /// - Parameters:
     ///   - listed: How many entries the listing held, folders and links
     ///     among them.
+    ///   - lookingPastCount: Whether an entry that the archive's own count
+    ///     leaves out is looked for here. `UnlockedSources.refuseIfLocked`
+    ///     looks for one in every archive it scans for a password, so only
+    ///     an archive it is not asked about needs this (B114).
     ///   - damage: The caller's own error for a damaged file of its format,
     ///     given the path of the first entry the listing left out, as
     ///     TextMouth's own reading of the central directory names it, and
@@ -201,10 +206,11 @@ package enum ArchiveListing {
     package static func refuseShortListing(
         holding listed: Int,
         of archive: Archive,
+        lookingPastCount: Bool = false,
         damage: (_ file: String, _ reason: String) -> Error
     ) throws {
         guard isEnforced else { return }
-        switch ZipCentralDirectory.shortfall(ofListing: listed, of: archive) {
+        switch ZipCentralDirectory.shortfall(ofListing: listed, of: archive, lookingPastCount: lookingPastCount) {
         case nil:
             return
         case .leftOut(let entry):
@@ -253,6 +259,25 @@ extension Entry {
     }
 }
 
+// MARK: - Checksums
+
+extension Entry {
+    /// Whether `checksum`, of the bytes read from the entry, is the one the
+    /// archive stores for it.
+    ///
+    /// ZIPFoundation's `extract` returns the checksum of what it read without
+    /// comparing the two, so a reader that does not ask takes damaged bytes
+    /// for sound ones: text reads garbled, and audio plays as noise. A stored
+    /// 0 cannot judge the bytes, and passes: a writer that never filled the
+    /// checksum in leaves 0. (Empty data's own checksum is 0 as well, and it
+    /// has nothing to verify.) A reader refuses bytes that fail with
+    /// `Archive.ArchiveError.invalidCRC32`, which
+    /// `ArchiveEntryReader.unreadableReason` puts into words.
+    package func matches(_ checksum: CRC32) -> Bool {
+        self.checksum == 0 || checksum == self.checksum
+    }
+}
+
 // MARK: - Reading
 
 /// The one way TextMouth takes an entry's bytes out of a ZIP archive,
@@ -276,12 +301,15 @@ package enum ArchiveEntryReader {
         // name and no absolute path, which the log policy allows.
         let member = entry.path
         DiagnosticLog.event(.import, "\(tag): \(member): \(String(describing: error))")
+        if case Archive.ArchiveError.invalidCRC32 = error {
+            return "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
+        }
         return entry.isCompressed ? "its compressed data could not be decoded" : "its data could not be read" // l10n: no (a parser's damage reason)
     }
 
     /// Reads `entry` of `archive` wholly into memory and returns its bytes
-    /// with the checksum of the bytes read, which the caller may compare
-    /// with the one the archive stores (`Entry.checksum`).
+    /// with the checksum of the bytes read, which the caller may hold to
+    /// the one the archive stores (`Entry.matches(_:)`).
     /// - Parameters:
     ///   - limit: The most bytes the entry may hold; by default the limit
     ///     `ArchiveEntryLimits.current` sets for its path. An entry that

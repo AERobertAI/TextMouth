@@ -234,6 +234,51 @@ final class FeedRecordTests: XCTestCase {
         XCTAssertNil(store.record(of: record.feed.id))
     }
 
+    /// Changes that come in a row, as ten presses of a speed key make in an
+    /// episode whose feed has a speed of its own (FR23), write the record
+    /// once, with the last of them. A quit counts that write among those it
+    /// waits for, and begins it at once.
+    func testChangesInARowAreWrittenOnce() async throws {
+        let folder = try makeSandboxDirectory("FeedStoreSettling").appendingPathComponent("Feeds", isDirectory: true)
+        let writes = LockedValue(0)
+        let store = FeedStore(location: FeedStore.Location(
+            currentFolder: { folder },
+            folder: { _ in
+                writes.value += 1
+                return folder
+            },
+            boundary: .shared,
+            isUnavailable: { false }
+        ))
+        let record = Self.record(itemCount: 1), feedID = record.feed.id
+        store.add(record)
+        await store.flush()
+        func press(_ times: ClosedRange<Int>) {
+            for time in times {
+                store.update(feedID, onceSettled: true) {
+                    $0.feed.playbackScope = PlaybackScope(speech: PlaybackChoices(speed: Double(200 + time)))
+                }
+            }
+        }
+
+        press(1...10)
+        XCTAssertEqual(writes.value, 1, "written at a press")
+        XCTAssertTrue(store.hasChangesUnderWay, "a quit would lose the last speed")
+        await store.flush()
+        XCTAssertEqual(writes.value, 2)
+        XCTAssertFalse(store.hasChangesUnderWay)
+        XCTAssertEqual(FeedStore.readRecords(in: folder).records[feedID]?.feed.playbackScope?.speech?.speed, 210)
+
+        // Left alone, the write comes by itself. A change of another kind
+        // is written at once, and takes the waiting write's place.
+        press(11...12)
+        await waitFor("the last speed is written") { writes.value == 3 }
+        press(13...13)
+        store.updateItem(record.items[0].id, of: feedID) { $0.playedDate = Date() }
+        await store.flush()
+        XCTAssertEqual(writes.value, 4)
+    }
+
     /// Loading reads every record named by a feed's ID, takes the ID from
     /// the file's name, leaves a sync service's conflict copy unread, and
     /// preserves a damaged record beside itself, leaving it out.
