@@ -35,7 +35,7 @@ Neither a kept book nor one whose download stopped part way gets the mark, so bo
 <!-- id: sync-lost-packages; keys: B173, LostPackages, returnLostPackages, putBackLostPackages, neverRead, restored iPhone, deleted in Finder, LostPackageTests; src: TextMouth/ViewModels/LibraryViewModel+LostPackages.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouthProductionTests/LostPackageTests.swift -->
 
 Without a package a book has no pointer, so it could be neither opened nor downloaded: after its deletion in Finder, or on an iPhone restored from a backup, which holds no downloads.
-A folder left empty, or with the book's record alone, counts as gone too (`LostPackages.isLost`).
+A folder left empty, or with nothing but the book's record and Finder's own hidden file, counts as gone too (`LostPackages.isLost`).
 `SyncCenter.returnLostPackages()` gives the book its placeholder again:
 - in every sync that reads the sync folder, before the merge, even when the folder can't be read;
 - when the Mac's TextMouth becomes active, once it has shown a Library window (`LibraryCloudRefresher`); and
@@ -46,7 +46,7 @@ A folder left empty, or with the book's record alone, counts as gone too (`LostP
   While a folder of the library can't be read it makes none, since what is missing may be there.
 - `putBackLostPackages` puts them in their places in one step on the main actor, with one change of the list and one save, on disk at once.
   It looks again first: a book being moved, read again or written waits for the next look, and so do all while an import runs.
-  Nothing is replaced but a folder that holds the book's record at most.
+  Nothing is replaced but such a folder.
 - The row keeps its place, bookmarks and choices, and forgets what a reading recorded (`neverRead(at:holding:among:)`), so the first reading takes the text edited on any device.
 - On the Mac such a book gets Remove Download's mark, unless it is kept.
 - A reader that couldn't open the book loads it then (`packagesCameBack`), and an open audiobook downloads as it plays on (`chapterHasFileOnlyInCloud`).
