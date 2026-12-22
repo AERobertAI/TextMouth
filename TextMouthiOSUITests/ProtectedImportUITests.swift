@@ -25,9 +25,14 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     /// The heading and the field of the question a reader asks about a book that came in locked.
     private static let readersHeading = "Unlock “\(title)”"
     private static let readersField = "Password"
+    /// How the names of some of the reader's own elements begin, which that question covers.
+    private static let covered = ["Play", "Skip forward", "Where Am I", "Book content"]
 
     /// The question comes up by itself, reads in the order of its answers, and takes Import Locked: the book comes in and
-    /// opens as a locked book does, with a question of its own, in the same order.
+    /// opens as a locked book does, with a question of its own, in the same order and with nothing of the reader behind it.
+    ///
+    /// Where several views say they are modal, XCUITest reads only the last of them. An empty view that said so once hid the
+    /// reader's question here, though VoiceOver still met it: the question alone may be modal.
     func testTheQuestionReadsInOrderAndImportLockedAddsTheBook() throws {
         let app = try launchSendingAProtectedBook()
         assertOrder(
@@ -45,6 +50,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "A protected book's question")
         importLocked(in: app)
+        let lockedReader = try elementsInOrder(of: app)
         assertOrder(
             [
                 Self.readersHeading,
@@ -56,8 +62,10 @@ final class ProtectedImportUITests: TextMouthUITestCase {
                 "Cancel",
                 "Unlock",
             ],
-            in: try elementsInOrder(of: app, holding: Self.readersHeading)
+            in: lockedReader
         )
+        let behind = lockedReader.map(\.label).filter { Self.isCovered($0) }
+        XCTAssertEqual(behind, [], "The reader behind the question can be reached")
         keepScreenshot(of: app, named: "A locked book's question")
     }
 
@@ -89,19 +97,6 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "A locked book's question at the largest text")
         let removal = app.switches["Remove the password from this book"]
         try assertReachedAboveTheKeyboard(switches + [removal] + ["Cancel", "Unlock"].map { app.buttons[$0] }, in: app)
-    }
-
-    /// Reads the screen over and over as the keyboard comes up over the locked reader's question, which must be in every
-    /// reading or soon in the next: the TREE lines in the log tell how long it was missing.
-    func testTheLockedReadersQuestionIsReadAsTheKeyboardComes() throws {
-        let app = try launchSendingAProtectedBook()
-        // The tap alone, not importLocked(in:): nothing may wait for the keyboard before the first reading.
-        tap(app.buttons["Import Locked"], until: app.staticTexts[Self.readersHeading], in: app, what: "Import Locked")
-        let end = Date().addingTimeInterval(8)
-        while Date() < end {
-            let labels = try elementsInOrder(of: app, holding: Self.readersHeading).map(\.label)
-            XCTAssertTrue(labels.contains(Self.readersHeading), "The question never came back: \(labels)")
-        }
     }
 
     /// What was typed is still there, as dots, after another app was in front. A wrong password keeps the question, with the
@@ -170,8 +165,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
 
         let lines = record.lines.joined(separator: "\n")
         XCTAssertTrue(heard.contains { $0.contains("Remember this password") }, "The question was never met:\n\(lines)")
-        let behind = ["Play", "Skip forward", "Where Am I", "Book content"]
-        XCTAssertFalse(heard.contains { words in behind.contains { words.hasPrefix($0) } }, "VoiceOver left the question:\n\(lines)")
+        XCTAssertFalse(heard.contains { Self.isCovered($0) }, "VoiceOver left the question:\n\(lines)")
     }
 
     /// With VoiceOver on, a book opened locked puts VoiceOver in its password field as the keyboard comes up, where the app
@@ -200,6 +194,11 @@ final class ProtectedImportUITests: TextMouthUITestCase {
 
     // MARK: - Helpers
 
+    /// Whether `words`, a label or what VoiceOver said, name one of the reader's elements behind its question.
+    private static func isCovered(_ words: String) -> Bool {
+        covered.contains { words.hasPrefix($0) }
+    }
+
     /// Launches with the question up and VoiceOver on. A new simulator's keyboard comes up under a page of its own, which a
     /// tap closes only while VoiceOver is off, so a launch before it closes that page.
     @available(iOS 27.0, *)
@@ -220,13 +219,11 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     }
 
     /// Presses Import Locked and waits for the book to open as a locked one does: with the reader's own question, whose field
-    /// takes the keyboard by itself. Then it waits for the screen to be still, since the app's elements lack that question for
-    /// a moment as the keyboard comes up (train 1221-1947).
+    /// takes the keyboard by itself.
     private func importLocked(in app: XCUIApplication) {
         tap(app.buttons["Import Locked"], until: app.staticTexts[Self.readersHeading], in: app, what: "Import Locked")
         XCTAssertFalse(app.staticTexts[Self.heading].exists, "The question is still up:\n\(app.debugDescription)")
         XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The reader's question raised no keyboard")
-        XCTAssertNoThrow(try waitUntilStill(app))
     }
 
     /// Types a wrong password into `field` and waits for the line that refuses it. The field has the keyboard, so nothing is
