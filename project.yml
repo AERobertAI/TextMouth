@@ -1881,6 +1881,7 @@ targets:
       - TextMouthModuleTests/SheetCellFormatterTests.swift
       - TextMouthProductionTests/SheetHostileReaderTests.swift
       - TextMouthProductionTests/SheetTestPackages.swift
+      - TextMouthProductionTests/SilentSpeechTestSupport.swift
       - TextMouthProductionTests/SoftHyphenEffectTests.swift
       - TextMouthProductionTests/SourceScanSymlinkTests.swift
       - TextMouthProductionTests/SlideBookWriterTests.swift

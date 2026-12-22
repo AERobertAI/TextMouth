@@ -46,6 +46,8 @@ extension XCTestCase {
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: settings, notificationCenter: NotificationCenter()
         )
+        // Nothing here plays, but a test that calls this may.
+        reader.silenceSpeechForTesting()
         // The load finds no file; the book's words are given after it.
         _ = eventually(within: 10) { !reader.isLoading }
         reader.content = DocumentContent(title: "Many Pages", author: "Tester", chapters: chapters)
