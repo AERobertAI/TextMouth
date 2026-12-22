@@ -389,22 +389,26 @@ package enum EPUBParser {
                 language = ""
             }
 
-            // Extract identifier (often ISBN)
+            // Extract identifier (often ISBN). A valid ISBN is recognized with
+            // or without a scheme or prefix (B179), and kept as the publisher
+            // wrote it without the prefix.
             var isbn = ""
             var mainIdentifier = ""
             for elem in index.elements(named: "identifier") {
                 let val = elem.stringValue ?? ""
                 mainIdentifier = val
-                // Check for ISBN pattern or opf:scheme="ISBN"
+                if let display = ISBN.displayValue(of: val) {
+                    isbn = display
+                    continue
+                }
+                // Keep a scheme-marked identifier (without its prefix) unless
+                // it is a repeated-digit placeholder, so a publisher typo still
+                // appears in Book Information.
                 let scheme = elem.attribute(forName: "scheme")?.stringValue ?? ""
                 let opfScheme = elem.attribute(forName: "opf:scheme")?.stringValue ?? ""
-                if scheme.uppercased().contains("ISBN") || opfScheme.uppercased().contains("ISBN") {
-                    isbn = val
-                }
-                // Heuristic: if it looks like an ISBN
-                let stripped = val.replacingOccurrences(of: "-", with: "")
-                if stripped.count == 10 || stripped.count == 13, stripped.allSatisfy({ $0.isNumber || $0 == "X" }) {
-                    isbn = val
+                if (scheme.uppercased().contains("ISBN") || opfScheme.uppercased().contains("ISBN")),
+                   !ISBN.isPlaceholder(val) {
+                    isbn = ISBN.strippingPrefix(from: val)
                 }
             }
 

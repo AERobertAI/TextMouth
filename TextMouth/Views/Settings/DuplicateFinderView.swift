@@ -132,6 +132,17 @@ enum DuplicateFinderEngine {
             return book.md5Hash.isEmpty ? nil : book.md5Hash
         case .isbn:
             guard let isbn = book.epubISBN ?? isbnCache[book.id] else { return nil }
+            // Valid ISBNs compare by their canonical ISBN-13 so hyphenation,
+            // prefixes, and ISBN-10/ISBN-13 forms of the same book match (B179).
+            if let canonical = ISBN.canonical(isbn) {
+                return canonical
+            }
+            // Zero-only or repeated-digit placeholders name no book and must
+            // never cause unrelated books to match.
+            if ISBN.isPlaceholder(isbn) {
+                return nil
+            }
+            // Non-ISBN text compares as written so existing matches stay.
             let normalized = normalize(isbn)
             return normalized.isEmpty ? nil : normalized
         case .title:
