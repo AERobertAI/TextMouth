@@ -25,6 +25,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A comic's page without balloons or captions, and any other picture, is read from top to bottom and left to right.
   It may be photographed askew: a price on a receipt still follows its own item.
 - Lines whose letters touch, and small print, are read a second time, set apart, since text recognition loses most of them at first.
+  On some devices it also loses long lines: those are read again in parts.
   Print so tight that every letter touches can still lose words, and nothing says so.
 - Text recognition is asked for English alone, and a comic in Japanese isn't read at all (T10).
 - Every picture, TIFF page, and archive picture is a page of the book.

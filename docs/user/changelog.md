@@ -83,6 +83,7 @@ A device that still has one can also bring back an earlier place in a book.
 
 - [Comics](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are read in the order of their story: panel by panel and balloon by balloon, from right to left when ComicInfo.xml says so.
 - Lines printed so close that their letters touch are both read. Before, most of one was lost.
+- Long lines that macOS's text recognition loses on some devices are read again in parts, in scanned PDFs too.
 - The prices on a menu or a receipt photographed askew are read after their own items.
 - Every comic and picture of a page is read again once at the first launch.
   Your place stays on its page, nearly always at its own words.

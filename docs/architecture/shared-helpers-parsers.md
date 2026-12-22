@@ -248,7 +248,7 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 
 
 ## VisionTextRecognition
-<!-- id: vision-text-recognition; keys: Vision, OCR, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest, LostRows, letters touch, LOST_ROWS_NOT_READ; status: incomplete; issues: T10; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
+<!-- id: vision-text-recognition; keys: OCR, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest, LostRows, letters touch, LOST_ROWS_NOT_READ, LONG_LINES_LOST; status: incomplete; issues: T10; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
 
 VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction, in English, which Vision reads when no language is named (T10).
 A scanned PDF's pages (VisionPDFTextRecognizer) and pictures of pages (PageImageReader) both read through it, so both read text in the same order.
@@ -260,6 +260,9 @@ It returns RecognizedTextLine values, each with a box as fractions of the pictur
   It finds each row of letters in the page's ink (`PagePrint`), and sets the rows that no line holds whole apart on sheets, at most 12 a page (`RowSheet`).
   The second reading takes the first one's place only when Vision is sure of it and it holds more letters.
   One that fails takes nothing from the page, and logs LOST_ROWS_NOT_READ.
+- **Long lines** (B56): Vision keeps a copy of its models for each program, in the program's Caches folder, and in some copies a table names the wrong network for lines of about 50 to 100 letters or more, which then come back empty.
+  So long lost rows have sheets of their own, and one of which nothing is found is read once more in parts of about 40 letters (`LetterRow.partings(in:)`), joined into one line again.
+  LONG_LINES_LOST says how many needed it.
 - **Cancel** is asked before each sheet in a picture's or a comic's reading, and not in a PDF's, which finishes its book.
 
 Error codes that mean recognition cannot run in the process at all (unavailableCodes) are told apart from a failure on one picture.
