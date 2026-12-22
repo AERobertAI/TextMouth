@@ -93,7 +93,8 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     /// reading or soon in the next: the TREE lines in the log tell how long it was missing.
     func testTheLockedReadersQuestionIsReadAsTheKeyboardComes() throws {
         let app = try launchSendingAProtectedBook()
-        importLocked(in: app)
+        // The tap alone, not importLocked(in:): nothing may wait for the keyboard before the first reading.
+        tap(app.buttons["Import Locked"], until: app.staticTexts[Self.readersHeading], in: app, what: "Import Locked")
         let end = Date().addingTimeInterval(8)
         while Date() < end {
             let labels = try elementsInOrder(of: app, holding: Self.readersHeading).map(\.label)
