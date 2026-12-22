@@ -4,16 +4,17 @@ import XCTest
 /// what Play reads before and after it is pressed (its label, value, and type,
 /// which with the hint and the other traits are what VoiceOver would be
 /// given), the skip buttons while the book plays, and the Sleep Timer's value
-/// as a timer counts, stops at a place, and is cancelled (the spec, under
-/// "Play", "What a move says", "Skip backward, Skip forward", and "Sleep
-/// Timer").
+/// as a timer counts, stops at a place, goes with another book, and is
+/// cancelled (the spec, under "Play", "What a move says", "Skip backward,
+/// Skip forward", and "Sleep Timer").
 ///
 /// Every test here presses Play, directly or by a sleep timer, so every test
 /// runs only where sound is allowed, on a GitHub runner (see
 /// `TextMouthUITestCase.requireSound`); on the development Mac each skips,
 /// saying why, before it launches anything. The book is the public-domain
-/// Alice's Adventures in Wonderland, an EPUB, so nothing is played through
-/// Apple's players but the app's own speech.
+/// Alice's Adventures in Wonderland, an EPUB, or two texts made by the test
+/// that needs two books, so nothing is played through Apple's players but
+/// the app's own speech.
 final class PlaybackUITests: TextMouthUITestCase {
     /// The Play control's value, as a string: empty when it has none.
     private func value(of control: XCUIElement) -> String {
@@ -243,14 +244,7 @@ final class PlaybackUITests: TextMouthUITestCase {
         )
         let first = try secondsLeft(app)
         XCTAssertTrue((540...600).contains(first), "A 10-minute timer just set has \(first) seconds left")
-        // The value changes within a second or two of playing; wait for that, not for a fixed four seconds.
-        var second = first
-        let deadline = Date().addingTimeInterval(15)
-        while second >= first, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-            second = try secondsLeft(app)
-        }
-        XCTAssertLessThan(second, first, "The timer did not count down while the book played (\(first), then \(second))")
+        try assertCountsDown(from: first, in: app)
 
         try pressPause(in: app)
         let paused = try secondsLeft(app)
@@ -364,7 +358,57 @@ final class PlaybackUITests: TextMouthUITestCase {
         try pressPauseIfPlaying(app)
     }
 
+    /// A timer goes with the listening to another book, and VoiceOver goes on finding it there (B68): one book plays
+    /// with a timer, and another is opened over it from the Library and played. The Sleep Timer is under that book's
+    /// Play, its value the time the same timer has left, and it counts on.
+    func testTheSleepTimerIsUnderPlayInAnotherBookPlayedOverTheFirst() throws {
+        try requireSound("Setting a sleep timer, which starts the book playing")
+        // Each text is read for longer than the test runs. The two differ, or the second would be asked about as a copy.
+        let (first, other) = ("Tide Tables", "Deck Notes")
+        let app = try launch(
+            sendingArchiveOf: [
+                (name: "\(first).txt", text: String(repeating: "High water at the bar, by the hour. ", count: 300)),
+                (name: "\(other).txt", text: String(repeating: "Coil the line and dry it before stowing. ", count: 300)),
+            ],
+            named: "Harbour Shelf.tar"
+        )
+        let question = app.navigationBars["Create Folder for Imported Books?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "The two books never came in:\n\(app.debugDescription)")
+        app.buttons["No Thanks"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
+
+        tap(button(beginning: first, in: app), until: app.buttons["Play"], in: app, what: first)
+        try startSleepTimer("Set timer for 10 minutes", in: app)
+        XCTAssertTrue(
+            app.buttons["Pause"].waitForExistence(timeout: Self.patience),
+            "The book did not start playing after the timer was set:\n\(app.debugDescription)"
+        )
+        let leftInTheFirst = try secondsLeft(app)
+
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
+        tap(button(beginning: other, in: app), until: app.buttons["Play"], in: app, what: other)
+        try pressPlay(in: app)
+
+        assertOrder(["Pause", "Sleep Timer", "Where Am I?"], in: try elementsInOrder(of: app))
+        let leftInTheOther = try secondsLeft(app)
+        XCTAssertLessThanOrEqual(leftInTheOther, leftInTheFirst, "The other book has a new timer, not the one that ran")
+        try assertCountsDown(from: leftInTheOther, in: app)
+        try pressPause(in: app)
+    }
+
     // MARK: - Helpers
+
+    /// Waits for the time left to fall below `first`, and fails when it stands still for 15 seconds. The value changes
+    /// within a second or two of playing, so that is waited for, and not a fixed time.
+    private func assertCountsDown(from first: Int, in app: XCUIApplication) throws {
+        var now = first
+        let deadline = Date().addingTimeInterval(15)
+        while now >= first, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            now = try secondsLeft(app)
+        }
+        XCTAssertLessThan(now, first, "The timer did not count down while the book played (\(first), then \(now))")
+    }
 
     /// The seconds the Sleep Timer's value says are left, from "9:57 remaining".
     private func secondsLeft(_ app: XCUIApplication) throws -> Int {
