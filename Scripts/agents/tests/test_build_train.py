@@ -731,5 +731,138 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(train.summarize(output)[1], "Executed 9 tests, with 1 failures (0 unexpected) in 3.0 (3.0) seconds")
 
 
+class ReportAccuracyTests(TrainTestCase):
+    """TL92: report counts failures in area-selected classes and flags an agent's classes in a lost iPhone job."""
+
+    def setUp(self):
+        real_report = train.report
+        super().setUp()
+        # Restore the real `report` over TrainTestCase's stub, and stub only git diff lookups.
+        self.patch(train, ROOT=self.folder, report=real_report, changed_files=lambda base, head: set(),
+                   errors_in_branch=lambda errors, base, head: [])
+        self.train_dir = train.TRAINS / "1221-2300"
+        self.train_dir.mkdir(parents=True)
+        (self.train_dir / "run.log").write_text("")
+
+    def make_ios_tree(self, ui_classes, times=None):
+        """Creates a minimal worktree with iOS UI test classes and an optional ios-class-times.json."""
+        tree = self.folder / "worktree"
+        ui_dir = tree / "TextMouthiOSUITests"
+        ui_dir.mkdir(parents=True, exist_ok=True)
+        for cls in ui_classes:
+            (ui_dir / f"{cls}.swift").write_text(f"final class {cls}: TextMouthUITestCase {{\n    func testOne() {{}}\n}}\n")
+        if times is not None:
+            agents_dir = tree / "Scripts" / "agents"
+            agents_dir.mkdir(parents=True, exist_ok=True)
+            (agents_dir / "ios-class-times.json").write_text(json.dumps(times))
+        return tree
+
+    def test_area_only_request_counts_failures_in_its_classes(self):
+        """A request naming only an area counts failures in classes belonging to that area (Mac and iPhone)."""
+        tree = self.make_ios_tree(["PhoneReaderUITests", "PhoneLibraryUITests"])
+        self.patch(train, WORKTREE=tree,
+                   selected_classes=lambda areas, classes: (["ReaderAreaTests"] if "reader" in areas else []) + list(classes))
+        (self.train_dir / "remote.json").write_text(json.dumps({"url": "https://example/1", "minutes": 5.0}))
+        (self.train_dir / "ios-ui-summary.txt").write_text(
+            "iOS UI tests: FAILED\n"
+            "Executed 2 tests, with 1 failures\n"
+            "FAILED PhoneReaderUITests.testOpen (TextMouthiOSUITests) at PhoneReaderUITests.swift:12: boom\n"
+        )
+        output = (
+            "Executed 3 tests, with 1 failures\n"
+            "FAILED ReaderAreaTests.testArea at ReaderAreaTests.swift:9: wrong\n"
+            "FAILED\n"
+        )
+        merged = [{"agent": "alpha", "branch": "fix/area", "head": "12345678", "areas": ["reader", "phone"], "classes": []}]
+        with redirect_stdout(io.StringIO()):
+            train.report("1221-2300", "main", merged, {}, output, self.train_dir)
+
+        result = (train.RESULTS / "alpha.md").read_text()
+        self.assertIn("- Failures in the classes you asked for: 1", result)
+        self.assertIn("FAILED ReaderAreaTests.testArea", result)
+        self.assertIn("- Failures in the iPhone test classes you asked for: 1", result)
+        self.assertIn("FAILED PhoneReaderUITests.testOpen", result)
+        self.assertIn("yours: 1 Mac failure, 1 iPhone failure, 0 compile errors", self.posts[-1][1])
+
+    def test_named_class_request_counts_its_own_failures(self):
+        """A request naming a class directly still counts failures in that class and ignores others."""
+        self.patch(train, selected_classes=lambda areas, classes: list(classes))
+        output = (
+            "Executed 2 tests, with 2 failures\n"
+            "FAILED NamedTests.testOne at NamedTests.swift:4: bad\n"
+            "FAILED OtherTests.testTwo at OtherTests.swift:8: bad\n"
+            "FAILED\n"
+        )
+        merged = [{"agent": "beta", "branch": "fix/named", "head": "abcdef12", "areas": [], "classes": ["NamedTests"]}]
+        with redirect_stdout(io.StringIO()):
+            train.report("1221-2300", "main", merged, {}, output, self.train_dir)
+
+        result = (train.RESULTS / "beta.md").read_text()
+        self.assertIn("- Failures in the classes you asked for: 1", result)
+        self.assertIn("FAILED NamedTests.testOne", result)
+        self.assertNotIn("OtherTests.testTwo", result)
+        self.assertIn("yours: 1 failure, 0 compile errors", self.posts[-1][1])
+
+    def test_lost_iphone_job_flags_affected_agent_and_spares_unaffected_agent(self):
+        """When an iPhone job reports nothing, the agent whose class was in it is warned and the other is not."""
+        classes = ["AlphaUITests", "BetaUITests"]
+        tree = self.make_ios_tree(classes, times={"AlphaUITests": 200.0, "BetaUITests": 100.0})
+        # Verify which class shard 2 of 2 actually holds so the test follows ios_ui_tests.slice_for.
+        lost_slice = train.ios_ui_tests.slice_for(classes, 2, 2, tree, times={"AlphaUITests": 200.0, "BetaUITests": 100.0})
+        kept_slice = train.ios_ui_tests.slice_for(classes, 1, 2, tree, times={"AlphaUITests": 200.0, "BetaUITests": 100.0})
+        self.assertEqual(len(lost_slice), 1)
+        self.assertEqual(len(kept_slice), 1)
+        lost_cls, kept_cls = lost_slice[0], kept_slice[0]
+
+        self.patch(train, WORKTREE=tree, selected_classes=lambda areas, classes: list(classes))
+        (self.train_dir / "remote.json").write_text(json.dumps({"url": "https://example/2", "minutes": 8.0}))
+        (self.train_dir / "command.txt").write_text(
+            "remote: " + json.dumps({"areas": [], "classes": [], "ios_ui_classes": classes}) + "\n"
+        )
+        (self.train_dir / "ios-ui-summary.txt").write_text(
+            "iOS UI tests: FAILED\n"
+            "Executed 1 test, with 0 failures\n"
+            "Reason: iPhone job 2 of 2 reported nothing (it failed before the tests, or was cancelled)\n"
+        )
+        output = "Executed 1 test, with 0 failures\nPASSED\n"
+        merged = [
+            {"agent": "unlucky", "branch": "fix/lost", "head": "11111111", "areas": [], "classes": [], "ios_ui_classes": [lost_cls]},
+            {"agent": "lucky", "branch": "fix/kept", "head": "22222222", "areas": [], "classes": [], "ios_ui_classes": [kept_cls]},
+        ]
+        with redirect_stdout(io.StringIO()):
+            train.report("1221-2300", "main", merged, {}, output, self.train_dir)
+
+        unlucky_result = (train.RESULTS / "unlucky.md").read_text()
+        self.assertIn("- iPhone test classes you asked for that did not run (their job reported nothing): 1", unlucky_result)
+        self.assertIn(f"  - {lost_cls}", unlucky_result)
+        unlucky_post = next(topic for to, topic, _ in self.posts if to == "unlucky")
+        self.assertIn("0 iPhone failures (1 iPhone class did not run)", unlucky_post)
+
+        lucky_result = (train.RESULTS / "lucky.md").read_text()
+        self.assertNotIn("did not run", lucky_result)
+        lucky_post = next(topic for to, topic, _ in self.posts if to == "lucky")
+        self.assertIn("0 iPhone failures, 0 compile errors", lucky_post)
+        self.assertNotIn("did not run", lucky_post)
+
+    def test_lost_iphone_job_without_request_says_classes_could_not_be_worked_out(self):
+        """When command.txt is missing, report says which classes were lost could not be worked out instead of guessing."""
+        tree = self.make_ios_tree(["AlphaUITests"])
+        self.patch(train, WORKTREE=tree, selected_classes=lambda areas, classes: list(classes))
+        (self.train_dir / "remote.json").write_text(json.dumps({"url": "https://example/3", "minutes": 8.0}))
+        (self.train_dir / "ios-ui-summary.txt").write_text(
+            "iOS UI tests: FAILED\n"
+            "Executed 0 tests, with 0 failures\n"
+            "Reason: iPhone job 2 of 2 reported nothing (it failed before the tests, or was cancelled)\n"
+        )
+        output = "Executed 1 test, with 0 failures\nPASSED\n"
+        merged = [{"agent": "gamma", "branch": "fix/g", "head": "33333333", "areas": [], "classes": [], "ios_ui_classes": ["AlphaUITests"]}]
+        with redirect_stdout(io.StringIO()):
+            train.report("1221-2300", "main", merged, {}, output, self.train_dir)
+
+        result = (train.RESULTS / "gamma.md").read_text()
+        self.assertIn("which classes were in it could not be worked out", result)
+        self.assertIn("some iPhone classes may not have run", self.posts[-1][1])
+
+
 if __name__ == "__main__":
     unittest.main()
