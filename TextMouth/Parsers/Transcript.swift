@@ -395,8 +395,8 @@ extension TranscriptNote {
 // MARK: - Where a Transcript Came From
 
 /// Where a transcript that TextMouth's recognizer did not make came from
-/// (FMT23, FMT25): how it reached the book, the format of the file it was
-/// read from, and that file's name. transcript.json keeps it with the
+/// (FMT23, FMT25, FMT46): how it reached the book, the format of the file it
+/// was read from, and that file's name. transcript.json keeps it with the
 /// transcript (`Transcript.source`), and the book's record notes it
 /// (`TranscriptNote.source`), so the Transcribe Audio sheet can say where
 /// the book's transcript came from before transcribing replaces it.
@@ -418,6 +418,9 @@ package struct TranscriptSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
         case imported
         /// The podcast's own transcript, downloaded with the episode.
         case podcast
+        /// The book's own text, which the publisher's narration of an EPUB
+        /// reads, imported with that narration (FMT46).
+        case narration
     }
 
     /// How the transcript reached its book: an `Origin`'s raw value, or a
@@ -496,6 +499,18 @@ package struct TranscriptSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
             distinct.append(other)
         }
         formats = distinct.count > 1 ? distinct.map(\.rawValue) : nil
+    }
+
+    /// The source of the text imported with an EPUB's narration (FMT46). It
+    /// was read from the book itself, not from a timed-text file, so its
+    /// format is none of `TimedTextFormat`'s, and it names no file.
+    package static let narration = TranscriptSource(origin: .narration, formatName: "epub-media-overlays")
+
+    /// The source of a transcript that reached its book by `origin`, whose
+    /// stored format is `formatName`.
+    private init(origin: Origin, formatName: String) {
+        self.origin = origin.rawValue
+        format = formatName
     }
 
     /// The origin, when it is one this TextMouth knows; nil for one a later

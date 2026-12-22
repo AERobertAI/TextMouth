@@ -26,7 +26,7 @@ final class SyncMergePropertyTests: XCTestCase {
         let device = devices.randomElement(using: &generator) ?? "a"
         let byHand = Int.random(in: 0..<6, using: &generator) == 0
         let bookmark = SyncTestFixtures.id(Int.random(in: 21...23, using: &generator))
-        let pick = Int.random(in: 0..<10, using: &generator)
+        let pick = Int.random(in: 0..<11, using: &generator)
         let key: SyncKey, value: JSONValue
         switch pick {
         case 0: (key, value) = (.book(book, .presence), Bool.random(using: &generator) ? .bool(true) : .null)
@@ -37,6 +37,10 @@ final class SyncMergePropertyTests: XCTestCase {
         case 6: (key, value) = (.folder(folder, .name), .string(["A", "a", "B"].randomElement(using: &generator) ?? "A"))
         case 7: (key, value) = (.folder(folder, .parent), Bool.random(using: &generator) ? .null : SyncValueCoding.id(world.folders.randomElement(using: &generator)))
         case 8: (key, value) = (.readingList(book: book), Bool.random(using: &generator) ? .null : .string(["A", "M", "V"].randomElement(using: &generator) ?? "V"))
+        case 9:
+            // A folder's own speed, or the reading list's (FR23), or that it was switched off.
+            key = SyncPlaybackValues.key(of: Bool.random(using: &generator) ? .folder(folder) : .readingList, for: .speech)
+            value = Bool.random(using: &generator) ? .null : .object(["speed": .integer(Int64.random(in: 100...300, using: &generator))])
         default: (key, value) = (.book(book, .folder), SyncValueCoding.id(world.folders.randomElement(using: &generator)))
         }
         return SyncEntry(key: key, value: value, stamp: SyncStamp(wall: wall, counter: 0, device: device), byHand: byHand)

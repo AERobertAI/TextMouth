@@ -96,6 +96,33 @@ final class ExtractionReportTests: XCTestCase {
         XCTAssertEqual(report.message, "Every chapter was read.")
     }
 
+    /// Lost pictures, or a lost contents list, make a report incomplete with
+    /// every chapter read, and are told after the chapters that were not (B103).
+    func testLostPicturesAndContentsListAreToldAfterTheChapters() {
+        var report = ExtractionReport(container: "this EPUB book", chapterCount: 3, missingPictureCount: 1)
+        XCTAssertFalse(report.isComplete)
+        XCTAssertEqual(report.message, "1 picture is missing from the book.")
+
+        report.missingPictureCount = 0
+        report.lacksContentsList = true
+        XCTAssertFalse(report.isComplete)
+        XCTAssertEqual(report.message, "The book's own contents list could not be read, so TextMouth made one.")
+
+        report.missingPictureCount = 12
+        report.omissions = [omission(3, "c.xhtml", .missingMember)]
+        XCTAssertEqual(
+            report.message,
+            "1 of 3 chapters could not be read: chapter 3 (“c.xhtml”) is missing from this EPUB book. "
+                + "12 pictures are missing from the book. "
+                + "The book's own contents list could not be read, so TextMouth made one."
+        )
+        XCTAssertEqual(
+            report.logMessage,
+            "1 of 3 chapters could not be read: chapter 3 (“c.xhtml”) is missing from this EPUB book. "
+                + "Pictures missing from the book: 12. The book's own contents list could not be read."
+        )
+    }
+
     /// The default report has nothing to tell, and names the book generically
     /// so a format that has not chosen its own wording still reads well.
     func testDefaultReportIsCompleteAndGeneric() {

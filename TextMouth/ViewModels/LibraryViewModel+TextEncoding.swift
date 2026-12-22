@@ -28,18 +28,21 @@ enum TextRereadChoice: Hashable, Sendable {
     /// An HTML book's or a web archive's page read in this reading: reader
     /// mode's article alone, or the whole page (`HTMLReading`, FR67).
     case htmlReading(HTMLReading)
-    /// A book's file read with its tables read this way (`TableReading`,
-    /// B26): the reading another of the listener's devices gave the book,
-    /// when Redo Text Extraction read its tables with commas there. No
-    /// choice of Book Information's: only a sync asks for it
-    /// (`BookSharedValues.tableReading`).
+    /// A book's file read with its tables read this way (`TableReading`): a
+    /// spreadsheet's as the Spreadsheets switch now says (FR58,
+    /// `LibraryViewModel.followColumnNamesSwitch`), or the reading another of
+    /// the listener's devices gave the book (`BookSharedValues.tableReading`),
+    /// where that switch was turned, or where Redo Text Extraction read its
+    /// tables with commas (B26). No choice of Book Information's.
     case tableReading(TableReading)
     /// A book added from a web address read again from this file, the
     /// changed copy its address now gives, which first takes the place of
     /// the book's own file (FR69): a reload of a book a reader has open,
     /// which shows the new text at its place moved, as it does after any
     /// re-read. No choice of Book Information's: Reload from Web asks for it
-    /// (`LibraryViewModel.reloadFromWeb`). How the book is read stays as it is.
+    /// (`LibraryViewModel.reloadFromWeb`). How the book is read stays as it
+    /// is, but for tables read before B26: like Replace Existing's copy, the
+    /// new one is read with commas between their cells (B92).
     case reloadedFile(URL)
 
     /// The file a reload puts in the place of the book's own, or nil for
@@ -77,6 +80,15 @@ enum TextRereadChoice: Hashable, Sendable {
         }
     }
 
+    /// Whether this re-read leaves `book` as it is when its text is the
+    /// listener's own, where any other keeps that text beside the new one: a
+    /// spreadsheet's column names follow a switch, here or on another device
+    /// (FR58), which nobody turned to have an edit of this book replaced.
+    func leavesEditedText(of book: Book) -> Bool {
+        if case .tableReading = self { return book.format.isSpreadsheet }
+        return false
+    }
+
     /// The tag that begins the debug log's lines of a re-read of this kind,
     /// its own line and a line naming a file it could not put back.
     var logTag: String {
@@ -111,8 +123,8 @@ enum TextRereadWork: Equatable, Sendable {
     /// An HTML book read again in another reading (Book Information's
     /// Reading pop-up), or a book reloaded from its web address (FR67).
     case webPage
-    /// A book read again with the table reading another device gave it
-    /// (B26, `TextRereadChoice.tableReading`).
+    /// A book read again with another table reading
+    /// (`TextRereadChoice.tableReading`, B26, FR58).
     case tableReading
     /// A text book taking the text a person edited on another of their
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
@@ -155,8 +167,10 @@ enum TextReread: Sendable {
     /// braille file characters' name), or nil when that could not be learnt;
     /// and the copy kept of text TextMouth did not write, if any.
     case readAgain(TextCacheUpdate, reading: String?, keptCopy: URL?)
-    /// Nothing changed, for the reason given, in full.
-    case refused(String)
+    /// Nothing changed, for the reason given, in full. `lasts` when the
+    /// book's own file is why, and would be refused again as it is
+    /// (`RereadFailure.isLasting`).
+    case refused(String, lasts: Bool = false)
 }
 
 extension LibraryViewModel {
@@ -252,7 +266,9 @@ extension LibraryViewModel {
     /// that has the book open shows the new text, its cursor following its
     /// words (ST01); and nothing is downloaded. Text TextMouth did not write
     /// (an Edit Text change, or a save no edit took) is kept beside the new
-    /// text first, as Replace Existing keeps it, and VoiceOver hears where.
+    /// text first, as Replace Existing keeps it, and VoiceOver hears where;
+    /// a spreadsheet's column names never replace it at all
+    /// (`TextRereadChoice.leavesEditedText(of:)`).
     /// The analysis and the choice (the encoding, or the braille file
     /// characters) go into the book's record in one write, before the row
     /// takes them.
@@ -278,22 +294,26 @@ extension LibraryViewModel {
     /// - Returns: `.success` with what VoiceOver was told, or `.failure`
     ///   with why nothing changed, which Book Information shows and
     ///   announces.
-    /// - Parameter fromAnotherDevice: true when a sync carries out a choice made on another of the
-    ///   listener's devices (FU25): the choice needs only a book of its kind, since a book that
-    ///   arrived by sync has no source file here for Book Information to offer the encoding by, and
-    ///   nothing is said aloud, since nobody asked for it on this device, unless text edited here
-    ///   was replaced: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
+    /// - Parameter quietly: true when nobody chose it in Book Information: a sync carries out a
+    ///   choice made on another of the listener's devices (FU25), or the library's spreadsheets
+    ///   follow their switch, which says once what all of them came to (FR58). The choice then needs
+    ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
+    ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
+    ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
+    /// - Parameter notingLastingRefusal: Called before a failure returns when the book's file is why, and
+    ///   would be refused again as it is, for a caller that would otherwise try again by itself.
     func readTextAgain(
         bookID: UUID,
         choosing choice: TextRereadChoice,
-        fromAnotherDevice: Bool = false,
-        access: MaintenanceFileAccess = .live
+        quietly: Bool = false,
+        access: MaintenanceFileAccess = .live,
+        notingLastingRefusal: () -> Void = {}
     ) async -> OperationOutcome {
         guard let book = bookByID(bookID) else {
             return .failure(TextEncodingWording.bookGoneRefusal)
         }
         // Book Information offers no such choice for such a book; refused all the same.
-        guard choice.isOffered(to: book) || (fromAnotherDevice && choice.fits(book)) else {
+        guard choice.isOffered(to: book) || (quietly && choice.fits(book)) else {
             return .failure(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
         }
         if let refusal = textEncodingChangeRefusal(of: book) {
@@ -320,10 +340,11 @@ extension LibraryViewModel {
             Self.rereadText(of: current, as: choice, access: access, isOpenInReader: isOpenInReader)
         }
         switch reread {
-        case .refused(let reason):
+        case .refused(let reason, let lasts):
             if wasEditing, let editor {
                 await editor.resumeEditing(of: current)
             }
+            if lasts { notingLastingRefusal() }
             return .failure(reason)
         case let .readAgain(update, reading, keptCopy):
             applyTextCacheUpdate(update, atOnce: true)
@@ -343,7 +364,7 @@ extension LibraryViewModel {
             let announcement = TextEncodingWording.readAgainAnnouncement(
                 bookTitle: book.title, readingDescription: reading, keptCopy: keptCopy, stoppedEditing: wasEditing
             )
-            if !fromAnotherDevice {
+            if !quietly {
                 VoiceOverAnnouncer.announce(announcement)
             } else if let keptCopy {
                 // Nobody asked for it here, but text edited here was replaced: the listener hears where it was kept.
@@ -381,6 +402,8 @@ extension LibraryViewModel {
             // published while the work waited to begin.
             let book = StorageBoundary.shared.rebasedToCurrent(book)
             guard access.fileInCloud(of: book, reading: .all) == nil else { return notDownloaded }
+            // The file as it is before it is read, which a failure is judged by.
+            let stamp = FileStamp(of: book.bookFileURL)
             do {
                 return try access.read(book.bookFileURL) {
                     try rereadFiles(of: book, as: choice, access: access, isOpenInReader: isOpenInReader)
@@ -398,7 +421,10 @@ extension LibraryViewModel {
                 // A test's stop, worded as any failure: the test reads the files, not this.
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
             } catch {
-                return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: error.localizedDescription))
+                return .refused(
+                    TextEncodingWording.failedRefusal(bookTitle: book.title, reason: error.localizedDescription),
+                    lasts: RereadFailure(error, reading: book, stampedBefore: stamp, access: access).isLasting
+                )
             }
         }
     }
@@ -470,8 +496,12 @@ extension LibraryViewModel {
             // The reload already weighed the copy against the book (`weigh`).
             break
         }
-        // 2. Text TextMouth did not write, kept beside the new text, the
-        // copies already there noted first.
+        // 2. Text TextMouth did not write: left alone where the choice was
+        // not made for this book, or kept beside the new text, the copies
+        // already there noted first.
+        if choice.leavesEditedText(of: book), try unwrittenText(of: book, access: access) != nil {
+            return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title))
+        }
         let copiesBefore = Set(keptTextCopies(of: book))
         let keptCopy = try keptUnwrittenText(of: book, access: access)
         // A reload's copy takes the place of the book's file now, the old
@@ -489,7 +519,8 @@ extension LibraryViewModel {
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                for: &updated, replacingEditedText: true, decidingEncoding: true, batch: write
+                for: &updated, replacingEditedText: true, decidingEncoding: true,
+                adoptingTableCommas: choice.reloadedFile != nil, batch: write
             ) else {
                 reloaded?.putBack()
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
@@ -799,9 +830,10 @@ extension LibraryViewModel {
     /// `HTML_READING_CHANGED: Ledger: read again as article`.
     nonisolated static let htmlReadingChangedLogTag = "HTML_READING_CHANGED"
 
-    /// The tag that begins the log line of a book read again with the table
-    /// reading another device gave it (B26), as
-    /// `TABLE_READING_CHANGED: Ledger: read again with its tables' commas`.
+    /// The tag that begins the log line of a book read again with another
+    /// table reading (B26, FR58), as
+    /// `TABLE_READING_CHANGED: Ledger: read again with its tables'
+    /// columnNames`, or of a spreadsheet that couldn't be, with why.
     nonisolated static let tableReadingChangedLogTag = "TABLE_READING_CHANGED"
 
     /// What a re-read's log line ends with: where text TextMouth did not
@@ -918,10 +950,11 @@ final class TextRereads {
             longestWait: longestWait,
             kind: "text re-reads",
             finishing: {
-                // One whole phrase for each count, as a plural string.
+                // One whole phrase for each count, as a plural string, that is
+                // true of every kind of re-read (`TextRereadWork`).
                 let count = self.bookIDs.count
-                // Translators: What the Mac is still doing when the user quits, said after "Quit is waiting for" or the like: books whose text is being read again in another character encoding. %lld is the number of books. Begins in lower case.
-                return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again in another encoding")
+                // Translators: What the Mac is still doing when the user quits, said after "TextMouth is finishing up before it quits:": books whose text is being read again from their files, such as in another character encoding, or with a spreadsheet's column names. %lld is the number of books. Begins in lower case.
+                return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again")
             }
         )
     }

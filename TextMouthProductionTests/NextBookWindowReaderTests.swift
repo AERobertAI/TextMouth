@@ -1650,8 +1650,7 @@ final class NextBookWindowReaderTests: XCTestCase {
             .appendingPathComponent("TextMouth/App/MenuCommands.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
         for name in ["nextInFolder", "previousInFolder"] {
-            XCTAssertTrue(text.contains("Button(ShortcutAction.\(name).title)"), name)
-            XCTAssertTrue(text.contains("post(name: .\(name), object: nil)"), name)
+            XCTAssertTrue(text.contains("ShortcutMenuItem(.\(name), keys: keys)"), name)
         }
         // Gated on a scene value the reader's window publishes, so the items
         // stay offered while VoiceOver reads the text, which holds no

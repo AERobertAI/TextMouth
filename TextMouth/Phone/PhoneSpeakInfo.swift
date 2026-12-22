@@ -34,13 +34,18 @@ final class PhoneSpeakInfo {
     /// Speak Full Info.
     nonisolated static let details: [SummaryDetail] = [.brief, .full]
 
+    /// The Mac's command for `detail`, whose name and keys the phone's has.
+    nonisolated static func shortcut(of detail: SummaryDetail) -> ShortcutAction {
+        switch detail {
+        case .brief: return .speakInfo
+        case .full: return .speakFullInfo
+        }
+    }
+
     /// The command's name for `detail`, the Mac's own: "Speak Info" or
     /// "Speak Full Info".
     static func title(of detail: SummaryDetail) -> String {
-        switch detail {
-        case .brief: return ShortcutAction.speakInfo.title
-        case .full: return ShortcutAction.speakFullInfo.title
-        }
+        shortcut(of: detail).title
     }
 
     /// Whether VoiceOver runs now. True until the iPhone app says how to
@@ -173,6 +178,7 @@ final class PhoneSpeakInfo {
         onRow row: PhoneRowValue,
         in library: LibraryViewModel,
         settings: SettingsViewModel,
+        fromReadingList: Bool = false,
         now: Date = Date(),
         afterMenu: Bool = false
     ) -> String? {
@@ -182,6 +188,7 @@ final class PhoneSpeakInfo {
             in: library,
             wordsPerMinute: settings.wordsPerMinute,
             defaultAudioSpeed: settings.defaultAudioSpeed,
+            fromReadingList: fromReadingList,
             now: now
         ) else { return nil }
         return press(
@@ -221,12 +228,15 @@ final class PhoneSpeakInfo {
     ///     book's file size, so only it measures the file.
     ///   - wordsPerMinute: The reading speed times left are estimated at.
     ///   - defaultAudioSpeed: The speed of an audiobook with none of its own.
+    ///   - fromReadingList: Whether the row is the Reading List's, whose own
+    ///     speed then counts for the time left (FR23).
     static func subject(
         of row: PhoneRowValue,
         detail: SummaryDetail,
         in library: LibraryViewModel,
         wordsPerMinute: Double,
         defaultAudioSpeed: Double,
+        fromReadingList: Bool = false,
         now: Date = Date()
     ) -> (id: UUID, subject: LibraryInfoSubject)? {
         let feedFolders = LibraryFeedFolders.following(library.feeds)
@@ -241,6 +251,7 @@ final class PhoneSpeakInfo {
                 cloudStates: .shared,
                 keptBooks: .shared,
                 measuresFileSize: detail == .full,
+                fromReadingList: fromReadingList,
                 now: now
             )
             return (id: infoRow.id, subject: subject)

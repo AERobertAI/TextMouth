@@ -1091,8 +1091,9 @@ final class SettingsViewModel: ObservableObject {
             // more sum here takes the type checker past its time limit.
             + [BookExportPreferences.showInReaderToolbar.key, LibraryViewDefinitionStore.preference.key]
         // What a title's leading article does in the Library's lists
-        // (November 13, 2026), typed apart to keep the sum below quick.
-        let library: [String] = [LeadingArticles.preference.key]
+        // (November 13, 2026), and whether spreadsheets say their column
+        // names (FR58), typed apart to keep the sum below quick.
+        let library: [String] = [LeadingArticles.preference.key, SpreadsheetPreferences.namesColumns.key]
         return earlier + [BraillePreferences.table.key]
             + [BraillePreferences.fileCode.key]
             + library
@@ -1104,9 +1105,10 @@ final class SettingsViewModel: ObservableObject {
     /// The keys of the preferences other services keep that this model
     /// shows (the log location, the reader toolbar's Export button, the
     /// feed settings, the transcription settings, the braille table, the
-    /// braille file characters, and the Library's leading articles), whose
-    /// changes it announces wherever they are made, such as in config.json,
-    /// so the controls showing them, and the Library windows, follow.
+    /// braille file characters, the spreadsheets' column names, and the
+    /// Library's leading articles), whose changes it announces wherever they
+    /// are made, such as in config.json, so the controls showing them, and
+    /// the Library windows, follow.
     private static let shownServicePreferenceKeys = Set([
         LogLocation.preference.key,
         BookExportPreferences.showInReaderToolbar.key,
@@ -1115,6 +1117,7 @@ final class SettingsViewModel: ObservableObject {
         BraillePreferences.table.key,
         BraillePreferences.fileCode.key,
         LeadingArticles.preference.key,
+        SpreadsheetPreferences.namesColumns.key,
     ] + PicturePreferences.keys + FeedSettings.preferenceKeys)
 
     /// The language transcription uses (FR05), in Playback settings'
@@ -1192,6 +1195,19 @@ final class SettingsViewModel: ObservableObject {
             guard newValue != offerTranscriptionAfterImport else { return }
             objectWillChange.send()
             TranscriptionPreferences.offerAfterImport.write(newValue, to: preferences)
+        }
+    }
+
+    /// Whether a spreadsheet's cell is read after its column's name (FR58),
+    /// in Playback settings' Spreadsheets group. Imports and the library
+    /// read it from the store (`SpreadsheetPreferences.namesColumns`), and
+    /// config.json follows it through the observer below.
+    var namesSpreadsheetColumns: Bool {
+        get { SpreadsheetPreferences.namesColumns.read(from: preferences) }
+        set {
+            guard newValue != namesSpreadsheetColumns else { return }
+            objectWillChange.send()
+            SpreadsheetPreferences.namesColumns.write(newValue, to: preferences)
         }
     }
 
@@ -1346,6 +1362,8 @@ final class SettingsViewModel: ObservableObject {
         // Pictures: which descriptions are spoken, and the user's instructions.
         config.pictureReading = PicturePreferences.reading.read(from: preferences).rawValue
         config.pictureDescriptionInstructions = PicturePreferences.instructions.read(from: preferences)
+        // Spreadsheets: whether each cell follows its column's name.
+        config.namesSpreadsheetColumns = SpreadsheetPreferences.namesColumns.read(from: preferences)
         // This platform's own table, unless the file named one this platform lacks and the person has not changed the table
         // since (`holdBrailleTableThisPlatformLacks`): then the file's value is written back as it was.
         let ownTable = brailleTableForConfig
@@ -1453,6 +1471,7 @@ final class SettingsViewModel: ObservableObject {
         // without the key (nil) leaves them alone.
         adopt(SettingsPolicy.pictureReading.requestedValue(fromConfig: config.pictureReading), into: PicturePreferences.reading)
         adopt(config.pictureDescriptionInstructions.map(PictureInstructions.validated), into: PicturePreferences.instructions)
+        adopt(config.namesSpreadsheetColumns, into: SpreadsheetPreferences.namesColumns)
         // An empty or unknown table name leaves the current table alone; a
         // Mac table's value is taken without reading this Mac's tables
         // (review R3), and refused by name when it is used if the Mac lacks it.

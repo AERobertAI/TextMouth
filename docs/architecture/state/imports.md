@@ -154,7 +154,7 @@ If a folder question outlives the process, startup can report that result and ex
 Older records omit the field.
 
 ## Packages and originals
-<!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back, B141; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Services/LegacyBookMigration.swift -->
 
 Packages and originals: FileImportService.isBookPackage(_:) is the one test of the .tmb extension, shared by importFiles, importAndOpenFiles, and deleteOriginalFile(at:).
 `PackageFileNames.isKindlePageFile` excludes top-level .apnx files in any case from candidates for the book during take-back or adoption.
@@ -168,8 +168,11 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
   The check of a book imported from its folder reads every entry of the packed file (`PublicationFolder.contentHash(ofPackedFileAt:)`), which Cancel stops (see [Imports: eBraille books](imports-ebraille.md)).
 - listedBookID(for:) repairs a listing from a package only when it is the book's own package or the listing has none left, and any other copy opens the listed book and logs TMB_ID_LISTED.
 - reasonToKeepOriginal(at:) keeps an original that is a folder, inside a .tmb package, or inside the data directory (resolved links, compared by path component and without regard to case), logging ORIGINAL_KEPT.
-- stagedFileName(for:) stages a source named content.md, in any capitals, as "content (book)" with its own extension, so the text cache never replaces the book's file.
-  The legacy migration uses it too.
+- `stagedFileName(for:format:)` gives a source named `content.md`, in any capitals, the name `content (book)` with its own extension so the text cache never replaces it.
+  If the name begins with `content.md.`, the package copy gets the name `book` with the extension for its format so older versions of TextMouth can sync replacements.
+  For example, `content.md.edited.txt` becomes `book.txt` inside the package.
+  A move interrupted after saving the record can finish under the old name when the book ID, name and checksum agree.
+  If the loose original remains, the migration checks its bytes against the package copy before reusing that copy.
 - readableContent catches EditedTextKept, so a package whose record holds a taken edit imports with content.md as it is and the edit kept, and RemovedFromLibraryMarker carries editedText and textCacheFingerprint (decoded leniently) so a book added back keeps its edit.
   A marker without them keeps content.md as a content.md.edited- copy when reading the file would write other text there (BookTextEditWording.replaced, addBackNoCopyKept), and a copy that cannot be kept stops the reinstatement.
 

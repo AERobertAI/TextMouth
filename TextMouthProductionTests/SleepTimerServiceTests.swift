@@ -229,6 +229,9 @@ final class SleepTimerServiceTests: XCTestCase {
         for _ in 0..<235 { service._advanceCountdownForTesting() }
         XCTAssertEqual(service.formattedRemaining, "1:05")
 
+        // The digits are those of the interface's region, also after a switch of language (B152).
+        XCTAssertEqual(InterfaceLanguage.withScope(language: "ar", region: "EG") { service.formattedRemaining }, "١:٠٥")
+
         start(.endOfHeading)
         XCTAssertEqual(service.formattedRemaining, "End of heading")
         start(.endOfBook)

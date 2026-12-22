@@ -174,9 +174,14 @@ package struct EmphasizedText: Equatable, Sendable {
         while lower < upper, CharacterSet.whitespacesAndNewlines.contains(scalars[lower]) { lower += 1 }
         while upper > lower, CharacterSet.whitespacesAndNewlines.contains(scalars[upper - 1]) { upper -= 1 }
         guard lower > 0 || upper < scalars.count else { return self }
-        let kept = String(String.UnicodeScalarView(scalars[lower..<upper]))
-        let flags = hasEmphasis ? Array(emphasis[lower..<upper]) : []
-        return EmphasizedText(kept, emphasis: flags) ?? EmphasizedText(kept)
+        return slice(lower..<upper, scalars: scalars)
+    }
+
+    /// The scalars `range` of the text, with their emphasis. `scalars` are
+    /// all the text's, which a caller that takes many slices makes once.
+    package func slice(_ range: Range<Int>, scalars: [Unicode.Scalar]) -> EmphasizedText {
+        let part = String(String.UnicodeScalarView(scalars[range]))
+        return EmphasizedText(part, emphasis: hasEmphasis ? Array(emphasis[range]) : []) ?? EmphasizedText(part)
     }
 
     /// Whether scalars about to be added need entries in `emphasis`, called

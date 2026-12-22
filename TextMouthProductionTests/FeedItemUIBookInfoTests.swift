@@ -86,9 +86,23 @@ final class FeedItemUIBookInfoTests: XCTestCase {
             BookInfoDetail(label: "Author", value: "Wren Oduya"),
             BookInfoDetail(label: "Feed", value: "City Notes"),
             BookInfoDetail(label: "Format", value: "HTML"),
-            BookInfoDetail(label: "Word count", value: "1240"),
+            BookInfoDetail(label: "Word count", value: 1_240.interfaceFormatted()),
             BookInfoDetail(label: "Added", value: FeedWording.itemDate(Self.added)),
         ])
+    }
+
+    /// An article's word count is written as the library's own Book Info
+    /// writes a book's: in the interface's digits, its thousands marked (B94).
+    func testAnArticlesWordCountIsWrittenAsTheInterfaceWritesNumbers() {
+        var article = Self.article
+        article.totalWordCount = 1_240
+
+        for (language, region, shown) in [("en", "US", "1,240"), ("de", "DE", "1.240"), ("ar", "EG", "١٬٢٤٠")] {
+            let values = InterfaceLanguage.withScope(language: language, region: region) {
+                FeedItemBookInfoWording.details(of: article, info: .simple, feedTitle: "City Notes").map(\.value)
+            }
+            XCTAssertTrue(values.contains(shown), "\(language)_\(region): \(values)")
+        }
     }
 
     /// Under a Spanish interface every label of an episode's and an

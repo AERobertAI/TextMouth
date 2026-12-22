@@ -189,6 +189,12 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
     /// existed; it acts on books finished from the moment it is turned on,
     /// and takes off none already finished.
     var removesFinished: Bool { didSet { unreadable.choose(.bool(removesFinished), CodingKeys.removesFinished) } }
+    /// The voice, speed, and pitch the list keeps of its own (FR23), for the
+    /// books opened from it that keep none. Nil while they are switched off,
+    /// and then not written.
+    var playbackScope: PlaybackScope? {
+        didSet { unreadable.choose(playbackScope.map { SyncValueCoding.json($0) }, CodingKeys.playbackScope) }
+    }
     /// The keys of the list in library.json that this TextMouth does not
     /// know (V04, `UnknownKeys`), as an option a later TextMouth adds is,
     /// written back as they were; none in a list made here. It is not one
@@ -356,7 +362,7 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
     /// keeps the keys it does not know (`unknownKeys`), so that one keeps
     /// such an option through its saves.
     private enum CodingKeys: String, CodingKey {
-        case bookIDs, continuation, skipsFinished, removesFinished
+        case bookIDs, continuation, skipsFinished, removesFinished, playbackScope
     }
 
     /// Reads a saved list, leniently, so the list can never make the whole
@@ -389,11 +395,12 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
         continuation = try kept.read(Continuation.self, .continuation, in: container) ?? .playBookBelow
         skipsFinished = try kept.read(Bool.self, .skipsFinished, in: container) ?? true
         removesFinished = try kept.read(Bool.self, .removesFinished, in: container) ?? false
+        playbackScope = try kept.read(PlaybackScope.self, .playbackScope, in: container)
         unreadable = kept
     }
 
     /// Keep unreadable entries in their original slots as far as edits
-    /// permit. A sound list takes the original four-key encoding path.
+    /// permit. A sound list is written key by key, its scope only when set.
     func encode(to encoder: Encoder) throws {
         if let whole = unreadable.whole {
             // WithUnknownKeys may already have opened a keyed container
@@ -421,6 +428,7 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
         try unreadable.write(continuation, .continuation, to: &container)
         try unreadable.write(skipsFinished, .skipsFinished, to: &container)
         try unreadable.write(removesFinished, .removesFinished, to: &container)
+        try unreadable.write(playbackScope, .playbackScope, to: &container)
     }
 
     /// Keep each ID at its first position.

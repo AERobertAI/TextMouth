@@ -35,8 +35,8 @@ struct PhoneChoiceRow<ID: Hashable>: View {
         }
     }
 
-    /// Let iOS choose where to start. Choosing, cancelling and swiping the
-    /// sheet away all return to this button after its value has updated.
+    /// The list starts on the current choice (FR109). Choosing, cancelling and
+    /// swiping the sheet away all return to this button after its value has updated.
     var body: some View {
         Button {
             isChoosing = true
@@ -54,7 +54,6 @@ struct PhoneChoiceRow<ID: Hashable>: View {
             PhoneListFocus.focus(.button, state: $focus)
         }) {
             list
-                .environment(\.systemFocusOnArrival, true)
         }
     }
 }

@@ -323,10 +323,15 @@ final class FolderSettingsSheetTests: XCTestCase {
             ])
             XCTAssertEqual(popUps.first?.titleOfSelectedItem, "Use the global setting (Continue to Next Book)")
             // The checkbox, and no pre-download control: a folder's books
-            // are on this Mac already.
+            // are on this Mac already. After it, the two switches for a
+            // voice, speed, and pitch of the folder's own (FR23), off.
             let checkboxes = feedCheckboxes(in: hosting)
-            XCTAssertEqual(checkboxes.count, 1, "the Skip finished books checkbox alone")
-            XCTAssertEqual(checkboxes.first?.state, .on)
+            XCTAssertEqual(checkboxes.map(\.label), [
+                "Skip finished books",
+                "This folder has its own voice, speed, and pitch",
+                "This folder has its own audio speed and pitch",
+            ])
+            XCTAssertEqual(checkboxes.map(\.state), [.on, .off, .off])
 
             let controls = accessibleControls(in: hosting)
             let picker = controls.first { $0.role == .popUpButton && $0.label == "When a book ends" }

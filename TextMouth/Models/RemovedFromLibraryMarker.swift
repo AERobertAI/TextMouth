@@ -87,9 +87,9 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
     /// records none, and for a marker written before it was kept; a value
     /// that cannot be read is nil too, and never makes the marker unreadable.
     @LenientOptional var htmlReading: HTMLReading? = nil
-    /// How the book's tables were read (`Book.tableReading`, B26), so a book
-    /// added back from this marker reads its tables as it did, though its
-    /// content.md were gone, rather than as books did before B26, which
+    /// How the book's tables were read (`Book.tableReading`, B26, FR58), so
+    /// a book added back from this marker reads its tables as it did, though
+    /// its content.md were gone, rather than as books did before B26, which
     /// would change its text under the places it keeps. Nil for a book that
     /// records none, and for a marker written before it was kept; read as
     /// leniently as `htmlReading`.

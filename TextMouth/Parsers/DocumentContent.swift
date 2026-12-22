@@ -11,6 +11,12 @@ package struct DocumentContent {
     /// laid over `chapters`, which stay the audio's: what the reader shows
     /// while the book plays its audio. Nil for every other book.
     package var transcript: TranscriptText? = nil
+    /// For a spreadsheet's text just written with its columns' names, or
+    /// without them, over a text read the other way (FR58): where each place
+    /// of that text stands in this one, which `PlaceRelocator` carries the
+    /// book's places and an open reader's cursor by. Nil for every other
+    /// text, and once a reader shows it.
+    package var sheetCells: SheetCellMap? = nil
     /// The book's pages in book order, each break with its chapter's index in
     /// `chapters` (PG01), and a page after a chapter's last word moved to the
     /// next chapter's first (`pageBreaks(of:)`). Built once, here, because the
@@ -32,6 +38,14 @@ package struct DocumentContent {
             fromChapters: chapters,
             format: .txt
         )
+    }
+
+    /// This text as a reader keeps it, without the map its places were
+    /// carried by (`sheetCells`), which holds the text a second time.
+    package func withoutSheetCells() -> DocumentContent {
+        var content = self
+        content.sheetCells = nil
+        return content
     }
 
     /// The pages `chapters` hold, each with its chapter's index. A page
@@ -408,43 +422,26 @@ package struct HeadingSweep {
 // MARK: - Time Formatting Helper
 
 package enum TimeFormatting {
-    /// Format seconds to h:mm:ss or m:ss (for visual display)
+    /// Format seconds to h:mm:ss or m:ss (for visual display), in the
+    /// digits of the interface's region.
     package static func format(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
             // Translators: Shown in place of a time (hours, minutes and seconds) that is not a usable number, such as an enormous or missing length.
             return InterfaceText.line("timeFormatting.unknownLength", "Unknown")
         }
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-        if hours > 0 {
-            return "\(hours):" + String(format: "%02d:%02d", minutes, secs)
-        }
-        return String(format: "%d:%02d", minutes, secs)
+        return totalSeconds.interfaceClock()
     }
 
     /// Format seconds as spoken words for VoiceOver (e.g. "1 hour, 3 minutes, 45 seconds").
-    /// Omits zero-valued leading fields so "0:54:35" becomes "54 minutes, 35 seconds".
+    /// Omits zero-valued fields so "0:54:35" becomes "54 minutes, 35 seconds".
+    /// Each language joins the parts its own way (`Duration.interfaceWords(fractionDigits:)`),
+    /// and the audio editor says a length in the same words, with its tenths.
     package static func spoken(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
             // Translators: Spoken in place of a length of time that is not a usable number, such as an enormous or missing length.
             return InterfaceText.line("timeFormatting.spoken", "Unknown duration")
         }
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        var parts: [String] = []
-        if hours > 0 {
-            parts.append(CountWording.hours(hours))
-        }
-        if minutes > 0 {
-            parts.append(CountWording.minutes(minutes))
-        }
-        if secs > 0 || parts.isEmpty {
-            parts.append(CountWording.seconds(secs))
-        }
-        return parts.joined(separator: ", ")
+        return Duration.seconds(totalSeconds).interfaceWords()
     }
 
     /// External metadata and estimates can contain invalid or enormous values.

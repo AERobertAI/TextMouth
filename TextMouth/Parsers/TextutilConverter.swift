@@ -96,18 +96,16 @@ package enum TextutilConverter {
         /// unreadable file, but nothing was learned of this one, so a later
         /// launch reads it again (`ReaderRefusal`, B79).
         case didNotRun(TextutilInputFormat)
-        /// The watchdog stopped textutil, for this reason in words
-        /// (`WatchedProcess.KillReason.words`).
-        case stopped(reason: String)
+        /// The watchdog stopped textutil, for this reason.
+        case stopped(reason: StopReason)
 
         package var errorDescription: String? {
             switch self {
             case let .unreadable(format), let .didNotRun(format):
                 return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
             case let .stopped(reason):
-                // The reason is a clause in English (`KillReason.words`), which the debug log writes too.
-                // Translators: Why a document was refused at import: the program that reads it ran too long or used too much memory and was stopped. %@ is the reason, a clause in English that follows "because".
-                return InterfaceText.line("failure.stopped.document", "TextMouth stopped reading this document because \(reason).")
+                // Translators: Why a document was refused at import: the program that reads it ran too long or used too much memory and was stopped. %@ is the reason, a clause that follows "because", such as "it ran longer than 31 seconds".
+                return InterfaceText.line("failure.stopped.document", "TextMouth stopped reading this document because \(reason.clause).")
             }
         }
 
@@ -127,7 +125,7 @@ package enum TextutilConverter {
             case let .didNotRun(format):
                 return "textutil did not run properly, so this file was not read as \(format.logName)." // l10n: no (debug log)
             case let .stopped(reason):
-                return "TextMouth stopped reading this document because \(reason)." // l10n: no (debug log)
+                return "TextMouth stopped reading this document because \(reason.words)." // l10n: no (debug log)
             }
         }
     }

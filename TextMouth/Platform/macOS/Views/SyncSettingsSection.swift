@@ -110,12 +110,12 @@ struct SyncSettingsSection: View {
 
     /// The status line's sentence now.
     private var statusSentence: String {
-        SyncStatusLine.text(for: center.status, isPhone: false, time: Self.timeOfDay)
+        SyncStatusLine.text(for: center.status, isPhone: false)
     }
 
     /// The lines after it.
     private var details: [String] {
-        SyncStatusLine.detailLines(for: center.status, time: Self.timeOfDay, isPhone: false)
+        SyncStatusLine.detailLines(for: center.status, isPhone: false)
     }
 
     // MARK: - Choosing a Folder
@@ -135,11 +135,6 @@ struct SyncSettingsSection: View {
             prompt: title,
             directoryURL: nil
         )
-    }
-
-    /// A date as a time of day, as the system writes one: "9:41 AM".
-    static func timeOfDay(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
     }
 
     /// A command's title without the ellipsis that says a window follows.

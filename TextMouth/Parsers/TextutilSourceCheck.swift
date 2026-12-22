@@ -82,6 +82,23 @@ package enum TextutilSourceCheck {
         return index
     }
 
+    // MARK: - Markup under a package's name
+
+    /// The bytes that may stand before a document's first tag, besides white
+    /// space: a UTF-8 or UTF-16 byte-order mark, and the zero half of a
+    /// UTF-16 character.
+    private static let bytesBeforeMarkup: Set<UInt8> = [0xEF, 0xBB, 0xBF, 0xFE, 0xFF, 0x00]
+
+    /// Whether the file at `url` begins as markup: after an optional
+    /// byte-order mark and any white space, its first character is `<`. An
+    /// OpenDocument text saved as one flat XML file (`.fodt`) begins so, and
+    /// a package, which is a ZIP archive, never does. Reads at most the first
+    /// 64 bytes.
+    package static func beginsAsMarkup(_ url: URL) -> Bool {
+        guard let head = leadingBytes(of: url, count: 64) else { return false }
+        return head.first { !isWhiteSpace($0) && !bytesBeforeMarkup.contains($0) } == UInt8(ascii: "<")
+    }
+
     // MARK: - A Word 97-2003 document with a password
 
     /// The signature every compound file (the container of Word 97-2003

@@ -394,7 +394,7 @@ enum FeedEpisodeImporter {
         }
         byline.append(feed.title)
         if let published = item.published {
-            byline.append(published.formatted(date: .long, time: .omitted))
+            byline.append(published.interfaceFormatted(date: .long, time: .omitted))
         }
         return SavedArticleHTML.page(
             title: item.title,

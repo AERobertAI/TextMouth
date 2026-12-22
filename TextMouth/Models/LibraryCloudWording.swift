@@ -413,6 +413,21 @@ enum LibraryCloudWording {
         return SentenceWording.joined([state, downloadFirst(count: titles.count)])
     }
 
+    /// How many books were left out of work that reads the books' files and
+    /// never downloads one, such as Redo Text Extraction: "12 books in the
+    /// cloud were skipped."
+    static func booksSkipped(_ count: Int) -> String {
+        // Translators: Part of the message after Redo Text Extraction finished, or a scan of Find Duplicate Books by ISBN: books whose files are only in the cloud were left out. %lld is how many books.
+        InterfaceText.line("libraryViewModel.textReextractionOutcome.cloud", "\(number: count) books in the cloud were skipped.")
+    }
+
+    /// `result`, which ends with no full stop, followed by how many books
+    /// were skipped, when any were: "1 duplicate group found. 12 books in
+    /// the cloud were skipped."
+    static func result(_ result: String, skipping count: Int) -> String {
+        count > 0 ? SentenceWording.joined([fullStopped(result), booksSkipped(count)]) : result
+    }
+
     // MARK: - Helpers
 
     /// `sentences` joined into one announcement, followed by each distinct

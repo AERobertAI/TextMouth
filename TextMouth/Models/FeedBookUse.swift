@@ -76,6 +76,12 @@ enum FeedBookUse: Equatable, Sendable {
         InterfaceText.line("feedBookUse.deletingItsDownload", "deleting its download")
     }
 
+    /// The action Replace Existing (ST04) names in the clause.
+    static var replacingIt: String {
+        // Translators: What the listener tried, inside the sentence that says why Replace Existing waits: "is being transcribed, and replacing it now would lose the transcript". "It" is the book, the library's copy. Written as a phrase that can follow "and" and start a clause.
+        InterfaceText.line("feedBookUse.replacingIt", "replacing it")
+    }
+
     /// What the listener can do before trying again: "Close it", or "Wait
     /// until the transcription ends, or cancel it".
     var remedy: String {
@@ -117,6 +123,13 @@ enum FeedBookUse: Equatable, Sendable {
     static var tryAgain: String {
         // Translators: The next step after a refusal, when the listener repeats the command: "Close it, then try again." Written in lower case, without a full stop, to follow "then".
         InterfaceText.line("feedBookUse.tryAgain", "try again")
+    }
+
+    /// The end of a refusal that names its command again, by the name on its
+    /// button or in its menu: "choose Replace Existing again".
+    static func chooseAgain(_ command: String) -> String {
+        // Translators: The next step after a refusal that names the command the listener chose: "Close it, then choose Delete Feed… again." %@ is the command's name, such as Delete Feed… or Replace Existing. Lower case, without a full stop, to follow "then".
+        InterfaceText.line("feed.deleteFeedRefused.downloadInUse", "choose \(command) again")
     }
 }
 

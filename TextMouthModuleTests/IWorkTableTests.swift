@@ -423,6 +423,27 @@ final class IWorkTableTests: XCTestCase {
         XCTAssertEqual(try rows(extra), ["in"])
     }
 
+    /// In a book that names its columns (FR58) a Numbers table's cells follow
+    /// their columns' names; a table in a Pages document, which is no sheet,
+    /// reads as it always does.
+    func testColumnNamesInANumbersTable() throws {
+        let table = IWorkFixture.table(
+            base: 500, columns: 3,
+            tiles: [(0, [
+                IWorkFixture.row(0, [0: text(1), 2: text(2)], columns: 3),
+                IWorkFixture.row(1, [0: text(3), 2: text(4)], columns: 3),
+                IWorkFixture.row(2, [2: text(4)], columns: 3),
+            ])],
+            strings: [1: "Material", 2: "Amount", 3: "Linen", 4: "40 metres"]
+        )
+        let floating = IWorkFixtureObject(300, 10_012, [.message(1, [.int(1, 0), .message(4, [.reference(1, 500)])])])
+        try TableExtraction.$current.withValue(TableExtraction(reading: .columnNames)) {
+            XCTAssertEqual(try rows(table), ["Material, , Amount", "Material: Linen, Amount: 40 metres", "Amount: 40 metres"])
+            let inPages = try IWorkFixture.lines([IWorkFixtureObject(1, 10_000, [.reference(3, 300)]), floating] + table, expecting: .pages)
+            XCTAssertEqual(inPages.suffix(3), ["P: Material, , Amount", "P: Linen, , 40 metres", "P: , , 40 metres"])
+        }
+    }
+
     // MARK: - Limits
 
     /// A table with more rows than are read ends with the sentence that

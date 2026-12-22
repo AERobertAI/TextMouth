@@ -1,6 +1,6 @@
 import Foundation
 
-/// What saving a book's own settings as the global defaults copies (FR71):
+/// What saving a book's settings as the global defaults copies (FR71):
 /// the one rule for both kinds of book, which the Mac's playback bar and
 /// sheet and the iPhone's sheet all follow through
 /// `ReaderViewModel.saveSettingsToGlobal()`.
@@ -15,7 +15,9 @@ import Foundation
 ///   (`SettingsViewModel.defaultAudioPitch`). Its voice is not copied: an
 ///   audiobook has none.
 ///
-/// A field is nil where the book keeps nothing of its own, and the global
+/// Where the book keeps nothing of its own, what its feed, its folder, or the
+/// Reading List has set for it is copied (FR23), so what the listener hears
+/// becomes the default; a field is nil where neither sets one, and the global
 /// default is then left as it is.
 struct BookGlobalDefaults: Equatable {
     /// A text book's own voice identifier.
@@ -32,27 +34,30 @@ struct BookGlobalDefaults: Equatable {
     var audioPitch: Double?
 
     /// What `book` would make the defaults: its own settings of the kind its
-    /// format uses, and nothing of the other kind.
-    init(of book: Book) {
+    /// format uses, else those of the nearest of `layers`, the places around
+    /// it, and nothing of the other kind.
+    init(of book: Book, around layers: [PlaybackLayer] = []) {
+        let own = book.localVoiceSettings
+        let speed = own.speed ?? layers.nearest(\.speed)?.value
+        let pitch = own.pitch ?? layers.nearest(\.pitch)?.value
         if book.format.isAudio {
-            audioSpeed = book.localWPM.map { AudioSpeed.normalized($0) }
-            audioPitch = book.localPitch.map { AudioPitch.normalized($0) }
+            audioSpeed = speed.map { AudioSpeed.normalized($0) }
+            audioPitch = pitch.map { AudioPitch.normalized($0) }
         } else {
-            let own = book.localVoiceSettings
-            voiceID = own.voiceID
-            wordsPerMinute = own.wordsPerMinute
-            pitch = own.pitch
+            voiceID = own.voiceID ?? layers.nearest(\.voiceID)?.value
+            wordsPerMinute = speed
+            self.pitch = pitch
         }
     }
 
-    /// Whether the book has no setting of its own to save, so the command
+    /// Whether the book has nothing but the global settings, so the command
     /// has nothing to do (the playback bar leaves its button out then).
     var isEmpty: Bool {
         voiceID == nil && wordsPerMinute == nil && pitch == nil && audioSpeed == nil && audioPitch == nil
     }
 
-    /// Makes each setting the book has of its own the global one, leaving
-    /// the global settings it has none of as they are. `settings` clamps
+    /// Makes each setting the book has the global one, leaving the global
+    /// settings it follows as they are. `settings` clamps
     /// each value to its own range as it takes it.
     @MainActor
     func apply(to settings: SettingsViewModel) {

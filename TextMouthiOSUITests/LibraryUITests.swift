@@ -97,6 +97,20 @@ final class LibraryUITests: TextMouthUITestCase {
         try audit(app, screen: "Library with a book", informing: .dynamicType, accepting: Self.systemParts)
     }
 
+    /// While a book's audio is converted, the Library says so at its top (B146), in a card of two elements: a heading,
+    /// and how far the book has come, one element with its progress bar.
+    func testABookBeingConvertedShowsHowFarItHasCome() throws {
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_CONVERSION": "Harbor Dramas"])
+        XCTAssertTrue(app.staticTexts["Converting Audio"].appears(within: Self.patience), "No card:\n\(app.debugDescription)")
+        let elements = try elementsInOrder(of: app)
+        assertOrder(["Library", "Converting Audio", "Progress", "Settings"], in: elements)
+        XCTAssertEqual(
+            elements.filter { $0.label == "Progress" }.map(\.value), ["Converting audio: 0 of 12 tracks of “Harbor Dramas”"],
+            app.debugDescription
+        )
+        keepScreenshot(of: app, named: "Library, a book being converted")
+    }
+
     // MARK: - An Index That Can't Be Read (B98)
 
     /// The launch variable that has the library start with an index that can't be read (`PhoneLaunchRequest`).

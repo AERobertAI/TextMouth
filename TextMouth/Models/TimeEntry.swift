@@ -13,9 +13,14 @@ enum TimeEntry: Equatable {
     case problem(String)
 
     /// What a field holding nothing, or something that isn't a time, says.
+    /// Its examples are written as the audio editor writes a time and as the
+    /// region writes a decimal, so each is one the field takes.
     static var howToType: String {
-        // Translators: Shown or spoken when a time field holds nothing, or something that is not a time (Go to Time, Insert Silence, the reader's Go to Time). The examples are clock times and seconds.
-        InterfaceText.line("timeEntry.howToType", "Type a time, such as 12:04.3, 1:02:03, or 75.5.")
+        let minutes = AudioEditorWording.clock(724.3)
+        let hours = AudioEditorWording.clock(3_723)
+        let seconds = 75.5.interfaceFormatted(fractionDigits: 1)
+        // Translators: Shown or spoken when a time field holds nothing, or something that is not a time (Go to Time, Insert Silence, the reader's Go to Time). %1$@, %2$@ and %3$@ are example times, already written for the person's region: minutes and seconds such as 12:04.3, hours, minutes and seconds such as 1:02:03, and seconds such as 75.5.
+        return InterfaceText.line("timeEntry.howToType", "Type a time, such as \(minutes), \(hours), or \(seconds).")
     }
 
     /// What a time whose seconds, after minutes or hours, reach 60 says.
@@ -32,13 +37,14 @@ enum TimeEntry: Equatable {
 
     /// The time `text` names: seconds alone ("75.5", "3723"), minutes and
     /// seconds ("12:04.3", "62:03"), or hours, minutes, and seconds
-    /// ("1:02:03"), spaces ignored. Only the seconds may have a fraction;
+    /// ("1:02:03"), spaces ignored, with plain colons or the full-width ones a
+    /// Chinese or Japanese keyboard types. Only the seconds may have a fraction;
     /// minutes and seconds after a larger part are under 60, while the first
     /// part may be as large as it likes ("62:03" is 62 minutes, 3 seconds).
     static func reading(_ text: String) -> TimeEntry {
         // Normalize the whole clock so hours and minutes can use the same digits as the seconds.
         let compact = InterfaceLanguage.decimalInput(text.filter { !$0.isWhitespace })
-        let parts = compact.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let parts = compact.split(omittingEmptySubsequences: false) { ":：".contains($0) }.map(String.init)
         guard !compact.isEmpty, (1...3).contains(parts.count), let last = parts.last,
               let seconds = Double(last), seconds.isFinite, seconds >= 0,
               last.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else {

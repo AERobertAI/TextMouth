@@ -34,7 +34,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   The start and quarter announcements get no retry.
 
 ## Book content: PhonePassagePolicy
-<!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Move VoiceOver to the spoken paragraph, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift -->
+<!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Move VoiceOver to the spoken paragraph, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Phone/PhoneReaderSnapshot.swift, TextMouthiOSTests/PhoneBookTextViewTests.swift -->
 
 - `PhonePassagePolicy` decides what passage Book content holds and when it changes.
   It is a plain type, so the Mac's tests cover every rule.
@@ -61,7 +61,16 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - A move made while the book plays does not swap the text under a reader who has focus on it, unless Move VoiceOver to the spoken paragraph (once Follow in Braille) is on; both kinds of text read it from `FormattedTextFollowPolicy.movesVoiceOverPreference`.
     Paused, a move always shows.
   - The ten-second tick follows the book only while it plays and Book content has no focus, or Move VoiceOver to the spoken paragraph is on.
+  - A pause, and a text replaced while the book is open (edited, read again, or a transcript made, cleaned up, or deleted: `PhoneReaderSnapshot.textDigest`), change it only without focus.
+    Until focus leaves, the pages and places are those of the text VoiceOver is in (`PhoneBookTextView.shownContent`).
   - The book loading, focus leaving, and the listener's own request always change it.
+- An audiobook with a transcript shows the transcript, as on the Mac (`ReaderViewModel.shownText`).
+  - The passage begins at the transcript's own sentence (`transcriptSentenceStart`), since captions may have no mark at a sentence's end.
+  - Its place counts time, so a page turned and Listen from Here go to the time the sentence there was heard (`ReaderViewModel.cursor(atTextOffset:chapterIndex:of:in:)`).
+
+### Book content as one element
+<!-- id: phone-book-content-element; keys: one element, highlight, followInterval, tickPlan, height, SpokenSentencePolicy, touch scrolling; src: TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Phone/PhoneReaderControls.swift -->
+
 - Book content is one accessibility element (FR48), so a swipe passes the whole text; its rotor still moves by line, word, and character.
   - Its timer ticks each second (`followInterval`), and `tickPlan` says what a tick does: it asks for the 10-second refresh when due, and it moves the highlight when the place has moved.
   - The highlight is the sentence at the place (`SpokenSentencePolicy.spokenSentence`), as a background color only: nothing is posted to VoiceOver and no focus moves.
@@ -133,6 +142,18 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - `PhoneSettingsVoicePreview` asks `audioMayStart` first.
     It pauses the book only at the first of a run of previews, and resumes it once, when the last preview ends, is cancelled, is refused by the speech engine, or is stopped.
   - Settings and the reader's Voice sheet both use it.
+
+## PhoneFieldScrollView: a scrolling panel with a text field
+<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; status: incomplete; issues: B145; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
+
+A text field in a SwiftUI `ScrollView` can freeze the app for good as its keyboard opens, from iOS 26.2 on (B145, Apple's FB22832280).
+As the keyboard opens, UIKit holds Core Animation's lock and asks each view around the field for its next responder; a `ScrollView` waits there for SwiftUI's lock, which the thread drawing SwiftUI's animations may hold while it waits for Core Animation's.
+
+- On the iPhone the password panel and the audio editor's one-field questions (Go to Time, Insert Silence, Insert Chapter Marker) scroll in `PhoneFieldScrollView`, a plain list of one row, since a `List` or a `Form` answers at once.
+  Whether that ends the freeze is not shown yet: it waits for a run of the probe on GitHub.
+- `make lint-tests` refuses a text field in a `ScrollView` in the iPhone's code, and `KeyboardChainTests` checks that the containers it lets pass never wait.
+- `KeyboardFreezeProbeTests` opens the password prompt over and over with the freeze's moment forced, and runs only for a request sent by hand with `"keyboard_probe"`, the seconds for each test (10 to 230).
+  A freeze ends the test host, so it reads as a crashed test; the probe's lines begin with `KEYBOARDPROBE`.
 
 ## PhoneTextStyle: the phone's text at full contrast
 <!-- id: phone-text-style; keys: contrast, accessibility audit, Dynamic Type, secondary gray, tint, PhoneTextColor; src: TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryRowViews.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->

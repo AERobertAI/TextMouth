@@ -333,6 +333,10 @@ final class ReaderViewModel: ObservableObject {
     /// the request to play it: a later move from this reader cancels it
     /// within that span, as the last move wins (`cancelPendingMoves()`).
     var askedMove: AskedMove?
+    /// Whether the book has been started in this reader. Its first start is
+    /// the listener's choice of this book over any other (`claimPlayback()`),
+    /// unless a finished book went on to it (`claimAutoplayRequest()`).
+    var hasBeenStarted = false
     /// The sleep timer's expiry count as a move that carries a timer was
     /// announced (`SleepTimerService.expiryCount`), nil for a move that carries
     /// none: the ask drops the move if the timer ran out since.
@@ -354,7 +358,17 @@ final class ReaderViewModel: ObservableObject {
     /// reached through the list by a book that continued to it. Nil while it
     /// does not, as for a book opened any other way, even one in the list.
     /// Set only by ReaderViewModel+ReadingList.
-    @Published var readingListPlace: ReadingListPlace?
+    @Published var readingListPlace: ReadingListPlace? {
+        didSet {
+            // The list's own voice, speed, and pitch count only while the
+            // book is read from it (FR23).
+            if (oldValue == nil) != (readingListPlace == nil) { followPlaybackPlaces() }
+        }
+    }
+    /// The places around the book whose own voice, speed, and pitch count for
+    /// it, nearest first (FR23); none while no feed, folder, or list has any.
+    /// Set only by ReaderViewModel+PlaybackScope.
+    @Published var playbackLayers: [PlaybackLayer] = []
     /// Whether this reader has told the library that it rests on its finished
     /// book, read from the reading list, so a finished book the list is to
     /// drop stays on it until this reader moves on or closes
@@ -963,14 +977,17 @@ final class ReaderViewModel: ObservableObject {
             currentCharacterOffset = pos.characterOffset
         }
 
-        // Apply per-book voice/speed/pitch overrides (never an audio multiplier)
-        applyLocalSpeechOverrides()
-
         setupCallbacks()
         setupNotifications()
         observeSpokenAudioSettings()
         observeLibraryUpdates()
         observeReadingList()
+        // Once the list is claimed, whose own settings may count.
+        libraryViewModel.playbackScopes.$places
+            .sink { [weak self] in self?.followPlaybackPlaces($0) }
+            .store(in: &cancellables)
+        // Apply per-book voice/speed/pitch overrides (never an audio multiplier)
+        applyLocalSpeechOverrides()
         observeSyncedReadingStates()
         observeLibrarySearchJumps()
         observeSleepTimerHandOvers()
@@ -982,11 +999,12 @@ final class ReaderViewModel: ObservableObject {
             setupAudioCallbacks()
             // Audio books keep their multiplier in `localWPM`. Restore it
             // clamped and snapped, exactly as the player and estimates use it;
-            // a book with none follows the global default (FR71). The pitch,
+            // a book with none follows its feed's, its folder's, or the
+            // Reading List's (FR23), or the global default (FR71). The pitch,
             // kept in `localPitch`, likewise (FR81): the player keeps it for
             // every file it loads.
-            audioSpeed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
-            audioPitch = book.effectiveAudioPitch(fallback: settingsViewModel.defaultAudioPitch)
+            audioSpeed = audioSpeedInForce
+            audioPitch = audioPitchInForce
             audioPlaybackService.setPitch(audioPitch)
         }
 
@@ -1176,10 +1194,6 @@ final class ReaderViewModel: ObservableObject {
 
     var formattedTimeRemaining: String {
         TimeFormatting.format(timeRemaining)
-    }
-
-    var formattedPercentComplete: String {
-        String(format: "%.1f%%", percentComplete)
     }
 
     /// Time estimate for a specific heading (time from heading start to next
@@ -1736,7 +1750,12 @@ final class ReaderViewModel: ObservableObject {
                 book.takeMovedPlaces(original: moved.original, moved: moved.moved)
             }
             let before = book.relocatablePlaces
-            if let outcome = PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date()) {
+            // A spreadsheet's place another device saved in the other reading
+            // of its rows goes with its cell (FR58): only then is the file read.
+            let outcome = PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date()) {
+                MarkdownCacheService.sheetCells(of: book, in: analysis.content)
+            }
+            if let outcome {
                 // Said only when the places changed: a book whose only
                 // place stays as saved (nothing finds it) logs nothing at
                 // each open.
@@ -1946,7 +1965,7 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
-        errorMessage = error.localizedDescription
+        errorMessage = loadFailureMessage(for: error, readFrom: filePath)
         isLoading = false
         loadHeldByTextEdit = error is BookTextEditPending
         // A book that cannot load cannot play for a finished
@@ -2393,8 +2412,10 @@ final class ReaderViewModel: ObservableObject {
         TimeFormatting.format(displayTimeRemaining)
     }
 
+    /// The status row's percent, in the region's form: "47.0%" in the United
+    /// States, "47,0 %" in Germany.
     var displayFormattedPercentComplete: String {
-        String(format: "%.1f%%", displayPercentComplete)
+        ReaderTimeWording.shownPercent(displayPercentComplete, fractionDigits: 1)
     }
 
     // MARK: - Position Saving
@@ -2557,6 +2578,11 @@ final class ReaderViewModel: ObservableObject {
         nextEpisodeWait = nil
         // Nor does it look any further for a Search Library match that moved.
         cancelLibraryJumpSearch()
+        // Nor does the book play, when it is next opened, for a sleep timer
+        // set while it loaded here (B148). First, while the request is held:
+        // let go, one too old to be found could be held again by a later
+        // opening's download, and claimed.
+        withdrawPlayForSleepTimer()
         // A download the reader waits for is stopped, and the book's state
         // found afterwards recorded for the library list (FR02).
         endCloudWorkForClose()

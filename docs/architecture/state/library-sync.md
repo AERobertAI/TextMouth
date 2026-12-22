@@ -136,6 +136,7 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
   A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
 - A book new to a device takes the winners as its first reading (`setSharedValues`).
   A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
+  A spreadsheet's column names never replace a text edited on this device, and a book being edited waits (FR58).
   The key is applied only once the book follows it, and a busy book is tried at the next sync.
   A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).

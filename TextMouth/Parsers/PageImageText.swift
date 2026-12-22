@@ -43,23 +43,16 @@ package enum PageImageText {
     /// margin from one line to the next.
     package static let paragraphIndent: CGFloat = 0.02
 
-    /// How near in height, as a share of the picture's height, two lines
-    /// must be to stand on one row, as the reading order judges it
-    /// (`VisionTextRecognition`): a menu's dish and its price.
-    package static let sameRow: CGFloat = 0.01
-
     /// The paragraphs of `lines`, given in reading order: each a run of
     /// lines, trimmed, with empty lines left out. A line begins a new
     /// paragraph when it stands below the line before it by more than
     /// `paragraphGap` of the page's usual line height, or when it begins
     /// more than `paragraphIndent` further right than its paragraph's lines
     /// and the line before it ends a sentence. A line on the same row as the
-    /// one before it (`sameRow`) always joins it.
+    /// one before it (`RecognizedTextLine.isOnRow(of:)`) always joins it. A
+    /// page that leans in the picture is measured as if it were level.
     package static func paragraphs(of lines: [RecognizedTextLine]) -> [[String]] {
-        let kept = lines.compactMap { line -> RecognizedTextLine? in
-            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : RecognizedTextLine(text: text, normalizedBounds: line.normalizedBounds)
-        }
+        let kept = RecognizedTextLine.levelled(trimmed(lines))
         guard let first = kept.first else { return [] }
         let lineHeight = medianHeight(of: kept)
 
@@ -71,7 +64,7 @@ package enum PageImageText {
         for line in kept.dropFirst() {
             let above = previous.normalizedBounds
             let bounds = line.normalizedBounds
-            let onSameRow = abs(above.midY - bounds.midY) <= sameRow
+            let onSameRow = line.isOnRow(of: previous)
             let gap = above.minY - bounds.maxY
             let afterGap = !onSameRow && gap > paragraphGap * lineHeight
             let indented = !onSameRow && bounds.minX - paragraphLeft > paragraphIndent && mayEndParagraph(previous.text)
@@ -85,6 +78,16 @@ package enum PageImageText {
             previous = line
         }
         return paragraphs
+    }
+
+    /// `lines` with the white space around their text left out, and those
+    /// with no more than that.
+    static func trimmed(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+        lines.compactMap { line in
+            var line = line
+            line.text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return line.text.isEmpty ? nil : line
+        }
     }
 
     /// The middle of the lines' heights: the page's usual line height, which

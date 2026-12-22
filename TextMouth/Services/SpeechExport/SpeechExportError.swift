@@ -58,7 +58,7 @@ enum SpeechExportError: LocalizedError, Equatable {
             return InterfaceText.line("speechExportError.noVoice", "No voice is installed. Add one in System Settings, Accessibility, Spoken Content, then export again.")
         case .notEnoughSpace(let needed):
             // Translators: Why a spoken audio export was refused: the disk is too full. %1$@ is the space the export needs and %2$@ the space TextMouth always keeps free, each a size such as 1 GB.
-            return InterfaceText.line("speechExportError.notEnoughSpace", "The disk lacks room: this needs about \(Self.size(needed)), and TextMouth keeps \(Self.size(ArchiveLimits.standard.freeSpaceReserve)) free. Free some space, then export again.")
+            return InterfaceText.line("speechExportError.notEnoughSpace", "The disk lacks room: this needs about \(needed.interfaceFileSize()), and TextMouth keeps \(ArchiveLimits.standard.freeSpaceReserve.interfaceFileSize()) free. Free some space, then export again.")
         case .busy:
             // Translators: Why a spoken audio export was refused: another one is running.
             return InterfaceText.line("speechExportError.busy", "TextMouth exports one spoken audio file at a time. Export this once the current one has finished.")
@@ -69,11 +69,5 @@ enum SpeechExportError: LocalizedError, Equatable {
             // Translators: Why a spoken audio export was refused: the book's headings changed after the Export dialog opened.
             return InterfaceText.line("speechExportError.headingsChanged", "The book's headings changed after the dialog opened. Reopen it and choose the range again.")
         }
-    }
-
-    /// `bytes` as the Finder shows a file's size ("1 GB"), in the
-    /// listener's own language.
-    private static func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }

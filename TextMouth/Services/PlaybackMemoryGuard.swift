@@ -27,9 +27,19 @@ enum MemoryFootprint {
     }
 
     /// `bytes` in gigabytes of 1,024 megabytes, to one decimal place, as the
-    /// listener is told it: "6.1".
+    /// listener is told it, in the region's form: "6.1", or "6,1".
     static func gigabytes(_ bytes: UInt64) -> String {
-        String(format: "%.1f", Double(bytes) / Double(1 << 30))
+        inGigabytes(bytes).interfaceFormatted(fractionDigits: 1)
+    }
+
+    /// The same number for the debug log, which writes a point everywhere.
+    static func loggedGigabytes(_ bytes: UInt64) -> String {
+        String(format: "%.1f", inGigabytes(bytes))
+    }
+
+    /// `bytes` in gigabytes of 1,024 megabytes.
+    private static func inGigabytes(_ bytes: UInt64) -> Double {
+        Double(bytes) / Double(1 << 30)
     }
 }
 
@@ -186,9 +196,9 @@ struct MemoryQuitMarker: Codable, Equatable, Sendable {
     /// was playing. Your place was saved."
     ///
     /// - Parameters:
-    ///   - locale: The locale the date is written in: the listener's own.
+    ///   - locale: The locale the date is written in: the interface's.
     ///   - timeZone: The time zone it is written in: the Mac's.
-    func announcement(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+    func announcement(locale: Locale = InterfaceLanguage.current.locale, timeZone: TimeZone = .current) -> String {
         var style = Date.FormatStyle(date: .long, time: .shortened)
         style.locale = locale
         style.timeZone = timeZone
@@ -679,7 +689,7 @@ private final class MemoryWatch: Sendable {
         case .stopPlayback(let footprint):
             DiagnosticLog.event(
                 .playback,
-                "AUDIO_MEMORY_RUNAWAY: footprint=\(footprint) bytes (\(MemoryFootprint.gigabytes(footprint)) GB) "
+                "AUDIO_MEMORY_RUNAWAY: footprint=\(footprint) bytes (\(MemoryFootprint.loggedGigabytes(footprint)) GB) "
                     + "while audio played; stopping playback"
             )
             Task { @MainActor in
@@ -688,7 +698,7 @@ private final class MemoryWatch: Sendable {
         case .saveAndQuit(let footprint):
             DiagnosticLog.event(
                 .playback,
-                "AUDIO_MEMORY_RUNAWAY: footprint=\(footprint) bytes (\(MemoryFootprint.gigabytes(footprint)) GB); "
+                "AUDIO_MEMORY_RUNAWAY: footprint=\(footprint) bytes (\(MemoryFootprint.loggedGigabytes(footprint)) GB); "
                     + "saving and quitting to protect the Mac"
             )
             quit(footprint: footprint, title: title, wasNothingPlaying: wasNothingPlaying, through: mainGuard)

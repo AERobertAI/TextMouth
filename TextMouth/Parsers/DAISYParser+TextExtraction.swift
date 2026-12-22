@@ -71,7 +71,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// marks would be read as words in the middle of a line: headings,
     /// lists, quotations, rules, and tables. A table cell holding one stands
     /// apart from its row's other words (B26, `TableRowMarkdown`), as the
-    /// HTML converter's does (`HTMLReadingText.cellReading(of:)`).
+    /// HTML converter's does (`HTMLReadingText.ownLineTags`).
     private static let ownLineElements: Set<String> = [
         "doctitle", "h1", "h2", "h3", "h4", "h5", "h6", "hd", "list", "blockquote", "hr", "table",
     ]
