@@ -450,6 +450,13 @@ class TextMouthUITestCase: XCTestCase {
         return swipes
     }
 
+    /// Swipes the list on screen to `row`, toward its end or its start, and on until the whole row stands below the screen's bar, for
+    /// a press or a look at it. Fails, with the tree, when the list has no such row (`scrollToTheRun`).
+    func swipe(to row: XCUIElement, towardTheEnd: Bool, in app: XCUIApplication) throws {
+        try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd) { row.exists && row.isHittable }
+        try scrollToTheRun(from: row, through: row, in: app)
+    }
+
     /// Scrolls the list on screen until the run of rows from `first` through `last` shows whole below its bar, so that one snapshot
     /// (`elementsInOrder`) holds every row between them. A list makes its rows lazily: one swipe stopped as soon as `first`
     /// could be touched could leave the rows under it unmade, because where a swipe's momentum ends moves with anything

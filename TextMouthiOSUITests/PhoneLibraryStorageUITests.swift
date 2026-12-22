@@ -49,11 +49,17 @@ extension TextMouthUITestCase {
         }
     }
 
+    /// Swipes Settings, which is showing, to `row`, wherever the list stands, until all of it is clear of the bar.
+    func swipeSettings(to row: XCUIElement, in app: XCUIApplication) throws {
+        try swipeThroughSettings(of: app) { row.exists && row.isHittable }
+        try scrollToTheRun(from: row, through: row, in: app)
+    }
+
     /// Swipes Settings, which is showing, to the button labeled `label`, and
     /// presses it until `expected` shows.
     func pressInSettings(_ label: String, until expected: XCUIElement, in app: XCUIApplication) throws {
         let button = app.buttons[label]
-        try swipeThroughSettings(of: app) { button.exists && button.isHittable }
+        try swipeSettings(to: button, in: app)
         tap(button, until: expected, in: app, what: label)
     }
 
@@ -131,11 +137,11 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
 
         let copies = scanByAuthor(in: app)
         let copy = copies.element(boundBy: 0)
-        try swipeThroughTheList(of: app, towardTheEnd: true) { copy.exists && copy.isHittable }
+        try swipe(to: copy, towardTheEnd: true, in: app)
         press(switch: copy, expecting: true, in: app)
         let delete = app.buttons[StorageScreen.deleteSelected]
         let question = app.alerts[StorageScreen.deleteQuestion]
-        try swipeThroughTheList(of: app, towardTheEnd: false) { delete.exists && delete.isHittable }
+        try swipe(to: delete, towardTheEnd: false, in: app)
         tap(delete, until: question, in: app, what: StorageScreen.deleteSelected)
         assertOffersCancel(and: StorageScreen.deleteAnswer, in: question)
         keepScreenshot(of: app, named: "Find Duplicate Books, its question")
@@ -241,8 +247,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
 
         let added = app.buttons["Kitchen: \(chain)"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { added.exists && added.isHittable }
-        XCTAssertTrue(added.exists, "No row for the preset as typed:\n\(app.debugDescription)")
+        try swipe(to: added, towardTheEnd: true, in: app)
         added.press(forDuration: 1.2)
         let delete = app.buttons["Delete"]
         XCTAssertTrue(delete.waitForExistence(timeout: Self.patience), "The row's menu has no Delete:\n\(app.debugDescription)")
@@ -251,7 +256,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
 
         let reset = app.buttons[StorageScreen.resetPresets]
         let question = app.alerts[StorageScreen.resetPresets]
-        try swipeThroughTheList(of: app, towardTheEnd: false) { reset.exists && reset.isHittable }
+        try swipe(to: reset, towardTheEnd: false, in: app)
         tap(reset, until: question, in: app, what: StorageScreen.resetPresets)
         assertOffersCancel(and: StorageScreen.resetPresets, in: question)
         question.buttons["Cancel"].tap()

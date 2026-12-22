@@ -104,10 +104,10 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         try openTheFinderWithTwoBooksByOneAuthor(in: app)
         let copy = scanByAuthor(in: app).element(boundBy: 0)
-        try swipeThroughTheList(of: app, towardTheEnd: true) { copy.exists && copy.isHittable }
+        try swipe(to: copy, towardTheEnd: true, in: app)
         press(switch: copy, expecting: true, in: app)
         let delete = app.buttons[StorageScreen.deleteSelected]
-        try swipeThroughTheList(of: app, towardTheEnd: false) { delete.exists && delete.isHittable }
+        try swipe(to: delete, towardTheEnd: false, in: app)
 
         let record = try turnOnVoiceOver(at: "duplicates")
         let question = app.alerts[StorageScreen.deleteQuestion]
@@ -187,7 +187,7 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         openSettings(in: app)
         let redo = app.buttons[StorageScreen.redoExtraction]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { redo.exists && redo.isHittable }
+        try swipe(to: redo, towardTheEnd: true, in: app)
 
         let record = try turnOnVoiceOver(at: "redo")
         let question = app.alerts[StorageScreen.redoQuestion]

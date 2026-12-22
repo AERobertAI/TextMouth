@@ -13,12 +13,11 @@ extension TextMouthUITestCase {
     /// Opens Settings from the library of `app`, swipes up until the Text
     /// row can be touched, and presses it, leaving the Text screen open
     /// (DR32). The swipes stop at the row or at the list's end, never at a
-    /// count (`swipeThroughTheList`). Nothing here makes sound.
+    /// count (`swipe(to:towardTheEnd:in:)`). Nothing here makes sound.
     func openTheTextScreen(in app: XCUIApplication) throws {
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let row = app.buttons["Text"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
-        XCTAssertTrue(row.exists && row.isHittable, "No Text row in Settings:\n\(app.debugDescription)")
+        try swipe(to: row, towardTheEnd: true, in: app)
         tap(row, until: app.navigationBars["Text"], in: app, what: "the Text row")
     }
 }

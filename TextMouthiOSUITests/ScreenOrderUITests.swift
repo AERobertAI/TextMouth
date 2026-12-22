@@ -297,8 +297,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let row = app.buttons["List and download"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
-        XCTAssertTrue(row.exists && row.isHittable, "No List and download row:\n\(app.debugDescription)")
+        try swipe(to: row, towardTheEnd: true, in: app)
         let standard = "Every item listed, newest 5 downloaded"
         XCTAssertEqual(row.value as? String, standard, "The row does not say the choice in force as its value")
 
@@ -327,8 +326,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         XCTAssertEqual(row.value as? String, standard, "Cancel changed the choice")
 
         let cellular = app.switches["Download on cellular"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { cellular.exists && cellular.isHittable }
-        XCTAssertTrue(cellular.exists, "No Download on cellular switch:\n\(app.debugDescription)")
+        try swipe(to: cellular, towardTheEnd: true, in: app)
         XCTAssertEqual(cellular.value as? String, "0", "Download on cellular is on before the listener turned it on")
         keepScreenshot(of: app, named: "Settings, Feeds")
     }
