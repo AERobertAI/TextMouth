@@ -56,17 +56,18 @@ final class FrontWindowKind: ObservableObject {
 
     /// Takes the kind of the window now in front, published when it changed.
     ///
-    /// The menus' items give up their keys to a panel or an alert at once,
-    /// though an item keeps its key until its menu is asked: the event
-    /// monitor asks at a key press
+    /// The menus' items give their keys up to a panel or an alert at once, and
+    /// have them back once it has gone, though SwiftUI leaves an item as it is
+    /// until its menu is asked. The event monitor asks at a key press
     /// (`KeyboardShortcutManager.handleKeyEvent(_:before:)`), but an Open or
     /// Save panel runs in a process of its own, whose keys may come to the
     /// menus without passing the monitor.
     func refresh() {
+        let before = kind
         let current = Self.kind(of: frontWindow())
-        guard current != kind else { return }
+        guard current != before else { return }
         kind = current
-        if current == .panelOrAlert {
+        if [before, current].contains(.panelOrAlert) {
             bringMenusUpToDate()
         }
     }
