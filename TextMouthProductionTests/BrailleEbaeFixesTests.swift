@@ -281,6 +281,41 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    // MARK: - Initials
+
+    /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
+    /// are the same cells, and liblouis read the word (DR12): "to More. Waldman". What
+    /// stands around it tells: a name or a word in lowercase after it, a comma, a number,
+    /// or a sentence that has not ended.
+    func testAnInitialIsNoWord() throws {
+        try assertFixed([
+            ("6,M4 ,WALDMAN", "to M. Waldman"), (",M4 ,KREMPE 0 A LL MAN", "M. Krempe was a little man"), ("8,J4 ,MORGAN CAME40", "\"J. Morgan came.\""),
+            (",J4 ,R4 ,R4 ,TOLKI5", "J. R. R. Tolkien"), (",GEORGE ,W4 ,BU% WON", "George W. Bush won"), (",MR4 ,K4 SD", "Mr. K. said"), (",MR4 ,K4 0 9", "Mr. K. was in"),
+            ("VITAM9 ,C4 ,! RE/", "vitamin C. The rest"), (",SMI?1 ,J41 &", "Smith, J., and"), (",SMI?1 ,J4 ,!", "Smith, J. The"),
+            (",T4 ,S4 ,ELIOT WROTE", "T. S. Eliot wrote"), ("X 0 ,R4 ,WALTON", "it was R. Walton"),
+            (",GEORGE ,W41 :O", "George W., who"), (",MR4 ,K4 ,HE SD", "Mr. K. He said"), ("8,J4 0 9", "\"J. was in"), (",ROME 6,C4 ,HE", "Rome to C. He"),
+        ])
+    }
+
+    /// An outline's letter begins its paragraph, and an abbreviation stands before a
+    /// number, after a bracket, or beside another one; "b. A tree" read "but. A tree".
+    func testAnOutlinesLetterIsNoWord() throws {
+        try assertFixed([
+            ("B4 ,A TREE", "b. A tree"), ("C4 A TREE", "c. a tree"), ("SEE P4 #AB", "see p. 12"), ("7C4 #AHEJ7", "(c. 1850)"), ("CATS1 E4 G4 L[NS", "cats, e. g. lowns"),
+            ("X 7C4 ,A7", "it (c. A)"),
+        ])
+    }
+
+    /// The same cells are the word where a sentence ends with it, or it is a sentence.
+    func testAWordsignBeforeAFullStopIsStillAWord() throws {
+        try assertUnchanged([
+            (",HE WANT$ M4 ,HE CD4", "He wanted more. He could."), (",I SAW ,W4 ,! MAN", "I saw Will. The man"), ("SIR ,?OMAS ,M4 ,HE", "sir Thomas More. He"),
+            ("8,S40 HE SD", "\"So.\" he said"), (",G4 ,G4 ,G4", "Go. Go. Go."), (",IF Y C4", "If you can."), ("GD Z Y4 #C M5", "good as you. 3 men"),
+            (",! ,WAY ,Y ,L4 ,X", "The Way You Like. It"), ("!Y 7 N4 ,X", "they were not. It"), (",G4 ,L1VE ME4", "Go. Leave me."), (",Q4 ,% WE8", "Quite. Shall we?"),
+            (",G4 #C M5", "Go. 3 men"), ("S ,M4 ,HE", "so More. He"), ("8X IS F40 N4 ,X", "\"it is from.\" not. It"),
+        ])
+    }
+
     // MARK: - Marks that end a word
 
     /// No word of one lower sign touches a dash (the NLS manual, 7.2a), so what stands

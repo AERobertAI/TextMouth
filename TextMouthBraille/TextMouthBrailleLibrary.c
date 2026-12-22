@@ -1135,6 +1135,34 @@ typedef struct {
 	int mu;
 } ebae_signs;
 
+/* The first cell of the word that begins at `cells[i]` after the marks that open it.
+   A word of nothing else is "were" ⠶ or "his" ⠦, and begins with its first cell. */
+static int
+skip_opening_marks(const widechar *cells, int i, int end) {
+	int first = i;
+	while (first < end && is_leading_mark(cells[first])) first++;
+	return first < end && cells[first] != CELL_BLANK ? first : i;
+}
+
+/* The first cell of the word before the one that begins at `cells[start]`
+   (`skip_opening_marks`); `*end` is set to the cell after that word, and is the same
+   one where there is none. */
+static int
+word_before(const widechar *cells, int start, int *end) {
+	int first;
+	while (start > 0 && cells[start - 1] == CELL_BLANK) start--;
+	*end = first = start;
+	while (first > 0 && cells[first - 1] != CELL_BLANK) first--;
+	return skip_opening_marks(cells, first, start);
+}
+
+/* The same of the word after the one that ends at `cells[end]`; `n` where there is none. */
+static int
+word_after(const widechar *cells, int end, int n) {
+	while (end < n && cells[end] == CELL_BLANK) end++;
+	return skip_opening_marks(cells, end, n);
+}
+
 /*
  * Whether the word of `cells[0..end)` that holds the cell `at` follows a
  * number: the blank-delimited word before it begins with the number sign ⠼,
@@ -1142,16 +1170,10 @@ typedef struct {
  */
 static int
 follows_number(const widechar *cells, int at) {
-	int start = at;
-	int end;
-	while (start > 0 && cells[start - 1] != CELL_BLANK) start--;
-	end = start;
-	while (end > 0 && cells[end - 1] == CELL_BLANK) end--;
-	if (end == start) return 0;
-	start = end;
-	while (start > 0 && cells[start - 1] != CELL_BLANK) start--;
-	while (start < end && is_leading_mark(cells[start])) start++;
-	return start < end && cells[start] == CELL_3456;
+	int first, end;
+	while (at > 0 && cells[at - 1] != CELL_BLANK) at--;
+	first = word_before(cells, at, &end);
+	return first < end && cells[first] == CELL_3456;
 }
 
 /*
@@ -2315,6 +2337,9 @@ reads_signed_numbers(const char *table) {
  * - "be" ⠆ after an opening parenthesis ⠶: the table reads the two cells as
  *   "}", so "(because it" came back "}can it". It is spelled out, with the
  *   rest of a shortform that begins with it.
+ * - A letter with a full stop: the table reads the word that the letter stands for,
+ *   "to M. Waldman" as "to More. Waldman". Where the words around it say that it
+ *   is a letter (`is_initial`), it gets a letter sign.
  * - A contraction before an apostrophe, "friend's" ⠋⠗⠄⠎: the table reads its
  *   letters, "fr's". It is spelled out (`spell_before_apostrophe`).
  * - ⠆⠋ and ⠆⠎ inside a word, "before" and "beside", or "be" and a letter: the
@@ -2375,31 +2400,32 @@ split_word_signs(const widechar *cells, int start, int lead, int end, cell_list 
    `cells[0..n)` begins with a capital sign, after any marks that open it. */
 static int
 next_word_is_capitalized(const widechar *cells, int end, int n) {
-	int i = end;
-	while (i < n && cells[i] == CELL_BLANK) i++;
-	while (i < n && is_leading_mark(cells[i])) i++;
-	return i < n && cells[i] == CELL_6;
+	int next = word_after(cells, end, n);
+	return next < n && cells[next] == CELL_6;
 }
 
-/*
- * Whether the word before the one at `cells[start]` is capitalized (its
- * first cell, after the marks that open it, is a capital sign) and does not
- * end a sentence (its last cell, before closing marks, is no period ⠲,
- * exclamation mark ⠖, or question mark ⠦). 0 when no word is before it.
- */
+/* Whether a sentence ends with the word `cells[first..end)`, or there is no word:
+   its last cell, before closing quotation marks and parentheses, is a period ⠲, an
+   exclamation mark ⠖, or a question mark ⠦, or TextMouth's own cell of one. One cell
+   alone is a word, "was" ⠴ or "his" ⠦. */
+static int
+ends_sentence(const widechar *cells, int first, int end) {
+	widechar mark = CELL_BLANK;
+	if (end - first == 1) return 0;
+	for (; end > first; end--) {
+		mark = (widechar)(cells[end - 1] & ~OWN_DOTS);
+		if (mark != CELL_356 && mark != CELL_2356) break;
+	}
+	return end == first || mark == CELL_256 || mark == CELL_235 || mark == CELL_236;
+}
+
+/* Whether the word before the one at `cells[start]` is capitalized and ends no
+   sentence. 0 when no word is before it. */
 static int
 follows_unfinished_capitalized_word(const widechar *cells, int start) {
-	int end = start;
-	int first;
-	while (end > 0 && cells[end - 1] == CELL_BLANK) end--;
-	if (end == start || end == 0) return 0;
-	first = end;
-	while (first > 0 && cells[first - 1] != CELL_BLANK) first--;
-	for (int k = first; k < end && is_leading_mark(cells[k]); k++) first = k + 1;
-	/* Closing quotation marks and parentheses come after the sentence's mark. */
-	while (end > first && (cells[end - 1] == CELL_356 || cells[end - 1] == CELL_2356)) end--;
-	return first < end && cells[first] == CELL_6 &&
-			!(cells[end - 1] == CELL_256 || cells[end - 1] == CELL_235 || cells[end - 1] == CELL_236);
+	int end;
+	int first = word_before(cells, start, &end);
+	return !ends_sentence(cells, first, end) && cells[first] == CELL_6;
 }
 
 /*
@@ -2427,6 +2453,109 @@ spell_still(const widechar *cells, int start, int lead, int end, int n, cell_lis
 	put_letters(out, "still");
 	put_cells(out, cells, i + 1, end);
 	return 1;
+}
+
+/* Whether the word at `cells[i]`, before `cells[end]`, is one letter and a full stop,
+   "J." ⠠⠚⠲, with a capital sign when `capital` is set, and maybe closing marks. */
+static int
+is_letter_with_stop(const widechar *cells, int i, int end, int capital) {
+	if (capital && !(i < end && cells[i++] == CELL_6)) return 0;
+	if (i + 1 >= end || !is_letter_cell(cells[i]) || cells[i + 1] != CELL_256) return 0;
+	for (i += 2; i < end && cells[i] != CELL_BLANK; i++)
+		if (!is_closing_mark(cells[i])) return 0;
+	return 1;
+}
+
+/* Whether the word `cells[first..end)` is "Mr.", "Mrs.", or "Dr.", which ends no sentence. */
+static int
+is_title(const widechar *cells, int first, int end) {
+	return end - first > 3 && cells[first] == CELL_6 && cells[end - 1] == CELL_256 &&
+			(spells(cells, first + 1, end - 1, "mr") || spells(cells, first + 1, end - 1, "mrs") ||
+					spells(cells, first + 1, end - 1, "dr"));
+}
+
+/*
+ * Whether the letter with a full stop that begins at `cells[start]` stands beside
+ * another one, with letters of more than one kind among them: "J. R. R. Tolkien" are
+ * initials, and "Go. Go. Go." is no name. `*next` is set to the word after them. Four
+ * words on either side are enough for a name.
+ */
+static int
+is_among_initials(const widechar *cells, int start, int n, int *next) {
+	int first = start;
+	widechar letter = CELL_BLANK;
+	int differ = 0;
+	for (int k = 0; k < 4; k++) {
+		int last_end;
+		int last = word_before(cells, first, &last_end);
+		if (!is_letter_with_stop(cells, last, last_end, 1)) break;
+		first = last;
+	}
+	for (int k = 0; k < 9 && is_letter_with_stop(cells, first, n, 1); k++) {
+		differ |= letter != CELL_BLANK && letter != cells[first + 1];
+		letter = cells[first + 1];
+		while (first < n && cells[first] != CELL_BLANK) first++;
+		first = word_after(cells, first, n);
+	}
+	*next = first;
+	return differ;
+}
+
+/*
+ * Whether the word `cells[start..end)` of `cells[0..n)`, which begins at
+ * `cells[lead]` after its opening marks and a joined "to", "into", or "by" from
+ * `cells[joined]` on, is a letter with a full stop and not the word that the letter
+ * stands for: an initial, "M. Waldman", or an outline's letter, "b.". Neither has a
+ * letter sign (Rule II.12.b), so "M." and "More." are the same cells, and only what
+ * is around them tells. It is a letter
+ * - before a mark that ends no sentence: "Smith, J., and";
+ * - in lowercase, where a paragraph begins with it, after a bracket, "(c. 1850)",
+ *   beside another one, "i. e.", and before a number as "p.", "v.", "c.", or "b.";
+ * - with a capital, after "Mr.", among other initials, before a word without a
+ *   capital, "J. was", and inside a sentence: "vitamin C. The";
+ * - with a capital where a sentence begins, before a name: a capitalized word of
+ *   more than two cells, as "The", "He", "There", and most words that begin a
+ *   sentence are not. The word stays there for the letters whose words are
+ *   sentences of their own now and then: "Go. Leave me.", "Quite. Shall we?"
+ * "More" and "Will" are names themselves, so "M." has to come before a name, and "W."
+ * between two capitalized words, "George W. Bush". The word after a closing mark
+ * tells nothing: ""So." he said".
+ */
+static int
+is_initial(const widechar *cells, int start, int joined, int lead, int end, int n) {
+	int capital = lead < end && cells[lead] == CELL_6;
+	int letter = lead + capital;
+	int next = word_after(cells, end, n);
+	int last = joined;
+	int last_end = lead;
+	int stop, after_capital, is_name;
+	widechar opening = joined > start ? cells[joined - 1] : CELL_BLANK;
+	widechar mark = letter + 2 < end ? (widechar)(cells[letter + 2] & ~OWN_DOTS) : CELL_BLANK;
+	if (!is_letter_with_stop(cells, lead, end, capital)) return 0;
+	if (mark == CELL_2 || mark == CELL_23 || mark == CELL_25) return 1;
+	/* The joined word is the one before the letter. */
+	if (joined == lead) last = word_before(cells, start, &last_end);
+	if (!capital) {
+		if (mark != CELL_BLANK || opening == CELL_236) return 0;
+		if (last == last_end || opening == CELL_2356) return next < n;
+		if (is_letter_with_stop(cells, next, n, 0)) return 1;
+		if (last_end - last == 2 && is_letter_with_stop(cells, last, last_end, 0)) return 1;
+		return is_number_at(cells, next, n) && is_one_of(cells[letter], "pvcb");
+	}
+	if (is_title(cells, last, last_end) || is_among_initials(cells, lead, n, &next)) return 1;
+	stop = next;
+	/* The next word begins with no capital. A number and a dash tell nothing. */
+	if (mark == CELL_BLANK && next < n && cells[next] != CELL_6 && cells[next] != CELL_3456 && cells[next] != CELL_36)
+		return 1;
+	while (stop < n && cells[stop] != CELL_BLANK) stop++;
+	while (stop > next && is_closing_mark(cells[stop - 1])) stop--;
+	is_name = mark == CELL_BLANK && stop - next > 3 && cells[next] == CELL_6;
+	after_capital = last < last_end && cells[last] == CELL_6;
+	if (joined == lead && (opening == CELL_236 || ends_sentence(cells, last, last_end)))
+		return is_name && is_one_of(cells[letter], "bcefhjklm");
+	if (cells[letter] == letter_cell('w')) return is_name && after_capital;
+	if (cells[letter] == letter_cell('m')) return is_name;
+	return is_name || !after_capital || cells[last_end - 1] == CELL_2;
 }
 
 /* Whether `cells[from..end)` is exactly the letters and signs of `letters` (`letter_cell`). */
@@ -2661,8 +2790,16 @@ touches_computer_braille(const widechar *cells, int start, int end, int *in_comp
 static void
 fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	int lead = start;
+	int letter;
 	while (lead < end && is_leading_mark(cells[lead])) lead++;
 	if (split_word_signs(cells, start, lead, end, out)) return;
+	letter = lead + joined_word(cells, lead, end);
+	if (has_letter_sign && !(lead > start && cells[lead - 1] == CELL_456) && is_initial(cells, start, lead, letter, end, n)) {
+		put_cells(out, cells, start, letter);
+		put_cell(out, CELL_56);
+		put_cells(out, cells, letter, end);
+		return;
+	}
 	if (spell_still(cells, start, lead, end, n, out)) return;
 	spell_inside_word(cells, start, lead, end, has_letter_sign, out);
 }

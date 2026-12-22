@@ -668,6 +668,11 @@ private struct BANASentenceGenerator {
         for index in words.indices where touchesAnotherSign(words, index) {
             words[index].cells = Cells.spelledOut[words[index].cells, default: words[index].cells]
         }
+        // A letter before a full stop may be an initial or an outline's letter, "m.", and
+        // no word (DR12): such a word gets a comma.
+        for index in words.indices where words[index].cells.count == 1 && words[index].closing.hasPrefix("⠲") {
+            words[index].closing = "⠂" + words[index].closing.dropFirst()
+        }
         emphasize(&words)
         if random.pick(3) == 0 { emphasize(&words) }
         return words.enumerated().map { index, word in
