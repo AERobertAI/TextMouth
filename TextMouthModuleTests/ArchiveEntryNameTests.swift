@@ -210,10 +210,10 @@ final class ArchiveEntryNameTests: XCTestCase {
             for naming in ZIPNaming.allCases {
                 let zip = try pack(files, as: naming)
                 XCTAssertTrue(DAISYParser.isDAISYZip(url: zip), naming.rawValue)
-                let markdown = try DAISYParser.extractMarkdown(from: zip)
-                XCTAssertTrue(markdown.contains("Plier les cahiers"), "\(naming): \(markdown)")
-                // The full stop is escaped, as the cached text's Markdown has it.
-                XCTAssertTrue(markdown.contains("On plie chaque feuille en deux\\."), "\(naming): \(markdown)")
+                // A DAISY 2.02 book's Markdown escapes the full stop, and a DAISY 3 book's doesn't; both read alike.
+                let words = try DAISYParser.extractMarkdown(from: zip).replacingOccurrences(of: "\\", with: "")
+                XCTAssertTrue(words.contains("Plier les cahiers"), "\(naming): \(words)")
+                XCTAssertTrue(words.contains("On plie chaque feuille en deux."), "\(naming): \(words)")
             }
         }
     }
