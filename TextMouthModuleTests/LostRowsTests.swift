@@ -147,6 +147,25 @@ final class LostRowsTests: XCTestCase {
         }
     }
 
+    /// The parts of a Chinese or Japanese line are one line without a space
+    /// between them, those of any other with one, whatever their order.
+    func testPartsAreJoinedAsTheirScriptWritesThem() {
+        for (first, second, whole) in [
+            ("nine and the gates shut,", "be quick", "nine and the gates shut, be quick"),
+            ("他终于明白了，", "原来是这样。", "他终于明白了，原来是这样。"),
+            ("他终于明白了", "at last", "他终于明白了 at last"),
+        ] {
+            let parts = [(second, 0.5), (first, 0.1)].map { text, x in
+                RecognizedTextLine(text: text, normalizedBounds: CGRect(x: x, y: 0.4, width: 0.4, height: 0.1), confidence: Float(x))
+            }
+            let lines = LostRows.joined(parts)
+            XCTAssertEqual(lines.map(\.text), [whole])
+            XCTAssertEqual(lines.first?.normalizedBounds.maxX ?? 0, 0.9, accuracy: 0.001)
+            XCTAssertEqual(lines.first?.confidence, 0.1)
+        }
+        XCTAssertTrue(LostRows.joined([]).isEmpty)
+    }
+
     /// A long row is parted between its words alone, again and again until no
     /// part is long. A short row is not, nor is one long word.
     func testARowIsPartedBetweenItsWordsWhenItIsLong() throws {

@@ -226,11 +226,14 @@ package struct LostRows {
     }
 
     /// The one line that `parts`, read of a row, make, in their order from the
-    /// left; none for no parts.
-    private static func joined(_ parts: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    /// left, with a space between two parts where their script has one (B159);
+    /// none for no parts.
+    static func joined(_ parts: [RecognizedTextLine]) -> [RecognizedTextLine] {
         let parts = parts.sortedStably { $0.normalizedBounds.minX < $1.normalizedBounds.minX }
         guard var line = parts.first, let last = parts.last else { return [] }
-        line.text = parts.map(\.text).joined(separator: " ")
+        for part in parts.dropFirst() {
+            line.text += (line.text.takesSpace(before: part.text) ? " " : "") + part.text
+        }
         line.normalizedBounds = parts.map(\.normalizedBounds).reduce(.null) { $0.union($1) }
         if let start = line.corners, let end = last.corners {
             line.corners = LineCorners(topLeft: start.topLeft, topRight: end.topRight, bottomRight: end.bottomRight, bottomLeft: start.bottomLeft)
