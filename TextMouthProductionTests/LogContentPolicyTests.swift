@@ -322,6 +322,8 @@ final class LogContentPolicyTests: XCTestCase {
         "REMOVE_DOWNLOAD_FINISHED", "REMOVE_DOWNLOAD_REFUSED", "REMOVE_DOWNLOAD_STARTED",
         "READER_DOWNLOAD_CANCELLED", "READER_DOWNLOAD_FAILED", "READER_DOWNLOAD_FINISHED",
         "READER_DOWNLOAD_STARTED", "READER_READ_REFUSED",
+        // A text book read from its saved text without its file, or not (FR115).
+        "READER_SAVED_TEXT", "READER_SAVED_TEXT_REFUSED",
         "WORKING_COPIES_SWEPT", "WORKING_COPY_LEFT", "WORKING_COPY_MADE", "WORKING_COPY_REMOVED",
         "WORKING_COPY_SKIPPED", "MAINTENANCE_SKIPPED_IN_CLOUD",
         // Search Library run before the app installed its file access (FR76's seam, R109): every
