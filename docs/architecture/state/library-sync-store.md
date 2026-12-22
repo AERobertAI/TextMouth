@@ -47,7 +47,7 @@ A book whose whole package is gone gets its placeholder back ([what each device 
 
 In an older package the book's own file can have a name like `content.md.edited-notes.txt` that matches the rule for kept copies.
 It is the book, so it travels:
-- a backup gives it the role `content` only when the library's row or the package's record names it (`StoreFetch.sourceName(in:recorded:)`), and throws `FilesAreAway` when the named file isn't in the listing;
+- a backup gives it the role `content` only when the library's row or the package's record names it (`StoreFetch.sourceName(in:recorded:)`), and throws `FilesAreAway` when the named file isn't in the listing or the package lists nothing;
 - the manifest's role tells other devices, and the pointer's `reservedContent` keeps that through a file marked away (0.6.9 ignores the key);
 - a name that is exactly a safety copy's, marker and time with no extension, is never taken for the book, whatever a manifest of 0.6.9 calls it (`isNamedAsKeptHere`).
 
@@ -161,8 +161,9 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
   It leaves the old files' times behind, so the first backup reads the new copy's files even when name, size and time agree (B142).
   A copy of the old files can be recorded just as the new package takes their place.
-  The new one then gets that version's pointer: from the step that swaps the row (`StoreFetch.handOnNewerPointer`), or from the end of the upload, which looks again where the book is (`StoreBackup.handOn`).
+  The new one then gets that version's pointer from the end of the upload, which looks again where the book is (`StoreBackup.handOn`).
   Without it, the next sync took that version for another device's and brought the old file back (B173).
+  If the old package names another version by the time of the swap, the replacement stops and says that the book changed (`Preparation.isCurrent(for:)`).
   It drops the entry for a former `content.md.` file missing from that package.
   The row or record identifies the replacement even when its name and format both change.
   If a different revision arrives under the old name before the replacement is sent, or without the mark after that, it becomes a kept download and the row keeps naming the replacement.

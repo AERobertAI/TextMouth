@@ -24,6 +24,7 @@ The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a reco
   A recording's take stays recorded in its origin record, origin.json, as the Record window saved it, until the history holds more than it.
   The write that adds an edit, a marker, or a policy of the book's own, writes edits.json and strikes the take from origin.json, so exactly one record describes it.
   A history that can't be used is preserved beside itself (SavedFile.preserveUnusable, AUDIO_EDITS_FILE), and one of a later layout is left alone; neither is written over, and an editing session starts over only when asked to (startingOver).
+  Once the book's package is gone, every change is refused (`AudioEditError.missingAudio`), since the write would make the folder again (B173).
 - A podcast episode's chapters beside a book of one file (podcastChapters.json) are set aside when edits are saved (0.4.3):
   - LibraryViewModel.setAsidePodcastChapters(of:in:) moves the file to the hidden .podcastChapters.unedited.json (TextMouthPaths.podcastChaptersSetAsideFileName) when the save applies at least one edit, and the content analysis of that save does not read the chapters.
     A PODCAST_CHAPTERS_SET_ASIDE line says so, and a PODCAST_CHAPTERS_LEFT line says a move that failed, the save going on.

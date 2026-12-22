@@ -19,7 +19,8 @@ A folder left empty, or with nothing but the book's record and Finder's own hidd
 - `LostPackages.stage` finds them off the main actor and makes each placeholder aside.
   It leaves out a book the sync folder doesn't hold, as one that another device removed, a feed's item, a book its web address brings, and one whose package is elsewhere in the library or on its way to Recently Deleted.
   While a folder of the library can't be read it makes none, since what is missing may be there.
-- `putBackLostPackages` puts them in their places in one step on the main actor, with one change of the list and one save, on disk at once.
+- `putBackLostPackages` puts them in their places on the main actor, 500 at a time (`LostPackages.atOnce`), each time with one change of the list and one save, on disk at once.
+  Between two of these other work gets a turn.
   It looks again first: a book being moved, read again or written waits for the next look, and so do all while an import runs.
   Nothing is replaced but such a folder.
 - The row keeps its place, bookmarks and choices, and forgets what a reading recorded (`neverRead(at:holding:among:)`), so the first reading takes the text edited on any device.

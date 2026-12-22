@@ -204,7 +204,8 @@ A device that still has one can also bring back an earlier place in a book.
 ### Syncing
 
 - A synced book whose files you deleted in Finder, one or all, or that an iPhone restored from its backup no longer has, says [In Cloud](syncing-your-library.md#books-on-each-device).
-  Open it or choose Download Now, and the files come back.
+  Open it or choose Download Now, and the files come back, with your place and bookmarks.
+  A folder with such a book can be renamed or moved again, and on a restored iPhone books without files can be deleted again.
   Before, a single audio file that you deleted in Finder was deleted on your other devices too.
 - When a book's text changes, the place that moves with it keeps its date.
   It no longer undoes later reading on another device.
