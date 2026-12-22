@@ -70,19 +70,11 @@ final class PhoneValueRowTests: XCTestCase {
             VoiceOverLanding.voiceOverRuns = saved
         }
         VoiceOverLanding.voiceOverRuns = { true }
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let choices = (0..<60).map { PhoneChoice(id: $0, label: "Choice \($0)") }
         let sheet = PhoneChoiceSheet(title: "Choices", choices: choices, selected: 48) { _ in }
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = UIHostingController(rootView: sheet.dynamicTypeSize(.accessibility5))
-        window.isHidden = false
+        let window = try phoneWindow(showing: sheet, at: .accessibility5)
         defer { window.isHidden = true }
 
-        /// The view UIKit draws the list with, the first one in `view`'s tree.
-        func collection(in view: UIView) -> UICollectionView? {
-            view as? UICollectionView ?? view.subviews.lazy.compactMap(collection).first
-        }
         /// Whether the current choice's whole row shows between the title and the bottom of the screen.
         func showsTheChoice() -> Bool {
             guard let drawn = collection(in: window), let row = drawn.cellForItem(at: IndexPath(item: 48, section: 0)) else { return false }
@@ -91,6 +83,38 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertTrue(eventually(within: 10) { showsTheChoice() }, "The list opened away from its current choice")
         spinMainRunLoop(for: VoiceOverArrival.patience + 0.5)
         XCTAssertTrue(showsTheChoice(), "The current choice had left the screen when VoiceOver was asked for it")
+    }
+
+    /// The rows of an open list grow with the text size, the current choice's too. Apple's audit once called the Dynamic Type
+    /// of that choice's words "partially unsupported" on this very list, for a cause not known (FU61, train 1221-1947), though
+    /// the recording shows them growing at every size. `ScreenOrderUITests` accepts the finding because of this test.
+    func testAnOpenListGrowsWithTheTextSize() throws {
+        let choices = PhoneSettingsModel.feedItemPolicyChoices(newestCount: 5)
+        let sheet = PhoneChoiceSheet(title: PhoneSettingsRow.feedItemPolicy.title, choices: choices, selected: choices.first?.id) { _ in }
+        // Tall enough for every row at the largest size: a row below the window would have no height to read.
+        let window = try phoneWindow(showing: sheet, at: .xSmall, height: 2000)
+        defer { window.isHidden = true }
+
+        /// How tall each row is, from the first choice on.
+        func heights() -> [CGFloat] {
+            guard let drawn = collection(in: window) else { return [] }
+            return choices.indices.compactMap { drawn.cellForItem(at: IndexPath(item: $0, section: 0))?.bounds.height }
+        }
+        var smaller = choices.map { _ in CGFloat.zero }
+        // iOS makes a line of 16 points as tall as one of 15, so the third size would show nothing.
+        for size in DynamicTypeSize.allCases where size != .medium {
+            // In place, as the audit does it: the list stays open while the text size changes.
+            window.traitOverrides.preferredContentSizeCategory = UIContentSizeCategory(size)
+            let grew = eventually(within: 10) {
+                let now = heights()
+                // The smallest steps make a row of one line a point taller.
+                return now.count == choices.count && zip(now, smaller).allSatisfy { $0 > $1 + 0.5 }
+            }
+            guard grew else { return XCTFail("At \(size) the rows are \(heights()) points tall, after \(smaller) at the size before") }
+            // Read once the list has come to rest, so that a height on the way is never what the next size is held to.
+            spinMainRunLoop(for: 0.1)
+            smaller = heights()
+        }
     }
 
     /// A form owns the runner, separate from its lazy rows. A new callback supplied by
@@ -276,6 +300,23 @@ final class PhoneValueRowTests: XCTestCase {
     /// The seven sizes below them, where the row stays side by side.
     private var ordinarySizes: [DynamicTypeSize] {
         DynamicTypeSize.allCases.filter { !$0.isAccessibilitySize }
+    }
+
+    /// A window as wide as the iPhone the tests run on and `height` points high (that iPhone's height unless given), which
+    /// shows `sheet` at the text size `size`. The caller hides it.
+    private func phoneWindow(showing sheet: some View, at size: DynamicTypeSize, height: CGFloat = 874) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: height)
+        window.traitOverrides.preferredContentSizeCategory = UIContentSizeCategory(size)
+        window.rootViewController = UIHostingController(rootView: sheet)
+        window.isHidden = false
+        return window
+    }
+
+    /// The view UIKit draws a list with, the first one in `view`'s tree.
+    private func collection(in view: UIView) -> UICollectionView? {
+        view as? UICollectionView ?? view.subviews.lazy.compactMap { self.collection(in: $0) }.first
     }
 
     /// How tall `view` is at `size`, in a space `width` wide and as tall as it

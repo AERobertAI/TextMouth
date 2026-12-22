@@ -15,6 +15,8 @@ import XCTest
 /// only where sound is allowed (`TextMouthUITestCase.requireSound`).
 /// A failed order prints the whole order found.
 final class ScreenOrderUITests: TextMouthUITestCase {
+    /// Apple's short description of its Dynamic Type finding on plain words that do grow, for a cause not known (FU61).
+    private static let partlyUnsupported = "Dynamic Type font sizes are partially unsupported"
 
     /// A choice replaces the value controls under Condition 1. The editor
     /// must keep its other unsaved edits and read the updated test as a whole.
@@ -131,17 +133,16 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // the Add to Library sheet's last rows (`Accepted.addFeedRow`), for a cause not known: both are plain `Text` in the
         // system's styles, which grows and wraps. Each is accepted by its words and Apple's exact short description, so a
         // fixed font (which reads "unsupported"), the sheet's other rows, and every other kind of finding still fail.
-        let partlyUnsupported = "Dynamic Type font sizes are partially unsupported"
         let flaggedAsTheLastRowsAre = "flagged as the Add to Library sheet's last rows are"
         try audit(app, screen: "Transcribe Audio sheet", accepting: [
             .navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe"),
             Accepted(
                 type: .dynamicType, label: caption, why: "the sheet's caption, \(flaggedAsTheLastRowsAre)",
-                description: partlyUnsupported
+                description: Self.partlyUnsupported
             ),
             Accepted(
                 type: .dynamicType, label: downloadStart, why: "the sheet's Download button, \(flaggedAsTheLastRowsAre)",
-                labelIsPrefix: true, description: partlyUnsupported
+                labelIsPrefix: true, description: Self.partlyUnsupported
             ),
         ])
 
@@ -308,7 +309,16 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             in: elements
         )
         XCTAssertTrue(app.buttons[standard].isSelected, "The choice in force is not marked selected")
-        try audit(app, screen: "List and download choice", accepting: [.navigationTitle("List and download"), .barItem("Cancel")])
+        // Apple's audit called the Dynamic Type of the words of the choice in force "partially unsupported" in train 1221-1947
+        // (FU61), while its recording shows them growing at every text size, as `PhoneValueRowTests` measures them on this list.
+        // Accepted by these words and Apple's exact description: a fixed font reads "unsupported", and still fails.
+        try audit(app, screen: "List and download choice", accepting: [
+            .navigationTitle("List and download"), .barItem("Cancel"),
+            Accepted(
+                type: .dynamicType, label: standard, why: "the words of the choice in force, which a unit test measures growing",
+                description: Self.partlyUnsupported
+            ),
+        ])
         app.buttons["Cancel"].tap()
         XCTAssertTrue(
             app.navigationBars["List and download"].waitForNonExistence(timeout: Self.patience),
