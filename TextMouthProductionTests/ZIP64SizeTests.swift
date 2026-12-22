@@ -76,9 +76,12 @@ final class ZIP64SizeTests: XCTestCase {
     /// refused as a damaged file for `reason`, in the sentence a damaged file
     /// of a book gets, that the refused copy leaves nothing behind, and that
     /// `other`, the file beside it, still reads.
+    /// - Parameter copyReason: Why the copy is refused, when that is another
+    ///   reason: a copy is held to no limit for its kind of file (B190).
     private func assertMemberRefusedAsDamaged(
         in provider: ArchiveFileProvider,
         for reason: String,
+        copiedFor copyReason: String? = nil,
         _ label: String,
         file: StaticString = #filePath,
         line: UInt = #line
@@ -94,7 +97,8 @@ final class ZIP64SizeTests: XCTestCase {
         XCTAssertThrowsError(try provider.copyFile(at: member, to: copy), label, file: file, line: line) { error in
             // The sentence of a damaged file of a book, as a read of it gives.
             XCTAssertEqual(
-                error.localizedDescription, DAISYParserError.malformedXML(file: member, reason: reason).localizedDescription,
+                error.localizedDescription,
+                DAISYParserError.malformedXML(file: member, reason: copyReason ?? reason).localizedDescription,
                 label, file: file, line: line
             )
         }
@@ -138,11 +142,13 @@ final class ZIP64SizeTests: XCTestCase {
 
     /// A file declaring more than an `Int64` holds is refused when it is read
     /// or copied, in the sentence a damaged file gets: named, with the limit it
-    /// passes, and nothing is left behind by the copy.
+    /// passes when it is read, and nothing is left behind by the copy.
     func testAFileDeclaringMoreThanAnInt64HoldsIsRefusedAsDamaged() throws {
         let provider = try archiveProvider(declaring: [member: 1 << 63])
         let reason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
-        assertMemberRefusedAsDamaged(in: provider, for: reason, "an uncompressed size of 2^63")
+        assertMemberRefusedAsDamaged(
+            in: provider, for: reason, copiedFor: "its data could not be read", "an uncompressed size of 2^63"
+        )
     }
 
     // MARK: - Sizes ZIPFoundation Cannot Read
