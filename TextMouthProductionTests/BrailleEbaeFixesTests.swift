@@ -189,6 +189,17 @@ final class BrailleEbaeFixesTests: XCTestCase {
         XCTAssertEqual(try readings(others, uncontracted).map(\.text), try readings(others, uncontracted, liblouisAlone: true).map(\.text))
     }
 
+    /// "com" (⠤) only begins a word, so ⠤ after a mark inside one is a hyphen;
+    /// after the mark that opens a word it is "com".
+    func testAHyphenAfterAMarkIsNotCom() throws {
+        try assertFixed([
+            ("7^W7-^W", "(word)-word"), ("7! ^W7-^W", "(the word)-word"), ("7UN7-HAPPY", "(un)-happy"), ("7YES7-9", "(yes)-in"),
+            ("8YES0-MAN", "\"yes\"-man"), ("8YES60-MAN", "\"yes!\"-man"), ("7YES76-MAN", "(yes)!-man"),
+            ("#CJ4A4-F4", "30.a.-f."), ("BOYS'-CLUB", "boys'-club"),
+        ])
+        try assertUnchanged([("7-PLETE7", "(complete)"), ("8,-E1", "\"Come,"), ("^W--^W", "word -- word"), ("7^W7--^W", "(word) -- word")])
+    }
+
     // MARK: - Still and St.
 
     /// ⠌⠲ read "St." always. It reads "Still." unless a capital sign and a

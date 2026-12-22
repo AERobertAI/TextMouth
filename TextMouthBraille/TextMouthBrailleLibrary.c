@@ -949,6 +949,26 @@ only_trailing_marks(const widechar *cells, int i, int end) {
 	return 1;
 }
 
+/* Whether the cell `cells[i]`, in the word that begins at `cells[start]`, opens
+   a word: only marks that open one stand before it, the ⠠ of "[" ⠠⠶, and the
+   ⠈ that liblouis writes before a mark, back to the word's first cell or to a
+   hyphen or dash. */
+static int
+opens_word(const widechar *cells, int start, int i) {
+	while (i > start && cells[i - 1] != CELL_36 &&
+			(is_leading_mark(cells[i - 1]) || cells[i - 1] == CELL_6 || cells[i - 1] == CELL_4))
+		i--;
+	return i == start || cells[i - 1] == CELL_36;
+}
+
+/* Whether the marks from `cells[i]` on, inside a word that ends at `end`, lead
+   to a hyphen ⠤ with more of the word after it, as in ""yes"-man". */
+static int
+is_before_hyphen(const widechar *cells, int i, int end) {
+	while (i < end && is_trailing_mark(cells[i]) && cells[i] != CELL_36) i++;
+	return i + 1 < end && cells[i] == CELL_36 && cells[i + 1] != CELL_36 && !only_trailing_marks(cells, i + 1, end);
+}
+
 /* The cells a rewriting pass has written (`rewrite_words`), with room for all of them. */
 typedef struct {
 	widechar *cells;
@@ -1823,13 +1843,14 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
  *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right.
  * - A mark between letters, the same, in uncontracted EBAE and after a letter
  *   sign, where nothing is contracted: "x,y" ⠰⠭⠂⠽, "5a.m." ⠼⠑⠰⠁⠲⠍⠲ (13.2).
- *   Elsewhere it is "ea", "bb", "cc", or "ff", but for the full stop: "p.12"
- *   (17.5a), and `is_full_stop`.
+ *   Elsewhere it is "ea", "bb", "cc", or "ff", but for one before a hyphen,
+ *   ""yes"-man", and the full stop: "p.12" (17.5a), and `is_full_stop`.
  * - A round bracket ⠶, a 7 or "gg", beside a number, as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and
  *   "H(2)O" (the manual, 14.6 and 17.5a), and in uncontracted EBAE beside
  *   letters, "word(s)", but for the one that begins a word.
- * - A hyphen ⠤ that begins a number, "com" before "ble", "-5"; and the dollar
- *   sign ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)".
+ * - A hyphen ⠤ that begins a number, "com" before "ble", "-5"; one after a
+ *   mark, since "com" only begins a word (7.6), "(a)-b"; and the dollar sign
+ *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)".
  */
 static widechar
 mark_inside_word(const widechar *cells, int start, int i, int end, const word_part *part, int contracted, word_numbers *numbers) {
@@ -1851,6 +1872,11 @@ mark_inside_word(const widechar *cells, int start, int i, int end, const word_pa
 		int open = numbers->bracket;
 		int closes, is_beside;
 		if (is_square_bracket(cells, i, end, before, numbers)) return 0;
+		/* "gg" never touches a hyphen (8.2a), so this one closes: "(word)-word". */
+		if (contracted && letters && is_before_hyphen(cells, i, end)) {
+			numbers->bracket = 0;
+			return CELL_WITH | OWN_DOTS;
+		}
 		/* Before the word's first letter or number a second one opens too. */
 		if (open && !letters && numbers->marks_end < 0) return 0;
 		if (!open && (is_after || is_among_letters)) open = closes_earlier_bracket(cells, i, end);
@@ -1864,14 +1890,18 @@ mark_inside_word(const widechar *cells, int start, int i, int end, const word_pa
 		numbers->bracket = open ? 0 : is_beside ? 2 : 1;
 		return is_beside ? (open ? CELL_WITH : CELL_OF) | OWN_DOTS : 0;
 	}
-	if (mark == CELL_36) return is_before && !is_after && !letters && before != mark ? mark | OWN_DOTS : 0;
+	if (mark == CELL_36) {
+		int follows_mark = contracted && is_trailing_mark(before) && !opens_word(cells, start, i) &&
+				is_before_hyphen(cells, i, end);
+		return before != mark && (follows_mark || (is_before && !is_after && !letters)) ? mark | OWN_DOTS : 0;
+	}
 	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))
 		return CELL(D1 | D2 | D4 | D6) | OWN_DOTS;
 	if (!is_trailing_mark(mark) || mark == CELL_3 || is_last) return 0;
 	/* The dollar sign after letters is ⠈⠲ ("US$5", 13.1e), and after another
 	   mark it is ⠲ ("fee[$5]"). */
 	if (letters && before != CELL_4 && !is_trailing_mark(before))
-		is_after = is_spelled ||
+		is_after = is_spelled || is_before_hyphen(cells, i, end) ||
 				(mark == CELL_256 && (is_before || is_full_stop(part, cells, start, i, end, numbers->marks_end)));
 	return is_after ? mark | OWN_DOTS : 0;
 }
