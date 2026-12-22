@@ -111,7 +111,7 @@ SSMLReader.html(from:) is a PackageSAXParser that
 The file is never handed to the speech engine as SSML, since AVSpeechUtterance(ssmlRepresentation:) ignores the book's rate and crashed on an emphasis element.
 - A DTBook on its own goes to DAISYParser through SingleFileProvider, which lists that file alone, held to the byte limit;
 - DAISYDTBookHeadParser takes its title and author (the dc:Title and dc:Creator metas, else doctitle and docauthor) when no OPF is there; and
-- findDTBookXML finds a DTBook inside a package by the same sniffer, whatever its encoding, prolog, or name.
+- findDTBookXML finds a DTBook inside a package by the same sniffer, whatever its encoding, prolog, or name, and when no file is one it throws the first damaged .xml file's error.
 
 ### The byte limit
 <!-- id: textutil-byte-limit; keys: 64 MB, size limit, too large, empty file, symbolic link, text file limit, No Text to Read; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/DAISYParser.swift -->

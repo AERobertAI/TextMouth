@@ -178,11 +178,26 @@ How books are added is in [Adding books](adding-books.md).
 - A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
 - If TextMouth finds that a ZIP's list leaves files out, it refuses the import with a message such as "The archive is damaged, incomplete, or not a ZIP archive."
   A ZIP that starts counting again at zero after 65,535 entries is refused for holding too many files.
-  An EPUB can still import with a report naming missing chapters.
+  A Kindle book set, a Pages, Numbers or Keynote document, or a protected ZIP of several books is refused too when it holds a file that its list doesn't count.
+  [A damaged EPUB](#a-damaged-epub-that-still-imports) can still import.
   A book already in the library keeps its text or, if no text is saved here, opens as far as TextMouth can read it.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
+
+### A damaged EPUB that still imports
+<!-- id: damaged-epub-still-imports; keys: missing chapters, missing pictures, contents list, incomplete book, original kept, B103; src: TextMouth/Parsers/ExtractionReport.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Services/FileImportService.swift -->
+
+A damaged EPUB imports with what can be read of it, and its original is kept.
+The Book Imported alert says what is missing:
+
+- "2 of 14 chapters could not be read:", and then each of those chapters, with its file and what is wrong with it,
+- "3 pictures are missing from the book."
+- "The book's own contents list could not be read, so TextMouth made one."
+
+An EPUB with no chapter that can be read is refused.
+TextMouth looks for damaged pictures only when it finds damage in a chapter, the contents list, or the ZIP's own list of files.
+So nothing is said of an EPUB that lost pictures and nothing else.
 
 ### Documents TextMouth's own readers can't read
 <!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, textutil, damaged, unreadable; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
@@ -268,11 +283,13 @@ Refusal sentences for XML, markup, files past 64 MB, web archives, SSML, Kindle,
 ## The Book Imported alert
 <!-- id: book-imported-alert; keys: Book Imported, Books Imported, Some Files Not Imported, alert title, left out chapters; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
-- Book Imported tells you about entries a playlist skipped, an original that was kept, chapters or pages left out, or what became of an [EPUB's narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration).
+- Book Imported tells you about entries a playlist skipped, an original that was kept, or what became of an [EPUB's narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration).
+  It also says what is missing from the book: chapters, pages, pictures, or its own contents list.
   If a single file failed to import, the alert is Error on the Mac and Nothing Imported on the iPhone.
 - The book is in the library, but it is not opened, so the alert is not left behind a reader window.
 - A ZIP batch's alert that sums up its failed and incomplete books is titled by what the batch did, never "Error", since the books that came in are in the library:
   - "Nothing Imported" when the batch found no book, whether files failed or it was cancelled early.
   - "Already in Library" when it found books but the library already held every one.
   - "Some Files Not Imported" when books came in but a file failed or the batch was cancelled.
-  - "Book Imported", for one book, or "Books Imported", for several, when every book came in and only some lack chapters or pages.
+  - "Book Imported", for one book, or "Books Imported", for several, when every book came in and only some are incomplete.
+- The books of a batch are listed under "1 book is missing chapters:", "1 book is incomplete:", which lost only pictures or its contents list, or "1 book has pages that could not be read:".

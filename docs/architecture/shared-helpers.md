@@ -177,6 +177,7 @@ OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, s
 
 `ArchiveExtractor` and `ArchiveBudget` bound ZIP extraction and check for cancellation.
 `ArchiveEntryReader` reads one entry and `IndexedArchive` finds many.
+`Entry.matches(_:)` holds the bytes read to the checksum the archive stores, and a stored 0 passes.
 ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
 
 ## PackageGuard
@@ -189,7 +190,7 @@ ZIPFoundation 0.9.21 checks where links resolve, including through earlier links
 - `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
 - A file claiming 10 bytes could inflate to the reader's 64 MB limit.
   For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
-  DAISY's `ArchiveFileProvider` does the same within a budget or with `holdingToDeclaredSizes`.
+  DAISY's `ArchiveFileProvider` does the same with `holdingToDeclaredSizes`.
 - Both `PackageGuardWording` refusals end "Get a fresh copy of the book, then import it again." in the interface language, with English in the debug log.
 - For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
   BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
@@ -201,7 +202,10 @@ ZIPFoundation 0.9.21 checks where links resolve, including through earlier links
   Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` refuses a short listing first (see [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor)).
   `ArchiveListing.refuseShortListing` checks a suspect count against the directory, accepting a complete list even when the count is too high.
   The password scan in `UnlockedSources.refuseIfLocked` rejects an extra entry after the recorded count where it runs.
-  KFX sets and the inner `Index.zip` in iWork use the listing check alone.
+  KFX sets and the inner `Index.zip` in iWork have no password scan, so they pass `lookingPastCount: true`, which finds an entry past the count.
+  `ZipDecryptor.writePlainArchive` refuses a protected collection that holds one.
+- `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
+  `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
   `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).

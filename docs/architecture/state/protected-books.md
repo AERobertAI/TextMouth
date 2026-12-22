@@ -22,7 +22,7 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-books-detection; keys: ProtectionDetector, central directory, isLocked, isLockedForDisplay, caches; src: TextMouth/Archives/EncryptedArchive.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
 
 - A record keeps no marker and no secret: `ProtectionDetector` looks at the file (a ZIP's central directory, a PDF's lock, a compound file's encrypted-package stream), so an older TextMouth reads every record as before.
-- The ZIP password scan checks for Cancel at entry boundaries about every 256 KiB of the central directory.
+- The ZIP password scan checks for Cancel at entry boundaries about every 256 KiB of the central directory, and before each further megabyte of a search for the end record.
   `EPUBParser` clears the cancellation flag for this scan so an EPUB finishes as promised.
   An eBraille book uses the same scan but has its own cancellation checks.
 - Each answer is kept by path, size, and date in this Mac's caches (`ProtectionLooks.json`), so a library is looked at once.
