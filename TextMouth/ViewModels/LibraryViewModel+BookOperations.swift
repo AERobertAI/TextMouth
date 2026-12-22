@@ -1205,9 +1205,12 @@ enum LibraryTransitionDiskWork {
     ) throws {
         let fileManager = FileManager.default
         let moves = try plan.moves.filter { move in
-            if fileManager.fileExists(atPath: move.source.path) { return true }
-            guard MaintenanceFileAccess.live.isGone(move.source) else {
-                throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: move.source.path])
+            // A folder renamed only in capitals has its new name by now, and a
+            // disk that tells capitals apart finds its packages by that alone.
+            let package = move.needsDiskMove ? move.source : move.destination
+            if fileManager.fileExists(atPath: package.path) { return true }
+            guard MaintenanceFileAccess.live.isGone(package) else {
+                throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: package.path])
             }
             return false
         }
