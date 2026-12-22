@@ -303,6 +303,8 @@ final class LongListTests: XCTestCase {
         // The load finds no file; the book's words are given after it.
         _ = waitUntil(timeout: 10) { !reader.isLoading }
         reader.content = DocumentContent(title: "Many Pages", author: "Tester", chapters: chapters)
+        // A load shows the reading place once the words are there, and the sheets open at the place shown.
+        reader.refreshPlaybackUI()
         return reader
     }
 
