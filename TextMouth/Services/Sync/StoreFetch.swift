@@ -321,6 +321,8 @@ struct StoreFetch: Sendable {
         if file.role == "record" { return .present(modified: modified) }
         let digest = try FileDigest.sha256(of: url)
         if digest == file.sha256 { return .present(modified: modified) }
+        // One that a power cut emptied is no change (B174).
+        if StoreBackup.isEmptied(url, size: file.size) { return .install }
         // An older update could keep this device's digest under the
         // incoming manifest's name, even for a revision made here. That
         // digest is no proof we can discard these bytes (B141).
@@ -337,7 +339,9 @@ struct StoreFetch: Sendable {
     /// Keep a possible local edit at the package top, where Replace
     /// Existing carries it and Remove Download leaves it. Never overwrite
     /// a different copy or proceed after a failed copy, even on a retry.
+    /// Of a file that holds nothing there is nothing to keep (B174).
     func keep(_ url: URL, digest: String, in package: URL) throws {
+        guard try !StoreBackup.isRemnant(url) else { return }
         let name = PackageFileNames.keptDownloadPrefix + digest
         let copy = package.appendingPathComponent(name)
         if !FileManager.default.fileExists(atPath: copy.path) {

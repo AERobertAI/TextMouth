@@ -1193,6 +1193,55 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: file(of: world)), change)
             XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
         }
+        // One that holds nothing isn't kept beside the download, though an older TextMouth has sent just such a file.
+        for cut in PowerCut.toNothing {
+            let world = try makeWorld(content: PowerCut.whole)
+            try cut.left.write(to: file(of: world))
+            let blob = SyncNames.blobName(sha256: try FileDigest.sha256(of: file(of: world)), pathExtension: "txt")
+            try world.drive.write(cut.left, to: world.fetch.folder.bookFolder(bookID).appendingPathComponent(blob), replacing: false)
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTAssertEqual(try Data(contentsOf: file(of: world)), PowerCut.whole, "\(cut)")
+            XCTAssertEqual(try keptDownloads(in: world.placeholder), [], "\(cut)")
+        }
+    }
+
+    /// The copies that a download or an update kept in `package`.
+    private func keptDownloads(in package: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: package.path).filter(PackageFileNames.isKeptDownload)
+    }
+
+    /// A power cut empties the book's own file before another device's version comes. Where the old name or the new one is
+    /// reserved, the bytes that differ are kept (B141), but here there are none to keep, and none to wait for. A file
+    /// that the version leaves alone comes back with the next download, also where 0.6.10 wrote the pointer.
+    func testAnUpdateNeitherKeepsNorWaitsForAFileThatHoldsNothing() async throws {
+        let reserved = "content.md.notes.txt", edition = Data("The second edition of the notes.".utf8)
+        let versions = [(reserved, reserved, edition, false), (reserved, "notes.txt", edition, false), ("notes.txt", reserved, edition, false),
+                        (reserved, reserved, PowerCut.whole, false), (reserved, reserved, PowerCut.whole, true)]
+        for (old, new, text, isOlderPointer) in versions {
+            for cut in PowerCut.toNothing {
+                let world = try makeWorld(named: old, content: PowerCut.whole), told = "\(old) to \(new), \(text.count), \(isOlderPointer), \(cut)"
+                if isOlderPointer { try await downloadWithOlderVersion(world) } else { try await world.fetch.fetch(package: world.placeholder) }
+                try cut.strike(world.placeholder.appendingPathComponent(old))
+
+                try FileManager.default.removeItem(at: world.original.appendingPathComponent(old))
+                try text.write(to: world.original.appendingPathComponent(new))
+                try Data("Descriptions".utf8).write(to: world.original.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+                let next = try backup(of: world).back(up: world.original, bookID: bookID, source: new)
+                let outcome = try await world.fetch.update(package: world.placeholder, to: next.manifestName, takesDerivedText: false, source: old)
+                XCTAssertFalse(outcome.keptLocalChanges, told)
+
+                let place = world.placeholder.appendingPathComponent(new)
+                if text == PowerCut.whole {
+                    XCTAssertEqual(try Data(contentsOf: place), cut.left, told)
+                    XCTAssertThrowsError(try backup(of: world).back(up: world.placeholder, bookID: bookID, source: new), told)
+                    try await world.fetch.fetch(package: world.placeholder)
+                }
+                XCTAssertEqual(try Data(contentsOf: place), text, told)
+                XCTAssertEqual(try keptDownloads(in: world.placeholder), [], told)
+                XCTAssertEqual(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent(old).path), old == new, told)
+                XCTAssertEqual(try backup(of: world).back(up: world.placeholder, bookID: bookID, source: new).manifestName, next.manifestName, told)
+            }
+        }
     }
 
     /// Before a backup, a file that a power cut cut short, or left zeros in, is replaced by the store's copy, so nothing

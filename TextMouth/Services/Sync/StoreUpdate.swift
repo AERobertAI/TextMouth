@@ -448,10 +448,11 @@ extension StoreFetch {
                 let url = package.appendingPathComponent(path)
                 seen[path] = Self.modified(url)
                 let found = try Self.localFile(at: path, in: package)
-                // One that a power cut emptied stands for the file it was, and goes with it (B174). Not a source with a
-                // reserved name, which is kept by its real bytes (B141): the next backup finds that one.
-                guard let known = pointer.files.first(where: { $0.path == path }), !known.isCacheNamedSource,
+                guard let known = pointer.files.first(where: { $0.path == path }),
                       StoreBackup.isEmptied(url, size: known.size) else { return found }
+                // One that a power cut emptied stands for the file it was, and goes with it (B174). It gets no date, so
+                // the next backup finds it where it stays.
+                seen[path] = nil
                 return .holding(sha256: known.sha256)
             }
             plan.keepIncoming += incoming.conflicts
