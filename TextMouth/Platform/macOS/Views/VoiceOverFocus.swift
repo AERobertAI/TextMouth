@@ -286,7 +286,10 @@ final class VoiceOverLanding: NSObject {
     /// (run 50674465438), a move 0.1 seconds after the landing cut off the next row of a deleted bookmark in 5 of 10,
     /// which VoiceOver then said again from its start; 0.5 seconds after it, the row was heard once and whole, 9 of 9.
     static let keyboardDelay: TimeInterval = 0.5
-    /// The sheets beneath which VoiceOver was seen, in the window they are attached to (`voiceOverLanded(on:)`).
+    /// The sheets beneath which VoiceOver was seen, in the window they are attached to (`voiceOverLanded(on:)`), until it
+    /// comes to their marked control. Told its window before a later request too, VoiceOver said "no action available button"
+    /// after a Delete in a long Bookmarks list, and followed only a second request, 1.2 seconds after the press; no longer
+    /// told, it was on the next bookmark after 0.6 seconds and said it whole, 5 of 5 (B221's focus bench, run 51049178711).
     private let reachedFromBeneath = NSHashTable<NSWindow>.weakObjects()
     /// The windows whose present arrival has asked VoiceOver once already.
     private let asked = NSHashTable<NSWindow>.weakObjects()
@@ -507,6 +510,8 @@ final class VoiceOverLanding: NSObject {
         }
         guard let target = course.target(window) else { return end(window) }
         let position = Self.position(element, target: target, in: window)
+        // VoiceOver has come into the sheet: a later request there needn't tell it which window it is in.
+        if position == .target { reachedFromBeneath.remove(window) }
         course.wait.landed(position)
         if courses[key] == nil, position != .target { keyboards[key] = nil }
     }

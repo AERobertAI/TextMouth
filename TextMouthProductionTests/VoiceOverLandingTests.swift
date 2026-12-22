@@ -423,6 +423,14 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
         XCTAssertEqual(told, [sheet.window], "VoiceOver was not told its window before the request")
         XCTAssertEqual(moves, [sheet.marked])
+
+        // VoiceOver comes, and the listener moves on. A later request, as after a Delete, goes alone, as in any other sheet.
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.another)
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(moves, [sheet.marked, sheet.marked], "The later request never came")
+        XCTAssertEqual(told, [sheet.window], "A later request told VoiceOver its window again")
     }
 
     /// Elsewhere the first request goes alone, as it was measured; a second one, after the first went unfollowed, tells
