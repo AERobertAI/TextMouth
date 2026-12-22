@@ -228,6 +228,9 @@ package struct BrailleDividedWords {
         // The word itself.
         let word = joined.first { vocabulary.holds($0) }
         let isCompound = vocabulary.holds(hyphenated)
+        // An address's hyphen is its own, but for a program's that divides
+        // every word: where the book has the word whole, nobody can tell.
+        if halves.isAddress { return word == nil || isCompound ? hyphenated : nil }
         if word != nil || isCompound { return isCompound ? (word == nil ? hyphenated : nil) : word }
         // Its nearest relative, which may stand by one reading alone.
         let related = (joined + [hyphenated]).filter { vocabulary.holdsRelative(of: $0) }
@@ -314,6 +317,17 @@ package struct BrailleDividedWords {
         /// "and", and the word after it is hyphenated. Without that word it
         /// may be the rest of a word, "ten-/or" of "tenor".
         let isHanging: Bool
+
+        /// Whether the word is a web or a mail address, which has a period or
+        /// an at sign between two letters. An address is divided with no
+        /// hyphen added (Guidelines for Technical Material 2014, 17.2).
+        var isAddress: Bool {
+            let word = first + second
+            return word.indices.dropFirst().dropLast().contains {
+                (word[$0] == "." || word[$0] == "@")
+                    && BrailleDividedWords.isLetter(word[$0 - 1]) && BrailleDividedWords.isLetter(word[$0 + 1])
+            }
+        }
 
         /// The halves on both sides of the hyphen at `hyphen` of `print`,
         /// whose scalars are `scalars`; one space follows the hyphen.
