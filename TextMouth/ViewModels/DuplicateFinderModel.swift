@@ -60,13 +60,13 @@ final class DuplicateFinderModel: ObservableObject {
 
     /// A finder over `library`.
     /// - Parameters:
-    ///   - sayOutcome: Says what a removal did: at once on the Mac; the
-    ///     iPhone waits until its question has closed, which would cut the
-    ///     words off.
+    ///   - sayOutcome: Says what a removal did, once the question has closed,
+    ///     which would cut the words off (REV11 F6). The iPhone gives its own,
+    ///     which also waits for focus to return.
     ///   - syncIsOn: Whether sync is on now; a test gives its own.
     init(
         library: LibraryViewModel,
-        sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announce($0) },
+        sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) },
         syncIsOn: @escaping () -> Bool = { SyncCenter.shared.status.isOn }
     ) {
         self.library = library

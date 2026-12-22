@@ -441,6 +441,27 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// The Mac says what a removal did, or why it did nothing, a moment after
+    /// the answer. Said at once, the closing question cuts it off (REV11 F6).
+    func testTheOutcomeIsSaidOnceTheQuestionHasClosed() throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        let finder = DuplicateFinderModel(library: library)
+        recordingAnnouncements { finder.performScan() }
+        finder.selectedForRemoval = [try XCTUnwrap(copies.last).id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let pending = try XCTUnwrap(finder.pendingRemoval)
+        library.library.removeBook(id: try XCTUnwrap(copies.first).id)
+
+        let atOnce = recordingAnnouncements { finder.confirm(pending) }
+        XCTAssertEqual(atOnce.announcements.map(\.message), [])
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+        XCTAssertTrue(waitUntil(timeout: 5) {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).contains { $0.message == RemovalText.libraryChanged }
+        }, "the reason was never said")
+    }
+
     /// A book that couldn't be deleted keeps its check, to be tried again,
     /// as long as the new scan still lists it. Other criteria start over:
     /// what they match hasn't been looked at.
