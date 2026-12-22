@@ -272,6 +272,24 @@ final class MPEG4SoundTracksTests: XCTestCase {
         XCTAssertFalse(brokenOff.mustNotReachApple)
     }
 
+    /// A QuickTime reference movie names another file, which AVFoundation plays
+    /// in its place (measured with AAC), so it is not taken for a harmless one:
+    /// alone, beside a track, or compressed.
+    func testAHeaderThatPointsAtAnotherFileKeepsAppleOut() throws {
+        typealias File = MPEG4TestFile
+        let address = Array("Slipway.m4a\0".utf8)
+        let other = File.box("rdrf", File.words(0), Array("url ".utf8), File.words(UInt32(address.count)), address)
+        let reference = File.box("rmra", File.box("rmda", other))
+        for (name, header) in [
+            ("alone", File.box("moov", reference)), ("beside a track", File.movie([aac], rest: reference)),
+            ("compressed", File.box("moov", packed(File.box("moov", reference)))),
+        ] {
+            let file = try XCTUnwrap(read(File.fileType("qt  ") + header), name)
+            XCTAssertFalse(file.isWhole, name)
+            XCTAssertTrue(file.mustNotReachApple, name)
+        }
+    }
+
     /// Damage never traps or hangs either reader: a header cut at every byte,
     /// and one with a few bytes changed at random, 4,000 times.
     func testDamagedHeadersAreReadToAnEnd() {

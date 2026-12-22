@@ -15,7 +15,9 @@ import Foundation
 /// not at all. This reader takes in every one of those, so nothing Apple
 /// would find in a file is missed. A header cut off, or one box of it longer
 /// than what holds it, is where the two part: AVFoundation plays no such file,
-/// while Core Audio opens most, so what one holds counts as not known.
+/// while Core Audio opens most, so what one holds counts as not known. So does
+/// what a QuickTime reference movie holds, in whose place AVFoundation plays
+/// another file.
 package struct MPEG4SoundTracks: Equatable, Sendable {
     /// What one sample description of a sound track names.
     package struct Codec: Equatable, Sendable {
@@ -34,9 +36,9 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
     /// its sample descriptions, and usually one.
     package let tracks: [[Codec]]
     /// Whether the header was read whole. False when it runs past this
-    /// reader's limits, can't be unpacked, is cut off, or lies about the size
-    /// of a box, and when a sound track doesn't say what it is coded in: what
-    /// the tracks hold is not known then, and Apple may still read it.
+    /// reader's limits, can't be unpacked, is cut off, lies about the size of a
+    /// box, or points at another file, and when a sound track doesn't say what
+    /// it is coded in: what Apple would play is not known then.
     package let isWhole: Bool
 
     /// Whether no Apple framework may open the file in TextMouth: a sound
@@ -73,7 +75,9 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
         }
         let movie = header.content
         var tracks: [[Codec]] = []
-        var isWhole = !header.isCut
+        // `rmra` lists the files a reference movie stands for: AVFoundation
+        // follows it to any file of this disk, though tracks lie beside it.
+        var isWhole = !header.isCut && boxes.first(["rmra"], in: movie) == nil
         // QuickTime may keep the header compressed inside the `moov`: the
         // unpacked bytes are a whole `moov` of their own.
         if let packed = boxes.first(["cmov", "cmvd"], in: movie)?.content {
