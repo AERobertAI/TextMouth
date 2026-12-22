@@ -214,7 +214,9 @@ final class DuplicateFinderModel: ObservableObject {
         case .confirm(let wording):
             pendingRemoval = PendingRemoval(bookIDs: bookIDs, emptied: emptiedGroups(by: bookIDs), wording: wording)
         case .removeNow:
-            finishRemoval(of: bookIDs)
+            // No question names the groups left without a book. The list does, and it still shows a copy that a sync took.
+            let listed = Set(scanResults.flatMap(\.books).map(\.id))
+            remove(bookIDs, emptying: DuplicateRemoval.emptiedGroups(by: selectedForRemoval, among: scanResults, present: listed))
         }
     }
 
@@ -229,43 +231,38 @@ final class DuplicateFinderModel: ObservableObject {
         DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: Set(library.library.books.map(\.id)))
     }
 
-    /// Whether a book in a group that the removal of `bookIDs` touches has
-    /// had another file since the scan, or lacks what was compared. A sync
-    /// can put another edition under the same row (B127): the group may hold
-    /// no copies any more, and the book selected may be the only one of its
-    /// edition.
-    private func haveGroupsChanged(removing bookIDs: Set<UUID>) -> Bool {
+    /// Removes the books the question asked about, once the answer is yes.
+    func confirm(_ removal: PendingRemoval) {
+        remove(removal.bookIDs, emptying: removal.emptied)
+    }
+
+    /// Removes the books, and shows and says what happened. When the library
+    /// is no longer what the listener chose from (`listHolds`), nothing goes,
+    /// and the new scan shows what is left.
+    /// - Parameter expected: The groups that keep no book, as the question or
+    ///   the list said.
+    private func remove(_ bookIDs: Set<UUID>, emptying expected: [DuplicateGroup]) {
+        finish(with: listHolds(for: bookIDs, emptying: expected)
+            ? DuplicateRemoval.remove(bookIDs, from: library)
+            : .failure(RemovalText.libraryChanged))
+    }
+
+    /// Whether the last scan still holds for the removal of `bookIDs`. A sync
+    /// can have changed a group of theirs since:
+    /// - It took the copy that was to stay. The last one would then go, and
+    ///   its group isn't among those `expected` to keep none.
+    /// - It put another edition under the same row (B127). The group may hold
+    ///   no copies any more, and the book selected may be the only one of its
+    ///   edition.
+    private func listHolds(for bookIDs: Set<UUID>, emptying expected: [DuplicateGroup]) -> Bool {
         let isbns = isbnCache.isbns
         /// The file of `book`, and what a scan compares it by.
         func facts(_ book: Book) -> [String]? {
             DuplicateFinderEngine.key(of: book, filters: activeFilters, isbnCache: isbns).map { $0 + [book.md5Hash] }
         }
-        return scanResults.contains { group in
-            group.books.contains { bookIDs.contains($0.id) } && group.books.contains { found in
-                library.bookByID(found.id).map { facts($0) != facts(found) } ?? false
-            }
-        }
-    }
-
-    /// Removes the books the question asked about, once the answer is yes.
-    /// When a sync took the copy that was to stay while the question was
-    /// open, the question didn't say that the last copy goes: nothing is
-    /// removed then, and the new scan shows what is left.
-    func confirm(_ removal: PendingRemoval) {
-        guard emptiedGroups(by: removal.bookIDs).map(\.id) == removal.emptied.map(\.id) else {
-            finish(with: .failure(RemovalText.libraryChanged))
-            return
-        }
-        finishRemoval(of: removal.bookIDs)
-    }
-
-    /// Removes the books, and shows and says what happened. When a group of
-    /// theirs has changed since the scan, nothing goes, and the new scan
-    /// shows what is left.
-    func finishRemoval(of bookIDs: Set<UUID>) {
-        finish(with: haveGroupsChanged(removing: bookIDs)
-            ? .failure(RemovalText.libraryChanged)
-            : DuplicateRemoval.remove(bookIDs, from: library))
+        let touched = scanResults.filter { $0.books.contains { bookIDs.contains($0.id) } }.flatMap(\.books)
+        return emptiedGroups(by: bookIDs).map(\.id) == expected.map(\.id)
+            && touched.allSatisfy { found in library.bookByID(found.id).map { facts($0) == facts(found) } ?? true }
     }
 
     /// Keeps `outcome` to be shown and has VoiceOver announce it, and scans

@@ -327,6 +327,35 @@ final class RemovalOutcomeTests: XCTestCase {
         XCTAssertTrue(finder.selectedForRemoval.isEmpty, "no row lists it any more")
     }
 
+    /// With no question asked, the list is all that the listener went by. It
+    /// still shows a copy that a sync took since the scan, so the last copy
+    /// doesn't go for it. Every copy selected in the list still goes.
+    func testTheLastCopyStaysWithNoQuestionAskedUnlessTheListenerSelectedAll() throws {
+        for selectsAll in [false, true] {
+            let copies = try identicalBooks(2, titled: "Edition")
+            let gone = try XCTUnwrap(copies.first)
+            let last = try XCTUnwrap(copies.last)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            var said: [String] = []
+            let finder = DuplicateFinderModel(library: library) { said.append($0) }
+            recordingAnnouncements { finder.performScan() }
+            finder.selectedForRemoval = selectsAll ? [gone.id, last.id] : [last.id]
+            library.library.removeBook(id: gone.id)
+
+            withRemovalPreferences(confirmsFirst: false, movesToTrash: false) {
+                finder.requestRemoval(preferences: library.removalPreferences)
+            }
+
+            XCTAssertNil(finder.pendingRemoval, "nothing is asked")
+            XCTAssertEqual(library.library.books.map(\.id), selectsAll ? [] : [last.id])
+            XCTAssertEqual(FileManager.default.fileExists(atPath: last.tmbDirectory.path), !selectsAll)
+            XCTAssertEqual(said, [
+                selectsAll ? "Deleted “Edition” permanently." : "The library changed. Check your selection and try again.",
+            ])
+        }
+    }
+
     /// A sync can also put another edition in the copy that was to stay,
     /// whose row keeps its ID (B127). The copy selected is then the only one
     /// of its edition, so it stays, with a question open or with none asked.
@@ -378,7 +407,7 @@ final class RemovalOutcomeTests: XCTestCase {
             recordingAnnouncements { finder.performScan() }
             finder.selectedForRemoval = [removable.id, stuck.id]
 
-            finder.finishRemoval(of: [removable.id, stuck.id])
+            finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: false, movesToTrash: false))
 
             XCTAssertEqual(library.library.books.map(\.id), books.dropFirst().map(\.id))
             XCTAssertEqual(finder.selectedForRemoval, [stuck.id])
