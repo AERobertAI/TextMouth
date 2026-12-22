@@ -62,7 +62,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
 
     /// "ing" (⠬) before a hyphen (⠤) read "±" with the table; it reads "ing".
     func testIngBeforeAHyphenIsNotPlusMinus() throws {
-        try assertFixed([("MOV+-IN", "moving-in"), ("SMIL+-", "smiling-")])
+        try assertFixed([("MOV+-IN", "moving-in"), ("SMIL+-", "smiling-"), ("-+-\\T", "coming-out")])
         try assertUnchanged([("MOV+", "moving"), ("MOV+ IN", "moving in")])
     }
 
@@ -231,13 +231,28 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
 
     // MARK: - Before inside a word
 
-    /// ⠆⠋ inside a word read "before"; it reads "bef", except in the compounds
-    /// of "before".
+    /// ⠆⠋ inside a word read "before"; it reads "bef", except in the compounds of
+    /// "before", also after a hyphen and a joined "to". "befriend" has a shortform in it.
     func testBeforeInsideAWordIsBef() throws {
-        try assertFixed([("2FU4LED", "befuddled"), ("2FELL", "befell"), (",2FELL", "Befell")])
-        try assertUnchanged([("2F", "before"), ("2F1", "before,"), ("2FH&", "beforehand"), ("2FTIME", "beforetime"),
+        try assertFixed([
+            ("2FU4LED", "befuddled"), ("2FELL", "befell"), (",2FELL", "Befell"), ("2F1!R", "befeather"), ("#E-2FALL", "5-befall"),
+            ("62FALL", "to befall"), ("0,2FELL", "by Befell"), ("W5T--962FALL", "went -- into befall"),
+            (",,6,,2FALL ,,X", "TO BEFALL IT"), ("2FR$ !M", "befriended them"), ("62FR ME", "to befriend me"), ("2FRI5D", "befriend"),
+            ("2F+]", "befinger"), ("2FR+E", "befringe"), ("2FR+", "befriending"), ("2F\"\\", "befought"),
+        ])
+        try assertUnchanged([("2F", "before"), ("2F1", "before,"), ("2FH&", "beforehand"), ("2FTIME", "beforetime"), ("2FM5;N$", "beforementioned"),
                            // The cells liblouis wrote for "beforehand", "beforetime", and "beforetimes".
                            ("2fh&", "beforehand"), ("2f\"t", "beforetime"), ("2f\"ts", "beforetimes")])
+    }
+
+    /// ⠆⠎ at a word's start read "beside", so "besieged" came back "besideieged"
+    /// (DR12). "besides" ⠆⠎⠎ is a shortform of its own.
+    func testBesideInsideAWordIsBes() throws {
+        try assertFixed([
+            ("2SIEG$ !M", "besieged them"), ("2SET", "beset"), (",2SPOKE1", "Bespoke,"), ("7UN-2SET7", "(un-beset)"), ("72SET7", "(beset)"), ("2F72", "before);"),
+            ("7IN OR 2S7-! ROAD", "(in or beside)-the road"),
+        ])
+        try assertUnchanged([("2S", "beside"), ("2S1", "beside,"), ("2SS", "besides"), (",2SS1", "Besides,"), ("2S-! ROAD", "beside-the road")])
     }
 
     // MARK: - Marks that end a word

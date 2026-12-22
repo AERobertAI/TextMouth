@@ -985,11 +985,18 @@ has_six_dots(const widechar *cells, int n) {
 	return 1;
 }
 
+/* Whether `cell` is a mark that may end a word (`is_trailing_mark`), or the cell of
+   TextMouth's own that stands for one (`OWN_CELLS`). */
+static int
+is_closing_mark(widechar cell) {
+	return is_trailing_mark((widechar)(cell & ~OWN_DOTS)) || cell == ITALIC_ENDS || cell == (CELL_WITH | OWN_DOTS);
+}
+
 /* Whether `cells[i..end)` are all marks that may end a word. */
 static int
 only_trailing_marks(const widechar *cells, int i, int end) {
 	for (; i < end; i++)
-		if (!is_trailing_mark(cells[i])) return 0;
+		if (!is_closing_mark(cells[i])) return 0;
 	return 1;
 }
 
@@ -2308,10 +2315,9 @@ reads_signed_numbers(const char *table) {
  * - "be" ⠆ after an opening parenthesis ⠶: the table reads the two cells as
  *   "}", so "(because it" came back "}can it". It is spelled out, with the
  *   rest of a shortform that begins with it.
- * - ⠆⠋ inside a word, "before" or "be" and "f": the table reads "before"
- *   inside words, "befuddled" as "beforeuddled". Inside a word it is spelled
- *   "bef", except for "beforehand" and "beforetime(s)", the compounds that
- *   word is the shortform for.
+ * - ⠆⠋ and ⠆⠎ inside a word, "before" and "beside", or "be" and a letter: the
+ *   table reads the shortforms, "befuddled" as "beforeuddled" and "besieged"
+ *   as "besideieged". They are spelled out there (`spell_be`).
  */
 
 /*
@@ -2431,18 +2437,14 @@ spells(const widechar *cells, int from, int end, const char *letters) {
 }
 
 /*
- * Whether the cells `cells[from..end)`, after "before" (⠆⠋) and before the
- * marks that may end the word, are what makes it a compound of "before":
- * "hand" (⠓ and ⠯, "and", as contracted EBAE writes it), "time", or "times".
+ * Whether ⠆⠋ before `cells[after]` is "before" in a compound: "beforementioned", or
+ * "beforetime" ⠆⠋⠐⠞. "be" and "f" go on with a vowel, "l", or "r", or a contraction
+ * that begins with a vowel: "befall", "befriend", "befinger" ⠆⠋⠬⠻.
  */
 static int
-is_before_compound(const widechar *cells, int from, int end) {
-	while (end > from && is_trailing_mark(cells[end - 1])) end--;
-	/* liblouis writes "beforetime" as ⠆⠋⠐⠞: "time" is its ⠐⠞ contraction. */
-	return (end - from == 2 && cells[from] == letter_cell('h') && cells[from + 1] == CELL_AND) ||
-			(end - from >= 2 && end - from <= 3 && cells[from] == CELL_5 && cells[from + 1] == letter_cell('t') &&
-					(end - from == 2 || cells[from + 2] == letter_cell('s'))) ||
-			spells(cells, from, end, "time") || spells(cells, from, end, "times");
+is_before_compound(const widechar *cells, int after, int end) {
+	return is_one_of(cells[after], "bcdfghjkmnpqstvwxz;/") ||
+			(cells[after] == CELL_5 && after + 1 < end && cells[after + 1] == letter_cell('t'));
 }
 
 /*
@@ -2464,8 +2466,7 @@ spell_be_after_bracket(const widechar *cells, int start, int i, int end, cell_li
 	if (cells[i] != CELL_23 || i == start || cells[i - 1] != CELL_2356 || !opens_word(cells, start, i - 1)) return i;
 	while (last < end && is_upper_sign(cells[last])) last++;
 	if (last == i + 1) return i;
-	/* "beforehand" is the one compound of "before" with a letter after it. */
-	if (cells[i + 1] == CELL_124 && is_before_compound(cells, i + 2, end)) last = i + 2;
+	if (cells[i + 1] == CELL_124 && i + 2 < end && is_before_compound(cells, i + 2, end)) last = i + 2;
 	for (size_t k = 0; k < sizeof shortforms / sizeof shortforms[0]; k++) {
 		if (!spells(cells, i + 1, last, shortforms[k].letters)) continue;
 		put_letters(out, shortforms[k].word);
@@ -2489,30 +2490,72 @@ is_com_after_single_quote(const widechar *cells, int start, int i, int end) {
 }
 
 /*
+ * Writes "be" and the letter after it in letters where liblouis would read a
+ * shortform: ⠆⠋ and ⠆⠎ at `cells[i]`, the first of a word or of its part after a
+ * hyphen, with more letters after them. "beforehand" keeps its "before"
+ * (`is_before_compound`), and ⠆⠎⠎ is "besides". "befriend" ⠆⠋⠗ holds the shortform
+ * of "friend", with an ending or without, and "befringe" ⠆⠋⠗⠬⠑ doesn't. Returns the
+ * cell to go on with, `i` when it wrote nothing.
+ */
+static int
+spell_be(const widechar *cells, int i, int end, cell_list *out) {
+	int after = i + 2;
+	int stop = after;
+	int is_shortform = 1;
+	if (after >= end || cells[i] != CELL_23) return i;
+	while (stop < end && cells[stop] != CELL_36) stop++;
+	if (cells[i + 1] == letter_cell('f'))
+		is_shortform = is_before_compound(cells, after, end);
+	else if (cells[i + 1] == letter_cell('s'))
+		is_shortform = cells[after] == letter_cell('s') && only_trailing_marks(cells, after + 1, stop);
+	if (is_shortform || only_trailing_marks(cells, after, stop)) return i;
+	put_letters(out, "be");
+	if (cells[i + 1] == letter_cell('f') && cells[after] == letter_cell('r') &&
+			(only_trailing_marks(cells, after + 1, stop) || is_one_of(cells[after + 1], "s$]") ||
+					(cells[after + 1] == CELL_346 && only_trailing_marks(cells, after + 2, stop)))) {
+		put_letters(out, "friend");
+		return after + 1;
+	}
+	put_cell(out, cells[i + 1]);
+	return after;
+}
+
+/*
  * Writes `cells[lead..end)`, a word that no other fix took, with the rest of
- * the fixes: "before" ⠆⠋ at its start, with a capital sign or without, when
- * more of the word follows and is no compound of it, spelled "bef"; each "be"
- * after a parenthesis (`spell_be_after_bracket`); and each "ing" ⠬ after the
- * word's first cell and before a hyphen ⠤, spelled out.
+ * the fixes: "be" and a letter where the word or its part after a hyphen begins,
+ * with a capital sign or without (`spell_be`); each "be" after a parenthesis
+ * (`spell_be_after_bracket`); and each "ing" ⠬ after the word's first cell and
+ * before a hyphen ⠤, spelled out.
  */
 static void
 spell_inside_word(const widechar *cells, int start, int lead, int end, cell_list *out) {
 	int i = lead;
+	/* Where the word begins, or the one after a joined "to", "into", or "by", "to
+	   befall" ⠖⠆⠋. */
+	int first = lead;
+	/* Whether the word, or its part after a hyphen or a dash, begins at `cells[i]`,
+	   capital signs and marks before it aside. */
+	int begins = 0;
 	put_cells(out, cells, start, lead);
-	if (i < end && cells[i] == CELL_6) put_cell(out, cells[i++]);
-	if (i + 1 < end && cells[i] == CELL_23 && cells[i + 1] == CELL_124 && i + 2 < end &&
-			!is_trailing_mark(cells[i + 2]) && !is_before_compound(cells, i + 2, end)) {
-		put_letters(out, "bef");
-		i += 2;
-	}
 	while (i < end) {
-		int next = spell_be_after_bracket(cells, start, i, end, out);
+		int next = i;
+		int joined;
+		begins = i == first || cells[i - 1] == CELL_36 || (begins && is_one_of(cells[i - 1], ",.78"));
+		joined = begins ? joined_word(cells, i, end) : 0;
+		if (joined > 0) {
+			put_cells(out, cells, i, i + joined);
+			first = i += joined;
+			continue;
+		}
+		if (begins) next = spell_be(cells, i, end, out);
+		if (next == i) next = spell_be_after_bracket(cells, start, i, end, out);
 		if (next > i) {
 			i = next;
 			continue;
 		}
-		if (cells[i] == CELL_346 && i > lead && cells[i - 1] != CELL_6 && i + 1 < end &&
-				cells[i + 1] == CELL_36)
+		/* "coming-out" ⠤⠬⠤ begins with "com", which is a leading mark too. */
+		if (cells[i] == CELL_346 && (i > lead || (i > start && cells[i - 1] == CELL_36)) && cells[i - 1] != CELL_6 &&
+				i + 1 < end && cells[i + 1] == CELL_36)
 			put_letters(out, "ing");
 		else if (is_com_after_single_quote(cells, start, i, end))
 			put_letters(out, "com");
