@@ -491,27 +491,45 @@ struct StoreBackup: Sendable {
         size > 0 && (try? isRemnant(url)) == true
     }
 
-    /// Whether the file at `url` is what a power cut leaves of the one at `whole` (B174): each block is that one's or only
-    /// zeros, and it ends with a block. A change that a person made is neither, save by the rarest chance. With no
-    /// `whole`, whether it holds nothing at all.
+    /// Whether the file at `url`, which can be a remnant going by itself (`canBeRemnant`), is what a power cut leaves of the
+    /// one at `whole` (B174): each block is that one's or only zeros. A change that a person made is neither, save by the
+    /// rarest chance. With no `whole`, whether it holds nothing at all.
     static func isRemnant(_ url: URL, of whole: URL? = nil) throws -> Bool {
-        let blockSize = 4_096, zeros = Data(count: blockSize)
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
         let good = try whole.map { try FileHandle(forReadingFrom: $0) }
         defer { try? good?.close() }
-        var length = 0, holdsBytes = false
-        // Each read runs in its own autorelease pool, as in `FileDigest`.
-        while let (block, expected) = try autoreleasepool(invoking: { () -> (Data, Data?)? in
-            guard let block = try file.read(upToCount: blockSize), !block.isEmpty else { return nil }
-            return (block, try good?.read(upToCount: block.count))
-        }) {
-            length += block.count
-            if block == zeros.prefix(block.count) { continue }
-            guard block == expected else { return false }
-            holdsBytes = true
+        return try allBlocks(of: url) { block, isZeros in
+            let expected = try good?.read(upToCount: block.count)
+            return isZeros || block == expected
         }
-        return !holdsBytes || length.isMultiple(of: blockSize) || whole.map(size(of:)) == Int64(length)
+    }
+
+    /// Whether the file at `url`, which has changed since it had `size` bytes and the time `modified`, can be what a power
+    /// cut left of it, going by itself alone. It is no newer, though one that never was whole here has no time to go by
+    /// (0); and it ends with a block, before that size, or has that size and a block of zeros. Hardly any change a person
+    /// makes is so, and each of the others needs no look at the whole copy (`isRemnant`), which can be a long download.
+    static func canBeRemnant(_ url: URL, size: Int64, modified: Int64) throws -> Bool {
+        guard modified == 0 || StoreFetch.modified(url) <= modified else { return false }
+        let length = self.size(of: url)
+        guard length == size else { return length < size && length.isMultiple(of: Int64(blockSize)) }
+        return try !allBlocks(of: url) { _, isZeros in !isZeros }
+    }
+
+    /// The bytes of a file that a power cut keeps or loses together.
+    private static let blockSize = 4_096
+
+    /// Whether `holds` is true of each block of the file at `url`, and of whether it is only zeros. It stops at the first
+    /// that fails.
+    private static func allBlocks(of url: URL, _ holds: (_ block: Data, _ isZeros: Bool) throws -> Bool) throws -> Bool {
+        let zeros = Data(count: blockSize), file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        while true {
+            // Each read runs in its own autorelease pool, as in `FileDigest`.
+            let answer = try autoreleasepool { () -> Bool? in
+                guard let block = try file.read(upToCount: blockSize), !block.isEmpty else { return nil }
+                return try holds(block, block == zeros.prefix(block.count))
+            }
+            guard answer == true else { return answer == nil }
+        }
     }
 
     /// Whether the traveling files of the package at `package` look changed since `pointer` was written: one

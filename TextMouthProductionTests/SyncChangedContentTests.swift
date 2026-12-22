@@ -544,10 +544,11 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
-    /// A shorter edition put in the package with its own, older date looks like what a power cut leaves, until it is
-    /// compared with the good copy. It reaches the other device as any change does.
+    /// A shorter edition put in the package with its own, older date is no file cut short, even where it ends as one would
+    /// (B174). It reaches the other device as any change does.
     func testAnOlderEditionStillReachesTheOtherDevice() async throws {
-        let world = try await makeWorld(content: PowerCut.whole), edition = "The first edition, which was shorter."
+        let world = try await makeWorld(content: PowerCut.whole), edition = String(repeating: "The first edition, shorter.\n....", count: 128)
+        XCTAssertEqual(edition.utf8.count, 4_096)
         try write(edition, as: Name.book, in: world.phonePackage)
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: world.phonePackage.appendingPathComponent(Name.book).path

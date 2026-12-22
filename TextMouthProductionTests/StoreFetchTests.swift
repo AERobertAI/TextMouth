@@ -1163,6 +1163,13 @@ final class StoreFetchTests: XCTestCase {
         Data("The first edition, which was shorter.".utf8)
     ]
 
+    /// Changes that end just where a power cut would end the file, or hold a block of silence in all its length, and yet
+    /// aren't what it leaves: other bytes differ too.
+    private let changesThatOnlyTheCopyTells = [
+        Data("Another edition. ".utf8) + PowerCut.whole.prefix(8_192 - 17),
+        PowerCut.whole.prefix(3_000) + Data(count: 6_000) + PowerCut.whole.dropFirst(9_000)
+    ]
+
     /// The backup of the device that holds the placeholder of `world`.
     private func backup(of world: World) -> StoreBackup {
         StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
@@ -1189,6 +1196,8 @@ final class StoreFetchTests: XCTestCase {
         for change in changesMadeHere {
             let world = try makeWorld(content: PowerCut.whole)
             try change.write(to: file(of: world))
+            // It is told by itself, so the download goes on without the copy.
+            world.drive.setNotDownloaded(try XCTUnwrap(world.backup.manifest.files.first { $0.path == "book.txt" }).blob)
             try await world.fetch.fetch(package: world.placeholder)
             XCTAssertEqual(try Data(contentsOf: file(of: world)), change)
             XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
@@ -1270,13 +1279,17 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertFalse(StoreBackup.looksChanged(world.placeholder, since: try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))), "\(cut)")
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [])
         }
-        // An older date, as a file copied here with its own has.
-        for change in changesMadeHere {
+        // An older date, as a file copied here with its own has. Nearly every change is told without a download.
+        for (change, needsCopy) in changesMadeHere.map({ ($0, false) }) + changesThatOnlyTheCopyTells.map({ ($0, true) }) {
             let world = try makeWorld(content: PowerCut.whole)
             try await world.fetch.fetch(package: world.placeholder)
             try change.write(to: file(of: world))
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
-            try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in true }, mayReplace: { true })
+            let mayFetch: @Sendable (Int64) -> Bool = { _ in
+                XCTAssertTrue(needsCopy, "a change that shows no lost block was compared")
+                return true
+            }
+            try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: mayFetch, mayReplace: { true })
             XCTAssertEqual(try Data(contentsOf: file(of: world)), change)
             XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
         }
@@ -1284,17 +1297,24 @@ final class StoreFetchTests: XCTestCase {
 
     /// Only a doubtful file asks for the store's copy. One saved since the book came here is a change, even where it is
     /// cut off just as a power cut would leave it, and so is one that grew, or that Replace Existing put here; one with
-    /// the same bytes and another date is no change at all.
+    /// the same bytes and another date is no change at all, whatever silence it holds by right.
     func testOnlyADoubtfulFileIsCompared() async throws {
+        let compare = { (world: World) in
+            try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in XCTFail("nothing is doubtful"); return false }, mayReplace: { true })
+        }
+        for silence in [PowerCut.zeroBlock, .zeros] {
+            let world = try makeWorld(content: silence.left)
+            try await world.fetch.fetch(package: world.placeholder)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
+            try await compare(world)
+        }
+
         let world = try makeWorld(content: PowerCut.whole)
         try await world.fetch.fetch(package: world.placeholder)
-        let compare = { try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in XCTFail("nothing is doubtful"); return false }, mayReplace: { true }) }
+        // The note ends where a block does.
+        try (PowerCut.whole + Data(repeating: 46, count: 16_384 - PowerCut.whole.count)).write(to: file(of: world))
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
-        try await compare()
-
-        try (PowerCut.whole + Data("A note.".utf8)).write(to: file(of: world))
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
-        try await compare()
+        try await compare(world)
 
         try PowerCut.cutShort.left.write(to: file(of: world))
         // The pointer can be written later still, as when another file of the book comes.
@@ -1302,12 +1322,12 @@ final class StoreFetchTests: XCTestCase {
         for (url, seconds) in [(file(of: world), 60.0), (pointer, 120)] {
             try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(seconds)], ofItemAtPath: url.path)
         }
-        try await compare()
+        try await compare(world)
         XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
 
         try StoreFetch.carryPointer(StoreFetch.pointer(in: world.placeholder), to: world.placeholder)
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
-        try await compare()
+        try await compare(world)
     }
 
     /// A doubtful file that can't be compared now waits: offline, on a network that nothing downloads on, and while the

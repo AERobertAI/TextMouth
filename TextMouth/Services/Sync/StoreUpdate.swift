@@ -376,7 +376,8 @@ extension StoreFetch {
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
     ///     book, which this device reads again from its own old text.
-    ///   - mayFetch: asked once with the bytes to fetch, when there are any; false defers the update.
+    ///   - mayFetch: asked with the bytes to fetch, when there are any, and before with those of each doubtful file
+    ///     (`restoreRemnants`); false defers the update.
     ///   - mayReplace: asked last, once every blob is here and before anything in the package changes, since a
     ///     person may have opened the book, or begun to download it, while the manifest and the files arrived
     ///     (`SyncLibraryHost.isBookBusyForSync`); false leaves the package as it was and defers the update.
