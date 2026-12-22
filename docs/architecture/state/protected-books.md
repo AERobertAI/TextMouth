@@ -34,6 +34,7 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
 - A reader of a locked book tries every remembered password (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
+  On the iPhone the panel scrolls in [PhoneFieldScrollView](../platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) (B145).
 - A wrong password is spoken and shown, and the field takes focus again, emptied.
   Every outcome has its own sentence, and the attempt is announced as it begins.
 - Unlocking is for now: the plain bytes (or the PDF's password) are held in memory by `UnlockedSources`, by file path, with one hold for each window; the last window to close lets go.

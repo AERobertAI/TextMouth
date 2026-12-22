@@ -29,6 +29,15 @@ PlaceClock.end is its last chapter at its full length, at the clock's length; sp
 <!-- id: timeentry; keys: parse time, hh:mm:ss, time field, text input, seconds; src: TextMouth/Models/TimeEntry.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift -->
 
 TimeEntry (Models/TimeEntry.swift): reads a time typed or pasted into one field as people write it, "1:02:03", "62:03", "3723", or "12:04.3", for the audio editor's Go to Time and Insert Silence and the reader's Go to Time (JumpInputValidator.time(_:length:count:)).
+Its colons may be full-width ones, and its numbers are read through InterfaceLanguage.decimalInput.
+
+## JSONLines
+<!-- id: jsonlines; keys: line number, hand-written JSON, JSONDecoder error, NSJSONSerializationErrorIndex, line to mend; src: TextMouth/Base/JSONLines.swift, TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Parsers/AudioManifestCheck.swift -->
+
+JSONLines (Base/JSONLines.swift): which line to mend of a JSON text a person wrote by hand, after JSONDecoder refused it (lineToMend(after:)), or the line a value begins on (line(ofValueAt:)).
+The decoder names a value but no line, and stops past a comma or quotation mark left out at a line's end, so JSONLines steps over the text to the mistake itself.
+It gives no line when no one line is at fault, as for a file without its rules.
+The transcript cleanup's rules use it, and the audiobook manifest's check reads Foundation's place through it.
 
 ## ProgressObserver
 <!-- id: progressobserver; keys: progress bar, ObservableObject, SwiftUI, observation; src: TextMouth/Views/ContentView.swift, TextMouth/Views/Feeds/FeedDownloadProgressSection.swift -->
@@ -49,7 +58,7 @@ Book.hasOwnSettings (Models/Book+OwnSettings.swift): whether a book keeps a sett
 It is the one rule by which a feed item's package is kept once its file goes (FeedItemPackage.holdsListenerState) and by which Delete Download and the library's Remove name its "own settings" (FeedWording.KeptParts).
 
 ## CountWording
-<!-- id: countwording; keys: pluralization, count text, grammatical number, plural forms, localized list, FR34, TL14; status: incomplete; issues: FR34, TL14; src: TextMouth/Base/CountWording.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/TextExtractionProgress.swift -->
+<!-- id: countwording; keys: pluralization, count text, grammatical number, plural forms, localized list; src: TextMouth/Base/CountWording.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/TextExtractionProgress.swift -->
 
 CountWording (Base/CountWording.swift): a count with the right singular or plural word, so the screen and VoiceOver say the same thing:
 - hours(_:), minutes(_:), and seconds(_:), as in "1 minute" (TimeFormatting.spoken's durations are the system's own form for a language, B151);

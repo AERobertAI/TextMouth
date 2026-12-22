@@ -33,7 +33,7 @@ Nothing in TextMouth opens these files; Export copies them out (see [Exporting b
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
-- how to read tables, `tableReading` set to "commas" for the new reading, also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
+- how to read tables, `tableReading` set to "commas" for the new reading, or for a spreadsheet to "columnNames", also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
 
 It can rebuild a book's library entry if library.json is lost.
@@ -274,6 +274,7 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 .storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
+So does a book whose own files were all deleted from its package in Finder, after the next sync.
 For a book backed up before, it also says which version of the book the files are, so a later change to the package uploads only what changed, and another device's change is taken over the files here without writing over a change made here and not yet uploaded.
 A new copy made by Replace Existing keeps it.
 Its leading dot keeps it out of export and out of the files a book is said to have.

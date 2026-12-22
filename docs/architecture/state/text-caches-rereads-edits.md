@@ -95,7 +95,8 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
   Try again when that finishes.", "TextMouth is reading “TITLE” again with another braille code.
   Try again when that finishes.", or, for Replace Existing, "TextMouth is replacing “TITLE” with the new copy.
   Try again when that finishes."; a book marked by setting bookIDs directly, with no work, is worded by its format as before.
-  The quit panel's sentence still says "again in another encoding" for every kind of re-read and for a replacement.
+  A web page's reading and a spreadsheet's column names share the first sentence without "in another encoding" (`.webPage`, `.tableReading`).
+  The quit panel's sentence names no kind, so it is true of each.
   Four entry points ask it, so each waits in the same words and none leaves a content.md from one run beside the record of another:
   - a second re-read (textEncodingChangeRefusal(of:));
   - Edit Text (BookTextEditor.edit(_:choosingApp:in:from:), which announces it and opens nothing, before it looks at the book and again after its dialogs, since a re-read may begin while they are open);
@@ -108,8 +109,8 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
 - A quit (0.4.4): TextRereads.quitWork is a QuitHold.Work (kind "text re-reads") that a quit waits for, until every re-read has written its text and its record, for 10 seconds at most (TextRereads.longestQuitWait).
   The whole quit is in [Launch](../launch.md).
   - A quit the person asks for is cancelled while it waits, and TextMouth asks to quit again afterwards.
-    It says "TextMouth is finishing up before it quits: reading a book's text again in another encoding.
-    It will quit as soon as that is done." in a panel and through VoiceOver, or "reading the text of 3 books again in another encoding" when several run.
+    It says "TextMouth is finishing up before it quits: reading a book's text again.
+    It quits when that is done." in a panel and through VoiceOver, or "reading the text of 3 books again" when several run.
   - A second Command-Q or the Dock's Quit meanwhile is cancelled too and says the same words again, so it no longer quits at once and cuts the re-read off.
 - The iPhone has no quit to wait in: TextRereads.beginHold takes one hold, a background task (PhoneAppModel sets it to PhoneLifeCycle.beginHold), from the first book being read again until none is.
   A background task ends after a time iOS chooses, and iOS may then end the app.
@@ -216,7 +217,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
 ### The iPhone's editor
 <!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift -->
 
-The iPhone edits content.md, manifest.json, and interface_text.json in one screen (FR84).
+The iPhone edits content.md, manifest.json, interface_text.json, and the [transcript cleanup's rules](transcript-cleanup.md#clean-up-transcript-on-the-iphone) in one screen (FR84).
 - Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
 - The sessions are the Mac's: `PhoneBookTextEditing` begins one from `LibraryViewModel.textEditBaseline(of:access:)`, and `PhoneBookManifestEditing` one from `BookManifestFile.prepare`.
   Save writes the file as a person's editor would and has the session check it, so the take, the commit, and the refreshes are the code above.
