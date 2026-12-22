@@ -180,7 +180,7 @@ OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, s
 `ArchiveEntryReader` reads one entry and `IndexedArchive` finds many.
 Its `stream` copies a track a megabyte at a time and holds it to the size the archive records, which the budget and the free-disk check have admitted (B190).
 So `ArchiveEntryLimits.audio` (256 MB) binds only a password-protected archive's track, held in memory while the archive is made plain.
-`Entry.matches(_:)` holds the bytes read to the checksum the archive stores, and a stored 0 passes.
+`ArchiveEntry.matches(_:)` holds the bytes read to the checksum the archive stores, and a stored 0 passes.
 ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
 
 One rule reads an entry's name (`ZipCentralDirectory.name(from:isMarkedUTF8:extra:)`, B188), as the first of these that fits:
@@ -207,7 +207,7 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
 - For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
   BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
   ZIPFoundation 0.9.21 refuses a compressed size past that limit with `invalidEntrySize`.
-  `ArchiveEntryReader` checks first and throws the same error for either size (`Entry.recordsSizePastInt64`).
+  `ArchiveEntryReader` checks first and throws the same error for either size (`ArchiveEntry.recordsSizePastInt64`).
   `KFXPackage` skips the entry.
   `ZipDecryptor.admit` adds the offset, 30-byte header and compressed size with `clampedPlus` and refuses an end at or past 2^64.
 - ZIPFoundation stops listing at the first unreadable entry.
