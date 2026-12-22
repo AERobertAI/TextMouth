@@ -141,7 +141,10 @@ struct MaintenanceFileAccess: Sendable {
     /// Answering reads no file: it lists the book's package with dataless
     /// files left in the cloud and asks each item `isDataless`. A package
     /// that is itself in the cloud, or that cannot be listed without
-    /// downloading, is the answer; a missing file is not in the cloud.
+    /// downloading, is the answer. A missing file is in the cloud only when
+    /// the sync still has to fetch it here (FR115): Remove Download leaves
+    /// nothing in its place, and a book read without some of its files would
+    /// lose their text.
     func fileInCloud(of book: Book, reading files: MaintainedFiles) -> URL? {
         let source = book.bookFileURL
         guard !book.tmbDirectoryName.isEmpty else {
@@ -164,6 +167,9 @@ struct MaintenanceFileAccess: Sendable {
             return file
         }
         guard files.contains(.content) else { return nil }
+        if let file = SyncPlaceholder.missingContent(at: package, contentFile: source) {
+            return file
+        }
         // The book's own content: its file wherever it is, and every content
         // file its package holds, which reading the book can open (a DAISY
         // book's many files, or a folder of audio tracks).
