@@ -621,7 +621,7 @@ final class KeyboardShortcutManager: ObservableObject {
     private func startMonitoring() {
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self else { return event }
-            return self.handleKeyEvent(event) ? nil : event
+            return self.handleKeyEvent(event, before: NSApp.mainMenu) ? nil : event
         }
     }
 
@@ -635,9 +635,21 @@ final class KeyboardShortcutManager: ObservableObject {
     /// Acts on a key pressed anywhere in TextMouth, as the event monitor
     /// hands it over: in the key window, whose first responder has the
     /// keyboard. Returns whether the press was a shortcut and is consumed.
-    private func handleKeyEvent(_ event: NSEvent) -> Bool {
+    ///
+    /// Any other press goes on to the menu bar, `mainMenu`, whose items are
+    /// brought up to date first when one could have its key: an item keeps
+    /// the key it had when its menu last opened, so a key the user has since
+    /// changed or removed, or one of a window no longer in front, would still
+    /// run its command (FR22). Typing asks nothing of the menus.
+    func handleKeyEvent(_ event: NSEvent, before mainMenu: NSMenu?) -> Bool {
         let keyWindow = NSApp.keyWindow
-        return handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder)
+        if handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder) {
+            return true
+        }
+        if KeyBinding.from(event: event)?.canBeKeyEquivalent == true {
+            MenuVisibilityManager.bringItemsUpToDate(in: mainMenu)
+        }
+        return false
     }
 
     /// Acts on the key press `event`, made in `keyWindow` while
