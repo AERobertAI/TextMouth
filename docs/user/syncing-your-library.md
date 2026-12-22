@@ -265,12 +265,18 @@ A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 
 ## Reading while another device changes your place
-<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
 The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
 When those words aren't in the text shown here, it stays where it is and says nothing, and the next opening of the book looks for them.
-A book that is playing, or paused in the middle of its speech, is never moved: it plays on, and its next saved place wins.
+A book that is playing, or paused in the middle of its speech, is never moved.
+If you play it on, its next saved place wins.
+If you close it without playing on, the later place from the other device stays.
+
+Only reading, a jump, a skip, or Start Over gives your place a new time.
+When TextMouth reads a book's text again, or you edit its text or its audio, your place moves with its words and keeps its time, so later reading on another device still wins.
+TextMouth 0.6.10 and earlier gave such a place a new time, so a device that still has one of them can bring an earlier place back.
 
 ## A large removal is held
 <!-- id: sync-held-removals; keys: mass removal, held back, looked like a mistake, 20 books, Sync Now confirms; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncWording.swift -->
