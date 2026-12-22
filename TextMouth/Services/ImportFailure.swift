@@ -239,7 +239,8 @@ struct ImportFailure: LocalizedError {
 typealias ImportStepObserver = (_ step: ImportStep, _ package: URL) throws -> Void
 
 /// One import in progress: the file a failure would name, the step under
-/// way, and the observer told as each step on the package begins.
+/// way, the observer told as each step on the package begins, and whether
+/// the file holds sound its book will lack.
 struct ImportRun {
     /// The name of the file being imported.
     let fileName: String
@@ -247,6 +248,11 @@ struct ImportRun {
     private(set) var step: ImportStep = .checkingFormat
     /// Told as each step that works on the package begins; nil outside tests.
     let observer: ImportStepObserver?
+    /// Whether the file imported holds sound the book lacks
+    /// (`ImportedBook.lacksSound`, B165). The run keeps it, since a book
+    /// that a cue sheet does not fit is published in a second try, which
+    /// finds the audio already converted.
+    var lacksSound = false
 
     /// Starts `step`. A step that works on the package names its directory,
     /// and the observer, if any, is told before the step does anything.

@@ -81,8 +81,15 @@ struct ImportedBook {
     /// What the import tells the listener once the book is in the library,
     /// besides what is missing from it (`warning`): the entries a playlist
     /// import skipped (FMT10). Nil when there is nothing to tell. It does
-    /// not keep the original: a playlist's is never deleted anyway.
+    /// not keep the original: a playlist's is never deleted anyway, and
+    /// `lacksSound` keeps the file whose lost sound a notice tells of.
     var notice: String?
+    /// Whether the book lacks sound that its original holds, the only copy
+    /// of it (B165): a stretch the decoder refused, unless the package keeps
+    /// the file it was in ("Keep originals of converted audio"), or a track
+    /// left out of the book. Such an original is never deleted or offered
+    /// for deletion.
+    var lacksSound = false
     /// Whether the book's file was fetched from a web address (FR67): its
     /// "original" is then a working file of TextMouth's own, which is
     /// neither deleted by the "After Importing a Book" preference nor
@@ -113,8 +120,11 @@ struct ImportedBook {
     /// folder of files, some of which may belong to other books or to
     /// nothing the import copied, so it is never deleted (TODO I02, FR17);
     /// nor is an original the import took only part of
-    /// (`tookOnlyPartOfOriginal`), which holds the rest of the book.
-    var mayDeleteOriginal: Bool { !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !isFromWeb }
+    /// (`tookOnlyPartOfOriginal`, `lacksSound`), which holds the rest of the
+    /// book.
+    var mayDeleteOriginal: Bool {
+        !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !lacksSound && !isFromWeb
+    }
 
     /// What the reader is told when "After Importing a Book" would have
     /// deleted this book's original, or asked about it, but cannot: the
@@ -132,6 +142,11 @@ struct ImportedBook {
         if isFromFolder, book.format == .rtfd {
             // Translators: Notice after a book was imported from a folder, such as an RTFD: the original was kept because an import never deletes a folder.
             return InterfaceText.line("importedBook.originalKeptNotice", "The original file was kept: it is a folder, and an import never deletes a folder.")
+        }
+        // `notice` says which sound the book lacks.
+        if lacksSound, !isFromFolder {
+            // Translators: Notice after an audiobook was imported: the original file was kept, though a setting would have deleted it, because some of its sound could not be read and is not in the book. "TextMouth" is the app's name.
+            return InterfaceText.line("importedBook.originalKeptNotice.sound", "The original file was kept: TextMouth could not read all of it.")
         }
         return nil
     }
@@ -2216,7 +2231,9 @@ enum FileImportService {
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
         let notices = [leftOutNotice, transcriptNotice].compactMap { $0 }
-        return ImportedBook(book: book, report: content.report, notice: notices.isEmpty ? nil : notices.joined(separator: " "))
+        return ImportedBook(
+            book: book, report: content.report, notice: notices.isEmpty ? nil : notices.joined(separator: " "), lacksSound: run.lacksSound
+        )
     }
 
     /// What reading a book's content as the reader will produced: the index

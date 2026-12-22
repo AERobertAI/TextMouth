@@ -312,9 +312,15 @@ enum FFmpegImportWording {
     /// What an import tells of `names`, the files whose sound the decoder
     /// refused in part (FU03), which the book keeps as silence so its length
     /// and chapters hold: "Part of “Lecture.wma” could not be decoded and is
-    /// kept as silence." Nil for no names.
-    static func partlyDecodedNotice(_ names: [String]) -> String? {
+    /// kept as silence." Of files whose refused sound left no silence, with
+    /// `keptAsSilence` false, it says only the first half (B165). Nil for no
+    /// names.
+    static func partlyDecodedNotice(_ names: [String], keptAsSilence: Bool = true) -> String? {
         guard !names.isEmpty else { return nil }
+        guard keptAsSilence else {
+            // Translators: Notice that part of the sound of one or more files could not be decoded, so the book lacks it. %@ is their names in curly quotes, listed as a sentence lists them, such as "“a.wma”" or "“a.wma”, “b.wma”, and 3 more".
+            return InterfaceText.line("ffmpegImport.partlyDecodedNotice.part", "Part of \(leftOutList(names)) could not be decoded.")
+        }
         // One file is named alone; several are counted and listed, set off by commas.
         if names.count == 1 {
             // Translators: Notice that part of one file's sound could not be decoded and the book keeps it as silence. %@ is the file's name in curly quotes.

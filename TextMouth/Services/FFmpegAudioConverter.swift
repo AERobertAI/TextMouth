@@ -841,9 +841,9 @@ enum FFmpegAudioConverter {
         }
         let lasts: TimeInterval
         let written: ImportAudioConverter.Target
-        let partlyDecoded: Bool
+        let refused: Refused
         do {
-            (written, lasts, partlyDecoded) = try await decode(
+            (written, lasts, refused) = try await decode(
                 source, readingCopy: copy, as: container, kind: kind, at: located, into: staged, limits: limits, tool: tool,
                 // FFmpeg's estimate of a raw stream's length is no length to hold the .m4a to.
                 stated: container.statesItsLength ? stated : nil,
@@ -865,7 +865,8 @@ enum FFmpegAudioConverter {
             bytesBefore: bytesBefore,
             bytesAfter: ImportAudioConverter.fileSize(of: staged),
             bitRate: written.bitRate,
-            partlyDecoded: partlyDecoded
+            partlyDecoded: refused.packets > 0 || refused.frames > 0,
+            keepsSilence: refused.packets > 0
         )
         if naming {
             do {
@@ -916,17 +917,22 @@ enum FFmpegAudioConverter {
     /// CAF file's place could not be made (`readableCopy(of:as:)`).
     static let readableCopyLogTag = "AUDIO_READABLE_COPY_FAILED"
 
+    /// How much of a source's sound the decoder refused, as END counts it
+    /// (`FFmpegHelperStream.refusedPackets`): the packets it did not take,
+    /// and the frames it failed to give of packets it took.
+    private typealias Refused = (packets: UInt32, frames: UInt32)
+
     /// Runs the session's decode of `source`, read as `container`, where
     /// `located` says, under `limits`, writing its samples into `staged` as
     /// the decode's own report plans (`plan(for:fileName:)`: the samples
     /// decoded are what it describes, which may differ from the probe's, as
     /// HE-AAC's rate does), with the file's tags (`FFmpegReport.bookTags(in:)`);
     /// then checks the .m4a (`check(_:against:from:)`). Returns what was
-    /// written and how long the .m4a lasts. `copy`, `recipe`, and
-    /// `sizeAverage` are `convert`'s: the session reads `copy`, when there
-    /// is one, in `source`'s place (`readableCopy(of:as:)`), and afconvert's
-    /// recipe plans AAC from the size's average and writes no tags
-    /// (`Recipe.afconvert`).
+    /// written, how long the .m4a lasts, and what the decoder refused.
+    /// `copy`, `recipe`, and `sizeAverage` are `convert`'s: the session
+    /// reads `copy`, when there is one, in `source`'s place
+    /// (`readableCopy(of:as:)`), and afconvert's recipe plans AAC from the
+    /// size's average and writes no tags (`Recipe.afconvert`).
     /// - Throws: as `convert` does; a writer's failure as
     ///   `ImportAudioConverter.Failure.notWritten`.
     private static func decode(
@@ -941,11 +947,11 @@ enum FFmpegAudioConverter {
         stated: TimeInterval?,
         following recipe: Recipe,
         sizeAverage: Double?
-    ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, partlyDecoded: Bool) {
+    ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, refused: Refused) {
         let name = source.lastPathComponent
         let (ending, read) = try await runSession(
             .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
-        ) { nextPiece -> (target: ImportAudioConverter.Target, refusedPackets: UInt32) in
+        ) { nextPiece -> (target: ImportAudioConverter.Target, refused: Refused) in
             var stream = FFmpegHelperStream(reading: nextPiece)
             let report = try await stream.readReport()
             let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
@@ -967,13 +973,13 @@ enum FFmpegAudioConverter {
             if stream.refusedPackets > 0 || stream.refusedFrames > 0 {
                 DiagnosticLog.event(.storage, "\(refusedLogTag): \(name): \(stream.refusedPackets) packets, \(stream.refusedFrames) frames")
             }
-            return (target, stream.refusedPackets)
+            return (target, (stream.refusedPackets, stream.refusedFrames))
         }
         if let failure = failure(of: ending, read: read, fileName: name, kind: kind, limits: limits, logTag: "AUDIO_CONVERSION_KILLED") {
             throw failure
         }
-        let (target, refusedPackets) = try read.get()
-        return (target, try await check(staged, against: stated, from: name), refusedPackets > 0)
+        let (target, refused) = try read.get()
+        return (target, try await check(staged, against: stated, from: name), refused)
     }
 
     /// `error`, a failure of the conversion of the file named `fileName`,

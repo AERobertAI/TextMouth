@@ -129,9 +129,14 @@ enum ImportAudioConverter {
         /// encoder chose its own.
         let bitRate: Int?
         /// Whether the decoder refused part of the source's sound, which the
-        /// .m4a keeps as silence (FU03): the import tells the listener
-        /// (`FFmpegImportWording.partlyDecodedNotice(_:)`).
+        /// .m4a then lacks: the import tells the listener
+        /// (`FileImportService.partlyDecodedNotice(of:)`), and the source is
+        /// the only copy of that sound (B165).
         var partlyDecoded = false
+        /// Whether the .m4a keeps the place of what was refused as silence
+        /// (FU03), as it does for a whole packet. A frame that failed inside
+        /// a packet the decoder took is left out instead.
+        var keepsSilence = false
         #if os(iOS)
         /// Preserve what the decoder learned before the staged source goes away.
         var missingCorrection = false
