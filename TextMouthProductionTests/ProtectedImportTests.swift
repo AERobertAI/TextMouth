@@ -357,9 +357,11 @@ final class ProtectedImportTests: XCTestCase {
             @MainActor func askForAPassword() {
                 XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
             }
+            /// Chooses New from Text, whose screen is asked for a turn later.
             @MainActor func openNewFromText() {
                 texts.request(folderPath: "", addsToReadingList: false)
                 texts.showRequested(in: library)
+                XCTAssertTrue(waitUntil { texts.model != nil }, "New from Text never asked for the window")
             }
 
             askForAPassword()
@@ -373,8 +375,8 @@ final class ProtectedImportTests: XCTestCase {
             expect("a password")
             library.cancelImportSheet()
             expect("a folder") {
-                askForAPassword()
                 openNewFromText()
+                askForAPassword()
             }
             library.answerCurrentImportDecision(.cancel)
             expect("a text")
