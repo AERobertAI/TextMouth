@@ -244,14 +244,14 @@ final class ReaderBookContentTests: XCTestCase {
     /// GitHub such a wait ran out (run 48932039809). This one sleeps between
     /// looks, laying the view out at each as `settle` does.
     ///
-    /// `make` makes the reader on the settings it is given; a plain text
-    /// book's unless the test gives its own.
+    /// `make` makes the reader on the settings it is given, and may wait for
+    /// it; a plain text book's unless the test gives its own.
     private func hostFormattedReader(
-        _ make: ((SettingsViewModel) -> ReaderViewModel)? = nil
+        _ make: (@MainActor (SettingsViewModel) async -> ReaderViewModel)? = nil
     ) async -> (reader: ReaderViewModel, window: NSWindow, coordinator: FormattedTextCoordinator?) {
         let settings = makeSettings()
         settings.bookContentMode = .formatted
-        let reader = make?(settings) ?? makeReader(format: .txt, settings: settings)
+        let reader = await make?(settings) ?? makeReader(format: .txt, settings: settings)
         let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
         let ready = await eventually(timeout: TestMachine.allowed(20)) {
             hosted.hostingView.layoutSubtreeIfNeeded()
@@ -335,6 +335,10 @@ final class ReaderBookContentTests: XCTestCase {
         let chapters = try EPUBParser.prepareBook(url: epub).chapters.map(\.chapter)
         let hosted = await hostFormattedReader { settings in
             let reader = self.makeReader(format: .epub, settings: settings, file: epub, chapters: chapters)
+            // The reader reads the book by itself, its file being here after all, and a load that finds every file takes the
+            // note away: so the note comes after that load.
+            let hasRead = await self.eventually(timeout: TestMachine.allowed(20)) { reader.hasOpened }
+            XCTAssertTrue(hasRead, "the reader never read its book")
             reader.missingFiles = .undownloadedFile
             return reader
         }
