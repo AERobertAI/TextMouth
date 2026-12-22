@@ -3,11 +3,12 @@ import GameController
 import SwiftUI
 import TextMouthBase
 
-// The keys the iPhone's menus and VoiceOver actions name with their commands
-// (FR22), as the Mac's do (`ShortcutKeys`), in the words of the phone's own
-// list of shortcuts. They are named only while a hardware keyboard is
-// connected: an iPhone has none of its own, and VoiceOver would otherwise say
-// after the names on the Actions rotor a key there is nothing to press.
+// The keys the iPhone's menus, VoiceOver actions, and hints name with their
+// commands (FR22, FR111), as the Mac's do (`ShortcutKeys`), in the words of
+// the phone's own list of shortcuts. They are named only while a hardware
+// keyboard is connected: an iPhone has none of its own, and VoiceOver would
+// otherwise say after the names on the Actions rotor a key there is nothing
+// to press.
 
 // MARK: - Whether a Keyboard Is Connected
 
@@ -101,9 +102,9 @@ private struct PhoneScreenShortcutKeys: ViewModifier {
 }
 
 extension View {
-    /// Lets the menus and VoiceOver actions of the screen that `shortcuts`
-    /// are the commands of name their keys (FR22), as `View.phoneShortcuts(_:)`
-    /// does for each screen that has some.
+    /// Lets the menus, VoiceOver actions, and hints of the screen that
+    /// `shortcuts` are the commands of name their keys (FR22, FR111), as
+    /// `View.phoneShortcuts(_:)` does for each screen that has some.
     func namesShortcutKeys(
         of shortcuts: PhoneShortcuts, from manager: KeyboardShortcutManager = PhoneShortcutHost.manager,
         on keyboard: PhoneHardwareKeyboard = .shared

@@ -1,23 +1,25 @@
 import XCTest
 
 /// The keys the iPhone's menus name with their commands (FR22), as XCUITest
-/// reads them in the simulator. Each launch here takes a hardware keyboard to
-/// be connected (`TEXTMOUTH_UI_KEYBOARD`), whatever the simulator has. Every
-/// other interface test runs without one, and finds each command by its name
-/// alone.
+/// reads them in the simulator, and those the audio editor's buttons name in
+/// their hints (FR111), as VoiceOver says them. Each launch here takes a
+/// hardware keyboard to be connected (`TEXTMOUTH_UI_KEYBOARD`), whatever the
+/// simulator has. Every other interface test but the audio editor's first runs
+/// without one, and finds each command by its name alone.
 ///
 /// An item shows its keys as its second line, and iOS makes the one label
 /// VoiceOver reads from the two. No interface test can list VoiceOver actions,
 /// which name the same keys: `PhoneShortcutKeysTests` reads a control's.
 /// Nothing here presses a key or chooses a command that speaks.
 ///
-/// **One test turns VoiceOver on**, to hear what it says for an item. It
-/// follows the VoiceOver probe's rule to the letter (`VoiceOverProbeUITests`):
-/// it is skipped unless a run sent by hand asks for the probe, on a GitHub
+/// **Two tests turn VoiceOver on**, to hear what it says for a menu's items
+/// and for the editor's buttons, whose hints nothing else can read. They
+/// follow the VoiceOver probe's rule to the letter (`VoiceOverProbeUITests`):
+/// they are skipped unless a run sent by hand asks for the probe, on a GitHub
 /// runner.
 final class ShortcutKeyNamesUITests: TextMouthUITestCase {
     /// What makes a launch take a keyboard to be connected.
-    private static let keyboard = ["TEXTMOUTH_UI_KEYBOARD": "1"]
+    static let keyboard = ["TEXTMOUTH_UI_KEYBOARD": "1"]
     /// The moves that take VoiceOver past every item of the reader's Book
     /// Actions, eight for a book like this one, with a few to spare.
     private static let movesThroughTheMenu = 11
@@ -25,6 +27,9 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
     private static let spokenInfo: [(name: String, keys: String?)] = [
         ("Speak Info", "Shift + Command + I"), ("Speak Full Info", "Shift + Command + I twice"),
     ]
+    /// The moves that take VoiceOver from the top of the audio editor past its
+    /// last button, fifty elements, with a few to spare.
+    private static let movesThroughTheEditor = 55
 
     /// The reader's Book Actions names the key of each command that has one.
     func testTheReadersBookActionsNameTheirKeys() throws {
@@ -105,15 +110,62 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
             ("Speak Full Info", "Shift + Command + I twice"),
         ]
         let shortfalls = items.compactMap { name, keys -> String? in
-            // The service may write the sign as VoiceOver says it.
-            let words = heard.map { $0.replacingOccurrences(of: " plus ", with: " + ") }
-            guard let said = words.first(where: { $0.localizedCaseInsensitiveContains(name) }) else { return "never “\(name)”" }
+            guard let said = written(heard).first(where: { $0.localizedCaseInsensitiveContains(name) }) else { return "never “\(name)”" }
             guard let keys else { return said.contains(" + ") ? "“\(said)” says a key" : nil }
             let around = said.components(separatedBy: keys)
             let isNameFirst = around.count == 2 && around[0].localizedCaseInsensitiveContains(name)
             return isNameFirst ? nil : "“\(said)” doesn't say “\(name)”, then “\(keys)” once"
         }
         XCTAssertTrue(shortfalls.isEmpty, "\(shortfalls.joined(separator: "; ")). VoiceOver said \(heard)")
+    }
+
+    /// What VoiceOver says for the audio editor's buttons, from the top of the
+    /// screen to its last: each name, then what the button does, and last its
+    /// keys, once. A button that no key of the iPhone's runs says none, and nor
+    /// does a dimmed one, whose key does nothing now either (FR111). Nothing is
+    /// pressed, so nothing plays.
+    func testVoiceOverSaysTheKeysOfTheEditorsButtonsLast() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "editor-keys")
+        _ = try launchIntoTheEditor(environment: Self.keyboard)
+        try turnOn(service, record: record)
+
+        var heard = listen(service, record: record, after: "the editor opened", for: 3)
+        for move in 1...Self.movesThroughTheEditor {
+            guard let words = record.speech("moveForward \(move) in the editor", { try service.moveForward() }) else { continue }
+            heard.append(words)
+            if words.hasPrefix("Audio Info") { break }
+        }
+        let buttons: [(name: String, does: String, keys: String)] = [
+            ("Play", "Plays from the cursor, or pauses.", "Shortcuts: Space or K."),
+            ("Back One Second", "Moves the cursor back one second.", "Shortcuts: J or Comma."),
+            ("Go to Time", "Moves the cursor to a time you type.", "Shortcut: G."),
+            ("Select All", "Selects all of the audio.", "Shortcut: Command + A."),
+            ("Undo", "Undoes the newest edit. There's nothing to undo.", "Shortcut: Command + Z."),
+            ("Audio Info", "sets what happens to the original audio.", "Shortcut: Command + I."),
+            // No key of the iPhone's runs these three.
+            ("Mark In", "Marks the selection's start at the cursor.", ""),
+            ("Add Marker", "Drops a marker at the cursor, even while the audio plays.", ""),
+            ("Punch In", "Again, or Stop, ends it.", ""),
+            // These are dimmed: nothing plays, is selected, or has been edited.
+            ("Stop", "Stops playing, and goes back to where playing began.", ""),
+            ("Cut", "Cuts the selection out, and keeps it for Paste.", ""),
+            ("Save", "Saves the edits into the book's audio file, in the format the book keeps.", ""),
+        ]
+        let shortfalls = buttons.compactMap { name, does, keys -> String? in
+            guard let said = written(heard).first(where: { $0.hasPrefix(name) && $0.contains(does) }) else {
+                return "never “\(name)” and then “\(does)”"
+            }
+            let after = said.components(separatedBy: does).dropFirst().joined(separator: does).trimmingCharacters(in: .whitespaces)
+            return after == keys ? nil : "“\(said)” ends with “\(after)”, not “\(keys)”"
+        }
+        XCTAssertTrue(shortfalls.isEmpty, "\(shortfalls.joined(separator: "; ")). VoiceOver said \(heard)")
+    }
+
+    /// What VoiceOver said, each plus sign between two keys as the app writes
+    /// it: the service may write the sign as VoiceOver says it.
+    private func written(_ heard: [String]) -> [String] {
+        heard.map { $0.replacingOccurrences(of: " plus ", with: " + ") }
     }
 
     /// Fails unless each item of the open menu whose name begins with one of
