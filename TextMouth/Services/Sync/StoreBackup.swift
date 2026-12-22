@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Backing a Book Up Into the Store (FR43, section 8)
@@ -263,11 +264,11 @@ struct StoreBackup: Sendable {
         return books.count > 1 ? found + loose : found
     }
 
-    /// Whether the package at `package` holds a file of the book's own, by its names alone. One that can't be listed
-    /// is taken to hold one.
+    /// Whether the package at `package` holds a file of the book's own, by its names, with anything in it (B174). One
+    /// that can't be listed is taken to hold one.
     static func holdsBookFile(_ package: URL) -> Bool {
         guard let files = try? listedFiles(of: package, source: nil) else { return true }
-        return files.contains { $0.role == "content" }
+        return files.contains { $0.role == "content" && (try? isRemnant($0.url)) != true }
     }
 
     /// The names of a package's files that hold a book's words in plain text.
@@ -345,6 +346,7 @@ struct StoreBackup: Sendable {
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
         var modified: [String: Int64] = [:]
+        var emptied: Set<String> = []
         // Nothing stays in staging, however this ends.
         defer { for item in staged { try? FileManager.default.removeItem(at: item.url) } }
         for file in files {
@@ -370,12 +372,26 @@ struct StoreBackup: Sendable {
                 guard FileManager.default.fileExists(atPath: file.url.path) else { throw FilesAreAway() }
                 throw error
             }
+            // One that a power cut emptied never goes up over the good copies (B174). The text a device reads for itself
+            // is only left out.
+            if let known = recorded[file.path], Self.isEmptied(copy, size: known.size) {
+                if file.travels { emptied.insert(file.path) }
+                continue
+            }
             let digest = try FileDigest.sha256(of: copy)
             let size = (try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let blob = SyncNames.blobName(sha256: digest, pathExtension: pathExtension)
             entries.append(file.entry(digest: digest, blob: blob, size: size))
             isToBeSent = !present.contains(blob) && !staged.contains { $0.blob == blob }
             if isToBeSent { staged.append((blob, copy, size)) }
+        }
+
+        // It counts as away instead, so the next download brings it back.
+        if var pointer, !emptied.isEmpty {
+            for index in pointer.files.indices where emptied.contains(pointer.files[index].path) { pointer.files[index].onThisDevice = false }
+            try StoreFetch.write(pointer, in: package)
+            DiagnosticLog.event(.storage, "SYNC_BACKUP: files of a book hold nothing (\(emptied.count)), so they count as away") // l10n: no (debug log text)
+            throw FilesAreAway()
         }
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
@@ -458,6 +474,35 @@ struct StoreBackup: Sendable {
     /// No byte is read: an unchanged book is never hashed again.
     static func isAsRecorded(_ url: URL, by entry: StorePointer.File) -> Bool {
         entry.onThisDevice && size(of: url) == entry.size && StoreFetch.modified(url) == entry.modified
+    }
+
+    /// Whether the file at `url`, which should have `size` bytes, holds nothing: it is empty, or only zeros (B174). A power
+    /// cut leaves it so when its bytes never reached the disk. One that can't be read is taken to hold something.
+    static func isEmptied(_ url: URL, size: Int64) -> Bool {
+        size > 0 && (try? isRemnant(url)) == true
+    }
+
+    /// Whether the file at `url` is what a power cut leaves of the one at `whole` (B174): each block is that one's or only
+    /// zeros, and it ends with a block. A change that a person made is neither, save by the rarest chance. With no
+    /// `whole`, whether it holds nothing at all.
+    static func isRemnant(_ url: URL, of whole: URL? = nil) throws -> Bool {
+        let blockSize = 4_096, zeros = Data(count: blockSize)
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let good = try whole.map { try FileHandle(forReadingFrom: $0) }
+        defer { try? good?.close() }
+        var length = 0, holdsBytes = false
+        // Each read runs in its own autorelease pool, as in `FileDigest`.
+        while let (block, expected) = try autoreleasepool(invoking: { () -> (Data, Data?)? in
+            guard let block = try file.read(upToCount: blockSize), !block.isEmpty else { return nil }
+            return (block, try good?.read(upToCount: block.count))
+        }) {
+            length += block.count
+            if block == zeros.prefix(block.count) { continue }
+            guard block == expected else { return false }
+            holdsBytes = true
+        }
+        return !holdsBytes || length.isMultiple(of: blockSize) || whole.map(size(of:)) == Int64(length)
     }
 
     /// Whether the traveling files of the package at `package` look changed since `pointer` was written: one
