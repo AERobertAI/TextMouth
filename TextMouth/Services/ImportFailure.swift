@@ -250,8 +250,9 @@ struct ImportRun {
     let observer: ImportStepObserver?
     /// Whether the file imported holds sound the book lacks
     /// (`ImportedBook.lacksSound`, B165). The run keeps it, and
-    /// `audioNotice`, since a book that a cue sheet does not fit is
-    /// published in a second try, which finds the audio already converted.
+    /// `audioNotice`, since a book that a cue sheet does not fit, or whose
+    /// narration runs past a sound file's end, is published in a second try,
+    /// which finds the audio already converted.
     var lacksSound = false
     /// What the import tells of the audio it converted
     /// (`FileImportService.convertImportedAudio`); nil when nothing.
