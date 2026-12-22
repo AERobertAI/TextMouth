@@ -123,7 +123,8 @@ final class EPUBMediaOverlayTests: XCTestCase {
 
     /// Scripts, hidden text, and page numbers give no words, and an image
     /// gives its alternative text only where it is read. What nobody reads
-    /// is counted, but for those and the book's contents.
+    /// is counted, an image's alternative text with it, but for the first
+    /// three and the book's contents.
     func testWhatIsNoTextIsNeitherReadNorCounted() throws {
         let narration = try narration("""
             <nav epub:type="toc"><ol><li><a href="one.xhtml">Contents</a></li></ol></nav>
@@ -132,7 +133,7 @@ final class EPUBMediaOverlayTests: XCTestCase {
             <p id="a">Before <span id="page" epub:type="pagebreak" title="7">7</span>after <img src="b.png" alt="a cat"/>.</p>
             """, [Par("one.xhtml#a", 0, 1), Par("one.xhtml#page", 1, 2)])
         XCTAssertEqual(lines(of: narration), ["0.0-1.0: Before after a cat.", "1.0-2.0: "])
-        XCTAssertEqual(narration.unnarratedLetters, "Ninemore".count)
+        XCTAssertEqual(narration.unnarratedLetters, "AnunreadpictureNinemore".count)
         XCTAssertEqual(narration.narratedLetters, "Beforeafteracat".count)
     }
 
