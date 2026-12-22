@@ -228,8 +228,8 @@ typedef struct {
 	/* Back, when the emphasis is read: each output character's typeform, in
 	   the table's bits; otherwise NULL. */
 	formtype *typeform;
-	/* Back: for each output character, the input cell where the rule that
-	   wrote it began. */
+	/* For each output character, the input character where the rule that
+	   wrote it began (liblouis's inputPos). */
 	int *input_pos;
 	/* Back: for each input cell, the first output character of the rule it
 	   is in, or of the next rule when its own wrote none, at most the last
@@ -402,11 +402,12 @@ free_translation(translation *t) {
  *   ("\46/,"), which a listener would hear mid-sentence. Every caller reads
  *   the emphasis.
  *
- * Back, liblouis also says where each output character came from
- * (`result->input_pos`) and where each input cell went
- * (`result->output_pos`), which the reading passes map emphasis through
- * (`give_cells_emphasis`). Asking for them changes nothing in the
- * translation (lou_backTranslateString is lou_backTranslate without them).
+ * liblouis also says where each output character came from
+ * (`result->input_pos`), and back where each input cell went
+ * (`result->output_pos`): the reading passes map emphasis through them
+ * (`give_cells_emphasis`). Asking for them changes nothing in the translation
+ * (lou_translateString and lou_backTranslateString are lou_translate and
+ * lou_backTranslate without them).
  *
  * liblouis answers an output that fills its room in one of three ways: it
  * stops early, using only part of the input; it fails; or, when the text
@@ -439,18 +440,17 @@ translate(const char *table, int forward, const widechar *in, const formtype *in
 		t.chars = malloc((size_t)room * sizeof(widechar));
 		/* calloc: the entries past the input's (forward) start plain. */
 		t.typeform = wants_typeform ? calloc((size_t)room, sizeof(formtype)) : NULL;
-		if (!forward) {
-			t.input_pos = malloc((size_t)room * sizeof(int));
-			t.output_pos = malloc(((size_t)length + 1) * sizeof(int));
-		}
-		if (t.chars == NULL || (wants_typeform && t.typeform == NULL) ||
-				(!forward && (t.input_pos == NULL || t.output_pos == NULL))) {
+		t.input_pos = malloc((size_t)room * sizeof(int));
+		if (!forward) t.output_pos = malloc(((size_t)length + 1) * sizeof(int));
+		if (t.chars == NULL || (wants_typeform && t.typeform == NULL) || t.input_pos == NULL ||
+				(!forward && t.output_pos == NULL)) {
 			free_translation(&t);
 			return 0;
 		}
 		if (forward && in_typeform != NULL)
 			memcpy(t.typeform, in_typeform, (size_t)length * sizeof(formtype));
-		ok = forward ? lou_translateString(table, in, &used, t.chars, &written, t.typeform, NULL, mode)
+		ok = forward ? lou_translate(table, in, &used, t.chars, &written, t.typeform, NULL, NULL,
+							   t.input_pos, NULL, mode)
 					 : lou_backTranslate(table, in, &used, t.chars, &written, t.typeform, NULL,
 							   t.output_pos, t.input_pos, NULL, mode);
 		if (ok && used >= length && room - written >= MIN_SPARE_ROOM) {
