@@ -91,4 +91,16 @@ final class RecognizedTextLineTests: XCTestCase {
             XCTAssertEqual(PageImageText.paragraphs(of: RecognizedTextLine.inReadingOrder(lines.reversed())), texts, "leaning by \(lean)")
         }
     }
+
+    /// A level page has the paragraphs its lines' boxes make, though the
+    /// corners found of its short lines lean a little this way and that.
+    func testCornersThatAreALittleOffMakeNoParagraphs() {
+        let rows = (0..<12).map { number in
+            let lean = 0.02 * CGFloat(number % 3 - 1)
+            // Each box is 0.012 high, whatever the line in it does.
+            return line("Item \(number)", from: 0.45, to: 0.55, at: 0.9 - 0.02 * CGFloat(number), leaning: lean, height: 0.012 - abs(lean) * 0.1)
+        }
+        XCTAssertEqual(rows.map { ($0.normalizedBounds.height * 1000).rounded() }, Array(repeating: 12, count: 12))
+        XCTAssertEqual(PageImageText.paragraphs(of: rows), [rows.map(\.text)])
+    }
 }

@@ -83,7 +83,8 @@ extension RecognizedTextLine {
     /// photographed askew, or from the side, the far end of a row is higher
     /// or lower than its beginning by more than a row, and a long line's box
     /// is much higher than the line. A line whose corners aren't known, or
-    /// that runs up the page, keeps its box.
+    /// that runs up the page, keeps its box, and so does one on a level page,
+    /// though the corners of a short line are seldom quite level.
     static func levelled(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
         let pageLean = usualLean(of: lines) ?? 0
         // Without a slanted title, or the noise in a comic's panel.
@@ -92,7 +93,9 @@ extension RecognizedTextLine {
             guard let corners = line.corners, line.lean != nil else { return line }
             let box = line.normalizedBounds
             let lean = usualLean(of: print.filter { abs($0.normalizedBounds.midY - box.midY) <= neighbourhood }) ?? pageLean
-            let height = (corners.topLeft.y - corners.bottomLeft.y + corners.topRight.y - corners.bottomRight.y) / 2
+            // Without what the page's lean adds to the box, but no lower than the line itself.
+            let lineHeight = (corners.topLeft.y - corners.bottomLeft.y + corners.topRight.y - corners.bottomRight.y) / 2
+            let height = max(lineHeight, box.height - abs(lean) * box.width)
             // Its height in the middle of the picture's width, were it that long.
             let middle = box.midY + lean * (0.5 - box.midX)
             return RecognizedTextLine(
