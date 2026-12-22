@@ -1703,6 +1703,7 @@ targets:
       - TextMouthProductionTests/KFXWalkTests.swift
       - TextMouthProductionTests/KindlePageFileTests.swift
       - TextMouthProductionTests/KindlePictureTests.swift
+      - TextMouthModuleTests/LRCReaderTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
       - TextMouthProductionTests/LaunchSeamsTests.swift
       - TextMouthProductionTests/LeadingArticlesSortTests.swift
@@ -1890,6 +1891,7 @@ targets:
       - TextMouthProductionTests/SyncTwoDeviceTests.swift
       - TextMouthProductionTests/SyncWordingTests.swift
       - TextMouthProductionTests/TMBNameTests.swift
+      - TextMouthModuleTests/TTMLReaderTests.swift
       - TextMouthProductionTests/TestClockSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift
       - TextMouthProductionTests/TimedWorkSupport.swift

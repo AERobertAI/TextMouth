@@ -144,8 +144,8 @@ extension LibraryViewModel {
            }) {
             return
         }
-        // A WebVTT or SubRip file opened with its audio is attached to that
-        // audio's book as it is imported, not refused as a book, and a page
+        // A transcript file (`TimedTextFormat.cueFileFormats`) opened with its
+        // audio is attached to that audio's book as it is imported, and a page
         // file opened with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive opened together are one archive (FMT58).
         // A tar archive, plain or compressed, is one too (FMT61); a single
@@ -1323,8 +1323,8 @@ extension LibraryViewModel {
         }
         // Only the first package opens a window; the others are imported.
         var hasOpenedPackage = false
-        // A WebVTT or SubRip file chosen with its audio is attached to that
-        // audio's book as it is imported, not refused as a book, and a page
+        // A transcript file (`TimedTextFormat.cueFileFormats`) chosen with its
+        // audio is attached to that audio's book as it is imported, and a page
         // file chosen with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive chosen together are one archive (FMT58).
         for url in chosenBookSources(urls) {

@@ -31,6 +31,10 @@ final class BookFormatTests: XCTestCase {
         XCTAssertEqual(BookFormat.format(forExtension: "rtf"), .rtf)
         XCTAssertEqual(BookFormat.format(forExtension: "dotx"), .docx)
         XCTAssertEqual(BookFormat.format(forExtension: "ott"), .odt)
+        XCTAssertEqual(BookFormat.format(forExtension: "lrc"), .lrc)
+        for fileExtension in ["ttml", "dfxp", "itt"] {
+            XCTAssertEqual(BookFormat.format(forExtension: fileExtension), .ttml, fileExtension)
+        }
         XCTAssertNil(BookFormat.format(forExtension: ""))
         XCTAssertNil(BookFormat.format(forExtension: "xyz"))
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Memo.rtf")), BookFormat.format(forExtension: "rtf"))
@@ -39,14 +43,16 @@ final class BookFormatTests: XCTestCase {
     /// The readers that run a conversion or walk a package check for an
     /// import's Cancel, so the overlay may say Cancel stops the book now; the
     /// readers that take a file whole do not (B60). DAISY's reader asks
-    /// every few hundred events, and delimited text's at every row.
+    /// every few hundred events, TTML's at every element, and delimited
+    /// text's at every row.
     func testWhichFormatsStopAtCancelWhileTheirTextIsRead() {
         for format: BookFormat in [
             .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv, .mobi, .kfx, .picture, .comic,
+            .ttml,
         ] {
             XCTAssertTrue(format.stopsAtCancelWhileReadingText, "\(format)")
         }
-        for format: BookFormat in [.epub, .txt, .markdown, .html, .webarchive, .ssml, .pdf, .audio] {
+        for format: BookFormat in [.epub, .txt, .markdown, .html, .webarchive, .ssml, .pdf, .audio, .webVTT, .subRip, .lrc] {
             XCTAssertFalse(format.stopsAtCancelWhileReadingText, "\(format)")
         }
     }

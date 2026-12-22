@@ -57,10 +57,12 @@ final class TranscriptAttachments: ObservableObject {
         LibraryAudioCommand.isTranscribable(book) && !attaching.contains(book.id)
     }
 
-    /// Open Book and Attach Transcript use the same two file types. The
-    /// Mac supplies WebVTT and both apps declare SubRip for their pickers.
+    /// The types of the transcript files Open Book and Attach Transcript
+    /// offer, each once: TTML's extensions share one, unless another app
+    /// gives one of them its own. macOS declares WebVTT's; both apps declare
+    /// the others for their pickers.
     nonisolated static var fileTypes: [UTType] {
-        TimedTextFormat.cueFileFormats.compactMap { UTType(filenameExtension: $0.fileExtension) }
+        Array(Set(TimedTextFormat.cueFileFormats.flatMap(\.fileExtensions).compactMap { UTType(filenameExtension: $0) }))
     }
 
     /// Whether the file the listener chose can be read at all: a regular

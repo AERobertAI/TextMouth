@@ -161870,7 +161870,7 @@
       }
     },
     "common.valueInParentheses" : {
-      "comment" : "A feed that could not be subscribed to, with the reason in parentheses. The first %@ is the feed's title; the second is the reason, in the engine's words.\nOne group of a PDF's pages that text recognition (OCR) could not run on, with the reason. %1$@ is the pages, such as \"pages 3 and 7\", and %2$@ the reason, a phrase in English.\nThe second choice of the Log location pop-up in the Storage settings. %1$@ is the choice's name, and %2$@ is the folder's name on this Mac, a path that stays as written, such as ~/Library/Logs/TextMouth.",
+      "comment" : "A feed that could not be subscribed to, with the reason in parentheses. The first %@ is the feed's title; the second is the reason, in the engine's words.\nA kind of transcript file, with its file extension in parentheses, such as \"WebVTT (.vtt)\". %1$@ is the kind's name, and %2$@ is the extension.\nOne group of a PDF's pages that text recognition (OCR) could not run on, with the reason. %1$@ is the pages, such as \"pages 3 and 7\", and %2$@ the reason, a phrase in English.\nThe second choice of the Log location pop-up in the Storage settings. %1$@ is the choice's name, and %2$@ is the folder's name on this Mac, a path that stays as written, such as ~/Library/Logs/TextMouth.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -826298,7 +826298,7 @@
       }
     },
     "transcription.attachCommandTitle" : {
-      "comment" : "Menu item that gives an audiobook a transcript from a WebVTT or SubRip file instead of transcribing it. The ellipsis means a file panel follows.",
+      "comment" : "Menu item that gives an audiobook a transcript from a transcript file, such as a WebVTT or SubRip file, instead of transcribing it. The ellipsis means a file panel follows.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -826922,157 +826922,157 @@
       }
     },
     "transcription.attachPanelMessage" : {
-      "comment" : "Message of the file panel opened by Attach Transcript. %@ is the audiobook's title. WebVTT and SubRip are subtitle file formats, and .vtt and .srt their file extensions.",
+      "comment" : "First sentence of the message of the file panel opened by Attach Transcript. The next sentence names the files it takes. %@ is the audiobook's title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اختر نسخة نصية لـ%@ بصيغة WebVTT (.vtt) أو SubRip (.srt)، موقّتة من بداية صوته."
+            "value" : "اختر نسخة نصية لـ%@، موقّتة من بداية صوته."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@-এর একটি WebVTT (.vtt) বা SubRip (.srt) ট্রান্সক্রিপ্ট বেছে নিন, যার সময় অডিওর শুরু থেকে গোনা।"
+            "value" : "%@-এর একটি ট্রান্সক্রিপ্ট বেছে নিন, যার সময় অডিওর শুরু থেকে গোনা।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wähle ein WebVTT-Transkript (.vtt) oder SubRip-Transkript (.srt) von %@, mit Zeitangaben ab dem Anfang des Audios."
+            "value" : "Wähle ein Transkript von %@, mit Zeitangaben ab dem Anfang des Audios."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose a WebVTT (.vtt) or SubRip (.srt) transcript of %@, timed from the start of its audio."
+            "value" : "Choose a transcript of %@, timed from the start of its audio."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Elige una transcripción WebVTT (.vtt) o SubRip (.srt) de %@, con tiempos desde el inicio de su audio."
+            "value" : "Elige una transcripción de %@, con tiempos desde el inicio de su audio."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "رونوشت WebVTT (.vtt) یا SubRip (.srt) را برای %@ انتخاب کنید که از ابتدای صدای آن زمان‌بندی شده باشد."
+            "value" : "رونوشتی را برای %@ انتخاب کنید که از ابتدای صدای آن زمان‌بندی شده باشد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Choisissez une transcription WebVTT (.vtt) ou SubRip (.srt) de %@, minutée à partir du début de son audio."
+            "value" : "Choisissez une transcription de %@, minutée à partir du début de son audio."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "בחר תמליל WebVTT (.vtt) או SubRip (.srt) של %@, בתזמון מתחילת השמע."
+            "value" : "בחר תמליל של %@, בתזמון מתחילת השמע."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ की WebVTT (.vtt) या SubRip (.srt) ट्रांसक्रिप्ट चुनें, जिसका समय उसके ऑडियो की शुरुआत से गिना गया हो।"
+            "value" : "%@ की ट्रांसक्रिप्ट चुनें, जिसका समय उसके ऑडियो की शुरुआत से गिना गया हो।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pilih transkrip WebVTT (.vtt) atau SubRip (.srt) untuk %@, dengan waktu dihitung dari awal audionya."
+            "value" : "Pilih transkrip untuk %@, dengan waktu dihitung dari awal audionya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Scegli una trascrizione WebVTT (.vtt) o SubRip (.srt) di %@, temporizzata dall’inizio dell’audio."
+            "value" : "Scegli una trascrizione di %@, temporizzata dall’inizio dell’audio."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@の、オーディオの先頭からの時刻が付いた WebVTT（.vtt）または SubRip（.srt）形式の文字起こしを選んでください。"
+            "value" : "%@の、オーディオの先頭からの時刻が付いた文字起こしを選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "오디오 시작부터 시간이 지정된 %@의 WebVTT(.vtt) 또는 SubRip(.srt) 대본을 선택하십시오."
+            "value" : "오디오 시작부터 시간이 지정된 %@의 대본을 선택하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kies een WebVTT-transcriptie (.vtt) of SubRip-transcriptie (.srt) van %@, getimed vanaf het begin van de audio."
+            "value" : "Kies een transcriptie van %@, getimed vanaf het begin van de audio."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybierz transkrypcję WebVTT (.vtt) lub SubRip (.srt) audiobooka %@, z czasem liczonym od początku jego dźwięku."
+            "value" : "Wybierz transkrypcję audiobooka %@, z czasem liczonym od początku jego dźwięku."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escolha uma transcrição WebVTT (.vtt) ou SubRip (.srt) de %@, com tempos contados a partir do início do áudio."
+            "value" : "Escolha uma transcrição de %@, com tempos contados a partir do início do áudio."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Выберите расшифровку аудиокниги «%@» в формате WebVTT (.vtt) или SubRip (.srt) с временными метками от начала аудио."
+            "value" : "Выберите расшифровку аудиокниги «%@» с временными метками от начала аудио."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Välj en transkription av %@ i WebVTT-format (.vtt) eller SubRip-format (.srt), tidsatt från ljudets början."
+            "value" : "Välj en transkription av %@, tidsatt från ljudets början."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลือกข้อความถอดเสียง WebVTT (.vtt) หรือ SubRip (.srt) ของ %@ ที่กำหนดเวลานับจากจุดเริ่มต้นของเสียง"
+            "value" : "เลือกข้อความถอดเสียงของ %@ ที่กำหนดเวลานับจากจุดเริ่มต้นของเสียง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ için, sesin başından itibaren zamanlanmış bir WebVTT (.vtt) veya SubRip (.srt) transkripti seçin."
+            "value" : "%@ için, sesin başından itibaren zamanlanmış bir transkript seçin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Виберіть транскрипцію %@ у форматі WebVTT (.vtt) або SubRip (.srt) із часом, відліченим від початку аудіо."
+            "value" : "Виберіть транскрипцію %@ із часом, відліченим від початку аудіо."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ کا WebVTT (vtt) یا SubRip (srt) ٹرانسکرپٹ منتخب کریں، جس کا وقت اس کے آڈیو کی ابتدا سے ناپا گیا ہو۔"
+            "value" : "%@ کا ٹرانسکرپٹ منتخب کریں، جس کا وقت اس کے آڈیو کی ابتدا سے ناپا گیا ہو۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chọn bản chép lời WebVTT (.vtt) hoặc SubRip (.srt) của %@, có mốc thời gian tính từ đầu âm thanh."
+            "value" : "Chọn bản chép lời của %@, có mốc thời gian tính từ đầu âm thanh."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "为“%@”选取一个 WebVTT（.vtt）或 SubRip（.srt）文字稿，时间从其音频开头算起。"
+            "value" : "为“%@”选取一个文字稿，时间从其音频开头算起。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "請選擇「%@」的 WebVTT（.vtt）或 SubRip（.srt）逐字稿，時間需從其音訊開頭起算。"
+            "value" : "請選擇「%@」的逐字稿，時間需從其音訊開頭起算。"
           }
         }
       }
@@ -827234,157 +827234,157 @@
       }
     },
     "transcription.attachUnknownFormat" : {
-      "comment" : "Alert explaining why a chosen file was not attached as a transcript. WebVTT and SubRip are subtitle file formats, and .vtt and .srt their file extensions.",
+      "comment" : "The files Attach Transcript takes, said in its file panel, and in the alert explaining why a chosen file was not attached. %@ is a list of subtitle file formats with their extensions, such as \"WebVTT (.vtt), SubRip (.srt), and LRC (.lrc)\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يرفق TextMouth ملفات بصيغة WebVTT (.vtt) أو SubRip (.srt) فقط."
+            "value" : "يرفق TextMouth ملفات بصيغ %@ فقط."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth WebVTT (.vtt) ও SubRip (.srt) ফাইল সংযুক্ত করে।"
+            "value" : "TextMouth %@ ফাইল সংযুক্ত করে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth hängt WebVTT-Dateien (.vtt) und SubRip-Dateien (.srt) an."
+            "value" : "TextMouth hängt Dateien in den Formaten %@ an."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth attaches WebVTT (.vtt) and SubRip (.srt) files."
+            "value" : "TextMouth attaches %@ files."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth adjunta archivos WebVTT (.vtt) y SubRip (.srt)."
+            "value" : "TextMouth adjunta archivos %@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth فایل‌های WebVTT (.vtt) و SubRip (.srt) را پیوست می‌کند."
+            "value" : "TextMouth فایل‌های %@ را پیوست می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth joint des fichiers WebVTT (.vtt) et SubRip (.srt)."
+            "value" : "TextMouth joint des fichiers %@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth מצרף קבצי WebVTT (.vtt) ו-SubRip (.srt)."
+            "value" : "TextMouth מצרף קבצי %@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth WebVTT (.vtt) और SubRip (.srt) फ़ाइलें संलग्न करता है।"
+            "value" : "TextMouth %@ फ़ाइलें संलग्न करता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth melampirkan file WebVTT (.vtt) dan SubRip (.srt)."
+            "value" : "TextMouth melampirkan file %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth allega file WebVTT (.vtt) e SubRip (.srt)."
+            "value" : "TextMouth allega file %@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth が添付できるのは、WebVTT（.vtt）と SubRip（.srt）のファイルです。"
+            "value" : "TextMouth が添付できるのは、%@のファイルです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth는 WebVTT(.vtt) 및 SubRip(.srt) 파일을 첨부할 수 있습니다."
+            "value" : "TextMouth는 %@ 파일을 첨부할 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth voegt WebVTT-bestanden (.vtt) en SubRip-bestanden (.srt) bij."
+            "value" : "TextMouth voegt bestanden bij in de formaten %@."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth dołącza pliki WebVTT (.vtt) i SubRip (.srt)."
+            "value" : "TextMouth dołącza pliki %@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth anexa arquivos WebVTT (.vtt) e SubRip (.srt)."
+            "value" : "O TextMouth anexa arquivos %@."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth прикрепляет файлы WebVTT (.vtt) и SubRip (.srt)."
+            "value" : "TextMouth прикрепляет файлы %@."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth bifogar WebVTT-filer (.vtt) och SubRip-filer (.srt)."
+            "value" : "TextMouth bifogar filer i formaten %@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth แนบไฟล์ WebVTT (.vtt) และ SubRip (.srt) ได้"
+            "value" : "TextMouth แนบไฟล์ %@ ได้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth, WebVTT (.vtt) ve SubRip (.srt) dosyalarını ekler."
+            "value" : "TextMouth, %@ dosyalarını ekler."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth прикріплює файли WebVTT (.vtt) і SubRip (.srt)."
+            "value" : "TextMouth прикріплює файли %@."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth WebVTT (vtt) اور SubRip (srt) فائلیں منسلک کرتا ہے۔"
+            "value" : "TextMouth %@ فائلیں منسلک کرتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth đính kèm các tệp WebVTT (.vtt) và SubRip (.srt)."
+            "value" : "TextMouth đính kèm các tệp %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 可附加 WebVTT（.vtt）和 SubRip（.srt）文件。"
+            "value" : "TextMouth 可附加 %@文件。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 可以附加 WebVTT（.vtt）和 SubRip（.srt）檔案。"
+            "value" : "TextMouth 可以附加 %@檔案。"
           }
         }
       }

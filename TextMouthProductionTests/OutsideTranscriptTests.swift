@@ -42,8 +42,8 @@ final class OutsideTranscriptTests: XCTestCase {
         let source = try Self.laterSource()
 
         XCTAssertEqual(source.origin, "radio")
-        XCTAssertEqual(source.format, "ttml")
-        XCTAssertEqual(source.fileName, "evening.ttml")
+        XCTAssertEqual(source.format, "sami")
+        XCTAssertEqual(source.fileName, "evening.smi")
         XCTAssertNil(source.knownOrigin)
         XCTAssertNil(source.knownFormat)
         XCTAssertEqual(try Self.sortedJSON(source), Self.laterSourceJSON)
@@ -682,7 +682,7 @@ final class OutsideTranscriptTests: XCTestCase {
         XCTAssertEqual(line(.attached, .webVTT), "Attached from a WebVTT file on \(day). Transcribing again replaces this transcript.")
         XCTAssertEqual(line(.attached, .subRip), "Attached from a SubRip file on \(day). Transcribing again replaces this transcript.")
         XCTAssertEqual(
-            try lineOfStored(#"{"format":"ttml","origin":"attached"}"#),
+            try lineOfStored(#"{"format":"sami","origin":"attached"}"#),
             "Attached from a file on \(day). Transcribing again replaces this transcript."
         )
         XCTAssertEqual(
@@ -694,7 +694,7 @@ final class OutsideTranscriptTests: XCTestCase {
             "Attached from WebVTT files at import, on \(day). Transcribing again replaces this transcript."
         )
         XCTAssertEqual(
-            try lineOfStored(#"{"format":"ttml","origin":"imported"}"#),
+            try lineOfStored(#"{"format":"sami","origin":"imported"}"#),
             "Attached from files at import, on \(day). Transcribing again replaces this transcript."
         )
         // Files of two formats are named together, in the order read; a
@@ -705,7 +705,7 @@ final class OutsideTranscriptTests: XCTestCase {
                 + "Transcribing again replaces this transcript."
         )
         XCTAssertEqual(
-            try lineOfStored(#"{"format":"webvtt","formats":["webvtt","ttml"],"origin":"imported"}"#),
+            try lineOfStored(#"{"format":"webvtt","formats":["webvtt","sami"],"origin":"imported"}"#),
             "Attached from files at import, on \(day). Transcribing again replaces this transcript."
         )
         XCTAssertEqual(
@@ -777,7 +777,7 @@ final class OutsideTranscriptTests: XCTestCase {
 
     /// A source as a later TextMouth might write it: an origin and a format
     /// this one does not know, with the keys sorted.
-    private static let laterSourceJSON = #"{"fileName":"evening.ttml","format":"ttml","origin":"radio"}"#
+    private static let laterSourceJSON = #"{"fileName":"evening.smi","format":"sami","origin":"radio"}"#
 
     /// `laterSourceJSON`, read.
     private static func laterSource() throws -> TranscriptSource {

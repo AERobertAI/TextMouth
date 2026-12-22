@@ -52,7 +52,7 @@ enum PhoneImportCopyPlan {
                 // UUID. Otherwise different folders' 01 files can pair.
                 let parent = source(index)?.deletingLastPathComponent().standardizedFileURL.path
                 pair = Pair(stem: CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), audio: true, parent: parent)
-                companion = ext == correction ? ext : caption?.fileExtension
+                companion = caption != nil || ext == correction ? ext : nil
                 if OwnAudioFormat.wavPack.fileExtensions.contains(ext), wavPacks[pair] == nil {
                     wavPacks[pair] = index
                 }

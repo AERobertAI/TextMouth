@@ -24,7 +24,9 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextFormat.webVTT.rawValue, "webvtt")
         XCTAssertEqual(TimedTextFormat.subRip.rawValue, "srt")
         XCTAssertEqual(TimedTextFormat.podcastJSON.rawValue, "podcast-json")
-        XCTAssertEqual(TimedTextFormat.allCases, [.webVTT, .subRip, .podcastJSON])
+        XCTAssertEqual(TimedTextFormat.lrc.rawValue, "lrc")
+        XCTAssertEqual(TimedTextFormat.ttml.rawValue, "ttml")
+        XCTAssertEqual(TimedTextFormat.allCases, [.webVTT, .subRip, .podcastJSON, .lrc, .ttml])
     }
 
     /// A raw value read back from a file gives its format, through Codable
@@ -42,9 +44,13 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextFormat.webVTT.fileExtension, "vtt")
         XCTAssertEqual(TimedTextFormat.subRip.fileExtension, "srt")
         XCTAssertEqual(TimedTextFormat.podcastJSON.fileExtension, "json")
+        XCTAssertEqual(TimedTextFormat.lrc.fileExtension, "lrc")
+        XCTAssertEqual(TimedTextFormat.ttml.fileExtension, "ttml")
         XCTAssertEqual(TimedTextFormat.webVTT.name, "WebVTT")
         XCTAssertEqual(TimedTextFormat.subRip.name, "SubRip")
         XCTAssertEqual(TimedTextFormat.podcastJSON.name, "Podcasting 2.0 JSON")
+        XCTAssertEqual(TimedTextFormat.lrc.name, "LRC")
+        XCTAssertEqual(TimedTextFormat.ttml.name, "TTML")
     }
 
     /// A transcript file is known by its extension in any letter case,
@@ -52,16 +58,19 @@ final class TimedTextModelTests: XCTestCase {
     /// file without an extension never are: too many other files end in
     /// .json.
     func testACueFileIsKnownByItsExtensionInAnyCase() {
-        for fileExtension in ["vtt", "VTT", "Vtt"] {
-            XCTAssertEqual(TimedTextFormat.cueFileFormat(forExtension: fileExtension), .webVTT, fileExtension)
+        let known: [(format: TimedTextFormat, fileExtensions: [String])] = [
+            (.webVTT, ["vtt", "VTT", "Vtt"]), (.subRip, ["srt", "SRT"]),
+            (.ttml, ["ttml", "TTML", "dfxp", "Itt"]), (.lrc, ["lrc", "LRC"]),
+        ]
+        for (format, fileExtensions) in known {
+            for fileExtension in fileExtensions {
+                XCTAssertEqual(TimedTextFormat.cueFileFormat(forExtension: fileExtension), format, fileExtension)
+            }
         }
-        for fileExtension in ["srt", "SRT"] {
-            XCTAssertEqual(TimedTextFormat.cueFileFormat(forExtension: fileExtension), .subRip, fileExtension)
-        }
-        for fileExtension in ["json", "txt", ""] {
+        for fileExtension in ["json", "txt", "xml", ""] {
             XCTAssertNil(TimedTextFormat.cueFileFormat(forExtension: fileExtension), fileExtension)
         }
-        XCTAssertEqual(TimedTextFormat.cueFileFormats, [.webVTT, .subRip])
+        XCTAssertEqual(TimedTextFormat.cueFileFormats, known.map(\.format), "the order a track's files are preferred in")
     }
 
     // MARK: - Plain Text
@@ -76,6 +85,14 @@ final class TimedTextModelTests: XCTestCase {
         )
         XCTAssertEqual(TimedTextCue.plainText(" \t\n\u{00A0} "), "")
         XCTAssertEqual(TimedTextCue.plainText("Already plain."), "Already plain.")
+        // A sign that begins a line, as a Thai vowel does where a caption
+        // breaks inside a word, is a letter a listener would miss.
+        for space in ["\t", "\n"] {
+            XCTAssertEqual(
+                TimedTextCue.plainText("\u{0E19}\u{0E49}\(space)\u{0E33}\u{0E15}\u{0E32}\u{0E25}"),
+                "\u{0E19}\u{0E49} \u{0E33}\u{0E15}\u{0E32}\u{0E25}", space.debugDescription
+            )
+        }
     }
 
     /// A cue's plain text leaves out every control character that is not

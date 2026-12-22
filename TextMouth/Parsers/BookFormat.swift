@@ -87,12 +87,19 @@ package enum BookFormat: String, Codable, CaseIterable {
     // Standalone caption books keep their source format through every re-read.
     case webVTT
     case subRip
+    // The same of an LRC and of a TTML file (FMT37). Added after V03 (see
+    // above): TextMouth 0.2.1 to 0.6.10 opens a library that holds one
+    // without it, and one before 0.2.1 refuses the library.
+    case lrc
+    case ttml
 
     /// The caption reader of a standalone book, never a podcast's JSON.
     package var captionFormat: TimedTextFormat? {
         switch self {
         case .webVTT: return .webVTT
         case .subRip: return .subRip
+        case .lrc: return .lrc
+        case .ttml: return .ttml
         default: return nil
         }
     }
@@ -104,6 +111,8 @@ package enum BookFormat: String, Codable, CaseIterable {
         switch self {
         case .webVTT: return TimedTextFormat.webVTT.name
         case .subRip: return TimedTextFormat.subRip.name
+        case .lrc: return TimedTextFormat.lrc.name
+        case .ttml: return TimedTextFormat.ttml.name
         case .epub: return "EPUB"
         // Translators: Name of the book format of a plain text file (.txt), shown in a book's information, the format column, and the duplicate finder.
         case .txt: return InterfaceText.line("bookFormat.displayName.txt", "Plain Text")
@@ -178,7 +187,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .iworkKeynote: return "Keynote Presentation"
         case .iworkNumbers: return "Numbers Spreadsheet"
         // The names that read the same in every language.
-        case .epub, .html, .ssml, .daisy, .pdf, .csv, .webVTT, .subRip: return displayName
+        case .epub, .html, .ssml, .daisy, .pdf, .csv, .webVTT, .subRip, .lrc, .ttml: return displayName
         }
     }
 
@@ -213,8 +222,10 @@ package enum BookFormat: String, Codable, CaseIterable {
         switch self {
         case .epub: return ["epub"]
         case .txt: return ["txt"]
-        case .webVTT: return [TimedTextFormat.webVTT.fileExtension]
-        case .subRip: return [TimedTextFormat.subRip.fileExtension]
+        case .webVTT: return TimedTextFormat.webVTT.fileExtensions
+        case .subRip: return TimedTextFormat.subRip.fileExtensions
+        case .lrc: return TimedTextFormat.lrc.fileExtensions
+        case .ttml: return TimedTextFormat.ttml.fileExtensions
         case .markdown: return ["md", "markdown"]
         case .html: return ["html", "htm", "xhtml"]
         case .webarchive: return ["webarchive"]
@@ -353,11 +364,16 @@ package enum BookFormat: String, Codable, CaseIterable {
     package var isAudio: Bool { self == .audio }
 
     /// Whether the book's file is plain text that `TextFileDecoder` reads in
-    /// an encoding the file may not name (FMT16): plain text, Markdown,
-    /// HTML, and delimited text (FMT15). The other formats are read through
-    /// their own readers, which know their encodings, so a recorded text
-    /// encoding means nothing to them.
-    package var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv || captionFormat != nil }
+    /// an encoding the file may not name (FMT16): plain text, captions,
+    /// Markdown, HTML, and delimited text (FMT15). The other formats are read
+    /// through their own readers, which know their encodings, as a TTML file's
+    /// XML names its own, so a recorded text encoding means nothing to them.
+    package var usesTextFileDecoder: Bool {
+        switch self {
+        case .txt, .markdown, .html, .csv, .webVTT, .subRip, .lrc: return true
+        default: return false
+        }
+    }
 
     /// Whether the reader of this format checks for an import's Cancel as it
     /// reads the book's text, so Cancel stops the book at once and it is not
@@ -366,14 +382,14 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// and TextMouth's own Rich Text and Word readers, Word, braille (whose
     /// translation helper Cancel stops), DAISY, slides, spreadsheets and
     /// delimited text (a row at a time, `SheetBookWriter`), iWork documents,
-    /// Kindle books, and pictures of pages. The others read a file whole and
-    /// finish it (B60).
+    /// Kindle books, TTML (an element at a time), and pictures of pages. The
+    /// others read a file whole and finish it (B60).
     package var stopsAtCancelWhileReadingText: Bool {
         switch self {
         case .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv,
-             .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .picture, .comic:
+             .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .ttml, .picture, .comic:
             return true
-        case .epub, .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
+        case .epub, .txt, .webVTT, .subRip, .lrc, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
             return false
         }
     }

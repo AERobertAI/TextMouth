@@ -9,7 +9,7 @@ import TextMouthExport
 /// book's text in the user's own editor (`BookTextEditor`), and are
 /// available only while the reader's book has text to edit. Its Transcribe
 /// Audio… opens the Transcribe Audio sheet on the reader for an audiobook,
-/// Attach Transcript… asks for a WebVTT or SubRip file to make an
+/// Attach Transcript… asks for a transcript file to make an
 /// audiobook's transcript instead (FMT23), Clean Up Transcript
 /// (Experimental)… opens the Clean Up sheet for a transcribed one, and
 /// Delete Transcript… asks to delete a transcribed audiobook's
@@ -221,7 +221,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
         transcription.transcribe([book], library: library, window: viewModel.hostWindow)
     }
 
-    /// Asks for a WebVTT or SubRip file to make the reader's audiobook's
+    /// Asks for a file to make the reader's audiobook's
     /// transcript, as the library holds the book now (FMT23).
     private func attachTranscript() {
         let library = viewModel.libraryViewModel

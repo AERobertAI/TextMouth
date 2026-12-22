@@ -173,10 +173,12 @@ final class IOSInfoPlistTests: XCTestCase {
         "UIBackgroundModes", "UIApplicationSceneManifest", "BGTaskSchedulerPermittedIdentifiers"
     ]
 
-    /// Both caption types need declarations on the phone. macOS supplies WebVTT itself.
-    private static let captionTypes: [String: (fileExtension: String, mimeType: String)] = [
-        "org.w3.webvtt": ("vtt", "text/vtt"),
-        "com.textmouth.subrip": ("srt", "application/x-subrip"),
+    /// Every caption type needs a declaration on the phone. macOS supplies WebVTT's itself. LRC has no MIME type.
+    private static let captionTypes: [String: (fileExtensions: [String], mimeType: String?, parent: String)] = [
+        "org.w3.webvtt": (["vtt"], "text/vtt", "public.text"),
+        "com.textmouth.subrip": (["srt"], "application/x-subrip", "public.text"),
+        "org.w3.ttml": (["ttml", "dfxp", "itt"], "application/ttml+xml", "public.xml"),
+        "com.textmouth.lrc": (["lrc"], nil, "public.text"),
     ]
 
     // MARK: - Document types
@@ -368,7 +370,7 @@ final class IOSInfoPlistTests: XCTestCase {
         XCTAssertEqual(mobiTags["public.mime-type"] as? [String], ["application/x-mobipocket-ebook", "application/vnd.amazon.ebook"])
     }
 
-    /// Both apps accept both caption types from other apps as well as from the picker.
+    /// Both apps accept every caption type from other apps as well as from the picker.
     func testBothAppsOfferCaptionDocuments() throws {
         let macNamed = try namedTypes(of: macPlist())
         let declarations = try imported(in: iosPlist())
@@ -376,18 +378,18 @@ final class IOSInfoPlistTests: XCTestCase {
         let iOSNamed = try namedTypes(of: iosPlist())
         for (identifier, tags) in Self.captionTypes {
             let declaration = try XCTUnwrap(declarations[identifier], "\(identifier) is not declared for iOS")
-            XCTAssertEqual(declaration["UTTypeConformsTo"] as? [String], ["public.text"], identifier)
+            XCTAssertEqual(declaration["UTTypeConformsTo"] as? [String], [tags.parent], identifier)
             let specification = try XCTUnwrap(declaration["UTTypeTagSpecification"] as? [String: Any], identifier)
-            XCTAssertEqual(specification["public.filename-extension"] as? [String], [tags.fileExtension], identifier)
-            XCTAssertEqual(specification["public.mime-type"] as? [String], [tags.mimeType], identifier)
-            XCTAssertEqual(macDeclared.contains(identifier), identifier == "com.textmouth.subrip")
+            XCTAssertEqual(specification["public.filename-extension"] as? [String], tags.fileExtensions, identifier)
+            XCTAssertEqual(specification["public.mime-type"] as? [String], tags.mimeType.map { [$0] }, identifier)
+            XCTAssertEqual(macDeclared.contains(identifier), identifier != "org.w3.webvtt")
             XCTAssertTrue(iOSNamed.contains(identifier))
             XCTAssertTrue(macNamed.contains(identifier))
         }
-        // One declaration for each of the transcript formats the attach reads, by its extension.
+        // One declaration for each of the transcript formats the attach reads, with all its extensions.
         XCTAssertEqual(
-            Set(Self.captionTypes.values.map(\.fileExtension)),
-            Set(TimedTextFormat.cueFileFormats.map(\.fileExtension))
+            Set(Self.captionTypes.values.map(\.fileExtensions)),
+            Set(TimedTextFormat.cueFileFormats.map(\.fileExtensions))
         )
     }
 
