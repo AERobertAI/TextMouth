@@ -115,8 +115,8 @@ extension StorePointer {
 
     /// The name that opens the book, whose files are all here, where its row's, `source`, doesn't. TextMouth was stopped
     /// after a fetch or an update ended and before the library saved the row, which names a file that is gone. Or an
-    /// earlier TextMouth named the first of the book's several files: a track, or any file of a DAISY book. A file this
-    /// pointer doesn't list yet, as after Replace Existing, is the book's.
+    /// earlier TextMouth named the first of the book's several files: a track, any file of a DAISY book, or a half-written
+    /// EPUB (B182). A file this pointer doesn't list yet, as after Replace Existing, is the book's.
     func nameMissed(by source: String?, in package: URL) -> String? {
         /// Whether the package holds `name`.
         func isHere(_ name: String) -> Bool { FileManager.default.fileExists(atPath: package.appendingPathComponent(name).path) }
@@ -160,9 +160,11 @@ extension StoreManifest {
     }
 
     /// The paths of the book's own files. Older backups marked a Kindle page file as content too, and Harbour.apnx sorts
-    /// before Harbour.mobi: both are fetched, but a row never names the pages.
+    /// before Harbour.mobi: both are fetched, but a row never names the pages. Nor does it name the half-written EPUB
+    /// that a stopped save left beside the book (B182).
     private var bookPaths: [String] {
-        files.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }.map(\.path)
+        let paths = files.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }.map(\.path)
+        return paths.filter { !PackageFileNames.isStrayEPUB($0, among: paths) }
     }
 }
 

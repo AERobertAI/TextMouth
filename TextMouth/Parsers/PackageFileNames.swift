@@ -211,6 +211,19 @@ package enum PackageFileNames {
             .contains { (String($0) as NSString).pathExtension.lowercased() == "tmb" }
     }
 
+    /// Whether `name`, one of the book's files `names`, is the EPUB that a TextMouth before 0.6.11 was writing there with
+    /// new metadata when it was stopped (B182): a UUID and ".epub", beside an EPUB of another name. It is never the
+    /// book's file. A listener's own file can have such a name too, so the name alone is no reason to delete one.
+    package static func isStrayEPUB(_ name: String, among names: [String]) -> Bool {
+        /// Whether `name` is one that such a save gave.
+        func isGiven(_ name: String) -> Bool {
+            guard name.hasSuffix(".epub") else { return false }
+            let identifier = String(name.dropLast(5))
+            return UUID(uuidString: identifier)?.uuidString == identifier
+        }
+        return isGiven(name) && names.contains { !isGiven($0) && ($0 as NSString).pathExtension.lowercased() == "epub" }
+    }
+
     /// What every staged package's name starts with: an import stages its
     /// book in a hidden package beside the library's (`ImportStaging`).
     package static let stagedPackageNamePrefix = ".import-"

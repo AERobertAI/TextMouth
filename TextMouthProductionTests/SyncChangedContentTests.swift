@@ -292,6 +292,30 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(manifests(world).count, 2)
     }
 
+    /// A stopped save of an older TextMouth left a half-written EPUB beside the book, and it went up. An iPhone that
+    /// downloaded the book after that opens it (B182). The next sync has its row name the book, and once the Mac has
+    /// deleted the copy, the iPhone's goes too.
+    func testAStoppedSavesCopyIsNotTheBookAndGoesFromBothDevices() async throws {
+        let book = "Harbour.epub", copy = "0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A11.epub"
+        let world = try await makeWorld(source: book)
+        try write("Half of the book.", as: copy, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: copy, in: world.phonePackage), "Half of the book.")
+        let row = try XCTUnwrap(world.phone.host.library.books.firstIndex { $0.id == world.bookID })
+        world.phone.host.library.books[row].filePath = world.phonePackage.appendingPathComponent(copy).path
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.library.books[row].bookFileURL.lastPathComponent, book)
+        XCTAssertEqual(manifests(world).count, 2)
+
+        try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(copy))
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertNil(text(of: copy, in: world.phonePackage))
+        XCTAssertEqual(text(of: book, in: world.phonePackage), "The book, as it was first imported.")
+        XCTAssertEqual(world.phone.host.library.books[row].bookFileURL.lastPathComponent, book)
+    }
+
     /// Redo Text Extraction, a re-read in another encoding, and a saved place change only the text and the
     /// record, which each device keeps for itself: nothing is uploaded, and nothing is fetched or read again.
     func testATextCacheOrRecordChangeUploadsNothing() async throws {
