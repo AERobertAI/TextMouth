@@ -127,13 +127,27 @@ enum PhoneLaunchRequest {
     /// kept the opening shortcut's flags after the shortcut was released.
     /// No field contents, key history or screen names pass to the test.
     static func recordSheetEscape(afterDispatch: Bool, carriedFlags: Bool, in environment: [String: String]) {
-        guard runsInSandbox(environment),
-              let path = environment["TEXTMOUTH_UI_SHEET_ESCAPES"], path.hasPrefix("/") else { return }
-        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        guard let folder = noteFolder("TEXTMOUTH_UI_SHEET_ESCAPES", environment) else { return }
         let route = afterDispatch ? "application" : "window" // l10n: no (test diagnostic)
         let result = carriedFlags ? route + " after shortcut release" : route // l10n: no (test diagnostic)
-        let file = folder.appendingPathComponent(UUID().uuidString)
-        try? Data(result.utf8).write(to: file, options: .withoutOverwriting)
+        note(result, in: folder)
+    }
+
+    /// An absolute path: an empty folder that takes a note of what each key
+    /// going down met in the app (`MagicTapWindow.noteKey(_:to:)`), so that
+    /// an interface test whose key did nothing can say why (B168).
+    static let keysVariable = "TEXTMOUTH_UI_KEYS"
+
+    /// The folder `variable` names for a test's notes, or none. Only a
+    /// sandboxed launch writes any, and only to an absolute path.
+    static func noteFolder(_ variable: String, _ environment: [String: String]) -> URL? {
+        guard runsInSandbox(environment), let path = environment[variable], path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    /// Adds a file of its own to `folder`, holding `text`.
+    static func note(_ text: String, in folder: URL) {
+        try? Data(text.utf8).write(to: folder.appendingPathComponent(UUID().uuidString), options: .withoutOverwriting)
     }
     #endif
 

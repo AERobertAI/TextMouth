@@ -495,3 +495,37 @@ struct PhoneKeyPresses {
         return true
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension MagicTapWindow {
+    /// Notes what a key going down meets, for an interface test whose key
+    /// did nothing (`PhoneLaunchRequest.keysVariable`, B168). `window` is the
+    /// app's window that has the keyboard, if one does. Call it before UIKit
+    /// delivers the key, and what it returns afterward, when a key that was
+    /// used has changed a screen. A release or a modifier alone has no note.
+    static func noteKey(_ event: UIPressesEvent, to window: MagicTapWindow?) -> (@MainActor () -> Void)? {
+        guard let folder = PhoneLaunchRequest.noteFolder(PhoneLaunchRequest.keysVariable, ProcessInfo.processInfo.environment),
+              let press = event.allPresses.first(where: { $0.phase == .began }),
+              let key = press.key, let name = KeyBinding.phoneKey(key)?.accessibleDisplayString else { return nil }
+        guard let window else {
+            return { PhoneLaunchRequest.note("\(name): no MagicTapWindow had the keyboard", in: folder) } // l10n: no (test diagnostic)
+        }
+        // Asked of a copy, which leaves the press itself unspent.
+        var strokes = window.strokes
+        let isFree = strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp)
+        let before = window.screensWithShortcuts
+        return {
+            PhoneLaunchRequest.note("\(name): free \(isFree), before \(before), after \(window.screensWithShortcuts)", in: folder) // l10n: no (test diagnostic)
+        }
+    }
+
+    /// Each screen that takes shortcuts, with all that decides whether it
+    /// takes one now (`PhoneShortcutHost.acceptsKeys`).
+    private var screensWithShortcuts: [String] {
+        shortcutHosts.allObjects.map { host in
+            let isAvailable = host.shortcuts?.available() == true
+            return "in front \(host.belongsToFrontScreen), list open \(host.showingList()), available \(isAvailable), typing \(editingText)" // l10n: no (test diagnostic)
+        }
+    }
+}
+#endif
