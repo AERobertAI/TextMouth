@@ -163,10 +163,14 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         return app
     }
 
-    /// Presses Import Locked and waits for the book to open as a locked one does: with the reader's own question.
+    /// Presses Import Locked and waits for the book to open as a locked one does: with the reader's own question, whose field
+    /// takes the keyboard by itself. Then it waits for the screen to be still, since the app's elements lack that question for
+    /// a moment as the keyboard comes up (train 1221-1947).
     private func importLocked(in app: XCUIApplication) {
         tap(app.buttons["Import Locked"], until: app.staticTexts[Self.readersHeading], in: app, what: "Import Locked")
         XCTAssertFalse(app.staticTexts[Self.heading].exists, "The question is still up:\n\(app.debugDescription)")
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The reader's question raised no keyboard")
+        XCTAssertNoThrow(try waitUntilStill(app))
     }
 
     /// Writes a PDF of one page that opens with `password` alone, and returns its path.
