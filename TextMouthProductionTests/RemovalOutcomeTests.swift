@@ -327,6 +327,40 @@ final class RemovalOutcomeTests: XCTestCase {
         XCTAssertTrue(finder.selectedForRemoval.isEmpty, "no row lists it any more")
     }
 
+    /// A sync can also put another edition in the copy that was to stay,
+    /// whose row keeps its ID (B127). The copy selected is then the only one
+    /// of its edition, so it stays, with a question open or with none asked.
+    /// The new scan no longer lists the pair.
+    func testTheLastCopyStaysWhenTheOtherBecomesAnotherEdition() throws {
+        for confirmsFirst in [true, false] {
+            let copies = try identicalBooks(2, titled: "Edition")
+            var other = try XCTUnwrap(copies.first)
+            let selected = try XCTUnwrap(copies.last)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            var said: [String] = []
+            let finder = DuplicateFinderModel(library: library) { said.append($0) }
+            recordingAnnouncements { finder.performScan() }
+            finder.selectedForRemoval = [selected.id]
+            let preferences = RemovalPreferences(confirmsFirst: confirmsFirst, movesToTrash: false)
+            if confirmsFirst { finder.requestRemoval(preferences: preferences) }
+
+            other.md5Hash = "another edition"
+            library.library = Library(books: [other, selected])
+            if confirmsFirst {
+                finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+            } else {
+                finder.requestRemoval(preferences: preferences)
+            }
+
+            XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: selected.tmbDirectory.path), "its files stay")
+            XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+            XCTAssertTrue(finder.scanResults.isEmpty)
+            XCTAssertTrue(finder.selectedForRemoval.isEmpty)
+        }
+    }
+
     /// A book that couldn't be deleted keeps its check, to be tried again,
     /// as long as the new scan still lists it. Other criteria start over:
     /// what they match hasn't been looked at.

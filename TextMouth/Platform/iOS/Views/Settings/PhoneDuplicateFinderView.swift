@@ -152,7 +152,7 @@ struct PhoneDuplicateFinderView: View {
                 .phonePrimaryText()
                 .phoneWholeWords()
         }
-        Text(finder.hasScanned ? Words.scanResult(groupCount: finder.scanResults.count) : Words.notScannedYet)
+        Text(finder.hasScanned ? finder.resultLine : Words.notScannedYet)
             .phonePrimaryText()
             .phoneWholeWords()
     }

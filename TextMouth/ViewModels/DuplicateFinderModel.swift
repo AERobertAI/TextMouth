@@ -31,6 +31,12 @@ final class DuplicateFinderModel: ObservableObject {
     @Published private(set) var hasScanned = false
     /// Whether the ISBNs are being read, before the scan they're for.
     @Published private(set) var isLoadingISBNs = false
+    /// How many EPUBs the last scan by ISBN skipped: only their files name
+    /// one, and those are in the cloud.
+    @Published private(set) var skippedInCloud = 0
+    /// Whether the last scan compared any book: one that has what every
+    /// criterion checked compares.
+    @Published private(set) var comparedBooks = true
     /// The removal waiting for the listener's answer.
     @Published private(set) var pendingRemoval: PendingRemoval?
     /// What the last removal did.
@@ -40,7 +46,7 @@ final class DuplicateFinderModel: ObservableObject {
     private let library: LibraryViewModel
     /// Says what a removal did.
     private let sayOutcome: (String) -> Void
-    /// The ISBNs read so far, from the books' bookInfo.json.
+    /// The ISBNs read so far, of the books whose rows have none.
     private var isbnCache = DuplicateISBNCache()
 
     /// A finder over `library`.
@@ -79,14 +85,11 @@ final class DuplicateFinderModel: ObservableObject {
     /// ISBN cache up to date with the library: it reads the EPUBs added or
     /// changed since the last scan, and only those (B36).
     func performScan() {
-        guard activeFilters.contains(.isbn) else {
-            runScan()
-            return
-        }
         let books = library.booksForDuplicateScan
-        let toRead = isbnCache.booksToRead(in: books)
+        let toRead = activeFilters.contains(.isbn) ? isbnCache.booksToRead(in: books) : []
         guard !toRead.isEmpty else {
             isbnCache.update(keeping: books, read: [], isbns: [:])
+            skippedInCloud = 0
             runScan()
             return
         }
@@ -95,7 +98,10 @@ final class DuplicateFinderModel: ObservableObject {
             let isbns = await Self.loadISBNs(from: toRead)
             // The finder goes with its sheet. What was found for one closed meanwhile isn't said over the next screen.
             guard let self else { return }
-            isbnCache.update(keeping: books, read: toRead, isbns: isbns)
+            // No answer means that the file is in the cloud. The next scan asks again.
+            let read = toRead.filter { isbns[$0.id] != nil }
+            isbnCache.update(keeping: books, read: read, isbns: isbns)
+            skippedInCloud = toRead.count - read.count
             isLoadingISBNs = false
             runScan()
         }
@@ -108,40 +114,58 @@ final class DuplicateFinderModel: ObservableObject {
     /// holding the group that headed the page shown.
     private func runScan(afterRemoval: Bool = false) {
         let headingGroupID = afterRemoval ? shownGroups.first?.id : nil
-        scanResults = DuplicateFinderEngine.findDuplicates(
-            books: library.booksForDuplicateScan,
-            filters: activeFilters,
-            isbnCache: isbnCache.isbns
-        )
+        let books = library.booksForDuplicateScan
+        let isbns = isbnCache.isbns
+        scanResults = DuplicateFinderEngine.findDuplicates(books: books, filters: activeFilters, isbnCache: isbns)
+        comparedBooks = books.contains {
+            DuplicateFinderEngine.key(of: $0, filters: activeFilters, isbnCache: isbns) != nil
+        }
         selectedForRemoval = DuplicateRemoval.stillShown(selectedForRemoval, in: scanResults)
         pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
         hasScanned = true
         if !afterRemoval {
-            DuplicateFinderWording.announceScanResult(groupCount: scanResults.count)
+            // VoiceOver stays on the scan button as the results appear below it.
+            VoiceOverAnnouncer.announce(resultLine)
         }
     }
 
-    /// Load the ISBN values of `books`, EPUBs with a package
-    /// (`DuplicateISBNCache.booksToRead`), from their bookInfo.json.
+    /// What the last scan found, as it is shown and said.
+    var resultLine: String {
+        DuplicateFinderWording.scanResult(
+            groupCount: scanResults.count, compared: comparedBooks, skipped: skippedInCloud
+        )
+    }
+
+    /// The ISBNs of `books` (`DuplicateISBNCache.booksToRead`), as
+    /// `readISBN(of:)` gives them. A book whose file is in the cloud is left
+    /// out.
     private static func loadISBNs(from books: [Book]) async -> [UUID: String] {
-        await withTaskGroup(of: (UUID, String)?.self) { group in
+        await withTaskGroup(of: (UUID, String?).self) { group in
             for book in books {
-                group.addTask {
-                    let tmbDir = book.tmbDirectory
-                    guard let info = try? BookInfo.load(from: tmbDir),
-                          let isbn = info.metadata.isbn, !isbn.isEmpty else {
-                        return nil
-                    }
-                    return (book.id, isbn)
-                }
+                group.addTask { (book.id, readISBN(of: book)) }
             }
             var result: [UUID: String] = [:]
-            for await pair in group {
-                if let (id, isbn) = pair {
-                    result[id] = isbn
-                }
+            for await (id, isbn) in group {
+                result[id] = isbn
             }
             return result
+        }
+    }
+
+    /// The ISBN of `book`, an EPUB whose row has none: the one in its record,
+    /// or else in its file, the only place that names it for a synced book
+    /// this device never opened (FR91). It is "" when there is none or the
+    /// file can't be read, and nil when the file is in the cloud, since
+    /// nothing is downloaded for a scan.
+    nonisolated private static func readISBN(of book: Book) -> String? {
+        DatalessFiles.withoutDownloading {
+            let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+            if let isbn = try? BookInfo.decodeRecordFile(Data(contentsOf: record)).metadata.isbn { return isbn }
+            do {
+                return try LibraryBookInfoReader.system.readEPUBMetadata(book.bookFileURL).isbn
+            } catch {
+                return RereadFailure(error, reading: book, stampedBefore: nil, access: .live) == .inCloud ? nil : ""
+            }
         }
     }
 
@@ -205,6 +229,24 @@ final class DuplicateFinderModel: ObservableObject {
         DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: Set(library.library.books.map(\.id)))
     }
 
+    /// Whether a book in a group that the removal of `bookIDs` touches has
+    /// had another file since the scan, or lacks what was compared. A sync
+    /// can put another edition under the same row (B127): the group may hold
+    /// no copies any more, and the book selected may be the only one of its
+    /// edition.
+    private func haveGroupsChanged(removing bookIDs: Set<UUID>) -> Bool {
+        let isbns = isbnCache.isbns
+        /// The file of `book`, and what a scan compares it by.
+        func facts(_ book: Book) -> [String]? {
+            DuplicateFinderEngine.key(of: book, filters: activeFilters, isbnCache: isbns).map { $0 + [book.md5Hash] }
+        }
+        return scanResults.contains { group in
+            group.books.contains { bookIDs.contains($0.id) } && group.books.contains { found in
+                library.bookByID(found.id).map { facts($0) != facts(found) } ?? false
+            }
+        }
+    }
+
     /// Removes the books the question asked about, once the answer is yes.
     /// When a sync took the copy that was to stay while the question was
     /// open, the question didn't say that the last copy goes: nothing is
@@ -217,9 +259,13 @@ final class DuplicateFinderModel: ObservableObject {
         finishRemoval(of: removal.bookIDs)
     }
 
-    /// Removes the books, and shows and says what happened.
+    /// Removes the books, and shows and says what happened. When a group of
+    /// theirs has changed since the scan, nothing goes, and the new scan
+    /// shows what is left.
     func finishRemoval(of bookIDs: Set<UUID>) {
-        finish(with: DuplicateRemoval.remove(bookIDs, from: library))
+        finish(with: haveGroupsChanged(removing: bookIDs)
+            ? .failure(RemovalText.libraryChanged)
+            : DuplicateRemoval.remove(bookIDs, from: library))
     }
 
     /// Keeps `outcome` to be shown and has VoiceOver announce it, and scans

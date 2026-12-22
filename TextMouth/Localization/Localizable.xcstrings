@@ -201596,7 +201596,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "依所選條件找不到重複項目。"
+            "value" : "依所選條件找不到重複項目"
           }
         }
       }
@@ -202101,6 +202101,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "duplicateFinder.scanResult.nothingCompared" : {
+      "comment" : "Spoken and read when a scan of Find Duplicate Books ends without having compared a single book, such as a scan for the same ISBN when no book has an ISBN. A sentence saying how many books in the cloud were skipped can follow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّرت مقارنة أي كتاب وفق المعايير المحددة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "নির্বাচিত মানদণ্ডে কোনো বই তুলনা করা যায়নি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mit den gewählten Kriterien ließen sich keine Bücher vergleichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No books could be compared by the selected criteria"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo comparar ningún libro según los criterios seleccionados"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بر اساس معیارهای انتخاب‌شده هیچ کتابی قابل مقایسه نبود"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aucun livre n’a pu être comparé selon les critères sélectionnés"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה להשוות אף ספר לפי הקריטריונים שנבחרו"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चुने गए मानदंडों के आधार पर किसी पुस्तक की तुलना नहीं की जा सकी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada buku yang dapat dibandingkan berdasarkan kriteria yang dipilih"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato possibile confrontare nessun libro in base ai criteri selezionati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "選択した条件で比較できるブックはありませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "선택한 기준으로 비교할 수 있는 책이 없습니다"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er konden geen boeken worden vergeleken op basis van de geselecteerde criteria"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można było porównać żadnej książki według wybranych kryteriów"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível comparar nenhum livro pelos critérios selecionados"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось сравнить ни одной книги по выбранным критериям"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inga böcker kunde jämföras utifrån de valda kriterierna"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่มีหนังสือที่เปรียบเทียบได้ตามเกณฑ์ที่เลือก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seçilen ölçütlere göre hiçbir kitap karşılaştırılamadı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося порівняти жодної книги за вибраними критеріями"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "منتخب معیارات کے مطابق کسی کتاب کا موازنہ نہیں ہو سکا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể so sánh sách nào theo các tiêu chí đã chọn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "没有图书可按所选条件进行比较"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "沒有書籍可依所選條件進行比較"
           }
         }
       }
@@ -501962,7 +502118,7 @@
       }
     },
     "libraryViewModel.textReextractionOutcome.cloud" : {
-      "comment" : "Part of the message after Redo Text Extraction finished: books whose files are only in the cloud were left out. %lld is how many books.",
+      "comment" : "Part of the message after Redo Text Extraction finished, or a scan of Find Duplicate Books by ISBN: books whose files are only in the cloud were left out. %lld is how many books.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -585513,318 +585669,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "你的 Mac 書庫不會受到影響。"
-          }
-        }
-      }
-    },
-    "phoneRow.removalMessage.synced.one" : {
-      "comment" : "Last sentence of the message of the iPhone's question before one book is deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the book as well.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "المزامنة قيد التشغيل، لذا يُزال الكتاب من مكتبتك على جهاز Mac أيضًا."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "সিঙ্ক চালু আছে, তাই বইটি আপনার Mac-এর লাইব্রেরি থেকেও সরানো হয়।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Die Synchronisierung ist an, deshalb wird das Buch auch aus der Bibliothek deines Mac entfernt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync is on, so the book is removed from your Mac's library too."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La sincronización está activada, así que el libro también se quita de la biblioteca de tu Mac."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "همگام‌سازی روشن است، بنابراین کتاب از کتابخانه‌ی Mac شما هم برداشته می‌شود."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La synchronisation est activée : le livre est donc aussi retiré de la bibliothèque de votre Mac."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "הסנכרון פועל, ולכן הספר יוסר גם מהספרייה ב-Mac שלך."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "सिंक चालू है, इसलिए पुस्तक आपके Mac की लाइब्रेरी से भी हटा दी जाती है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sinkronisasi aktif, jadi buku ini juga dibuang dari pustaka Mac Anda."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La sincronizzazione è attiva, quindi il libro viene rimosso anche dalla libreria del tuo Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "同期がオンのため、このブックは Mac のライブラリからも取り除かれます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "동기화가 켜져 있으므로 이 책은 Mac의 보관함에서도 제거됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Synchronisatie staat aan, dus het boek wordt ook uit de bibliotheek van je Mac weggehaald."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Synchronizacja jest włączona, więc książka zostanie usunięta także z biblioteki na Twoim Macu."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "A sincronização está ativada, então o livro também é removido da biblioteca do seu Mac."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Синхронизация включена, поэтому книга будет убрана и из библиотеки вашего Mac."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Synkronisering är på, så boken tas också bort från biblioteket på din Mac."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "การซิงค์เปิดอยู่ หนังสือจึงถูกนำออกจากไลบรารีใน Mac ของคุณด้วย"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Eşzamanlama açık, bu yüzden kitap Mac'inizin kitaplığından da kaldırılır."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Синхронізацію ввімкнено, тому книга вилучається й з бібліотеки вашого Mac."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "سنک آن ہے، اس لیے کتاب آپ کے Mac کی لائبریری سے بھی ہٹا دی جاتی ہے۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Đồng bộ đang bật, nên sách cũng bị gỡ khỏi thư viện trên máy Mac của bạn."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "同步已打开，因此这本书也会从你的 Mac 的资料库中移除。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "同步已開啟，因此這本書也會從你的 Mac 書庫中移除。"
-          }
-        }
-      }
-    },
-    "phoneRow.removalMessage.synced.several" : {
-      "comment" : "Last sentence of the message of the iPhone's question before two or more books are deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the books as well.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "المزامنة قيد التشغيل، لذا تُزال الكتب من مكتبتك على جهاز Mac أيضًا."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "সিঙ্ক চালু আছে, তাই বইগুলো আপনার Mac-এর লাইব্রেরি থেকেও সরানো হয়।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Die Synchronisierung ist an, deshalb werden die Bücher auch aus der Bibliothek deines Mac entfernt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync is on, so the books are removed from your Mac's library too."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La sincronización está activada, así que los libros también se quitan de la biblioteca de tu Mac."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "همگام‌سازی روشن است، بنابراین کتاب‌ها از کتابخانه‌ی Mac شما هم برداشته می‌شوند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La synchronisation est activée : les livres sont donc aussi retirés de la bibliothèque de votre Mac."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "הסנכרון פועל, ולכן הספרים יוסרו גם מהספרייה ב-Mac שלך."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "सिंक चालू है, इसलिए पुस्तकें आपके Mac की लाइब्रेरी से भी हटा दी जाती हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sinkronisasi aktif, jadi buku-buku ini juga dibuang dari pustaka Mac Anda."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La sincronizzazione è attiva, quindi i libri vengono rimossi anche dalla libreria del tuo Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "同期がオンのため、これらのブックは Mac のライブラリからも取り除かれます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "동기화가 켜져 있으므로 이 책들은 Mac의 보관함에서도 제거됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Synchronisatie staat aan, dus de boeken worden ook uit de bibliotheek van je Mac weggehaald."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Synchronizacja jest włączona, więc książki zostaną usunięte także z biblioteki na Twoim Macu."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "A sincronização está ativada, então os livros também são removidos da biblioteca do seu Mac."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Синхронизация включена, поэтому книги будут убраны и из библиотеки вашего Mac."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Synkronisering är på, så böckerna tas också bort från biblioteket på din Mac."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "การซิงค์เปิดอยู่ หนังสือเหล่านี้จึงถูกนำออกจากไลบรารีใน Mac ของคุณด้วย"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Eşzamanlama açık, bu yüzden kitaplar Mac'inizin kitaplığından da kaldırılır."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Синхронізацію ввімкнено, тому книги вилучаються й з бібліотеки вашого Mac."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "سنک آن ہے، اس لیے کتابیں آپ کے Mac کی لائبریری سے بھی ہٹا دی جاتی ہیں۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Đồng bộ đang bật, nên các sách này cũng bị gỡ khỏi thư viện trên máy Mac của bạn."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "同步已打开，因此这些书也会从你的 Mac 的资料库中移除。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "同步已開啟，因此這些書也會從你的 Mac 書庫中移除。"
           }
         }
       }
