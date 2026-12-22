@@ -123,10 +123,13 @@ final class SyncChangedContentTests: XCTestCase {
     /// TextMouth installed, a library restored from a backup) is given that library's data directory, its
     /// rows, and the preferences it starts with; its center installs with the rows already in place, as
     /// `LibraryViewModel` installs it once it has the library.
+    ///
+    /// Unless a test says otherwise, its connection costs nothing, so an update's fetch may start, and its disk has room.
     private func makeDevice(
         _ name: String, in sandbox: URL, drive: URL,
         preferences: UserDefaults? = nil, dataDirectory: URL? = nil, library: Library = Library(),
-        makeAccess: @escaping @Sendable @MainActor (Data) -> any SyncFolderAccess = { PlainSyncFolderAccess(bookmark: $0) }
+        makeAccess: @escaping @Sendable @MainActor (Data) -> any SyncFolderAccess = { PlainSyncFolderAccess(bookmark: $0) },
+        connection: NetworkPathReport = NetworkPathReport(isSatisfied: true), freeSpace: Int64 = 100_000_000_000
     ) throws -> Device {
         let dataDirectory = dataDirectory ?? sandbox.appendingPathComponent(name, isDirectory: true)
         let libraryDirectory = dataDirectory.appendingPathComponent("Library", isDirectory: true)
@@ -139,12 +142,11 @@ final class SyncChangedContentTests: XCTestCase {
             makeAccess: makeAccess,
             locate: { $0.standardizedFileURL.path.hasPrefix(drivePath) ? .cloud(.iCloudDrive) : .local },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
-            // A path nothing costs on, told at once: an update's fetch may start.
-            reachability: NetworkReachability(isOnline: { true }, observe: { $0(NetworkPathReport(isSatisfied: true)) }),
+            reachability: NetworkReachability(isOnline: { true }, observe: { $0(connection) }),
             now: { Date(timeIntervalSince1970: 1_700_000_000) },
             sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
             announce: { _ in },
-            freeSpace: { _ in 100_000_000_000 },
+            freeSpace: { _ in freeSpace },
             pauseWhileJoining: { _ in }
         )
         let center = SyncCenter(environment: environment)
@@ -521,6 +523,25 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.mac)
         XCTAssertEqual(manifests(world).count, 1, "nothing went up")
         XCTAssertTrue(world.mac.host.updates.isEmpty)
+    }
+
+    /// On a connection that costs, or with the disk nearly full, no good copy is fetched unasked. The book waits, and
+    /// nothing of it goes up.
+    func testAFileCutShortWaitsWhileItsGoodCopyMayNotBeFetched() async throws {
+        let world = try await makeWorld(content: PowerCut.whole), file = world.phonePackage.appendingPathComponent(Name.book)
+        try PowerCut.cutShort.strike(file)
+        let costly = NetworkPathReport(isSatisfied: true, isExpensive: true), costless = NetworkPathReport(isSatisfied: true)
+        for (connection, freeSpace, isPutBack) in [(costly, 100_000_000_000, false), (costless, StoreBackupBudget.reserve, false), (costless, 100_000_000_000, true)] {
+            // The iPhone's TextMouth, started again.
+            let phone = try makeDevice(
+                "iPhone", in: world.phone.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
+                preferences: world.phone.preferences, dataDirectory: world.phone.dataDirectory, library: world.phone.host.library,
+                connection: connection, freeSpace: freeSpace
+            )
+            await sync(phone)
+            XCTAssertEqual(try Data(contentsOf: file), isPutBack ? PowerCut.whole : PowerCut.cutShort.left)
+            XCTAssertEqual(manifests(world).count, 1, "nothing went up")
+        }
     }
 
     /// A shorter edition put in the package with its own, older date looks like what a power cut leaves, until it is
