@@ -402,7 +402,7 @@ extension PhoneLibraryEditTests {
         let request = PhoneLibraryRemoval(books: bar.selected, syncIsOn: true)
         let alert = PhoneLibraryAlert.selection(request)
         XCTAssertEqual(alert.title, "Remove Book?")
-        XCTAssertEqual(alert.message(syncIsOn: false), request.message)
+        XCTAssertEqual(alert.message(syncIsOn: false, in: PhoneLibraryFixture.model(books: [book])), request.message)
         XCTAssertTrue(request.message.contains("Census"))
     }
 }
