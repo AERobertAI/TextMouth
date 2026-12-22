@@ -47,22 +47,66 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
 
     // MARK: - "ing" before a hyphen
 
-    /// Computer braille, between ⠸⠬ and ⠸⠱, holds no contraction: nothing in it
-    /// is fixed, so "+-" there reads as liblouis alone reads it, before and
-    /// after a blank.
+    /// Computer braille, between ⠸⠬ and ⠸⠱, holds no contraction: "+-" there is a
+    /// plus sign and a hyphen, before and after a blank.
     func testComputerBrailleKeepsPlusAndHyphen() throws {
-        for inside in ["_+a+-b_:", "_+a+-b _+x+-y_:"] {
-            XCTAssertEqual(
-                try read(inside, contracted).text, try read(inside, contracted, liblouisAlone: true).text, inside
-            )
+        for (inside, print) in [("_+a+-b_:", "a+-b"), ("_+a+-b x+-y_:", "a+-b x+-y")] {
+            XCTAssertEqual(try read(inside, contracted).text, print)
             // A word after the computer braille is fixed again.
-            XCTAssertTrue(try read(inside + " MOV+-IN", contracted).text.hasSuffix("moving-in"), inside)
+            XCTAssertEqual(try read(inside + " MOV+-IN", contracted).text, print + " moving-in")
         }
+    }
+
+    /// In computer braille each cell is the character that braille ASCII has for it,
+    /// and ⠸ makes it a capital, or its second sign. The samples in contracted EBAE are
+    /// BANA's (Computer Braille Code, 2000, examples 2.3.6, 4.3.2, 4.4.1, 6.3.2, and
+    /// 10.1.2). liblouis read words in them: "is _redbbñetcom.ca." (B220).
+    func testComputerBrailleIsReadSignBySign() throws {
+        try assertFixed([
+            ("IS _+_red2@netcom.ca_:4", "is Red2@netcom.ca."),
+            ("_+_>vfun _>pst_<msg_to_vec(ipc_msg_:", "VFUN PSTmsgToVec(ipcMsg"),
+            // A line divided by ⠸⠯ goes on without a blank.
+            ("_+www.cnn.com/_>showbiz/tv_</9805/_& 28/hartman.obit/phil.hartman.43.3.8._& mov_:4",
+             "www.cnn.com/SHOWBIZ/TV/9805/28/hartman.obit/phil.hartman.43.3.8.mov."),
+            ("_+&_h_*dddd_/ WHERE _*dddd_/_: IS A #A 6#D DIGIT SEQU;E", "&Hdddd where dddd is a 1 to 4 digit sequence"),
+        ])
+        try assertUnchanged([("H1D TO _+www.castles-of-britain.com_:4", "head to www.castles-of-britain.com.")])
+        let marked = [
+            ("7_+info@aph.org_:7", "(info@aph.org)"), ("8_+www.loc.gov/nls_:40", #""www.loc.gov/nls.""#),
+            ("_+a_@b_[c_\\d_]e_^f__g_:", "a`b{c|d}e~f_g"), ("_+do _0 x _;_:", "do 0 x ;"), ("_+a.b_:--_+c.d_:", "a.b -- c.d"),
+            ("_+_>abc def_:", "ABC def"), ("_+a__:b_:", "a_:b"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(marked.map(\.0), table).map(\.text), marked.map(\.1), table)
+        }
+    }
+
+    /// ⠸⠬ begins computer braille only where ⠸⠱ ends it before another begins: else a
+    /// missing sign would turn the rest of a paragraph into braille ASCII. Nor does it in a
+    /// list of special symbols, where a blank follows it or stands before ⠸⠱, nor before
+    /// "whose", the same two cells.
+    func testComputerBrailleWithoutItsEndIsNoComputerBraille() throws {
+        let withoutEnd = ["_+a.b ! BOY", "_+a.b ! BOY _+", "! BOY_: _+a.b", "_+a.b ! BOY _: HAT"]
+        let listOfSigns = ["_+ 2G9 ,-PUT] ,BRL ,CODE _: 5D", "_+1 : 2G9S1 & _: 5D"]
+        for braille in withoutEnd + listOfSigns {
+            XCTAssertEqual(try read(braille, contracted).text, try read(braille, contracted, liblouisAlone: true).text, braille)
+        }
+        XCTAssertTrue(try read("_+a.b ! BOY _+c.d_:4", contracted).text.hasSuffix("the boy c.d."))
+    }
+
+    /// Web and mail addresses, and names of files, that TextMouth's own export
+    /// writes in computer braille come back as they were.
+    func testAddressesComeBackAsTheyWereWritten() throws {
+        let prints = [
+            "Visit www.iceb.org today.", "See http://www.gutenberg.org/ebooks/84 for more.", "Write to info@aph.org or call.",
+            "www.loc.gov/nls", "https://en.wikipedia.org/wiki/Braille", #"C:\Files\new.txt"#, "(www.a-b.org/x_y/~z?q=1&r=20%)",
+        ]
+        for table in [contracted, uncontracted] { try assertComeBack(prints, table, alone: false) }
     }
 
     /// "ing" (⠬) before a hyphen (⠤) read "±" with the table; it reads "ing".
     func testIngBeforeAHyphenIsNotPlusMinus() throws {
-        try assertFixed([("MOV+-IN", "moving-in"), ("SMIL+-", "smiling-")])
+        try assertFixed([("MOV+-IN", "moving-in"), ("SMIL+-", "smiling-"), ("-+-\\T", "coming-out")])
         try assertUnchanged([("MOV+", "moving"), ("MOV+ IN", "moving in")])
     }
 
@@ -116,9 +160,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         for (braille, print) in samples where !braille.contains(" ") {
             XCTAssertNotEqual(try read(braille, uncontracted, liblouisAlone: true).text, print, "liblouis alone: \(braille)")
         }
-        // Computer braille, between ⠸⠬ and ⠸⠱, stays as liblouis reads it, and so
-        // does its "½", whose cells look like marks after the "th" ⠹.
-        let others = ["_+www4old4org_:", "?1/2#1--THE", "7?1/2#7@1", "87?1/2#7--THE"]
+        // "½" stays as liblouis reads it: its cells look like marks after the "th" ⠹.
+        let others = ["?1/2#1--THE", "7?1/2#7@1", "87?1/2#7--THE"]
         XCTAssertEqual(try readings(others, uncontracted).map(\.text), try readings(others, uncontracted, liblouisAlone: true).map(\.text))
     }
 
@@ -176,13 +219,25 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertFixed([
             ("7^W7-^W", "(word)-word"), ("7! ^W7-^W", "(the word)-word"), ("7UN7-HAPPY", "(un)-happy"), ("7YES7-9", "(yes)-in"),
             ("8YES0-MAN", "\"yes\"-man"), ("8YES60-MAN", "\"yes!\"-man"), ("7YES76-MAN", "(yes)!-man"),
-            ("#CJ4A4-F4", "30.a.-f."), ("BOYS'-CLUB", "boys'-club"),
+            ("#CJ4A4-F4", "30.a.-f."), ("BOYS'-CLUB", "boys'-club"), ("WORD70-0", "word)\"-\""),
         ])
         try assertUnchanged([("7-PLETE7", "(complete)"), ("8,-E1", "\"Come,"), ("^W--^W", "word -- word"), ("7^W7--^W", "(word) -- word")])
         // "to", "into", and "by" joined to the word, and to each other, are no marks (8.1).
         try assertUnchanged([
             ("6-E", "to come"), ("6-PLETE4", "to complete."), ("8,6-PREH5D", "\"To comprehend"), ("96-PANY", "into company"),
             ("0-=T", "by comfort"), ("X--6-E", "it -- to come"), ("/OP 06-P>E", "stop by to compare"), ("096-PANY", "by into company"),
+        ])
+    }
+
+    /// After a word's letters the marks alone are cells of TextMouth's own, and the hyphen
+    /// after them stays ⠤: liblouis reads a short word before them as a word then, as it
+    /// does before a blank. With a cell of its own for the hyphen too it read ""x"-girl".
+    func testAShortWordBeforeAMarkAndAHyphenIsAWord() throws {
+        try assertFixed([
+            ("! 8X0-GIRL", "the \"it\"-girl"), ("8S0-CALL$", "\"so\"-called"), ("7AF7-!", "(after)-the"), ("8D40-GO", "\"do.\"-go"),
+            ("78X607-MAN", "(\"it!\")-man"),
+            // Letters with a full stop are initials there.
+            (",J4-,P4 ,S>TRE", "J.-P. Sartre"), ("A4-B4", "a.-b."), (",N4-,Y4 ,TIMES", "N.-Y. Times"),
         ])
     }
 
@@ -219,13 +274,160 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
 
     // MARK: - Before inside a word
 
-    /// ⠆⠋ inside a word read "before"; it reads "bef", except in the compounds
-    /// of "before".
+    /// ⠆⠋ inside a word read "before"; it reads "bef", except in the compounds of
+    /// "before", also after a hyphen and a joined "to". "befriend" has a shortform in it.
     func testBeforeInsideAWordIsBef() throws {
-        try assertFixed([("2FU4LED", "befuddled"), ("2FELL", "befell"), (",2FELL", "Befell")])
-        try assertUnchanged([("2F", "before"), ("2F1", "before,"), ("2FH&", "beforehand"), ("2FTIME", "beforetime"),
+        try assertFixed([
+            ("2FU4LED", "befuddled"), ("2FELL", "befell"), (",2FELL", "Befell"), ("2F1!R", "befeather"), ("#E-2FALL", "5-befall"),
+            ("62FALL", "to befall"), ("0,2FELL", "by Befell"), ("W5T--962FALL", "went -- into befall"),
+            (",,6,,2FALL ,,X", "TO BEFALL IT"), ("2FR$ !M", "befriended them"), ("62FR ME", "to befriend me"), ("2FRI5D", "befriend"),
+            ("2F+]", "befinger"), ("2FR+E", "befringe"), ("2FR+", "befriending"), ("2F\"\\", "befought"),
+        ])
+        try assertUnchanged([("2F", "before"), ("2F1", "before,"), ("2FH&", "beforehand"), ("2FTIME", "beforetime"), ("2FM5;N$", "beforementioned"),
                            // The cells liblouis wrote for "beforehand", "beforetime", and "beforetimes".
                            ("2fh&", "beforehand"), ("2f\"t", "beforetime"), ("2f\"ts", "beforetimes")])
+    }
+
+    /// ⠆⠎ at a word's start read "beside", so "besieged" came back "besideieged"
+    /// (DR12). "besides" ⠆⠎⠎ is a shortform of its own.
+    func testBesideInsideAWordIsBes() throws {
+        try assertFixed([
+            ("2SIEG$ !M", "besieged them"), ("2SET", "beset"), (",2SPOKE1", "Bespoke,"), ("7UN-2SET7", "(un-beset)"), ("72SET7", "(beset)"), ("2F72", "before);"),
+            ("7IN OR 2S7-! ROAD", "(in or beside)-the road"),
+        ])
+        try assertUnchanged([("2S", "beside"), ("2S1", "beside,"), ("2SS", "besides"), (",2SS1", "Besides,"), ("2S-! ROAD", "beside-the road")])
+    }
+
+    // MARK: - Contractions before an apostrophe
+
+    /// The contractions that stand before an apostrophe (the NLS manual, 4.2a, 5.2a, and
+    /// 11) read as their letters, "fr's" (DR12). A letter that means a letter has a
+    /// letter sign (12.1d), so "p's" stays "p's" after one.
+    func testAContractionBeforeAnApostropheIsItsWord() throws {
+        try assertFixed([
+            ("HER FR'S C>", "her friend's car"), (",P'S ,*OICE", "People's Choice"), ("A *'S PLAY1", "a child's play,"), ("*N'S", "children's"),
+            ("TD'S NEWS4", "today's news."), ("8TM'S0", "\"tomorrow's\""), (",W'S HAT", "Will's hat"), ("T'LL D", "that'll do"), ("T'D 2 GD", "that'd be good"),
+            ("NEI'S & EI'S", "neither's and either's"), ("Y M/N'T G", "you mustn't go"), ("*'S-PLAY", "child's-play"),
+            ("N--8,FR'S C>0", "not -- \"Friend's car\""), ("P'VE D", "people've do"), ("P'RE", "people're"),
+            (",HE M/'VE G\"O4", "He must've gone."), ("8,,M/',,VE0", "\"MUST'VE\""), ("S'S ,I C SEE", "so's I can see"), (",?'LL D4", "This'll do."),
+            (",:'LL X 2", "Which'll it be"),
+        ])
+        try assertUnchanged([
+            (";P'S & ;Q'S", "p's and q's"), ("C'S & ;S'S", "c's and s's"), ("9*'S", "inch's"), ("X'S T'S", "it's that's"), ("C'T", "can't"), ("LR'S", "letter's"), ("T'O!R", "t'other"), ("_W'S", "world's"), ("P'RAPS", "p'raps"),
+            (";K,W'H", "kW'h"),
+            // Chinese and other names have an apostrophe with no English ending after it.
+            (",*'AN", "Ch'an"), ("8,*'UN04", "\"Ch'un\"."), (",T'AI *I", "T'ai chi"),
+        ])
+        // Grade 3 has other words in these letters, and no letter sign.
+        for braille in ["/'S A4M4", ",,K+',S", "V4 IY"] {
+            XCTAssertEqual(try read(braille, "en-g3.ctb"), try read(braille, "en-g3.ctb", liblouisAlone: true), braille)
+        }
+    }
+
+    /// liblouis writes a capital sign after the apostrophe of a word in capitals, where
+    /// the manual has none (3.2a), and read the ending after it as a word: "KING'S" came
+    /// back "KING'So", so in every book that TextMouth exported (DR12).
+    func testCapitalsAfterAnApostropheAreLetters() throws {
+        try assertFixed([
+            (",,K+',S ,,H1D", "KING'S HEAD"), ("8,,DON',T0", "\"DON'T\""), (",I',M", "I'M"), (",,%E',,LL G", "SHE'LL go"), (",,X',S", "IT'S"),
+            (",,Y',,RE", "YOU'RE"), (",,P',S1", "PEOPLE'S,"), (",O',,NEIL',S", "O'NEIL'S"),
+            // A letter sign would reach over the dash, to the "It" after it.
+            (",,DON',T--,X IS", "DON't -- It is"),
+        ])
+        try assertUnchanged([(",,X'S", "IT'S"), (",O',BRI5", "O'Brien"), (",D',>TAGNAN", "D'Artagnan"), (",,TV,''S", "TV's")])
+        // ⠠⠄ is no apostrophe: a transcriber's note begins with it.
+        try assertUnchanged([(",',N ALL,'", "Not all"), (",',X IS", "It is")])
+    }
+
+    // MARK: - Initials
+
+    /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
+    /// are the same cells, and liblouis read the word (DR12): "to More. Waldman". What
+    /// stands around it tells: a name or a word in lowercase after it, a comma, a number,
+    /// or a sentence that has not ended.
+    func testAnInitialIsNoWord() throws {
+        try assertFixed([
+            ("6,M4 ,WALDMAN", "to M. Waldman"), (",M4 ,KREMPE 0 A LL MAN", "M. Krempe was a little man"), ("8,J4 ,MORGAN CAME40", "\"J. Morgan came.\""),
+            (",J4 ,R4 ,R4 ,TOLKI5", "J. R. R. Tolkien"), (",GEORGE ,W4 ,BU% WON", "George W. Bush won"), (",MR4 ,K4 SD", "Mr. K. said"), (",MR4 ,K4 0 9", "Mr. K. was in"),
+            ("VITAM9 ,C4 ,! RE/", "vitamin C. The rest"), (",SMI?1 ,J41 &", "Smith, J., and"), (",SMI?1 ,J4 ,!", "Smith, J. The"),
+            (",T4 ,S4 ,ELIOT WROTE", "T. S. Eliot wrote"), ("X 0 ,R4 ,WALTON", "it was R. Walton"),
+            (",GEORGE ,W41 :O", "George W., who"), (",MR4 ,K4 ,HE SD", "Mr. K. He said"), ("8,J4 0 9", "\"J. was in"), (",ROME 6,C4 ,HE", "Rome to C. He"),
+        ])
+    }
+
+    /// An outline's letter begins its paragraph, and an abbreviation stands before a
+    /// number, after a bracket, or beside another one; "b. A tree" read "but. A tree".
+    func testAnOutlinesLetterIsNoWord() throws {
+        try assertFixed([
+            ("B4 ,A TREE", "b. A tree"), ("C4 A TREE", "c. a tree"), ("SEE P4 #AB", "see p. 12"), ("7C4 #AHEJ7", "(c. 1850)"), ("CATS1 E4 G4 L[NS", "cats, e. g. lowns"),
+            ("X 7C4 ,A7", "it (c. A)"),
+        ])
+    }
+
+    /// A Roman numeral in capitals has no letter sign (VII.30), so "Chapter V" read
+    /// "Chapter Very", and "Chapter X" "Chapter It" (DR12).
+    func testARomanNumeralAfterAChapterIsNoWord() throws {
+        try assertFixed([
+            (",*APT] ,V", "Chapter V"), (",,*APT] ,X4", "CHAPTER X."), (",*APT] ,L3 ,! ,5D", "Chapter L: The End"), (",*APT] ,X ,9 :", "Chapter X In which"),
+            ("7SEE *APT] ,V7", "(see chapter V)"), (",*APT] ,V--,! ,/ORM", "Chapter V -- The Storm"), (",\"P ,X", "Part X"),
+            ("9 ,BOOK ,X ( !", "in Book X of the"), (",ACT ,V1 ,SC5E ,,II", "Act V, Scene II"), (",ACT ,V ,SC5E ,X3", "Act V Scene X:"),
+            (",SEC;N ,V 9 ,VOLUME ,X4", "Section V in Volume X."), (",*APT]S ,V-,X", "Chapters V-X"),
+        ])
+        // "I" is the same cell either way, and "It" may stand in a title.
+        try assertUnchanged([
+            (",\"P ,I", "Part I"), (",*APT] ;,V", "Chapter V"), (",*APT] ,,XV4", "Chapter XV."), ("! \"P X PLAY$", "the part it played"),
+            (",! ,\"P ,X ,PLAY$", "The Part It Played"), (",ACT ,L A ,LADY", "Act Like a Lady"), (",SC5E ,X8", "Scene It?"),
+            (",! *APT]4 ,X IS", "The chapter. It is"), (",! ,WAY ,X", "The Way It"), (",*APT] ,V--,X IS", "Chapter Very -- It is"),
+        ])
+    }
+
+    /// The same cells are the word where a sentence ends with it, or it is a sentence.
+    func testAWordsignBeforeAFullStopIsStillAWord() throws {
+        try assertUnchanged([
+            (",HE WANT$ M4 ,HE CD4", "He wanted more. He could."), (",I SAW ,W4 ,! MAN", "I saw Will. The man"), ("SIR ,?OMAS ,M4 ,HE", "sir Thomas More. He"),
+            ("8,S40 HE SD", "\"So.\" he said"), (",G4 ,G4 ,G4", "Go. Go. Go."), (",IF Y C4", "If you can."), ("GD Z Y4 #C M5", "good as you. 3 men"),
+            (",! ,WAY ,Y ,L4 ,X", "The Way You Like. It"), ("!Y 7 N4 ,X", "they were not. It"), (",G4 ,L1VE ME4", "Go. Leave me."), (",Q4 ,% WE8", "Quite. Shall we?"),
+            (",G4 #C M5", "Go. 3 men"), ("S ,M4 ,HE", "so More. He"), ("8X IS F40 N4 ,X", "\"it is from.\" not. It"),
+        ])
+    }
+
+    // MARK: - Marks that end a word
+
+    /// No word of one lower sign touches a dash (the NLS manual, 7.2a), so what stands
+    /// after one at a word's end is a mark: `"But I--"` ended in "was" (DR12).
+    func testAMarkAfterADashIsAMark() throws {
+        try assertFixed([
+            ("8,B ,I--0 ,HE", "\"But I -- \" He"), ("HE--8,B ,I--0 SD", "he -- \"But I -- \" said"), ("7,OR S--7 X", "(Or so -- ) it"),
+            (",\\ ,*--8", "Out Child -- ?"), (",!N--2", "Then -- ;"),
+            ("8,WAIT--60 HE", "\"Wait -- !\" he"), ("8,WAIT--407 HE", "\"Wait -- .\") he"),
+        ])
+        // liblouis writes the words of these cells beside a dash with blanks around it in print.
+        try assertUnchanged([
+            ("T--8 *ILD", "that -- his child"), ("8,X--0 X80", "\"It -- was it?\""), ("S--2 GD", "so -- be good"),
+            ("7! M5--7 !Y87", "(the men -- were they?)"), ("7OR S7--& !Y--7", "(or so) -- and they -- were"),
+        ])
+        try assertUnchanged([(",WAIT--6 HE", "Wait -- ! he"), (",WAIT--7' HE", "Wait -- ] he"), ("X IS--! CAT", "it is -- the cat"), ("I--0,Y", "I -- by You")])
+    }
+
+    /// "to" and "by" never come before a mark (8.1c), so ⠖ and ⠴ between two others are
+    /// marks: `mouse!")` read "mouse!by (".
+    func testAMarkBetweenTwoMarksIsAMark() throws {
+        try assertFixed([
+            ("7A 8M\\SE607 &", "(a \"mouse!\") and"), ("8P801 HE", "\"people?\", he"), ("8,G0'60", "\"Go'!\""), ("7A 8FR067 &", "(a \"friend\"!) and"),
+        ])
+        try assertUnchanged([("8M\\SE60 &", "\"mouse!\" and"), ("8M\\SE070 &", "\"mouse\")\" and")])
+    }
+
+    /// The opening single quotation mark ⠠⠦ read as a backtick, which Markdown takes for
+    /// the start of code; it is an apostrophe, as the closing one is.
+    func testASingleQuotationMarkIsAnApostrophe() throws {
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try read("8,8,NO10' HE", table).text, "\"'No,' he", table)
+            XCTAssertEqual(try read(",8,NO60' HE", table).text, "'No!' he", table)
+        }
+        try assertFixed([
+            (",8,Y >E1 SIR0'", "'You are, sir'"), (",8,-E ) ME", "'Come with me"), ("8,8,-E", "\"'Come"), (",86-E", "'to come"),
+        ])
     }
 
     // MARK: - Emphasized words that begin with m
@@ -298,7 +500,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             try assertComeBack(["40-acre", "10-year-old", "5-a-day", "4-H", "5-bath", "40-best", "5th-grade"], table, alone: true)
             try assertComeBack(["5-6th", "17-18th", "20-21st", "2-3rd", "21-22nd"], table, alone: false)
         }
-        try assertComeBack(["40-head", "40-and-a-half"], contracted, alone: true)
+        try assertComeBack(["40-head", "40-and-a-half", "3-festival"], contracted, alone: true)
+        try assertFixed([("#AJ-A/B99", "10-1/2*"), ("7#AJ-A/B7'''& S ON", "(10-1/2). . .and so on")])
+        try assertComeBack(["5-1/16th"], contracted, alone: false)
     }
 
     /// The letters after a number, with a letter sign or as an ordinal's
@@ -336,6 +540,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ["A4", "(A4-sized)", "B12", "p12-14", "page5", "MP3", "MP4", "AK47", "H2O", "R2D2", "5x4", "MI5's", "double-1,234", "a table of 1,234"],
             contracted, alone: false
         )
+        // A textbook's page "a6-12", which braille writes without the hyphen (BANA,
+        // Braille Formats, 2011, 1.12.1), and "a1-1".
+        try assertFixed([("A#F#AB", "a6:12"), ("A#F#AB-AD", "a6:12-14"), ("A#A#A", "a1:1"), ("P#A#B1", "p1:2,")])
         try assertComeBack(
             ["tabled", "\"Enabled,\"", "ABLED", "troubledness", "bumblebee", "BUMBLEBEES", "Bible-reading", "tableau"], contracted, alone: true
         )
@@ -345,7 +552,10 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// them (12.1g, 12.3b, and 12.3d); liblouis read only the first so in
     /// contracted EBAE: "46-Th".
     func testCapitalsAfterALetterSignAreAllCapitals() throws {
-        try assertFixed([("#DF-;,,TH", "46-TH"), (";,W-#B;,,GS", "W-2GS"), ("#G;,,UP", "7UP"), (";,,PD", "PD"), ("A ;,,CD1", "a CD,")])
+        try assertFixed([
+            ("#DF-;,,TH", "46-TH"), (";,W-#B;,,GS", "W-2GS"), ("#G;,,UP", "7UP"), (";,,PD", "PD"), ("A ;,,CD1", "a CD,"), (";,,LL4,D4", "LL.D."),
+            (";,,CD'S", "CD's"),
+        ])
         try assertUnchanged([(";,E", "E"), (";,,AB-CD", "Ab-cd")])
     }
 

@@ -29,7 +29,8 @@ import XCTest
 /// before a terminator as if no space could follow it: "people" (⠏) came
 /// back as "p", "his" (⠦) as a double quote. The helper reads braille with a
 /// terminator again without its terminators, for the words, keeping the
-/// emphasis liblouis read.
+/// emphasis liblouis read; what else it mends in UEB's words is
+/// `BrailleUebFixesTests`'s.
 final class BrailleEmphasisReadingTests: XCTestCase {
     /// The folder the helper's hidden files are made in.
     private var work = URL(fileURLWithPath: "/var/empty", isDirectory: true)  // replaced in setUp
@@ -448,9 +449,9 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         ], uebContracted)
     }
 
-    /// UEB braille without a terminator is read once, by liblouis alone, as
-    /// before: a word indicator (⠨⠂) and a symbol indicator (⠨⠆) mark their
-    /// word and letter, and plain braille reads plain.
+    /// UEB braille without a terminator reads as liblouis reads it, where its
+    /// words need no cure: a word indicator (⠨⠂) and a symbol indicator (⠨⠆) mark
+    /// their word and letter, and plain braille reads plain.
     func testUEBWithoutATerminatorReadsAsBefore() throws {
         try assertReads([
             (".1p is", "*people* is"),
@@ -606,6 +607,10 @@ private struct BANASentenceGenerator {
         static let punctuation = ["⠂", "⠲", "⠖", "⠦", "⠆"]
         /// Contracted EBAE's "to", "into", and "by", joined to the next word.
         static let joinedWords = ["⠖", "⠔⠖", "⠴"]
+        /// Contracted EBAE's words of one lower sign, "his", "were", and "enough",
+        /// spelled out, as they are wherever they touch a mark, a dash, or another
+        /// word (the NLS manual, 7.2a).
+        static let spelledOut = ["⠦": "⠓⠊⠎", "⠶": "⠺⠻⠑", "⠢": "⠢⠳⠣"]
     }
 
     /// One word of a sentence, with its cells in the order they stand.
@@ -660,11 +665,26 @@ private struct BANASentenceGenerator {
         if random.pick(4) == 0 { words[1 + random.pick(count - 1)].afterDash = true }
         if random.pick(3) == 0 { words[random.pick(count)].closing += random.element(of: Cells.punctuation) }
         if contracted && random.pick(3) == 0 { words[random.pick(count)].joined = random.element(of: Cells.joinedWords) }
+        for index in words.indices where touchesAnotherSign(words, index) {
+            words[index].cells = Cells.spelledOut[words[index].cells, default: words[index].cells]
+        }
+        // A letter before a full stop may be an initial or an outline's letter, "m.", and
+        // no word (DR12): such a word gets a comma.
+        for index in words.indices where words[index].cells.count == 1 && words[index].closing.hasPrefix("⠲") {
+            words[index].closing = "⠂" + words[index].closing.dropFirst()
+        }
         emphasize(&words)
         if random.pick(3) == 0 { emphasize(&words) }
         return words.enumerated().map { index, word in
             (index == 0 ? "" : word.afterDash ? Cells.dash : Cells.blank) + word.braille
         }.joined()
+    }
+
+    /// Whether a mark, a dash, or a joined word touches the word at `index`.
+    private func touchesAnotherSign(_ words: [Word], _ index: Int) -> Bool {
+        let word = words[index]
+        let isBeforeDash = index + 1 < words.count && words[index + 1].afterDash
+        return word.afterDash || isBeforeDash || !(word.opening + word.joined + word.closing).isEmpty
     }
 
     /// Marks `words` with one emphasis, italic or, one time in three, bold,

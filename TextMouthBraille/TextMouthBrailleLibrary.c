@@ -104,17 +104,19 @@
 #define CELL_56 CELL(D5 | D6)           /* ⠰ the letter sign */
 #define CELL_45 CELL(D4 | D5)           /* ⠘ UEB's bold prefix */
 #define CELL_46 CELL(D4 | D6)           /* ⠨ EBAE's emphasis sign; UEB's italic prefix */
+#define CELL_126 CELL(D1 | D2 | D6)     /* ⠣ the second cell of UEB's opening brackets */
 #define CELL_156 CELL(D1 | D5 | D6)     /* ⠱ after ⠸, the end of EBAE's computer braille */
 #define CELL_1456 CELL(D1 | D4 | D5 | D6) /* ⠹ "th" in contracted EBAE */
 #define CELL_235 CELL(D2 | D3 | D5)     /* ⠖ "to", joined to its word, in contracted EBAE */
 #define CELL_236 CELL(D2 | D3 | D6)     /* ⠦ EBAE's opening quotation mark */
+#define CELL_345 CELL(D3 | D4 | D5)     /* ⠜ the second cell of UEB's closing brackets */
 #define CELL_346 CELL(D3 | D4 | D6)     /* ⠬ after ⠸, the start of EBAE's computer braille */
 #define CELL_356 CELL(D3 | D5 | D6)     /* ⠴ "by", joined to its word, in contracted EBAE */
 #define CELL_456 CELL(D4 | D5 | D6)     /* ⠸ EBAE's bold prefix; UEB's underline prefix */
 #define CELL_2356 CELL(D2 | D3 | D5 | D6) /* ⠶ EBAE's parenthesis; UEB's passage indicator */
 #define CELL_3456 CELL(D3 | D4 | D5 | D6) /* ⠼ number sign; in UEB's transcriber prefixes */
 /* The cells of contracted braille's wordsigns EBAE writes together (`fix_ebae_cells`). */
-#define CELL_AND CELL(D1 | D2 | D3 | D4 | D6)      /* ⠯ "and" */
+#define CELL_AND CELL(D1 | D2 | D3 | D4 | D6)      /* ⠯ "and"; after ⠸, computer braille goes on in the next line */
 #define CELL_FOR CELL(D1 | D2 | D3 | D4 | D5 | D6) /* ⠿ "for" */
 #define CELL_OF CELL(D1 | D2 | D3 | D5 | D6)       /* ⠷ "of" */
 #define CELL_THE CELL(D2 | D3 | D4 | D6)           /* ⠮ "the" */
@@ -122,7 +124,8 @@
 #define CELL_A CELL(D1)                            /* ⠁ "a" */
 
 /*
- * TextMouth's own cells have dots 7 and 8, which six-dot braille never has.
+ * TextMouth's own cells have dots 7 and 8, which six-dot braille never has, or dot 8
+ * alone, in computer braille (`write_computer_braille`).
  * The app's rewriting of British braille (`BritishBraille`, B155) begins and
  * ends italics with two of them, anywhere in a word, since EBAE's sign ⠨ may
  * be liblouis's full stop (`strip_ebae_word`).
@@ -209,11 +212,14 @@ typedef struct {
 	   liblouis, reading as `back` read before the EBAE pass, writes nothing
 	   for the sign before that cell (`find_strippable_signs`). */
 	unsigned char strippable[4][64];
-	/* For a table that writes EBAE's signs: whether it is contracted EBAE,
+	/* For a table that writes EBAE's or UEB's signs: whether it is contracted,
 	   which reads the six word signs ⠯ ⠿ ⠷ ⠮ ⠾ ⠁ alone as "and", "for", "of",
 	   "the", "with", and "a" (`reads_word_signs`), and so is given the
-	   fixes of `fix_ebae_cells`. */
+	   fixes of `fix_ebae_cells` or `fix_ueb_word`. */
 	int contracted;
+	/* Whether the table reads ⠰ and ⠄ as English braille does
+	   (`reads_letter_sign`), and so may be given them for what liblouis misreads. */
+	int has_letter_sign;
 	/* For a table that writes EBAE's signs: whether its numbers are given
 	   a sign after each mark before liblouis reads them (`sign_numbers`,
 	   `reads_signed_numbers`). */
@@ -630,6 +636,25 @@ give_cells_emphasis(const char *table, const widechar *cells, const formtype *bi
 }
 
 /*
+ * Translates `cells[0..n)` back to print into `*result` (`translate`), and writes a
+ * single quotation mark, ⠠⠦ or UEB's ⠠⠴, as an apostrophe: liblouis's EBAE reads
+ * the opening one as a backtick, and its UEB reads both as double ones (DR12).
+ * `quotes` says that the cells are these marks for the table (`has_letter_sign`).
+ * Returns 1, or 0 when liblouis fails.
+ */
+static int
+read_cells(const char *table, int quotes, const widechar *cells, int n, translation *result) {
+	if (!translate(table, 0, cells, NULL, n, 1, result)) return 0;
+	for (int k = 0; quotes && k < result->length; k++) {
+		int at = result->input_pos[k];
+		int is_quote = result->chars[k] == '`' || result->chars[k] == '"';
+		if (is_quote && at + 1 < n && cells[at] == CELL_6 && (cells[at + 1] == CELL_236 || cells[at + 1] == CELL_356))
+			result->chars[k] = '\'';
+	}
+	return 1;
+}
+
+/*
  * Reads the cells a reading pass kept, `kept[0..count)`, cell k in the
  * emphasis `bits[k]`, back to print into `*result`, the end of both passes
  * (`read_ebae`, `read_ueb`): liblouis reads them with a typeform array, and
@@ -638,9 +663,9 @@ give_cells_emphasis(const char *table, const widechar *cells, const formtype *bi
  * translation fails, leaving `*result` empty.
  */
 static int
-read_kept_cells(const char *table, const widechar *kept, const formtype *bits, int count,
+read_kept_cells(const char *table, int quotes, const widechar *kept, const formtype *bits, int count,
 		formtype from_liblouis, translation *result) {
-	int ok = translate(table, 0, kept, NULL, count, 1, result) &&
+	int ok = read_cells(table, quotes, kept, count, result) &&
 			give_cells_emphasis(table, kept, bits, count, from_liblouis, result);
 	if (!ok) free_translation(result);
 	return ok;
@@ -799,6 +824,23 @@ reads_word_signs(const char *table) {
 }
 
 /*
+ * Whether `table` reads ⠰ as nothing but the sign that the cell after it is a letter,
+ * and ⠄ as an apostrophe: "a'" ⠰⠁⠄. Tables of other languages take in UEB's
+ * indicators and have letters of their own for these cells, such as the Chinese and
+ * the Lao one, and American grade 3 reads ⠰ as a semicolon.
+ */
+static int
+reads_letter_sign(const char *table) {
+	const widechar cells[] = {CELL_56, CELL_A, CELL_3};
+	translation print;
+	int same;
+	if (!translate(table, 0, cells, NULL, 3, 0, &print)) return 0;
+	same = print.length == 2 && print.chars[0] == 'a' && print.chars[1] == '\'';
+	free_translation(&print);
+	return same;
+}
+
+/*
  * Fills `emphasis->strippable`: for each EBAE sign and each six-dot cell X,
  * whether liblouis, reading with a typeform array as `back` read before the
  * EBAE pass, reads the sign and X, standing alone, exactly as it reads X
@@ -873,33 +915,35 @@ detect_codes(const char *table, table_emphasis *emphasis) {
 	if (uses_code(emphasis, CODE_EBAE) && !reads_cell_as_punctuation(table, CELL_46))
 		for (size_t k = 0; k < EMPHASIS_CLASS_COUNT; k++)
 			if (emphasis->code[k] == CODE_EBAE) emphasis->code[k] = CODE_NONE;
-	if (uses_code(emphasis, CODE_EBAE)) {
-		find_strippable_signs(table, emphasis);
-		emphasis->contracted = reads_word_signs(table);
-	}
+	if (uses_code(emphasis, CODE_EBAE)) find_strippable_signs(table, emphasis);
+	emphasis->has_letter_sign = reads_letter_sign(table);
+	emphasis->contracted = (uses_code(emphasis, CODE_EBAE) ||
+			(uses_code(emphasis, CODE_UEB) && emphasis->has_letter_sign)) && reads_word_signs(table);
 }
 
 /* MARK: - EBAE's cells */
 
-/* Letter cells: a to z, by their dots. */
-static const unsigned LETTER_DOTS[26] = {D1, D1 | D2, D1 | D4, D1 | D4 | D5, D1 | D5, D1 | D2 | D4,
-		D1 | D2 | D4 | D5, D1 | D2 | D5, D2 | D4, D2 | D4 | D5, D1 | D3, D1 | D2 | D3, D1 | D3 | D4,
-		D1 | D3 | D4 | D5, D1 | D3 | D5, D1 | D2 | D3 | D4, D1 | D2 | D3 | D4 | D5, D1 | D2 | D3 | D5,
-		D2 | D3 | D4, D2 | D3 | D4 | D5, D1 | D3 | D6, D1 | D2 | D3 | D6, D2 | D4 | D5 | D6,
-		D1 | D3 | D4 | D6, D1 | D3 | D4 | D5 | D6, D1 | D3 | D5 | D6};
+/* The 64 cells of six dots as North American Braille ASCII writes them, the letters in
+   lowercase. A sign's place is the number that its dots are. */
+static const char CELL_SIGNS[] = " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)=";
 
-/* The cell of the lowercase letter `letter` ('a' to 'z'). */
+/* The cell that `sign` stands for: 'a' to 'z', '5' for "en", '*' for "ch", and so on. */
 static widechar
-letter_cell(char letter) {
-	return CELL(LETTER_DOTS[letter - 'a']);
+letter_cell(char sign) {
+	const char *place = sign == '\0' ? NULL : strchr(CELL_SIGNS, sign);
+	return place == NULL ? CELL_BLANK : CELL((unsigned)(place - CELL_SIGNS));
+}
+
+/* Whether `cell` is one of the cells that `signs` name (`CELL_SIGNS`). */
+static int
+is_one_of(widechar cell, const char *signs) {
+	return cell >= CELL_BLANK && cell <= CELL(0x3Fu) && strchr(signs, CELL_SIGNS[cell - CELL_BLANK]) != NULL;
 }
 
 /* Whether `cell` is one of the letters a to z. */
 static int
 is_letter_cell(widechar cell) {
-	for (size_t k = 0; k < sizeof LETTER_DOTS / sizeof LETTER_DOTS[0]; k++)
-		if (cell == CELL(LETTER_DOTS[k])) return 1;
-	return 0;
+	return is_one_of(cell, "abcdefghijklmnopqrstuvwxyz");
 }
 
 /*
@@ -951,11 +995,18 @@ has_six_dots(const widechar *cells, int n) {
 	return 1;
 }
 
+/* Whether `cell` is a mark that may end a word (`is_trailing_mark`), or the cell of
+   TextMouth's own that stands for one (`OWN_CELLS`). */
+static int
+is_closing_mark(widechar cell) {
+	return is_trailing_mark((widechar)(cell & ~OWN_DOTS)) || cell == ITALIC_ENDS || cell == (CELL_WITH | OWN_DOTS);
+}
+
 /* Whether `cells[i..end)` are all marks that may end a word. */
 static int
 only_trailing_marks(const widechar *cells, int i, int end) {
 	for (; i < end; i++)
-		if (!is_trailing_mark(cells[i])) return 0;
+		if (!is_closing_mark(cells[i])) return 0;
 	return 1;
 }
 
@@ -975,32 +1026,41 @@ opens_word(const widechar *cells, int start, int i) {
 }
 
 /* Whether the marks from `cells[i]` on, inside a word that ends at `end`, lead
-   to a hyphen ⠤ with more of the word after it, as in ""yes"-man". */
+   to a hyphen ⠤ and no dash, as in ""yes"-man". */
 static int
 is_before_hyphen(const widechar *cells, int i, int end) {
 	while (i < end && is_trailing_mark(cells[i]) && cells[i] != CELL_36) i++;
-	return i + 1 < end && cells[i] == CELL_36 && cells[i + 1] != CELL_36 && !only_trailing_marks(cells, i + 1, end);
+	return i + 1 < end && cells[i] == CELL_36 && cells[i + 1] != CELL_36;
 }
 
-/* The cells a rewriting pass has written (`rewrite_words`), with room for all of them. */
+/* The cells a rewriting pass has written (`rewrite_words`, `rewrite_ueb`), with room
+   for all of them. */
 typedef struct {
 	widechar *cells;
 	int count;
+	/* UEB's pass alone: the place of the cell that each was written for, or -1
+	   (`put_gap`), and that of the next one to write. */
+	int *places;
+	int at;
 } cell_list;
 
 /* Appends `cell` to `out`. */
 static void
 put_cell(cell_list *out, widechar cell) {
+	if (out->places != NULL) out->places[out->count] = out->at;
 	out->cells[out->count++] = cell;
 }
 
 /* Appends the cells `cells[from..to)` to `out`. */
 static void
 put_cells(cell_list *out, const widechar *cells, int from, int to) {
-	for (int k = from; k < to; k++) put_cell(out, cells[k]);
+	for (int k = from; k < to; k++) {
+		out->at = k;
+		put_cell(out, cells[k]);
+	}
 }
 
-/* Appends the letters of `letters`, lowercase a to z, as cells. */
+/* Appends the cells that `letters` stands for (`letter_cell`). */
 static void
 put_letters(cell_list *out, const char *letters) {
 	for (; *letters != '\0'; letters++) put_cell(out, letter_cell(*letters));
@@ -1085,6 +1145,34 @@ typedef struct {
 	int mu;
 } ebae_signs;
 
+/* The first cell of the word that begins at `cells[i]` after the marks that open it.
+   A word of nothing else is "were" ⠶ or "his" ⠦, and begins with its first cell. */
+static int
+skip_opening_marks(const widechar *cells, int i, int end) {
+	int first = i;
+	while (first < end && is_leading_mark(cells[first])) first++;
+	return first < end && cells[first] != CELL_BLANK ? first : i;
+}
+
+/* The first cell of the word before the one that begins at `cells[start]`
+   (`skip_opening_marks`); `*end` is set to the cell after that word, and is the same
+   one where there is none. */
+static int
+word_before(const widechar *cells, int start, int *end) {
+	int first;
+	while (start > 0 && cells[start - 1] == CELL_BLANK) start--;
+	*end = first = start;
+	while (first > 0 && cells[first - 1] != CELL_BLANK) first--;
+	return skip_opening_marks(cells, first, start);
+}
+
+/* The same of the word after the one that ends at `cells[end]`; `n` where there is none. */
+static int
+word_after(const widechar *cells, int end, int n) {
+	while (end < n && cells[end] == CELL_BLANK) end++;
+	return skip_opening_marks(cells, end, n);
+}
+
 /*
  * Whether the word of `cells[0..end)` that holds the cell `at` follows a
  * number: the blank-delimited word before it begins with the number sign ⠼,
@@ -1092,16 +1180,10 @@ typedef struct {
  */
 static int
 follows_number(const widechar *cells, int at) {
-	int start = at;
-	int end;
-	while (start > 0 && cells[start - 1] != CELL_BLANK) start--;
-	end = start;
-	while (end > 0 && cells[end - 1] == CELL_BLANK) end--;
-	if (end == start) return 0;
-	start = end;
-	while (start > 0 && cells[start - 1] != CELL_BLANK) start--;
-	while (start < end && is_leading_mark(cells[start])) start++;
-	return start < end && cells[start] == CELL_3456;
+	int first, end;
+	while (at > 0 && cells[at - 1] != CELL_BLANK) at--;
+	first = word_before(cells, at, &end);
+	return first < end && cells[first] == CELL_3456;
 }
 
 /*
@@ -1230,11 +1312,7 @@ dash_or_slash(const widechar *cells, int i, int end) {
    number sign. */
 static int
 is_digit_cell(widechar cell) {
-	static const unsigned digits[] = {D1, D1 | D2, D1 | D4, D1 | D4 | D5, D1 | D5, D1 | D2 | D4,
-			D1 | D2 | D4 | D5, D1 | D2 | D5, D2 | D4, D2 | D4 | D5};
-	for (size_t k = 0; k < sizeof digits / sizeof digits[0]; k++)
-		if (cell == CELL(digits[k])) return 1;
-	return 0;
+	return is_one_of(cell, "abcdefghij");
 }
 
 /*
@@ -1524,6 +1602,12 @@ static const struct {
 		{D2 | D3 | D6, '?'},
 		{D3 | D5 | D6, '"'},
 		{D3 | D6, '-'},
+		/* The second signs of marks in computer braille (`write_computer_braille`). */
+		{D4, '`'},
+		{D2 | D4 | D6, '{'},
+		{D1 | D2 | D5 | D6, '|'},
+		{D1 | D2 | D4 | D5 | D6, '}'},
+		{D4 | D5, '~'},
 		/* No print: a gap between letters and the number sign after them,
 		   and the signs of italics, should any reach liblouis. */
 		{0, 0},
@@ -1616,29 +1700,37 @@ ends_in_symbol(const widechar *cells, int i, int stop) {
  * digits has a letter sign before it (Rule II.12.a(1); the manual, 12.3c), so
  * they are a number when only digits stand before a mark, a letter sign
  * ("1960-70s"), a symbol ("5-10%", `ends_in_symbol`), an ordinal's ending, or
- * the word's end. liblouis writes no letter sign there, and two kinds of word
- * are still told apart without it: "a" between two hyphens ("5-a-day"), and
- * contracted EBAE's "ea", the comma's cell ("40-head" is ⠼⠙⠚⠤⠓⠂⠙), so that a
- * comma there needs exactly three digits after it.
+ * the word's end, and with a mark inside them (`is_number_mark`) before all but a
+ * letter or a contraction: "10-1/2*", but "3-festival" is no "3-65/9val".
+ * liblouis writes no letter sign there, and two kinds of word are still told
+ * apart without it: "a" between two hyphens ("5-a-day"), and contracted EBAE's
+ * "ea", the comma's cell ("40-head" is ⠼⠙⠚⠤⠓⠂⠙), so that a comma there needs
+ * exactly three digits after it.
  */
 static int
 reads_as_number(const widechar *cells, int i, int end, int contracted) {
-	int first = i;
-	int stop;
-	while (is_digit_at(cells, i, end)) i++;
-	if (i == first) return 0;
-	stop = i;
+	int stop = i;
+	int has_mark = 0;
 	while (stop < end && joint_length(cells, stop, end) == 0) stop++;
-	if (i - first == 1 && cells[first] == CELL_A && cells[first - 1] == CELL_36 &&
-			stop + 1 < end && cells[i] == CELL_36)
-		return cells[stop + 1] == CELL_36 || cells[stop + 1] == CELL_3456 || is_digit_at(cells, stop + 1, end);
-	if (only_trailing_marks(cells, i, stop) || cells[i] == CELL_56 || cells[i] == CELL_3) return 1;
-	if (contracted && cells[i] == CELL_2) {
-		int group = i + 1;
-		while (is_digit_at(cells, group, end)) group++;
-		return group - i - 1 == 3;
+	for (;;) {
+		int first = i;
+		while (is_digit_at(cells, i, end)) i++;
+		if (i == first) return 0;
+		if (i - first == 1 && cells[first] == CELL_A && cells[first - 1] == CELL_36 &&
+				stop + 1 < end && cells[i] == CELL_36)
+			return cells[stop + 1] == CELL_36 || cells[stop + 1] == CELL_3456 || is_digit_at(cells, stop + 1, end);
+		if (only_trailing_marks(cells, i, stop) || cells[i] == CELL_56 || cells[i] == CELL_3) return 1;
+		if (contracted && cells[i] == CELL_2) {
+			int group = i + 1;
+			while (is_digit_at(cells, group, end)) group++;
+			return group - i - 1 == 3;
+		}
+		if (!is_number_mark(cells, i, end))
+			return (has_mark && !is_upper_sign(cells[i])) || ends_ordinal(cells, first, i, stop) ||
+					ends_in_symbol(cells, i, stop);
+		has_mark = 1;
+		i++;
 	}
-	return is_number_mark(cells, i, end) || ends_ordinal(cells, first, i, stop) || ends_in_symbol(cells, i, stop);
 }
 
 /*
@@ -1696,9 +1788,7 @@ add_to_part(word_part *part, const widechar *cells, int start, int i, int contra
 		part->letter_sign = 1;
 	} else if ((contracted ? is_upper_sign(cells[i]) : is_letter_cell(cells[i])) && before != CELL_4) {
 		/* A cell after ⠈ is part of a sign, such as liblouis's "+" ⠈⠬. */
-		static const char vowels[] = "aeiouy";
-		int is_vowel = 0;
-		for (const char *vowel = vowels; *vowel != '\0'; vowel++) is_vowel |= cells[i] == letter_cell(*vowel);
+		int is_vowel = is_one_of(cells[i], "aeiouy");
 		part->letters++;
 		part->consonants += is_letter_cell(cells[i]) && !is_vowel;
 		part->capital = before == CELL_6 && !(i - 1 > start && cells[i - 2] == CELL_6);
@@ -1721,6 +1811,9 @@ is_number_after_letters(const word_part *part, const widechar *cells, int i, int
 	int stop = first;
 	if (part->letter_sign || part->letters == part->consonants) return 1;
 	while (is_digit_at(cells, stop, end)) stop++;
+	/* Another number after it, as in the page "a6-12" ⠁⠼⠋⠼⠁⠃, which has no hyphen
+	   (BANA, Braille Formats, 2011, 1.12.1). */
+	if (stop > first && is_number_at(cells, stop, end)) return 1;
 	/* Letters after a number have a letter sign or a capital sign, and ⠰⠎
 	   after "bled" is "ness". */
 	if (stop + 1 < end && is_upper_sign(cells[stop + 1]) &&
@@ -1824,28 +1917,30 @@ closes_earlier_bracket(const widechar *cells, int i, int end) {
 }
 
 /*
- * Whether a round bracket ⠶ is open at a word's edge, looking from `cells[i]`
- * by `step` through the other words of `cells[0..n)`: back (-1), whether they
- * open one more than they close, and forward (1), whether they close one more
- * than they open. Only a ⠶ that begins or ends its word, other marks aside,
- * counts: one between letters is "gg" or half of a pair, and one with only
- * marks beside it is "were".
+ * Whether a round bracket ⠶ (`closing`), or a quotation mark ⠦ that ⠴ closes, is
+ * open at a word's edge, looking from `cells[i]` by `step` through the other words
+ * of `cells[0..n)`: back (-1), whether they open one more than they close, and
+ * forward (1), whether they close one more than they open. Only a mark that begins
+ * or ends its word, other marks aside, counts, and a dash or a slash parts two words:
+ * a ⠶ between letters is "gg" or half of a pair, and one with only marks beside it is
+ * "were".
  */
 static int
-is_bracket_open(const widechar *cells, int i, int step, int n) {
+is_pair_open(const widechar *cells, int i, int step, int n, widechar closing) {
+	widechar opening = closing == CELL_356 ? CELL_236 : closing;
 	int depth = 0;
 	for (; i >= 0 && i < n && depth <= 0; i += step) {
 		int first = i;
 		int last = i;
 		int begins, ends;
-		if (cells[i] != CELL_2356) continue;
-		/* A square bracket is no round one: "[" ⠠⠶ and "]" ⠶⠄. */
+		if (cells[i] != opening && cells[i] != closing) continue;
+		/* "[" ⠠⠶ and "]" ⠶⠄ are no round brackets, nor ⠠⠦ and ⠴⠄ double quotation marks. */
 		if ((i > 0 && cells[i - 1] == CELL_6) || (i + 1 < n && cells[i + 1] == CELL_3)) continue;
-		while (first > 0 && is_leading_mark(cells[first - 1])) first--;
-		while (last + 1 < n && is_trailing_mark(cells[last + 1])) last++;
-		begins = first == 0 || cells[first - 1] == CELL_BLANK;
-		ends = last + 1 == n || cells[last + 1] == CELL_BLANK;
-		if (begins != ends) depth += begins == (step < 0) ? 1 : -1;
+		while (first > 0 && is_leading_mark(cells[first - 1]) && !(first > 1 && dash_or_slash(cells, first - 2, n))) first--;
+		while (last + 1 < n && is_trailing_mark(cells[last + 1]) && !dash_or_slash(cells, last + 1, n)) last++;
+		begins = first == 0 || cells[first - 1] == CELL_BLANK || (first > 1 && dash_or_slash(cells, first - 2, n));
+		ends = last + 1 == n || cells[last + 1] == CELL_BLANK || dash_or_slash(cells, last + 1, n);
+		if (begins != ends && cells[i] == (begins ? opening : closing)) depth += begins == (step < 0) ? 1 : -1;
 	}
 	return depth > 0;
 }
@@ -1876,7 +1971,8 @@ is_bracket_among_letters(const widechar *cells, int start, int i, int end, int n
 			later++;
 	}
 	if (later > 2 || (open == 1 && later > 0)) return 0;
-	closing = !is_closed_later && (open == 1 || is_bracket_open(cells, start - 1, -1, n)) && !is_bracket_open(cells, end, 1, n);
+	closing = !is_closed_later && (open == 1 || is_pair_open(cells, start - 1, -1, n, CELL_2356)) &&
+			!is_pair_open(cells, end, 1, n, CELL_2356);
 	if (open == 1) return closing;
 	return later == (open == 2 ? closing : 1 + closing);
 }
@@ -1940,15 +2036,53 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
 }
 
 /*
+ * Whether the lower sign at `cells[i]`, alone after a dash, is a mark in contracted
+ * EBAE, where it also is "were", "was", "his", or "be". A book writes no such word
+ * beside a dash (the manual, 7.2a), but liblouis does where print has blanks around
+ * the dash, "it – was" ⠭⠤⠤⠴. So a closing mark needs an open one before it, "But
+ * I--"", and a question mark or a semicolon the end of the paragraph `cells[0..n)`.
+ */
+static int
+is_mark_after_dash(const widechar *cells, int i, int n) {
+	widechar mark = cells[i];
+	if (mark == CELL_2356 || mark == CELL_356)
+		return is_pair_open(cells, i - 1, -1, n, mark) && !is_pair_open(cells, i + 1, 1, n, mark);
+	return (mark != CELL_236 && mark != CELL_23) || i + 1 == n;
+}
+
+/*
+ * Whether liblouis misreads the mark at `cells[i]`, one of those that end the word
+ * `cells[start..end)` of `cells[0..n)`:
+ * - after a dash (`is_mark_after_dash`): ⠴ was "was" in "But I--"", and ⠶ "were", or
+ *   "(" in uncontracted EBAE;
+ * - ⠖ and ⠴ between two others, though "to" and "by" never come before a mark
+ *   (8.1c): "mouse!")" was "mouse!by (".
+ */
+static int
+is_misread_at_end(const widechar *cells, int start, int i, int end, int n, int contracted) {
+	widechar mark = cells[i];
+	widechar next = i + 1 < end ? cells[i + 1] : CELL_BLANK;
+	int first = i;
+	if (!is_trailing_mark(mark) || mark == CELL_3 || mark == CELL_36 || mark == ITALIC_ENDS) return 0;
+	/* liblouis reads ⠶⠄ as "]" and ⠴⠄ as a closing "'". */
+	if (next == CELL_3 && (mark == CELL_2356 || mark == CELL_356)) return 0;
+	while (first > start && is_trailing_mark(cells[first - 1]) && cells[first - 1] != CELL_36) first--;
+	if (first - start > 1 && cells[first - 1] == CELL_36 && cells[first - 2] == CELL_36)
+		return !contracted || first < i || i + 1 < end || is_mark_after_dash(cells, i, n);
+	return first < i && is_trailing_mark(next) && (mark == CELL_235 || mark == CELL_356);
+}
+
+/*
  * The mark at `cells[i]`, inside the word `cells[start..end)` of `cells[0..n)`,
  * as a cell of TextMouth's own, where liblouis would read the digit or the
  * letters that the mark's cell also is; 0 for any other cell. `part` holds the
  * letters before it.
  * - A mark after a number with more of the word after it, a lowered digit, as
- *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right.
+ *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right,
+ *   but for a few (`is_misread_at_end`).
  * - A mark between letters, the same, in uncontracted EBAE and after a letter
  *   sign, where nothing is contracted: "x,y" ⠰⠭⠂⠽, "5a.m." ⠼⠑⠰⠁⠲⠍⠲ (13.2).
- *   Elsewhere it is "ea", "bb", "cc", or "ff", but for one before a hyphen,
+ *   Elsewhere it is "ea", "bb", "cc", or "ff", but for those before a hyphen,
  *   ""yes"-man", and the full stop: "p.12" (17.5a), and `is_full_stop`.
  * - A semicolon after a round bracket (`is_semicolon_after_bracket`).
  * - A round bracket ⠶, a 7 or "gg", beside a number, as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and
@@ -1956,8 +2090,10 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
  *   contracted EBAE beside a hyphen and where `is_bracket_among_letters` says
  *   so; but for the one that begins a word.
  * - A hyphen ⠤ that begins a number, "com" before "ble", "-5"; one after a
- *   mark, since "com" only begins a word (7.6), "(a)-b"; and the dollar sign
- *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)".
+ *   mark, since "com" only begins a word (7.6), "boys'-man"; and the dollar sign
+ *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)". After a mark that
+ *   has a cell of its own liblouis reads ⠤ right, and a short word before the two as a
+ *   word, ""it"-girl", which was ""x"-girl" with two such cells.
  */
 static widechar
 mark_inside_word(const widechar *cells, int start, int i, int end, int n, const word_part *part, int contracted,
@@ -1975,6 +2111,8 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 	   after a letter sign all the same: "U+FFFD" ⠰⠠⠥⠈⠬⠠⠠⠋⠖⠙. */
 	int is_spelled = is_letter_cell(before) &&
 			(!contracted || (part->letter_sign && (mark != CELL_235 || next == CELL_56)));
+	if (is_last && is_misread_at_end(cells, start, i, end, n, contracted))
+		return (mark == CELL_2356 ? CELL_WITH : mark) | OWN_DOTS;
 	if (mark == CELL_2356) {
 		int open = numbers->bracket;
 		/* liblouis writes ⠈ before a mark that it takes for a word, "(½)," ⠶⠈⠂. */
@@ -1995,7 +2133,7 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 		   or in an earlier one; it opens one where none is, "cat-(dog)". */
 		if (before == CELL_36 && (i - 1 == start || cells[i - 2] != CELL_36) && !is_at_end) {
 			closes = open || (!is_bracket_among_letters(cells, start, i, end, n, 0) &&
-					is_bracket_open(cells, start - 1, -1, n) && !is_bracket_open(cells, end, 1, n));
+					is_pair_open(cells, start - 1, -1, n, CELL_2356) && !is_pair_open(cells, end, 1, n, CELL_2356));
 			numbers->bracket = closes ? 0 : 2;
 			return (closes ? CELL_WITH : CELL_OF) | OWN_DOTS;
 		}
@@ -2014,8 +2152,11 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 	if (mark == CELL_36) {
 		/* "com" never comes before "gg", so ⠤⠶ begins "-(e)s". */
 		int is_before_bracket = next == CELL_2356 && i + 2 < end;
-		int follows_mark = contracted && is_trailing_mark(before) && !opens_word(cells, start, i) &&
-				is_before_hyphen(cells, i, end);
+		/* Letters with a full stop are initials, "J.-P.", and in a word with a number they are
+		   a reference's, "30.a.-f.": both hyphens need a cell of their own. */
+		int is_read_right = is_after && before != CELL_256 && numbers->number_end < 0;
+		int follows_mark = contracted && is_trailing_mark(before) && !is_read_right &&
+				!opens_word(cells, start, i) && is_before_hyphen(cells, i, end);
 		return before != mark && (follows_mark || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;
 	}
 	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))
@@ -2032,15 +2173,16 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 
 /*
  * Whether `cells[i]` is a letter sign with double capitals after it, ⠰⠠⠠, and
- * then only letters up to a number or the word's end, as in "46-TH"
- * (⠼⠙⠋⠤⠰⠠⠠⠞⠓; the manual, 12.3b).
+ * then only letters up to a number, a full stop, an apostrophe, or the word's end,
+ * as in "46-TH" (⠼⠙⠋⠤⠰⠠⠠⠞⠓; the manual, 12.3b), "LL.D.", and "CD's".
  */
 static int
 spells_capitals(const widechar *cells, int i, int end) {
 	if (i + 2 >= end || cells[i] != CELL_56 || cells[i + 1] != CELL_6 || cells[i + 2] != CELL_6) return 0;
 	i += 3;
 	while (i < end && is_letter_cell(cells[i])) i++;
-	return only_trailing_marks(cells, i, end) || is_number_at(cells, i, end);
+	return only_trailing_marks(cells, i, end) || is_number_at(cells, i, end) || cells[i] == CELL_256 ||
+			cells[i] == CELL_3;
 }
 
 /* Whether the ending of an ordinal in capitals is at `cells[i]`, after a
@@ -2117,6 +2259,78 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 }
 
 /*
+ * In computer braille, between ⠸⠬ and ⠸⠱, each cell is the character that braille ASCII
+ * has for it, and ⠸ before it makes it a capital, or the second sign of six cells: "{"
+ * ⠸⠪, "_" ⠸⠸ (BANA, Computer Braille Code, 2000, 4.2 and its list of symbols). American
+ * books write addresses and file names so, and liblouis reads them as words:
+ * "info@aph.org" was "infoàphorg", and "www.loc.gov/nls" "wwwloc.govstnls" (December
+ * 22, 2026).
+ *
+ * So `write_computer_braille` gives each of these cells dot 8, which makes it a cell of
+ * TextMouth's own whose print is its sign in braille ASCII (`own_cell_at`). A capital has
+ * dot 7, as in eight-dot braille, and liblouis's tables read it. A mark's second sign has
+ * both dots (`OWN_CELLS`).
+ */
+
+/*
+ * Where the computer braille that begins at `cells[i]`, after its ⠸⠬, ends: the place of
+ * its ⠸⠱. 0 when `cells[0..n)` has none before the next ⠸⠬, or when a blank stands on the
+ * inner side of either sign: a book's list of special symbols has the two signs alone,
+ * and the words between them say what they are, and ⠸⠱ after a blank is "whose". ⠸ and
+ * the cell after it are one sign.
+ */
+static int
+end_of_computer_braille(const widechar *cells, int i, int n) {
+	if (i < n && cells[i] == CELL_BLANK) return 0;
+	for (; i + 1 < n; i += cells[i] == CELL_456 ? 2 : 1)
+		if (cells[i] == CELL_456 && (cells[i + 1] == CELL_156 || cells[i + 1] == CELL_346))
+			return cells[i + 1] == CELL_156 && cells[i - 1] != CELL_BLANK ? i : 0;
+	return 0;
+}
+
+/*
+ * Rewrites the computer braille in `cells[0..n)`, in place, as cells of TextMouth's own,
+ * and returns how many cells there are then. ⠸⠬ and ⠸⠱ stay, since liblouis writes
+ * nothing for them. ⠸⠜ makes all letters capitals up to ⠸⠣ or a blank (4.3, 4.4). What
+ * print doesn't have is left out: the signs of emphasis ⠸⠡ and ⠸⠌ (10.1), ⠸ before a
+ * mark that stands alone (8.1), and ⠸⠯ at a line's end (6.1), with the blank that joined
+ * the next line to it.
+ */
+static int
+write_computer_braille(widechar *cells, int n) {
+	int count = 0;
+	/* Where the computer braille that `i` is in ends; not after `i` outside it. */
+	int end = 0;
+	int capitals = 0;
+	for (int i = 0; i < n; i++) {
+		widechar cell = cells[i];
+		if (i >= end) {
+			cells[count++] = cell;
+			if (cell != CELL_456 || i + 1 >= n || cells[i + 1] != CELL_346) continue;
+			cells[count++] = cells[++i];
+			end = end_of_computer_braille(cells, i + 1, n);
+			capitals = 0;
+		} else if (cell == CELL_BLANK) {
+			cells[count++] = cell;
+			capitals = 0;
+		} else if (cell != CELL_456) {
+			cells[count++] = cell | (capitals && is_letter_cell(cell) ? D7 : D8);
+		} else {
+			cell = cells[++i];
+			if (cell == CELL_345 || cell == CELL_126)
+				capitals = cell == CELL_345;
+			else if (cell == CELL_AND)
+				i += cells[i + 1] == CELL_BLANK;
+			else if (is_letter_cell(cell))
+				cells[count++] = cell | D7;
+			else if (!is_one_of(cell, "*/"))
+				cells[count++] = cell | (is_one_of(cell, "@[\\]^") ? OWN_DOTS : D8);
+		}
+	}
+	return count;
+}
+
+/*
  * The length of liblouis's notation for one of TextMouth's own cells at
  * `t->chars[k]`, "\278/" for ⣂, with the cell's print in `*print`; 0 for
  * none. liblouis writes all of it from one cell, which tells it from a
@@ -2129,6 +2343,10 @@ own_cell_at(const translation *t, int k, widechar *print) {
 	if (t->chars[k] != '\\') return 0;
 	for (; i < t->length && t->chars[i] >= '1' && t->chars[i] <= '8'; i++) dots |= 1u << (t->chars[i] - '1');
 	if (i >= t->length || t->chars[i] != '/' || t->input_pos[i] != t->input_pos[k]) return 0;
+	if ((dots & OWN_DOTS) == D8) {
+		*print = (widechar)CELL_SIGNS[dots & 0x3Fu];
+		return i + 1 - k;
+	}
 	for (size_t own = 0; own < sizeof OWN_CELLS / sizeof OWN_CELLS[0]; own++) {
 		if (dots != (OWN_CELLS[own].dots | OWN_DOTS)) continue;
 		*print = OWN_CELLS[own].print;
@@ -2212,10 +2430,17 @@ reads_signed_numbers(const char *table) {
  * - "be" ⠆ after an opening parenthesis ⠶: the table reads the two cells as
  *   "}", so "(because it" came back "}can it". It is spelled out, with the
  *   rest of a shortform that begins with it.
- * - ⠆⠋ inside a word, "before" or "be" and "f": the table reads "before"
- *   inside words, "befuddled" as "beforeuddled". Inside a word it is spelled
- *   "bef", except for "beforehand" and "beforetime(s)", the compounds that
- *   word is the shortform for.
+ * - A letter with a full stop: the table reads the word that the letter stands for,
+ *   "to M. Waldman" as "to More. Waldman". Where the words around it say that it
+ *   is a letter (`is_initial`), it gets a letter sign; and so does a Roman
+ *   numeral, "Chapter V" (`is_numeral`), which the table reads as "Chapter Very".
+ * - A contraction before an apostrophe, "friend's" ⠋⠗⠄⠎: the table reads its
+ *   letters, "fr's". It is spelled out (`spell_before_apostrophe`). In capitals
+ *   liblouis writes the ending so that it reads it as a word: "KING'S" as
+ *   "KING'So" (`put_capital_ending`).
+ * - ⠆⠋ and ⠆⠎ inside a word, "before" and "beside", or "be" and a letter: the
+ *   table reads the shortforms, "befuddled" as "beforeuddled" and "besieged"
+ *   as "besideieged". They are spelled out there (`spell_be`).
  */
 
 /*
@@ -2271,31 +2496,32 @@ split_word_signs(const widechar *cells, int start, int lead, int end, cell_list 
    `cells[0..n)` begins with a capital sign, after any marks that open it. */
 static int
 next_word_is_capitalized(const widechar *cells, int end, int n) {
-	int i = end;
-	while (i < n && cells[i] == CELL_BLANK) i++;
-	while (i < n && is_leading_mark(cells[i])) i++;
-	return i < n && cells[i] == CELL_6;
+	int next = word_after(cells, end, n);
+	return next < n && cells[next] == CELL_6;
 }
 
-/*
- * Whether the word before the one at `cells[start]` is capitalized (its
- * first cell, after the marks that open it, is a capital sign) and does not
- * end a sentence (its last cell, before closing marks, is no period ⠲,
- * exclamation mark ⠖, or question mark ⠦). 0 when no word is before it.
- */
+/* Whether a sentence ends with the word `cells[first..end)`, or there is no word:
+   its last cell, before closing quotation marks and parentheses, is a period ⠲, an
+   exclamation mark ⠖, or a question mark ⠦, or TextMouth's own cell of one. One cell
+   alone is a word, "was" ⠴ or "his" ⠦. */
+static int
+ends_sentence(const widechar *cells, int first, int end) {
+	widechar mark = CELL_BLANK;
+	if (end - first == 1) return 0;
+	for (; end > first; end--) {
+		mark = (widechar)(cells[end - 1] & ~OWN_DOTS);
+		if (mark != CELL_356 && mark != CELL_2356) break;
+	}
+	return end == first || mark == CELL_256 || mark == CELL_235 || mark == CELL_236;
+}
+
+/* Whether the word before the one at `cells[start]` is capitalized and ends no
+   sentence. 0 when no word is before it. */
 static int
 follows_unfinished_capitalized_word(const widechar *cells, int start) {
-	int end = start;
-	int first;
-	while (end > 0 && cells[end - 1] == CELL_BLANK) end--;
-	if (end == start || end == 0) return 0;
-	first = end;
-	while (first > 0 && cells[first - 1] != CELL_BLANK) first--;
-	for (int k = first; k < end && is_leading_mark(cells[k]); k++) first = k + 1;
-	/* Closing quotation marks and parentheses come after the sentence's mark. */
-	while (end > first && (cells[end - 1] == CELL_356 || cells[end - 1] == CELL_2356)) end--;
-	return first < end && cells[first] == CELL_6 &&
-			!(cells[end - 1] == CELL_256 || cells[end - 1] == CELL_235 || cells[end - 1] == CELL_236);
+	int end;
+	int first = word_before(cells, start, &end);
+	return !ends_sentence(cells, first, end) && cells[first] == CELL_6;
 }
 
 /*
@@ -2325,7 +2551,110 @@ spell_still(const widechar *cells, int start, int lead, int end, int n, cell_lis
 	return 1;
 }
 
-/* Whether `cells[from..end)` is exactly the letters of `letters`, a to z. */
+/* Whether the word at `cells[i]`, before `cells[end]`, is one letter and a full stop,
+   "J." ⠠⠚⠲, with a capital sign when `capital` is set, and maybe closing marks. */
+static int
+is_letter_with_stop(const widechar *cells, int i, int end, int capital) {
+	if (capital && !(i < end && cells[i++] == CELL_6)) return 0;
+	if (i + 1 >= end || !is_letter_cell(cells[i]) || cells[i + 1] != CELL_256) return 0;
+	for (i += 2; i < end && cells[i] != CELL_BLANK; i++)
+		if (!is_closing_mark(cells[i])) return 0;
+	return 1;
+}
+
+/* Whether the word `cells[first..end)` is "Mr.", "Mrs.", or "Dr.", which ends no sentence. */
+static int
+is_title(const widechar *cells, int first, int end) {
+	return end - first > 3 && cells[first] == CELL_6 && cells[end - 1] == CELL_256 &&
+			(spells(cells, first + 1, end - 1, "mr") || spells(cells, first + 1, end - 1, "mrs") ||
+					spells(cells, first + 1, end - 1, "dr"));
+}
+
+/*
+ * Whether the letter with a full stop that begins at `cells[start]` stands beside
+ * another one, with letters of more than one kind among them: "J. R. R. Tolkien" are
+ * initials, and "Go. Go. Go." is no name. `*next` is set to the word after them. Four
+ * words on either side are enough for a name.
+ */
+static int
+is_among_initials(const widechar *cells, int start, int n, int *next) {
+	int first = start;
+	widechar letter = CELL_BLANK;
+	int differ = 0;
+	for (int k = 0; k < 4; k++) {
+		int last_end;
+		int last = word_before(cells, first, &last_end);
+		if (!is_letter_with_stop(cells, last, last_end, 1)) break;
+		first = last;
+	}
+	for (int k = 0; k < 9 && is_letter_with_stop(cells, first, n, 1); k++) {
+		differ |= letter != CELL_BLANK && letter != cells[first + 1];
+		letter = cells[first + 1];
+		while (first < n && cells[first] != CELL_BLANK) first++;
+		first = word_after(cells, first, n);
+	}
+	*next = first;
+	return differ;
+}
+
+/*
+ * Whether the word `cells[start..end)` of `cells[0..n)`, which begins at
+ * `cells[lead]` after its opening marks and a joined "to", "into", or "by" from
+ * `cells[joined]` on, is a letter with a full stop and not the word that the letter
+ * stands for: an initial, "M. Waldman", or an outline's letter, "b.". Neither has a
+ * letter sign (Rule II.12.b), so "M." and "More." are the same cells, and only what
+ * is around them tells. It is a letter
+ * - before a mark that ends no sentence: "Smith, J., and";
+ * - in lowercase, where a paragraph begins with it, after a bracket, "(c. 1850)",
+ *   beside another one, "i. e.", and before a number as "p.", "v.", "c.", or "b.";
+ * - with a capital, after "Mr.", among other initials, before a word without a
+ *   capital, "J. was", and inside a sentence: "vitamin C. The";
+ * - with a capital where a sentence begins, before a name: a capitalized word of
+ *   more than two cells, as "The", "He", "There", and most words that begin a
+ *   sentence are not. The word stays there for the letters whose words are
+ *   sentences of their own now and then: "Go. Leave me.", "Quite. Shall we?"
+ * "More" and "Will" are names themselves, so "M." has to come before a name, and "W."
+ * between two capitalized words, "George W. Bush". The word after a closing mark
+ * tells nothing: ""So." he said".
+ */
+static int
+is_initial(const widechar *cells, int start, int joined, int lead, int end, int n) {
+	int capital = lead < end && cells[lead] == CELL_6;
+	int letter = lead + capital;
+	int next = word_after(cells, end, n);
+	int last = joined;
+	int last_end = lead;
+	int stop, after_capital, is_name;
+	widechar opening = joined > start ? cells[joined - 1] : CELL_BLANK;
+	widechar mark = letter + 2 < end ? (widechar)(cells[letter + 2] & ~OWN_DOTS) : CELL_BLANK;
+	if (!is_letter_with_stop(cells, lead, end, capital)) return 0;
+	if (mark == CELL_2 || mark == CELL_23 || mark == CELL_25) return 1;
+	/* The joined word is the one before the letter. */
+	if (joined == lead) last = word_before(cells, start, &last_end);
+	if (!capital) {
+		if (mark != CELL_BLANK || opening == CELL_236) return 0;
+		if (last == last_end || opening == CELL_2356) return next < n;
+		if (is_letter_with_stop(cells, next, n, 0)) return 1;
+		if (last_end - last == 2 && is_letter_with_stop(cells, last, last_end, 0)) return 1;
+		return is_number_at(cells, next, n) && is_one_of(cells[letter], "pvcb");
+	}
+	if (is_title(cells, last, last_end) || is_among_initials(cells, lead, n, &next)) return 1;
+	stop = next;
+	/* The next word begins with no capital. A number and a dash tell nothing. */
+	if (mark == CELL_BLANK && next < n && cells[next] != CELL_6 && cells[next] != CELL_3456 && cells[next] != CELL_36)
+		return 1;
+	while (stop < n && cells[stop] != CELL_BLANK) stop++;
+	while (stop > next && is_closing_mark(cells[stop - 1])) stop--;
+	is_name = mark == CELL_BLANK && stop - next > 3 && cells[next] == CELL_6;
+	after_capital = last < last_end && cells[last] == CELL_6;
+	if (joined == lead && (opening == CELL_236 || ends_sentence(cells, last, last_end)))
+		return is_name && is_one_of(cells[letter], "bcefhjklm");
+	if (cells[letter] == letter_cell('w')) return is_name && after_capital;
+	if (cells[letter] == letter_cell('m')) return is_name;
+	return is_name || !after_capital || cells[last_end - 1] == CELL_2;
+}
+
+/* Whether `cells[from..end)` is exactly the letters and signs of `letters` (`letter_cell`). */
 static int
 spells(const widechar *cells, int from, int end, const char *letters) {
 	if ((size_t)(end - from) != strlen(letters)) return 0;
@@ -2335,18 +2664,143 @@ spells(const widechar *cells, int from, int end, const char *letters) {
 }
 
 /*
- * Whether the cells `cells[from..end)`, after "before" (⠆⠋) and before the
- * marks that may end the word, are what makes it a compound of "before":
- * "hand" (⠓ and ⠯, "and", as contracted EBAE writes it), "time", or "times".
+ * The first letter of the ending after the apostrophe at `cells[i]`, 's or 'll: one or
+ * two letters up to the word's closing marks or a hyphen, and maybe the capital signs
+ * that liblouis writes before them in a word in capitals, "KING'S" ⠠⠠⠅⠬⠄⠠⠎, where
+ * the manual has none (3.2a). `*stop` is set to the cell after them. 0 for none, and
+ * after ⠠⠄, which is no apostrophe: it begins a transcriber's note, "Not all" ⠠⠄⠠⠝.
  */
 static int
-is_before_compound(const widechar *cells, int from, int end) {
-	while (end > from && is_trailing_mark(cells[end - 1])) end--;
-	/* liblouis writes "beforetime" as ⠆⠋⠐⠞: "time" is its ⠐⠞ contraction. */
-	return (end - from == 2 && cells[from] == letter_cell('h') && cells[from + 1] == CELL_AND) ||
-			(end - from >= 2 && end - from <= 3 && cells[from] == CELL_5 && cells[from + 1] == letter_cell('t') &&
-					(end - from == 2 || cells[from + 2] == letter_cell('s'))) ||
-			spells(cells, from, end, "time") || spells(cells, from, end, "times");
+ending_after(const widechar *cells, int i, int end, int *stop) {
+	int letter = i + 1;
+	if (i >= end || cells[i] != CELL_3 || (i > 0 && cells[i - 1] == CELL_6)) return 0;
+	while (letter < end && cells[letter] == CELL_6) letter++;
+	*stop = letter;
+	while (*stop < end && is_letter_cell(cells[*stop])) (*stop)++;
+	return *stop > letter && *stop <= letter + 2 && (*stop == end || is_closing_mark(cells[*stop])) ? letter : 0;
+}
+
+/* Whether `cells[from..end)` is an ending that English adds to a word with an
+   apostrophe: 's, 't, 'd, 'll, 've, or 're. "Ch'an" and "T'ai chi" have none. */
+static int
+is_english_ending(const widechar *cells, int from, int end) {
+	return (end - from == 1 && is_one_of(cells[from], "std")) || spells(cells, from, end, "ll") ||
+			spells(cells, from, end, "ve") || spells(cells, from, end, "re");
+}
+
+/*
+ * Writes the contraction at `cells[i]` in letters where an ending follows it
+ * (`is_english_ending`) and liblouis reads its letters there, "fr's" for "friend's".
+ * These contractions may stand before an apostrophe (the manual, 4.2a, 5.2a, and
+ * appendix, L), in liblouis's books and in British ones "this'll" and "which'll" too
+ * (British Braille, 2004, 8.2.3). A letter that means a letter has a letter sign, "p's"
+ * ⠰⠏⠄⠎ (12.1d), but not in liblouis's books, so ⠉⠄⠎ stays "c's" there, which is
+ * rarely "can's". Returns the cell to go on with, the apostrophe, or `i` when it wrote
+ * nothing.
+ */
+static int
+spell_before_apostrophe(const widechar *cells, int i, int end, cell_list *out) {
+	static const struct {
+		const char *braille;
+		const char *print;
+	} words[] = {
+			{"p", "people"}, {"s", "so"}, {"t", "that"}, {"w", "will"}, {"*", "child"}, {"/", "still"},
+			{"?", "this"}, {":", "which"}, {"*n", "children"}, {"fr", "friend"}, {"td", "today"},
+			{"tm", "tomorrow"}, {"tn", "tonight"}, {"ei", "either"}, {"nei", "neither"}, {"m/", "must"},
+			{"m/n", "mustn"},
+	};
+	for (size_t k = 0; k < sizeof words / sizeof words[0]; k++) {
+		int apostrophe = i + (int)strlen(words[k].braille);
+		int stop;
+		int ending = ending_after(cells, apostrophe, end, &stop);
+		if (ending == 0 || !is_english_ending(cells, ending, stop)) continue;
+		if (!spells(cells, i, apostrophe, words[k].braille)) continue;
+		put_letters(out, words[k].print);
+		return apostrophe;
+	}
+	return i;
+}
+
+/*
+ * Whether ⠰ in a word reaches over the marks, a hyphen, or a dash at `cells[i]` to a
+ * word of up to three letters after them, which would be its letters then, and not the
+ * word that they stand for: "V--It", "DON'T--I".
+ */
+static int
+reaches_a_wordsign(const widechar *cells, int i, int end) {
+	int first;
+	while (i < end && (is_closing_mark(cells[i]) || cells[i] == CELL_6)) i++;
+	first = i;
+	while (i < end && is_letter_cell(cells[i])) i++;
+	return i > first && i <= first + 3 && (i == end || is_closing_mark(cells[i]));
+}
+
+/*
+ * Writes the apostrophe at `cells[i]`, in the word whose letters begin at
+ * `cells[lead]`, and the capital signs after it that liblouis writes in a word in
+ * capitals (`ending_after`), as it reads them right: with ⠰, "KING'S" ⠠⠠⠅⠬⠄⠠⠰⠎,
+ * for without it the ending is a word, "KING'So"; and without them after a contraction
+ * of one cell, whose capital signs stand for the ending too, "IT'S" ⠠⠠⠭⠄⠎, and where
+ * ⠰ would spoil a word after it (`reaches_a_wordsign`): "DON't--I". `is_spelled` says
+ * that the contraction was spelled out. Returns the cell to go on with, `i` when it
+ * wrote nothing.
+ */
+static int
+put_capital_ending(const widechar *cells, int lead, int i, int end, int is_spelled, cell_list *out) {
+	int stop;
+	int letter = ending_after(cells, i, end, &stop);
+	int is_contraction = !is_spelled && i - 3 >= lead && cells[i - 2] == CELL_6 && cells[i - 3] == CELL_6;
+	if (letter <= i + 1) return i;
+	put_cell(out, CELL_3);
+	if (!is_contraction && !reaches_a_wordsign(cells, stop, end)) {
+		put_cells(out, cells, i + 1, letter);
+		put_cell(out, CELL_56);
+	}
+	return letter;
+}
+
+/*
+ * Whether the word `cells[start..end)` of `cells[0..n)` is a Roman numeral of one
+ * letter by the word before it, "Chapter V", and not the word that the letter stands
+ * for. A numeral in capitals has no letter sign (VII.30), so "V" and "Very" are the
+ * same cells. After "chapter" each such letter is a numeral. After the parts of other
+ * books and of plays V is one, and so is X but where "It" could stand in a title,
+ * before a capitalized word, a question mark, or an exclamation mark: "The Part It
+ * Played". L is none there: "Act Like a Lady".
+ */
+static int
+is_numeral(const widechar *cells, int start, int end, int n) {
+	static const char *const divisions[] = {"*apt]", "\"p", "book", "act", "sc5e", "sec;n", "volume"};
+	size_t count = sizeof divisions / sizeof divisions[0];
+	size_t k = 0;
+	int last_end;
+	int last = word_before(cells, start, &last_end);
+	int next = word_after(cells, end, n);
+	widechar mark = start + 2 < end ? (widechar)(cells[start + 2] & ~OWN_DOTS) : CELL_BLANK;
+	if (start + 1 >= end || cells[start] != CELL_6 || (start + 2 < end && !is_closing_mark(mark))) return 0;
+	while (last < last_end && cells[last] == CELL_6) last++;
+	/* "Chapters V and X". */
+	if (last_end - last > 1 && cells[last_end - 1] == letter_cell('s')) last_end--;
+	while (k < count && !spells(cells, last, last_end, divisions[k])) k++;
+	/* "V-X" are two numerals, and "V--It" is one and a word. */
+	if (k == count || (reaches_a_wordsign(cells, start + 2, end) &&
+			!(start + 4 < end && mark == CELL_36 && cells[start + 3] == CELL_6)))
+		return 0;
+	if (k == 0) return is_one_of(cells[start + 1], "vxlc");
+	return cells[start + 1] == letter_cell('v') ||
+			(cells[start + 1] == letter_cell('x') && mark != CELL_235 && mark != CELL_236 &&
+					(mark != CELL_BLANK || next >= n || cells[next] != CELL_6));
+}
+
+/*
+ * Whether ⠆⠋ before `cells[after]` is "before" in a compound: "beforementioned", or
+ * "beforetime" ⠆⠋⠐⠞. "be" and "f" go on with a vowel, "l", or "r", or a contraction
+ * that begins with a vowel: "befall", "befriend", "befinger" ⠆⠋⠬⠻.
+ */
+static int
+is_before_compound(const widechar *cells, int after, int end) {
+	return is_one_of(cells[after], "bcdfghjkmnpqstvwxz;/") ||
+			(cells[after] == CELL_5 && after + 1 < end && cells[after + 1] == letter_cell('t'));
 }
 
 /*
@@ -2368,8 +2822,7 @@ spell_be_after_bracket(const widechar *cells, int start, int i, int end, cell_li
 	if (cells[i] != CELL_23 || i == start || cells[i - 1] != CELL_2356 || !opens_word(cells, start, i - 1)) return i;
 	while (last < end && is_upper_sign(cells[last])) last++;
 	if (last == i + 1) return i;
-	/* "beforehand" is the one compound of "before" with a letter after it. */
-	if (cells[i + 1] == CELL_124 && is_before_compound(cells, i + 2, end)) last = i + 2;
+	if (cells[i + 1] == CELL_124 && i + 2 < end && is_before_compound(cells, i + 2, end)) last = i + 2;
 	for (size_t k = 0; k < sizeof shortforms / sizeof shortforms[0]; k++) {
 		if (!spells(cells, i + 1, last, shortforms[k].letters)) continue;
 		put_letters(out, shortforms[k].word);
@@ -2380,31 +2833,97 @@ spell_be_after_bracket(const widechar *cells, int start, int i, int end, cell_li
 }
 
 /*
+ * Whether ⠤ at `cells[i]` is the "com" of the first word after a single quotation mark
+ * ⠠⠦, maybe with a joined "to" or a capital sign before it, "'Come": liblouis reads
+ * ⠦⠤ there as "his" and a hyphen.
+ */
+static int
+is_com_after_single_quote(const widechar *cells, int start, int i, int end) {
+	int k = i;
+	if (cells[i] != CELL_36 || i + 1 >= end || is_trailing_mark(cells[i + 1])) return 0;
+	while (k > start && is_one_of(cells[k - 1], ",609")) k--;
+	return k - 2 >= start && cells[k - 1] == CELL_236 && cells[k - 2] == CELL_6;
+}
+
+/*
+ * Writes "be" and the letter after it in letters where liblouis would read a
+ * shortform: ⠆⠋ and ⠆⠎ at `cells[i]`, the first of a word or of its part after a
+ * hyphen, with more letters after them. "beforehand" keeps its "before"
+ * (`is_before_compound`), and ⠆⠎⠎ is "besides". "befriend" ⠆⠋⠗ holds the shortform
+ * of "friend", with an ending or without, and "befringe" ⠆⠋⠗⠬⠑ doesn't. Returns the
+ * cell to go on with, `i` when it wrote nothing.
+ */
+static int
+spell_be(const widechar *cells, int i, int end, cell_list *out) {
+	int after = i + 2;
+	int stop = after;
+	int is_shortform = 1;
+	if (after >= end || cells[i] != CELL_23) return i;
+	while (stop < end && cells[stop] != CELL_36) stop++;
+	if (cells[i + 1] == letter_cell('f'))
+		is_shortform = is_before_compound(cells, after, end);
+	else if (cells[i + 1] == letter_cell('s'))
+		is_shortform = cells[after] == letter_cell('s') && only_trailing_marks(cells, after + 1, stop);
+	if (is_shortform || only_trailing_marks(cells, after, stop)) return i;
+	put_letters(out, "be");
+	if (cells[i + 1] == letter_cell('f') && cells[after] == letter_cell('r') &&
+			(only_trailing_marks(cells, after + 1, stop) || is_one_of(cells[after + 1], "s$]") ||
+					(cells[after + 1] == CELL_346 && only_trailing_marks(cells, after + 2, stop)))) {
+		put_letters(out, "friend");
+		return after + 1;
+	}
+	put_cell(out, cells[i + 1]);
+	return after;
+}
+
+/*
  * Writes `cells[lead..end)`, a word that no other fix took, with the rest of
- * the fixes: "before" ⠆⠋ at its start, with a capital sign or without, when
- * more of the word follows and is no compound of it, spelled "bef"; each "be"
- * after a parenthesis (`spell_be_after_bracket`); and each "ing" ⠬ after the
- * word's first cell and before a hyphen ⠤, spelled out.
+ * the fixes: "be" and a letter where the word or its part after a hyphen begins,
+ * with a capital sign or without (`spell_be`); a contraction before an apostrophe
+ * (`spell_before_apostrophe`); each "be" after a parenthesis
+ * (`spell_be_after_bracket`); and each "ing" ⠬ after the word's first cell and
+ * before a hyphen ⠤, spelled out.
  */
 static void
-spell_inside_word(const widechar *cells, int start, int lead, int end, cell_list *out) {
+spell_inside_word(const widechar *cells, int start, int lead, int end, int has_letter_sign, cell_list *out) {
 	int i = lead;
+	/* The apostrophe after a contraction that was spelled out. */
+	int spelled = -1;
+	/* ⠸ is more often the first cell of a contraction, "world" ⠸⠺ or "many" ⠸⠍,
+	   than a sign of emphasis. */
+	int after_456 = lead > start && cells[lead - 1] == CELL_456;
+	/* Where the word begins, or the one after a joined "to", "into", or "by", "to
+	   befall" ⠖⠆⠋. */
+	int first = lead;
+	/* Whether the word, or its part after a hyphen or a dash, begins at `cells[i]`,
+	   capital signs and marks before it aside. */
+	int begins = 0;
 	put_cells(out, cells, start, lead);
-	if (i < end && cells[i] == CELL_6) put_cell(out, cells[i++]);
-	if (i + 1 < end && cells[i] == CELL_23 && cells[i + 1] == CELL_124 && i + 2 < end &&
-			!is_trailing_mark(cells[i + 2]) && !is_before_compound(cells, i + 2, end)) {
-		put_letters(out, "bef");
-		i += 2;
-	}
 	while (i < end) {
-		int next = spell_be_after_bracket(cells, start, i, end, out);
+		int next = i;
+		int joined;
+		begins = i == first || cells[i - 1] == CELL_36 || (begins && is_one_of(cells[i - 1], ",.78"));
+		joined = begins ? joined_word(cells, i, end) : 0;
+		if (joined > 0) {
+			put_cells(out, cells, i, i + joined);
+			first = i += joined;
+			continue;
+		}
+		if (begins) next = spell_be(cells, i, end, out);
+		if (next == i && begins && has_letter_sign && !after_456)
+			next = spelled = spell_before_apostrophe(cells, i, end, out);
+		if (next == i && has_letter_sign) next = put_capital_ending(cells, lead, i, end, i == spelled, out);
+		if (next == i) next = spell_be_after_bracket(cells, start, i, end, out);
 		if (next > i) {
 			i = next;
 			continue;
 		}
-		if (cells[i] == CELL_346 && i > lead && cells[i - 1] != CELL_6 && i + 1 < end &&
-				cells[i + 1] == CELL_36)
+		/* "coming-out" ⠤⠬⠤ begins with "com", which is a leading mark too. */
+		if (cells[i] == CELL_346 && (i > lead || (i > start && cells[i - 1] == CELL_36)) && cells[i - 1] != CELL_6 &&
+				i + 1 < end && cells[i + 1] == CELL_36)
 			put_letters(out, "ing");
+		else if (is_com_after_single_quote(cells, start, i, end))
+			put_letters(out, "com");
 		else
 			put_cell(out, cells[i]);
 		i++;
@@ -2437,17 +2956,27 @@ touches_computer_braille(const widechar *cells, int start, int end, int *in_comp
  * the first fix that fits it (the header comment above).
  */
 static void
-fix_ebae_word(const widechar *cells, int start, int end, int n, int contracted, cell_list *out) {
+fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	int lead = start;
-	(void)contracted;
+	int letter;
 	while (lead < end && is_leading_mark(cells[lead])) lead++;
 	if (split_word_signs(cells, start, lead, end, out)) return;
+	letter = lead + joined_word(cells, lead, end);
+	if (has_letter_sign && !(lead > start && cells[lead - 1] == CELL_456) &&
+			(is_initial(cells, start, lead, letter, end, n) || (lead == start && is_numeral(cells, start, end, n)))) {
+		put_cells(out, cells, start, letter);
+		put_cell(out, CELL_56);
+		put_cells(out, cells, letter, end);
+		return;
+	}
 	if (spell_still(cells, start, lead, end, n, out)) return;
-	spell_inside_word(cells, start, lead, end, out);
+	spell_inside_word(cells, start, lead, end, has_letter_sign, out);
 }
 
-/* What `rewrite_words` writes a word with: `sign_numbers` or `fix_ebae_word`. */
-typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int contracted, cell_list *out);
+/* What `rewrite_words` writes a word with: `sign_numbers`, whose `flag` says whether
+   the table is contracted, or `fix_ebae_word`, whose says whether it reads ⠰
+   (`has_letter_sign`). */
+typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
 
 /*
  * Rewrites `cells[0..n)` word by word with `write`: returns the new cells,
@@ -2457,8 +2986,8 @@ typedef void (*word_writer)(const widechar *cells, int start, int end, int n, in
  * cells is room for any input. Returns NULL when there is no memory.
  */
 static widechar *
-rewrite_words(const widechar *cells, int n, int contracted, word_writer write, int *count) {
-	cell_list out = {malloc(((size_t)n * 6 + 16) * sizeof(widechar)), 0};
+rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *count) {
+	cell_list out = {malloc(((size_t)n * 6 + 16) * sizeof(widechar)), 0, NULL, 0};
 	int i = 0;
 	/* Whether the cells are in computer braille, between ⠸⠬ and ⠸⠱, where
 	   no cell is a contraction or a number sign and nothing is rewritten. */
@@ -2474,7 +3003,7 @@ rewrite_words(const widechar *cells, int n, int contracted, word_writer write, i
 		if (touches_computer_braille(cells, i, end, &in_computer))
 			put_cells(&out, cells, i, end);
 		else
-			write(cells, i, end, n, contracted, &out);
+			write(cells, i, end, n, flag, &out);
 		i = end;
 	}
 	*count = out.count;
@@ -2490,12 +3019,15 @@ rewrite_words(const widechar *cells, int n, int contracted, word_writer write, i
  * rewrite or no memory.
  */
 static widechar *
-fix_ebae_cells(const widechar *cells, int n, int contracted, int signs, int *count) {
-	widechar *numbers = signs ? rewrite_words(cells, n, contracted, sign_numbers, &n) : NULL;
-	widechar *words = contracted ? rewrite_words(numbers != NULL ? numbers : cells, n, 1, fix_ebae_word, &n) : NULL;
+fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int signs, int *count) {
+	widechar *numbers = signs ? rewrite_words(cells, n, emphasis->contracted, sign_numbers, &n) : NULL;
+	widechar *words = emphasis->contracted
+			? rewrite_words(numbers != NULL ? numbers : cells, n, emphasis->has_letter_sign, fix_ebae_word, &n)
+			: NULL;
 	if (words != NULL) free(numbers);
 	else words = numbers;
-	if (words != NULL) *count = n;
+	/* After both, which copy computer braille as it is (`rewrite_words`). */
+	if (words != NULL) *count = signs ? write_computer_braille(words, n) : n;
 	return words;
 }
 
@@ -2509,10 +3041,10 @@ fix_ebae_cells(const widechar *cells, int n, int contracted, int signs, int *cou
  * fails, leaving `*result` empty.
  */
 static int
-keep_liblouis_words(const char *table, const widechar *cells, int n, formtype from_liblouis,
+keep_liblouis_words(const char *table, int quotes, const widechar *cells, int n, formtype from_liblouis,
 		translation *result) {
 	translation alone;
-	if (!translate(table, 0, cells, NULL, n, 1, &alone)) {
+	if (!read_cells(table, quotes, cells, n, &alone)) {
 		free_translation(result);
 		return 0;
 	}
@@ -2570,7 +3102,7 @@ read_ebae(const char *table, const table_emphasis *emphasis, const widechar *cel
 		if (emphasis->code[k] != CODE_EBAE) from_liblouis |= emphasis->bit[k];
 	if (kept != NULL && bits != NULL && sure_signs != NULL) {
 		count = strip_ebae_signs(emphasis, cells, n, kept, bits, sure_signs);
-		ok = read_kept_cells(table, kept, bits, count, from_liblouis, result);
+		ok = read_kept_cells(table, emphasis->has_letter_sign, kept, bits, count, from_liblouis, result);
 	}
 	/* With no cell left out, liblouis read the very cells it reads alone.
 	   Otherwise it reads them again alone, without the cells that are
@@ -2579,12 +3111,430 @@ read_ebae(const char *table, const table_emphasis *emphasis, const widechar *cel
 		int alone = 0;
 		for (int i = 0; i < n; i++)
 			if (!sure_signs[i]) kept[alone++] = cells[i];
-		ok = keep_liblouis_words(table, kept, alone, from_liblouis, result);
+		ok = keep_liblouis_words(table, emphasis->has_letter_sign, kept, alone, from_liblouis, result);
 	}
 	free(kept);
 	free(bits);
 	free(sure_signs);
 	return ok;
+}
+
+/* MARK: - Fixing UEB's known misreadings */
+
+/*
+ * What contracted UEB's table (liblouis's en-ueb-g2.ctb) misreads in books
+ * (B202, December 21, 2026). In UEB a cell is a word, a letter, or a mark by
+ * whether it is "standing alone": from a space, a hyphen, or a dash up to the next
+ * one, with only opening signs before it and closing signs after it (Rules of
+ * Unified English Braille, 2024, 2.6). liblouis looks at the cells right beside
+ * it, and so read
+ * - a letter after a mark or a bracket as its word: "e.g." as "e.go.", and in
+ *   capitals "DON'T" as "DON'That";
+ * - a word before a closing bracket as its letters, "(it)" as "(x)" and "(him)" as
+ *   "(hm)", and "enough" ⠢ beside a dash as "en";
+ * - ⠂ ⠆ ⠒ ⠖ before a closing bracket as "ea", "bb", "cc", and "ff", so that
+ *   "(What a thing!)" ended in "thingff)", and before a slash: "httpcc//";
+ * - a semicolon after a mark or a bracket as "be": "the country);";
+ * - an opening quotation mark after a dash as a question mark;
+ * - letters in capitals after ⠰ with only the first a capital: "CD" as "Cd";
+ * - "ing" ⠬ with no letter before it as a private character, a hole in the text:
+ *   "brown(ing)" (10.4.3).
+ * So before liblouis reads the words, each part of a word between hyphens and
+ * dashes is written as it reads them right (`fix_ueb_part`): a letter and a
+ * semicolon after ⠰, the sign that tells them from a word in UEB too (5.7.1), the
+ * lower wordsigns and that "ing" spelled out, and a gap before a bracket or a slash or
+ * after a hyphen or dash: a blank, which is taken out of the print again (`drop_gaps`).
+ */
+
+/* Writes a gap (`drop_gaps`): a blank that stands for no cell. */
+static void
+put_gap(cell_list *out) {
+	out->at = -1;
+	put_cell(out, CELL_BLANK);
+}
+
+/* The length of UEB's round, square, or curly bracket at `cells[i]`, ⠐⠣ ⠨⠣ ⠸⠣, or
+   of the one that opens a transcriber's note, ⠈⠨⠣; with `closes`, of their pairs, ⠐⠜
+   ⠨⠜ ⠸⠜ ⠈⠨⠜. 0 for none. ⠈⠣ and ⠈⠜ are "<" and ">". */
+static int
+ueb_bracket_at(const widechar *cells, int i, int end, int closes) {
+	int is_note = i + 2 < end && cells[i] == CELL_4 && cells[i + 1] == CELL_46;
+	int k = i + is_note;
+	if (k + 1 >= end || !(cells[k] == CELL_5 || cells[k] == CELL_46 || cells[k] == CELL_456)) return 0;
+	return cells[k + 1] == (closes ? CELL_345 : CELL_126) ? is_note + 2 : 0;
+}
+
+/*
+ * The length of the sign at `cells[i]`, before `cells[stop]`, that may stand
+ * between a space and a word standing alone (2.6.2): a bracket, an opening
+ * quotation mark ⠦ ⠠⠦ ⠘⠦ ⠸⠦ or ⠠⠶, an apostrophe, a capitals indicator, or a
+ * typeform's prefix with ⠆, ⠂, or ⠶; 0 for none. ⠦ and ⠶ with nothing or a closing
+ * bracket after them are "his" and "were". `*before` is set to CELL_126 by a bracket,
+ * and to a mark's cell by a mark; an indicator leaves it.
+ */
+static int
+ueb_opening_at(const widechar *cells, int i, int stop, widechar *before) {
+	int bracket = ueb_bracket_at(cells, i, stop, 0);
+	int mark = cells[i] == CELL_6 || cells[i] == CELL_45 || cells[i] == CELL_456 ? i + 1 : i;
+	int has_more = mark + 1 < stop && ueb_bracket_at(cells, mark + 1, stop, 1) == 0;
+	int is_quote = has_more && (cells[mark] == CELL_236 || (cells[mark] == CELL_2356 && cells[i] == CELL_6));
+	if (bracket > 0) {
+		*before = CELL_126;
+		return bracket;
+	}
+	if (is_quote || (has_more && cells[i] == CELL_3)) {
+		*before = cells[i] == CELL_3 ? CELL_3 : CELL_236;
+		return mark + 1 - i;
+	}
+	if (cells[i] == CELL_6) return mark < stop && cells[mark] != CELL_3;
+	for (size_t k = 0; k < EMPHASIS_CLASS_COUNT; k++) {
+		int last = i + EMPHASIS_CLASSES[k].ueb_length;
+		if (has_cells(cells, i, stop, EMPHASIS_CLASSES[k].ueb, EMPHASIS_CLASSES[k].ueb_length) && last < stop &&
+				(cells[last] == CELL_2 || cells[last] == CELL_23 || cells[last] == CELL_2356))
+			return last + 1 - i;
+	}
+	return 0;
+}
+
+/*
+ * The length of the sign that ends right before `cells[i]`, and begins at
+ * `cells[first]` or later, that may stand between a word standing alone and a
+ * space (2.6.3): a bracket, a mark ⠂ ⠆ ⠒ ⠲ ⠖ ⠦, a closing quotation mark ⠴ ⠠⠴ ⠘⠴
+ * ⠸⠴ or ⠠⠶, an apostrophe, or the end of capitals ⠠⠄; 0 for none.
+ */
+static int
+ueb_closing_before(const widechar *cells, int first, int i) {
+	widechar mark = cells[i - 1];
+	widechar prefix = i - 2 >= first ? cells[i - 2] : CELL_BLANK;
+	if (i - 3 >= first && ueb_bracket_at(cells, i - 3, i, 1) == 3) return 3;
+	/* ⠈⠸⠜ and ⠸⠸⠜ are "⊳" and "⊵". */
+	if (mark == CELL_345 && prefix == CELL_456 && i - 3 >= first &&
+			(cells[i - 3] == CELL_4 || cells[i - 3] == CELL_456))
+		return 0;
+	if (i - 2 >= first && ueb_bracket_at(cells, i - 2, i, 1) == 2) return 2;
+	if (mark == CELL_2356) return prefix == CELL_6 ? 2 : 0;
+	if (mark == CELL_36 || !is_trailing_mark(mark)) return 0;
+	if (mark == CELL_356 && (prefix == CELL_45 || prefix == CELL_456)) return 2;
+	return (mark == CELL_356 || mark == CELL_3) && prefix == CELL_6 ? 2 : 1;
+}
+
+/* The cell after the number at `cells[i]`: ⠼, its digits, and the commas ⠂, points
+   ⠲, spaces ⠐, and fraction lines ⠌ with a digit after them (6.2 and 6.3). "4..7"
+   ⠼⠙⠲⠲⠛ is one number too. */
+static int
+skip_ueb_number(const widechar *cells, int i, int end) {
+	for (i++; i < end; i++) {
+		int digit = i;
+		if (is_digit_cell(cells[i])) continue;
+		while (digit < end && cells[digit] == CELL_256) digit++;
+		if (cells[i] == CELL_2 || cells[i] == CELL_5 || cells[i] == CELL_34) digit++;
+		if (digit == i || !is_digit_at(cells, digit, end)) break;
+		i = digit;
+	}
+	return i;
+}
+
+/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]` has a slash ⠸⠌ or ⠸⠡ after it, and so is a mark: "ea",
+   "bb", "cc", and "ff" stand between letters alone (10.6.5). "http://" is ⠓⠞⠞⠏⠒⠸⠌⠸⠌. */
+static int
+is_mark_before_slash(const widechar *cells, int i, int end) {
+	return i + 2 < end && is_one_of(cells[i], "1236") && cells[i + 1] == CELL_456 && is_one_of(cells[i + 2], "/*");
+}
+
+/* The end of the letters at `cells[i]`, capital signs before them aside; 0 when there are
+   none, or when a contraction goes on from them, "first" ⠋⠌. */
+static int
+ueb_letters_end(const widechar *cells, int i, int end) {
+	int stop;
+	while (i < end && cells[i] == CELL_6) i++;
+	stop = i;
+	while (stop < end && is_letter_cell(cells[stop])) stop++;
+	if (stop < end && (is_upper_sign(cells[stop]) || cells[stop] == CELL_26 || cells[stop] == CELL_35)) return 0;
+	return stop > i ? stop : 0;
+}
+
+/* Whether an apostrophe is at `cells[i]`, and not the second cell of the end of
+   capitals ⠠⠄, "BBCNews" ⠠⠠⠃⠃⠉⠠⠄⠠⠝⠑⠺⠎. */
+static int
+is_ueb_apostrophe(const widechar *cells, int i) {
+	return cells[i] == CELL_3 && (i == 0 || cells[i - 1] != CELL_6);
+}
+
+/* Whether an apostrophe with a capital sign after it is at `cells[i]`, inside a word
+   in capitals: "DON'T" ⠠⠠⠙⠕⠝⠄⠠⠞, or a name, "O'Sullivan". */
+static int
+is_apostrophe_before_capital(const widechar *cells, int i, int end) {
+	return i + 2 < end && is_ueb_apostrophe(cells, i) && cells[i + 1] == CELL_6;
+}
+
+/* Whether an apostrophe and one of the endings 's, 't, 'd, and 'm are at `cells[i]`. */
+static int
+is_ending_at(const widechar *cells, int i, int end) {
+	return i + 1 < end && is_ueb_apostrophe(cells, i) && is_one_of(cells[i + 1], "stdm");
+}
+
+/* Whether the apostrophe at `cells[i]`, inside a word, has one letter after it, up to
+   the word's end or a second apostrophe, that liblouis reads as its word: "li'l" as
+   "li'like". It reads the endings right (`is_ending_at`) but before an apostrophe. */
+static int
+is_apostrophe_before_letter(const widechar *cells, int i, int end) {
+	return i + 1 < end && is_ueb_apostrophe(cells, i) && is_letter_cell(cells[i + 1]) && !is_ending_at(cells, i, end) &&
+			(i + 2 == end || cells[i + 2] == CELL_3);
+}
+
+/*
+ * Whether ⠤ at `cells[i]`, in the word that begins at `cells[start]`, is a hyphen or
+ * ends a dash, beside which a word stands alone (2.6.1), and no second cell of "−"
+ * ⠐⠤, "_" ⠨⠤, or the macron ⠈⠤ of the letter after it, "cāke" ⠉⠈⠤⠁⠅⠑.
+ */
+static int
+is_ueb_hyphen(const widechar *cells, int start, int i) {
+	widechar before = i > start ? cells[i - 1] : CELL_BLANK;
+	return cells[i] == CELL_36 && before != CELL_5 && before != CELL_46 && before != CELL_4;
+}
+
+/* Whether the cell `cells[i]` follows no letter: it is the first of its part of the
+   word, `cells[core]`, or comes after an apostrophe, a capital sign, or a slash ⠸⠌. */
+static int
+follows_no_letter(const widechar *cells, int core, int i) {
+	return i == core || cells[i - 1] == CELL_3 || cells[i - 1] == CELL_6 ||
+			(i - 2 >= core && cells[i - 1] == CELL_34 && cells[i - 2] == CELL_456);
+}
+
+/*
+ * Writes the cells of a word in capitals from `cells[core]`, after ⠠⠠, up to an
+ * apostrophe with a capital sign after it, in the letters that liblouis reads them as
+ * where they stand alone: ⠠⠠⠭⠄⠠⠎ is "IT'S", but beside the second sign ⠭ would
+ * be "X". Returns the cell to go on with, `core` when it wrote nothing.
+ */
+static int
+put_capitals_before_apostrophe(const char *table, const widechar *cells, int core, int closing, cell_list *out) {
+	int stop = core;
+	int is_word;
+	translation print;
+	while (stop < closing && cells[stop] != CELL_3) stop++;
+	if (stop == core || !is_apostrophe_before_capital(cells, stop, closing)) return core;
+	if (!translate(table, 0, cells + core, NULL, stop - core, 0, &print)) return core;
+	/* `rewrite_ueb` has room for six cells in place of each. */
+	is_word = print.length > 0 && print.length <= 6 * (stop - core + 1);
+	for (int k = 0; k < print.length; k++) is_word &= print.chars[k] >= 'a' && print.chars[k] <= 'z';
+	out->at = core;
+	for (int k = 0; is_word && k < print.length; k++) put_cell(out, letter_cell((char)print.chars[k]));
+	free_translation(&print);
+	return is_word ? stop : core;
+}
+
+/*
+ * Writes the letters of a word's part, `cells[core..closing)`, with ⠰ before those
+ * that liblouis would read as a word though they don't stand alone: letters after
+ * a mark or a bracket (`ueb_letters_end`), "e.g." and "word(s)", and after an
+ * apostrophe, "DON'T" and "li'l". ⠰ goes after the capital signs, where liblouis
+ * reads all the letters as capitals. ⠂ ⠆ ⠒ ⠖ and ⠄ after a letter are "ea", "bb",
+ * "cc", "ff", and a part of the word, "it's"; they are marks after ⠰, a number, or
+ * another mark. "ing" is spelled out where no letter is before it, and a gap goes
+ * between two endings, "didn't've", which read "didn'that've". Returns whether a gap
+ * may follow: the last letters stand alone, or have their ⠰.
+ */
+static int
+put_ueb_letters(const char *table, const widechar *cells, int part, int core, int closing, cell_list *out) {
+	int after_mark = 0;
+	int after_number = 0;
+	/* After ⠼ nothing is contracted up to a space, a hyphen, or a dash (6.5). */
+	int has_number = 0;
+	int may_have_gap = cells[core] != CELL_3456;
+	int is_capitals = core - 2 >= part && cells[core - 1] == CELL_6 && cells[core - 2] == CELL_6;
+	/* The letters before "−", "_", a macron, and a gap stand alone for liblouis: "y−x". */
+	int first_end = ueb_letters_end(cells, core, closing);
+	int is_beside_sign = first_end > 0 && ((first_end + 1 < closing && cells[first_end + 1] == CELL_36) ||
+			is_mark_before_slash(cells, first_end, closing));
+	int i = is_capitals ? put_capitals_before_apostrophe(table, cells, core, closing, out) : core;
+	while (i < closing) {
+		int bracket = ueb_bracket_at(cells, i, closing, 0) + ueb_bracket_at(cells, i, closing, 1);
+		int stop = i + 1;
+		int needs_sign = after_mark || (i == core && is_beside_sign);
+		int letters = needs_sign && bracket == 0 ? ueb_letters_end(cells, i, closing) : 0;
+		int is_mark = 0;
+		if (bracket > 0) {
+			stop = i + bracket;
+			is_mark = 1;
+		} else if (cells[i] == CELL_3456) {
+			stop = skip_ueb_number(cells, i, closing);
+			has_number = 1;
+		} else if (letters > 0) {
+			int first = i;
+			while (cells[first] == CELL_6) first++;
+			put_cells(out, cells, i, first);
+			out->at = first;
+			put_cell(out, CELL_56);
+			i = first;
+			stop = letters;
+			may_have_gap = 1;
+		} else if (cells[i] == CELL_56 && i + 3 < closing && cells[i + 1] == CELL_6 && cells[i + 2] == CELL_6 &&
+				is_letter_cell(cells[i + 3])) {
+			/* "CD" ⠰⠠⠠⠉⠙. */
+			put_cells(out, cells, i + 1, i + 3);
+			put_cells(out, cells, i, i + 1);
+			i += 3;
+			continue;
+		} else if (cells[i] == CELL_346 && !has_number && (after_mark || follows_no_letter(cells, core, i))) {
+			out->at = i;
+			put_letters(out, "ing");
+			after_mark = after_number = 0;
+			i = stop;
+			continue;
+		} else if (is_mark_before_slash(cells, i, closing)) {
+			put_cells(out, cells, i, stop);
+			put_gap(out);
+			after_mark = 1;
+			after_number = 0;
+			i = stop;
+			continue;
+		} else if (cells[i] == CELL_256 || cells[i] == CELL_236 || cells[i] == CELL_356) {
+			/* ⠲ at the start of the letters is "dis". */
+			is_mark = i > core;
+		} else if (cells[i] == CELL_2356) {
+			is_mark = i > part && cells[i - 1] == CELL_6;
+		} else if (cells[i] == CELL_36) {
+			/* "−" or "_", or the macron (`is_ueb_hyphen`), which stays beside its letter. */
+			is_mark = cells[i - 1] != CELL_4;
+		} else if (cells[i] == CELL_6) {
+			is_mark = after_mark;
+		} else if (!is_capitals && cells[i] == CELL_3 && i - 2 >= core && is_ending_at(cells, i - 2, i)) {
+			put_gap(out);
+		} else if (is_trailing_mark(cells[i])) {
+			/* ⠒ after a capital sign is the "con" of "O'Connor". */
+			is_mark = (after_mark && cells[i - 1] != CELL_6) || after_number || (i > core && cells[i - 1] == CELL_56) ||
+					is_apostrophe_before_capital(cells, i, closing) || is_apostrophe_before_letter(cells, i, closing);
+		} else if (after_mark) {
+			may_have_gap = 0;
+		}
+		put_cells(out, cells, i, stop);
+		after_number = cells[i] == CELL_3456;
+		after_mark = is_mark;
+		i = stop;
+	}
+	return may_have_gap;
+}
+
+/*
+ * The word that the lower sign at `cells[core]` is where liblouis would read a mark
+ * or a part of a word there: ⠢, "enough", beside any other sign (10.5.2), and ⠴,
+ * "was", ⠦, "his", and ⠶, "were", beside a bracket and no mark (10.5.1): "(not his)
+ * house". ⠠⠶ is "Were" alone too, which liblouis takes for the mark ("), and the
+ * mark in brackets: "an inch by a double quote (")". NULL for none. The part of the
+ * word ends at `stop`, and with `is_last` the word does; its closing signs begin at
+ * `closing`, and `before` is the sign before the letters (`ueb_opening_at`).
+ */
+static const char *
+lower_ueb_word(const widechar *cells, int core, int closing, int stop, int is_last, widechar before) {
+	int ends_word = core + 1 == stop && is_last;
+	int is_capital_were = core > 0 && core < stop && cells[core - 1] == CELL_6 && cells[core] == CELL_2356;
+	if (core >= stop || (ends_word && before == CELL_BLANK && !is_capital_were)) return NULL;
+	if (cells[core] == CELL_26) return closing == core + 1 ? "enough" : NULL;
+	if (!(before == CELL_BLANK || before == CELL_126)) return NULL;
+	if (!ends_word && ueb_bracket_at(cells, core + 1, stop, 1) == 0) return NULL;
+	if (cells[core] == CELL_2356) return ends_word || !is_capital_were ? "were" : NULL;
+	return cells[core] == CELL_356 ? "was" : cells[core] == CELL_236 ? "his" : NULL;
+}
+
+/*
+ * Writes `cells[part..stop)`, a word's part up to a hyphen, a dash, or the word's end,
+ * as liblouis reads it right with `table` (the comment above). `is_first` says that
+ * the word begins with it, and `is_last` that it ends with it. `has_sign` says that ⠰
+ * was written in the parts before, which reaches up to a blank for liblouis: "a.m.--it".
+ */
+static void
+fix_ueb_part(const char *table, const widechar *cells, int part, int stop, int is_first, int is_last, int has_sign,
+		cell_list *out) {
+	widechar before = is_first ? CELL_BLANK : CELL_36;
+	int has_quote = 0;
+	int may_have_gap = 1;
+	int has_gap = 0;
+	int core = part;
+	int closing = stop;
+	int length;
+	const char *word;
+	while (core < stop && (length = ueb_opening_at(cells, core, stop, &before)) > 0) {
+		has_quote |= before == CELL_236;
+		core += length;
+	}
+	while (closing > core && (length = ueb_closing_before(cells, core, closing)) > 0) closing -= length;
+	word = lower_ueb_word(cells, core, closing, stop, is_last, before);
+	if ((has_quote || has_sign) && !is_first && closing > core) put_gap(out);
+	put_cells(out, cells, part, core);
+	if (word != NULL) {
+		out->at = core;
+		put_letters(out, word);
+		closing = core + 1;
+	} else if (closing > core) {
+		may_have_gap = put_ueb_letters(table, cells, part, core, closing, out);
+	}
+	for (int i = closing; i < stop; i += length) {
+		int bracket = ueb_bracket_at(cells, i, stop, 1);
+		widechar mark = i > core ? cells[i - 1] : CELL_BLANK;
+		int is_misread = mark == CELL_2 || mark == CELL_23 || mark == CELL_25 || mark == CELL_235;
+		/* Transcribers write no ⠰ before a letter between a hyphen and the end of
+		   their note, "ge-r" (BANA's Braille Formats): it stays a letter. */
+		int is_part_of_word = bracket == 3 && !is_first;
+		length = bracket > 0 ? bracket : 1;
+		if (bracket > 0 && (is_misread || (closing > core && may_have_gap && mark != CELL_345 && !is_part_of_word))) {
+			put_gap(out);
+			has_gap = 1;
+		}
+		out->at = i;
+		/* "be" is never beside a hyphen or a dash (10.5.1), and after a gap ⠦ would
+		   open a quotation. */
+		if (cells[i] == CELL_23 ? i > closing || (closing == core && before == CELL_36) : cells[i] == CELL_236 && has_gap)
+			put_cell(out, CELL_56);
+		put_cells(out, cells, i, i + length);
+	}
+}
+
+/* Writes the word `cells[start..end)` part by part (`fix_ueb_part`): between hyphens
+   ⠤, dashes ⠠⠤, and long dashes ⠐⠠⠤, beside which a word stands alone too (2.6.1). */
+static void
+fix_ueb_word(const char *table, const widechar *cells, int start, int end, cell_list *out) {
+	int hyphen;
+	int has_sign = 0;
+	/* ⠬ alone is no "ing", which begins no word (10.4.3), but the visible space (6.2). */
+	for (hyphen = start; hyphen < end && cells[hyphen] == CELL_346;) hyphen++;
+	if (hyphen == end) {
+		put_cells(out, cells, start, end);
+		return;
+	}
+	for (int part = start; part < end; part = hyphen + 1) {
+		int written = out->count;
+		int stop;
+		hyphen = part;
+		while (hyphen < end && !is_ueb_hyphen(cells, start, hyphen)) hyphen++;
+		stop = hyphen;
+		if (hyphen < end && stop > part && cells[stop - 1] == CELL_6) stop--;
+		if (stop < hyphen && stop > part && cells[stop - 1] == CELL_5) stop--;
+		fix_ueb_part(table, cells, part, stop, part == start, hyphen == end, has_sign, out);
+		put_cells(out, cells, stop, hyphen < end ? hyphen + 1 : end);
+		for (; written < out->count; written++) has_sign |= out->cells[written] == CELL_56;
+	}
+}
+
+/*
+ * Whether the word `cells[start..end)` has any cell in grade 1 mode for more than a
+ * letter, where nothing is contracted: ⠰⠰ is before a word, and ⠰⠰⠰ before a
+ * passage, which ⠰⠄ ends (5.3 to 5.5). Updates `*in_passage` to the state after the
+ * word.
+ */
+static int
+touches_ueb_grade_1(const widechar *cells, int start, int end, int *in_passage) {
+	int touched = *in_passage;
+	for (int k = start; k + 1 < end; k++) {
+		if (cells[k] != CELL_56) continue;
+		if (cells[k + 1] == CELL_56) {
+			touched = 1;
+			if (k + 2 < end && cells[k + 2] == CELL_56) *in_passage = 1;
+		} else if (cells[k + 1] == CELL_3) {
+			*in_passage = 0;
+		}
+	}
+	return touched;
 }
 
 /* MARK: - Reading UEB */
@@ -2608,6 +3558,77 @@ ueb_terminator_at(const table_emphasis *emphasis, const widechar *cells, int i, 
 }
 
 /*
+ * Writes the cells `cells[0..n)` as `read_ueb` has liblouis read their words, into
+ * `*out`, whose cells and places the caller frees: without the terminators
+ * (`ueb_terminator_at`), with an apostrophe for a single quotation mark that stands
+ * alone, ⠰⠠⠦ or ⠰⠠⠴ (7.6.10), which liblouis reads as "His" and "Was", and in
+ * contracted UEB with each word rewritten (`fix_ueb_word`), but for those in grade 1.
+ * Returns 0 when there is no memory.
+ */
+static int
+rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *cells, int n, cell_list *out) {
+	/* A cell becomes six at most, the letters of "enough". */
+	size_t room = (size_t)n * 6 + 16;
+	widechar *bare = malloc(((size_t)n + 1) * sizeof *bare);
+	int *places = malloc(((size_t)n + 1) * sizeof *places);
+	int count = 0;
+	int in_passage = 0;
+	int ok;
+	memset(out, 0, sizeof *out);
+	out->cells = malloc(room * sizeof *out->cells);
+	out->places = malloc(room * sizeof *out->places);
+	ok = bare != NULL && places != NULL && out->cells != NULL && out->places != NULL;
+	for (int i = 0; ok && i < n; i++) {
+		int length = ueb_terminator_at(emphasis, cells, i, n);
+		if (length > 0) {
+			i += length - 1;
+			continue;
+		}
+		bare[count] = cells[i];
+		places[count++] = i;
+		if (emphasis->has_letter_sign && i + 2 < n && cells[i] == CELL_56 && cells[i + 1] == CELL_6 &&
+				(cells[i + 2] == CELL_236 || cells[i + 2] == CELL_356)) {
+			bare[count - 1] = CELL_3;
+			i += 2;
+		}
+	}
+	for (int i = 0; ok && i < count;) {
+		int end = i;
+		while (end < count && bare[end] != CELL_BLANK) end++;
+		if (end == i)
+			put_cells(out, bare, i, ++end);
+		else if (!emphasis->contracted || touches_ueb_grade_1(bare, i, end, &in_passage))
+			put_cells(out, bare, i, end);
+		else
+			fix_ueb_word(table, bare, i, end, out);
+		i = end;
+	}
+	/* The places were those in `bare`. */
+	for (int k = 0; k < out->count; k++)
+		if (out->places[k] >= 0) out->places[k] = places[out->places[k]];
+	free(bare);
+	free(places);
+	return ok;
+}
+
+/* Takes the gaps (`put_gap`) out of `t`, the print of the cells `written`: the spaces
+   whose rule read one. A rule that wrote nothing before it is part of it. */
+static void
+drop_gaps(translation *t, const cell_list *written) {
+	int count = 0;
+	for (int k = 0; k < t->length; k++) {
+		int next = k + 1 < t->length ? t->input_pos[k + 1] : written->count;
+		int is_gap = 0;
+		for (int i = t->input_pos[k]; t->chars[k] == ' ' && i < next && !is_gap; i++) is_gap = written->places[i] < 0;
+		if (is_gap) continue;
+		t->chars[count] = t->chars[k];
+		t->typeform[count] = t->typeform[k];
+		t->input_pos[count++] = t->input_pos[k];
+	}
+	t->length = count;
+}
+
+/*
  * Reads `cells[0..n)` back to print into `*result` with a table that writes
  * its emphasis in UEB's indicators (`read_braille`). liblouis reads them,
  * and its emphasis is kept, but it reads the cells just before a terminator
@@ -2617,53 +3638,44 @@ ueb_terminator_at(const table_emphasis *emphasis, const widechar *cells, int i, 
  * (⠠⠅) as "K", "can" (⠉) as "c", "his" (⠦) as a double quote, "were" (⠶)
  * as a prime, and "enough" (⠢) as "en" (review E1, October 21, 2026).
  *
- * So braille with a terminator is read twice: as it is, for the emphasis
- * liblouis reads, which each cell takes from the first character of its
- * rule (liblouis's outputPos); and without its terminators, for the words,
- * which the terminators no longer part from what follows them, and which
- * take their cells' emphasis (`give_cells_emphasis`). The indicators that
- * begin emphasis stay for the second reading, which takes them as
- * indicators as the first did. A terminator's place stays known through
- * the cells' emphasis: "people's" (⠏⠄⠎), one rule, is split where its
- * italic ends. Braille with no terminator reads exactly as before, from the
- * first reading alone. Returns 1, or 0 when a translation fails.
+ * So the braille is read twice: as it is, for the emphasis liblouis reads, which
+ * each cell takes from the first character of its rule (liblouis's outputPos); and
+ * as `rewrite_ueb` writes it, for the words: without the terminators, which no
+ * longer part them from what follows, and with the misreadings of contracted UEB
+ * mended (`fix_ueb_part`). The characters take their cells' emphasis
+ * (`give_cells_emphasis`). The indicators that begin emphasis stay for the second
+ * reading, which takes them as indicators as the first did. A terminator's place
+ * stays known through the cells' emphasis: "people's" (⠏⠄⠎), one rule, is split
+ * where its italic ends. Braille that `rewrite_ueb` leaves as it is reads exactly as
+ * before, from the first reading alone. Returns 1, or 0 when a translation fails.
  */
 static int
 read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cells, int n,
 		translation *result) {
 	translation first;
-	widechar *kept;
-	formtype *bits;
-	int found = 0;
-	int count = 0;
+	cell_list written;
+	formtype *bits = NULL;
 	int ok;
 	memset(result, 0, sizeof *result);
-	if (!translate(table, 0, cells, NULL, n, 1, &first)) return 0;
-	for (int i = 1; i < n && !found; i++) found = ueb_terminator_at(emphasis, cells, i, n) > 0;
-	if (!found || first.length == 0) {
+	if (!read_cells(table, emphasis->has_letter_sign, cells, n, &first)) return 0;
+	ok = rewrite_ueb(table, emphasis, cells, n, &written);
+	if (ok && (first.length == 0 ||
+			(written.count == n && memcmp(written.cells, cells, (size_t)n * sizeof *cells) == 0))) {
 		*result = first;
-		return 1;
-	}
-	kept = malloc(((size_t)n + 1) * sizeof *kept);
-	bits = malloc(((size_t)n + 1) * sizeof *bits);
-	ok = kept != NULL && bits != NULL;
-	/* Every cell but the terminators, each with the emphasis of the first
-	   character of its rule in the first reading. */
-	for (int i = 0; ok && i < n;) {
-		int length = ueb_terminator_at(emphasis, cells, i, n);
-		int at = first.output_pos[i];
-		if (length > 0) {
-			i += length;
-			continue;
+	} else {
+		if (ok) bits = malloc(((size_t)written.count + 1) * sizeof *bits);
+		ok = bits != NULL;
+		for (int k = 0; ok && k < written.count; k++) {
+			int at = written.places[k] >= 0 ? first.output_pos[written.places[k]] : -1;
+			bits[k] = at >= 0 && at < first.length ? first.typeform[at] : 0;
 		}
-		kept[count] = cells[i];
-		bits[count++] = at >= 0 && at < first.length ? first.typeform[at] : 0;
-		i++;
+		ok = ok && read_kept_cells(table, emphasis->has_letter_sign, written.cells, bits, written.count, 0, result);
+		if (ok) drop_gaps(result, &written);
+		free_translation(&first);
 	}
-	ok = ok && read_kept_cells(table, kept, bits, count, 0, result);
-	free_translation(&first);
-	free(kept);
 	free(bits);
+	free(written.cells);
+	free(written.places);
 	return ok;
 }
 
@@ -2683,7 +3695,7 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
 		   that has dots 7 or 8 itself is not given TextMouth's own cells. */
 		int signs = emphasis->signs_numbers && has_six_dots(cells, n);
 		int count = n;
-		widechar *fixed = fix_ebae_cells(cells, n, emphasis->contracted, signs, &count);
+		widechar *fixed = fix_ebae_cells(emphasis, cells, n, signs, &count);
 		int ok = read_ebae(table, emphasis, fixed != NULL ? fixed : cells, count, result);
 		if (ok && signs) place_own_cells(result);
 		free(fixed);

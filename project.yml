@@ -1613,6 +1613,7 @@ targets:
       - TextMouthProductionTests/BrailleTablePackTests.swift
       - TextMouthProductionTests/BrailleTablePrintOnlyTests.swift
       - TextMouthProductionTests/BrailleTranslatorTests.swift
+      - TextMouthProductionTests/BrailleUebFixesTests.swift
       - TextMouthProductionTests/BritishBrailleTests.swift
       - TextMouthModuleTests/CAFMarkerReaderTests.swift
       - TextMouthProductionTests/ChapterNameRulesTests.swift
