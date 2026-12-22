@@ -97,6 +97,19 @@ final class DAISYInlineFragmentTests: XCTestCase {
         XCTAssertEqual(try spokenText(of: markdown), "Tidal Streams\n\nEbb and flood.")
     }
 
+    /// A line break in a block fragment, or in a file read whole, is one, as
+    /// in an EPUB (B201). Without pages, as a book from before pages is
+    /// compared with its file, it stays the space that it was.
+    func testALineBreakInABlockFragmentIsALineBreak() throws {
+        let html = #"<html><body><p id="p">Photograph: a pier.<br/>\#n  Caption: Low water</p><h1 id="h">Ebb<br/>tide</h1></body></html>"#
+
+        for ids in [["p", "h"], [""]] {
+            XCTAssertEqual(try spokenText(of: extract(ids, from: html)), "Photograph: a pier.\nCaption: Low water\n\nEbb tide")
+            XCTAssertEqual(
+                try spokenText(of: extract(ids, from: html, includesPages: false)), "Photograph: a pier. Caption: Low water\n\nEbb tide")
+        }
+    }
+
     // MARK: - Overlapping References
 
     /// A sentence, then a word inside it: the word is already read.
@@ -171,10 +184,11 @@ final class DAISYInlineFragmentTests: XCTestCase {
 
     /// Extract the fragments named by `ids` from `html`, served as
     /// `text.html`, in the given order; an empty id names the whole file.
-    private func extract(_ ids: [String], from html: String) throws -> String {
+    private func extract(_ ids: [String], from html: String, includesPages: Bool = true) throws -> String {
         try DAISYParser.extractDAISY202Fragments(
             from: ids.map { $0.isEmpty ? "text.html" : "text.html#\($0)" },
-            provider: InMemoryDAISYPackage(["text.html": html])
+            provider: InMemoryDAISYPackage(["text.html": html]),
+            includesPages: includesPages
         )
     }
 

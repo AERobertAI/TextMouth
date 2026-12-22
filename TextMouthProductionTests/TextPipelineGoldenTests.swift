@@ -52,13 +52,15 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// through MarkdownEmphasis (its struck sentence is plain text now, and the
     /// quotation marks around two italic phrases stand outside the marks:
     /// the reading text did not change).
+    /// With B201 fire-safety-d202-audio.zip was recorded again with its line
+    /// breaks.
     private static let recordedCaches: [String: String] = [
         "alice.docx": "1a06c9f538a8d627",
         "alice.epub": "7693c954870e8e27",
         "are-you-ready-d3-audio.zip": "46771522d7cf9c19",
         "converted-12.epub": "65ea3c4fb57ed662",
         "daisy202_test.zip": "73cbd773fe100236",
-        "fire-safety-d202-audio.zip": "22a292ece75845b7",
+        "fire-safety-d202-audio.zip": "8fca63ff28f00244",
         "frankenstein.html": "ca20689835e6a4af",
         "hyperion_daisy.zip": "538946f073739b22",
         "lathe_of_heaven_daisy.zip": "45e42548d77dc262",
@@ -85,7 +87,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "are-you-ready-d3-audio.zip": "225dce740444f269",
         "converted-12.epub": "a9fe607222334425",
         "daisy202_test.zip": "62d8163491526652",
-        "fire-safety-d202-audio.zip": "223ac40dd3f7dcba",
+        "fire-safety-d202-audio.zip": "48e552dadeeca35d",
         "frankenstein.html": "33e7c31909a348d3",
         "hyperion_daisy.zip": "eaa1858c33d55019",
         "lathe_of_heaven_daisy.zip": "dc67c311ce8c03dc",

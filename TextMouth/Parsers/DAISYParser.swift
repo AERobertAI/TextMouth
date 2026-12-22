@@ -1064,12 +1064,13 @@ package enum DAISYParser {
             }
             ledger.markRead(target)
 
-            let normalized = ParserUtilities.normalizeMarkdownWhitespace(fragmentMarkdown)
+            // A line break is one, as in an EPUB (B201). Without pages the text is what it was.
+            let normalized = ParserUtilities.normalizeMarkdownWhitespace(fragmentMarkdown, keepingBreaks: includesPages)
             guard !normalized.isEmpty else { continue }
             fragments.append(normalized)
         }
 
-        return ParserUtilities.normalizeMarkdownWhitespace(fragments.joined(separator: "\n\n"))
+        return ParserUtilities.normalizeMarkdownWhitespace(fragments.joined(separator: "\n\n"), keepingBreaks: includesPages)
     }
 
     /// Tags DAISY 2.02 producers wrap sentences and phrases in. A fragment
