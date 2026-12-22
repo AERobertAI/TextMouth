@@ -218,7 +218,7 @@ The check downloads the book again if this Mac gave its copy in the folder up, s
 The status line counts books kept for want of a proven copy, and books not downloaded for want of room.
 
 ## A text book without its file
-<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
+<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
 
 TextMouth saves the text of each text book beside its file, and Remove Download leaves that text on the device.
 So a text book still opens when its file can't be downloaded, as while you are offline: TextMouth tries the download first, then opens the book from the saved text.
@@ -230,6 +230,7 @@ When only some of a book's files are missing, they begin "Part of Moby-Dick isn'
 With sync off, a text book whose file was deleted opens in the same way, with "This book's file isn't on this Mac."
 
 A file that arrives while the book is open takes the words away and leaves your place where it is; the book's own pages show from the next chapter that opens.
+With sync off, a file you put back in Finder takes them away only when you open the book again (FU90).
 
 The book stays closed when you press Cancel while it downloads.
 It also stays closed, and one more sentence follows the reason why the download failed, when
@@ -269,7 +270,7 @@ A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 
 ## Reading while another device changes your place
-<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift -->
+<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; status: incomplete; issues: B214; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
 The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
@@ -277,6 +278,7 @@ When those words aren't in the text shown here, it stays where it is and says no
 A book that is playing, or paused in the middle of its speech, is never moved.
 If you play it on, its next saved place wins.
 If you close it without playing on, the later place from the other device stays.
+Known wrong (B214): a bookmark added on another device shows in an open book only once a later place comes with it, or when you open the book again.
 
 Only reading, a jump, a skip, or Start Over gives your place a new time.
 When TextMouth reads a book's text again, or you edit its text or its audio, your place moves with its words and keeps its time, so later reading on another device still wins.
