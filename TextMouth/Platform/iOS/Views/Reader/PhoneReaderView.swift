@@ -195,6 +195,7 @@ struct PhoneReaderView: View {
                 Text(note)
                     .font(.footnote)
                     .phoneSecondaryText()
+                    .phoneWholeWords()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
