@@ -1,3 +1,4 @@
+import TextMouthBase
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -98,10 +99,14 @@ final class PhoneHeadingsModelTests: XCTestCase {
 
     // MARK: The display
 
-    /// The display offers the Mac's three modes, starting at Duration.
+    /// The display offers the Mac's three modes, starting at Duration, and names the one in force in the interface's language
+    /// (B230).
     func testTheDisplayOffersTheMacsModes() {
         XCTAssertEqual(PhoneHeadingsModel.displayChoices.map(\.label), ["Duration", "Time In", "Percentage"])
         XCTAssertEqual(model(atChapter: 0, offset: 0).displayValue, "Duration")
+        InterfaceLanguage.withScope(language: "es", region: "ES") {
+            XCTAssertEqual(model(atChapter: 0, offset: 0).displayValue, "Duración")
+        }
     }
 
     // MARK: The rows

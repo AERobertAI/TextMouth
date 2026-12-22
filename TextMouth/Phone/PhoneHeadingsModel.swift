@@ -141,7 +141,7 @@ struct PhoneHeadingsModel {
 
     /// The display's value: the mode in force, as "Duration".
     var displayValue: String {
-        displayMode.rawValue
+        displayMode.title
     }
 
     // MARK: The rows
