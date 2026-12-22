@@ -394,6 +394,12 @@ final class LibraryViewModel: ObservableObject {
     /// left to stop it from. The Mac's readers are windows, which stay until
     /// they are closed, so there it does nothing.
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
+    /// Closes the reader that has a book open only if nothing is left to hear
+    /// or to see in it, for the rule that deletes played episodes' downloads
+    /// (`closeFinishedReader(of:)`, B206). The iPhone's session sets it; the
+    /// Mac's reader windows are the listener's to close, so there it does
+    /// nothing.
+    var finishedReaderCloser: @MainActor (UUID) -> Void = { _ in }
     /// Whether `readerCloser` closes readers, as the iPhone's session has it.
     /// A command that works for a while before it needs a book closed asks
     /// this first: where nothing would close the reader, on the Mac, an open
