@@ -505,6 +505,20 @@ struct PhoneTitleNavigation {
     /// Return or Command-Delete while the old VoiceOver focus remains.
     var missed: Bool { hasQuery && reached == nil }
 
+    /// The row a key acts on, or nil. A title just typed gives its own row
+    /// while VoiceOver catches up to the scroll. Otherwise it is the row that
+    /// `focus` names, but not while VoiceOver stands on `element` and that is
+    /// no row. On a return VoiceOver can stay on Back or the title while the
+    /// state names the row left last (B104), and Command-Delete would delete
+    /// a book the listener isn't on.
+    @MainActor
+    func row(focus: @autoclosure () -> PhoneLibraryFocus?, voiceOverOn element: @autoclosure () -> NSObject?) -> PhoneRowID? {
+        guard !missed else { return nil }
+        if let reached { return reached }
+        guard case .row(let id) = focus(), !VoiceOverLanding.isOffTheRows(element()) else { return nil }
+        return id
+    }
+
     /// The two kinds of focus that can end title typing. A nil target
     /// can occur between rows while the list scrolls to the match.
     struct Focus: Equatable {

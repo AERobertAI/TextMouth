@@ -587,6 +587,38 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(navigation.shouldEnd(from: match, to: field, scrolling: true))
     }
 
+    /// After a return the focus state can name the row left last while
+    /// VoiceOver stands on Back, the title or a heading (B104). No key may
+    /// act on that row: Command-Delete would ask about a book the listener
+    /// isn't on, or delete it without asking.
+    func testNoKeyActsOnARowThatVoiceOverIsNotOn() {
+        let left = PhoneRowID.book(UUID())
+        let typed = PhoneRowID.book(UUID())
+        let bar = UINavigationBar()
+        let list = UIView()
+        // An accessibility element doesn't keep its container alive.
+        defer { withExtendedLifetime((bar, list)) {} }
+        let back = UIAccessibilityElement(accessibilityContainer: bar)
+        let heading = UIAccessibilityElement(accessibilityContainer: list)
+        heading.accessibilityTraits = .header
+        let row = UIAccessibilityElement(accessibilityContainer: list)
+        var navigation = PhoneTitleNavigation()
+        XCTAssertEqual(navigation.row(focus: .row(left), voiceOverOn: row), left)
+        XCTAssertEqual(navigation.row(focus: .row(left), voiceOverOn: nil), left, "UIKit names no element, so the focus state decides")
+        XCTAssertNil(navigation.row(focus: .row(left), voiceOverOn: back), "VoiceOver is on Back")
+        XCTAssertNil(navigation.row(focus: .row(left), voiceOverOn: heading), "VoiceOver is on a heading")
+        XCTAssertNil(navigation.row(focus: .continueRow, voiceOverOn: row))
+
+        // A title just typed has its row at once, before VoiceOver has followed the scroll. A miss has none.
+        func type(_ character: String) -> Bool {
+            navigation.type(character, at: 1, revision: 1, selection: nil, articles: .partOfTitle) { [TypedRow(id: typed, name: "Book")] }
+        }
+        XCTAssertTrue(type("b"))
+        XCTAssertEqual(navigation.row(focus: .row(left), voiceOverOn: back), typed)
+        XCTAssertTrue(type("z"))
+        XCTAssertNil(navigation.row(focus: .row(left), voiceOverOn: row), "“bz” begins no title")
+    }
+
     /// Installing and refreshing the bridge before a key press must leave
     /// the Library's focus alone, even if checking availability would read it.
     func testIdleShortcutHostSkipsAvailabilityCheck() {

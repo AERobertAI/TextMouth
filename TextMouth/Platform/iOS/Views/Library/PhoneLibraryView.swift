@@ -1128,12 +1128,10 @@ struct PhoneLibraryView: View {
         typing.observedFocus { .init(inSearchField: searchFieldFocused, target: focus) }
     }
 
-    /// Prefer a just-typed row while VoiceOver catches up to the scroll.
+    /// The row a key acts on now. Read it only at a key press, since it
+    /// reads the focus of the list's own rows (B140).
     private var keyboardRow: PhoneRowID? {
-        guard !typing.missed else { return nil }
-        if let reached = typing.reached { return reached }
-        if case .row(let id) = focus { return id }
-        return nil
+        typing.row(focus: focus, voiceOverOn: UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject)
     }
 
     /// Cancel any delayed focus before another screen, field or list takes over.
