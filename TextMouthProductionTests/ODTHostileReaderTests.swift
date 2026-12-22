@@ -280,11 +280,14 @@ final class ODTHostileReaderTests: XCTestCase {
 
     // MARK: - Damage
 
-    /// A part with a wrong checksum is refused.
+    /// A part with a wrong checksum is refused. A 0, which a writer that never
+    /// filled the checksum in leaves, judges nothing (B191).
     func testAWrongChecksumIsRefused() throws {
         let url = try makeODT(content: odfContent(body: "<text:p>words</text:p>"), compression: .deflate)
         try setRecordedChecksum(of: "content.xml", in: url, to: 12345)
         XCTAssertNil(read(url, "a wrong checksum"))
+        try setRecordedChecksum(of: "content.xml", in: url, to: 0)
+        XCTAssertEqual(read(url, "no checksum").map(odfBodyLines), ["<p>words</p>"])
     }
 
     /// Bytes flipped in the markup of a sample (and in the package around

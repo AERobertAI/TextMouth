@@ -106,9 +106,7 @@ package struct PageImageArchive: PageImageBook {
         let data: Data
         do {
             let read = try ArchiveEntryReader.read(entry, in: archive)
-            // ZIPFoundation reports 0 for a checksum it could not read, which
-            // can judge nothing, as the EPUB reader allows.
-            guard entry.checksum == 0 || read.checksum == entry.checksum else {
+            guard entry.matches(read.checksum) else {
                 throw PageImageError.damagedPage(file: entry.path, reason: PageImageWording.failsChecksum)
             }
             data = read.data
@@ -186,7 +184,7 @@ package struct PageImageArchive: PageImageBook {
     /// it.
     private static func comicInfo(in entry: ArchiveEntry, of archive: Archive) throws -> PageImageComicInfo? {
         guard let read = try? ArchiveEntryReader.read(entry, in: archive, limit: maximumComicInfoBytes),
-              entry.checksum == 0 || read.checksum == entry.checksum else { return nil }
+              entry.matches(read.checksum) else { return nil }
         return try PageImageComicInfo(data: read.data)
     }
 

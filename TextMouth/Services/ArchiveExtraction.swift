@@ -81,8 +81,8 @@ enum ArchiveExtractor {
     ) throws {
         let archive = try open(url)
         let inspection = ArchiveInspection(of: archive)
-        try ArchiveListing.refuseShortListing(holding: inspection.entryCount, of: archive) { _, _ in
-            FileImportError.unreadableArchive
+        try ArchiveListing.refuseShortListing(holding: inspection.entryCount, of: archive) { file, reason in
+            FileImportError.damagedFile(file: file, reason: reason)
         }
         try budget.admit(inspection, extractingInto: directory, nestedArchive: nestedArchive)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -95,10 +95,8 @@ enum ArchiveExtractor {
                 try extract(entry, of: archive, into: directory, budget: budget, isCancelled: isCancelled, wrote: report.wrote)
             } catch Archive.ArchiveError.uncontainedSymlink {
                 throw FileImportError.archiveLinksOutside
-            } catch is Archive.ArchiveError {
-                // ZIPFoundation's own errors carry no description a
-                // listener could use.
-                throw FileImportError.unreadableArchive
+            } catch let error as Archive.ArchiveError {
+                throw damaged(entry, by: error)
             }
             report.entryDone()
         }
@@ -196,6 +194,13 @@ enum ArchiveExtractor {
 
     // MARK: Entries
 
+    /// The refusal of an archive whose `entry` could not be read for `error`:
+    /// it names the entry, since ZIPFoundation's own errors carry no
+    /// description a listener could use.
+    private static func damaged(_ entry: ArchiveEntry, by error: any Error) -> FileImportError {
+        .damagedFile(file: entry.path, reason: ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "ARCHIVE_ZIP_ERROR"))
+    }
+
     /// Extracts `entry` of `archive` into `directory`: a folder is created, a
     /// link is made as ZIPFoundation makes it, and a file is written.
     /// `wrote` is told the bytes of each chunk, or of a link, once written.
@@ -228,7 +233,7 @@ enum ArchiveExtractor {
     private static func extractLink(_ entry: ArchiveEntry, of archive: Archive, to destination: URL, budget: ArchiveBudget) throws {
         // No path macOS accepts is longer than PATH_MAX, so a longer "link"
         // is damage; it is refused before ZIPFoundation reads it whole.
-        guard entry.uncompressedSize <= UInt64(PATH_MAX) else { throw FileImportError.unreadableArchive }
+        guard entry.uncompressedSize <= UInt64(PATH_MAX) else { throw Archive.ArchiveError.invalidEntrySize }
         try FileManager.default.createDirectory(
             at: destination.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -236,7 +241,7 @@ enum ArchiveExtractor {
         // `symlinksValidWithin` is left at its default, the folder that holds the link, so a link that
         // resolves outside it is refused (ZIPFoundation 0.9.21 replaced `allowUncontainedSymlinks: false`).
         let checksum = try archive.extract(entry.entry, to: destination, skipCRC32: false)
-        guard checksum == entry.checksum else { throw FileImportError.unreadableArchive }
+        guard entry.matches(checksum) else { throw Archive.ArchiveError.invalidCRC32 }
         try budget.charge(Int64(clamping: entry.uncompressedSize))
     }
 
@@ -259,9 +264,8 @@ enum ArchiveExtractor {
         let handle = try createFile(at: destination)
         defer { try? handle.close() }
 
-        let checksum: CRC32
         do {
-            checksum = try ArchiveEntryReader.stream(entry, in: archive) { chunk in
+            let checksum = try ArchiveEntryReader.stream(entry, in: archive) { chunk in
                 do {
                     if isCancelled() { throw ImportCancelled() }
                     try budget.charge(Int64(chunk.count))
@@ -271,6 +275,7 @@ enum ArchiveExtractor {
                     throw StoppedWriting(reason: error)
                 }
             }
+            guard entry.matches(checksum) else { throw Archive.ArchiveError.invalidCRC32 }
         } catch let stopped as StoppedWriting {
             throw stopped.reason
         } catch let overflow as ArchiveEntryOverflow {
@@ -278,9 +283,8 @@ enum ArchiveExtractor {
         } catch {
             // Anything else came from reading the archive: its data is
             // damaged or cut short.
-            throw FileImportError.unreadableArchive
+            throw damaged(entry, by: error)
         }
-        guard checksum == entry.checksum else { throw FileImportError.unreadableArchive }
     }
 
     /// Why writing an extracted file stopped: a cancellation, the budget, or
