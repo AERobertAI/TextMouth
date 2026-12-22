@@ -220,8 +220,8 @@ final class VoiceOverLanding: NSObject {
     /// The app's one instance.
     static let shared = VoiceOverLanding()
 
-    /// Whether this system tells the app where VoiceOver lands.
-    static var hearsLandings: Bool { SystemLanding.name != nil && SystemLanding.elementKey != nil }
+    /// Whether this system tells the app where VoiceOver lands. A test answers in its place.
+    static var hearsLandings = SystemLanding.name != nil && SystemLanding.elementKey != nil
 
     /// Moves VoiceOver, and the keyboard where the target is a view, to `target` in `window`.
     typealias Mover = @MainActor (_ target: Any, _ window: NSWindow) -> Void

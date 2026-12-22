@@ -353,8 +353,15 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     /// What holds the elements for VoiceOver: the scroll view, or this view when it is in none.
     var accessibilityContainer: NSView { enclosingScrollView ?? self }
 
-    /// VoiceOver has come to the row at `index`: it is brought into view, and VoiceOver gets the rows after it in good time.
+    /// VoiceOver has come to the row at `index`. The keyboard, while the list has it, goes on from there.
     fileprivate func voiceOverCame(toRow index: Int) {
+        bringRow(index)
+        if window?.firstResponder === self { keyboardIsOn(index) }
+    }
+
+    /// VoiceOver or the keyboard comes to the row at `index`: it is brought into view, and VoiceOver gets the rows after it in
+    /// good time.
+    private func bringRow(_ index: Int) {
         place = index
         scrollToRow(index)
         giveRows()
@@ -425,12 +432,18 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     /// Moves the keyboard to the row at `index`, or as far as the list goes. VoiceOver's cursor follows the keyboard.
     private func moveKeyboard(to index: Int) {
-        guard let contents, !elements.isEmpty else { return }
+        guard !elements.isEmpty else { return }
         let index = min(max(index, 0), elements.count - 1)
-        keyboardIndex = index
-        voiceOverCame(toRow: index)
-        contents.keyboardMoved(contents.ids[index])
+        bringRow(index)
+        keyboardIsOn(index)
         NSAccessibility.post(element: elements[index].mainButton, notification: .focusedUIElementChanged)
+    }
+
+    /// The keyboard is on the row at `index` now, which is drawn so.
+    private func keyboardIsOn(_ index: Int) {
+        guard let contents, contents.ids.indices.contains(index) else { return }
+        keyboardIndex = index
+        contents.keyboardMoved(contents.ids[index])
     }
 
     override func keyDown(with event: NSEvent) {
