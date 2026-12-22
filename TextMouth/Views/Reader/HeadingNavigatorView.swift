@@ -490,11 +490,11 @@ struct HeadingNavigatorView: View {
         }
     }
 
-    /// The headings the level filter shows, as a list whose rows are all made at once, or as one that draws only the rows in
-    /// view where they are too many for that (B221).
+    /// The headings the level filter shows, as a list whose rows are all made at once, or, in a book with too many headings for
+    /// that, as one that draws only the rows in view (B221). The filter doesn't change which, so the keys stay the same.
     @ViewBuilder private var headingList: some View {
         #if os(macOS)
-        if LongListRule.applies(rows: headingItems.count, controlsInEach: 1) { longList } else { wholeList }
+        if LongListRule.applies(rows: shown.value.headings.count, controlsInEach: 1) { longList } else { wholeList }
         #else
         wholeList
         #endif
