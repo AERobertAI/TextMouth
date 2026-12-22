@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 import os
 @testable import TextMouth
@@ -21,7 +22,7 @@ import os
 /// - Stop, and the guard before the question, and the alert's buttons, keys,
 ///   and way onto the screen.
 ///
-/// No test shows an alert: every question is answered by a script, through the
+/// No export shows an alert: every question is answered by a script, through the
 /// export's own seam (`BookExportService.export(..., askAboutDeepChapters:)`,
 /// `BookExportModel`'s `deepChapterPrompting`, and the alert's `present` and
 /// `take`). Every book lives in a library folder of the test's own and every
@@ -781,6 +782,49 @@ final class ExportDeepChapterExportTests: XCTestCase {
 
         /// AppKit calls this on a click or an equivalent key.
         @objc func press() { count += 1 }
+    }
+
+    /// SwiftUI gives the Cancel of its own alert Escape, whichever button
+    /// comes first and also when it is the only one, as long as Cancel names
+    /// no key. Every alert that isn't `alertWithSafeKeys`'s counts on that
+    /// (B183). On GitHub only, since the alerts open on screen.
+    func testEscapePressesTheCancelOfSwiftUIsOwnAlert() throws {
+        try TestMachine.skipUnlessGitHubRunner("Its alerts open on screen")
+        for titles in [["Delete", "Cancel"], ["Cancel", "Delete"], ["Cancel"]] {
+            let question = PlainQuestion()
+            try withHostedView(PlainAlert(question: question, titles: titles), until: { _ in true }) { hostingView in
+                let window = try XCTUnwrap(hostingView.window)
+                window.orderFrontRegardless()
+                settleHostedView(hostingView)
+                question.isAsked = true
+                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "\(titles) never came up")
+                let alert = try XCTUnwrap(window.attachedSheet?.contentView)
+                let keys = descendants(of: alert, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
+                _ = pressKey(.escape, in: alert)
+                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Escape left \(keys) up")
+                XCTAssertEqual(question.pressed, ["Cancel"], "\(keys)")
+            }
+        }
+    }
+
+    /// A question SwiftUI's own alert asks, and the buttons pressed in it.
+    @MainActor private final class PlainQuestion: ObservableObject {
+        @Published var isAsked = false
+        var pressed: [String] = []
+    }
+
+    /// Asks `question` with buttons of `titles`, none of which names a key.
+    private struct PlainAlert: View {
+        @ObservedObject var question: PlainQuestion
+        let titles: [String]
+
+        var body: some View {
+            Text("A page").alert("Delete the page?", isPresented: $question.isAsked) {
+                ForEach(titles, id: \.self) { title in
+                    Button(title, role: title == "Cancel" ? .cancel : .destructive) { question.pressed.append(title) }
+                }
+            }
+        }
     }
 
     /// Each button's response is its answer, by position, and anything else,
