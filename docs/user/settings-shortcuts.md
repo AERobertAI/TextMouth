@@ -185,7 +185,7 @@ A dimmed item names no key, and a key you change or remove is followed at once.
 The Playback, Navigate, Bookmarks and Book menus name keys only while a reader window is in front and has the keyboard, and the Library menu only while a Library window does.
 So while an alert or an Open dialog has the keyboard, they name none.
 
-On the iPhone, menus and VoiceOver's actions name the keys only while a hardware keyboard is connected.
+On the iPhone, menus, VoiceOver's actions, and the hints of the audio editor's buttons name the keys only while a hardware keyboard is connected.
 A menu puts them in the item's second line.
 
 ## Keys a text field keeps
@@ -207,6 +207,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
+- A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.
   Holding Command alone does not open TextMouth's list.
   Close it with Escape or with its Close button.
