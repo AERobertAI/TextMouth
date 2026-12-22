@@ -358,7 +358,9 @@ final class ScreenOrderUITests: TextMouthUITestCase {
            let display = elements.firstIndex(where: { $0.label == "Heading info display mode" }) {
             XCTAssertLessThan(levels, display, "Show levels is after Display")
         }
-        try audit(app, screen: "Headings sheet", accepting: [.navigationTitle("Headings"), .barItem("Back to Book")])
+        // Three attempts: in run 50968448763 the Dynamic Type check named all four rows of the list, which had passed in
+        // every run before. A font that doesn't grow is named in every attempt, so it still fails.
+        try audit(app, screen: "Headings sheet", accepting: [.navigationTitle("Headings"), .barItem("Back to Book")], attempts: 3)
     }
 
     /// Go To: the title, Cancel, then each field and its Jump, in the spec's
