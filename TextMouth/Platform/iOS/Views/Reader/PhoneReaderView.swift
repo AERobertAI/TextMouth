@@ -188,6 +188,15 @@ struct PhoneReaderView: View {
                     }
                 }
             }
+
+            // A book read from its saved text says that its file isn't here
+            // (FR115), after the last button, so no control moves for it.
+            if session.snapshot?.missingFiles != nil, let note = session.reader?.savedTextNote {
+                Text(note)
+                    .font(.footnote)
+                    .phoneSecondaryText()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 

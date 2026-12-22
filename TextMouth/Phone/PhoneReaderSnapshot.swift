@@ -37,6 +37,9 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// on it (FR88). It changes as the book is opened from the list and as
     /// it leaves the list, never as the place moves.
     let isReadFromReadingList: Bool
+    /// What the text shown was read without (`ReaderViewModel.missingFiles`),
+    /// which the screen says until it is here (FR115).
+    let missingFiles: MissingBookFiles?
 
     /// What `reader` shows now.
     @MainActor
@@ -50,5 +53,6 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
         errorAlert = reader.errorAlert
         hasSpeechRefusalReport = reader.speechRefusalAlert.report != nil
         isReadFromReadingList = reader.isOpenedFromReadingList
+        missingFiles = reader.missingFiles
     }
 }
