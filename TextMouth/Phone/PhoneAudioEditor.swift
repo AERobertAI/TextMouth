@@ -266,8 +266,9 @@ struct PhoneAudioEditorButton: Identifiable, Equatable, Sendable {
     let action: ShortcutAction
     /// The button's title now: "Undo Cut 2.5 Seconds".
     let title: String
-    /// What it does, as its hint: the Mac's hint without its keyboard
-    /// shortcuts, which few phones have a keyboard for.
+    /// What it does, and for an Undo or a Revert that can't, why: the Mac's
+    /// hint without its keys. The screen adds the keys that it takes, while
+    /// a hardware keyboard is connected (FR111).
     let hint: String
     /// Whether it can act now; a button that can't is dimmed.
     let isEnabled: Bool

@@ -5,11 +5,12 @@ import XCTest
 @testable import TextMouth
 
 /// The keys the iPhone's menus and VoiceOver actions name with their commands
-/// (FR22): only while a hardware keyboard is connected, only the keys the
-/// screen takes, each with the command it does run, and following a changed
-/// or removed shortcut at once. The keyboard is the test's own, told of by
-/// the test's own notification center, and so is each store. The menus
-/// themselves are `ShortcutKeyNamesUITests`' to read.
+/// (FR22), and its audio editor's buttons in their hints (FR111): only while a
+/// hardware keyboard is connected, only the keys the screen takes, each with
+/// the command it does run, and following a changed or removed shortcut at
+/// once. The keyboard is the test's own, told of by the test's own
+/// notification center, and so is each store. The menus themselves are
+/// `ShortcutKeyNamesUITests`' to read.
 @MainActor
 final class PhoneShortcutKeysTests: XCTestCase {
     private let commandI = KeyBinding(key: "i", command: true)
@@ -62,6 +63,48 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(words(for: .moveBookUp, on: library), "Control + Command + R")
         XCTAssertNil(manager.updateBindings(for: .moveBookUp, to: []))
         XCTAssertNil(words(for: .moveBookUp, on: library))
+    }
+
+    /// The hint of a button of the audio editor ends with the keys its screen
+    /// takes, and follows a changed key, a removed one, and the keyboard
+    /// (FR111). A command that only the Mac has a key for says what it does
+    /// and no more: no key without Command or Control selects, marks or edits
+    /// here, and Escape is iOS's.
+    func testTheAudioEditorsHintsEndWithTheKeysItTakes() {
+        let center = NotificationCenter()
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: center)
+        let manager = makeManager("editor-hints")
+        let editor = screen(.audioEditor, PhoneShortcuts.editor)
+        let commands = PhoneAudioEditorButtons.commandLists.flatMap(\.actions)
+        /// The hint of `action`'s button now, while the button can act.
+        func hint(_ action: ShortcutAction) -> String {
+            editor.namedKeys(of: manager, on: keyboard).hint(AudioEditorWording.explanation(of: action), naming: action)
+        }
+        /// The commands whose hints name no key now, in the screen's order.
+        func withoutKeys() -> [ShortcutAction] { commands.filter { hint($0) == AudioEditorWording.explanation(of: $0) } }
+
+        let theMacsAlone: [ShortcutAction] = [
+            .editorMarkIn, .editorMarkOut, .editorSelectToPreviousPause, .editorSelectToNextPause, .editorSelectChapter,
+            .editorClearSelection, .editorAddMarker, .editorTrimToSelection, .editorInsertSilence, .editorInsertChapter,
+            .editorApplyFilter, .editorPunchIn,
+        ]
+        XCTAssertEqual(withoutKeys(), theMacsAlone)
+        XCTAssertEqual(hint(.editorPlayPause), "Plays from the cursor, or pauses. Shortcuts: Space or K.")
+        XCTAssertEqual(hint(.editorGoToTime), "Moves the cursor to a time you type. Shortcut: G.")
+        XCTAssertEqual(hint(.editorCopy), "Copies the selection for Paste. Shortcut: Command + C.")
+        XCTAssertEqual(hint(.editorCut), "Cuts the selection out, and keeps it for Paste. Shortcut: Command + X.", "Delete is the Mac's")
+
+        XCTAssertNil(manager.updateBindings(for: .editorCopy, to: [controlCommandR]))
+        XCTAssertEqual(hint(.editorCopy), "Copies the selection for Paste. Shortcut: Control + Command + R.")
+        XCTAssertNil(manager.updateBindings(for: .editorCopy, to: []))
+        XCTAssertEqual(hint(.editorCopy), "Copies the selection for Paste.")
+
+        center.post(name: .GCKeyboardDidDisconnect, object: nil)
+        XCTAssertTrue(waitUntil { !keyboard.isConnected })
+        XCTAssertEqual(withoutKeys(), commands)
+        center.post(name: .GCKeyboardDidConnect, object: nil)
+        XCTAssertTrue(waitUntil { keyboard.isConnected })
+        XCTAssertEqual(withoutKeys(), commands.filter { theMacsAlone.contains($0) || $0 == .editorCopy })
     }
 
     // MARK: - Which Key Runs a Command

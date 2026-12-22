@@ -154,7 +154,8 @@ extension AudioEditorModel {
 
     /// What `action`'s button's hint says: what it does, its shortcuts, and,
     /// for an Undo that can't, why. Without `namingShortcuts` the shortcuts
-    /// are left out, as on the iPhone's screen, which has no keys for them.
+    /// are left out, for the iPhone's screen, which takes fewer of them and
+    /// names those itself (`View.accessibilityHint(_:naming:)`).
     func hint(for action: ShortcutAction, namingShortcuts: Bool = true) -> String {
         let hint = namingShortcuts
             ? AudioEditorWording.hint(for: action, bindings: bindings(for: action))

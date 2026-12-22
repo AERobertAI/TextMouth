@@ -395,6 +395,17 @@ final class ShortcutKeysTests: XCTestCase {
         XCTAssertTrue(rows.text.contains("PhoneMenuItem(command.title, shortcut: shortcut(of: command)"))
     }
 
+    /// The iPhone's audio editor hints each of its buttons with its screen's
+    /// keys, and dims a button outside that hint, so a dimmed one names none
+    /// (FR111). Only VoiceOver tells a test a hint there, in a run of
+    /// `ShortcutKeyNamesUITests` sent by hand, so this reads the app's source.
+    func testTheIPhonesAudioEditorHintsItsButtonsWithTheirKeys() throws {
+        let editor = try XCTUnwrap(try AppSourceFile.all().first { $0.path == "Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift" })
+        XCTAssertTrue(editor.text.contains(
+            ".accessibilityHint(button.hint, naming: button.action)\n        .disabled(!button.isEnabled)\n"
+        ))
+    }
+
     // MARK: - Helpers
 
     /// A shortcut manager with the default keys, from a preferences store of
