@@ -203,9 +203,13 @@ final class PhoneFeedDeletionTests: XCTestCase {
         reader.isWhereAmISpeaking = true
         await assertStaysOpen("while Where Am I? spoke")
         reader.isWhereAmISpeaking = false
+
+        // The episode is a second long, so no wait comes between the skip back, which plays it again, and the pause.
         reader.performSkip(unit: .seconds15, forward: false)
         XCTAssertTrue(reader.audioPlaybackService.isPlaying, "the skip back did not play the last minute again")
-        await assertStaysOpen("as its last minute played again")
+        episode.model.path = []
+        XCTAssertFalse(reader.hasClosed, "the reader closed as its last minute played again")
+        episode.model.showReader()
         reader.pause(playingPauseSound: false)
         await assertStaysOpen("while paused in its last minute")
 
