@@ -2996,11 +2996,16 @@ mark_cell(widechar mark) {
 	return 0;
 }
 
-/* Whether a word begins after `c` as after a space: a hyphen, a dash, a slash, or an opening bracket or quotation mark. */
+/*
+ * Whether a word begins after `c` of print: a blank, a hyphen, a dash, a slash,
+ * or an opening bracket or quotation mark. The cells don't tell, for liblouis
+ * writes no blank beside a dash: "on -- .cat" is ⠕⠝⠤⠤⠨⠉⠁⠞.
+ */
 static int
 begins_word(widechar c) {
-	return c == '-' || c == '/' || c == '(' || c == '[' || c == '{' || (c >= 0x2010 && c <= 0x2015) || c == 0x2018 ||
-			c == 0x201C;
+	int is_blank = c <= ' ' || c == 0xA0 || (c >= 0x2000 && c <= 0x200A);
+	int is_dash = c == '-' || (c >= 0x2010 && c <= 0x2015);
+	return is_blank || is_dash || c == '/' || c == '(' || c == '[' || c == '{' || c == 0x2018 || c == 0x201C;
 }
 
 /*
@@ -3067,8 +3072,7 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 			put_mark(print, count, emphasis->contracted, is_inside, t, piece, &out);
 		/* A sign of computer braille has two cells, which two characters may have brought. */
 		touches_computer_braille(out.cells, written > 0 ? written - 1 : 0, out.count, &in_computer);
-		is_inside = out.count > 0 && out.cells[out.count - 1] != CELL_BLANK && !begins_word(print[piece.i]) &&
-				(is_inside || is_word || is_print_digit(print[piece.i]));
+		is_inside = !begins_word(print[piece.i]) && (is_inside || is_word || is_print_digit(print[piece.i]));
 	}
 	put_cells(&out, t->chars, piece.start, t->length);
 	free(t->chars);

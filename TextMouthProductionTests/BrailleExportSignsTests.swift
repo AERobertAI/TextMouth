@@ -173,13 +173,16 @@ final class BrailleExportSignsTests: XCTestCase {
     }
 
     /// A web address stays in computer braille, from ⠸⠬ to ⠸⠱ and with its own cells for the marks. A mark that begins a
-    /// word stays as liblouis writes it, after a hyphen or a slash too, where ⠲ would be "dis".
+    /// word stays as liblouis writes it, after a dash, a hyphen, or a slash too, where ⠲ would be "dis". liblouis writes no
+    /// blank beside a dash, so the print has to tell where a word begins.
     func testWebAddressesAndAMarkBeforeAWordStay() throws {
         let prints = ["www.boat.org", "See www.x.org/a.b for p.12.", ".NET"]
         XCTAssertEqual(try written(prints, contracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: = P4#AB4", ".,,NET"])
         XCTAssertEqual(try written(prints, uncontracted), ["_+WWW.BOAT.ORG_:", ",SEE _+WWW.X.ORG/A.B_: FOR P4#AB4", ".,,NET"])
         for table in [contracted, uncontracted] {
-            try assertWrites([("cat-.dog", "CAT-.DOG"), ("cat/.dog", "CAT_/.DOG")], table)
+            try assertWrites(
+                [("on -- .hello", "ON--.HELLO"), ("x/.hello", ";X_/.HELLO"), ("cat-.dog", "CAT-.DOG"), ("(.dog)", "7.DOG7")], table
+            )
         }
     }
 
