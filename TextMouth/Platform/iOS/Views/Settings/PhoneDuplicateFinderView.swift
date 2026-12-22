@@ -108,9 +108,7 @@ struct PhoneDuplicateFinderView: View {
             Button(Words.cancelTitle, role: .cancel) {}
             Button(RecentlyDeletedWording.remove, role: .destructive) { delete(removal) }
         } message: { removal in
-            Text(DuplicateRemoval.question(
-                for: removal.wording, emptying: removal.emptied, syncIsOn: SyncCenter.shared.status.isOn
-            ))
+            Text(removal.question)
         }
         // Reading the books' ISBNs can take a while, and the button that says so dims.
         .onChange(of: finder.isLoadingISBNs) { _, isLoading in

@@ -729,9 +729,7 @@ struct DuplicateFinderView: View {
             }
             Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
         } message: { removal in
-            Text(DuplicateRemoval.question(
-                for: removal.wording, emptying: removal.emptied, syncIsOn: SyncCenter.shared.status.isOn
-            ))
+            Text(removal.question)
         }
     }
 

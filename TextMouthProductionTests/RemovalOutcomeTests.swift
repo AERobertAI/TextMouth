@@ -416,6 +416,31 @@ final class RemovalOutcomeTests: XCTestCase {
         XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
     }
 
+    /// The question says that the other devices lose the books too only while
+    /// sync is on, so an answer to it stands only for the sync it named.
+    func testNothingGoesOnceSyncChangedDuringTheQuestion() throws {
+        for wasOn in [false, true] {
+            let copies = try identicalBooks(2, titled: "Edition")
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            var said: [String] = []
+            var syncIsOn = wasOn
+            let finder = DuplicateFinderModel(library: library, sayOutcome: { said.append($0) }, syncIsOn: { syncIsOn })
+            recordingAnnouncements { finder.performScan() }
+            finder.selectedForRemoval = [try XCTUnwrap(copies.last).id]
+            finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+            let pending = try XCTUnwrap(finder.pendingRemoval)
+            XCTAssertEqual(pending.question.contains("deleted on your other devices"), wasOn, pending.question)
+
+            syncIsOn.toggle()
+            finder.confirm(pending)
+
+            XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
+            XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+            XCTAssertEqual(finder.selectedForRemoval.count, 1, "the selection stays, to be asked about again")
+        }
+    }
+
     /// A book that couldn't be deleted keeps its check, to be tried again,
     /// as long as the new scan still lists it. Other criteria start over:
     /// what they match hasn't been looked at.

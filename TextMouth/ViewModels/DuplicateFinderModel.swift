@@ -10,12 +10,19 @@ import TextMouthParsers
 @MainActor
 final class DuplicateFinderModel: ObservableObject {
     /// A removal waiting for confirmation: the books it captured when it was
-    /// requested, the groups it leaves without a book, and the words of the
-    /// question.
+    /// requested, the groups it leaves without a book, the words of the
+    /// question, and whether sync was on, which takes the books from the
+    /// other devices too.
     struct PendingRemoval {
         let bookIDs: Set<UUID>
         let emptied: [DuplicateGroup]
         let wording: RemovalWording
+        let syncIsOn: Bool
+
+        /// The question's message.
+        var question: String {
+            DuplicateRemoval.question(for: wording, emptying: emptied, syncIsOn: syncIsOn)
+        }
     }
 
     /// The criteria checked.
@@ -46,16 +53,25 @@ final class DuplicateFinderModel: ObservableObject {
     private let library: LibraryViewModel
     /// Says what a removal did.
     private let sayOutcome: (String) -> Void
+    /// Whether sync is on now.
+    private let syncIsOn: () -> Bool
     /// The ISBNs read so far, of the books whose rows have none.
     private var isbnCache = DuplicateISBNCache()
 
     /// A finder over `library`.
-    /// - Parameter sayOutcome: Says what a removal did: at once on the Mac;
-    ///   the iPhone waits until its question has closed, which would cut the
-    ///   words off.
-    init(library: LibraryViewModel, sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announce($0) }) {
+    /// - Parameters:
+    ///   - sayOutcome: Says what a removal did: at once on the Mac; the
+    ///     iPhone waits until its question has closed, which would cut the
+    ///     words off.
+    ///   - syncIsOn: Whether sync is on now; a test gives its own.
+    init(
+        library: LibraryViewModel,
+        sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announce($0) },
+        syncIsOn: @escaping () -> Bool = { SyncCenter.shared.status.isOn }
+    ) {
         self.library = library
         self.sayOutcome = sayOutcome
+        self.syncIsOn = syncIsOn
     }
 
     // MARK: - The Criteria
@@ -212,7 +228,9 @@ final class DuplicateFinderModel: ObservableObject {
         let bookIDs = Set(books.map(\.id))
         switch DuplicateRemoval.firstStep(removing: books, preferences: preferences) {
         case .confirm(let wording):
-            pendingRemoval = PendingRemoval(bookIDs: bookIDs, emptied: emptiedGroups(by: bookIDs), wording: wording)
+            pendingRemoval = PendingRemoval(
+                bookIDs: bookIDs, emptied: emptiedGroups(by: bookIDs), wording: wording, syncIsOn: syncIsOn()
+            )
         case .removeNow:
             // No question names the groups left without a book. The list does, and it still shows a copy that a sync took.
             let listed = Set(scanResults.flatMap(\.books).map(\.id))
@@ -231,8 +249,14 @@ final class DuplicateFinderModel: ObservableObject {
         DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: Set(library.library.books.map(\.id)))
     }
 
-    /// Removes the books the question asked about, once the answer is yes.
+    /// Removes the books the question asked about, once the answer is yes. It
+    /// was given for what the question said of the other devices, so nothing
+    /// goes once sync has gone on or off since, as in the Library's Edit Mode.
     func confirm(_ removal: PendingRemoval) {
+        guard removal.syncIsOn == syncIsOn() else {
+            finish(with: .failure(RemovalText.libraryChanged))
+            return
+        }
         remove(removal.bookIDs, emptying: removal.emptied)
     }
 
