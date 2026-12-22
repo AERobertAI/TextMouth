@@ -165,8 +165,9 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - The question stays open, nothing has changed, and the reason appears above its buttons, which VoiceOver reads as "Error: " and the sentence, and speaks once as it appears.
 - Once the cause is gone, choose Replace Existing again.
 - With X the title of the existing copy, the sentences are:
-  - Open in a reader: "“X” is open in a reader.
+  - Open in a reader, on the Mac: "“X” is open in a reader.
     Close it, then choose Replace Existing again."
+    On the iPhone, Replace Existing closes the book itself and saves your place, and its hint ends with "“X” stops playing." while the book plays.
   - Being transcribed: "“X” is being transcribed, and replacing it now would lose the transcript.
     Wait until the transcription ends, or cancel it, then choose Replace Existing again."
   - Being exported: "“X” is being exported, and replacing it now would stop the export.

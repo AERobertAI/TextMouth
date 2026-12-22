@@ -30,7 +30,7 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
 - Markdown (.md, .markdown): text, headings, lists, tables, emphasis, and pages where it holds page lines; iPhone: yes; Well tested.
 - Plain text (.txt): text in any common encoding, which TextMouth recognizes or lets you choose, and pages from form feeds; no headings; iPhone: yes; Tested with real files.
 - PDF (.pdf): text, headings from the PDF's outline and font sizes, pages with the PDF's page labels, and recognized text for a scanned page; iPhone: yes; Tested with made samples.
-- SSML (.ssml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
+- SSML (.ssml, or .xml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
 - Picture (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff): the words on the page, found by text recognition, with a chapter for each page of a TIFF that has text; iPhone: yes; Tested with made samples.
 - Comic book archive (.cbz): the words on each picture, a chapter for each page, with the title, writer, and cover titles of its ComicInfo.xml; iPhone: yes; Tested with made samples.
 - Comic book archive (.cbr, a RAR archive of pictures): the same, with a password when it has one; iPhone: yes; Tested with made samples.
@@ -178,7 +178,7 @@ A caption file chosen alone is a book of its own: its words, without the times (
 - WebVTT (.vtt): timed text, with its speakers; as a book, its words; iPhone: yes; Tested with made samples.
 - SubRip (.srt): timed text; as a book, its words; iPhone: yes; Tested with made samples.
 - LRC (.lrc): timed lines; as a book, its words; iPhone: yes; Tested with made samples.
-- TTML (.ttml, .dfxp, .itt), with IMSC's text profile: timed text, with its speakers; as a book, its words; iPhone: yes; Tested with made samples.
+- TTML (.ttml, .dfxp, .itt, or .xml), with IMSC's text profile: timed text, with its speakers; as a book, its words; iPhone: yes; Tested with made samples.
 - Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: not checked; Tested with made samples.
 - TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later and on the iPhone, by the same code; Tested with made samples.
@@ -217,7 +217,7 @@ Each refusal names the file and says what to do next (see [Adding books](import-
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
 - For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
-- An .xml file that is not a DTBook, Word 2003 XML, or a PEF file; and a file with no text to read.
+- An .xml file that is not a DTBook, Word 2003 XML, PEF, TTML, or SSML file; and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Adding books](import-progress-and-errors.md)).

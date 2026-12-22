@@ -54,7 +54,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   The previous source file is discarded.
   A page is compared with the book's own copy read the same way.
 - A text book open in a reader is reloaded in place, read again as Redo Text Extraction reads an open book (`reloadInPlace`, `Book.reloadsInPlace`).
-  An audiobook open in a reader, a book being transcribed or exported, and a book while storage work is held or its text is read again, wait (`webReloadRefusal(of:)`).
+  A book being transcribed or exported, and a book while storage work is held or its text is read again, wait (`webReloadRefusal(of:)`).
+  So does an audiobook open in a reader on the Mac.
+  The iPhone closes its reader once a changed copy is here (`replaceBook`, B192).
 - Logged: WEB_RELOADED for a changed copy, and WEB_RELOAD_KEPT, with the reason, for one kept.
 - Reload from Web is also in the Library's and the reader's Book menus, a Library row's menu and VoiceOver actions on the Mac, and the iPhone's Book Actions, offered by one rule (`Book.offersWebReload`: a web address, and no feed's item).
   A menu asks nothing, so a doubtful copy is given up and the listener hears why.

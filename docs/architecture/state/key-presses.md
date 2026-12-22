@@ -21,6 +21,8 @@ Key presses: which action a key press is, single or double, and the keys a text 
   - whether text input has the keyboard, and whether it is a held key's repeat.
 
   A press has no kind (nil, so no shortcut matches) over an audio editor (pressKind(window:sheetParent:)), and in the Search Library window or a sheet over it; with no key window the kind is .other.
+  An Open or Save panel and an alert are a kind of their own, `panelOrAlert` (`isPanelOrAlert(_:)`: an "NSSavePanel", or a window whose delegate is an "NSAlert", as SwiftUI's alerts have).
+  No scope reaches it, so every key there is the panel's, and a recorder and Try a Double Press leave it its keys too (B170).
 
 ### How the dispatcher reads a press
 <!-- id: key-press-dispatcher; keys: Press, Trigger, PressTimer, Index, double press, escalates, singleWaits, text field keys; src: TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift -->
@@ -82,7 +84,8 @@ The import overlay is unmarked too, so Escape never cancels an import.
   Nor is it one of `dialogKeys`, or a key of an action that takes Shift along.
 - A dimmed item names no key.
 - The menus that belong to one kind of window take their keys from `menuKeys(in:front:)`.
-  It gives none unless that window is in front and has the keyboard (`FrontWindowKind.kindWithKeyboard`), so none while an alert or an Open panel has it.
+  It gives none unless that window is in front (`FrontWindowKind.kind`: the key window's kind, or the main window's while none is key).
+  So it gives none while an alert, an Open or Save panel or another window has the keyboard.
 - Context menus and VoiceOver actions read their window's keys from the environment, as `shortcutKeys`, which `View.namesShortcutKeys(of:in:)` puts on the window's root.
   `VoiceOverAction` says them after the action's name.
 - `View.accessibilityHint(_:naming:)` ends a button's hint with its keys, as the iPhone's audio editor does (FR111).

@@ -106,11 +106,11 @@ DuplicateReplacement (Services/DuplicateReplacement.swift) decides what the new 
 - the metadata the user edited by hand (Book.HandEdits, keepHandEditedMetadata(of:)); and,
 - for two books of one kind (areSameKind: both audiobooks, or both read from their text, a DAISY book among them, since BookFormat.isAudio tells them apart), the book's own settings (Book.hasOwnSettings, takeOwnSettings(of:)) and its places (carriedPlaces).
 
-A text book's places are moved from the old text to the new one by the words they were saved by where the two texts differ (PlaceRelocator.relocate(_:from:to:movedAt:)).
+A text book's places are moved from the old text to the new one by the words they were saved by where the two texts differ (PlaceRelocator.relocate(_:from:to:)).
 They move so only from an old text that is the text they were saved in, the content.md TextMouth last wrote or took, whose digest the record keeps (holdsTextOfPlaces, as Edit Text moves places only then).
-From a save no edit took, or when the old text cannot be read, they are found in the new text by their words alone (PlaceRelocator.relocate(_:within:movedAt:)), and a place nothing finds stays as it was saved.
+From a save no edit took, or when the old text cannot be read, they are found in the new text by their words alone (PlaceRelocator.relocate(_:within:)), and a place nothing finds stays as it was saved.
 PLACES_RELOCATED is logged when any moved.
-An audiobook's places count time in its recording (P08) and follow the new chapter list (movedAudioPlaces(_:from:to:at:)):
+An audiobook's places count time in its recording (P08) and follow the new chapter list (movedAudioPlaces(_:from:to:)):
 - the same list leaves them;
 - a book of tracks, one track to a chapter with every old track among the new copy's, moves each place to its track at the same time into it, a skipped heading with it (TrackPlaces.moved);
 - any other list moves each place through time on the recording (PlaceClock) to the new chapter that holds the time where its old chapter starts plus its offset's time, never held to that chapter's end, and its skipped headings wait, naming no heading, since another chapter list does not keep them.
@@ -126,9 +126,10 @@ Who may write it: LibraryViewModel.replaceExisting(with:of:), which answerImport
 It finds the library's copy that matches now (duplicateMatch(for:)), which an earlier answer may have changed since the question arose, and adds the new copy as Keep Both does (keep(_:of:)) when none matches.
 It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
 - while another operation holds the library's storage work (StorageBoundary.shared.heldFor: .storageBusy, as a folder edit does while it moves packages off the main thread, when the replacement would carry nothing from a package moved meanwhile and write its record into the old package's new place);
-- while the copy is open in a reader, being transcribed, or being exported, the uses a deletion of a feed's download refuses (.inUse, FeedBookUse.refusal(of:doing:retry:), whose clause names the action);
+- while the copy is being transcribed or exported, uses a deletion of a feed's download refuses too (.inUse, FeedBookUse.refusal(of:doing:retry:), whose clause names the action);
 - while its audio is edited in the audio editor or saved from it (.audioBeingEdited, AudioEditActivity.isBeingEdited);
-- while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:), and is asked last, since a re-read ends by itself in a moment);
+- while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:));
+- while it is open in a reader (.inUse again), asked last of what the library knows: the iPhone, where nothing on screen closes a played book, closes its reader once nothing else refuses, and the place is saved (`refusalOnceReaderCloses(of:)`, B192);
 - and when the old package or a file carried over is only in the cloud (.filesInCloud), which a replacement never downloads.
   While sync is on, `OldPackage.pointerForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
   Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.

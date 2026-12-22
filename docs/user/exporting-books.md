@@ -67,6 +67,7 @@ Choose Folder… chooses another, and its New Folder button makes one; TextMouth
 One book's items go straight into the folder, except its tracks, or a DAISY book's loose files, which go into a folder named after the book: tracks are numbered in the order the book plays them and named for their chapters, as in "01 - The Harbour.mp3".
 Several books get a folder each.
 A name already in use gets a number, as in "Moby-Dick - Text 2.md", so nothing is ever replaced.
+A long title is cut at a whole letter, and a letter keeps at most 31 accents, so that any disk takes the name.
 Each file, whether copied, plain text, or converted, is made first in a scratch folder, on the same disk as the folder you chose when the Mac provides one there, and moved into that folder only once it is whole, never over a file that is already there.
 So an export never replaces or removes a file that was already in the folder, and the folder never holds a half-written file, even after Stop or a failure.
 

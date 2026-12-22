@@ -225,7 +225,8 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 - When the page now holds far less text than your copy, or looks like a sign-in or error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
 - A text book open in a reader is reloaded there, and the reader reads the new text.
-  An audiobook open in a reader, and a book being transcribed or exported, wait until they are free.
+  A book being transcribed or exported waits until it is free.
+  So does an audiobook open in a reader on the Mac; the iPhone closes it once there is a changed copy, and saves your place.
 - A Reload pop-up chooses how often TextMouth reloads the book by itself while it runs.
   Its choices are Only when I ask, Every hour, Every 6 hours, Every 12 hours, Every 24 hours, and Weekly; the first is the default.
   Its hint is "How often TextMouth reloads the book from the web while it runs".

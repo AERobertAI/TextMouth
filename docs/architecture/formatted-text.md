@@ -17,7 +17,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - An audiobook shows plain text whatever the choice (`shown(forAudiobook:)`).
   The Mac's switching key and the iPhone's button still answer, saying "Plain text".
 - The Mac's `ReaderBookContent` (`ReaderView.swift`) draws the text shown and answers the four commands, each posted as a notification that `ReaderViewModel.acceptsCommand` routes to the reader of the window it came from.
-  `ViewCommands` (`MenuCommands.swift`) is the View menu's Show Text As, disabled unless the focused window sets `readerShowsBookText`.
+  `ViewCommands` (`MenuCommands.swift`) is the View menu's Show Text As, disabled unless the focused window sets `readerShowsBookText`, and while a panel or an alert has the keyboard.
 - The iPhone's `PhoneReaderView.bookText` draws the same three, and `PhoneReaderControls.textShown` shows plain text in place of formatted while the book loads or is locked.
   `PhoneReaderModel.showTextTheNextWay` is the button: `BookContentMode.next` cycles plain, formatted, hidden.
   While the text is hidden, `PhoneReaderControl.screen(timerRuns:textHidden:)` leaves Book content out and the button stays.

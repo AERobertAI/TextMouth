@@ -57,6 +57,7 @@ The list's cloud commands.
   Downloads start in three ways, each downloading its books one at a time and recording each one's progress and how it ended: Download Now; Keep on This Mac, for the books it keeps that are in the cloud; and the refresh that finds kept books only in the cloud.
   Each says and logs what its DownloadOrigin calls for.
   Remove Download refuses a book open in a reader or kept on this Mac without asking the storage (BookCloudError.bookIsOpen and .keptOnThisMac), the storage refuses one with changes not uploaded, and a second request for a book under way does nothing.
+  On the iPhone (`closesReaders`) a book open when the command is given has its reader closed instead, by the last look before its files go (`finalCheck`, B192), so a book that stays plays on.
   The storage also refuses unless the sync service proves the cloud's copy (BookCloudError.cloudCopyNotProven(CloudCopyDoubt), from CloudItemStatus.cloudCopyDoubt, read for each downloaded file the removal would remove):
   - an upload state not given counts as not uploaded (.uploadNotReported);
   - then an upload error (.uploadFailed) and a conflict (.inConflict);
