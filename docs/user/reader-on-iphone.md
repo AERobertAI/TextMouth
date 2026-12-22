@@ -52,16 +52,22 @@ The iPhone has no Open the next book in, and the Mac's choices, the Playback tab
 An iPhone app shows one reader's screen and has no windows to choose between, so the next book always shows in place.
 
 ## Book content
-<!-- id: iphone-reader-book-content; keys: text area, highlight, follow, scroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift -->
+<!-- id: iphone-reader-book-content; keys: text area, highlight, follow, scroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift -->
 
 Book content is one element holding the passage at the reading place, so one swipe passes the whole text.
 VoiceOver's rotor moves through it by line, word, and character.
 It is the main area of the screen, about twelve lines by default (see Settings for the reader, below) and never more than 55% of the height, so Play is on the first screen at any text size.
+For an audiobook it holds the transcript, once there is one, from the sentence being heard.
 
+- With the book paused, a double tap on the text plays from where a braille display's routing key or the Sentences rotor last put you in it, or else from its start.
+- A three-finger swipe turns a page, and with the book paused the place moves with it.
+  In a transcript, both go to the time the sentence there was heard.
 - The sentence being spoken has a yellow background, for sight; it changes nothing VoiceOver reads and moves no focus.
 - While the book plays, the highlight moves with the speech once a second and the text scrolls to keep it in view.
   It holds still while VoiceOver's focus is in the text, unless Move VoiceOver to the spoken paragraph is on (see Settings for the reader, below), and for 5 seconds after you scroll the text with a finger.
 - While the book plays, a new passage replaces the text about every 10 seconds, under the same rules.
+- A text changed while the book is open, as by Edit Text… or a cleanup of its transcript, shows at once, or, while VoiceOver's focus is in the text, as soon as it leaves.
+
 
 ## Book Actions and the Sleep Timer
 <!-- id: iphone-reader-book-actions; keys: menu, Sleep Timer, Reset Timer, Cancel Timer, shake, Search in Book, Voice, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift -->
@@ -104,14 +110,14 @@ It is the main area of the screen, about twelve lines by default (see Settings f
   A timer you cancelled is not restarted by a shake.
 
 ## The editor
-<!-- id: iphone-file-editor; keys: Edit Text…, Edit Manifest…, Edit Interface Text…, Save, Cancel, Discard your changes?, too large, text field; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneFileEditorWording.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorView.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift -->
+<!-- id: iphone-file-editor; keys: Edit Text…, Edit Manifest…, Edit Interface Text…, Edit Rules…, Save, Cancel, Discard your changes?, too large; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneFileEditorWording.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorView.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift, TextMouth/Phone/PhoneCleanupRulesEditing.swift -->
 
-The Mac opens a book's text, a book's manifest, and your own interface lines in another app and reads back what you save.
-No iPhone app can edit another app's file and hand it back, so the iPhone has one editor of its own for the three, which covers the screen until you save or cancel.
-Edit Text… and Edit Manifest… are in the reader's Book Actions menu and among a book's row's commands in the Library, after Export…; Edit Interface Text… is in Settings.
+The Mac opens a book's text, a book's manifest, your own interface lines, and your cleanup rules in another app and reads back what you save.
+No iPhone app can edit another app's file and hand it back, so the iPhone has one editor of its own for the four, which covers the screen until you save or cancel.
+Edit Text… and Edit Manifest… are in the reader's Book Actions menu and among a book's row's commands in the Library, after Export…; Edit Interface Text… is in Settings, and Edit Rules… in the Clean Up Transcript sheet.
 When the editor closes, VoiceOver's focus returns to where you opened it: Book Actions, the book's row, or the button.
-- VoiceOver passes, in order: the title, which names what you edit ("Text of" or "Manifest of" and the book's title, or "Interface Text"); Cancel; Save; a note, when there is one; and the text, a text field labeled "Text".
-- The text field types what you type: no autocorrection, no capitals of its own, and straight quotation marks and plain hyphens, since a manifest and the interface text are JSON.
+- VoiceOver passes, in order: the title, which names what you edit ("Text of" or "Manifest of" and the book's title, "Interface Text", or "Cleanup Rules"); Cancel; Save; a note, when there is one; and the text, a text field labeled "Text".
+- The text field types what you type: no autocorrection, no capitals of its own, and straight quotation marks and plain hyphens, since a manifest, the interface text, and the rules are JSON.
 - The book that plays is paused as the editor opens, and stays paused.
 - The first time you edit a book's text, and the first time you edit a manifest, the note is the Mac's explanation of what the file holds and what saving does.
 - Save checks the text as the Mac checks a file you save.
@@ -127,7 +133,7 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
   A refused book text is also kept as a copy beside content.md, as on the Mac (see [Editing a book's text](editing-book-text.md)).
 - A text larger than 8 MB is not opened: VoiceOver says its size and the largest the editor takes.
 - What Edit Text… and Edit Manifest… do to a book is on [Editing a book's text](editing-book-text.md) and [Editing an imported book's manifest](audiobook-manifest.md#editing-an-imported-books-manifest).
-  Edit Interface Text… is on [Your own words for the interface](settings.md#your-own-words-for-the-interface).
+  Edit Interface Text… is on [Your own words for the interface](settings.md#your-own-words-for-the-interface), and Edit Rules… on [Transcribing an audiobook](transcribing.md#on-the-iphone).
 - Not on the iPhone: the Mac's Edit Text With… and Edit Manifest With…, which choose the app to edit in.
   The iPhone has one editor, so there is nothing to choose.
 

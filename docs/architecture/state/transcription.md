@@ -126,7 +126,7 @@ The iPhone's transcription (DR27): the Mac's presenter, center, service, and sto
   `FilePickerUITests` opens and closes each picker in one run of the app.
   The alert is `PhoneTranscriptionAlert`: the notice first, then the deletion's question, then the replacement's.
 - Who may write it: a Library row's action and the reader's Book Actions, through `perform(_:in:from:)` and `chooseTranscriptFile(for:from:)`.
-  `PhoneLibraryOffer.bookCommands` offers `LibraryAudioCommand.commands(for:isTranscribed:)` less Clean Up; `PhoneBookActionCommand` offers Transcribe or Retranscribe, Attach, and Delete in the Mac's Book menu's order.
+  `PhoneLibraryOffer.bookCommands` offers `LibraryAudioCommand.commands(for:isTranscribed:)`; `PhoneBookActionCommand` offers Transcribe or Retranscribe, Attach, [Clean Up](transcript-cleanup.md#clean-up-transcript-on-the-iphone), and Delete in the Mac's Book menu's order.
   An offer accepted after an import (`PhoneImportQuestion`, whose Transcribe answers `.transcribe`) is kept until the question's sheet has closed and no other question waits (`showAcceptedOffer(in:questionWaiting:)`).
 - **The continued task.**
   The hub hears `TranscriptionJobCenter.current` as it is set, inside the press of Transcribe, and asks `PhoneExportTasking` for the system's task there, since iOS wants a person's action.

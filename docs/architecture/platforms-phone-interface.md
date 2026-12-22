@@ -34,7 +34,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   The start and quarter announcements get no retry.
 
 ## Book content: PhonePassagePolicy
-<!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Move VoiceOver to the spoken paragraph, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift -->
+<!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Move VoiceOver to the spoken paragraph, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Phone/PhoneReaderSnapshot.swift, TextMouthiOSTests/PhoneBookTextViewTests.swift -->
 
 - `PhonePassagePolicy` decides what passage Book content holds and when it changes.
   It is a plain type, so the Mac's tests cover every rule.
@@ -61,7 +61,16 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - A move made while the book plays does not swap the text under a reader who has focus on it, unless Move VoiceOver to the spoken paragraph (once Follow in Braille) is on; both kinds of text read it from `FormattedTextFollowPolicy.movesVoiceOverPreference`.
     Paused, a move always shows.
   - The ten-second tick follows the book only while it plays and Book content has no focus, or Move VoiceOver to the spoken paragraph is on.
+  - A pause, and a text replaced while the book is open (edited, read again, or a transcript made, cleaned up, or deleted: `PhoneReaderSnapshot.textDigest`), change it only without focus.
+    Until focus leaves, the pages and places are those of the text VoiceOver is in (`PhoneBookTextView.shownContent`).
   - The book loading, focus leaving, and the listener's own request always change it.
+- An audiobook with a transcript shows the transcript, as on the Mac (`ReaderViewModel.shownText`).
+  - The passage begins at the transcript's own sentence (`transcriptSentenceStart`), since captions may have no mark at a sentence's end.
+  - Its place counts time, so a page turned and Listen from Here go to the time the sentence there was heard (`ReaderViewModel.cursor(atTextOffset:chapterIndex:of:in:)`).
+
+### Book content as one element
+<!-- id: phone-book-content-element; keys: one element, highlight, followInterval, tickPlan, height, SpokenSentencePolicy, touch scrolling; src: TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Phone/PhoneReaderControls.swift -->
+
 - Book content is one accessibility element (FR48), so a swipe passes the whole text; its rotor still moves by line, word, and character.
   - Its timer ticks each second (`followInterval`), and `tickPlan` says what a tick does: it asks for the 10-second refresh when due, and it moves the highlight when the place has moved.
   - The highlight is the sentence at the place (`SpokenSentencePolicy.spokenSentence`), as a background color only: nothing is posted to VoiceOver and no focus moves.

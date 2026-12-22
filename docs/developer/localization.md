@@ -115,7 +115,7 @@ Under hosted tests System is English with `en_US`, so the suite does not follow 
 - A test, or a title set that must read a line in another language, binds `InterfaceLanguage.$scopedLanguage.withValue("es") { … }`, or passes `language:` to `InterfaceText.line`, so nothing global changes.
 - A formatted number, size, date or time is written with the interface locale (`TextMouth/Base/InterfaceText/InterfaceFormatting.swift`), not with `Locale.current`, which keeps the launch's language after a live switch:
   - a whole number with `interfaceFormatted()`, and a field that holds one with `format: .interfaceNumber`, not `.number`;
-  - a file size with `interfaceFileSize()`, never `ByteCountFormatter`;
+  - a file size with `interfaceFileSize()`, never the system's own byte formatter;
   - a date with `interfaceFormatted(date:time:)`;
   - a clock time with `interfaceClock(tenths:)`, which keeps its colons in every language since Go to Time reads it back, and a length in words with `TimeFormatting.spoken`.
 - Never store a line in a `static let`: it keeps the language it was first read in (B150).
