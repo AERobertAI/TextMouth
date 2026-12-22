@@ -1114,10 +1114,14 @@ package enum BraillePageAnalyzer {
         /// until it has one: 0 for BANA's paragraph, and the first row's
         /// indent plus 2 for a list item (cell 3 for an item in cell 1).
         var runoverIndent: Int?
-        /// The mark a paragraph begins with, if its first word is one, and
-        /// whether its first row is its page's first (DR08).
+        /// The mark a paragraph begins with, if its first word is one (DR08).
         var mark: ItemMark?
+        /// Whether a paragraph's first row is its page's first (DR08).
         var beginsPage = false
+        /// Whether a paragraph may be the first after a list as well as the
+        /// list's next item: at a page's top nothing shows whether a blank row
+        /// came before it, and a paragraph begins further in than cell 1.
+        var mayFollowList: Bool { beginsPage && indent > 0 }
         var text: CellText
 
         init(headingLevel: Int?, indent: Int, text: CellText) {
@@ -1177,16 +1181,14 @@ package enum BraillePageAnalyzer {
         /// The depth of a list's item that begins where `paragraph` does.
         private static func depth(of paragraph: OpenBlock) -> Int { paragraph.indent / 2 + 1 }
 
-        /// Whether `paragraph` can be the next item of the list, by its margins.
-        ///
-        /// Nothing shows at a page's top whether a blank row came before it, so
-        /// a paragraph that begins there may come after the list. One of a
-        /// single row says too little to be an item, unless it has a mark.
+        /// Whether `paragraph` can be the next item of the list, by its
+        /// margins. One that may come after the list, and doesn't run over, is
+        /// an item only when it has a mark.
         func fits(_ paragraph: OpenBlock) -> Bool {
             guard hasListMargins, paragraph.indent.isMultiple(of: 2),
                   Self.depth(of: paragraph) <= (depths.last ?? 0) + 1 else { return false }
             guard let runoverIndent = paragraph.runoverIndent else {
-                return !paragraph.beginsPage || paragraph.mark != nil
+                return !paragraph.mayFollowList || paragraph.mark != nil
             }
             return runoverIndent == paragraph.indent + 2
         }
@@ -1309,7 +1311,7 @@ package enum BraillePageAnalyzer {
             if let level = block.headingLevel {
                 appendHeading(level: level, text: text)
             } else {
-                // At a page's top a paragraph that is no item of the list
+                // At a page's top, a paragraph that is no item of the list
                 // comes after it, as after a blank row.
                 if block.beginsPage, !stretch.fits(block) { endStretch() }
                 blocks.append(.paragraph(text: text))
@@ -1384,12 +1386,12 @@ package enum BraillePageAnalyzer {
         ///   list item does, in cell 3 for an item in cell 1, and a row in
         ///   cell 1 is then the next item. Rows are not told apart by length
         ///   here: few files fill every line, and BANA's paragraph begins
-        ///   its runovers in cell 1 whatever the row above holds. Only a
-        ///   row that could have fitted on the row above is the next item
-        ///   (DR08), and only where one of the items before it ran over as a
-        ///   list's does (and the paragraph is no page's first, which may
-        ///   come after the list), or where the row begins with the number,
-        ///   or the bullet, after the last one's in cell 1.
+        ///   its runovers in cell 1 whatever the row above holds. Two
+        ///   kinds of row are a list's next item all the same (DR08): one
+        ///   that begins with the number, or the bullet, after the last one's
+        ///   in cell 1; and, once an item has run over as a list's does, one
+        ///   that could have fitted on the row above, which no row of a
+        ///   paragraph could.
         /// - A row two cells further in than the paragraph's first row (or in
         ///   the cell its first runover was in) is a list item's runover when
         ///   it could not have fitted on the row above (`couldNotHaveFitted`),
@@ -1402,10 +1404,9 @@ package enum BraillePageAnalyzer {
         private func goesOn(_ row: Row, _ paragraph: OpenBlock, atPageTop: Bool) -> Bool {
             if row.indent == 0 {
                 guard (paragraph.runoverIndent ?? 0) == 0 else { return false }
-                let nextMark = (paragraph.indent == 0 ? paragraph.mark : stretch.lastTopMark)?.next
-                let isInList = stretch.hasRunover && !paragraph.beginsPage
-                    || nextMark != nil && nextMark == BraillePageAnalyzer.itemMark(of: row, in: book.cells)
-                return !isInList || couldNotHaveFitted(row)
+                if let last = paragraph.indent == 0 ? paragraph.mark : stretch.lastTopMark,
+                   BraillePageAnalyzer.itemMark(of: row, in: book.cells) == last.next { return false }
+                return !stretch.hasRunover || paragraph.mayFollowList || couldNotHaveFitted(row)
             }
             if atPageTop && paragraph.runoverIndent == nil { return false }
             let expected = paragraph.runoverIndent ?? paragraph.indent + 2

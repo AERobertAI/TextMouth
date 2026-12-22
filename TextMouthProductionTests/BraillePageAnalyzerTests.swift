@@ -788,19 +788,19 @@ final class BraillePageAnalyzerTests: XCTestCase {
     }
 
     /// Numbered items of one row each are a list's items too, with the items
-    /// of lists inside them (DR08). A paragraph that begins with a number goes on
-    /// over a row that begins with any but the next, as a sentence may end in
-    /// one, and over the next too where it could not have fitted on the row
-    /// above; and lines of verse under a numbered one go on.
+    /// of lists inside them, also after a row that fills its line (DR08). A
+    /// paragraph that begins with a number goes on over a row that begins with
+    /// any but the next, as a sentence may end in one, and one in cell 3 over
+    /// the next as well; and lines of verse under a numbered one go on.
     func testNumberedItemsOfOneRowAreItems() {
         let items = [(1, "#A4 APPLES4"), (1, "#B4 PEARS4"), (2, "#A7 GREEN4"), (3, "SOUR4"), (2, "#B7 RED4"), (1, "#C4 PLUMS4")]
         XCTAssertEqual(formattedStructure(items.map { row(2 * $0.0 - 2, $0.1) } + [rightAligned("#D")]).blocks,
                        items.map { item($0.0, $0.1) })
-        for indent in [0, 2] {
-            XCTAssertEqual(formattedStructure([row(indent, "#A4 AS 9 DOT"), row(0, "#D4 ,!N"), rightAligned("#A")]).blocks,
-                           [paragraph("#A4 AS 9 DOT #D4 ,!N")])
-            XCTAssertEqual(formattedStructure([row(indent, "#A4 " + filler(34 - indent)), row(0, "#B4 WWWW"), rightAligned("#A")]).blocks,
-                           [paragraph("#A4 " + filler(34 - indent) + " #B4 WWWW")])
+        XCTAssertEqual(formattedStructure([row(0, "#A4 " + filler(34)), row(0, "#B4 WWWW"), rightAligned("#A")]).blocks,
+                       [item(1, "#A4 " + filler(34)), item(1, "#B4 WWWW")])
+        for (indent, next) in [(0, "#D4"), (2, "#D4"), (2, "#B4")] {
+            XCTAssertEqual(formattedStructure([row(indent, "#A4 AS 9 DOT"), row(0, next + " ,!N"), rightAligned("#A")]).blocks,
+                           [paragraph("#A4 AS 9 DOT " + next + " ,!N")])
         }
         XCTAssertEqual(formattedStructure([row(0, "_4 APPLES"), row(0, "_4 PEARS"), rightAligned("#A")]).blocks,
                        [item(1, "_4 APPLES"), item(1, "_4 PEARS")])
@@ -825,6 +825,20 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(formattedStructure([row(0, "ONE"), row(2, "TWO"), row(4, "THREE"), rightAligned("#A")]).blocks,
                        ["ONE", "TWO", "THREE"].map(paragraph))
         XCTAssertEqual(formattedStructure(list + [row(4, "DEEP"), rightAligned("#A")]).blocks, (items + ["DEEP"]).map(paragraph))
+    }
+
+    /// A list of short items goes on over a page, whose top begins with one
+    /// in cell 1 (DR08). A paragraph in block style there, which runs over in
+    /// cell 1 too, ends the list on the page before it.
+    func testAListOfShortItemsGoesOnOverAPage() {
+        let page = [fillerRow(0, 39), row(2, "FIRST END"), row(0, "TWO"), rightAligned("#A")]
+        let items = [item(1, filler(39) + " FIRST END"), item(1, "TWO")]
+        func blocks(next: [String]) -> [BrailleBlock] {
+            BraillePageAnalyzer.structure(of: [page, next + [rightAligned("#B")]], formatted: true).blocks
+        }
+        XCTAssertEqual(blocks(next: [row(0, "THREE"), row(0, "FOUR"), row(2, "INSIDE")]),
+                       items + [item(1, "THREE"), item(1, "FOUR"), item(2, "INSIDE")])
+        XCTAssertEqual(blocks(next: [fillerRow(0, 39), row(0, "WWWW MORE")]), items + [paragraph(filler(39) + " WWWW MORE")])
     }
 
     /// A page's top shows no blank row, so a paragraph there ends the list on
