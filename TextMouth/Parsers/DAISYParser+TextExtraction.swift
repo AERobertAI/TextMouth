@@ -318,6 +318,12 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 separateWords()
             }
 
+        // A caption is a paragraph of its own, so its words never run into its
+        // picture's description (B194). A table's stands apart from the rows
+        // already, and a picture's in a cell stays in the cell's row.
+        case "caption":
+            separateCaption()
+
         // Structural containers — just pass through
         case "dtbook", "book", "frontmatter", "bodymatter", "rearmatter",
              "level1", "level2", "level3", "level4", "level5", "level6", "level",
@@ -502,6 +508,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 separateWords()
             }
 
+        case "caption":
+            separateCaption()
+
         case "line":
             markdown += "\n"
 
@@ -599,6 +608,13 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             }
         }
         lastOutputWasBlock = true
+    }
+
+    /// Begin or end a caption's paragraph, outside a table.
+    private func separateCaption() {
+        if includesPages, tableDepth == 0 {
+            ensureBlankLine()
+        }
     }
 
     /// Ensure the output ends with at least one newline

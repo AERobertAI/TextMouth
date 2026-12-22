@@ -103,6 +103,25 @@ final class DTBookPictureTests: XCTestCase {
         XCTAssertEqual(try reading(nested), "Charts\n\nNorth")
     }
 
+    // MARK: - Captions
+
+    /// A caption is a paragraph of its own beside its picture, so neither's
+    /// words run into the other's. A table's caption stands above the rows as
+    /// it did.
+    func testACaptionIsAParagraphOfItsOwn() throws {
+        let picture = "<img src=\"pier.png\" alt=\"A pier at dawn\"/>"
+        for (group, expected) in [
+            (picture + "<caption>The pier</caption>", "A pier at dawn\n\nThe pier"),
+            ("<caption>The pier</caption>" + picture, "The pier\n\nA pier at dawn"),
+            ("<img src=\"pier.png\" alt=\"\"/><caption>The pier</caption>", "The pier"),
+        ] {
+            XCTAssertEqual(try reading("<p>Ahead</p><imggroup>\(group)</imggroup><p>Astern</p>"), "Ahead\n\n\(expected)\n\nAstern")
+        }
+        XCTAssertEqual(
+            try reading("<table><caption>Sailings</caption><tr><td>Boat</td><td>Departs</td></tr></table>"), "Sailings\n\nBoat Departs"
+        )
+    }
+
     // MARK: - Helpers
 
     /// The Markdown of a DAISY 3 book whose one section holds `body`.
