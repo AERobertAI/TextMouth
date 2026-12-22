@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouthParsers
 
 /// Moving a book's places when its text is loaded, with no old text to diff
-/// with (T06's branch E, `PlaceRelocator.relocate(_:within:movedAt:)`): the
+/// with (T06's branch E, `PlaceRelocator.relocate(_:within:cells:)`): the
 /// places that stand cost only direct checks, the ones that do not are found
 /// by their saved words or guessed, and a reader's cursor is carried into an
 /// edited text as a reading position would be
@@ -15,10 +15,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
     /// A loaded book whose chapters' reading texts are `texts`, with
     /// `headings` (the mill book's by default).
     private func loaded(_ texts: [String], headings: [Heading]? = nil) -> DocumentContent {
-        let all = headings ?? MillBook.headings(of: texts)
-        return DocumentContent(title: "The Mill", author: "The Mill Society", chapters: texts.enumerated().map { index, text in
-            Chapter(title: "", text: text, headings: all.filter { $0.chapterIndex == index })
-        })
+        MillBook.loaded(texts, headings: headings)
     }
 
     /// The mill book with a paragraph put in before chapter I's second one.
@@ -38,8 +35,8 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
     }
 
     /// A reading position at `place` in the book `texts` (with its offset
-    /// across the book, and a time long before the tests' move date), with
-    /// its words captured there.
+    /// across the book, and a date of its own), with its words captured
+    /// there.
     private func position(at place: TextPlace, in texts: [String]) throws -> ReadingPosition {
         var position = ReadingPosition(
             chapterIndex: place.chapter,
@@ -92,7 +89,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
             skippedHeadings: [try SavedPlace.skip(of: try MillBook.heading(ofChapter: 2, in: book), in: book)],
             waitingSkippedHeadings: [waiting]
         )
-        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded(book), movedAt: SavedPlace.moveDate))
+        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded(book)))
     }
 
     /// A book with no places gives nil, and so does a place saved without
@@ -101,7 +98,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
     /// end; so do words that hold no word, which stand anywhere.
     func testPlacesWithNothingToFindThemByStayWhereTheyAre() throws {
         let content = loaded(MillBook.chapters)
-        XCTAssertNil(PlaceRelocator.relocate(PlaceRelocator.Places(), within: content, movedAt: SavedPlace.moveDate))
+        XCTAssertNil(PlaceRelocator.relocate(PlaceRelocator.Places(), within: content))
         let places = PlaceRelocator.Places(
             position: ReadingPosition(chapterIndex: 9, characterOffset: 4),
             bookmarks: [
@@ -109,7 +106,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
                 Bookmark(number: 2, chapterIndex: 1, characterOffset: 7, anchor: TextAnchor(before: "", after: "", fraction: 0.5)),
             ]
         )
-        XCTAssertNil(PlaceRelocator.relocate(places, within: content, movedAt: SavedPlace.moveDate))
+        XCTAssertNil(PlaceRelocator.relocate(places, within: content))
     }
 
     /// A position at the end of the book stands at the end, a position at
@@ -120,12 +117,12 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let book = MillBook.chapters
         let end = BookWords(texts: book).endPlace
         let atTheEnd = try position(at: end, in: book)
-        XCTAssertNil(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheEnd), within: loaded(book), movedAt: SavedPlace.moveDate))
+        XCTAssertNil(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheEnd), within: loaded(book)))
 
         // The words saved at the start belong to another text.
         var atTheStart = try position(at: TextPlace(chapter: 0, offset: 0), in: ["Another title page\n\nAnother book entirely."])
         atTheStart.globalCharacterOffset = 0
-        XCTAssertNil(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheStart), within: loaded(book), movedAt: SavedPlace.moveDate))
+        XCTAssertNil(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheStart), within: loaded(book)))
     }
 
     /// A place that marks the end of the book but is not exactly at the end
@@ -135,11 +132,11 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let old = MillBook.chapters
         let atTheEnd = try position(at: BookWords(texts: old).endPlace, in: old)
         let new = Array(old.dropLast()) + [MillBook.flour + " The mill ground flour for the whole parish by October."]
-        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheEnd), within: loaded(new), movedAt: SavedPlace.moveDate))
+        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheEnd), within: loaded(new)))
         let end = BookWords(texts: new).endPlace
         XCTAssertEqual(try place(of: outcome.places.position), end)
         XCTAssertEqual(outcome.positionFinding, .movedByTheDiff(.endOfBook))
-        XCTAssertEqual(outcome.places.position?.lastUpdated, SavedPlace.moveDate)
+        XCTAssertEqual(outcome.places.position?.lastUpdated, atTheEnd.lastUpdated, "nobody read on")
         XCTAssertEqual(outcome.places.position?.globalCharacterOffset, BookWords(texts: new).totalLength)
         XCTAssertEqual(outcome.counts, PlaceRelocator.Counts(movedByTheDiff: 1))
     }
@@ -148,10 +145,11 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
 
     /// A paragraph put in before every place: the position and the bookmark
     /// are found by their saved words, and the skip's heading by its saved
-    /// words too. The moved position is dated at the move and takes its new
-    /// offset across the book; the bookmark keeps its id, number, note, and
-    /// date; the counts and the log line say three places were found by their
-    /// words.
+    /// words too. The moved position takes its new offset across the book and
+    /// keeps its date (it was once dated at the move, and then won over later
+    /// reading on another device, B197); the bookmark keeps its id, number,
+    /// note, and date; the counts and the log line say three places were
+    /// found by their words.
     func testAParagraphPutInBeforeEveryPlaceFindsThemBySavedWords() throws {
         let old = MillBook.chapters
         let readingOld = try Phrase.place(of: "spirit level", inChapter: 0, of: old)
@@ -165,7 +163,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         // III's heading, so that every place has text put in before it.
         let noted = notedStones
         let new = [rained[0], noted.texts[1], noted.texts[2], noted.texts[3]]
-        let outcome = try XCTUnwrap(PlaceRelocator.relocate(places, within: loaded(new, headings: noted.headings), movedAt: SavedPlace.moveDate))
+        let outcome = try XCTUnwrap(PlaceRelocator.relocate(places, within: loaded(new, headings: noted.headings)))
         let words = BookWords(texts: new)
 
         let reading = try Phrase.place(of: "spirit level", inChapter: 0, of: new)
@@ -174,7 +172,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         XCTAssertEqual(try place(of: moved), reading)
         XCTAssertEqual(moved.anchor, TextAnchor(capturingAt: reading, in: words))
         XCTAssertEqual(moved.globalCharacterOffset, words.globalOffset(of: reading))
-        XCTAssertEqual(moved.lastUpdated, SavedPlace.moveDate)
+        XCTAssertEqual(moved.lastUpdated, oldPosition.lastUpdated, "nobody read on")
         XCTAssertEqual(moved.headingIndex, 2)
 
         let marked = try Phrase.place(of: "French burrs", inChapter: 2, of: new)
@@ -213,8 +211,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let savedBookmark = try bookmark(at: saved, in: old)
         let outcome = try XCTUnwrap(PlaceRelocator.relocate(
             PlaceRelocator.Places(bookmarks: [savedBookmark]),
-            within: loaded(new),
-            movedAt: SavedPlace.moveDate
+            within: loaded(new)
         ))
         XCTAssertEqual(outcome.bookmarkFindings, [.guessed(.savedWords(.sameShare))])
         XCTAssertEqual(outcome.places.bookmarks, [savedBookmark], "numbers, words, and date as saved")
@@ -233,7 +230,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
             anchor: TextAnchor(before: "words that no text holds ", after: "nor these either", fraction: 0.4, measuredIn: "3.0.4/1.0.0")
         )
         let outcome = try XCTUnwrap(PlaceRelocator.relocate(
-            PlaceRelocator.Places(bookmarks: [movingBookmark, lost]), within: loaded(rained), movedAt: SavedPlace.moveDate
+            PlaceRelocator.Places(bookmarks: [movingBookmark, lost]), within: loaded(rained)
         ))
         assertFoundBySavedWords(outcome.bookmarkFindings.first)
         XCTAssertEqual(outcome.bookmarkFindings.dropFirst().map { $0 }, [.guessed(.savedWords(.sameShare))])
@@ -245,15 +242,15 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
     }
 
     /// A position at the end of the book stays at the new end when text is
-    /// added after it, and is dated at the move.
+    /// added after it, and keeps its date (B197).
     func testAPositionAtTheEndStaysAtTheEndWhenTextIsAddedAfterIt() throws {
         let old = MillBook.chapters
         let atTheEnd = try position(at: BookWords(texts: old).endPlace, in: old)
         let new = old + ["CHAPTER V. The Granary\n\nThe bats left in November."]
-        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheEnd), within: loaded(new), movedAt: SavedPlace.moveDate))
+        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(position: atTheEnd), within: loaded(new)))
         XCTAssertEqual(try place(of: outcome.places.position), BookWords(texts: new).endPlace)
         XCTAssertEqual(outcome.positionFinding, .movedByTheDiff(.endOfBook))
-        XCTAssertEqual(outcome.places.position?.lastUpdated, SavedPlace.moveDate)
+        XCTAssertEqual(outcome.places.position?.lastUpdated, atTheEnd.lastUpdated, "nobody read on")
     }
 
     /// A position at chapter 0, offset 0 stays there when a title page is put
@@ -266,7 +263,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let titlePage = "THE MILL\n\nA record of one year's restoration.\n\n"
         let new = [titlePage + MillBook.millrace] + old.dropFirst()
         let outcome = try XCTUnwrap(PlaceRelocator.relocate(
-            PlaceRelocator.Places(position: atTheStart, bookmarks: [marked]), within: loaded(new), movedAt: SavedPlace.moveDate
+            PlaceRelocator.Places(position: atTheStart, bookmarks: [marked]), within: loaded(new)
         ))
         let moved = try XCTUnwrap(outcome.places.position)
         XCTAssertEqual(try place(of: moved), TextPlace(chapter: 0, offset: 0))
@@ -288,7 +285,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let past = Bookmark(number: 2, chapterIndex: 1, characterOffset: 99_999)
         let held = Bookmark(number: 3, chapterIndex: 3, characterOffset: 5)
         let outcome = try XCTUnwrap(PlaceRelocator.relocate(
-            PlaceRelocator.Places(bookmarks: [moving, past, held]), within: loaded(rained), movedAt: SavedPlace.moveDate
+            PlaceRelocator.Places(bookmarks: [moving, past, held]), within: loaded(rained)
         ))
         XCTAssertEqual(outcome.bookmarkFindings.count, 3)
         assertFoundBySavedWords(outcome.bookmarkFindings.first)
@@ -312,7 +309,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let content = loaded(rained)
         for position in [unfinished, finished] {
             let outcome = try XCTUnwrap(PlaceRelocator.relocate(
-                PlaceRelocator.Places(position: position, bookmarks: [moving]), within: content, movedAt: SavedPlace.moveDate
+                PlaceRelocator.Places(position: position, bookmarks: [moving]), within: content
             ))
             XCTAssertEqual(outcome.places.position, position)
             XCTAssertEqual(outcome.positionFinding, .guessed(.savedWords(.sameShare)))
@@ -384,7 +381,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
             outcome.places.bookmarks.first.map { place(of: $0) },
             try Phrase.place(of: "spirit level", inChapter: 0, of: twice.new)
         )
-        let usual = try XCTUnwrap(PlaceRelocator.relocate(places, within: loaded(twice.new), movedAt: SavedPlace.moveDate))
+        let usual = try XCTUnwrap(PlaceRelocator.relocate(places, within: loaded(twice.new)))
         XCTAssertNotEqual(usual.places.bookmarks.last, guessed, "the usual check guessed nothing")
     }
 
@@ -396,7 +393,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let book = MillBook.chapters
         let skip = try SavedPlace.skip(of: try MillBook.heading(ofChapter: 2, in: book), in: book)
         let places = PlaceRelocator.Places(waitingSkippedHeadings: [skip])
-        let outcome = try XCTUnwrap(PlaceRelocator.relocate(places, within: loaded(book), movedAt: SavedPlace.moveDate))
+        let outcome = try XCTUnwrap(PlaceRelocator.relocate(places, within: loaded(book)))
         XCTAssertEqual(outcome.places.skippedHeadings, [skip])
         XCTAssertTrue(outcome.places.waitingSkippedHeadings.isEmpty)
         XCTAssertEqual(outcome.skippedHeadingFindings, [.unchanged])
@@ -410,7 +407,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let book = MillBook.chapters
         let heading = try MillBook.heading(ofChapter: 2, in: book)
         let places = PlaceRelocator.Places(waitingSkippedHeadings: [SkippedHeading(heading)])
-        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded(book), movedAt: SavedPlace.moveDate))
+        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded(book)))
     }
 
     /// A named skip whose heading was removed now waits: kept as it was, in
@@ -419,7 +416,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let old = MillBook.chapters
         let skip = try SavedPlace.skip(of: try MillBook.heading(ofChapter: 2, in: old), in: old)
         let new = [MillBook.millrace, MillBook.wheel, MillBook.flour]
-        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(skippedHeadings: [skip]), within: loaded(new), movedAt: SavedPlace.moveDate))
+        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(skippedHeadings: [skip]), within: loaded(new)))
         XCTAssertTrue(outcome.places.skippedHeadings.isEmpty)
         XCTAssertEqual(outcome.places.waitingSkippedHeadings, [skip])
         XCTAssertTrue(outcome.skippedHeadingFindings.isEmpty)
@@ -440,7 +437,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let oldHeading = Heading(level: 2, text: "Notes", chapterIndex: 0, characterOffset: before.utf16.count)
         let skip = try SavedPlace.skip(of: oldHeading, in: oldText)
         let content = loaded(book.both, headings: [book.firstHeading, book.secondHeading])
-        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(skippedHeadings: [skip]), within: content, movedAt: SavedPlace.moveDate))
+        let outcome = try XCTUnwrap(PlaceRelocator.relocate(PlaceRelocator.Places(skippedHeadings: [skip]), within: content))
         XCTAssertEqual(outcome.places.waitingSkippedHeadings, [skip])
         XCTAssertEqual(outcome.counts, PlaceRelocator.Counts(waiting: 1))
     }
@@ -460,9 +457,9 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
     ) throws {
         let places = PlaceRelocator.Places(skippedHeadings: [skip])
         let rebuilt = PlaceRelocator(oldTexts: old.texts, newTexts: new.texts, oldHeadings: old.headings, newHeadings: new.headings)
-            .relocate(places, movedAt: SavedPlace.moveDate)
+            .relocate(places)
         let atLoad = try XCTUnwrap(
-            PlaceRelocator.relocate(places, within: loaded(new.texts, headings: new.headings), movedAt: SavedPlace.moveDate),
+            PlaceRelocator.relocate(places, within: loaded(new.texts, headings: new.headings)),
             file: file, line: line
         )
         for (path, outcome) in [("at a rebuild", rebuilt), ("at load", atLoad)] {
@@ -538,8 +535,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         let second = Heading(level: 2, text: "Notes", chapterIndex: 0, characterOffset: moved.characterOffset + book.first.utf16.count)
         let outcome = try XCTUnwrap(PlaceRelocator.relocate(
             PlaceRelocator.Places(skippedHeadings: [skip]),
-            within: loaded(new, headings: [moved, second]),
-            movedAt: SavedPlace.moveDate
+            within: loaded(new, headings: [moved, second])
         ))
         XCTAssertEqual(outcome.places.skippedHeadings, [try SavedPlace.skip(of: moved, in: new)])
         XCTAssertTrue(outcome.places.waitingSkippedHeadings.isEmpty)
@@ -557,8 +553,8 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
             position: try position(at: try Phrase.place(of: "spirit level", inChapter: 0, of: old), in: old),
             bookmarks: [try bookmark(at: try Phrase.place(of: "French burrs", inChapter: 2, of: old), in: old)]
         )
-        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded([]), movedAt: SavedPlace.moveDate))
-        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded(["", ""]), movedAt: SavedPlace.moveDate))
+        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded([])))
+        XCTAssertNil(PlaceRelocator.relocate(places, within: loaded(["", ""])))
     }
 
     // MARK: - A Cursor Carried Into Edited Text

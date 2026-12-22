@@ -221,20 +221,18 @@ extension ReaderViewModel {
 // MARK: - Places in a Saved Text
 
 extension PlaceRelocator {
-    /// `relocate(_:within:movedAt:)` for a text that may not be the one the
+    /// `relocate(_:within:cells:)` for a text that may not be the one the
     /// places belong to, a book's saved text read without its file (FR115),
     /// or the text of an open reader that a sync gives another device's
     /// places: a place moves only where its words are found for certain.
     ///
     /// A bookmark that only a guess would place stays as saved: the guess
-    /// would be saved and synced in its stead, and the words that find it in
-    /// the book's own text lost. A position that moves keeps its date, since
-    /// nobody has read since; dated now, it would win over a place reached
-    /// later on another device.
+    /// would be saved in its stead, and the words that find it in the book's
+    /// own text lost.
     /// - Throws: `SavedTextRefusal.placeNotFound` when only a guess would
     ///   place the reading position.
     static func relocateForCertain(_ places: Places, within content: DocumentContent) throws -> Outcome? {
-        guard let outcome = relocate(places, within: content, movedAt: places.position?.lastUpdated ?? Date()) else { return nil }
+        guard let outcome = relocate(places, within: content) else { return nil }
         // A position saved without words can't be looked for: it opens at its
         // numbers, as in any text.
         if places.position?.anchor != nil, outcome.positionFinding?.isGuess == true { throw SavedTextRefusal.placeNotFound }

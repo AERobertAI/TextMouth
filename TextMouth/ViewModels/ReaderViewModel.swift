@@ -1770,7 +1770,7 @@ final class ReaderViewModel: ObservableObject {
             // of its rows goes with its cell (FR58): only then is the file read.
             let found = try fromSavedText
                 ? PlaceRelocator.relocateForCertain(before, within: analysis.content)
-                : PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date(), cells: {
+                : PlaceRelocator.relocate(before, within: analysis.content, cells: {
                     MarkdownCacheService.sheetCells(of: book, in: analysis.content)
                 })
             if let outcome = found {
@@ -2438,10 +2438,15 @@ final class ReaderViewModel: ObservableObject {
     // MARK: - Position Saving
 
     /// Persist the current reading position to the library. A place saved
-    /// without moving keeps the date it was saved with (`durablePosition()`).
+    /// without moving keeps the date it was saved with (`durablePosition()`),
+    /// and is never saved over a later one that has reached the library's row
+    /// since, from another device or another reader of the book: a paused
+    /// reader that closed once took the listener's other device back to where
+    /// this one had paused (B197).
     func savePosition() {
         guard content != nil else { return }
         let position = durablePosition()
+        if restsAtSavedPlace, let row = libraryViewModel.bookByID(book.id)?.readingPosition, row.isSavedLater(than: position) { return }
         libraryViewModel.persistReadingPosition(bookID: book.id, position: position)
         // When the checkpoint was made, whatever date the place keeps.
         lastPersistedCheckpoint = Date()
@@ -2456,10 +2461,14 @@ final class ReaderViewModel: ObservableObject {
     /// moved on from. A reader that played since its last save always
     /// counts as moved, as does one that never saved.
     func savePositionIfMoved() {
-        guard content != nil else { return }
-        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        guard hasPlayedSinceSave || lastSavedPlace != place else { return }
+        guard content != nil, !restsAtSavedPlace else { return }
         savePosition()
+    }
+
+    /// Whether the cursor is where its place was last saved, or where the
+    /// book opened, with no playback since: nobody has read on or moved it.
+    private var restsAtSavedPlace: Bool {
+        !hasPlayedSinceSave && lastSavedPlace == TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
     }
 
     /// Record that `position` was just saved durably: the place the next
@@ -2483,6 +2492,23 @@ final class ReaderViewModel: ObservableObject {
         hasPlayedSinceSave = false
     }
 
+    /// Puts the cursor at `place`, where its words or its track are now that
+    /// the book's text or tracks have changed. A cursor at rest still rests:
+    /// nobody has read on, so the next save keeps its place's date (B197), or
+    /// takes the one the library's row took with the same move
+    /// (`ReadingPosition.dateOnceMoved`).
+    func moveCursorWithItsText(to place: TextPlace) {
+        let rested = restsAtSavedPlace
+        currentChapterIndex = place.chapter
+        currentCharacterOffset = place.offset
+        guard rested else { return }
+        lastSavedPlace = place
+        if let row = libraryViewModel.bookByID(book.id)?.readingPosition,
+           TextPlace(chapter: row.chapterIndex, offset: row.characterOffset) == place {
+            lastSavedPlaceDate = row.lastUpdated
+        }
+    }
+
     /// The cursor's place, to save durably: dated now, unless the cursor
     /// has not moved since the place was last saved, or since the book
     /// opened at it, with no playback since, when it keeps that save's date
@@ -2494,9 +2520,7 @@ final class ReaderViewModel: ObservableObject {
     /// saved before is dated now.
     private func durablePosition() -> ReadingPosition {
         var position = makeCurrentReadingPosition()
-        if !hasPlayedSinceSave,
-           let savedDate = lastSavedPlaceDate,
-           lastSavedPlace == TextPlace(chapter: position.chapterIndex, offset: position.characterOffset) {
+        if restsAtSavedPlace, let savedDate = lastSavedPlaceDate {
             position.lastUpdated = savedDate
         } else {
             // A moved place is dated by the clock, but never earlier than a
@@ -2506,7 +2530,7 @@ final class ReaderViewModel: ObservableObject {
             // would stand over it at the next opening
             // (`Book.readingState(standingAgainst:)`).
             let now = positionClock()
-            position.lastUpdated = lastSavedPlaceDate.map { max(now, $0.addingTimeInterval(1)) } ?? now
+            position.lastUpdated = lastSavedPlaceDate.map { max(now, ReadingPosition.nextDate(after: $0)) } ?? now
         }
         return position
     }

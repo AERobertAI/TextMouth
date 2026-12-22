@@ -39,25 +39,25 @@ enum TrackPlaces {
     /// stays where it is.
     ///
     /// - The reading position takes its new chapter and its offset across
-    ///   the whole book anew, when it kept one, and is dated `date` when its
-    ///   chapter changed, so it wins over an older copy elsewhere, as a
-    ///   place a rebuild of a text moves is (T06). Its heading index, a
-    ///   bookmark's identity, number, label, and date, and every anchor
-    ///   stay as they were: a move is not a read.
+    ///   the whole book anew, when it kept one. When its chapter changed it
+    ///   takes the date after its reading's (`ReadingPosition.dateOnceMoved`),
+    ///   so it wins over a copy that didn't move, and never over later
+    ///   listening. Its heading index, a bookmark's identity, number, label,
+    ///   and date, and every anchor stay as they were: a move is not a read.
     /// - A skipped heading that is its track's own heading follows the
     ///   track, taking the level and label that heading has now, so a
     ///   retitled or regrouped track stays skipped. A skipped group heading
     ///   follows its words: it names the first group heading of the same
     ///   label `new` has, and waits, naming no heading, when `new` has
     ///   none (`PlaceRelocator.Places.waitingSkippedHeadings`).
-    static func moved(_ places: PlaceRelocator.Places, from old: BookContentIndex, to new: BookContentIndex, at date: Date) -> PlaceRelocator.Places {
+    static func moved(_ places: PlaceRelocator.Places, from old: BookContentIndex, to new: BookContentIndex) -> PlaceRelocator.Places {
         let map = chapterMap(from: old, to: new)
         var moved = places
 
         if var position = places.position, let chapter = map[position.chapterIndex] {
             if chapter != position.chapterIndex {
                 position.chapterIndex = chapter
-                position.lastUpdated = date
+                position.lastUpdated = position.dateOnceMoved
             }
             if position.globalCharacterOffset != nil {
                 position.globalCharacterOffset = new.chapterStartOffset(chapter) + position.characterOffset
@@ -98,7 +98,7 @@ enum TrackPlaces {
     }
 
     /// Where `skip`, a heading skipped in `old`, goes in `new`, as
-    /// `moved(_:from:to:at:)` describes: a track's own heading, the last at
+    /// `moved(_:from:to:)` describes: a track's own heading, the last at
     /// its chapter's start, follows the track; a group heading follows its
     /// label. A skip `old` does not hold, as one saved against an older
     /// arrangement, stays as it was when its chapter cannot be mapped.

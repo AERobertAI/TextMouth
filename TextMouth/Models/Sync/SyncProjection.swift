@@ -682,8 +682,33 @@ extension SyncValueCoding {
     }
 
     /// Whether `left` and `right` are one value of `key`, as `comparable(_:for:)` reads them.
+    ///
+    /// A place with its words is one value wherever its numbers put it (B197). Each device counts them in its own
+    /// version of the book's text, and moves its places by their words when that text changes. So a reading is told by
+    /// its date, and a bookmark by its label and its date. No device then sends its own numbers as a change, which
+    /// another would answer with its own in turn, and a merge leaves a row the numbers of its own text.
     static func isSame(_ left: JSONValue, _ right: JSONValue, for key: SyncKey) -> Bool {
-        left == right || comparable(left, for: key) == comparable(right, for: key)
+        if left == right { return true }
+        let one = comparable(left, for: key), other = comparable(right, for: key)
+        if one == other { return true }
+        guard isPlaceWithWords(left, for: key), isPlaceWithWords(right, for: key) else { return false }
+        return withoutNumbers(one) == withoutNumbers(other)
+    }
+
+    /// Whether `value` is a reading position or a bookmark that holds the words around it.
+    private static func isPlaceWithWords(_ value: JSONValue, for key: SyncKey) -> Bool {
+        switch key {
+        case .book(_, .position), .bookmark: value["anchor"].map { $0 != .null } ?? false
+        default: false
+        }
+    }
+
+    /// `place`, a reading position's or a bookmark's value, without the numbers that say where it is in one text.
+    private static func withoutNumbers(_ place: JSONValue) -> JSONValue {
+        guard case .object(var members) = place else { return place }
+        members["chapterIndex"] = nil
+        members["characterOffset"] = nil
+        return .object(members)
     }
 }
 
@@ -814,7 +839,8 @@ extension SyncMerge {
     /// - Note: The reading list is compared by order: `baseline` holds each
     ///   book's order key, `now` its place in the list, and only a book that
     ///   was moved or added is given a key (`SyncOrderKey.assign`). A place
-    ///   or bookmark that differs only in its anchor is no change.
+    ///   or bookmark that differs only in its anchor is no change, nor is
+    ///   one with words that differs only in its numbers (B197).
     static func changes(from baseline: SyncProjection, to now: SyncProjection, atLaunch: Bool) -> [SyncKey: JSONValue] {
         changes(from: baseline, to: now, reportsRemovalOfBooksAndFolders: !atLaunch, holding: [])
     }

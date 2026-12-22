@@ -203,8 +203,7 @@ extension LibraryViewModel {
             along: timeRoute,
             from: saved.previousLayout,
             to: analysis,
-            track: Self.track(file, savedAs: saved.render.audioFile, in: place),
-            now: now
+            track: Self.track(file, savedAs: saved.render.audioFile, in: place)
         )
         let updated = library.books[row]
         save()
@@ -415,8 +414,7 @@ extension LibraryViewModel {
         along route: AudioEditorTimeMap.Route?,
         from previous: BookContentIndex?,
         to current: BookContentIndex,
-        track: AudioEditPlaces.Track?,
-        now: Date
+        track: AudioEditPlaces.Track?
     ) {
         let book = library.books[row]
         guard !book.bookmarks.isEmpty || book.readingPosition != nil, route?.isEmpty != true else { return }
@@ -434,8 +432,7 @@ extension LibraryViewModel {
             position: book.readingPosition,
             track: track,
             from: previous,
-            to: current,
-            at: now
+            to: current
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position
