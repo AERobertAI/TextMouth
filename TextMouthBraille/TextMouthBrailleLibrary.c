@@ -2007,8 +2007,9 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 	if (mark == CELL_36) {
 		/* "com" never comes before "gg", so ⠤⠶ begins "-(e)s". */
 		int is_before_bracket = next == CELL_2356 && i + 2 < end;
-		/* A word with a number is a reference, with letters after its hyphen: "30.a.-f.". */
-		int is_read_right = is_after && numbers->number_end < 0;
+		/* Letters with a full stop are initials, "J.-P.", and in a word with a number they are
+		   a reference's, "30.a.-f.": both hyphens need a cell of their own. */
+		int is_read_right = is_after && before != CELL_256 && numbers->number_end < 0;
 		int follows_mark = contracted && is_trailing_mark(before) && !is_read_right &&
 				!opens_word(cells, start, i) && is_before_hyphen(cells, i, end);
 		return before != mark && (follows_mark || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;

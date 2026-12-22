@@ -193,6 +193,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertFixed([
             ("! 8X0-GIRL", "the \"it\"-girl"), ("8S0-CALL$", "\"so\"-called"), ("7AF7-!", "(after)-the"), ("8D40-GO", "\"do.\"-go"),
             ("78X607-MAN", "(\"it!\")-man"),
+            // Letters with a full stop are initials there.
+            (",J4-,P4 ,S>TRE", "J.-P. Sartre"), ("A4-B4", "a.-b."), (",N4-,Y4 ,TIMES", "N.-Y. Times"),
         ])
     }
 
