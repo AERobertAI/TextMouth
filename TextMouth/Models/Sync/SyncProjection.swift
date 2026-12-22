@@ -187,7 +187,7 @@ extension SyncKey {
         case .book(let id, _), .bookValue(let id, _): return id
         case .bookmark(let book, _): return book
         case .readingList(let book): return book
-        case .folder, .readingListOption, .feed, .feedSeen: return nil
+        case .folder, .readingListOption, .feed, .feedSeen, .rule, .ruleOrder, .ruleEdition: return nil
         }
     }
 
@@ -651,6 +651,9 @@ extension SyncValueCoding {
         case .bookValue(_, let name):
             // A shared value without what each device decides for itself (FU25).
             return BookSharedValues.named(name)?.comparable(value) ?? value
+        case .rule:
+            // A rule without the name of the one it replaced, which no list holds (FR117).
+            return value["rule"] ?? .null
         default:
             return value
         }

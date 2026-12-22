@@ -879,7 +879,7 @@ final class TextSubstitutionService: ObservableObject {
 
     // MARK: - Default Rules
 
-    static let defaultRules: [SubstitutionRule] = [
+    nonisolated static let defaultRules: [SubstitutionRule] = [
         // Common abbreviations
         SubstitutionRule(name: "Mr.", pattern: "\\bMr\\.", replacement: "Mister", isRegex: true), // l10n: no (a default rule, stored as written in the user's rules file; its words are spoken by the voice and stay English)
         SubstitutionRule(name: "Mrs.", pattern: "\\bMrs\\.", replacement: "Missus", isRegex: true), // l10n: no (a default rule, stored as written in the user's rules file; its words are spoken by the voice and stay English)
