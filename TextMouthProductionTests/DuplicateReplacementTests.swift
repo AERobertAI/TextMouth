@@ -1120,6 +1120,53 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: notKept.movedTo), .missing)
     }
 
+    /// An audiobook imported before B188 can have a track under a misread name,
+    /// and so in another order. The same archive imported again brings the
+    /// track under its right name: a place in it stays in it, and the
+    /// transcript goes with it, as does the one kept from before its cleanup.
+    func testPlacesAndTheTranscriptFollowATrackWhoseNameWasMisread() throws {
+        let scene = try makeScene()
+        let sounds = try [1, 2, 3].map { seconds in
+            let sound = scene.sources.appendingPathComponent("\(seconds).wav")
+            try AudioTestFixtures.writeSilence(to: sound, duration: Double(seconds))
+            return try Data(contentsOf: sound)
+        }
+        /// The audiobook of a ZIP archive of three tracks, the second of them
+        /// named `name`, in `folder`.
+        func audiobook(track name: String, archive: String, in folder: IntegrationLibraryFolder) throws -> Book {
+            let entries = zip(["Dock.wav", name, "Fanal.wav"], sounds).map { TestZIPEntry($0, $1) }
+            let archive = try writeArchive(named: archive, in: scene, holding: entries)
+            return try FileImportService.importAudioZipWithReport(from: archive, toFolder: folder.path).book
+        }
+
+        // What was read of the name when its first letter is stored as one
+        // character, which came before "Dock", and as two.
+        let name = "\u{C9}cluse.wav"
+        for (misread, chapter) in [("\u{251C}\u{EB}cluse.wav", 0), ("E\u{2560}\u{FC}cluse.wav", 1)] {
+            let copy = try audiobook(track: name, archive: "Crossings \(chapter).zip", in: scene.imports)
+            var existing = try audiobook(track: misread, archive: "Crossings Before \(chapter).zip", in: scene.shelf)
+            // Both came from one archive, as the archive's hash says.
+            existing.md5Hash = copy.md5Hash
+            existing.readingPosition = ReadingPosition(chapterIndex: chapter, characterOffset: 5)
+            var transcript = try TranscriptFixtures.transcript(of: existing, sentences: [
+                misread: [TranscriptFixtures.sentence("The ferry waits at the slip.", from: 0, to: 900)],
+            ])
+            let place = try XCTUnwrap(transcript.files.firstIndex { $0.path == misread })
+            XCTAssertEqual(place, chapter)
+            try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+            try TranscriptStore.encoded(transcript).write(to: TextMouthPaths.transcriptBeforeCleanupPath(in: existing.tmbDirectory))
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+            XCTAssertEqual(prepared.book.readingPosition?.chapterIndex, 1, misread)
+            XCTAssertEqual(prepared.book.readingPosition?.characterOffset, 5, misread)
+            transcript.files[place].path = name
+            XCTAssertEqual(TranscriptStore.read(from: prepared.movedTo), .found(transcript), misread)
+            let earlier = try Data(contentsOf: TextMouthPaths.transcriptBeforeCleanupPath(in: prepared.movedTo))
+            XCTAssertEqual(try TranscriptStore.decoded(earlier), transcript, misread)
+        }
+    }
+
     /// A ZIP archive named `name` in the scene's sources, holding `entries`.
     private func writeArchive(named name: String, in scene: Scene, holding entries: [TestZIPEntry]) throws -> URL {
         let made = try makeTemporaryZip(prefix: "ReplaceArchive", orderedEntries: entries)

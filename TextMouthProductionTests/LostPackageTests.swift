@@ -283,24 +283,25 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(world.model.library.books.filter(world.freed.isHeld).map(\.title), [deleted.title])
     }
 
-    /// What is left of a package may be an empty folder, as after a restore, or one with the book's record alone, as after
-    /// a lost book was recovered from Recently Deleted. The placeholder takes its place. A link is never followed.
+    /// What is left of a package may be an empty folder, as after a restore, one with the book's record alone, as after a
+    /// lost book was recovered from Recently Deleted, or one with the file of Finder's own, as after everything in the
+    /// package was deleted there. The placeholder takes its place. A link is never followed.
     func testAnEmptyFolderOrALoneRecordGivesWay() async throws {
         let world = try makeWorld()
         let empty = try world.addBook("Empty", lost: true), recorded = try world.addBook("Record Alone", lost: true)
-        let linked = try world.addBook("Linked", lost: true)
-        for book in [empty, recorded] {
+        let emptied = try world.addBook("Emptied in Finder", lost: true), linked = try world.addBook("Linked", lost: true)
+        for book in [empty, recorded, emptied] {
             try FileManager.default.createDirectory(at: world.package(of: book), withIntermediateDirectories: true)
         }
         try recorded.saveBookInfoThrowing(inPackageAt: world.package(of: recorded))
+        try Data("view".utf8).write(to: world.package(of: emptied).appendingPathComponent(".DS_Store"))
         let elsewhere = try makeSandboxDirectory("lost-packages-elsewhere")
         try linked.saveBookInfoThrowing(inPackageAt: elsewhere)
         try FileManager.default.createSymbolicLink(at: world.package(of: linked), withDestinationURL: elsewhere)
 
         await world.pass()
 
-        XCTAssertTrue(world.hasPlaceholder(empty))
-        XCTAssertTrue(world.hasPlaceholder(recorded))
+        for book in [empty, recorded, emptied] { XCTAssertTrue(world.hasPlaceholder(book), book.title) }
         XCTAssertEqual(world.files(at: elsewhere).map { Array($0.keys) }, [TextMouthPaths.bookInfoFileName])
         XCTAssertEqual(world.model.bookByID(linked.id), linked)
     }
@@ -623,7 +624,7 @@ final class LostPackageTests: XCTestCase {
     }
 
     /// A backup that was under way when the package went ends after the placeholder took its place, and writes its pointer
-    /// over the placeholder's. All files are still away, so the book downloads the version that was just backed up.
+    /// over the placeholder's. The book's own file still counts as away, so the version just backed up downloads.
     func testABackupThatEndsAfterThePackageWentLeavesTheBookInTheCloud() throws {
         let world = try makeWorld()
         let book = try world.addBook("Late Backup"), package = world.package(of: book)
@@ -638,7 +639,7 @@ final class LostPackageTests: XCTestCase {
 
         let pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
         XCTAssertEqual(pointer.manifest, result.manifestName)
-        XCTAssertEqual(pointer.files.filter(\.onThisDevice).map(\.path), [])
+        XCTAssertEqual(pointer.files.filter { !$0.onThisDevice }.map(\.path), [book.bookFileURL.lastPathComponent])
         XCTAssertTrue(SyncPlaceholder.filesAreAway(package))
     }
 

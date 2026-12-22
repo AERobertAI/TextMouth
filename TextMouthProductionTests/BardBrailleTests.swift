@@ -157,10 +157,10 @@ final class BardBrailleTests: XCTestCase {
 
     /// A ZIP archive holding the volumes and `package`, at its top level or
     /// inside `folder`.
-    private func packageZip(_ package: Data? = nil, inFolder folder: String? = nil) throws -> URL {
+    private func packageZip(_ package: Data? = nil, inFolder folder: String? = nil, volumes: [String: Data]? = nil) throws -> URL {
         var entries: [String: Data] = [:]
         let prefix = folder.map { $0 + "/" } ?? ""
-        for (name, data) in try volumeFiles() { entries[prefix + name] = data }
+        for (name, data) in try volumes ?? volumeFiles() { entries[prefix + name] = data }
         entries[prefix + "salt.bopf"] = package ?? self.packageText()
         let archive = try makeTemporaryZip(prefix: "BardBraille", entries: entries)
         addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
@@ -771,6 +771,24 @@ final class BardBrailleTests: XCTestCase {
         let (changedFolder, changedFile) = try packageFolder()
         try Data("changed".utf8).write(to: changedFolder.appendingPathComponent("salt-v2.brf"))
         XCTAssertNotEqual(try FileImportService.importHash(of: changedFile), same)
+    }
+
+    /// A book imported from a ZIP before B188 is still known by the checksum
+    /// it was given then, which left out a file whose name was misread.
+    func testAZIPWithAMisreadNameKeepsTheChecksumItHad() throws {
+        let note = "R\u{E9}sum\u{E9}.txt"
+        let package = packageText(manifest: volumeNames + [note], spine: [1, 2, 3])
+        let volumes = try volumeFiles()
+        let files = volumes.merging([note: Data("The ledger, retold.".utf8)]) { $1 }
+        let whole = try FileImportService.importHash(of: packageFolder(package, volumes: files).file)
+        let withoutTheNote = try FileImportService.importHash(of: packageZip(package, volumes: volumes))
+        XCTAssertNotEqual(whole, withoutTheNote)
+        for naming in ZIPNaming.allCases {
+            let zip = try packageZip(package, volumes: files)
+            XCTAssertEqual(try FileImportService.importHash(of: zip), whole, "marked as UTF-8")
+            try naming.repack(zip)
+            XCTAssertEqual(try FileImportService.importHash(of: zip), naming == .dos ? whole : withoutTheNote, naming.rawValue)
+        }
     }
 
     // MARK: - A BARD Package in HumanFiles
