@@ -346,7 +346,7 @@ extension BookExportWording {
         // A converted or spoken file's size is unknown until it is written,
         // and the Markdown's would mislead, so neither says one.
         if availableItemCount > 0, !converted, !spoken {
-            let size = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+            let size = byteCount.interfaceFileSize()
             parts.append(kind == .plainText ? aboutSize(size) : size)
         }
         if inCloudCount > 0 {
@@ -585,9 +585,10 @@ extension BookExportWording {
 
     /// What an export says once it ends, `outcome`, into the folder named
     /// `folderName`: how many items it wrote, as in "Exported 3 items to
-    /// Documents.", then whether it was stopped, what it could not write and
-    /// why, and the books it left in the cloud. Each part is a sentence of
-    /// its own; an export that wrote nothing and met nothing says so.
+    /// Documents.", then whether it was stopped, the pictures it left out,
+    /// what it could not write and why, and the books it left in the cloud.
+    /// Each part is a sentence of its own; an export that wrote nothing and
+    /// met nothing says so.
     /// `folderName` is nil for files written for sharing (FR72), which the sentence says went to the share sheet.
     static func finished(_ outcome: BookExportOutcome, folderName: String?) -> String {
         var sentences: [String] = []
@@ -611,6 +612,7 @@ extension BookExportWording {
             // Translators: A sentence of what an export says once it ends: it was stopped after it wrote some items.
             sentences.append(InterfaceText.line("bookExport.finished.before", "The export was stopped before the rest."))
         }
+        sentences += picturesLeftOut(outcome.pictureLosses)
         if let failures = failureSentence(outcome.failures) {
             sentences.append(failures)
         }
@@ -641,6 +643,42 @@ extension BookExportWording {
             // Translators: A sentence of what an export says once it ends: several files could not be written. %1$@ is a count of items, such as 5 items, and %2$@ the first file's name and reason.
             return InterfaceText.line("bookExport.failureSentence.other", "Couldn't export \(items(failures.count)). The first was \(described(first)).")
         }
+    }
+
+    // MARK: Pictures Left Out
+
+    /// How many names a sentence on pictures left out gives before it counts the rest.
+    private static let namesGiven = 3
+
+    /// The sentences on the pictures an export left out of the files it wrote (DR22): one for each file, or, past three
+    /// files, one that names them.
+    static func picturesLeftOut(_ losses: [BookExportPictureLoss]) -> [String] {
+        guard losses.count > namesGiven else { return losses.map(pictureSentence) }
+        // Translators: A sentence of what an export says once it ends: several exported files were written without some of their books' pictures. %@ is the files' names as a list, such as "A.epub, B.epub, C.epub, and 4 more".
+        return [InterfaceText.line("bookExport.picturesLeftOut.files", "Left pictures out of \(shortList(losses.map(\.fileName))).")]
+    }
+
+    /// The sentence on the pictures left out of one file: which, or why it has none at all.
+    private static func pictureSentence(_ loss: BookExportPictureLoss) -> String {
+        switch loss.missing {
+        case .allInCloud:
+            // Translators: A sentence of what an export says once it ends: an exported file has no pictures, because the file the book was imported from is only in the cloud. %@ is the exported file's name.
+            return InterfaceText.line("bookExport.picturesLeftOut.inCloud", "Left the pictures out of \(loss.fileName): the book's own file isn't downloaded.")
+        case .allUnreadable:
+            // Translators: A sentence of what an export says once it ends: an exported file has no pictures, because the file the book was imported from is damaged. %@ is the exported file's name.
+            return InterfaceText.line("bookExport.picturesLeftOut.unreadable", "Left the pictures out of \(loss.fileName): the book's own file couldn't be read.")
+        case .pictures(let pictures):
+            // Translators: A sentence of what an export says once it ends: an exported file was written without some of the book's pictures, which are damaged, missing, or of a kind reading apps can't show. %1$lld is how many, %2$@ the exported file's name, and %3$@ the pictures' file names as a list, such as "map.tif and chart.bmp".
+            return InterfaceText.line("bookExport.picturesLeftOut.named", "Left \(number: pictures.count) pictures out of \(loss.fileName): \(shortList(pictures.map(\.name))).")
+        }
+    }
+
+    /// `names` as a sentence lists them, "A, B, and C"; past three, the first three and how many more there are.
+    private static func shortList(_ names: [String]) -> String {
+        guard names.count > namesGiven else { return CountWording.list(names) }
+        let given = SentenceWording.commaJoined(Array(names.prefix(namesGiven)))
+        // Translators: A list of names cut short, inside a sentence. %1$@ is the first names, with commas between them, and %2$lld how many more there are.
+        return InterfaceText.line("libraryTransition.feedItemsLeft.more", "\(given), and \(number: names.count - namesGiven) more")
     }
 
     /// `count` items: "1 item", "3 items".

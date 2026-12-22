@@ -60,6 +60,12 @@ class EnglishRuleTests(unittest.TestCase):
         self.assertTrue(any(p.startswith('en "a.b"') and "not one the pack allows" in p for p in found), found)
         self.assertTrue(any(p.startswith('es "a.b"') and "%.1f" in p for p in found), found)
 
+    def test_a_plain_space_where_french_writes_a_no_break_one_is_a_problem(self):
+        found = problems_of({"a.b": entry(en=unit("Stop?"), es=unit("¿Parar ?"), fr=unit("Arrêter ?"))})
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith('fr "a.b"') and "U+00A0" in found[0], found)
+        self.assertEqual(problems_of({"a.b": entry(en=unit("Stop?"), fr=unit("Arrêter\u00a0?"))}), [])
+
     def test_the_five_specifiers_are_allowed(self):
         for english in ("%@ and %lld and 100%%", "%2$@ then %1$lld"):
             self.assertEqual(problems_of({"a.b": entry(en=unit(english))}), [], english)

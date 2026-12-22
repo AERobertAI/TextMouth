@@ -912,7 +912,7 @@ enum LibraryInfoWording {
         _ subject: LibraryInfoSubject,
         now: Date,
         calendar: Calendar = .current,
-        locale: Locale = .current
+        locale: Locale = InterfaceLanguage.current.locale
     ) -> String {
         switch subject {
         case .book(let book):
@@ -1027,7 +1027,7 @@ enum LibraryInfoWording {
             parts.append(TextEncodingWording.speakInfoPart(encoding))
         }
         if let size = book.fileSize {
-            let bytes = ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+            let bytes = size.interfaceFileSize()
             // Translators: Speak Info: the part of a book's full summary that says how big its file is. %@ is a size such as "2.4 MB".
             parts.append(InterfaceText.line("libraryInfo.fullParts.file", "File size \(bytes)"))
         }

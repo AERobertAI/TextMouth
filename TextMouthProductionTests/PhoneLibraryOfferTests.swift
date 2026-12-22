@@ -109,7 +109,7 @@ final class PhoneLibraryOfferTests: XCTestCase {
         let book = PhoneLibraryFixture.book("Dune")
         let removal = PhoneLibraryAlert.removal(book)
         XCTAssertEqual(removal.title, PhoneRowWording.removalTitle(for: book))
-        // The question follows sync, which takes the book out of the Mac's library too.
+        // The question follows sync, which takes the book out of the other devices' libraries too.
         for syncIsOn in [false, true] {
             XCTAssertEqual(removal.message(syncIsOn: syncIsOn), PhoneRowWording.removalMessage(syncIsOn: syncIsOn))
         }

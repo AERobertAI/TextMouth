@@ -13,11 +13,23 @@ import Foundation
 /// thread and all, so a listener who only switched back to TextMouth would
 /// hear the same refusal (the review of November 16, finding 1).
 package enum InProcessEngineWording {
+    /// A call abandoned past its limit: "TextMouth stopped the braille
+    /// translation because it ran longer than 11 seconds, and won't try
+    /// again until TextMouth is closed and opened again." The reason is the
+    /// watchdog's own (`StopReason.tookTooLong`), as the Mac says it when it
+    /// stops its helper; the seconds are at least one, since a call whose
+    /// time was already spent when it began still ran for some.
+    package static func abandoned(_ work: String, seconds: TimeInterval) -> String {
+        let reason = StopReason.tookTooLong(seconds: max(1, seconds))
+        // Translators: Said when a library call inside the iPhone app ran too long and was abandoned. %1$@ is the work's name, such as "the braille translation"; %2$@ is why it was stopped, such as "it ran longer than 11 seconds". Read after an import's own words.
+        return InterfaceText.line("inProcessEngine.abandoned", "TextMouth stopped \(work) because \(reason.clause), and won't try again until TextMouth is closed and opened again.")
+    }
+
     /// A call refused because an earlier one was abandoned: "TextMouth
     /// stopped the braille translation earlier because it took too long,
     /// and won't try again until TextMouth is closed and opened again."
     package static func refused(_ work: String) -> String {
-        // Translators: Said when a library call inside the iPhone app is refused because an earlier one was abandoned for taking too long. %@ is the work's name, such as "the braille translation" (English until its area converts). Read after an import's own words.
+        // Translators: Said when a library call inside the iPhone app is refused because an earlier one was abandoned for taking too long. %@ is the work's name, such as "the braille translation". Read after an import's own words.
         InterfaceText.line("inProcessEngine.refused", "TextMouth stopped \(work) earlier because it took too long, and won't try again until TextMouth is closed and opened again.")
     }
 }

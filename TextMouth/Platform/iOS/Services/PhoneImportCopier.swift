@@ -56,6 +56,9 @@ final class PhoneImportCopier: ObservableObject {
     /// The folder the Add to Library sheet imports into while it shows; nil
     /// while it doesn't.
     @Published var addToLibraryFolder: PhoneAddToLibraryRequest?
+    /// Returns VoiceOver to the button that opened that sheet (FR109). Nil when a keyboard shortcut opened it, and once
+    /// something was chosen in it.
+    private var returnToButton: (@MainActor () -> Void)?
 
     /// The app's model.
     private let model: PhoneAppModel
@@ -78,8 +81,8 @@ final class PhoneImportCopier: ObservableObject {
     /// The observer of the library becoming available.
     private var availabilityObserver: NSObjectProtocol?
 
-    /// A copier over `model`'s library and session.
-    private init(model: PhoneAppModel) {
+    /// A copier over `model`'s library and session: the app's one, or a test's own.
+    init(model: PhoneAppModel) {
         self.model = model
     }
 
@@ -118,6 +121,13 @@ final class PhoneImportCopier: ObservableObject {
         library.importProgress.isBookPlaying = { [weak session = model.session] in
             session?.isAnyBookPlaying == true
         }
+        // What imports have to tell waits while a recording runs, as it does
+        // while a book plays (`PhoneSession`), and comes as the last ends.
+        PhoneAudioSession.shared.$recordingHolds
+            .dropFirst()
+            .filter { $0 == 0 }
+            .sink { [weak library = library] _ in library?.bringWhatWaitsOnceClosed() }
+            .store(in: &subscriptions)
         // The library's own values, delivered on the main queue, a turn
         // after each change, as the team's rule asks.
         library.$isImporting
@@ -203,9 +213,27 @@ final class PhoneImportCopier: ObservableObject {
 
     /// Shows the Add to Library sheet over `location`, the Library's: books
     /// go into the current folder or Library Root outside Folders. At the
-    /// Reading List, they also join the list (FU64).
-    func showAddToLibrary(at location: LibraryLocation) {
+    /// Reading List, they also join the list (FU64). `returning` sends
+    /// VoiceOver back to the button that asked, if nothing is chosen.
+    func showAddToLibrary(at location: LibraryLocation, returning: @escaping @MainActor () -> Void) {
+        returnToButton = returning
         addToLibraryFolder = PhoneAddToLibraryRequest(location: location)
+    }
+
+    /// Something was chosen in the Add to Library sheet. What the choice
+    /// brings takes VoiceOver, so the sheet's closing returns it nowhere.
+    func choseInAddToLibrary() {
+        returnToButton = nil
+    }
+
+    /// The Add to Library sheet has closed: with nothing chosen, VoiceOver
+    /// goes back to the button that opened it (FR109). An alert or a question
+    /// that waited for the sheet comes up in a moment and takes VoiceOver, so
+    /// then nothing is asked for.
+    func addToLibraryClosed() {
+        let returning = returnToButton
+        returnToButton = nil
+        if !library.hasWaitingImportPresentation { returning?() }
     }
 
     /// Copies and imports `urls`, picked in the Add to Library sheet that

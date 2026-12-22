@@ -32,6 +32,6 @@ struct OwnAudioMemoryWatch: Sendable {
     ///   floor, or none.
     func check() throws {
         guard let left = memory.leftWhenCrossed() else { return }
-        throw ImportAudioConverter.Failure.killed(fileName: fileName, reason: memory.stopReason(whenLeft: left).words)
+        throw ImportAudioConverter.Failure.killed(fileName: fileName, reason: memory.stopReason(whenLeft: left))
     }
 }

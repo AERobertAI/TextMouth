@@ -328,13 +328,7 @@ actor FormattedBookFiles {
             guard openedWebPage() != nil else { return nil }
             return Array(repeating: Self.webPageName, count: chapterCount)
         case .epub:
-            let key = FormattedDocumentMapCache.Key(file: source.fileURL)
-            if let key, let kept = maps.paths(for: source.bookID, key: key) {
-                return kept.count == chapterCount ? kept : nil
-            }
-            guard let book = try? EPUBParser.prepareBook(url: source.fileURL) else { return nil }
-            let paths = book.chapters.map(\.path)
-            if let key { maps.store(paths, for: source.bookID, key: key) }
+            guard let paths = maps.documents(ofEPUBAt: source.fileURL, bookID: source.bookID) else { return nil }
             return paths.count == chapterCount ? paths : nil
         case .daisy:
             guard let provider = openedProvider() else { return nil }
@@ -576,6 +570,19 @@ struct FormattedDocumentMapCache: Sendable {
     /// Where `bookID`'s map is kept.
     func url(for bookID: UUID) -> URL {
         folder.appendingPathComponent(bookID.uuidString).appendingPathExtension("json")
+    }
+
+    /// The document each chapter of the EPUB at `file`, the book `bookID`'s,
+    /// was read from: the map kept for the file as it is now, or else found by
+    /// reading the book as an import reads it, and then kept. Nil for a book
+    /// that cannot be read.
+    func documents(ofEPUBAt file: URL, bookID: UUID) -> [String]? {
+        let key = Key(file: file)
+        if let key, let kept = paths(for: bookID, key: key) { return kept }
+        guard let book = try? EPUBParser.prepareBook(url: file) else { return nil }
+        let paths = book.chapters.map(\.path)
+        if let key { store(paths, for: bookID, key: key) }
+        return paths
     }
 
     /// The map kept for `bookID` under `key`; nil when there is none that

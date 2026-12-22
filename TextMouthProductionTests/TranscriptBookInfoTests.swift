@@ -58,6 +58,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             line(TranscriptSource(origin: .podcast, format: .podcastJSON)),
             "The podcast's own transcript, downloaded with the episode on \(Self.day)."
         )
+        XCTAssertEqual(line(.narration), "The book's own text, imported with its narration on \(Self.day).")
         XCTAssertNil(later.knownOrigin, "the test's origin must be one this TextMouth does not know")
         XCTAssertEqual(line(later), "Attached on \(Self.day).")
     }

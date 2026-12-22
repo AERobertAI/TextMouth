@@ -748,6 +748,32 @@ final class ImportProgressTests: XCTestCase {
         XCTAssertEqual(model.importProgress.state, ImportProgressState(), "the overlay still shows the open")
     }
 
+    /// The reader of a package opened from the Finder waits while a password
+    /// is asked for, whose question its window would cover (Q30): that of a
+    /// package just imported, and that of one the library lists.
+    func testAPackageOpensOnceNoPasswordIsAskedFor() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        let opened = OpenedBooks(recordingFor: model)
+        let package = try makeExternalPackage(named: "Spoke Lacing")
+        let archive = UUID()
+        model.askCollectionPassword(id: archive, name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+
+        for _ in ["imported", "listed"] {
+            model.openTMBPackage(from: package)
+            waitForQueuedImports(in: model)
+        }
+        let book = try XCTUnwrap(model.library.books.first, model.errorMessage ?? "")
+        addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        XCTAssertEqual(opened.ids, [], "a reader opened over the question")
+
+        model.endCollectionQuestion(id: archive, unlocked: false)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(opened.ids, [book.id, book.id])
+    }
+
     /// A TextMouth package copied into the library is shown copying while
     /// it copies: held at its copy, the overlay says so. Until October 10,
     /// 2026 a package's copy reached no step observer, and the overlay

@@ -267,7 +267,7 @@ final class OggAfconvertTests: XCTestCase {
             _ = try await ImportAudioConverter.convert(source, using: tool("/bin/sleep", ["60"]))
             XCTFail("A hung conversion must fail")
         } catch let failure as ImportAudioConverter.Failure {
-            XCTAssertEqual(failure, .killed(fileName: "hung.ogg", reason: "its output did not grow for 1 second"))
+            XCTAssertEqual(failure, .killed(fileName: "hung.ogg", reason: .madeNoProgress(seconds: 0.5)))
         }
         XCTAssertEqual(OggTestFixtures.names(in: folder), ["hung.ogg"])
     }
@@ -397,8 +397,7 @@ final class OggAfconvertTests: XCTestCase {
             _ = try await ImportAudioConverter.convert(source, using: runaway)
             XCTFail("A runaway conversion must fail")
         } catch let failure as ImportAudioConverter.Failure {
-            XCTAssertEqual(
-                failure, .killed(fileName: "runaway.ogg", reason: WatchedProcess.KillReason.wroteTooMuch(bytes: cap).words))
+            XCTAssertEqual(failure, .killed(fileName: "runaway.ogg", reason: .wroteTooMuch(bytes: cap)))
         }
         XCTAssertEqual(OggTestFixtures.names(in: folder), ["runaway.ogg"])
     }

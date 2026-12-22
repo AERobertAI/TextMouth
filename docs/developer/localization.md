@@ -113,13 +113,19 @@ Under hosted tests System is English with `en_US`, so the suite does not follow 
 - A window whose title the code sets once uses `WindowTitleFollower.follow(window) { title }`, which sets it again after each switch: the Record, Search Library, and audio editor windows, and the quit notice's panel.
   An alert or file panel already open keeps its words until it closes; every open window is worded again.
 - A test, or a title set that must read a line in another language, binds `InterfaceLanguage.$scopedLanguage.withValue("es") { … }`, or passes `language:` to `InterfaceText.line`, so nothing global changes.
-- A formatted number or date is written with the interface locale: use `interfaceFormatted()` (`TextMouth/Base/InterfaceText/InterfaceFormatting.swift`), not `Locale.current`, which keeps the launch's language after a live switch.
+- A formatted number, size, date or time is written with the interface locale (`TextMouth/Base/InterfaceText/InterfaceFormatting.swift`), not with `Locale.current`, which keeps the launch's language after a live switch:
+  - a whole number with `interfaceFormatted()`, and a field that holds one with `format: .interfaceNumber`, not `.number`;
+  - a file size with `interfaceFileSize()`, never the system's own byte formatter;
+  - a date with `interfaceFormatted(date:time:)`;
+  - a clock time with `interfaceClock(tenths:)`, which keeps its colons in every language since Go to Time reads it back, and a length in words with `TimeFormatting.spoken`.
+- Never store a line in a `static let`: it keeps the language it was first read in (B150).
 
 ## What stays Apple's
 <!-- id: localization-what-stays-apples; keys: InfoPlist.strings, CFBundleLocalizations, CFBundleDisplayName, locale, language names, system panels; src: Scripts/l10n/pack.py, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouth/Base/InterfaceText/InterfaceFormatting.swift, TextMouth/Models/InterfaceLanguagePicker.swift -->
 
-- `InterfaceLanguage.decimalInput` accepts the region's decimal mark or a point and normalizes decimal digits.
-  `Double.interfaceTenths()` writes one decimal place in the interface locale.
+- `InterfaceLanguage.decimalInput` accepts the region's decimal mark, the person's own (Number format in the system's settings), the Arabic one, or a point, a full-width one too, and the decimal digits of any script.
+  A whole number with its thousands marked, "1.500" in Germany, comes back as text no number is read from, so the field asks again.
+  `Double.interfaceFormatted(fractionDigits:)` writes a decimal in the interface locale, and `interfacePercent(fractionDigits:)` a percent.
   Tests set the region with `InterfaceLanguage.withScope(language:region:)`.
 - `InfoPlist.strings`: the system reads the app's Info.plist strings from each language's `.lproj` folder, so `pack.py` writes one there for each language.
 - `CFBundleLocalizations` in both Info.plists lists the 25 languages, which keeps the bundle's languages for the system.
@@ -178,6 +184,7 @@ It writes the catalog only when something changed, and `build/l10n/locations.jso
 Every file is at zero now, so the baseline lists none, and any such literal fails.
 A literal counts as a call's English when it is the call's literal, and as marked when its line ends `// l10n: no`.
 The scanner reads a log-only argument (`stop(reason:)`) as prose, so mark it.
+It counts the words of a `String(format:)` literal, and refuses a mark that says "until", since the mark outlives what it waits for (B150).
 In every file of `TextMouth/` it also fails on a lookup into Apple's tables (`apple_lookups.py`), a `comment:` argument, a call with no note above it, a line that holds two calls, and an ID outside the pattern or retired.
 A branch never edits the baseline.
 The merge chain runs `scan.py lint --base HEAD` on the merged tree and aborts the merge (`L10N_LINT_FAILED`) when a file got worse; on success it runs `scan.py lint --update-baseline`, which lowers a count that fell and never raises one.

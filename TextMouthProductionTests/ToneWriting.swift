@@ -32,10 +32,18 @@ enum ToneWriting {
         }
     }
 
-    /// Writes `tones`, one after another, to `url` as a WAVE file of 32-bit
-    /// float linear PCM at `sampleRate`, the same in each of `channels`
-    /// channels, creating missing folders on the way.
+    /// Writes `tones` to `url` as the WAVE file
+    /// `wave(_:sampleRate:channels:)` makes, creating missing folders on the
+    /// way.
     static func writeWAVE(_ tones: [Tone], to url: URL, sampleRate: Double, channels: Int = 1) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try wave(tones, sampleRate: sampleRate, channels: channels).write(to: url)
+    }
+
+    /// The bytes of a WAVE file of 32-bit float linear PCM that holds
+    /// `tones`, one after another, at `sampleRate`, the same in each of
+    /// `channels` channels.
+    static func wave(_ tones: [Tone], sampleRate: Double, channels: Int = 1) -> Data {
         let signal = tones.flatMap { $0.samples(at: sampleRate) }
         let frameBytes = channels * MemoryLayout<Float>.size
         // The samples, interleaved: each frame holds the sample once for
@@ -46,12 +54,11 @@ enum ToneWriting {
                 appendLittleEndian(sample.bitPattern, to: &samples)
             }
         }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try waveFile(
+        return waveFile(
             format: floatFormatChunk(channels: channels, sampleRate: sampleRate),
             declaredSampleBytes: samples.count,
             samples: samples
-        ).write(to: url)
+        )
     }
 
     /// The bytes of a WAVE file: a RIFF header, a "fmt " chunk holding

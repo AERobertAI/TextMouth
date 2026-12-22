@@ -121,6 +121,7 @@ extension FeedCenter {
             setDeleteDownloadsDaysAfterPlayed(feed.deleteDownloadsDaysAfterPlayedOverride, of: feed.id)
         }
         if lands(\.listeningOptions) { setListeningOptions(feed.listeningOptions, of: feed.id) }
+        if lands(\.playbackScope) { setPlaybackScope(feed.playbackScope, of: feed.id) }
         if lands(\.unsubscribedDate) { applySyncedSubscription(of: feed, current: current) }
         return !keptAPersonsChange
     }

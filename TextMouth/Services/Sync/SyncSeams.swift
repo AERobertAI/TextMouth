@@ -190,9 +190,9 @@ enum SyncActivity {
     /// Called after each run with the books kept on all devices; `mayDownload` is true on a satisfied
     /// path that is neither expensive nor constrained (section 16).
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool)
-    /// Called after a placeholder's files were fetched: `contentPath` is the content file's path in the package
-    /// as the store names it (the name it had where it was backed up), which the host sets as the row's
-    /// `filePath` if that differs. Nil when the manifest names no content file.
+    /// Called after a placeholder's files were fetched: `contentPath` is the name in the package that opens the
+    /// book, as the store has it (`StoreManifest.rowNames`: the name it had where it was backed up), which the host
+    /// sets as the row's `filePath` if that differs. Nil when the manifest names no content file.
     func syncDidFetch(bookID: UUID, contentPath: String?)
     /// The IDs of the voices this device has, or nil for all: a voice a device lacks isn't applied to a row.
     var availableVoiceIDs: Set<String>? { get }

@@ -817,7 +817,7 @@ extension FocusedValues {
 /// decides for itself through `WindowCommandRouting`. The reader's Book
 /// menu opens its book's text in the user's own editor, and transcribes an
 /// audiobook's audio (Retranscribe Audio… once it has a transcript),
-/// attaches a WebVTT or SubRip file as its transcript instead (Attach
+/// attaches a transcript file instead (Attach
 /// Transcript…, FMT23), cleans up its transcript, or deletes it, and Edit
 /// Audio… opens an audiobook in the audio editor (FR04);
 /// MenuVisibilityManager shows it only while a reader is in front. Edit
@@ -898,7 +898,7 @@ struct BookCommands: Commands {
             }
             .disabled(canTranscribeBookAudio != true)
 
-            // A WebVTT or SubRip file as the audiobook's transcript, in
+            // A file as the audiobook's transcript, in
             // place of transcribing it (FMT23); dimmed while one is being
             // attached to the book.
             Button(TranscriptionWording.attachCommandTitle) {
@@ -1213,7 +1213,7 @@ extension Notification.Name {
     /// Transcribe Audio sheet for its audiobook.
     static let transcribeBookAudio = Notification.Name("transcribeBookAudio")
     /// Posted by Book > Attach Transcript… (FMT23): the key reader asks for
-    /// a WebVTT or SubRip file to make its audiobook's transcript.
+    /// a file to make its audiobook's transcript.
     static let attachBookTranscript = Notification.Name("attachBookTranscript")
     /// Posted by Book > Delete Transcript… (FR05): the key reader asks to
     /// delete its audiobook's transcript.

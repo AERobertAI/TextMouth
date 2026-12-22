@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TextMouthBase
 
 // MARK: - One Page's Text
 
@@ -42,28 +43,16 @@ package enum PageImageText {
     /// margin from one line to the next.
     package static let paragraphIndent: CGFloat = 0.02
 
-    /// How near in height, as a share of the picture's height, two lines
-    /// must be to stand on one row, as the reading order judges it
-    /// (`VisionTextRecognition`): a menu's dish and its price.
-    package static let sameRow: CGFloat = 0.01
-
-    /// The characters a line ends a sentence with, for the indent rule: a
-    /// period, an exclamation or question mark, a colon, or a closing quote
-    /// after one of those (only the quote itself is looked at).
-    private static let sentenceEnds: Set<Character> = [".", "!", "?", ":", "\u{201D}", "\u{2019}", "\"", "'"]
-
     /// The paragraphs of `lines`, given in reading order: each a run of
     /// lines, trimmed, with empty lines left out. A line begins a new
     /// paragraph when it stands below the line before it by more than
     /// `paragraphGap` of the page's usual line height, or when it begins
     /// more than `paragraphIndent` further right than its paragraph's lines
     /// and the line before it ends a sentence. A line on the same row as the
-    /// one before it (`sameRow`) always joins it.
+    /// one before it (`RecognizedTextLine.isOnRow(of:)`) always joins it. A
+    /// page that leans in the picture is measured as if it were level.
     package static func paragraphs(of lines: [RecognizedTextLine]) -> [[String]] {
-        let kept = lines.compactMap { line -> RecognizedTextLine? in
-            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : RecognizedTextLine(text: text, normalizedBounds: line.normalizedBounds)
-        }
+        let kept = RecognizedTextLine.levelled(trimmed(lines))
         guard let first = kept.first else { return [] }
         let lineHeight = medianHeight(of: kept)
 
@@ -75,10 +64,10 @@ package enum PageImageText {
         for line in kept.dropFirst() {
             let above = previous.normalizedBounds
             let bounds = line.normalizedBounds
-            let onSameRow = abs(above.midY - bounds.midY) <= sameRow
+            let onSameRow = line.isOnRow(of: previous)
             let gap = above.minY - bounds.maxY
             let afterGap = !onSameRow && gap > paragraphGap * lineHeight
-            let indented = !onSameRow && bounds.minX - paragraphLeft > paragraphIndent && endsSentence(previous.text)
+            let indented = !onSameRow && bounds.minX - paragraphLeft > paragraphIndent && mayEndParagraph(previous.text)
             if afterGap || indented {
                 paragraphs.append([line.text])
                 paragraphLeft = bounds.minX
@@ -91,6 +80,16 @@ package enum PageImageText {
         return paragraphs
     }
 
+    /// `lines` with the white space around their text left out, and those
+    /// with no more than that.
+    static func trimmed(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+        lines.compactMap { line in
+            var line = line
+            line.text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return line.text.isEmpty ? nil : line
+        }
+    }
+
     /// The middle of the lines' heights: the page's usual line height, which
     /// a heading or a footnote among them does not move far.
     private static func medianHeight(of lines: [RecognizedTextLine]) -> CGFloat {
@@ -98,9 +97,13 @@ package enum PageImageText {
         return heights[heights.count / 2]
     }
 
-    /// Whether `line` ends with what ends a sentence (`sentenceEnds`).
-    private static func endsSentence(_ line: String) -> Bool {
-        line.last.map(sentenceEnds.contains) ?? false
+    /// Whether `line` ends as a paragraph may, for the indent rule: it ends a
+    /// sentence, or ends in a colon or a closing quotation mark, whatever
+    /// stands before that (Japanese puts no 。 before 」).
+    private static func mayEndParagraph(_ line: String) -> Bool {
+        guard let last = line.last else { return false }
+        let isClosingQuote = last.isClosingMark && last.unicodeScalars.first?.properties.isQuotationMark == true
+        return isClosingQuote || last == ":" || last == "：" || line.endsSentence
     }
 
     // MARK: - The Book's Markdown

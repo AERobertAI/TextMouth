@@ -75,8 +75,11 @@ struct ImportDecision: Identifiable {
         /// importing an audiobook" is on (FR05): transcribe it, or not now.
         /// Asked after the import's own questions, as the last of them.
         case transcriptionOffer(TranscriptionOffer)
-        /// One launch offer, regardless of how many editors were open.
-        case textDrafts([TextDraft])
+        /// Texts typed in New from Text and never added: continue them, or
+        /// not now. One question, however many there are, asked at launch
+        /// and, after Not Now, as New from Text is chosen (Q30), before the
+        /// empty screen it was chosen for opens.
+        case textDrafts([TextDraft], before: NewFromTextModel? = nil)
     }
 
     /// An audiobook just imported, which TextMouth offers to transcribe
@@ -212,7 +215,7 @@ enum ImportDecisionAnswer: Equatable {
     case createFolder(named: String)
     /// An audiobook just imported: transcribe it (FR05).
     case transcribe
-    /// Return to the editors found at launch, newest first.
+    /// Texts never added: return to their editors, newest first.
     case continueDrafts
     /// Any question: the sheet's Cancel, Keep, No Thanks, or Not Now, which
     /// Escape presses too. A duplicate's new copy is discarded, an original
@@ -460,7 +463,7 @@ struct ImportDecisionWording: Equatable {
     /// What a duplicate's question asks: which file matches which book, the
     /// choice, what Replace Existing keeps and does not (ST04), in the words
     /// of both copies' kinds (the matching copy's is `matchingFormat`) and
-    /// of where the old copy goes, and, for a copy missing chapters, what it
+    /// of where the old copy goes, and, for an incomplete copy, what it
     /// lacks, so it never replaces a complete copy unannounced. The new copy
     /// is named by the file it came from, or by its title when it came from
     /// no file.
@@ -484,7 +487,7 @@ struct ImportDecisionWording: Equatable {
         // and, for an incomplete copy, what it lacks.
         var paragraphs = [choice, SentenceWording.joined([kept, replacedCopySentence(movesToTrash: movesToTrash)])]
         if let warning = duplicate.warning {
-            // Translators: First sentence of the last paragraph of the question asked about a duplicate book whose new copy is missing chapters. What it lacks follows.
+            // Translators: First sentence of the last paragraph of the question asked about a duplicate book whose new copy is missing chapters, pages, pictures, or its contents list. What it lacks follows.
             let incomplete = InterfaceText.line("importDecision.incomplete", "The copy just imported is incomplete.")
             paragraphs.append(SentenceWording.joined([incomplete, warning]))
         }

@@ -22,8 +22,8 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
     /// opened the sheet a moment after it has gone.
     private static let settleSeconds: TimeInterval = 3
 
-    /// The moves forward that pass over the whole sheet: the title, Done, and the nine elements under them, with a few to
-    /// spare.
+    /// The moves forward that pass over the whole sheet: the title, Done, and the eleven elements under them, with a
+    /// few to spare.
     private static let movesThroughTheSheet = 14
 
     // MARK: - Turning VoiceOver On

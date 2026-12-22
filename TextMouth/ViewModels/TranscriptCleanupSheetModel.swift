@@ -11,8 +11,8 @@ import UniformTypeIdentifiers
 // MARK: - What the Sheet Reaches
 
 /// What the Clean Up sheet asks of the app beyond the book's own files: the
-/// rules, the user's text editor, the transcriptions under way, Edit Text's
-/// sessions, and VoiceOver. The app's own, unless a test passes its own
+/// rules, the editor they are changed in, the transcriptions under way, Edit
+/// Text's sessions, and VoiceOver. The app's own, unless a test passes its own
 /// (`live`).
 struct TranscriptCleanupServices {
     /// The rules to clean up with, read off the main thread
@@ -21,9 +21,10 @@ struct TranscriptCleanupServices {
     /// Asks the sync service for the user's copy of the rules, found only in
     /// the cloud.
     var requestRulesDownload: @MainActor () -> Void
-    /// Opens the user's copy of the rules in their text editor, from a
-    /// window, making it from TextMouth's own rules first when there is
-    /// none: nil once it opened, or why it could not.
+    /// Opens the user's copy of the rules, or one made from TextMouth's own
+    /// rules when there is none, from a window: in their text editor on the
+    /// Mac, in TextMouth's own editor on the iPhone. Nil once it opened, or
+    /// why it could not.
     var editRules: @MainActor (PlatformWindow?) async -> String?
     /// Whether the book is being transcribed now.
     var isTranscribing: @MainActor (UUID) -> Bool
@@ -35,16 +36,25 @@ struct TranscriptCleanupServices {
     var resumeTextEdit: @MainActor (Book) async -> Void
     /// Asks VoiceOver to speak a message from a window.
     var announce: @MainActor (String, PlatformWindow?) -> Void
+    /// Asks the same for what a cleanup or its undo did, said as the sheet
+    /// closes; nil where `announce` serves for that too.
+    var announceResult: (@MainActor (String, PlatformWindow?) -> Void)?
 
     /// The app's own: the rule file in the bundle and the data directory,
-    /// the user's default text editor, the app's transcription center and
-    /// Edit Text, and VoiceOver.
+    /// the user's default text editor or the iPhone's own, the app's
+    /// transcription center and Edit Text, and VoiceOver.
     @MainActor
     static var live: TranscriptCleanupServices {
         TranscriptCleanupServices(
             loadRules: { await OffMainWork.run { TranscriptCleanupRuleFile.load() } },
             requestRulesDownload: { SavedFile.requestDownload(of: TextMouthPaths.transcriptCleanupRulesFile) },
-            editRules: { _ in await openRulesInTextEditor() },
+            editRules: { _ in
+                #if os(macOS)
+                await openRulesInTextEditor()
+                #else
+                await PhoneFileEditorHub.shared.editCleanupRules()
+                #endif
+            },
             isTranscribing: { TranscriptionJobCenter.shared.current?.bookID == $0 },
             pauseTextEdit: { await BookTextEditor.shared.pauseEditing(of: $0) },
             resumeTextEdit: { await BookTextEditor.shared.resumeEditing(of: $0) },
@@ -52,6 +62,7 @@ struct TranscriptCleanupServices {
         )
     }
 
+    #if os(macOS)
     /// Opens the user's copy of the rules in their default text editor,
     /// making it from TextMouth's own rules first, as storage work, when
     /// there is none: nil once it opened, or why it could not.
@@ -64,20 +75,14 @@ struct TranscriptCleanupServices {
                     try TranscriptCleanupRuleFile.prepareUserCopy()
                 }
             }
-            #if os(macOS)
             let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText)
-            #else
-            // iPhone has no default text editor to name: the open below
-            // throws "Editing a book's text in another app is not
-            // available on iPhone yet", which the sheet shows as its notice.
-            let editor: URL? = nil
-            #endif
             try await PackageFileEditing.openWithWorkspace(TextMouthPaths.transcriptCleanupRulesFile, app: editor)
             return nil
         } catch {
             return error.localizedDescription
         }
     }
+    #endif
 }
 
 // MARK: - The Sheet's Model
@@ -300,8 +305,8 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
             }
         case .inCloud:
             lines.append(TranscriptCleanupWording.userCopyInCloud)
-        case .unusable(let reason):
-            lines.append(TranscriptCleanupWording.userCopyUnusable(reason: reason))
+        case .unusable(let copy):
+            lines.append(TranscriptCleanupWording.userCopyUnusable(copy))
         }
         return lines + [editRulesNotice].compactMap { $0 }
     }
@@ -405,11 +410,18 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
     /// Makes the changes shown, off the main thread, in the book as the
     /// library holds it now: the book's open readers show the cleaned text,
     /// VoiceOver hears how many corrections were made, and the sheet
-    /// closes. A failure is shown, with Close, and spoken.
+    /// closes. A failure is shown, with Close, and spoken. Rules saved since
+    /// they were shown, as when Apply is pressed at once after editing them,
+    /// would change something else: that is shown and said first, and
+    /// nothing changes until Apply is pressed again.
     func apply() async {
         guard canApply, let preview, let rules, let library else { return }
         guard !isRefusedWhileTranscribing(TranscriptCleanupWording.applyFailed) else { return }
         phase = .working(TranscriptCleanupWording.applyingLine)
+        guard await services.loadRules() == rules else {
+            phase = .ready
+            return await refresh()
+        }
         let book = library.bookByID(self.book.id) ?? self.book
         // The transcript's text is rewritten: an Edit Text session of it
         // would take the new text for the user's edit. An edit saved but not
@@ -425,8 +437,7 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
                 try TranscriptStore.cleanUp(book, expecting: expected, with: ruleSet, from: source)
             }
             library.bookUpdates.transcriptReplaced(bookID: book.id, with: result.installation.text)
-            services.announce(TranscriptCleanupWording.applied(bookTitle: book.title, corrections: result.corrections), window)
-            close()
+            finish(saying: TranscriptCleanupWording.applied(bookTitle: book.title, corrections: result.corrections))
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }
             phase = .failed(TranscriptCleanupWording.applyFailed(bookTitle: book.title, reason: error.localizedDescription))
@@ -434,23 +445,32 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
     }
 
     /// Puts back the transcript from before the last cleanup, off the main
-    /// thread, as `apply()` makes a cleanup.
+    /// thread, as `apply()` makes a cleanup, and in place of the transcript
+    /// shown only: an edit taken since would go without a word.
     func undo() async {
-        guard canPressUndo, let library else { return }
+        guard canPressUndo, let preview, let library else { return }
         guard !isRefusedWhileTranscribing(TranscriptCleanupWording.undoFailed) else { return }
         phase = .working(TranscriptCleanupWording.undoingLine)
         let book = library.bookByID(self.book.id) ?? self.book
         // The session is paused, and begins again on failure, as in `apply()`.
         let wasEditing = await services.pauseTextEdit(book)
+        let expected = preview.original
         do {
-            let installation = try await OffMainWork.runThrowing { try TranscriptStore.undoCleanup(of: book) }
+            let installation = try await OffMainWork.runThrowing {
+                try TranscriptStore.undoCleanup(of: book, expecting: expected)
+            }
             library.bookUpdates.transcriptReplaced(bookID: book.id, with: installation.text)
-            services.announce(TranscriptCleanupWording.undone(bookTitle: book.title), window)
-            close()
+            finish(saying: TranscriptCleanupWording.undone(bookTitle: book.title))
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }
             phase = .failed(TranscriptCleanupWording.undoFailed(bookTitle: book.title, reason: error.localizedDescription))
         }
+    }
+
+    /// Says what the cleanup or its undo did, and closes the sheet.
+    private func finish(saying result: String) {
+        (services.announceResult ?? services.announce)(result, window)
+        close()
     }
 
     /// Whether the book is being transcribed again now, as another window
@@ -463,9 +483,9 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
         return true
     }
 
-    /// Opens the user's copy of the rules in their text editor. Their
-    /// changes are read as they come back to TextMouth (`refresh()`); a
-    /// failure is shown and spoken.
+    /// Opens the user's copy of the rules to edit. Their changes are read as
+    /// they come back to TextMouth, or as the iPhone's editor closes
+    /// (`refresh()`); a failure is shown and spoken.
     func editRules() async {
         guard phase == .ready else { return }
         editRulesFailure = await services.editRules(window)

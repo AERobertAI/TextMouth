@@ -151,7 +151,7 @@ extension TextutilConverter {
             throw logged(.didNotRun(format), of: name, because: "could not start") // l10n: no (debug log text)
         case let .killed(reason):
             DiagnosticLog.event(.import, "TEXTUTIL_KILLED: \(name): \(reason.words)")
-            throw Failure.stopped(reason: reason.words)
+            throw Failure.stopped(reason: reason)
         }
 
         // The HTML is held to the same limit before it is read. Invalid

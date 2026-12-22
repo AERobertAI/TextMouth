@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the import slice presents over every screen: the Add to Library sheet,
-/// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(at:)`),
+/// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(at:returning:)`),
 /// the import question waiting, which can't be swiped away, and the question
 /// of a protected or large archive being imported. The progress
 /// card isn't here: it sits at the top of the Library's list
@@ -25,12 +25,14 @@ struct PhoneImportPresentations: ViewModifier {
         content
             // A question that arose while this sheet showed couldn't be
             // presented over it; it is offered again once the sheet is gone. So is the Add Feed sheet, when the
-            // sheet's Add Feed… chose it, and the New Recording screen, when New Recording… did (FR53).
+            // sheet's Add Feed… chose it, and the New Recording screen, when New Recording… did (FR53). With nothing
+            // chosen, VoiceOver returns to the button first, at once as from Sort (FR109).
             .sheet(item: $copier.addToLibraryFolder, onDismiss: {
+                copier.addToLibraryClosed()
                 copier.presentQuestionAgain()
                 PhoneFeedsHub.shared.showRequestedAddFeed(in: model.library)
                 PhoneAddFromURLHub.shared.showRequested(in: model.library)
-                PhoneNewFromTextHub.shared.showRequested()
+                PhoneNewFromTextHub.shared.showRequested(in: model.library)
                 RecordingWindowController.shared.showRequested()
             }) { request in
                 PhoneAddToLibrarySheet(request: request, copier: copier)

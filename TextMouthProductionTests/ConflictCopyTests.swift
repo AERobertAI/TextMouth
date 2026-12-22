@@ -1,6 +1,7 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// A cloud drive's conflict copies of the library's files, reported once
 /// (Phase 0 of the local-first design): the names each drive gives them, what
@@ -66,6 +67,19 @@ final class ConflictCopyTests: XCTestCase {
             + "\(Date(timeIntervalSince1970: 1_000).formatted(date: .abbreviated, time: .shortened)), and 0 bookmarks. "
             + "TextMouth hasn't merged it or removed it."), findings[2].sentence)
         XCTAssertEqual(findings[0].folderPath, library.root.path)
+    }
+
+    /// The dates in a report are in the interface's language, also after a switch (B152): here, when each record's place was
+    /// saved. What a version's date reads as is in `InterfaceNumberTests`.
+    func testARecordsDatesAreInTheInterfaceLanguage() throws {
+        let library = try makeLibrary()
+        let findings = InterfaceLanguage.withScope(language: "de", region: "DE") {
+            ConflictCopyFinder(itemStatus: FakeDrive()).findAll(in: library.root)
+        }
+        let saved = Date(timeIntervalSince1970: 1_000).formatted(
+            Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: "de_DE"))
+        )
+        XCTAssertTrue(try XCTUnwrap(findings.last).sentence.contains(saved), findings.last?.sentence ?? "nothing")
     }
 
     /// A feed's own index, Feeds/<feed ID>/library.json, is searched too, and

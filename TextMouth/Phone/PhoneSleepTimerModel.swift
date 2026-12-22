@@ -101,10 +101,18 @@ enum PhoneSleepTimerModel {
     }
 
     /// The minutes the custom timer takes from what was typed: the Mac's
-    /// limits, 1 to 480, and nil for a field holding no whole number.
+    /// limits, 1 to 480, and nil for a field holding no whole number. The
+    /// digits may be any script's, as the number pad types the region's.
     static func customMinutes(typed text: String) -> Int? {
-        guard let minutes = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let minutes = Int(InterfaceLanguage.decimalInput(typed)) else { return nil }
         return clampedCustomMinutes(minutes)
+    }
+
+    /// `minutes` as the custom field holds them, in the interface's digits,
+    /// which `customMinutes(typed:)` reads back.
+    static func customMinutesText(_ minutes: Int) -> String {
+        minutes.interfaceFormatted()
     }
 
     /// `minutes` held to the custom timer's limits, as the Mac holds them.

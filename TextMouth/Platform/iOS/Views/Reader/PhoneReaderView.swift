@@ -400,7 +400,7 @@ struct PhoneReaderView: View {
             model.goToSpokenPassage(afterMenu: VoiceOverLanding.shared.afterMenu)
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
-        case .transcribe, .retranscribe, .deleteTranscript:
+        case .transcribe, .retranscribe, .cleanUpTranscript, .deleteTranscript:
             // The Mac's own commands, whose sheet and questions the root shows over the reader (DR27).
             if let audioCommand = command.audioCommand(for: book) {
                 PhoneTranscriptionHub.shared.perform(audioCommand, in: library, from: .reader)
@@ -499,9 +499,7 @@ struct PhoneReaderView: View {
                                    source: .command)
             }
         case .copyReadingPosition: return { model.copyReadingPosition() }
-        case .restartSleepTimer:
-            guard reader.sleepTimerService.isActive else { return nil }
-            return { model.restartSleepTimer() }
+        case .restartSleepTimer: return { model.restartOrStartLastSleepTimer() }
         case .speakInfo, .speakFullInfo: return { _ = model.speakInfo(command == .speakInfo ? .brief : .full) }
         case .releaseMediaControls:
             guard reader.canReleaseMediaControls else { return nil }
@@ -654,6 +652,7 @@ struct PhoneReaderView: View {
                 sheet: shown,
                 reader: reader,
                 noteJumped: { [model] in model.noteJumped() },
+                playBook: { [model] in model.playScreenBookUnlessUnderWay(ifItIs: reader) },
                 library: session.library,
                 pauseBookForPreview: { [session] in session.pauseBookForPreview() },
                 beginHold: { [session] name in session.beginHold(name) }
@@ -880,7 +879,8 @@ private struct PhoneUnlockOverlay: View {
                 // This modal panel sits over the reader without a separate
                 // presentation. Its Cancel goes back to the Library.
                 .phoneSheetEscape { dismiss() }
-                .background(Color(.systemBackground))
+                // Behind the keyboard too: it comes a moment after the space made for it, and lets what is behind it through.
+                .background { Color(.systemBackground).ignoresSafeArea() }
                 .accessibilityAddTraits(.isModal)
             }
         }

@@ -311,6 +311,28 @@ final class ZIPImportTests: XCTestCase {
         )
     }
 
+    /// Books that lost only pictures, or their contents list, are counted
+    /// apart from those missing chapters and those missing pages (B103).
+    func testFailureSummaryCountsBooksMissingOtherPartsApart() {
+        let result = ZipImportResult(
+            books: [Book(title: "Partial", format: .epub, filePath: "/tmp/partial.epub", md5Hash: "b")],
+            failures: [],
+            incompleteBooks: [
+                ZipImportFailure(fileName: "one.epub", message: "Missing one.", missing: .otherParts),
+                ZipImportFailure(fileName: "two.pdf", message: "Missing two.", missing: .pages),
+                ZipImportFailure(fileName: "three.epub", message: "Missing three."),
+                ZipImportFailure(fileName: "four.epub", message: "Missing four.", missing: .otherParts)
+            ]
+        )
+
+        XCTAssertEqual(
+            result.failureSummary,
+            "Imported 1 book, but 1 book is missing chapters:\nthree.epub: Missing three.\n"
+                + "2 books are incomplete:\none.epub: Missing one.\nfour.epub: Missing four.\n"
+                + "1 book has pages that could not be read:\ntwo.pdf: Missing two.\nThe original file was kept."
+        )
+    }
+
     /// A file already in the library is skipped, counted among the batch's
     /// duplicates, and is no failure; a batch of nothing else found no new
     /// book, which the library's alert says, however short it was.

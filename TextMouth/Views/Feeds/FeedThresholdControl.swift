@@ -191,7 +191,7 @@ struct FeedNumberField: View {
     let number: Binding<Int>
 
     var body: some View {
-        TextField(label, value: number, format: .number)
+        TextField(label, value: number, format: .interfaceNumber)
             .labelsHidden()
             .multilineTextAlignment(.trailing)
             .frame(width: 60)

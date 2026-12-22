@@ -49,6 +49,10 @@ extension LibraryViewModel: FeedLibraryHost {
 
     // MARK: - FeedLibraryHost
 
+    /// The feeds, folders, and Reading List with a voice, speed, and pitch
+    /// of their own, as they are now (FR23).
+    var playbackPlaces: PlaybackPlaces { playbackScopes.places }
+
     /// The path of the library folder `folderID`, wherever it has been
     /// renamed or moved to; nil when the folder is gone.
     func feedFolderPath(forFolderID folderID: UUID) -> String? {

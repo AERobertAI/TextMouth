@@ -5,11 +5,11 @@ import TextMouthParsers
 // MARK: - A Transcript Beside the Audio (FMT23)
 
 /// Where an import looks for a transcript beside the audio it imports
-/// (FMT23): a WebVTT or SubRip file named as a track is, such as lecture.vtt
-/// beside lecture.m4a, or 03.vtt beside 03.mp3 in a folder of tracks, a ZIP
-/// of them, or a playlist's folder. Such a file becomes the book's
-/// transcript, timed on its track, with nothing transcribed, on any macOS;
-/// WebVTT is preferred to SubRip when both are there.
+/// (FMT23, FMT37): a transcript file (`TimedTextFormat.cueFileFormats`) named
+/// as a track is, such as lecture.vtt beside lecture.m4a, or 03.lrc beside
+/// 03.mp3 in a folder of tracks, a ZIP of them, or a playlist's folder. Such
+/// a file becomes the book's transcript, timed on its track, with nothing
+/// transcribed, on any macOS; of several, the format listed first is taken.
 ///
 /// The transcript is kept as recognition's are, in the staged package's
 /// transcript.json (`TranscriptStore`), recording where it came from
@@ -21,12 +21,13 @@ import TextMouthParsers
 /// and the debug log says why. Attaching never fails an import, and a book
 /// with no such file beside it imports as it always did.
 enum TranscriptPairing: Sendable, Equatable {
-    /// Beside the one file the import was chosen as: its name with .vtt,
-    /// else .srt. The track's own path is not used: a conversion may have
-    /// renamed the book's file (lecture.ogg becomes lecture.m4a).
+    /// Beside the one file the import was chosen as: its name with a
+    /// transcript file's extension. The track's own path is not used: a
+    /// conversion may have renamed the book's file (lecture.ogg becomes
+    /// lecture.m4a).
     case besideFile(URL)
     /// In the folder the tracks' paths are relative to: each track's path
-    /// with .vtt, else .srt, in place of its extension.
+    /// with a transcript file's extension in place of its own.
     // Only a whole folder or archive was chosen in its entirety. Never
     // report unrelated files from a playlist's or cue sheet's parent.
     case inFolder(URL, reportUnmatched: Bool = false)
@@ -71,8 +72,8 @@ enum TranscriptPairing: Sendable, Equatable {
 
     // MARK: Transcript Files Chosen With Their Audio
 
-    /// `urls`, the items chosen to import, without the WebVTT and SubRip
-    /// files among them that an audio file chosen with them finds as its
+    /// `urls`, the items chosen to import, without the transcript files
+    /// among them that an audio file chosen with them finds as its
     /// transcript (`besideFile`): the audio's import attaches such a file
     /// itself, so it is no book of its own. A transcript file chosen without its audio, or whose
     /// audio is not among the items, or one the audio does not find (a .srt
@@ -136,7 +137,7 @@ enum TranscriptPairing: Sendable, Equatable {
     /// The transcript file of the track whose path in the book is `path`:
     /// the track's name without its extension (for `besideFile`, the chosen
     /// file's name, whatever `path` is), with each extension of
-    /// `TimedTextFormat.cueFileFormats` in order, .vtt before .srt, each
+    /// `TimedTextFormat.cueFileFormats` in order, .vtt first, each
     /// tried in lowercase and then in uppercase ("VTT"). The first that names
     /// a regular file wins: a symbolic link is never followed, a folder is no
     /// transcript, and a named pipe or other special file is never taken,
@@ -144,7 +145,7 @@ enum TranscriptPairing: Sendable, Equatable {
     func foundFile(forTrack path: String) -> FoundFile? {
         guard let stem = stem(forTrack: path) else { return nil }
         for format in TimedTextFormat.cueFileFormats {
-            for fileExtension in [format.fileExtension, format.fileExtension.uppercased()] {
+            for fileExtension in format.fileExtensions.flatMap({ [$0, $0.uppercased()] }) {
                 let candidate = stem.appendingPathExtension(fileExtension)
                 if let storedName = Self.storedNameOfRegularFile(at: candidate) {
                     return FoundFile(

@@ -136,7 +136,9 @@ final class VoiceOverLanding: NSObject {
     static var voiceOverRuns: @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
 
     /// The arrival under way, if any, with what it needs.
-    private var course: (wait: VoiceOverWait, target: Target, place: Place, whenOver: (@MainActor () -> Void)?)?
+    private var course: (
+        wait: VoiceOverWait, target: Target, place: Place, unreached: (@MainActor () -> Void)?, whenOver: (@MainActor () -> Void)?
+    )?
     /// Whether VoiceOver's landings are watched.
     private var isWatching = false
     /// What waits for the next turn of the main run loop (`afterATurn(_:)`).
@@ -152,6 +154,8 @@ final class VoiceOverLanding: NSObject {
     /// - `patience`: how long to wait for a landing before asking unprompted.
     /// - `settling`: how long to leave VoiceOver where it landed before asking.
     /// - `onLanding` holds words for a confirmed landing, or runs immediately with VoiceOver off. Replacing or abandoning the arrival drops them.
+    /// - `unreached` runs once in place of `onLanding`: when the arrival ends without a confirmed landing, however it ends.
+    ///   A last request may still be on its way then. With VoiceOver off there was nothing to reach, and it doesn't run.
     /// - `whenOver` clears pending state on every exit, including replacement.
     func arrive(
         at target: Target,
@@ -161,6 +165,7 @@ final class VoiceOverLanding: NSObject {
         settling: TimeInterval = 0,
         reveal: @escaping VoiceOverWait.Reveal = { $0() },
         onLanding: (@MainActor () -> Void)? = nil,
+        unreached: (@MainActor () -> Void)? = nil,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
         end()
@@ -183,14 +188,14 @@ final class VoiceOverLanding: NSObject {
             finish: { [weak self, expected = revision] reached in
                 // A command can start another arrival synchronously inside its own request.
                 guard let self, self.revision == expected else { return }
-                self.end()
+                self.end(reached: reached)
                 if reached { onLanding?() }
             },
             stillHere: { place.isCurrent },
             reveal: reveal,
             afterRetry: afterATurn
         )
-        course = (timer, target, place, whenOver)
+        course = (timer, target, place, unreached, whenOver)
         // Reader controls normally inspect the current element. An outgoing alert still
         // owns that element, even if this return would otherwise be immediate.
         let inspect = place.canInspectOnArrival(waitForLanding: waitForLanding)
@@ -310,12 +315,19 @@ final class VoiceOverLanding: NSObject {
         return sequence(first: view, next: { $0.superview }).contains { $0 is UINavigationBar }
     }
 
-    /// Ends the arrival under way, if any, and runs what waited for its end.
-    private func end() {
-        course?.wait.cancel()
-        let whenOver = course?.whenOver
+    /// Ends the arrival under way, if any, and runs what waited for its end, and what was to run unless VoiceOver `reached`
+    /// the target.
+    private func end(reached: Bool = false) {
+        guard let ended = course else { return }
+        ended.wait.cancel()
         course = nil
-        whenOver?()
+        ended.whenOver?()
+        if !reached { ended.unreached?() }
+    }
+
+    /// Whether VoiceOver stands on the element that says `words`, and so has read them, or is reading them.
+    static func isOn(_ words: String) -> Bool {
+        (UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject)?.accessibilityLabel == words
     }
 
     // MARK: The Place

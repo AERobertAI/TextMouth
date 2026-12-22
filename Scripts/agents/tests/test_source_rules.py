@@ -58,6 +58,7 @@ class SourceTree:
         for path in ("Views/Library/ImportDecisionPresenter.swift", "Platform/iOS/Services/PhoneImportCopier.swift"):
             self.write(f"TextMouth/{path}", "model.answerImportDecisionOffMain(choice)")
         self.write("TextMouth/Queue.swift", "func queue() {\nif chosen {\n    ask()\n}\n}")
+        self.write(f"TextMouth/{rules.scroll_fields.CONTAINER}", "")
         self.write(f"{rules.TESTS}/{rules.IMPORT}", '''
             let routes = [
                 ("View.swift", ["add(books, to: shown.list)"])
@@ -207,6 +208,95 @@ PhoneName()
         self.assertIn("restore", missing)
         self.assertIn(f"{path}:3:", manual)
         self.assertIn(f"{path}:4:", current)
+
+    def test_a_text_field_in_a_scroll_view_is_found_through_the_names_that_lead_to_it(self):
+        """B145: from the scroll view to its own view, to another file's, to that one's extension. A reason excuses it."""
+        panel = """struct Panel: View {
+    var body: some View {
+        #if os(iOS)
+        ScrollView(.vertical) { column }
+        #else
+        column
+        #endif
+    }
+    private var column: some View { VStack { NameRow(name: $name) } }
+}"""
+        self.write("TextMouth/Views/Panel.swift", panel)
+        self.write("TextMouth/Views/NameRow.swift", """struct NameRow: View {
+    var body: some View { self.field.padding() }
+    struct Mark: View { var body: some View { Text(mark) } }
+}
+extension NameRow {
+    var field: some View { TextField(title, text: $name) }
+}""")
+        finding, = self.run_lint(1)
+        self.assertTrue(finding.startswith("TextMouth/Views/Panel.swift:4: B145:"), finding)
+        self.assertIn("(column > NameRow > field > TextField)", finding)
+        self.write("TextMouth/Views/Panel.swift", panel.replace("{ column }\n", "{ column } // lint-ok:\n"))
+        self.assertEqual(self.run_lint(1), [finding])
+        self.write("TextMouth/Views/Panel.swift", panel.replace("{ column }\n", "{ column } // lint-ok: never shown\n"))
+        self.assertEqual(self.run_lint(), [])
+
+    def test_a_field_a_modifier_adds_is_found_and_the_kinds_of_field_are_named(self):
+        """A modifier the app gives every view may put a field over what scrolls. Each kind of field counts."""
+        self.write("TextMouth/Phone/Modifiers.swift", """extension View {
+    func noted() -> some View { overlay { SecureField(title, text: $note) } }
+}""")
+        for content, way in (("Text(a).noted()", "noted > SecureField"), ("TextEditor(text: $a)", "TextEditor"),
+                             ("Form { TextField(a, text: $a) }", "TextField"),
+                             ("PhoneEditableTextArea(text: a, box: b) {}", "PhoneEditableTextArea")):
+            self.write("TextMouth/Phone/Screen.swift", "struct Screen: View { var body: some View { ScrollView { %s } } }" % content)
+            finding, = self.run_lint(1)
+            self.assertIn(f"Screen.swift:1: B145: this ScrollView holds a text field ({way})", finding)
+
+    def test_a_field_is_found_where_it_is_given_to_the_apps_own_code_that_scrolls_it(self):
+        """B145: the audio editor's questions sat in the scroll view of a modifier in another file. A modifier built on such a
+        one counts, and a container. The caller's own line is named, and a reason there excuses it."""
+        self.write("TextMouth/Phone/Scrolling.swift", """extension View {
+    func scrolling(_ wide: Bool = true) -> some View { ScrollView { frame(maxWidth: .infinity) } }
+    func framed() -> some View { padding().scrolling() }
+}
+struct Scroller<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { ScrollView { content() } }
+}
+struct Page: View { var body: some View { ScrollView { if let content = model.content { Text(content) } } } }""")
+        screen = "struct Screen: View {\n    var body: some View {\n        %s\n    }\n    var names: some View { List { NameRow() } }\n}"
+        self.write("TextMouth/Phone/NameRow.swift", "struct NameRow: View { var body: some View { TextField(a, text: $a) } }")
+        for scrolled, way in (("NameRow().scrolling(false)", "scrolling"), ("NameRow().framed()", "framed"),
+                              ("Scroller { NameRow() }", "Scroller")):
+            self.write("TextMouth/Phone/Screen.swift", screen % scrolled)
+            finding, = self.run_lint(1)
+            self.assertIn(f"Screen.swift:3: B145: this ScrollView holds a text field ({way} > NameRow > TextField)", finding)
+            self.write("TextMouth/Phone/Screen.swift", screen % f"{scrolled} // lint-ok: only its list scrolls")
+            self.assertEqual(self.run_lint(), [])
+        # A view that gives them no field, and one beside a scroll view that shows nothing of its caller's.
+        for view in ("Text(a).scrolling()", "Scroller { Text(a) }", "VStack { Page(); NameRow() }"):
+            self.write("TextMouth/Phone/Screen.swift", screen % view)
+            self.assertEqual(self.run_lint(), [], view)
+
+    def test_fields_outside_a_scroll_view_pass(self):
+        """The iPhone's lists and forms, the Mac's code, a sheet's field, and a type that is only named hold none."""
+        field = "TextField(title, text: $name)"
+        for path, code in (
+            ("Phone/List.swift", f"List {{ {field} }}\nForm {{ {field} }}\nPhoneFieldScrollView {{ {field} }}"),
+            ("Phone/Reader.swift", f"ScrollViewReader {{ proxy in List {{ {field} }} }}"),
+            ("Phone/Sheet.swift", f"ScrollView {{ Text(a).sheet(isPresented: $asks) {{ {field} }}.padding() }}"),
+            ("Phone/Words.swift", f"ScrollView {{ Text(a) // {field}\n}}"),
+            ("Phone/Named.swift", "ScrollView { Text(Prompt.title) }"),
+            ("Platform/macOS/Panel.swift", f"ScrollView {{ {field} }}"),
+            ("Views/Shared.swift", f"\n#if os(macOS)\nScrollView {{ {field} }}\n#else\nText(a)\n#endif\n"),
+        ):
+            name = Path(path).stem
+            self.write(f"TextMouth/{path}", f"struct {name}Screen: View {{ var body: some View {{ {code} }} }}")
+        self.write("TextMouth/Phone/Prompt.swift", f"struct Prompt: View {{ var body: some View {{ {field} }} }}")
+        self.assertEqual(self.run_lint(), [])
+
+    def test_the_scroll_view_rule_needs_its_container(self):
+        """A working tree without PhoneFieldScrollView fails: only a commit from before it is let pass, by the request."""
+        (self.root / "TextMouth" / rules.scroll_fields.CONTAINER).unlink()
+        finding, = self.run_lint(1)
+        self.assertIn("PhoneFieldScrollView.swift:1: source rules: restore the missing Swift fixture", finding)
 
     def test_concurrency_counts(self):
         """Check the declaration lines and kinds against Swift's sample, then break both pins."""

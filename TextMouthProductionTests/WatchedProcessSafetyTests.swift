@@ -504,7 +504,7 @@ final class WatchedProcessSafetyTests: XCTestCase {
         let reason = WatchedProcess.KillReason.wroteTooMuch(bytes: 120 << 20)
         XCTAssertEqual(reason.words, "its output passed 120 MB")
         XCTAssertEqual(
-            ImportAudioConverter.Failure.killed(fileName: "a.ac3", reason: reason.words).errorDescription,
+            ImportAudioConverter.Failure.killed(fileName: "a.ac3", reason: reason).errorDescription,
             "Converting a.ac3 was stopped because its output passed 120 MB."
         )
         XCTAssertEqual(WatchedProcess.KillReason.wroteTooMuch(bytes: 1 << 20).words, "its output passed 1 MB")

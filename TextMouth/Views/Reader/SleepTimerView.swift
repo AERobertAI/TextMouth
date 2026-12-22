@@ -216,7 +216,7 @@ struct SleepTimerView: View {
                 // them as stops of their own (TODO A10).
                 Text(Self.customPrefix)
                     .accessibilityHidden(true)
-                TextField(Self.minutesFieldTitle, value: $customMinutes, format: .number)
+                TextField(Self.minutesFieldTitle, value: $customMinutes, format: .interfaceNumber)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 60)
                     .multilineTextAlignment(.center)
