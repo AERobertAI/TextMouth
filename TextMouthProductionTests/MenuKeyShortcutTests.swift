@@ -868,9 +868,12 @@ final class MenuKeyShortcutTests: XCTestCase {
             MenuVisibilityManager.bringItemsUpToDate(in: NSApp.mainMenu)
             return Self.keyOfEditMode == "e"
         })
+        let changes: [(window: NSWindow, kind: ShortcutWindowKind, key: String)] = [
+            (alert, .panelOrAlert, ""), (library, .library, "e"),
+        ]
         for mode in [RunLoop.Mode.default, .modalPanel] {
             for fromABlock in [false, true] {
-                for (window, key) in [(alert, ""), (library, "e")] {
+                for (window, kind, key) in changes {
                     RunLoop.main.run(until: Date().addingTimeInterval(0.05))
                     if fromABlock {
                         DispatchQueue.main.async { self.putInFront(window) }
@@ -878,8 +881,11 @@ final class MenuKeyShortcutTests: XCTestCase {
                         putInFront(window)
                     }
 
+                    // Until the block has run too, whatever the item holds:
+                    // one left behind would run in the next test and end the
+                    // whole run, asking this one for a teardown.
                     let deadline = Date().addingTimeInterval(5)
-                    while Self.keyOfEditMode != key, Date() < deadline {
+                    while FrontWindowKind.shared.kind != kind || Self.keyOfEditMode != key, Date() < deadline {
                         _ = RunLoop.main.run(mode: mode, before: Date().addingTimeInterval(0.02))
                     }
                     XCTAssertEqual(
