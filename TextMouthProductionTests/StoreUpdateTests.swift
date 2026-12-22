@@ -547,6 +547,47 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(text(of: Name.book, in: world.second), "A new edition.")
     }
 
+    /// A TextMouth before 0.6.11 still sends the files that a power cut emptied (B174). A device that knows them with
+    /// bytes in them keeps the good ones, or downloads those where the book is away, and sends them again, which heals
+    /// the other device. A file it doesn't know, or knows as empty, is empty by right.
+    func testEmptiedFilesFromAnOlderTextMouthLeaveTheGoodOnesHere() async throws {
+        let versions = [(false, [Name.book, Name.descriptions]), (true, [Name.book, Name.descriptions]), (false, [Name.descriptions]), (true, [Name.descriptions])]
+        for (isAway, names) in versions {
+            let world = try await makeWorld(), told = "\(names), \(isAway ? "away" : "here")"
+            let emptied = try nextVersion(world) { package in
+                // With no pointer, the backup knows no more of the files than an older one's.
+                try FileManager.default.removeItem(at: package.appendingPathComponent(StorePointer.fileName))
+                for name in names + ["empty.txt"] { try self.write("", as: name, in: package) }
+            }
+            XCTAssertEqual(emptied.manifest.files.filter { $0.size == 0 }.map(\.path), names + ["empty.txt"])
+            if isAway {
+                let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.storeID, staging: world.fetch.staging)
+                _ = try await removal.removeDownload(of: world.second, bookID: bookID, mayDownload: true)
+                for file in try world.drive.list(world.fetch.folder.bookFolder(bookID)) { world.drive.setNotDownloaded(file.name, false) }
+            }
+
+            let known = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+            let read = try await world.fetch.readManifest(named: emptied.manifestName, for: known, in: world.second)
+            XCTAssertEqual(read.manifest.files.map(\.role), emptied.manifest.files.map(\.role), told)
+            _ = try await world.fetch.update(package: world.second, to: emptied.manifestName, takesDerivedText: false)
+            if isAway { try await world.fetch.fetch(package: world.second) }
+            XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.", told)
+            XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":1}", told)
+            XCTAssertEqual(text(of: "empty.txt", in: world.second), "", told)
+
+            XCTAssertTrue(hasChange(world.second, world, recorded: emptied.manifestName, held: emptied.manifestName), told)
+            let healed = try world.secondBackup.back(up: world.second, bookID: bookID)
+            XCTAssertEqual(healed.manifest.files.filter { $0.size == 0 }.map(\.path), ["empty.txt"], told)
+            let firstFetch = StoreFetch(folder: world.fetch.folder, storeID: world.storeID, staging: world.fetch.staging)
+            _ = try await firstFetch.update(package: world.first, to: healed.manifestName, takesDerivedText: false)
+            XCTAssertEqual(text(of: Name.book, in: world.first), "The book, as it was first imported.", told)
+            XCTAssertEqual(text(of: Name.descriptions, in: world.first), "{\"pictures\":1}", told)
+            for package in [world.first, world.second] {
+                XCTAssertFalse(hasChange(package, world, recorded: healed.manifestName, held: healed.manifestName), told)
+            }
+        }
+    }
+
     /// An audiobook's index comes with its changed file.
     func testAnAudiobooksIndexComesWithItsFile() async throws {
         let world = try await makeWorld()

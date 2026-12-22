@@ -24,9 +24,9 @@ extension StoreManifest.File {
         // download. Mark it for another backup only once it lands.
         var mark = cacheSourceMark
         if !here, role == "content", mark == false { mark = true }
-        // A replacement recovered under its ordinary name also needs
+        // A file recovered under its ordinary name also needs
         // another backup. It remains identifiable by that name while away.
-        if role == "content", cacheNamedSource == false, StoreBackup.travels(path) { mark = false }
+        if cacheNamedSource == false, StoreBackup.travels(path) { mark = false }
         return StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
                                  onThisDevice: here, reservedContent: reservedContent ? true : nil,
                                  cacheNamedSource: mark)
@@ -634,6 +634,13 @@ struct StoreFetch: Sendable {
             for prior in pointer.files where prior.role == "content" && StoreBackup.travels(prior.path) {
                 manifest.files.append(try Self.recoveredSource(prior))
             }
+        }
+        // A TextMouth before 0.6.11 sends a file that a power cut emptied as a change. The one known here stays in its
+        // place, and the next backup sends it again (B174).
+        for (index, file) in manifest.files.enumerated() where file.size == 0 && file.travels {
+            guard let prior = known[file.path], prior.size > 0 else { continue }
+            manifest.files[index] = try Self.recoveredSource(prior)
+            manifest.files[index].role = file.role
         }
         return (manifest, conflicts)
     }
