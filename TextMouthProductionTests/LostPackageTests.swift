@@ -241,15 +241,19 @@ final class LostPackageTests: XCTestCase {
         }
     }
 
-    /// The books of a restored iPhone come back together: as one change of the library and one of the states its rows show,
-    /// with two files for each, nothing said, and nothing left in the staging folder. The next sync finds nothing to do.
+    /// The books of a restored iPhone come back together, 500 at a time: as one change of the library and one of the states
+    /// its rows show, with two files for each, nothing said, and nothing left in the staging folder. Between two such steps
+    /// the main thread is free for VoiceOver. The next sync finds nothing to do.
     func testHundredsOfLostBooksAreOneChange() async throws {
-        let world = try makeWorld()
-        for number in 1...300 { _ = try world.addBook("Volume \(number)", in: number.isMultiple(of: 2) ? "Travel" : "", lost: true) }
+        let world = try makeWorld(), count = LostPackages.atOnce + 1
+        for number in 1...count { _ = try world.addBook("Volume \(number)", in: number.isMultiple(of: 2) ? "Travel" : "", lost: true) }
         let books = world.model.library.books
-        var changes = 0, inCloud: [Int] = []
+        var changes = 0, changesAtNextTurn: [Int] = [], inCloud: [Int] = []
         let subscriptions = [
-            world.model.$library.dropFirst().sink { _ in changes += 1 },
+            world.model.$library.dropFirst().sink { _ in
+                changes += 1
+                Task { changesAtNextTurn.append(changes) }
+            },
             BookCloudStates.shared.$states.map { states in books.count(where: { states[$0.id] == .inCloud }) }
                 .removeDuplicates().sink { inCloud.append($0) }
         ]
@@ -259,13 +263,14 @@ final class LostPackageTests: XCTestCase {
         await world.pass()
 
         XCTAssertEqual(books.filter { !world.hasPlaceholder($0) }.map(\.title), [])
-        XCTAssertEqual(changes, 1)
-        XCTAssertEqual(inCloud, [0, 300])
+        XCTAssertEqual(changes, 2)
+        XCTAssertEqual(changesAtNextTurn.first, 1, "nothing else had a turn between the two steps")
+        XCTAssertEqual(inCloud, [0, LostPackages.atOnce, count])
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(said).map(\.message), [])
         XCTAssertEqual(world.files(at: world.staging), [:], "the staging folder was not emptied")
 
         await world.pass()
-        XCTAssertEqual(changes, 1, "the second pass changed the library again")
+        XCTAssertEqual(changes, 2, "the second pass changed the library again")
     }
 
     /// After a deletion in Finder a book stays in the cloud, whatever this device downloads by itself, as after Remove
