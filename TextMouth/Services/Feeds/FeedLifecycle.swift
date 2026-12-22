@@ -511,9 +511,13 @@ extension FeedCenter {
     }
 
     /// Whether `item` was played at least `days` days before `now`; never for
-    /// a number below 0, which keeps every download.
+    /// a number below 0, which keeps every download. A download the listener
+    /// asked for after the item had played is there to be heard again, so
+    /// that playing doesn't count for it: it stays until it has played too
+    /// (B215). The newest-N rule's own download is no such wish.
     private func wasPlayed(_ item: FeedItem, daysAgo days: Int, at now: Date) -> Bool {
         guard days >= 0, let played = item.playedDate else { return false }
+        if item.downloadOrigin == .listener, let downloaded = item.downloadedDate, downloaded > played { return false }
         return now >= played.addingTimeInterval(TimeInterval(days) * 86_400)
     }
 

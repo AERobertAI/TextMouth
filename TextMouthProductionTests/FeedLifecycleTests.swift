@@ -274,6 +274,42 @@ final class FeedLifecycleTests: XCTestCase {
         XCTAssertEqual(report.deletedBookIDs, [book.id])
     }
 
+    /// An episode the listener downloads again after playing it stays, even
+    /// with 0 days and after a relaunch, until it has played again (B215).
+    /// Until then it stays as played as it was, for its row, the feed's short
+    /// list, and Books Finished.
+    func testAPlayedEpisodeDownloadedAgainStaysUntilItHasPlayedAgain() async throws {
+        let world = try FeedTestWorld(self, label: "FeedPlayedDownloadedAgain")
+        let (feed, book) = try await downloadedEpisode(in: world)
+        let played = world.clock.value
+        world.stats.markBookFinished(bookID: book.id, title: book.title)
+        world.advance(by: 86_400)
+        var report = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [book.id])
+
+        world.advance(by: 60)
+        world.center.download("guid:ep-1", of: feed.id)
+        let again = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        for days in [1, 0] {
+            world.center.setDeleteDownloadsDaysAfterPlayed(days, of: feed.id)
+            world.advance(by: 30 * 86_400)
+            report = await world.center.sweepPlayedDownloads()
+            XCTAssertEqual(report.deletedBookIDs, [], "with \(days) days")
+            XCTAssertFalse(world.center.downloadIsDue(ofBook: again.id), "with \(days) days")
+        }
+        XCTAssertEqual(world.center.store.record(of: feed.id)?.item("guid:ep-1")?.playedDate, played)
+
+        // The next launch, whose engine sweeps by itself as it starts, reads the record from its file.
+        await world.center.finishForTest()
+        let relaunched = await world.relaunch(self)
+        report = await relaunched.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [])
+        XCTAssertNotNil(world.library.bookByID(again.id), "the launch deleted what the listener had downloaded again")
+
+        relaunched.markPlayed("guid:ep-1", of: feed.id)
+        await waitFor("the download goes once it has played again") { world.library.bookByID(again.id) == nil }
+    }
+
     /// An unplayed download is never deleted, however old.
     func testAnUnplayedDownloadStays() async throws {
         let world = try FeedTestWorld(self, label: "FeedUnplayedStays")
