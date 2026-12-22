@@ -63,7 +63,8 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 
 ### Imports
 
-- [Imports](docs/architecture/state/imports.md): the import itself, its progress, and folders.
+- [Imports](docs/architecture/state/imports.md): the import itself, its progress, and pictures.
+  - [Folders](docs/architecture/state/imports-folders.md): tracks, unpacked books, room, and originals.
   - [Duplicates](docs/architecture/state/imports-duplicates.md): import questions, duplicates, and Replace Existing.
   - [Web sources](docs/architecture/state/web-sources.md): Add from URL, Reload from Web, and reader mode.
   - [DAISY 3 books](docs/architecture/state/imports-daisy.md): DTBook files, SMIL clocks, and narrated EPUBs.
