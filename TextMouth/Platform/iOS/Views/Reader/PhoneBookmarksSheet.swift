@@ -91,7 +91,7 @@ struct PhoneBookmarksSheet: View {
             ScrollViewReader { proxy in
                 List {
                     if model.isEmpty {
-                        emptyList
+                        PhoneEmptyBookmarks()
                     } else {
                         ForEach(model.rows) { row in
                             bookmarkRow(row)
@@ -104,9 +104,10 @@ struct PhoneBookmarksSheet: View {
                 .voiceOverLands(on: openingFocus, $focus, row: openingRow, barButton: openingFocus.barIdentifier) {
                     revealBookmark(with: proxy)
                 }
-                .sheet(item: $noteSheet, onDismiss: { afterNoteSheet(proxy: proxy) }) { sheet in
+                .sheet(item: $noteSheet, onDismiss: { settle(proxy: proxy) }) { sheet in
                     noteSheetView(sheet)
                 }
+                .phoneShortcuts(shortcuts(proxy: proxy))
             }
             .navigationTitle(PhoneBookmarksVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -140,6 +141,19 @@ struct PhoneBookmarksSheet: View {
         .phoneSheetEscape { dismiss() }
     }
 
+    /// The reader's key for adding a bookmark, taken while the list is empty,
+    /// whose help names it (B200): no key reaches the reader under the sheet.
+    /// It adds one at once, with no note, as it does in the reader and in the
+    /// Mac's sheet.
+    private func shortcuts(proxy: ScrollViewProxy) -> PhoneShortcuts {
+        PhoneShortcuts(kind: .reader, actions: [.addBookmark], available: { model.isEmpty && noteSheet == nil }) { _ in
+            return {
+                add(note: "", at: PhoneBookmarkPlace(readingIn: reader))
+                settle(proxy: proxy)
+            }
+        }
+    }
+
     /// The nearest preceding bookmark can be outside the initial viewport.
     private func revealBookmark(with proxy: ScrollViewProxy) {
         if case .bookmark = openingFocus { proxy.scrollTo(openingFocus, anchor: .center) }
@@ -161,16 +175,6 @@ struct PhoneBookmarksSheet: View {
     }
 
     // MARK: The list
-
-    /// The Mac's words for an empty list, read as one element.
-    private var emptyList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(PhoneBookmarksVocabulary.empty)
-            Text(PhoneBookmarksWording.emptyHelp)
-                .phoneSecondaryText()
-        }
-        .accessibilityElement(children: .combine)
-    }
 
     /// One bookmark's row: a button that goes to it, read by the Mac's
     /// label, with Edit Note and Delete as actions, and a context menu of
@@ -293,9 +297,9 @@ struct PhoneBookmarksSheet: View {
         focusAfterNoteSheet = Focus(model.focus(after: .edit(bookmark.id)))
     }
 
-    /// The Add or Edit sheet has closed: focus goes where it said, and its
-    /// words are said after.
-    private func afterNoteSheet(proxy: ScrollViewProxy) {
+    /// The Add or Edit sheet has closed, or the key has added a bookmark
+    /// without one: focus goes where it said, and its words are said after.
+    private func settle(proxy: ScrollViewProxy) {
         let target = focusAfterNoteSheet
         focusAfterNoteSheet = nil
         if let target { returnFocus(to: target, proxy: proxy) }
@@ -304,6 +308,22 @@ struct PhoneBookmarksSheet: View {
             guard let reader, !reader.hasClosed, case .bookmark(let id) = target else { return false }
             return reader.bookmarks.contains { $0.id == id }
         }
+    }
+}
+
+/// The Mac's words for an empty list, read as one element. A view of its own,
+/// so that it reads the keys the sheet around it takes.
+private struct PhoneEmptyBookmarks: View {
+    /// The sheet's keys (`View.phoneShortcuts(_:)`).
+    @Environment(\.shortcutKeys) private var keys
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(PhoneBookmarksVocabulary.empty)
+            Text(PhoneBookmarksWording.emptyHelp(naming: keys))
+                .phoneSecondaryText()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

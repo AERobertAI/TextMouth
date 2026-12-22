@@ -20,6 +20,11 @@ struct ShortcutKeys: Equatable, Sendable {
         self.keysByAction = keysByAction.filter { !$0.value.isEmpty }
     }
 
+    /// `action`'s keys: none for a command no key runs here.
+    func keys(for action: ShortcutAction) -> [KeyBinding] {
+        keysByAction[action] ?? []
+    }
+
     /// `action`'s keys in the words the Shortcuts tab says them in, "Space
     /// or K" or "W twice"; nil for a command no key runs here.
     func words(for action: ShortcutAction?) -> String? {
