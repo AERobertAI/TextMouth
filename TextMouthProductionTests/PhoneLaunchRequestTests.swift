@@ -220,7 +220,8 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertEqual(scene.components(separatedBy: "PhoneLaunchRequest.").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
 
         let delegate = try Self.source("Platform/iOS/App/TextMouthAppDelegate.swift")
-        let launching = try Self.text(from: "#if DEBUG", upTo: "#endif", in: delegate)
+        // Its window's own debug code comes first, for the simulator only (B168).
+        let launching = try Self.text(from: "#if DEBUG\n", upTo: "#endif", in: delegate)
         XCTAssertTrue(launching.contains("PhoneLaunchRequest.damageIndex("))
         XCTAssertEqual(delegate.components(separatedBy: "PhoneLaunchRequest.").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
 

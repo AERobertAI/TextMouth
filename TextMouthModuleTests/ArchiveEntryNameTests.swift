@@ -212,7 +212,8 @@ final class ArchiveEntryNameTests: XCTestCase {
                 XCTAssertTrue(DAISYParser.isDAISYZip(url: zip), naming.rawValue)
                 let markdown = try DAISYParser.extractMarkdown(from: zip)
                 XCTAssertTrue(markdown.contains("Plier les cahiers"), "\(naming): \(markdown)")
-                XCTAssertTrue(markdown.contains("On plie chaque feuille en deux."), "\(naming): \(markdown)")
+                // The full stop is escaped, as the cached text's Markdown has it.
+                XCTAssertTrue(markdown.contains("On plie chaque feuille en deux\\."), "\(naming): \(markdown)")
             }
         }
     }
