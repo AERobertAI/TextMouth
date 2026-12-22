@@ -128,7 +128,8 @@ struct ImportedBook {
 
     /// What the reader is told when "After Importing a Book" would have
     /// deleted this book's original, or asked about it, but cannot: the
-    /// words of every kept original, then why. An RTFD's original is a
+    /// words of every kept original, then why. One that holds sound the book
+    /// lacks is the only copy of it (`lacksSound`). An RTFD's original is a
     /// folder, which an import never deletes; an original the import took
     /// only part of is the only copy of the rest, and the only import that
     /// does that is a DAISY audio ZIP's, so the words name it. Nil for any
