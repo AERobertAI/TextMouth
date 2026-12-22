@@ -1629,18 +1629,18 @@ extension Book {
     }
 
     /// Takes the values of the metadata fields the user edited by hand in
-    /// `other` (`HandEdits`), and records them as edited by hand here too, as
-    /// the launch's metadata refresh never replaces such a field. Fields the
-    /// user did not edit keep this book's values.
+    /// `other` (`Book.fieldsEditedByHand`), and records them as edited by
+    /// hand here too, as the launch's metadata refresh never replaces such a
+    /// field. Fields the user did not edit keep this book's values.
     fileprivate mutating func keepHandEditedMetadata(of other: Book) {
-        guard let edited = other.handEdits?.fields, !edited.isEmpty else { return }
+        let edited = other.fieldsEditedByHand
         let values = other.editableMetadata
         for field in edited {
             if let value = field.value(in: values) {
                 field.set(value, in: &self)
             }
         }
-        markEditedByHand(Set(edited))
+        markEditedByHand(edited)
     }
 }
 

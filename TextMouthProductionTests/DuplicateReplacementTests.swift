@@ -89,6 +89,30 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(carried.handEdits, Book.HandEdits(fields: [.title], sinceImport: true))
     }
 
+    /// So do the details the user typed, or cleared, in the old copy, which
+    /// are noted beside them (FR110, FR114); one its file named is the new
+    /// copy's.
+    func testTypedDetailsStayTheUsersOwn() {
+        var existing = Self.existingTextBook()
+        existing.details = BookDetails(NamedDetails(series: "Harbour Notices", number: "2"))
+        existing.applyMetadataEdit(Book.MetadataEdit(opened: [.seriesNumber: "2"], saved: [.seriesNumber: "", .narrator: "Ute Halvorsen"]))
+        var copy = Self.newTextCopy()
+        copy.details = BookDetails(NamedDetails(series: "Quay Papers", number: "7", narrators: ["Somebody Else"]))
+
+        let carried = DuplicateReplacement.carriedBook(
+            replacing: existing,
+            with: copy,
+            places: existing.relocatablePlaces,
+            location: copy.fileLocation
+        )
+
+        XCTAssertEqual(carried.details[.series], "Quay Papers")
+        XCTAssertEqual(carried.details[.seriesNumber], "")
+        XCTAssertEqual(carried.details[.narrator], "Ute Halvorsen")
+        XCTAssertEqual(carried.fieldsEditedByHand, [.seriesNumber, .narrator])
+        XCTAssertEqual(carried.handEdits, copy.handEdits)
+    }
+
     /// A copy of the other kind, an audiobook for a text book, keeps the old
     /// copy's ID and place in the library, but none of its places, speed, or
     /// settings, which mean nothing to it.

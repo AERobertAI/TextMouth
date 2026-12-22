@@ -496,14 +496,18 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     }
 
     /// Book Information, from the reader: the title, Cancel and Save in the
-    /// toolbar, "Book title" and the author, then the read-only rows (the
-    /// spec, under "The Book Info sheet"). The book is an EPUB, whose form
+    /// toolbar, "Book title", the author and the series, then the read-only
+    /// rows (the spec, under "The Book Info sheet"). The book is an EPUB, whose form
     /// uses the Mac's metadata editor's words: its author field is "Author",
     /// where a book with no more than a title and author has "Book author".
     func testTheBookInformationSheetHasTheSpecsOrder() throws {
         let app = try launchIntoTheReader()
         let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        assertOrder(["Book Information", "Cancel", "Save", "Book title", "Author", "Publisher", "Publication date", "Format", "Added", "Last Opened", "Word Count"], in: elements)
+        assertOrder(
+            ["Book Information", "Cancel", "Save", "Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date",
+             "Format", "Added", "Last Opened", "Word Count"],
+            in: elements
+        )
         // Dynamic Type is reported and not failed: the audit flags the
         // read-only rows at the bottom, "Last Opened" and "Word Count" and
         // their values (see Settings).

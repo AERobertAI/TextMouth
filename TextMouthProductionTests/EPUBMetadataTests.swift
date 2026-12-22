@@ -362,6 +362,9 @@ extension EPUBMetadata {
             "language": language,
             "identifier": identifier,
             "epubVersion": epubVersion,
+            "series": details.series,
+            "seriesNumber": details.seriesNumber,
+            "narrator": details.narrator,
         ]
     }
 }

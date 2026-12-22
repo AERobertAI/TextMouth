@@ -149,6 +149,12 @@ extension Book {
         unreadableFields["details"] != nil
     }
 
+    /// The details the row keeps, as an editor shows and changes them; one
+    /// it has no value for is empty.
+    var namedDetails: NamedDetails {
+        details.over(NamedDetails())
+    }
+
     /// Every metadata field of this book the person typed: those its record
     /// of hand edits names (`handEdits`), and those its details note.
     var fieldsEditedByHand: Set<MetadataField> {

@@ -410,12 +410,18 @@ final class HandEditedMetadataTests: XCTestCase {
         var metadata = opened
 
         metadata.genre = "Field Recording"
+        metadata.details.narrator = "Ute Halvorsen"
         reader.saveAudioMetadata(metadata, openedAs: opened)
 
         let expected = Book.HandEdits(fields: [.audioGenre], sinceImport: false)
         XCTAssertEqual(reader.book.handEdits, expected)
         XCTAssertEqual(world.library.bookByID(book.id)?.handEdits, expected)
         XCTAssertEqual(world.library.bookByID(book.id)?.audioGenre, "Field Recording")
+        for saved in [reader.book, try XCTUnwrap(world.library.bookByID(book.id))] {
+            XCTAssertEqual(saved.details[.narrator], "Ute Halvorsen")
+            XCTAssertEqual(saved.fieldsEditedByHand, [.audioGenre, .narrator])
+        }
+        XCTAssertEqual(reader.audioMetadata?.details.narrator, "Ute Halvorsen")
     }
 
     // MARK: - What Book Info Says
@@ -426,16 +432,16 @@ final class HandEditedMetadataTests: XCTestCase {
     /// book without a record.
     func testAFieldEditedByHandSaysSoInItsLabel() {
         XCTAssertEqual(MetadataEditorWording.editedByHand, "edited by hand")
-        let record = Book.HandEdits(fields: [.title, .audioGenre], sinceImport: false)
-        XCTAssertEqual(MetadataEditorWording.fieldLabel("Book title", for: .title, in: record), "Book title, edited by hand")
-        XCTAssertEqual(MetadataEditorWording.fieldLabel("Genre", for: .audioGenre, in: record), "Genre, edited by hand")
-        XCTAssertEqual(MetadataEditorWording.fieldLabel("Author", for: .author, in: record), "Author")
-        XCTAssertEqual(MetadataEditorWording.fieldLabel("Book title", for: .title, in: nil), "Book title")
+        let typed: Set<Book.MetadataField> = [.title, .audioGenre]
+        XCTAssertEqual(MetadataEditorWording.fieldLabel("Book title", for: .title, in: typed), "Book title, edited by hand")
+        XCTAssertEqual(MetadataEditorWording.fieldLabel("Genre", for: .audioGenre, in: typed), "Genre, edited by hand")
+        XCTAssertEqual(MetadataEditorWording.fieldLabel("Author", for: .author, in: typed), "Author")
+        XCTAssertEqual(MetadataEditorWording.fieldLabel("Book title", for: .title, in: []), "Book title")
     }
 
     /// The reader's Book Info for an audiobook, opened again after its
     /// audio editor saved a new title, labels the title field "Book title,
-    /// edited by hand" and the artist field "Artist or narrator" alone, as
+    /// edited by hand" and the artist field "Artist or author" alone, as
     /// the Library window's Book Info would: the reader's copy of the book
     /// holds the record its save made.
     @MainActor
@@ -454,7 +460,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(reader.book.handEdits?.fields, [.title])
         let labels = try textFieldLabels(ofBookInfoOver: reader)
         XCTAssertTrue(labels.contains("Book title, edited by hand"), "\(labels)")
-        XCTAssertTrue(labels.contains("Artist or narrator"), "\(labels)")
+        XCTAssertTrue(labels.contains("Artist or author"), "\(labels)")
     }
 
     /// The reader's Book Info for an EPUB, opened again after its metadata

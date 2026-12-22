@@ -958,9 +958,10 @@ class TextMouthUITestCase: XCTestCase {
         /// The Sleep Timer sheet's custom minutes field.
         static let sleepTimerField = swiftUITextField("Custom minutes")
 
-        /// Book Information's fields: title, author, publisher, and date (a
-        /// hand-edited field's label goes on, so each is matched by its start).
-        static let bookInformationFields = ["Book title", "Author", "Publisher", "Publication date"]
+        /// Book Information's fields: title, author, series, its number,
+        /// publisher, and date (a hand-edited field's label goes on, so each
+        /// is matched by its start).
+        static let bookInformationFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
             .map { swiftUITextField($0, labelIsPrefix: true) }
 
         /// The Search in Book sheet's field.

@@ -1,0 +1,44 @@
+import XCTest
+
+/// The series in Book Information on the iPhone (FR110), typed as a person
+/// types it and kept with the book.
+final class BookDetailsUITests: TextMouthUITestCase {
+    /// A series typed into Book Information is there when the sheet is opened
+    /// again, in a field that says "edited by hand". The number beside it,
+    /// left alone, does not say so, and a text book that names no narrator
+    /// has no line for one (FR114).
+    func testATypedSeriesStaysWithTheBook() throws {
+        try requireSound("Typing a series")
+        let file = try writeFileToSend(named: "Harbour Notes.txt", data: Data("The ferry leaves the north pier at seven.\n".utf8))
+        let app = try launchIntoTheReader(sendingBookAt: file)
+        let sheet = app.navigationBars["Book Information"]
+
+        let opened = try openBookInformation(holding: "Series", in: app)
+        assertOrder(["Book Information", "Cancel", "Save", "Book title", "Book author", "Series", "Number in Series", "Format"], in: opened)
+        XCTAssertFalse(opened.contains { $0.label.hasPrefix("Narrator") }, Self.describe(opened))
+
+        // A field that grows with its text is a text view to XCUITest, and
+        // one of a single line a text field.
+        let area = app.textViews["Series"]
+        try type("Quay Papers", into: area.exists ? area : app.textFields["Series"], named: "Series field", in: app)
+        keepScreenshot(of: app, named: "Book Information, a series typed")
+        sheet.buttons["Save"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Save left the sheet open:\n\(app.debugDescription)")
+
+        let again = try openBookInformation(holding: "Series, edited by hand", in: app)
+        let series = try XCTUnwrap(again.first { $0.label == "Series, edited by hand" }, Self.describe(again))
+        XCTAssertEqual(series.value, "Quay Papers")
+        XCTAssertTrue(again.contains { $0.label == "Number in Series" }, Self.describe(again))
+        sheet.buttons["Cancel"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
+    }
+
+    /// Opens Book Information from the reader, and returns its elements in
+    /// order once the field labeled `label` is among them: the sheet shows
+    /// its title and Cancel while the book's file is read.
+    private func openBookInformation(holding label: String, in app: XCUIApplication) throws -> [Element] {
+        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        _ = try elementsInOrder(of: app, holding: label)
+        return try elementsOfSheet(titled: "Book Information", in: app)
+    }
+}

@@ -777,7 +777,7 @@ struct ReaderBookInfoSheet: View {
             MetadataEditorView(
                 metadata: metadata,
                 isEPUB: viewModel.book.format == .epub,
-                handEdits: viewModel.book.handEdits,
+                editedByHand: viewModel.book.fieldsEditedByHand,
                 onSave: { edited, opened, writeToFile in
                     viewModel.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writeToFile)
                 }
@@ -785,7 +785,7 @@ struct ReaderBookInfoSheet: View {
         } else if let audioMeta = viewModel.audioMetadata {
             MetadataEditorView(
                 audioMetadata: audioMeta,
-                handEdits: viewModel.book.handEdits,
+                editedByHand: viewModel.book.fieldsEditedByHand,
                 book: viewModel.book,
                 onSave: { edited, opened in
                     viewModel.saveAudioMetadata(edited, openedAs: opened)
