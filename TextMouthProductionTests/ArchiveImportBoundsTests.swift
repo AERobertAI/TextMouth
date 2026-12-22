@@ -723,12 +723,16 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
-    /// A DAISY audio book exactly at its budget still imports.
+    /// A DAISY audio book exactly at its budget still imports, though its
+    /// track is larger than a file that is read whole may be (B190).
     func testDAISYAudioBookWithinItsBudgetImports() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings", compression: .deflate)
+        let small = ArchiveEntryLimits(audio: 100, text: ArchiveEntryLimits.standard.text)
 
-        let imported = try withLimits(ArchiveBudgetTests.limits(audio: book.declared)) {
-            try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        let imported = try ArchiveEntryLimits.$current.withValue(small) {
+            try withLimits(ArchiveBudgetTests.limits(audio: book.declared)) {
+                try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+            }
         }
 
         XCTAssertEqual(try folderEntries(), [imported.book.tmbDirectoryName])

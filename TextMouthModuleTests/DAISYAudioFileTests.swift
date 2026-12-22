@@ -47,6 +47,19 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    // MARK: - A Large Track
+
+    /// A track may be larger than a file that is read whole: it is copied a
+    /// part at a time, and never held in memory (B190).
+    func testATrackMayBeLargerThanAFileReadWhole() throws {
+        let limits = ArchiveEntryLimits(audio: 3, text: ArchiveEntryLimits.standard.text)
+        try ArchiveEntryLimits.$current.withValue(limits) {
+            for version in Self.versions {
+                XCTAssertEqual(try convert(version, tracks: Self.tracks).files.values.sorted(), ["first", "second"], "\(version)")
+            }
+        }
+    }
+
     // MARK: - The Book
 
     /// Both versions of DAISY that the converter reads.

@@ -90,9 +90,8 @@ package protocol DAISYFileProvider {
     /// Read the contents of a file at the given relative path
     func readFile(at path: String) throws -> Data
     /// Copy the file at the given relative path to `destination`, where
-    /// nothing is yet, holding it to the bounds `readFile(at:)` holds it to
-    /// wherever copying unpacks or reads it. DAISY audio conversion copies
-    /// each audio file with it.
+    /// nothing is yet. DAISY audio conversion copies each audio file with it,
+    /// so a provider of large files copies one a part at a time.
     func copyFile(at path: String, to destination: URL) throws
     /// The size in bytes of the file at the given relative path, as the file
     /// system or the archive records it, without reading the file; nil when
@@ -248,15 +247,19 @@ package class ArchiveFileProvider: DAISYFileProvider {
         }
     }
 
-    /// Copy the file at `path` to `destination` a megabyte at a time, held
-    /// to the bounds `readFile(at:)` holds it to, so an audio file of up to
-    /// 256 MB never sits whole in memory (PERF24). The copy is held to the
-    /// checksum the archive stores too: a track stored uncompressed, as most
-    /// are, unpacks without an error however its bytes were changed (B86). A
-    /// copy that fails, partway or at its end, leaves nothing behind.
-    /// - Throws: as `readFile(at:)` throws, `malformedXML` also for bytes
-    ///   that fail their checksum, or the error writing threw (never taken
-    ///   for damage in the archive: `WriteFailure`).
+    /// Copy the file at `path` to `destination` a megabyte at a time, so an
+    /// audio file never sits whole in memory (PERF24). It may be larger than
+    /// a file that is read whole (`ArchiveEntryLimits`): the copy is held to
+    /// the size the archive records for it, and an import has its budget admit
+    /// every such size, and the room they take on disk, before it copies any
+    /// (`ArchiveBudget`, B190). The copy is held to the checksum the archive
+    /// stores too: a track stored uncompressed, as most are, unpacks without
+    /// an error however its bytes were changed (B86). A copy that fails,
+    /// partway or at its end, leaves nothing behind.
+    /// - Throws: `DAISYParserError.missingContent` when no entry matches;
+    ///   `malformedXML` naming a file whose data can't be unpacked, fails its
+    ///   checksum, or is more than the archive records; or the error writing
+    ///   threw (never taken for damage in the archive: `WriteFailure`).
     package func copyFile(at path: String, to destination: URL) throws {
         let entry = try entry(at: path)
         // Written, not made with `createFile`, which only says that it failed:
@@ -271,9 +274,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
             var batch = Data()
             batch.reserveCapacity(Self.writeBatchSize)
             try withinBounds(of: entry) {
-                let checksum = try ArchiveEntryReader.stream(
-                    entry, in: archive, limit: nil, holdingToDeclaredSize: holdsToDeclaredSizes
-                ) { chunk in
+                let checksum = try ArchiveEntryReader.stream(entry, in: archive) { chunk in
                     batch.append(chunk)
                     if batch.count >= Self.writeBatchSize {
                         // A failed write (a full disk) is not the archive's damage.

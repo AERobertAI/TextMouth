@@ -7,11 +7,11 @@ import Foundation
 /// wholly into memory, so without a limit one deliberately huge entry,
 /// whether it declares its size honestly or not, would be read in full.
 ///
-/// - `audio`, 256 MB: the DAISY audio converter reads each audio file whole
-///   before writing it into the book's package. DAISY audio is usually
-///   32–64 kbps MP3 split by section, a few megabytes a file; 256 MB holds
-///   about nine hours at 64 kbps in one file, and is still safe to hold in
-///   memory on a Mac with 8 GB.
+/// - `audio`, 256 MB: only a password-protected archive's track is held in
+///   memory, when the archive is made plain (`ZipDecryptor`). 256 MB holds
+///   about nine hours at 64 kbps, and is still safe to hold on a Mac with
+///   8 GB. An import copies a track a megabyte at a time, so that one may be
+///   as large as its budget admits (`ArchiveBudget`, B190).
 /// - `text`, 64 MB: every other entry (XHTML, XML, SMIL, OPF, NCX). The
 ///   largest real ones, a whole Bible in one XHTML file (about 5 MB), a long
 ///   DTBook (about 20 MB), or a 1,000-page Word document's text part (about
