@@ -99,6 +99,17 @@ struct DrawnPage {
 
     // MARK: - Comics
 
+    /// Covers the page with a picture of small pieces, each of another gray
+    /// than those beside it.
+    func drawPieces() {
+        for column in 0...context.width / 12 {
+            for row in 0...context.height / 12 {
+                context.setFillColor(CGColor(gray: CGFloat((7 * column + 3 * row) % 10) / 10, alpha: 1))
+                context.fill(CGRect(x: 12 * column, y: 12 * row, width: 12, height: 12))
+            }
+        }
+    }
+
     /// Draws a panel: `box` in the gray `ground`, with a border.
     func panel(_ box: CGRect, ground: CGFloat = 0.75) {
         context.setFillColor(CGColor(gray: ground, alpha: 1))

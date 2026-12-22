@@ -203,15 +203,23 @@ final class ComicPageTests: XCTestCase {
     }
 
     /// Two captions one right above the other, each in its own box, are two,
-    /// though their lines stand as near as those of one balloon.
+    /// though their lines stand as near as those of one balloon, and though
+    /// text recognition's boxes are larger than the print and reach over the
+    /// captions' borders.
     func testCaptionsThatTouchAreTwo() throws {
         let page = try page([CGRect(x: 20, y: 20, width: 320, height: 500)])
-        page.panel(CGRect(x: 40, y: 60, width: 200, height: 33), ground: 1)
-        page.panel(CGRect(x: 40, y: 93, width: 200, height: 33), ground: 1)
+        page.panel(CGRect(x: 40, y: 60, width: 230, height: 33), ground: 1)
+        page.panel(CGRect(x: 40, y: 93, width: 230, height: 33), ground: 1)
         let lines = [page.write("THAT EVENING", x: 48, baseline: 86, size: 24), page.write("IN THE HARBOUR", x: 48, baseline: 118, size: 24)]
-        XCTAssertEqual(
-            ComicPage.paragraphs(of: lines, on: try page.picture(), reading: .leftToRight), [["THAT EVENING"], ["IN THE HARBOUR"]]
-        )
+        let loose = lines.map { line in
+            let over = 0.4 * line.normalizedBounds.height
+            return RecognizedTextLine(text: line.text, normalizedBounds: line.normalizedBounds.insetBy(dx: -over, dy: -over))
+        }
+        for lines in [lines, loose] {
+            XCTAssertEqual(
+                ComicPage.paragraphs(of: lines, on: try page.picture(), reading: .leftToRight), [["THAT EVENING"], ["IN THE HARBOUR"]]
+            )
+        }
     }
 
     // MARK: - Pages That Are No Comic's
@@ -234,6 +242,17 @@ final class ComicPageTests: XCTestCase {
             }
         }
         XCTAssertNil(try read([("ALONE", 180, 100)], on: page([CGRect(x: 20, y: 20, width: 320, height: 500)])))
+    }
+
+    /// The words of a cover, over a picture of many small pieces, stand in no
+    /// balloon, so they are read from the top as before.
+    func testWordsOverAPictureAreInNoBalloon() throws {
+        let page = try DrawnPage(width: 360, height: 540)
+        page.drawPieces()
+        let lines = [("THE HARBOUR", 80), ("A STORY OF THE SEA", 130), ("NUMBER ONE", 480)].map { (text: String, baseline: CGFloat) in
+            page.write(text, x: 60, baseline: baseline, size: 24)
+        }
+        XCTAssertNil(ComicPage.paragraphs(of: lines, on: try page.picture(), reading: .leftToRight))
     }
 
     // MARK: - In a Book

@@ -177,20 +177,18 @@ package struct PlainAreas {
     }
 
     /// The number of the plain area that `box`, a line of print in cells,
-    /// stands in: the one most of the cells just around the line belong to
-    /// whose box holds the line; nil when there is none, as over a drawing.
+    /// stands in: the one most of the cells between its letters and just
+    /// around them belong to; nil when it does not hold the line, as over a
+    /// drawing. A recognized line's box is somewhat larger than its print, and
+    /// may reach over the outline of a tight balloon.
     package func area(around box: CGRect) -> Int? {
-        let reach = max(1, box.height * 0.4)
-        let left = Int(box.minX - reach), right = Int(box.maxX + reach)
-        let top = Int(box.minY - reach), bottom = Int(box.maxY + reach)
+        let cells = box.insetBy(dx: -1, dy: -1).intersection(CGRect(x: 0, y: 0, width: width, height: height))
+        guard !cells.isNull else { return nil }
         var counts: [Int: Int] = [:]
-        func count(_ x: Int, _ y: Int) {
-            guard x >= 0, x < width, y >= 0, y < height else { return }
-            counts[area(atX: x, y: y), default: 0] += 1
+        for y in Int(cells.minY)..<Int(cells.maxY) {
+            for x in Int(cells.minX)..<Int(cells.maxX) { counts[area(atX: x, y: y), default: 0] += 1 }
         }
-        guard left <= right, top <= bottom else { return nil }
-        for x in left...right { count(x, top); count(x, bottom) }
-        for y in top...bottom { count(left, y); count(right, y) }
-        return counts.filter { areas[$0.key].holds(box) }.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+        let print = box.insetBy(dx: min(box.width, box.height) / 4, dy: box.height / 4)
+        return counts.max { ($0.value, $1.key) < ($1.value, $0.key) }.flatMap { areas[$0.key].holds(print) ? $0.key : nil }
     }
 }
