@@ -74,7 +74,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testEscapeKeepsTypedTextUntilDiscardIsConfirmed() throws {
         try requireSound("Typing into New from Text")
         #if targetEnvironment(simulator)
-        let folder = try escapeActionFolder()
+        let folder = try noteFolder()
         let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_SHEET_ESCAPES": folder.path])
         #else
         let app = try launch(sendingTheBook: false)
@@ -238,8 +238,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         #if targetEnvironment(simulator)
         // The runner keeps the app's own log only on failure. Count the
         // handlers as well as checking which screen the listener gets.
-        let files = FileManager.default
-        let folder = try escapeActionFolder()
+        let folder = try noteFolder()
         var previous = Set<URL>()
         let app = try launchIntoTheReader(environment: ["TEXTMOUTH_UI_SHEET_ESCAPES": folder.path])
         #else
@@ -260,10 +259,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             #if targetEnvironment(simulator)
             // Count before any cleanup. A double answer is a failure even
             // when the intended screen alone appears to have disappeared.
-            let current = Set(try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
-            let routes = try current.subtracting(previous).map { try String(contentsOf: $0, encoding: .utf8) }
+            let routes = try newNotes(in: folder, since: &previous)
             print("FU78 \(title) Escape via \(routes)")
-            previous = current
             if routes.count != 1 {
                 failures.append("A single Escape ran \(title)'s action \(routes.count) times instead of once")
             }
@@ -286,13 +283,21 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
     #if targetEnvironment(simulator)
     /// A directory specific to this launch counts actions even when a
-    /// second invocation would leave the same alert on screen.
-    private func escapeActionFolder() throws -> URL {
+    /// second invocation would leave the same alert on screen. In another
+    /// one the app notes what each key met.
+    private func noteFolder() throws -> URL {
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("SheetEscape-\(UUID().uuidString)", isDirectory: true)
+        let folder = files.temporaryDirectory.appendingPathComponent("AppNotes-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: folder, withIntermediateDirectories: false)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return folder
+    }
+
+    /// The app's notes in `folder` that are not in `read`, which then has them.
+    private func newNotes(in folder: URL, since read: inout Set<URL>) throws -> [String] {
+        let all = Set(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+        defer { read = all }
+        return try all.subtracting(read).map { try String(contentsOf: $0, encoding: .utf8) }
     }
     #endif
 
@@ -300,24 +305,45 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// missing sheet nor a stale press may block the next Command-slash.
     func testCommandSlashListsTheShortcuts() throws {
         try requireSound("Sending the Library's keyboard shortcuts")
+        #if targetEnvironment(simulator)
+        let folder = try noteFolder()
+        var read = Set<URL>()
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_KEYS": folder.path])
+        #else
         let app = try launch(sendingTheBook: false)
+        #endif
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "No Library:\n\(app.debugDescription)")
-        app.typeKey("/", modifierFlags: .command)
         let list = app.navigationBars["Shortcuts"]
+
+        /// Presses Command-slash and waits for the list. A failure says what
+        /// the key met in the app, whether it still counted as held and what
+        /// each screen answered. No note at all is a press that XCTest never
+        /// got to the app (B168).
+        func listTheShortcuts(_ when: String) throws {
+            app.typeKey("/", modifierFlags: .command)
+            let opened = list.appears(within: Self.patience)
+            #if targetEnvironment(simulator)
+            let met = try newNotes(in: folder, since: &read)
+            #else
+            let met = ["only a simulator's app can reach the test's folder"]
+            #endif
+            print("B168 Command-slash \(when): \(met)")
+            XCTAssertTrue(opened, "Command-slash did nothing \(when). The app noted \(met):\n\(app.debugDescription)")
+            XCTAssertFalse(met.isEmpty, "The shortcuts opened \(when), but the app noted no key")
+        }
+        try listTheShortcuts("in the Library")
         assertStaysOpen(list, in: app)
         keepScreenshot(of: app, named: "The Library's shortcuts")
         list.buttons["Close"].tap()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Close left the list open:\n\(app.debugDescription)")
         // Keys are refused while a screen comes or goes, so the second press waits until the list has gone.
         try waitUntilStill(app)
-        app.typeKey("/", modifierFlags: .command)
-        XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "A second Command-slash did nothing:\n\(app.debugDescription)")
+        try listTheShortcuts("after Close")
         try waitUntilStill(app)
         swipeScreenAway(by: list, in: app)
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "The swipe left the list open")
         try waitUntilStill(app)
-        app.typeKey("/", modifierFlags: .command)
-        XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "Command-slash stopped working after a swipe")
+        try listTheShortcuts("after a swipe")
         try waitUntilStill(app)
         try pressHardwareEscape()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Escape left the list open:\n\(app.debugDescription)")
