@@ -7,7 +7,7 @@ The file that holds the markers, content.md, is in [Text caches and content inde
 ## Page markers in content.md
 <!-- id: page-markers-content-md; keys: page break, page label, Go to Page, print page, pagination, comment marker; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownMarkerWriter.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookPages.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
-Pictures and comic book archives write a marker for every picture and TIFF page (PageImageText, page reader 1.0.0).
+Pictures and comic book archives write a marker for every picture and TIFF page (PageImageText, page reader 1.1.0).
 Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment that names a page of the book and adds no reading text, so writing, moving, or deleting one moves no saved place.
 - Owner: content.md, in the one form of MarkdownPageMarker (Parsers/MarkdownPageMarker.swift).
   Its label is the page's name as its source gives it, trimmed, with each inner run of white space made one space and cut to maximumLabelLength (32) Characters.
@@ -98,9 +98,10 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.3" and HTML at "1.0.5".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX, DOC, WordML and braille are at "1.3.0", RTF and RTFD at "1.2.0", ODT at "1.1.0", DAISY and plain text at "1.0.1", and PDF and KFX at "1.0.0".
+  DOCX, DOC, WordML and braille are at "1.3.0", RTF and RTFD at "1.2.0", ODT, pictures, and comics at "1.1.0", DAISY and plain text at "1.0.1", and PDF and KFX at "1.0.0".
   MOBI is at "1.1.2" for the page file and word-start fixes (B73, B81), so the launch pass checks all MOBI books, even those without a page file.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
+  A scanned one gains the lines `LostRows` finds in the same way, since raising PDF's version would read every PDF again.
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
   A format without pages has nil, and its books are never read again for them.
   A format that gains pages later adds a case of its own, which reads again only its own books (V07), as braille did (PG12) and plain text did for its form feeds (PG13).
@@ -115,6 +116,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   With text, the stamp keeps the failed source's fingerprint.
   Without it, the note depends on the cache and page reader versions, source size and modification time or absence, and reading choices.
   `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
+  So is a book on one of whose pages text recognition fails this time though content.md has words there: nothing is written, and a package opened with its text keeps that text.
   A fix that lets a reader take a file it refused must raise that reader's version.
   An analysis that carries none leaves the record's own (Book.applyContentAnalysis): an analysis says nothing about which page reader wrote content.md.
 

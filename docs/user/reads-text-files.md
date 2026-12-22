@@ -5,12 +5,13 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## PDF files
-<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift -->
+<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
-- A page that holds only a scanned image is read with the Mac's own text recognition.
+- A page that holds only a scanned image is read with the Mac's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
+  A PDF that was in your library before version 0.6.11 gains the lines whose letters touch only through Redo Text Extraction.
 
 ## Pictures of pages and comic book archives
-<!-- id: pictures-comic-archives; keys: picture, photo, PNG, TIFF, CBZ, comic, ComicInfo.xml, text recognition; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift; status: incomplete; issues: DR14 -->
+<!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 
 - A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's own text recognition, and its words become the book.
   A TIFF of several pages gives a chapter for each page that has text.
@@ -19,8 +20,12 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   A .cbr, which is a RAR archive, is read the same way, and asks for its password when it has one, as a RAR archive of books does (see RAR archives, below).
   A .cb7, which is a 7z archive, is read the same way, and asks for its password when it has one (see 7z archives, below).
   A .cbt, which is a tar archive, is read the same way (see Tar archives and compressed files, below).
-- Text recognition reads the words on a page from top to bottom and left to right.
-  It knows nothing of a comic's panels or speech balloons, so the words of a page of panels may come in another order than the story's.
+- A comic book archive's page is read panel by panel, and in each panel balloon by balloon, from right to left when its ComicInfo.xml gives Manga as "YesAndRightToLeft", and otherwise from left to right.
+  Panels without borders, panels only 2 or 3 pixels apart, and panels whose gap two balloons cross can come in the wrong order.
+- A comic's page without balloons or captions, and any other picture, is read from top to bottom and left to right.
+  It may be photographed askew: a price on a receipt still follows its own item.
+- Lines whose letters touch, and small print, are read a second time, set apart, since text recognition loses most of them at first.
+  Print so tight that every letter touches can still lose words, and nothing says so.
 - Every picture, TIFF page, and archive picture is a page of the book.
 - The book's title is the file's name, unless ComicInfo.xml gives one.
 - Transparent pictures are laid on white, and on black when nothing is found on white; a photo's orientation is applied.

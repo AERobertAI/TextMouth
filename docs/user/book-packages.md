@@ -108,7 +108,7 @@ DAISY 2.02 follows the same rule for what a page entry points at.
 A Word 6 or Word 95 document, which textutil read until version 0.4.1, with a table of contents or a link got every page, with the words kept apart at each break, where it got only its first page before.
 
 ### How the launch that adds pages treats your text
-<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
 First it compares the whole of the book's content.md with what the book's file gives.
 A book whose text you changed with Edit Text keeps that text, without pages, until Redo Text Extraction, and so does one whose content.md was changed in another editor since TextMouth last wrote it.
@@ -121,7 +121,7 @@ is read again with its pages too, once TextMouth has kept a copy of its text bes
 If no copy can be made, the book keeps its text, without pages, and every automatic rebuild keeps it, as it keeps text you changed with Edit Text.
 If the file is missing from its folder or TextMouth recognizes damage or copy protection, the book keeps its existing text and pages.
 TextMouth checks again when it detects a change to the file or has a new way to read it.
-It retries at each launch after a temporary problem such as a disconnected drive, a full disk or an empty file.
+It retries at each launch after a temporary problem such as a disconnected drive, a full disk, an empty file, or text recognition that fails on a page whose words the book has already.
 It also retries when it can't read a DAISY or BARD book made up of several files in a folder.
 Files only in the cloud wait until they're on the device.
 If an automatic update or Redo Text Extraction stops halfway through saving a book's text, the next launch restores its earlier text unless you've edited it since.
@@ -180,6 +180,12 @@ It keeps no copy of its old text, unless that text is from before version 0.2.2 
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
+
+### Pictures and comics read again
+<!-- id: pictures-comics-read-again; keys: comic, CBZ, picture of a page, text recognition, lost lines; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+The first launch of version 0.6.11 reads every picture of a page and every comic book archive again, once, in the way just described.
+A comic's words then come in the order of its story, and [lines that text recognition had lost](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are there.
 
 ### Kindle books read again
 <!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->

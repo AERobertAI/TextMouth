@@ -95,7 +95,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
   - [Markup guard, Kindle, and MOBI tests](docs/developer/testing-formats.md): reader tests for those formats.
   - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.
-  - [Picture description tests](docs/developer/testing-pictures.md): the `pictures` area and its classes.
+  - [Picture tests](docs/developer/testing-pictures.md): descriptions, pictures of pages, and comics.
   - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
   - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Formatted Book content tests](docs/developer/testing-formatted-text.md): the `formatted` area and its printed lines.

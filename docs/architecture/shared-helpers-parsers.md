@@ -245,9 +245,18 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 
 
 ## VisionTextRecognition
-<!-- id: vision-text-recognition; keys: Vision, OCR, text recognition, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift -->
+<!-- id: vision-text-recognition; keys: Vision, OCR, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest, LostRows, letters touch, LOST_ROWS_NOT_READ; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
 
 VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction, in the languages Vision reads when none are named.
 A scanned PDF's pages (VisionPDFTextRecognizer) and pictures of pages (PageImageReader) both read through it, so both read text in the same order.
 It returns RecognizedTextLine values, each with a box as fractions of the picture, the origin at the bottom left.
+
+- **Order:** `RecognizedTextLine.inReadingOrder(_:)` puts them in rows from the top, and each row from the left.
+  A page photographed askew is measured as if it were level, by the lean of the lines near each one.
+- **Lines Vision loses without a word** (B56), those whose letters touch and small print, are read once more by `LostRows`.
+  It finds each row of letters in the page's ink (`PagePrint`), and sets the rows that no line holds whole apart on sheets, at most 12 a page (`RowSheet`).
+  The second reading takes the first one's place only when Vision is sure of it and it holds more letters.
+  One that fails takes nothing from the page, and logs LOST_ROWS_NOT_READ.
+- **Cancel** is asked before each sheet in a picture's or a comic's reading, and not in a PDF's, which finishes its book.
+
 Error codes that mean recognition cannot run in the process at all (unavailableCodes) are told apart from a failure on one picture.

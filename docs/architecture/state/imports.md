@@ -278,12 +278,14 @@ Both reason and reason(for:) word an error this way, so an alert, a ZIP batch's 
 This includes running out of space while writing a RAR, 7z or tar stand-in or copying DAISY audio.
 
 ## Pictures and comic book archives
-<!-- id: pictures-comic-archives-import; keys: FMT34, PageImageReader, PageImageArchive, ComicInfo.xml, ImportPageProgress, BookFormat.picture, BookFormat.comic; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageReader+Formats.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/ImportPageProgress.swift, TextMouth/Models/Book.swift -->
+<!-- id: pictures-comic-archives-import; keys: FMT34, PageImageReader, PageImageArchive, ComicInfo.xml, ImportPageProgress, BookFormat.picture, BookFormat.comic; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageReader+Formats.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/ImportPageProgress.swift, TextMouth/Models/Book.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/PlainAreas.swift -->
 
 `BookFormat.picture` covers PNG, JPEG, HEIC, HEIF and TIFF, and `BookFormat.comic` covers comic archives.
 Versions before 0.5.0 keep those rows but hide the books.
 - `PageImageReader` decodes within `PageImageDecoding` limits and uses the scanned PDF recognizer, `VisionTextRecognition`.
-  `PageImageText` makes paragraphs, a chapter per page with text and a page marker per page (reader 1.0.0).
+  `PageImageText` makes paragraphs, a chapter per page with text and a page marker per page (reader 1.1.0).
+- `ComicPage` puts a comic's page in its story's order: `PlainAreas` finds the balloons, captions, and panels, and `ComicPageOrder` cuts the page along the gaps between panels.
+  Only the value "YesAndRightToLeft" of ComicInfo's Manga reads from the right.
 - Decoding runs in process, within limits: the kind is judged by the bytes (seven decoder kinds), and a declared size of more than 100 megapixels is refused before decoding.
   A page is decoded to at most 16 megapixels (4 on the iPhone, which reads a larger one at a fraction of its sides), and flattened onto white (onto black when nothing is found and it has transparency).
   EXIF orientation is applied.
