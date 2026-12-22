@@ -18,14 +18,7 @@ enum NarrationTranscript {
     /// - Throws: what `TranscriptionPlan.make`,
     ///   `OutsideTranscript.transcript`, or the write throws.
     static func attach(_ narration: EPUBNarration, to staged: Book, index: BookContentIndex) throws {
-        // The index lists the narration's own clips, in the same order, each
-        // with its file as the import left it: an Ogg file is an .m4a now.
-        let clips = (index.restoredAudioSegments() ?? []).flatMap(\.clips)
-        let names = Dictionary(
-            zip(narration.sections.flatMap(\.clips), clips).map { ($0.file, $1.file) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let phrases = Dictionary(grouping: narration.phrases) { names[$0.clip.audioPath] }
+        let phrases = phrases(of: narration, inFilesOf: index.restoredAudioSegments() ?? [])
         let plan = try TranscriptionPlan.make(
             for: staged,
             index: index,
@@ -42,6 +35,20 @@ enum NarrationTranscript {
         guard sentencesByFile.values.contains(where: { !$0.isEmpty }) else { return }
         let transcript = try OutsideTranscript.transcript(sentencesByFile: sentencesByFile, plan: plan, source: .narration)
         try TranscriptStore.write(transcript, into: staged.tmbDirectory)
+    }
+
+    /// The phrases of `narration` by the file that plays them in its
+    /// audiobook, whose sections are `sections`: they list the narration's
+    /// own clips, in the same order, each with its file as the import left
+    /// it, where an Ogg file is an .m4a now.
+    static func phrases(
+        of narration: EPUBNarration, inFilesOf sections: [AudioSegment]
+    ) -> [String?: [EPUBNarration.Phrase]] {
+        let names = Dictionary(
+            zip(narration.sections.flatMap(\.clips), sections.flatMap(\.clips)).map { ($0.file, $1.file) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return Dictionary(grouping: narration.phrases) { names[$0.clip.audioPath] }
     }
 
     /// One paragraph's words, in the order an audio file reads them.

@@ -15,6 +15,9 @@ package struct DAISYAudioClip {
     /// an EPUB's narration takes its transcript from (FMT46); empty when the
     /// `par` names none.
     package var textSource = ""
+    /// Whether the SMIL file ends the clip where it begins. One at 0, at its
+    /// file's start, has the times of a clip that plays the whole file.
+    package var hasNoLength = false
 }
 
 extension DAISYAudioClip {
@@ -34,6 +37,7 @@ extension DAISYAudioClip {
             endTime: end.map(DAISYAudioSMILParser.parseTime) ?? 0,
             parID: parID
         )
+        hasNoLength = end != nil && begin == end
     }
 }
 

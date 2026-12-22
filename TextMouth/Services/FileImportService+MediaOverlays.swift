@@ -131,15 +131,62 @@ extension FileImportService {
         // A Cancel pressed by now stops the import after this book.
         let cancellation = ImportCancellation.current.flatMap { $0.isCancelled ? nil : $0 }
         var imported = try ImportCancellation.$current.withValue(cancellation) {
-            try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
-                try NarrationTranscript.attach(narration, to: book, index: index)
-            })
+            // The publish would convert the audio itself, but it may run
+            // twice, and the converter tells of a damaged track only once.
+            let conversionNotice = try convertImportedAudio(
+                of: &staged, in: staging, keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: nil), run: &run
+            )
+            let publish = { (run: inout ImportRun) in
+                try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
+                    try NarrationTranscript.attach(narration, to: book, index: index)
+                })
+            }
+            var imported: ImportedBook
+            do {
+                imported = try publish(&run)
+            } catch let mismatch as AudioParseError {
+                guard case .sectionEndsPastEnd(_, let file, _, _) = mismatch,
+                      try endClipsWithTheirFiles(of: narration, in: audioDirectory) else { throw mismatch }
+                DiagnosticLog.event(.import, "EPUB_NARRATION: \(metadata.title): a clip ends past the end of \(file)")
+                imported = try publish(&run)
+            }
+            imported.notice = joinedNotices(conversionNotice, imported.notice)
+            return imported
         }
         // The EPUB alone still holds the pictures, the layout, and whatever
         // the narration leaves out.
         imported.tookOnlyPartOfOriginal = true
         imported.isFromWeb = epub.web != nil
         return imported
+    }
+
+    /// Lets each clip of the manifest in `audioDirectory` that ends past its
+    /// file's end play to that end, as the standard asks of a reader (EPUB
+    /// Reading Systems 3.3, section 9.2.2). The files are measured only for a
+    /// book that needs it, once its audio is converted.
+    /// - Returns: False, with nothing changed, when a phrase of `narration`
+    ///   begins past its file's end, by more than the parser allows for. The
+    ///   narration was made for a longer recording, and the listener would
+    ///   lose the phrase.
+    private static func endClipsWithTheirFiles(of narration: EPUBNarration, in audioDirectory: URL) throws -> Bool {
+        guard let found = AudioManifest.read(inAudioFolder: audioDirectory), let sections = found.manifest.segments else { return false }
+        var lengths: [String: TimeInterval] = [:]
+        for case (let file?, let phrases) in NarrationTranscript.phrases(of: narration, inFilesOf: sections) {
+            let length = try TranscriptionPlan.duration(ofAudioFileAt: audioDirectory.appendingPathComponent(file))
+            let latestStart = length + AudioBookParser.endTolerance(forFileLasting: length)
+            guard phrases.allSatisfy({ $0.clip.startTime <= latestStart }) else { return false }
+            lengths[file] = length
+        }
+        var manifest = found.manifest
+        manifest.segments = sections.map { section in
+            section.mappingClips { clip in
+                var ended = clip
+                if clip.endTime > lengths[clip.file, default: .infinity] { ended.endTime = 0 }
+                return ended
+            }
+        }
+        try BookManifestFile.encoded(manifest).write(to: found.location.url)
+        return true
     }
 }
 
