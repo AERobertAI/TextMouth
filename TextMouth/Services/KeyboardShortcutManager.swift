@@ -678,10 +678,9 @@ final class KeyboardShortcutManager: ObservableObject {
         if let trial, !Self.isPanelOrAlert(keyWindow) {
             return trial.take(stroke, at: event.timestamp, isRepeat: event.isARepeat)
         }
-        // A Space in a sheet is for the button VoiceOver is on, which need
-        // not have the keyboard (B229). Held down, it presses once.
-        if stroke == .space, let keyWindow, Self.isDialog(keyWindow), !Self.isPanelOrAlert(keyWindow),
-           !Self.isTextInput(firstResponder), VoiceOverLanding.shared.isOnElement(in: keyWindow) {
+        // A Space can be for the button VoiceOver is on, which need not have
+        // the keyboard (B229). Held down, it presses once.
+        if stroke == .space, let keyWindow, !Self.isTypedIn(firstResponder), Self.spaceIsForElement(in: keyWindow) {
             if !event.isARepeat { VoiceOverLanding.shared.pressElement() }
             return true
         }
@@ -716,6 +715,15 @@ final class KeyboardShortcutManager: ObservableObject {
             // A sheet's buttons keep Return, Escape and Space.
             windowKeys: Self.keysKept(by: keyWindow)
         ))
+    }
+
+    /// Whether a Space in `window` is for the element VoiceOver is on there
+    /// (B229): in a sheet, and on a panel in the window that has buttons of its
+    /// own, such as Go to Percent (`View.keepsWindowKeys(_:)`). Beside such a
+    /// panel the book is still in front, and the key is Play or Pause.
+    private static func spaceIsForElement(in window: NSWindow) -> Bool {
+        guard !isPanelOrAlert(window), let element = VoiceOverLanding.shared.element(in: window) else { return false }
+        return isDialog(window) || KeptWindowKeysView.surrounds(element, in: window)
     }
 
     /// The keys `window` keeps for its own buttons, which no shortcut takes
@@ -901,6 +909,12 @@ final class KeyboardShortcutManager: ObservableObject {
     /// text in a view of its own, which is none of these.
     static func isTextInput(_ responder: NSResponder?) -> Bool {
         responder is NSTextView || responder is NSTextField
+    }
+
+    /// Whether the listener types in `responder`, the key window's first
+    /// responder: not in text that is only read and copied.
+    private static func isTypedIn(_ responder: NSResponder?) -> Bool {
+        (responder as? NSTextView)?.isEditable ?? isTextInput(responder)
     }
 #endif
 }

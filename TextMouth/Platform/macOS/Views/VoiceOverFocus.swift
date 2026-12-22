@@ -582,9 +582,9 @@ final class VoiceOverLanding: NSObject {
         return true
     }
 
-    /// Whether VoiceOver is on an element of `window`, as far as the app was told.
-    func isOnElement(in window: NSWindow) -> Bool {
-        voiceOverElement.map { Self.window(of: $0) === window } ?? false
+    /// The element of `window` that VoiceOver is on, as far as the app was told.
+    func element(in window: NSWindow) -> AnyObject? {
+        voiceOverElement.flatMap { Self.window(of: $0) === window ? $0 : nil }
     }
 
     /// Presses the element VoiceOver is on, as VO-Space does: for a key meant for the button in hand (B229). On one that

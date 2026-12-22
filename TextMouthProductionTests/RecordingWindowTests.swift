@@ -120,12 +120,12 @@ final class RecordingWindowTests: XCTestCase {
             "Marks this moment. Each marker starts a chapter of the audiobook. Shortcut: Command + K.",
         ])
 
-        // Record given Option-Command-R, and Command-P given to Skip
-        // Forward, which works in the Record window too, and so takes it
-        // from Pause or Resume.
+        // Record given Option-Command-R, and Command-P given to Increase
+        // Speed, which works in the Record window too, and so takes it from
+        // Pause or Resume.
         var edits = ShortcutEdits()
         edits.setKeys([KeyBinding(key: "r", command: true, option: true)], for: .recordingRecord)
-        edits.setKeys([KeyBinding(key: "p", command: true)], for: .skipForward)
+        edits.setKeys([KeyBinding(key: "p", command: true)], for: .increaseSpeed)
         KeyboardShortcutManager.editsPreference.write(edits, to: store)
 
         XCTAssertEqual(hints(), [

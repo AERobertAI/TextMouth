@@ -83,8 +83,11 @@ The user pressed Space on the Sleep Timer's "10 minutes" several times, and the 
   `ShortcutScope.windowKinds(of:)` gives them no kind of window that `hidesTheBook`: a sheet over a reader, Settings, or the Record window.
   A new action of this sort goes into that set.
 - Space in a dialog is for VoiceOver's own element there, if it is on one: `VoiceOverLanding.pressElement()` presses it, once for a key held down, and the key is taken.
+  So it is on a panel drawn in an ordinary window that keeps its buttons' keys (`keepsWindowKeys`), such as Go to Percent: `KeptWindowKeysView.surrounds(_:in:)` tells whether the element is on one.
+  Beside such a panel the book is in front, and Space is Play / Pause's.
   Its answer isn't used, since a segment of a segmented control and AppKit's own buttons act and answer false.
-  With VoiceOver off or elsewhere, a field with the keyboard, or an alert or panel in front, Space goes on to the window.
+  With VoiceOver off or elsewhere, a field with the keyboard, or an alert or an Open or Save panel in front, Space goes on to the window.
+  Text that is only read is no such field.
 - The Headings sheet is told from the others by its window's identifier (`HeadingNavigatorView.windowIdentifier`), for the key of its Current Heading button (FR119).
   That action's scope, `ShortcutScope.headings`, is fixed, so its C is free everywhere else.
 
