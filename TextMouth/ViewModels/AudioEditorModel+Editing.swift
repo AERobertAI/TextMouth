@@ -238,7 +238,9 @@ extension AudioEditorModel {
             return announceFailure(error)
         }
         followMarkers { AudioEditorTimeMap.backward($0, through: .cut(cut.range), before: beforeCut, after: afterCut) }
-        guard abs(place - cut.range.start) > Self.timeTolerance else {
+        // Asked of the cursor, on the audio after the cut: a hair past the
+        // cut's place, `place` already lies past the audio put back.
+        guard abs(cursor - cut.range.start) > Self.timeTolerance else {
             clip = AudioEditorClip(file: clip?.file, duration: cut.range.duration, cut: nil)
             cursor = cut.range.end
             await loadPreview()
