@@ -595,9 +595,9 @@ package enum EPUBParser {
     package static func removeLeftovers(among names: [String], ofSavesOf book: URL, changedBefore limit: Date) -> Int {
         var removed = 0
         for name in names {
-            // Only the very names a save gives: a dot and a UUID, 37
-            // characters, then the suffix.
-            let isHidden = PackageFileNames.isHalfWritten(name) && name.dropFirst(37) == workingCopySuffix
+            // Only the very names a save gives.
+            let isHidden = name.hasPrefix(".") && name.hasSuffix(workingCopySuffix)
+                && UUID(uuidString: String(name.dropFirst().dropLast(workingCopySuffix.count))) != nil
             guard isHidden || PackageFileNames.isStrayEPUB(name, among: [book.lastPathComponent]) else { continue }
             let copy = book.deletingLastPathComponent().appendingPathComponent(name)
             // Before 0.6.11 a copy kept the date of the book's file, so only
