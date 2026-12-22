@@ -21,9 +21,12 @@ final class SyncReaderPlaceTests: XCTestCase {
         sandbox?.restore()
     }
 
-    /// A reader at rest, at the start of a book of two chapters, with its
-    /// library; the book's row is in the library.
-    private func makeReader() -> (reader: ReaderViewModel, library: LibraryViewModel, book: Book) {
+    /// The chapters of the usual book here, which hold no words.
+    private static let wordless = Array(repeating: String(repeating: "x", count: 500), count: 2)
+
+    /// A reader at rest, at the start of a book of two chapters, or of the
+    /// chapters `texts`, with its library; the book's row is in the library.
+    private func makeReader(showing texts: [String] = SyncReaderPlaceTests.wordless) -> (reader: ReaderViewModel, library: LibraryViewModel, book: Book) {
         var book = Book(
             title: "Synced Place", format: .txt,
             filePath: "/tmp/\(UUID().uuidString)-synced-place.txt", md5Hash: UUID().uuidString
@@ -36,7 +39,7 @@ final class SyncReaderPlaceTests: XCTestCase {
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: SettingsViewModel(initializeServices: false)
         )
-        let chapters = (0..<2).map { Chapter(title: "Part \($0 + 1)", text: String(repeating: "x", count: 500), headings: []) }
+        let chapters = texts.enumerated().map { Chapter(title: "Part \($0.offset + 1)", text: $0.element, headings: []) }
         reader.content = DocumentContent(title: book.title, author: book.author, chapters: chapters)
         reader.isLoading = false
         addTeardownBlock { @MainActor in reader.close() }
@@ -147,6 +150,76 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(reader.currentChapterIndex, 0)
         XCTAssertEqual(reader.currentCharacterOffset, 10)
         XCTAssertTrue(recorder.announcements.isEmpty)
+    }
+
+    // MARK: - Another Version of the Text
+
+    /// Gives the row of `book` the state another device saved a minute after
+    /// this reader's own, its place at `phrase` and a bookmark at `marked` in
+    /// the first chapter of `texts`, that device's version of the book, and
+    /// tells the reader, as a merge does. Returns the state, and what was said.
+    private func merge(
+        placeAt phrase: String, bookmarkAt marked: String, in texts: [String], into book: Book, of library: LibraryViewModel
+    ) throws -> (state: Book.ReadingState, announcements: [String]) {
+        let place = try Phrase.place(of: phrase, inChapter: 0, of: texts)
+        let mark = try Phrase.place(of: marked, inChapter: 0, of: texts)
+        var position = ReadingPosition(chapterIndex: 0, characterOffset: place.offset, anchor: try SavedPlace.anchor(at: place, in: texts))
+        position.lastUpdated = Date(timeIntervalSince1970: 1_790_000_060)
+        var changed = book
+        changed.readingPosition = position
+        changed.bookmarks = [
+            Bookmark(number: 1, chapterIndex: 0, characterOffset: mark.offset, anchor: try SavedPlace.anchor(at: mark, in: texts))
+        ]
+        let state = changed.readingState
+        let recorder = recordingAnnouncements {
+            library.updateBook(id: book.id) { $0.readingState = state }
+            library.syncedReadingStates.send(SyncedReadingState(bookID: book.id, state: state, device: "iPhone"))
+        }
+        return (state, recorder.announcements.map(\.message))
+    }
+
+    /// The other device reads a later version of the text, with a sentence
+    /// put in before the place, as when this reader shows the text saved
+    /// before the book was read again there (FR115). The reader goes to the
+    /// words, not to the numbers, and so do the bookmarks. The place keeps its
+    /// date, in the row and after a close.
+    func testAPlaceInAnotherVersionOfTheTextGoesToItsWords() throws {
+        let here = MillBook.chapters
+        let there = [MillBook.millrace.replacingOccurrences(of: "By noon", with: "It had rained all February. By noon")] + here.dropFirst()
+        let (reader, library, book) = makeReader(showing: here)
+
+        let (state, announcements) = try merge(placeAt: "spirit level", bookmarkAt: "seed packet", in: there, into: book, of: library)
+
+        let place = try Phrase.offset(of: "spirit level", in: MillBook.millrace)
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, place)
+        XCTAssertEqual(reader.bookmarks.map(\.characterOffset), [try Phrase.offset(of: "seed packet", in: MillBook.millrace)])
+        XCTAssertEqual(announcements, [SyncWording.announceMovedToPlace(from: "iPhone")])
+
+        reader.savePositionIfMoved()
+        let saved = library.bookByID(book.id)?.readingPosition
+        XCTAssertEqual(saved?.characterOffset, place)
+        XCTAssertEqual(saved?.lastUpdated, state.readingPosition?.lastUpdated)
+    }
+
+    /// A place whose words aren't in the text this reader shows moves nothing
+    /// and says nothing, since its numbers are other words here. The library
+    /// keeps it as the other device saved it, and a close saves nothing over
+    /// it.
+    func testAPlaceWhoseWordsAreNotInTheTextMovesNothing() throws {
+        let (reader, library, book) = makeReader(showing: MillBook.chapters)
+        // As the load notes the place it opened at.
+        reader.noteOpenedPlace()
+
+        let (state, announcements) = try merge(
+            placeAt: "a retired surveyor", bookmarkAt: "squared paper", in: [MillBook.granary], into: book, of: library
+        )
+
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, 10)
+        XCTAssertEqual(announcements, [])
+        reader.savePositionIfMoved()
+        XCTAssertEqual(library.bookByID(book.id)?.readingState, state)
     }
 
     /// Another book's state is not this reader's business.

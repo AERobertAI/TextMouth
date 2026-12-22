@@ -222,8 +222,9 @@ extension ReaderViewModel {
 
 extension PlaceRelocator {
     /// `relocate(_:within:movedAt:)` for a text that may not be the one the
-    /// places belong to, a book's saved text read without its file (FR115):
-    /// a place moves only where its words are found for certain.
+    /// places belong to, a book's saved text read without its file (FR115),
+    /// or the text of an open reader that a sync gives another device's
+    /// places: a place moves only where its words are found for certain.
     ///
     /// A bookmark that only a guess would place stays as saved: the guess
     /// would be saved and synced in its stead, and the words that find it in
