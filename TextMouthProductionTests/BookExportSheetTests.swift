@@ -110,7 +110,7 @@ final class BookExportSheetTests: XCTestCase {
 
     /// Where a text book's own file is gone, the dialog offers its text and
     /// says why there is no Original file; with several books, the checkbox's
-    /// count of them says it (FR115).
+    /// count of them says it (FR115). An audiobook's audio is its file (B187).
     func testABookWhoseFileIsGoneSaysSo() async throws {
         let world = try makeIntegrationWorld("Export Dialog Gone")
         let gone = try world.importBook(from: writeSource(named: "Harbour Pilots.md"))
@@ -126,6 +126,13 @@ final class BookExportSheetTests: XCTestCase {
         let both = BookExportModel(books: [gone, whole], destination: folder)
         await both.load()
         XCTAssertNil(both.cloudNotice)
+
+        let audiobook = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1])
+        try FileManager.default.removeItem(at: audiobook.bookFileURL)
+        let silent = BookExportModel(books: [audiobook], destination: folder)
+        await silent.load()
+        XCTAssertEqual(silent.choices, [])
+        XCTAssertEqual(silent.cloudNotice, SavedTextWording.fileIsNotHere())
     }
 
     /// With several books, each checkbox counts the books holding its kind,
