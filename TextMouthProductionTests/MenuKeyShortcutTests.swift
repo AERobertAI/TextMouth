@@ -761,8 +761,7 @@ final class MenuKeyShortcutTests: XCTestCase {
         guard Self.menu(titled: "Library") != nil else {
             throw XCTSkip("This run's menu bar has no Library menu")
         }
-        let store = TextMouthRuntime.current.preferences
-        preservePreferences([KeyboardShortcutManager.editsPreference.key], in: store)
+        preservePreferences([KeyboardShortcutManager.editsPreference.key], in: TextMouthRuntime.current.preferences)
         putInFront(.library)
         /// What Library > Edit Mode shows after its name now.
         func shownKeys() -> String? {
@@ -778,13 +777,76 @@ final class MenuKeyShortcutTests: XCTestCase {
             ([commandE], "[⌘E]"),
         ]
         for (keys, shown) in changes {
-            var edits = KeyboardShortcutManager.editsPreference.read(from: store)
-            edits.setKeys(keys, for: .toggleEditMode)
-            KeyboardShortcutManager.editsPreference.write(edits, to: store)
+            giveInTheAppsStore(keys, to: .toggleEditMode)
             XCTAssertTrue(
                 waitUntil(timeout: 5) { shownKeys() == shown },
                 "Library > Edit Mode shows \(String(describing: shownKeys())) in place of \(shown)"
             )
+        }
+    }
+
+    /// A key press no shortcut takes goes on to the menus, so every menu of
+    /// the bar is brought up to date first, once: it keeps its items as they
+    /// were when it last opened, and a key taken from a command since would
+    /// still run it. A press a shortcut takes goes no further, and typing is
+    /// no menu's, so neither asks the menus anything.
+    func testAPressLeftToTheMenusBringsThemUpToDate() throws {
+        let manager = makeManager("press-left-to-the-menus")
+        let counters = [MenuUpdateCounter(), MenuUpdateCounter()]
+        let menuBar = NSMenu(title: "Menu bar")
+        for counter in counters {
+            let menu = NSMenu(title: "Menu")
+            menu.delegate = counter
+            menuBar.addItem(withTitle: "Menu", action: nil, keyEquivalent: "").submenu = menu
+        }
+        let newFolder = try XCTUnwrap(manager.bindingsFor(.newFolder).first, "New Folder works in every window")
+        let presses: [(name: String, key: KeyBinding, isTaken: Bool, asks: Int)] = [
+            ("Open Book…'s, a menu command's", commandO, false, 1),
+            ("no command's", KeyBinding(key: "r", command: true, control: true), false, 1),
+            ("New Folder's, a shortcut's", newFolder, true, 0),
+            ("typing", KeyBinding(key: "z", shift: true), false, 0),
+        ]
+        for press in presses {
+            let before = counters.map(\.asked)
+            let isTaken = manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: press.key), before: menuBar)
+            XCTAssertEqual(isTaken, press.isTaken, press.name)
+            XCTAssertEqual(counters.map(\.asked), before.map { $0 + press.asks }, press.name)
+        }
+    }
+
+    /// The running app's Library menu gives up an item's key by the next key
+    /// press, though it has not opened since the item lost it: to a panel
+    /// that took the keyboard, or because the user removed the key. Read as
+    /// AppKit reads it for a press, with nothing asked of the menu. Skipped
+    /// when this run's menu bar has no Library menu.
+    func testTheNextPressFindsAnItemWithoutTheKeyItLost() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        preservePreferences([KeyboardShortcutManager.editsPreference.key], in: TextMouthRuntime.current.preferences)
+        let manager = KeyboardShortcutManager(installsEventMonitor: false, notificationCenter: NotificationCenter())
+        // No command's key, so the press goes on to the menus whichever window
+        // of this run has the keyboard.
+        let press = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "r", command: true, control: true))
+        /// The key Library > Edit Mode would answer now.
+        func keyHeld() -> String? {
+            NSApp.mainMenu?.items.first { $0.title == "Library" }?.submenu?.items
+                .first { $0.title == ShortcutAction.toggleEditMode.title }?.keyEquivalent
+        }
+        let library = makeShortcutWindow(.library)
+        let losses: [(name: String, lose: () -> Void)] = [
+            ("a panel took the keyboard", { self.putInFront(library, keyboardIn: self.makeShortcutWindow(.other)) }),
+            ("the user removed it", { self.giveInTheAppsStore([], to: .toggleEditMode) }),
+        ]
+        for loss in losses {
+            putInFront(library, keyboardIn: library)
+            for (keyWanted, change) in [("e", {}), ("", loss.lose)] {
+                change()
+                XCTAssertTrue(
+                    waitUntil(timeout: 5) { !manager.handleKeyEvent(press, before: NSApp.mainMenu) && keyHeld() == keyWanted },
+                    "\(loss.name): Edit Mode holds \(String(describing: keyHeld())) in place of \"\(keyWanted)\""
+                )
+            }
         }
     }
 
@@ -1087,6 +1149,15 @@ final class MenuKeyShortcutTests: XCTestCase {
         front.refresh()
     }
 
+    /// Gives `action` the keys `keys`, none for an empty list, in the app's
+    /// own store, a test sandbox's, as the Shortcuts tab does.
+    private func giveInTheAppsStore(_ keys: [KeyBinding], to action: ShortcutAction) {
+        let store = TextMouthRuntime.current.preferences
+        var edits = KeyboardShortcutManager.editsPreference.read(from: store)
+        edits.setKeys(keys, for: action)
+        KeyboardShortcutManager.editsPreference.write(edits, to: store)
+    }
+
     /// The keys the item titled `title` of the running app's menu titled
     /// `menuTitle` shows after its name (`ShownMenuKeys`), or nil when the
     /// menu has no such item.
@@ -1125,5 +1196,17 @@ final class MenuKeyShortcutTests: XCTestCase {
             installsEventMonitor: false,
             notificationCenter: center
         )
+    }
+}
+
+/// A menu's delegate that counts how often it is asked to bring its menu up to
+/// date.
+@MainActor
+private final class MenuUpdateCounter: NSObject, NSMenuDelegate {
+    /// How often it was asked.
+    private(set) var asked = 0
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        asked += 1
     }
 }
