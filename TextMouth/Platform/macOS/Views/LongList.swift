@@ -655,9 +655,10 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     /// What VoiceOver offers as actions on the element, and in its menu: the row's commands, but for a button beside its own.
     private var actions: [VoiceOverAction] { isGroup || isMainButton ? row?.actions ?? [] : [] }
 
-    /// What pressing the element does; nil for a group, and once the row has gone.
+    /// What pressing the element does: the row's own for a group too, where VoiceOver goes from row to row. Nil once the row
+    /// has gone.
     fileprivate var press: (() -> Void)? {
-        isMainButton ? row?.press : sideButton?.perform
+        if case .sideButton = part { sideButton?.perform } else { row?.press }
     }
 
     /// Where the element is on the screen.
@@ -719,7 +720,8 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
         }
     }
 
-    /// Only what does something is offered: a group has no press, and a button beside the row's own neither a menu nor the keyboard.
+    /// Only what does something is offered: a group doesn't take the keyboard, nor a button beside the row's own, which has no
+    /// menu either.
     nonisolated override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         switch selector {
         case #selector(accessibilityPerformPress): answer { $0.press != nil }

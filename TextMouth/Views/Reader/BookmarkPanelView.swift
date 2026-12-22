@@ -349,6 +349,8 @@ struct BookmarkPanelView: View {
         .padding(.horizontal)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.bookmarkAccessibilityLabel)
+        // VoiceOver goes from one row to the next on these containers, so a press there does what the row's button does.
+        .accessibilityAction { perform(.goTo, on: bookmark) }
         .voiceOverActions(commandActions(for: bookmark))
         .contextMenu {
             ForEach(BookmarkCommand.allCases, id: \.self) { command in

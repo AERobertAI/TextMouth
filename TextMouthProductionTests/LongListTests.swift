@@ -432,6 +432,26 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// VoiceOver goes from one bookmark to the next on their groups, in a long list and a short one. A press there goes to the
+    /// bookmark, as one of its row's button does.
+    func testPressingABookmarksGroupGoesToTheBookmark() {
+        for count in [1_000, 5] {
+            let reader = makeLongBookReader(bookmarks: count)
+            defer { reader.close() }
+            let bookmark = reader.bookmarks[3]
+            let name = BookmarkPanelView(viewModel: reader).bookmarkRow(for: bookmark).bookmarkAccessibilityLabel
+            withSheet(BookmarkPanelView(viewModel: reader)) { hostingView in
+                /// The bookmark's group, once the list has it.
+                @MainActor func group() -> ClientControl? {
+                    clientElements(in: hostingView).first { $0.role == "AXGroup" && $0.accessibilityLabel() == name }
+                }
+                XCTAssertTrue(waitUntil(timeout: 10) { group() != nil }, "\(count) bookmarks")
+                XCTAssertEqual(group()?.perform(kAXPressAction), true, "\(count) bookmarks")
+                XCTAssertTrue(waitUntil(timeout: 10) { reader.currentCharacterOffset == bookmark.characterOffset }, "\(count) bookmarks")
+            }
+        }
+    }
+
     /// Deleting a bookmark brings VoiceOver and the keyboard to the next one, whose element is the one it had, and the element
     /// of the deleted one stands for nothing.
     func testDeletingABookmarkGoesToTheNext() throws {
