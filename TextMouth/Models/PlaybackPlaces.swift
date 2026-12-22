@@ -48,7 +48,7 @@ extension [PlaybackLayer] {
 struct PlaybackPlaces: Equatable, Sendable {
     /// What counts here of a feed: nothing that a download or a refresh
     /// changes, so neither makes the places anew (`PlaybackScopes`).
-    struct FeedPlace: Equatable, Sendable {
+    struct FeedPlace: Codable, Equatable, Sendable {
         let title: String
         let folderID: UUID
         let scope: PlaybackScope?
@@ -199,4 +199,37 @@ struct PlaybackPlaces: Equatable, Sendable {
             entry.scope[kind].map { PlaybackLayer(place: entry.place, name: entry.name, choices: $0) }
         }
     }
+}
+
+/// What `PlaybackPlaces` takes of the feeds. The device keeps it in its
+/// preferences while any place has settings of its own, for what plays before
+/// the feeds' records are read: a Play on the lock screen that wakes the
+/// iPhone app, or an episode opened as TextMouth opens. Its first words are
+/// then at its feed's voice and speed, not at the global ones.
+struct PlaybackFeedPlaces: Codable, Equatable, Sendable {
+    /// Every feed, by its ID.
+    var feeds: [UUID: PlaybackPlaces.FeedPlace]
+    /// The feed whose folder each is, by the folder's ID.
+    var idsByFolderID: [UUID: UUID]
+
+    /// These with whatever is only in `kept` added.
+    func adding(_ kept: PlaybackFeedPlaces) -> PlaybackFeedPlaces {
+        PlaybackFeedPlaces(
+            feeds: feeds.merging(kept.feeds) { own, _ in own },
+            idsByFolderID: idsByFolderID.merging(kept.idsByFolderID) { own, _ in own }
+        )
+    }
+
+    /// Where the device keeps them; nil while no place has settings.
+    static let preference = StoredPreference<PlaybackFeedPlaces?>(
+        key: "feedPlaybackPlaces",
+        read: { store, key in
+            store.data(forKey: key).flatMap { try? JSONDecoder().decode(PlaybackFeedPlaces.self, from: $0) }
+        },
+        write: { places, store, key in
+            // Nil takes the key away.
+            let data: Data? = places.flatMap { try? JSONEncoder().encode($0) }
+            store.set(data, forKey: key)
+        }
+    )
 }

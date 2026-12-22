@@ -836,11 +836,15 @@ final class ConfigService: ObservableObject {
             ///   books that record no policy of their own follow
             ///   (`AudioOriginalPolicy.olderBooksPreference`): state, not a
             ///   setting.
+            /// - `feedPlaybackPlaces`: which feeds have a voice and speed of
+            ///   their own, a copy for what plays before their records are
+            ///   read (`PlaybackFeedPlaces`, FR23).
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
                 + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
                 + [FormattedTextFollowPolicy.movesVoiceOverPreference.key, AudioOriginalPolicy.olderBooksPreference.key]
+                + [PlaybackFeedPlaces.preference.key]
                 + SyncPreferences.keys
 
             /// Pairs each key with the config.json field of the same name.

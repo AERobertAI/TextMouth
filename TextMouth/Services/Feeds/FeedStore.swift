@@ -171,8 +171,11 @@ final class FeedStore: ObservableObject {
     /// never will, a copy of it is kept, and the sync brings the feed back.
     private var incompleteRead = false
 
-    /// A missing Feeds folder on first use is a complete empty set.
-    var canSyncRecords: Bool { hasLoaded && !incompleteRead && recordsInCloud.isEmpty }
+    /// Whether every record there is was read. A missing Feeds folder on
+    /// first use is a complete empty set.
+    var readIsComplete: Bool { !incompleteRead && recordsInCloud.isEmpty }
+    /// Whether the records are read, and all of them, as a sync needs them.
+    var canSyncRecords: Bool { hasLoaded && readIsComplete }
     /// The feeds whose latest change is not on disk yet: their write failed
     /// or waited while the data directory was unavailable.
     private(set) var unsavedFeedIDs: Set<UUID> = []

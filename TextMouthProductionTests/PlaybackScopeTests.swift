@@ -196,6 +196,43 @@ final class PlaybackScopeTests: XCTestCase {
         XCTAssertEqual(changes.count, changesBefore)
     }
 
+    // MARK: - Before the Feeds' Records Are Read
+
+    /// An episode played as TextMouth opens has its feed's speed from the
+    /// first word: the device keeps what counts of the feeds, which counts
+    /// until their records are read. It keeps nothing while no place has
+    /// settings, as for a listener who never uses them.
+    func testAFeedsSettingsCountBeforeItsRecordIsRead() async throws {
+        let world = try FeedTestWorld(self, label: "PlaybackScopeLaunch")
+        let record = FeedRecordTests.record(itemCount: 1, folderID: world.bookFolder.id)
+        world.center.store.add(record)
+        let feed = PlaybackPlace.feed(record.feed.id)
+        var episode = PlaybackScopeShelf.book("Episode", .audio, in: "")
+        episode.feedLink = FeedBookLink(feedID: record.feed.id, itemID: record.items[0].id)
+        func isKept() -> Bool { world.preferences.object(forKey: PlaybackFeedPlaces.preference.key) != nil }
+
+        _ = world.library.playbackScopes
+        await world.center.store.load()
+        XCTAssertFalse(isKept())
+        world.library.setPlaybackScope(Self.full, of: feed)
+        XCTAssertTrue(isKept())
+
+        // The next launch, which has the library and has read no record.
+        let next = LibraryViewModel(initializeServices: false)
+        next.library = world.library.library
+        next.feedEngine = world.engine(self, on: world.environment)
+        XCTAssertEqual(next.playbackScopes.places.speed(around: episode), 1.5)
+
+        // The records count once they are read, whatever was kept.
+        world.library.setPlaybackScope(PlaybackScope(audio: PlaybackChoices(speed: 2)), of: feed)
+        await world.center.store.flush()
+        await next.feeds.store.load()
+        XCTAssertEqual(next.playbackScopes.places.speed(around: episode), 2)
+        next.setPlaybackScope(nil, of: feed)
+        XCTAssertNil(next.playbackScopes.places.speed(around: episode))
+        XCTAssertFalse(isKept(), "kept though no place has settings")
+    }
+
     // MARK: - Fixtures
 
     /// The top-level object of a JSON document.

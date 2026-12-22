@@ -13,6 +13,11 @@ final class PlaybackScopes: ObservableObject {
 
     /// Which folder is which feed's, followed as the lists follow it.
     private let feedFolders: LibraryFeedFolders
+    /// Where the device keeps `keptFeeds`.
+    private let preferences: UserDefaults
+    /// What the device keeps of the feeds, which counts until their records
+    /// are read (`PlaybackFeedPlaces`).
+    private var keptFeeds: PlaybackFeedPlaces?
     /// Hears the library and the feeds change, and tells of the places.
     private var subscriptions = Set<AnyCancellable>()
 
@@ -25,24 +30,25 @@ final class PlaybackScopes: ObservableObject {
     /// Follows `library` and its feeds from now on.
     init(library: LibraryViewModel) {
         feedFolders = .following(library.feeds)
+        preferences = library.feeds.environment.preferences
+        keptFeeds = PlaybackFeedPlaces.preference.read(from: preferences)
         // Each publisher sends its new value before it is stored, so the
         // places are made from the values sent.
         let arrangement = library.$library
             .map { Arrangement(folders: $0.folders, readingList: $0.readingList.playbackScope) }
             .removeDuplicates()
-        let feeds = library.feeds.store.$records
+        let store = library.feeds.store
+        let feeds = store.$records
             .map { $0.mapValues { PlaybackPlaces.FeedPlace($0.feed) } }
             .removeDuplicates()
-        arrangement
-            .combineLatest(feeds, feedFolders.$feedIDsByFolderID.removeDuplicates())
-            .map { arrangement, feeds, feedIDsByFolderID in
-                PlaybackPlaces(
-                    folders: arrangement.folders, feeds: feeds,
-                    feedIDsByFolderID: feedIDsByFolderID, readingList: arrangement.readingList
-                )
+            .combineLatest(feedFolders.$feedIDsByFolderID.removeDuplicates()) {
+                PlaybackFeedPlaces(feeds: $0, idsByFolderID: $1)
             }
-            .removeDuplicates()
-            .sink { [weak self] in self?.places = $0 }
+        arrangement
+            .combineLatest(feeds, store.$hasLoaded)
+            .sink { [weak self, weak store] arrangement, feeds, hasLoaded in
+                self?.follow(arrangement, feeds: feeds, areAllRead: hasLoaded && store?.readIsComplete == true)
+            }
             .store(in: &subscriptions)
         // The Library shows times left at these speeds (`PlaybackPlaces
         // .speeds`), so it redraws when a feed's alone change, which is no
@@ -50,6 +56,23 @@ final class PlaybackScopes: ObservableObject {
         $places.dropFirst()
             .sink { [weak library] _ in library?.objectWillChange.send() }
             .store(in: &subscriptions)
+    }
+
+    /// Makes the places of a library arranged so, and keeps what they take of
+    /// the feeds for the next launch, while there are any places.
+    /// - Parameter areAllRead: Whether every feed's record has been read. Until
+    ///   then a feed whose record hasn't counts as the device kept it.
+    private func follow(_ arrangement: Arrangement, feeds: PlaybackFeedPlaces, areAllRead: Bool) {
+        let feeds = areAllRead ? feeds : keptFeeds.map(feeds.adding) ?? feeds
+        let now = PlaybackPlaces(
+            folders: arrangement.folders, feeds: feeds.feeds,
+            feedIDsByFolderID: feeds.idsByFolderID, readingList: arrangement.readingList
+        )
+        if places != now { places = now }
+        let kept = now.isEmpty ? nil : feeds
+        guard areAllRead, kept != keptFeeds else { return }
+        keptFeeds = kept
+        PlaybackFeedPlaces.preference.write(kept, to: preferences)
     }
 }
 
