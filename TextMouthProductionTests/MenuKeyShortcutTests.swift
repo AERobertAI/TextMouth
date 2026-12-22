@@ -1169,11 +1169,13 @@ final class MenuKeyShortcutTests: XCTestCase {
     /// has in force for its command, with a window of kind `front` in front
     /// that has the keyboard, or that shows any while it is dimmed: what it
     /// shows, and what it should. A menu command's item is left out, since it
-    /// shows its own key (`View.menuCommandKey`).
+    /// shows its own key (`View.menuCommandKey`), and so are the audio
+    /// editor's actions, which have no menu: its Play / Pause and Where Am I?
+    /// are named as the Playback menu's items are.
     private static func wronglyKeyedItems(under manager: KeyboardShortcutManager, front: ShortcutWindowKind?) -> [String] {
         var wrong: [String] = []
         for (title, kind) in windowMenus {
-            for action in ShortcutAction.allCases where !action.isKeyEquivalent {
+            for action in ShortcutAction.allCases where !action.isKeyEquivalent && action.category != ShortcutAction.audioEditorCategory {
                 guard let item = Self.menu(titled: title).flatMap({ Self.item(action.title, in: $0) }) else { continue }
                 let shown = ShownMenuKeys.text(of: item)
                 let keys = item.isEnabled ? manager.menuKeys(in: kind, front: front) : ShortcutKeys()
