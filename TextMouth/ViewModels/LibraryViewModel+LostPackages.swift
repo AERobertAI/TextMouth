@@ -30,6 +30,10 @@ struct ReturningPackage: Sendable {
 
 /// Finds the lost packages, and makes and places their placeholders. It touches files alone.
 enum LostPackages {
+    /// What may be left of a lost package: the book's record, and the file in which Finder keeps the folder's view, which
+    /// can stay behind or come back when all else in the folder is deleted.
+    private static let leftovers: Set<String> = [TextMouthPaths.bookInfoFileName, ".DS_Store"]
+
     /// Makes the placeholder of each of `books` whose package is lost and whose files the sync folder holds, in
     /// `staging`. Runs off the main actor. Left as they are:
     /// - a book without a content: one never backed up, or removed on another device;
@@ -90,18 +94,18 @@ enum LostPackages {
         let files = FileManager.default
         // The library's folder that held the package may have been deleted with it.
         try? files.createDirectory(at: package.place.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // A record left alone gives way, and then its folder, which rmdir(2) removes only while it is empty.
-        try? files.removeItem(at: TextMouthPaths.bookInfoPath(in: package.place))
+        // What is left there gives way, and then its folder, which rmdir(2) removes only while it is empty.
+        for name in leftovers { try? files.removeItem(at: package.place.appendingPathComponent(name)) }
         rmdir(package.place.path)
         return (try? files.moveItem(at: package.staged, to: package.place)) != nil
     }
 
     /// Whether `folder` is a folder, no link to one, that holds nothing but a book's record at most, hidden files
-    /// included.
+    /// included, but for Finder's own (`leftovers`).
     private static func holdsRecordAtMost(_ folder: URL) -> Bool {
         guard !FileImportService.isSymbolicLink(folder),
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return false }
-        return names.allSatisfy { $0 == TextMouthPaths.bookInfoFileName }
+        return names.allSatisfy(leftovers.contains)
     }
 
     /// Which of `names` name a package that holds more than a record, anywhere in the library at `libraryDirectory`.
