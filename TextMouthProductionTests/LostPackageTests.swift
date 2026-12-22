@@ -677,6 +677,28 @@ final class LostPackageTests: XCTestCase {
         XCTAssertTrue(SyncPlaceholder.filesAreAway(package))
     }
 
+    /// A backup comes to a changed book just after its package was deleted, and the placeholder returns while the backup
+    /// looks into the sync folder. No version goes up: it would hold no file and be the book's newest one, and the
+    /// placeholder would name it, so no download could bring the book back here.
+    func testABackupThatFindsNoPackageSendsNoEmptyVersion() throws {
+        let world = try makeWorld()
+        let book = try world.addBook("Gone Before Its Backup"), package = world.package(of: book)
+        let drive = SyncTestDrive(root: world.root.appendingPathComponent("cloud", isDirectory: true))
+        let backup = StoreBackup(folder: SyncFolder(root: drive.root, access: drive), storeID: world.storeID, staging: world.staging)
+        try world.lose(book)
+        drive.atNextListing(of: backup.folder.bookFolder(book.id).lastPathComponent) {
+            MainActor.assumeIsolated { world.putBack(world.stage()) }
+        }
+
+        XCTAssertThrowsError(try backup.back(up: package, bookID: book.id, source: book.bookFileURL.lastPathComponent)) {
+            XCTAssertTrue($0 is StoreBackup.FilesAreAway, "\($0)")
+        }
+
+        XCTAssertNil(world.files(at: backup.folder.bookFolder(book.id)), "a version without files went up")
+        world.putBack(world.stage())
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.manifest, "m1", "the placeholder names another version than the book's")
+    }
+
     /// The row takes what the sync folder holds by now, which another device may have changed: the format, the counts, and
     /// the checksum, unless another book here has that one, since the library lists one book for each. The ISBN of the file
     /// that was here goes with it.
