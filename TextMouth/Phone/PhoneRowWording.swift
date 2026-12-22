@@ -213,11 +213,16 @@ enum PhoneRowWording {
 }
 
 extension DuplicateRemoval {
-    /// Keep the name or count, deadline, space warning and sync reach together.
+    /// What the iPhone's question says of the books: which go, how long they
+    /// can be recovered and what space they take, and then whom sync reaches.
+    /// That last sentence is the one the Mac's question ends with, since a
+    /// second iPhone or an iPad loses its copies too.
     static func phoneWarning(_ wording: RemovalWording, syncIsOn: Bool) -> String {
-        SentenceWording.joined([
-            wording.removalSentence,
-            PhoneRowWording.removalMessage(syncIsOn: syncIsOn, count: wording.count),
-        ])
+        let reach = syncIsOn
+            ? RemovalWording.syncSentences(syncIsOn: true)
+            : [PhoneRowWording.removalReach(count: wording.count, syncIsOn: false)]
+        return SentenceWording.joined(
+            [wording.removalSentence, RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention)] + reach
+        )
     }
 }

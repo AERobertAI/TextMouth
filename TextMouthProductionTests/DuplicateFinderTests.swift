@@ -423,6 +423,26 @@ final class DuplicateFinderTests: XCTestCase {
         )
     }
 
+    /// The iPhone's question ends with the same sentence while sync is on,
+    /// since a second iPhone or an iPad loses its copies as the Mac does. It
+    /// speaks of the Mac's library alone only while nothing syncs.
+    func testThePhonesQuestionNamesTheOtherDevicesWhileSyncIsOn() {
+        let wording = RemovalWording(
+            DuplicateRemoval.phonePreferences.deletionMode,
+            books: [makeBook(title: "Atlas", author: "One"), makeBook(title: "Primer", author: "Two")]
+        )
+        let start = "2 books will be removed from the library. "
+            + "You can recover books from Recently Deleted for 30 days. Their files still take up space. "
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: true, isPhone: true),
+            start + "Sync is on, so what you remove here is also deleted on your other devices."
+        )
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: false, isPhone: true),
+            start + "Your Mac's library isn't touched."
+        )
+    }
+
     private func makeBook(
         title: String,
         author: String,

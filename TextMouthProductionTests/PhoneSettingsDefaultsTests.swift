@@ -174,16 +174,17 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
                 removing: selection, preferences: DuplicateRemoval.phonePreferences
             ) else { return XCTFail("A phone removal must ask first") }
             XCTAssertEqual(wording.mode, .deletePermanently)
-            // Each question says how long recovery lasts, then what sync does to the Mac's library.
-            for syncIsOn in [false, true] {
+            // Each question says how long recovery lasts, then whom the removal reaches.
+            for (syncIsOn, reach) in [
+                (false, "Your Mac's library isn't touched."),
+                (true, "Sync is on, so what you remove here is also deleted on your other devices."),
+            ] {
                 let warning = DuplicateRemoval.phoneWarning(wording, syncIsOn: syncIsOn)
                 XCTAssertTrue(warning.contains(wording.subject), warning)
                 XCTAssertTrue(warning.contains(
                     RecentlyDeletedWording.warning(.month)
                 ), warning)
-                XCTAssertTrue(warning.hasSuffix(
-                    PhoneRowWording.removalReach(count: selection.count, syncIsOn: syncIsOn)
-                ), warning)
+                XCTAssertTrue(warning.hasSuffix(reach), warning)
             }
         }
     }
