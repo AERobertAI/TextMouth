@@ -102,7 +102,7 @@ Most of it checks markup as text, with no web view; the last tests load a page t
 FR78's phase 4; see [Web links and a text of its own](../architecture/formatted-text-links.md).
 Nothing here opens a browser or a mail app, and nothing speaks.
 
-- `FormattedTextLinkTests` (18 tests) holds the rules and the page:
+- `FormattedTextLinkTests` holds the rules and the page:
   - the policy: what is a web link and what the question names (a host in lowercase, never the name before an `@`, an addressee checked after its escapes are undone), and every other destination as text;
   - the writer: a link is an `a` around its own words inside its block, the map is as without it, emphasis stays inside, and an address that tries to close its attribute cannot;
   - the setting: on by default, kept under its key, and carried by config.json;
