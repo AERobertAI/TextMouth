@@ -58,6 +58,11 @@ import XCTest
 /// location of a folder is a test's answer, so no iCloud Drive is touched.
 @MainActor
 final class SyncCenterTests: XCTestCase {
+    override func tearDown() async throws {
+        SyncActivity.reset()
+        try await super.tearDown()
+    }
+
     /// Collects what the center says aloud.
     private final class Spoken: @unchecked Sendable {
         // `@unchecked Sendable`: `lines` is read and changed only on the main actor, where every test and the center run.

@@ -85,6 +85,11 @@ import XCTest
 final class SyncChangedContentTests: XCTestCase {
     private typealias Fixtures = SyncTestFixtures
 
+    override func tearDown() async throws {
+        SyncActivity.reset()
+        try await super.tearDown()
+    }
+
     // MARK: - Two devices
 
     /// One device: its center, its host, where its packages are, and the preferences that hold its
