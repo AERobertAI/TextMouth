@@ -284,7 +284,8 @@ final class EPUBMediaOverlayTests: XCTestCase {
     }
 
     /// Audio the book doesn't hold is passed over, and the words it reads
-    /// count as left out.
+    /// count as left out. The listener is told of them, however few, and of
+    /// those whose overlay the book lacks.
     func testAudioTheBookLacksIsPassedOver() throws {
         let narration = try narration("<p id=\"a\">Gone</p><p id=\"b\">Web</p><p id=\"c\">The rest is read.</p>", [
             Par("one.xhtml#a", 0, 1, audio: "audio/gone.wav"), Par("one.xhtml#b", 0, 1, audio: "https://example.org/a.wav"),
@@ -293,6 +294,15 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(lines(of: narration), ["0.0-1.0: The rest is read."])
         XCTAssertEqual(narration.phrases.map(\.clip.audioPath), ["OEBPS/audio/voice.wav"], "the archive's own spelling")
         XCTAssertEqual(narration.unnarratedLetters, "GoneWeb".count)
+        XCTAssertTrue(narration.leavesMuchOut)
+
+        for (overlay, isTold) in [("gone", true), (nil, false)] {
+            let short = try self.narration(of: NarratedEPUBFixture(documents: [
+                Document("one", "<p id=\"a\">The rest is read.</p>", pars: [Par("one.xhtml#a", 0, 1)]),
+                Document("two", "<p>Gone</p>", overlayOf: overlay),
+            ]))
+            XCTAssertEqual(short.leavesMuchOut, isTold, overlay ?? "no overlay")
+        }
     }
 
     /// A clip that ends where it begins, or before, plays nothing, however its
