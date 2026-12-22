@@ -1366,6 +1366,24 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// A doubtful file whose copy in the sync folder is damaged stays as it is, and nothing goes up. It isn't for a later
+    /// sync to try again, since each would download the damaged copy anew: this launch passes the book by.
+    func testADoubtfulFileWhoseCopyIsDamagedIsPassedBy() async throws {
+        let world = try makeWorld(content: PowerCut.whole)
+        try await world.fetch.fetch(package: world.placeholder)
+        try PowerCut.cutShort.strike(file(of: world))
+        let blob = try XCTUnwrap(world.backup.manifest.files.first { $0.path == "book.txt" }).blob
+        try Data("damaged".utf8).write(to: world.fetch.folder.bookFolder(bookID).appendingPathComponent(blob))
+        let pointer = StoreFetch.pointer(in: world.placeholder)
+        do {
+            try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in true }, mayReplace: { true })
+            XCTFail("a doubtful file was settled")
+        } catch { XCTAssertEqual(error as? SyncProblem, .damaged(file: blob)) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [], "nothing is left in staging")
+        XCTAssertEqual(try Data(contentsOf: file(of: world)), PowerCut.cutShort.left)
+        XCTAssertEqual(StoreFetch.pointer(in: world.placeholder), pointer)
+    }
+
     /// A book that another sync folder knew isn't held back: this one has no good copy to compare with.
     func testABookOfAnotherStoreIsNotCompared() async throws {
         let world = try makeWorld(content: PowerCut.whole)

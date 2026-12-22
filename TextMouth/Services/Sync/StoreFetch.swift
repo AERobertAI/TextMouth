@@ -365,8 +365,8 @@ struct StoreFetch: Sendable {
     /// `progress` is told, after each file, how many files and bytes are here, and the totals, which the
     /// manifest gives even for a placeholder whose pointer lists no files. Throws a
     /// `SyncProblem`: `.offline`, `.notDownloaded` at the limit, `.folderBusy` for a file held busy past
-    /// it (B54), `.damaged` for a blob that doesn't match its name (it stays in staging, never in the
-    /// package), `.anotherStore` for a pointer of another store. A cancelled task stops between files;
+    /// it (B54), `.damaged` for a blob that doesn't match its name (none of it reaches the package),
+    /// `.anotherStore` for a pointer of another store. A cancelled task stops between files;
     /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
@@ -494,6 +494,7 @@ struct StoreFetch: Sendable {
     ///   - mayFetch: asked with a file's bytes before its copy is fetched.
     ///   - mayReplace: asked once the copy is here, since a person may have opened the book meanwhile.
     /// - Throws: `UpdateDeferred` while a doubtful file can't be compared, or the book is in use: it must not go up yet.
+    ///   `SyncProblem.damaged` when its copy is no good either, which no later sync changes.
     func restoreRemnants(
         in package: URL, mayFetch: @Sendable (_ bytes: Int64) -> Bool, mayReplace: @Sendable () async -> Bool
     ) async throws {
@@ -510,8 +511,13 @@ struct StoreFetch: Sendable {
             guard !StoreBackup.isAsRecorded(url, by: known), try isDoubtful(),
                   !StoreBackup.isEmptied(url, size: known.size), try FileDigest.sha256(of: url) != known.sha256 else { continue }
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-            guard mayFetch(known.size),
-                  let staged = try? await stage(known.manifestEntry, from: folder.bookFolder(pointer.bookID)) else { throw UpdateDeferred() }
+            guard mayFetch(known.size) else { throw UpdateDeferred() }
+            let staged: URL
+            do { staged = try await stage(known.manifestEntry, from: folder.bookFolder(pointer.bookID)) } catch {
+                // Each sync would download a damaged copy again. As any other error, it passes the book by for this launch.
+                if case SyncProblem.damaged = error { throw error }
+                throw UpdateDeferred()
+            }
             defer { try? FileManager.default.removeItem(at: staged) }
             guard await mayReplace() else { throw UpdateDeferred() }
             try Self.requirePackage(package, holding: pointer)
@@ -683,12 +689,14 @@ struct StoreFetch: Sendable {
     }
 
     /// Fetches the blob of `file` from `bookFolder` into `Staging/` and checks it against the manifest's size
-    /// and SHA-256. A blob that doesn't match is `.damaged` and stays in staging, never in a package.
+    /// and SHA-256. A blob that doesn't match is `.damaged`, and what came of it goes at once: every later sync can ask
+    /// for it again, and the copies would fill the disk until the next launch.
     func stage(_ file: StoreManifest.File, from bookFolder: URL) async throws -> URL {
         let staged = staging.appendingPathComponent(UUID().uuidString.lowercased())
         try await folder.access.fetch(bookFolder.appendingPathComponent(file.blob), to: staged, within: perFile)
         let size = (try staged.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? -1
         guard size == file.size, try FileDigest.sha256(of: staged) == file.sha256 else {
+            try? FileManager.default.removeItem(at: staged)
             throw SyncProblem.damaged(file: file.blob)
         }
         return staged
