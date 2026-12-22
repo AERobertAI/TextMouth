@@ -6,7 +6,7 @@ import XCTest
 
 /// Headings and Bookmarks of a book that has hundreds or thousands of them (B221). SwiftUI's own rows took over a minute to
 /// answer VoiceOver's first question about 2,912 headings. A `LongList` is read, pressed and typed in here as VoiceOver and the
-/// keyboard do it, in windows that never come on the screen.
+/// keyboard do it, in windows that never come on the screen. Where VoiceOver would land, the tests say that it did.
 @MainActor
 final class LongListTests: XCTestCase {
     /// The most seconds a long list may take to answer about all its rows, on a busy Mac too. SwiftUI's rows took 66 seconds
@@ -35,34 +35,126 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    // MARK: - Which Rows VoiceOver Has
+
+    /// VoiceOver has the rows around the one it is on and those in view, and both ends of the list.
+    func testVoiceOverHasTheRowsAroundItsPlace() {
+        XCTAssertEqual(LongListRule.rowsGiven(around: 1_000, inView: 995..<1_010, of: 3_000), IndexSet([0, 2_999]).union(IndexSet(900...1_100)))
+        XCTAssertEqual(LongListRule.rowsNeeded(around: 1_000, inView: 995..<1_010, of: 3_000), IndexSet([0, 2_999]).union(IndexSet(970...1_030)))
+        XCTAssertEqual(LongListRule.rowsGiven(around: 2_990, inView: 0..<16, of: 3_000), IndexSet(0..<16).union(IndexSet(2_890..<3_000)))
+        XCTAssertEqual(LongListRule.rowsGiven(around: nil, inView: 0..<0, of: 3_000), [0, 2_999])
+        XCTAssertEqual(LongListRule.rowsGiven(around: 0, inView: 0..<16, of: 1), [0])
+        XCTAssertEqual(LongListRule.rowsGiven(around: 5, inView: 0..<16, of: 0), [])
+        XCTAssertEqual(LongListRule.rowsGiven(around: 7, inView: 4..<9, of: 3), [0, 1, 2], "A place that is gone counts for nothing")
+    }
+
+    /// From row to row through a whole list, VoiceOver has the next ones long before it comes to them.
+    func testVoiceOverNeverMeetsAGap() {
+        for count in [1, 2, 60, 251, 700] {
+            var given = IndexSet()
+            for place in Array(0..<count) + Array((0..<count).reversed()) {
+                if !given.isSuperset(of: LongListRule.rowsNeeded(around: place, inView: 0..<0, of: count)) {
+                    given = LongListRule.rowsGiven(around: place, inView: 0..<0, of: count)
+                }
+                let around = max(0, place - LongListRule.margin)...min(count - 1, place + LongListRule.margin)
+                XCTAssertTrue(given.contains(integersIn: around), "At row \(place) of \(count)")
+            }
+        }
+    }
+
     // MARK: - Headings
 
-    /// VoiceOver finds every heading in order, with the words, the hint and the commands of a short list's row, and lands on
-    /// the current one, which stands in the middle of the list.
-    func testVoiceOverFindsEveryHeadingOfALongBook() throws {
+    /// VoiceOver has the headings around the current one in order, with the words, the hint and the commands of a short list's
+    /// row, and lands on the current one, which stands in the middle of the list.
+    func testVoiceOverFindsTheHeadingsAroundTheCurrentOne() throws {
         let place = 1_550
         let reader = makeReader(openAt: place)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
             let asked = Date()
             let (list, rows) = try readList(in: hostingView)
-            let labels = rows.map { $0.accessibilityLabel() ?? "" }
+            let labels = rows.mapValues { $0.accessibilityLabel() ?? "" }
             XCTAssertLessThan(Date().timeIntervalSince(asked), Self.patience, "The list answers slowly")
 
             let items = HeadingNavigatorView.headingItems(
                 for: reader, displayed: reader.headings, allHeadings: reader.headings, skippedIDs: [], mode: .timeEstimate
             )
-            XCTAssertEqual(rows.count, 3_000)
-            XCTAssertEqual(labels, items.enumerated().map { $1.accessibilityDescription(isCurrent: $0 == place) })
+            XCTAssertEqual(IndexSet(rows.keys), LongListRule.rowsGiven(around: place, inView: 0..<0, of: 3_000))
+            for (index, label) in labels { XCTAssertEqual(label, items[index].accessibilityDescription(isCurrent: index == place)) }
             XCTAssertEqual(list.accessibilityLabel(), HeadingNavigatorView.listLabel(headingCount: 3_000))
-            XCTAssertEqual(Set(rows.map(\.role)), ["AXButton"])
+            XCTAssertEqual(Set(rows.values.map(\.role)), ["AXButton"])
 
-            XCTAssertEqual(rows.indices.filter { rows[$0].accessibilityIdentifier() == voiceOverFocusID }, [place])
-            let current = rows[place]
+            XCTAssertEqual(rows.keys.filter { rows[$0]?.accessibilityIdentifier() == voiceOverFocusID }, [place])
+            let current = try XCTUnwrap(rows[place])
             XCTAssertEqual(current.accessibilityHelp(), HeadingRow.hint)
             XCTAssertEqual(current.accessibilityCustomActions().map(\.name), ["Go To", "Skip Section"])
             XCTAssertEqual(current.attribute(kAXSelectedAttribute) as? Bool, true)
             XCTAssertEqual(current.frame.midY, list.frame.midY, accuracy: current.frame.height)
+        }
+    }
+
+    /// VoiceOver goes on from the current heading to the next one each time, past the rows it had at first, and back, and each
+    /// is in view once it is there. The keyboard, which the list has, goes along.
+    func testVoiceOverGoesFromHeadingToHeading() throws {
+        let place = 1_550, steps = LongListRule.reach * 2
+        let reader = makeReader(openAt: place)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            settle(hostingView, seconds: 0.2)
+            XCTAssertTrue(hostingView.window?.makeFirstResponder(view) == true)
+            let first = view.givenRows
+            for direction in [1, -1] {
+                for number in 0..<steps {
+                    let from = direction == 1 ? place + number : place + steps - number
+                    try stepFromRow(from, by: direction, in: view)
+                    XCTAssertEqual(view.keyboardIndex, from + direction)
+                }
+            }
+            XCTAssertNotEqual(view.givenRows, first, "VoiceOver got no other rows")
+        }
+    }
+
+    /// Jumps to the list's last heading and to its first arrive there, and VoiceOver goes on from both.
+    func testVoiceOverGoesToBothEnds() throws {
+        let reader = makeReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            settle(hostingView, seconds: 0.2)
+            for (index, direction) in [(2_999, -1), (0, 1)] {
+                let end = try XCTUnwrap(direction == 1 ? givenElements(of: view).first : givenElements(of: view).last)
+                XCTAssertEqual(end.index, index)
+                VoiceOverLanding.shared.voiceOverLanded(on: end)
+                XCTAssertTrue(isInView(index, of: view), "Row \(index) is out of view")
+                for number in 0..<5 { try stepFromRow(index + number * direction, by: direction, in: view) }
+            }
+        }
+    }
+
+    /// The rows in view are there for a client that asks about them, such as Voice Control, wherever the pointer scrolled to,
+    /// and VoiceOver keeps those around its place.
+    func testScrollingBringsTheRowsInView() throws {
+        let reader = makeReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            settle(hostingView, seconds: 0.2)
+            view.scrollToRow(400, centered: true)
+            settle(hostingView, seconds: 0.2)
+            XCTAssertTrue(isInView(400, of: view))
+            XCTAssertTrue(view.givenRows.contains(integersIn: 395...405), "\(view.givenRows)")
+            XCTAssertTrue(view.givenRows.contains(integersIn: (1_550 - LongListRule.margin)...(1_550 + LongListRule.margin)))
+            XCTAssertEqual(try readList(in: hostingView).rows.count, view.givenRows.count)
+        }
+    }
+
+    /// Where the system doesn't tell the app where VoiceOver is, VoiceOver has every row.
+    func testVoiceOverHasEveryRowWhereItsPlaceIsUnknown() throws {
+        let hears = VoiceOverLanding.hearsLandings
+        VoiceOverLanding.hearsLandings = false
+        defer { VoiceOverLanding.hearsLandings = hears }
+        let reader = makeReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { _, view in
+            XCTAssertEqual(view.givenRows, IndexSet(0..<3_000))
         }
     }
 
@@ -71,8 +163,7 @@ final class LongListTests: XCTestCase {
         let reader = makeReader()
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
-            let rows = try readList(in: hostingView).rows
-            XCTAssertTrue(rows[2_440].perform(kAXPressAction))
+            XCTAssertTrue(try row(2_440, in: hostingView).perform(kAXPressAction))
             let heading = reader.headings[2_440]
             XCTAssertTrue(waitUntil(timeout: 10) {
                 reader.currentChapterIndex == heading.chapterIndex && reader.currentCharacterOffset == heading.characterOffset
@@ -85,7 +176,7 @@ final class LongListTests: XCTestCase {
         let reader = makeReader()
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
-            let row = try readList(in: hostingView).rows[7]
+            let row = try row(7, in: hostingView)
             let skip = try XCTUnwrap(row.accessibilityCustomActions().last)
             XCTAssertTrue(skip.perform())
             XCTAssertTrue(waitUntil(timeout: 10) { row.accessibilityLabel()?.hasPrefix("Skipped, Page 7 of part 1") == true })
@@ -105,10 +196,10 @@ final class LongListTests: XCTestCase {
                 choice.performClick(nil)
                 XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == count }, "\(title) shows \(view.elements.count) rows")
                 let (list, rows) = try readList(in: hostingView)
-                XCTAssertEqual(rows.count, count)
+                XCTAssertTrue(IndexSet(rows.keys).isSuperset(of: [0, count - 1]))
                 XCTAssertEqual(list.accessibilityLabel(), HeadingNavigatorView.listLabel(headingCount: count))
                 XCTAssertTrue(listView(in: hostingView) === view, "\(title) made another list")
-                XCTAssertEqual(rows.filter { $0.accessibilityIdentifier() == voiceOverFocusID }.count, 0)
+                XCTAssertEqual(rows.values.filter { $0.accessibilityIdentifier() == voiceOverFocusID }.count, 0)
             }
         }
     }
@@ -131,11 +222,8 @@ final class LongListTests: XCTestCase {
                 window.sendEvent(try XCTUnwrap(keyDown(step.key, in: window)))
                 XCTAssertEqual(view.keyboardIndex, step.row)
                 hostingView.layoutSubtreeIfNeeded()
-                XCTAssertTrue(
-                    window.convertToScreen(view.convert(view.visibleRect, to: nil)).insetBy(dx: -1, dy: -1)
-                        .contains(view.screenFrame(ofRow: step.row)),
-                    "Row \(step.row) is out of view"
-                )
+                XCTAssertTrue(isInView(step.row, of: view), "Row \(step.row) is out of view")
+                XCTAssertTrue(givenElements(of: view).contains { $0 === view.elements[step.row] }, "VoiceOver has no row \(step.row)")
                 let focused = view.accessibilityFocusedUIElement as? LongListElement
                 XCTAssertTrue(focused === view.elements[step.row], "VoiceOver isn't told of row \(step.row)")
             }
@@ -180,21 +268,21 @@ final class LongListTests: XCTestCase {
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             let asked = Date()
             let rows = try readList(in: hostingView).rows
-            let buttons = rows.map { $0.accessibilityChildren() }
-            let labels = buttons.map { $0.map { $0.accessibilityLabel() ?? "" } }
+            let labels = rows.mapValues { $0.accessibilityChildren().map { $0.accessibilityLabel() ?? "" } }
             XCTAssertLessThan(Date().timeIntervalSince(asked), Self.patience, "The list answers slowly")
 
             let panel = BookmarkPanelView(viewModel: reader)
-            XCTAssertEqual(rows.count, 1_000)
-            XCTAssertEqual(Set(rows.map(\.role)), ["AXGroup"])
-            for (bookmark, row) in zip(reader.bookmarks, zip(rows, labels)).filter({ [1, 501, 1_000].contains($0.0.number) }) {
-                let label = panel.bookmarkRow(for: bookmark).bookmarkAccessibilityLabel
-                XCTAssertEqual(row.0.accessibilityLabel(), label)
-                XCTAssertEqual(row.1, [label] + BookmarkCommand.rowButtons.map { $0.buttonLabel(forBookmarkNumber: bookmark.number) })
-                XCTAssertEqual(row.0.accessibilityCustomActions().map(\.name), BookmarkCommand.allCases.map(\.title))
+            XCTAssertEqual(IndexSet(rows.keys), LongListRule.rowsGiven(around: 500, inView: 0..<0, of: 1_000))
+            XCTAssertEqual(Set(rows.values.map(\.role)), ["AXGroup"])
+            for (index, row) in rows {
+                let bookmark = reader.bookmarks[index], label = panel.bookmarkRow(for: bookmark).bookmarkAccessibilityLabel
+                XCTAssertEqual(row.accessibilityLabel(), label)
+                XCTAssertEqual(labels[index], [label] + BookmarkCommand.rowButtons.map { $0.buttonLabel(forBookmarkNumber: bookmark.number) })
             }
-            XCTAssertEqual(buttons[500].first?.accessibilityIdentifier(), voiceOverFocusID)
-            XCTAssertEqual(buttons[500].first?.accessibilityHelp(), BookmarkRow.hint)
+            XCTAssertEqual(rows[501]?.accessibilityCustomActions().map(\.name), BookmarkCommand.allCases.map(\.title))
+            let landing = try XCTUnwrap(rows[500]?.accessibilityChildren().first)
+            XCTAssertEqual(landing.accessibilityIdentifier(), voiceOverFocusID)
+            XCTAssertEqual(landing.accessibilityHelp(), BookmarkRow.hint)
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
             XCTAssertEqual(view.keyboardIndex, 500)
         }
@@ -208,7 +296,7 @@ final class LongListTests: XCTestCase {
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
             let (deleted, next) = (view.elements[500], view.elements[501])
-            let delete = try XCTUnwrap(try readList(in: hostingView).rows[500].accessibilityChildren().last)
+            let delete = try XCTUnwrap(try row(500, in: hostingView).accessibilityChildren().last)
             XCTAssertEqual(delete.accessibilityLabel(), BookmarkCommand.delete.buttonLabel(forBookmarkNumber: 501))
             XCTAssertTrue(delete.perform(kAXPressAction))
 
@@ -217,7 +305,7 @@ final class LongListTests: XCTestCase {
             XCTAssertTrue(view.elements[500] === next)
             XCTAssertNil(deleted.index)
             XCTAssertNil(deleted.accessibilityLabel())
-            let row = try readList(in: hostingView).rows[500]
+            let row = try row(500, in: hostingView)
             XCTAssertEqual(row.accessibilityChildren().first?.accessibilityIdentifier(), voiceOverFocusID)
             XCTAssertTrue(waitUntil(timeout: 10) { view.keyboardIndex == 500 })
             XCTAssertTrue(hostingView.window?.firstResponder === view)
@@ -230,7 +318,7 @@ final class LongListTests: XCTestCase {
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             for count in [83, 82] {
-                let delete = try XCTUnwrap(try readList(in: hostingView).rows[0].accessibilityChildren().last)
+                let delete = try XCTUnwrap(try row(0, in: hostingView).accessibilityChildren().last)
                 XCTAssertTrue(delete.perform(kAXPressAction))
                 XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == count })
             }
@@ -243,7 +331,7 @@ final class LongListTests: XCTestCase {
         let reader = makeReader(bookmarks: 1_000)
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, _ in
-            let edit = try readList(in: hostingView).rows[700].accessibilityChildren()[1]
+            let edit = try row(700, in: hostingView).accessibilityChildren()[1]
             XCTAssertEqual(edit.accessibilityLabel(), BookmarkCommand.editNote.buttonLabel(forBookmarkNumber: 701))
             XCTAssertTrue(edit.perform(kAXPressAction))
             XCTAssertTrue(waitUntil(timeout: 10) { clientElements(in: hostingView).contains { $0.role == "AXTextField" } })
@@ -254,8 +342,8 @@ final class LongListTests: XCTestCase {
             let view = try XCTUnwrap(listView(in: hostingView))
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
             XCTAssertEqual(view.keyboardIndex, 700)
-            let (list, rows) = try readList(in: hostingView)
-            XCTAssertTrue(list.frame.contains(rows[700].frame), "\(rows[700].frame) isn't in \(list.frame)")
+            let (list, edited) = (try readList(in: hostingView).list, try row(700, in: hostingView))
+            XCTAssertTrue(list.frame.contains(edited.frame), "\(edited.frame) isn't in \(list.frame)")
         }
     }
 
@@ -349,10 +437,42 @@ final class LongListTests: XCTestCase {
         descendants(of: hostingView, as: LongListElementsView.self).first
     }
 
-    /// The list in `hostingView` and its rows, without its scroll bar, as VoiceOver finds them.
-    private func readList(in hostingView: NSView) throws -> (list: ClientControl, rows: [ClientControl]) {
+    /// The list in `hostingView` and the rows VoiceOver has of it, without its scroll bar, each by its place in the list.
+    private func readList(in hostingView: NSView) throws -> (list: ClientControl, rows: [Int: ClientControl]) {
         hostingView.layoutSubtreeIfNeeded()
         let list = try XCTUnwrap(clientElements(in: hostingView).first { $0.role == "AXScrollArea" }, "There is no list")
-        return (list, list.accessibilityChildren().filter { $0.role != "AXScrollBar" })
+        let rows = list.accessibilityChildren().filter { $0.role != "AXScrollBar" }
+        let given = try XCTUnwrap(listView(in: hostingView)).givenRows
+        XCTAssertEqual(rows.count, given.count)
+        return (list, Dictionary(uniqueKeysWithValues: zip(given, rows)))
+    }
+
+    /// The row at `index` in `hostingView`'s list. VoiceOver goes there first when it doesn't have it.
+    private func row(_ index: Int, in hostingView: NSView) throws -> ClientControl {
+        let view = try XCTUnwrap(listView(in: hostingView))
+        if !view.givenRows.contains(index) { VoiceOverLanding.shared.voiceOverLanded(on: view.elements[index].mainButton) }
+        return try XCTUnwrap(try readList(in: hostingView).rows[index], "VoiceOver has no row \(index)")
+    }
+
+    /// The elements VoiceOver goes through in the list of `view`, in order.
+    private func givenElements(of view: LongListElementsView) -> [LongListElement] {
+        view.enclosingScrollView?.accessibilityChildrenInNavigationOrder()?.compactMap { $0 as? LongListElement } ?? []
+    }
+
+    /// Goes with VoiceOver from the row at `index` to the element before or after it, which must be the neighbouring row's, and
+    /// checks that the list shows it.
+    private func stepFromRow(_ index: Int, by direction: Int, in view: LongListElementsView) throws {
+        let given = givenElements(of: view)
+        let place = try XCTUnwrap(given.firstIndex { $0 === view.elements[index] }, "VoiceOver has no row \(index)")
+        let next = try XCTUnwrap(given.indices.contains(place + direction) ? given[place + direction] : nil, "Nothing follows row \(index)")
+        XCTAssertEqual(next.index, index + direction)
+        VoiceOverLanding.shared.voiceOverLanded(on: next)
+        XCTAssertTrue(isInView(index + direction, of: view), "Row \(index + direction) is out of view")
+    }
+
+    /// Whether the list of `view` shows the whole row at `index`.
+    private func isInView(_ index: Int, of view: LongListElementsView) -> Bool {
+        guard let window = view.window else { return false }
+        return window.convertToScreen(view.convert(view.visibleRect, to: nil)).insetBy(dx: -1, dy: -1).contains(view.screenFrame(ofRow: index))
     }
 }
