@@ -1164,7 +1164,8 @@ package enum BraillePageAnalyzer {
         /// The mark of the last item in cell 1.
         private(set) var lastTopMark: ItemMark?
         private var hasListMargins = true
-        private var hasRunover = false
+        /// Whether one of the paragraphs ran over as a list's item does.
+        private(set) var hasRunover = false
         private var topItemsHaveMarks = true
         private var noneEndsInPunctuation = true
 
@@ -1194,9 +1195,8 @@ package enum BraillePageAnalyzer {
         mutating func add(_ paragraph: OpenBlock, endingIn lastCell: UInt8) {
             guard fits(paragraph) else {
                 // The rest of a novel with no blank rows is not gathered.
+                self = ListStretch()
                 hasListMargins = false
-                depths = []
-                lastTopMark = nil
                 return
             }
             depths.append(Self.depth(of: paragraph))
@@ -1384,10 +1384,12 @@ package enum BraillePageAnalyzer {
         ///   list item does, in cell 3 for an item in cell 1, and a row in
         ///   cell 1 is then the next item. Rows are not told apart by length
         ///   here: few files fill every line, and BANA's paragraph begins
-        ///   its runovers in cell 1 whatever the row above holds. Only where
-        ///   the last paragraph in cell 1 begins with a number or a bullet, a
-        ///   row that begins with the next one, and could have fitted on the
-        ///   row above, is the next item (DR08).
+        ///   its runovers in cell 1 whatever the row above holds. Only a
+        ///   row that could have fitted on the row above is the next item
+        ///   (DR08), and only where one of the items before it ran over as a
+        ///   list's does (and the paragraph is no page's first, which may
+        ///   come after the list), or where the row begins with the number,
+        ///   or the bullet, after the last one's in cell 1.
         /// - A row two cells further in than the paragraph's first row (or in
         ///   the cell its first runover was in) is a list item's runover when
         ///   it could not have fitted on the row above (`couldNotHaveFitted`),
@@ -1399,9 +1401,11 @@ package enum BraillePageAnalyzer {
         /// - A row of any other indent begins another block.
         private func goesOn(_ row: Row, _ paragraph: OpenBlock, atPageTop: Bool) -> Bool {
             if row.indent == 0 {
-                if let last = paragraph.indent == 0 ? paragraph.mark : stretch.lastTopMark, !couldNotHaveFitted(row),
-                   BraillePageAnalyzer.itemMark(of: row, in: book.cells) == last.next { return false }
-                return (paragraph.runoverIndent ?? 0) == 0
+                guard (paragraph.runoverIndent ?? 0) == 0 else { return false }
+                let nextMark = (paragraph.indent == 0 ? paragraph.mark : stretch.lastTopMark)?.next
+                let isInList = stretch.hasRunover && !paragraph.beginsPage
+                    || nextMark != nil && nextMark == BraillePageAnalyzer.itemMark(of: row, in: book.cells)
+                return !isInList || couldNotHaveFitted(row)
             }
             if atPageTop && paragraph.runoverIndent == nil { return false }
             let expected = paragraph.runoverIndent ?? paragraph.indent + 2

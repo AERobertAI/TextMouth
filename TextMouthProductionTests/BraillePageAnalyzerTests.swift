@@ -775,6 +775,18 @@ final class BraillePageAnalyzerTests: XCTestCase {
         }
     }
 
+    /// Items of one row after one that ran over are items too, in cell 1 and
+    /// further in, as each could have fitted on the row above it (DR08).
+    /// Before one that runs over nothing tells them from a paragraph's rows.
+    func testShortItemsAfterOneThatRanOverAreItems() {
+        let long = [fillerRow(0, 39), row(2, "FIRST END")]
+        let short = [row(0, "TWO"), row(0, "THREE"), row(2, "INSIDE"), row(0, "FOUR")]
+        XCTAssertEqual(formattedStructure(long + short + [rightAligned("#A")]).blocks, [
+            item(1, filler(39) + " FIRST END"), item(1, "TWO"), item(1, "THREE"), item(2, "INSIDE"), item(1, "FOUR"),
+        ])
+        XCTAssertEqual(formattedStructure(short + [rightAligned("#A")]).blocks, [paragraph("TWO THREE"), paragraph("INSIDE FOUR")])
+    }
+
     /// Numbered items of one row each are a list's items too, with the items
     /// of lists inside them (DR08). A paragraph that begins with a number goes on
     /// over a row that begins with any but the next, as a sentence may end in
@@ -804,11 +816,11 @@ final class BraillePageAnalyzerTests: XCTestCase {
     func testAStretchWithAnyOtherMarginsStaysParagraphs() {
         let list = [fillerRow(0, 39), row(2, "FIRST END"), fillerRow(0, 39), row(2, "SECOND END")]
         let items = [filler(39) + " FIRST END", filler(39) + " SECOND END"]
-        let text = [row(2, "A PARAGRAPH"), row(0, "WITH MORE")]
+        let text = [fillerRow(2, 34), row(0, "WWWW MORE")]
         XCTAssertEqual(formattedStructure(list + text + [rightAligned("#A")]).blocks,
-                       (items + ["A PARAGRAPH WITH MORE"]).map(paragraph))
+                       (items + [filler(34) + " WWWW MORE"]).map(paragraph))
         XCTAssertEqual(formattedStructure(list + [""] + text + [rightAligned("#A")]).blocks,
-                       items.map { item(1, $0) } + [paragraph("A PARAGRAPH WITH MORE")])
+                       items.map { item(1, $0) } + [paragraph(filler(34) + " WWWW MORE")])
         XCTAssertEqual(formattedStructure(Array(list.prefix(2)) + [rightAligned("#A")]).blocks, [paragraph(items[0])])
         XCTAssertEqual(formattedStructure([row(0, "ONE"), row(2, "TWO"), row(4, "THREE"), rightAligned("#A")]).blocks,
                        ["ONE", "TWO", "THREE"].map(paragraph))
