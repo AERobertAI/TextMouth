@@ -312,6 +312,14 @@ struct SyncProjection: Equatable, Sendable {
             && values[.readingListOption(.removesFinished)] != nil
     }
 
+    /// Whether `key` is that of a voice, speed, and pitch some place has of its own (FR23), and this library has the
+    /// place without them: they are off, or were lost. A feed or a folder that is gone takes them with it, and a
+    /// projection without the feeds or the reading list, or with settings it can't read, says nothing of them.
+    fileprivate func holdsPlaceWithout(_ key: SyncKey) -> Bool {
+        guard SyncPlaybackValues.kind(of: key) != nil, values[key] == nil, !unreadableMarks.contains(key) else { return false }
+        return key.rowPresence.map { values[$0] != nil } ?? !leavesListAlone
+    }
+
     /// Forgets which books the reading list held, for a list that says
     /// nothing of them (`SyncEngine.record`).
     mutating func forgetReadingList() {
@@ -692,8 +700,15 @@ extension SyncValueCoding {
 /// whose content is in the store come back). Then `settle` forgets the ones
 /// still missing, silently. A book a person removes in the running app is
 /// not held: it was in the library when the app started.
+///
+/// The voice, speed, and pitch that a feed, a folder, or the reading list had
+/// of its own (FR23) are held the same way. A listener who went back to an
+/// older TextMouth for a while finds a feed without them, since that version
+/// writes the feed's record without what it doesn't know. Reported, that loss
+/// would switch them off on every device.
 struct SyncLaunchHold: Sendable {
-    /// The keys held back: presence keys of books, folders, and feeds missing at launch.
+    /// The keys held back: the presence keys of books, folders, and feeds missing at launch, and the keys of a
+    /// place's own voice, speed, and pitch.
     private(set) var held: Set<SyncKey> = []
     /// Whether the launch has been looked at.
     private(set) var hasObserved = false
@@ -706,20 +721,22 @@ struct SyncLaunchHold: Sendable {
 
     init() {}
 
-    /// Looks at the library as it stands at launch: the first call holds the books and
-    /// folders the baseline has and `now` lacks, and the first call whose `now` has the
-    /// feeds holds the feeds the same way. Later calls do nothing.
+    /// Looks at the library as it stands at launch: the first call holds what of the library
+    /// the baseline has and `now` lacks, and the first call whose `now` has the feeds holds what
+    /// is missing of them the same way. Later calls hold nothing more, and let go of what is
+    /// there again: once a person has made it, or it was put back, its loss is a person's.
     mutating func observeLaunch(baseline: SyncProjection, now: SyncProjection) {
+        held = held.filter { now.values[$0] == nil }
         let observesFeeds = !hasObservedFeeds && !now.leavesFeedsAlone
         guard !hasObserved || observesFeeds else { return }
         let observesLibrary = !hasObserved
         hasObserved = true
         if observesFeeds { hasObservedFeeds = true }
         held.formUnion(baseline.values.keys.filter { key in
+            guard now.values[key] == nil, key.feedID == nil ? observesLibrary : observesFeeds else { return false }
             switch key {
-            case .book(_, .presence), .folder(_, .presence): return observesLibrary && now.values[key] == nil
-            case .feed(_, .presence): return observesFeeds && now.values[key] == nil
-            default: return false
+            case .book(_, .presence), .folder(_, .presence), .feed(_, .presence): return true
+            default: return now.holdsPlaceWithout(key)
             }
         })
     }
@@ -845,10 +862,9 @@ extension SyncMerge {
             case .readingList:
                 // Membership and order are compared together below.
                 break
-            case _ where SyncPlaybackValues.kind(of: key) != nil && stored != .null:
-                // A place's own voice, speed, and pitch were switched off (FR23). A vanished feed or folder takes
-                // them with it, and a projection without the feeds or the list says nothing of them.
-                if key.rowPresence.map({ now.values[$0] != nil }) ?? !now.leavesListAlone { changes[key] = .null }
+            case _ where stored != .null && now.holdsPlaceWithout(key):
+                // A place's own voice, speed, and pitch were switched off (FR23), unless they were missing at launch.
+                if reportsRemoval && !held.contains(key) { changes[key] = .null }
             default:
                 break
             }

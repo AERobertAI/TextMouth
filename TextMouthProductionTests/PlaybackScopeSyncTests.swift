@@ -4,8 +4,8 @@ import XCTest
 
 /// The voice, speed, and pitch that a feed, a folder, or the Reading List has
 /// of its own, between devices (FR23): what is sent and when, what another
-/// device's choices do here, and what never travels. Pure: no file, no
-/// network, no iCloud.
+/// device's choices do here, and what never travels. No network, no iCloud,
+/// and no file but those of one test's two devices, in a sandbox.
 final class PlaybackScopeSyncTests: XCTestCase {
     private typealias Fixtures = SyncTestFixtures
 
@@ -18,16 +18,21 @@ final class PlaybackScopeSyncTests: XCTestCase {
         let all: [PlaybackPlace]
 
         init(_ scope: PlaybackScope?) {
-            var folder = BookFolder(name: "Interviews")
-            folder.playbackScope = scope
+            let folder = BookFolder(name: "Interviews")
             library = Fixtures.library(folders: [folder])
-            library.readingList.playbackScope = scope
             feed = Feed(
                 feedURL: URL(string: "https://example.com/show.xml") ?? URL(fileURLWithPath: "/"), folderID: folder.id,
                 subscribedDate: Date(timeIntervalSince1970: 1_000)
             )
-            feed.playbackScope = scope
             all = [.folder(folder.id), .readingList, .feed(feed.id)]
+            set(scope)
+        }
+
+        /// Gives each place the settings `scope`.
+        mutating func set(_ scope: PlaybackScope?) {
+            library.folders[0].playbackScope = scope
+            library.readingList.playbackScope = scope
+            feed.playbackScope = scope
         }
 
         /// The places projected, as a device records them.
@@ -49,6 +54,11 @@ final class PlaybackScopeSyncTests: XCTestCase {
 
         /// The key of each place for `kind`.
         func keys(for kind: PlaybackKind) -> Set<SyncKey> { Set(all.map { SyncPlaybackValues.key(of: $0, for: kind) }) }
+
+        /// What is sent when `kind` is switched off at every place.
+        func switchedOff(_ kind: PlaybackKind) -> [SyncKey: JSONValue] {
+            Dictionary(uniqueKeysWithValues: keys(for: kind).map { ($0, JSONValue.null) })
+        }
     }
 
     /// What is sent about the places' own settings between `before` and `after`.
@@ -81,13 +91,10 @@ final class PlaybackScopeSyncTests: XCTestCase {
     func testSwitchingOffIsSentOnce() {
         var places = Places(PlaybackScope(speech: PlaybackChoices(speed: 300), audio: PlaybackChoices(speed: 1.5)))
         var baseline = places.projection
-        let audio = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
-        places.library.folders[0].playbackScope = audio
-        places.library.readingList.playbackScope = audio
-        places.feed.playbackScope = audio
+        places.set(PlaybackScope(audio: PlaybackChoices(speed: 1.5)))
 
         let off = changes(from: baseline, to: places)
-        XCTAssertEqual(off, Dictionary(uniqueKeysWithValues: places.keys(for: .speech).map { ($0, JSONValue.null) }))
+        XCTAssertEqual(off, places.switchedOff(.speech))
         baseline.absorb(off.map { Fixtures.entry($0.key, $0.value, wall: 2) })
         XCTAssertEqual(changes(from: baseline, to: places), [:])
 
@@ -110,6 +117,63 @@ final class PlaybackScopeSyncTests: XCTestCase {
         XCTAssertEqual(gone, [.folder(places.library.folders[0].id, .presence): .null, .feed(places.feed.id, .presence): .null])
         let notLoaded = SyncProjection.of(places.library, contents: [:])
         XCTAssertEqual(SyncMerge.changes(from: baseline, to: notLoaded, atLaunch: false), [:])
+    }
+
+    // MARK: Missing at launch
+
+    /// Nobody switched off the settings a place lacks when TextMouth starts:
+    /// an older TextMouth saved the feed without them, or TextMouth stopped
+    /// before they were saved. Nothing is sent of them, the feeds' neither,
+    /// which load later. Once they are back, switching them off is sent; those
+    /// that never come back are forgotten.
+    func testSettingsMissingAtLaunchAreNotSentAsSwitchedOff() {
+        let scope = PlaybackScope(speech: PlaybackChoices(speed: 300))
+        var places = Places(scope)
+        let baseline = places.projection
+        places.set(nil)
+        var hold = SyncLaunchHold()
+        for now in [SyncProjection.of(places.library, contents: [:]), places.projection] {
+            hold.observeLaunch(baseline: baseline, now: now)
+            XCTAssertEqual(SyncMerge.changes(from: baseline, to: now, hold: hold), [:])
+        }
+        XCTAssertEqual(hold.held, places.keys(for: .speech))
+
+        var ended = hold, forgetting = baseline
+        ended.settle(baseline: &forgetting, now: places.projection)
+        XCTAssertEqual(SyncMerge.changes(from: forgetting, to: places.projection, hold: ended), [:])
+
+        places.set(scope)
+        hold.observeLaunch(baseline: baseline, now: places.projection)
+        places.set(nil)
+        hold.observeLaunch(baseline: baseline, now: places.projection)
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: places.projection, hold: hold), places.switchedOff(.speech))
+    }
+
+    /// The whole way of it: a Mac goes back to an older TextMouth, which saves
+    /// its library without the settings, and then takes the update again. The
+    /// other devices keep theirs, and the Mac gets its own back from them.
+    func testAnOlderTextMouthSwitchesNothingOffElsewhere() async throws {
+        let scope = PlaybackScope(speech: PlaybackChoices(speed: 300))
+        var places = Places(scope)
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("scopes-older-version"))
+        try await world.mac.engine.record(library: places.library, feeds: [places.feed])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        places.set(nil)
+        try world.restart(\.mac)
+        let atLaunch = try await world.mac.engine.record(library: places.library, feeds: [places.feed])
+        XCTAssertEqual(atLaunch.recorded, 0, "their loss was sent as if they had been switched off")
+        let application = await world.mac.engine.application(for: places.library, feeds: [places.feed], voices: nil)
+        XCTAssertEqual(places.scopes(after: application), [scope, scope, scope])
+
+        places.set(scope)
+        try await world.mac.engine.didApply(application, keys: application.appliedKeys)
+        try await world.mac.engine.settleLaunch(library: places.library, feeds: [places.feed])
+        let nothing = try await world.mac.engine.record(library: places.library, feeds: [places.feed])
+        XCTAssertEqual(nothing.recorded, 0)
+        places.set(nil)
+        let switchedOff = try await world.mac.engine.record(library: places.library, feeds: [places.feed])
+        XCTAssertEqual(switchedOff.recorded, places.all.count, "a person's own switch is sent")
     }
 
     // MARK: Applying
