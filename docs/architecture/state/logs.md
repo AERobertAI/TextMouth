@@ -42,6 +42,8 @@ The diagnostic logs.
   - name a feed by its host, never its whole address, which can carry a private feed's token,
   - and give book titles only in event lines.
 
+  A line is English in every interface language: a count or a number is written plainly (`CountWording.englishSeconds(_:)`), never as the interface writes it, and only an error's own description is logged as it comes.
+
   LogContentPolicyTests scans the source, read through AppSourceFile (TextMouthProductionTests/SourceScanTestSupport.swift) as UncheckedConcurrencyPolicyTests reads it, for calls that break these rules, and fails when
   - any file but DiagnosticLog.swift calls TextMouthPaths.appendLog,
   - or any file but TextMouthPaths.swift calls LogWriter.shared.append.

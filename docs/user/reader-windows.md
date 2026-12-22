@@ -266,7 +266,7 @@ With no bookmarks, the panel names the key that adds one, in words, as in "Comma
 The status row's percent and time left are buttons, each opening a panel below it with one labelled field, Return to jump, and Escape to close it.
 The percent opens Go to Percent, whose field, "Percent through the book", starts at the place's percent.
 The time left opens Go to Time, whose field takes a time typed or pasted as 1:02:03, 62:03, 3723, or 12:04.3, and starts at the place's time, in whole seconds.
-Both fields take your region's decimal mark, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.
+Both fields take your region's decimal mark, the one you chose under Number format in System Settings, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.
 The digits of any script work, and so do the full-width colons and points of a Chinese or Japanese keyboard.
 Go to Percent also accepts a percent sign at either end, as in 47,5 % or %47,5.
 Where your region writes a decimal point, as in the United States or Mexico, a comma is refused: type 3723, not 3,723.

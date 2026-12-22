@@ -117,7 +117,9 @@ Under hosted tests System is English with `en_US`, so the suite does not follow 
   - a whole number with `interfaceFormatted()`, and a field that holds one with `format: .interfaceNumber`, not `.number`;
   - a file size with `interfaceFileSize()`, never the system's own byte formatter;
   - a date with `interfaceFormatted(date:time:)`;
-  - a clock time with `interfaceClock(tenths:)`, which keeps its colons in every language since Go to Time reads it back, and a length in words with `TimeFormatting.spoken`.
+  - a clock time with `interfaceClock(tenths:)`, which keeps its colons in every language since Go to Time reads it back;
+  - a length in words with that file's extension of `Duration`, which `TimeFormatting.spoken` and the audio editor's `AudioEditWording.duration` both call, so one length is said in the same words everywhere.
+    A single count in a setting, "10 seconds", stays with `CountWording`.
 - Never store a line in a `static let`: it keeps the language it was first read in (B150).
 
 ## What stays Apple's
