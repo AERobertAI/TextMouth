@@ -184,7 +184,7 @@ final class BrailleExportSignsTests: XCTestCase {
 
     /// Underlining, the one emphasis these tables carry, keeps its signs beside what is mended, and every letter.
     func testUnderliningBesideWhatIsMended() throws {
-        let whole = [("", "5a", " and b"), ("the ", "22B", " and"), ("", "£25", " a.m."), ("the ", "a.m.", " train")]
+        let whole = [("", "5a", " and b"), ("the ", "22B", " and"), ("", "£25", " a.m."), ("at ", "a.m.", " too")]
         // The signs stand between blanks, so a part of a word is a word of its own there, and contracted "m" is "more".
         let parts = [("5", "abc", ""), ("22", "B", " and"), ("£", "25", " a.m."), ("a.", "m", ".")]
         for (table, samples) in [(contracted, whole), (uncontracted, whole + parts)] {
