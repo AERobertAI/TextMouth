@@ -637,17 +637,19 @@ final class SyncSpaceCommandsTests: XCTestCase {
 
     /// Stop Syncing's question counts the books only in iCloud Drive, from their packages, not from the rows' recorded
     /// states (which a launch has not filled yet, and which keep books removed since): a placeholder, a book freed or
-    /// fetched only in part, and a placeholder whose pointer lists no files yet count; a whole book and one never
-    /// backed up (no pointer) do not. It says they need the sync folder.
+    /// fetched only in part, one whose files were deleted in Finder (B149), and a placeholder whose pointer lists no
+    /// files yet count; a whole book and one never backed up (no pointer) do not. It says they need the sync folder.
     func testStopSyncingCountsTheBooksOnlyInTheSyncFolder() throws {
         let sandbox = try makeSandboxDirectory("space-stop-count")
         let storeID = UUID()
-        func package(_ name: String, here: [Bool]?) throws -> URL {
+        /// A package whose pointer says which files are `here`, and which holds those unless they were `deleted`.
+        func package(_ name: String, here: [Bool]?, deleted: Bool = false) throws -> URL {
             let url = sandbox.appendingPathComponent("\(name).tmb", isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             guard let here else { return url }
-            let files = here.enumerated().map { index, isHere in
-                StorePointer.File(path: "file\(index)", sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: isHere)
+            let files = try here.enumerated().map { index, isHere -> StorePointer.File in
+                if isHere, !deleted { try Data("1".utf8).write(to: url.appendingPathComponent("file\(index)")) }
+                return StorePointer.File(path: "file\(index)", sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: isHere)
             }
             let pointer = StorePointer(
                 formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: UUID(),
@@ -664,6 +666,8 @@ final class SyncSpaceCommandsTests: XCTestCase {
             try package("Never backed up", here: nil),
         ]
         XCTAssertEqual(StoreFetch.countMissingFiles(in: packages), 3)
+        let deleted = try package("Deleted in Finder", here: [true, true], deleted: true)
+        XCTAssertEqual(StoreFetch.countMissingFiles(in: packages + [deleted]), 4, "its files are only in iCloud Drive now")
         XCTAssertEqual(StoreFetch.countMissingFiles(in: []), 0)
         let question = SyncWording.stopQuestion(isPhone: false, onlyInCloud: 3)
         XCTAssertEqual(
