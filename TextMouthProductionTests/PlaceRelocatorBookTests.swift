@@ -339,10 +339,7 @@ final class PlaceRelocatorBookTests: XCTestCase {
     /// A loaded book whose chapters' reading texts are `texts`, with
     /// `headings` (the mill book's by default).
     private func loaded(_ texts: [String], headings: [Heading]? = nil) -> DocumentContent {
-        let all = headings ?? MillBook.headings(of: texts)
-        return DocumentContent(title: "The Mill", author: "The Mill Society", chapters: texts.enumerated().map { index, text in
-            Chapter(title: "", text: text, headings: all.filter { $0.chapterIndex == index })
-        })
+        MillBook.loaded(texts, headings: headings)
     }
 
     /// What moving `places` from the book `old` to the book `new` comes to by

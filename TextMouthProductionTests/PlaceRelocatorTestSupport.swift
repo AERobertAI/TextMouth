@@ -60,6 +60,14 @@ enum MillBook {
         }
     }
 
+    /// The loaded book whose chapters' reading texts are `texts`, with `headings` (`headings(of:)`'s by default).
+    static func loaded(_ texts: [String], headings: [Heading]? = nil) -> DocumentContent {
+        let all = headings ?? self.headings(of: texts)
+        return DocumentContent(title: "The Mill", author: "The Mill Society", chapters: texts.enumerated().map { index, text in
+            Chapter(title: "", text: text, headings: all.filter { $0.chapterIndex == index })
+        })
+    }
+
     /// The heading `headings(of:)` gives chapter `chapter` of `texts`.
     static func heading(ofChapter chapter: Int, in texts: [String], file: StaticString = #filePath, line: UInt = #line) throws -> Heading {
         try XCTUnwrap(headings(of: texts).first { $0.chapterIndex == chapter }, "no heading in chapter \(chapter)", file: file, line: line)
