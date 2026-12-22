@@ -127,11 +127,11 @@ package enum BraillePageAnalyzer {
     /// it runs straight on into an indented row with no blank row between.
     private static let maxRunOnHeadingRows = 3
     /// The fewest cells a rule is drawn with, and the cells it is drawn
-    /// with: dots 5, 2-5, 3-6, 4-5-6, and all six, which a transcriber
+    /// with: dots 2, 5, 2-5, 3-6, 4-5-6, and all six, which a transcriber
     /// repeats across a line to set a chapter off (not letters, so that a row of
-    /// letters is never one).
+    /// letters is never one). British books end a section with a row of ⠂.
     private static let minRuleCells = 4
-    private static let ruleCells: Set<UInt8> = [0x10, 0x12, 0x24, 0x38, 0x3F]
+    private static let ruleCells: Set<UInt8> = [0x02, 0x10, 0x12, 0x24, 0x38, 0x3F]
     /// The fewest pages a head's text must repeat on to be a running head.
     private static let minHeadRepeats = 3
     /// The fewest dots-3-6 cells a print page change line starts with.

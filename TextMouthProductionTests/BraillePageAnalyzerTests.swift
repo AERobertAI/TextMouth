@@ -1529,8 +1529,11 @@ extension BraillePageAnalyzerTests {
 
     /// A rule row alone, between blank rows, is no heading and no text.
     func testARuleRowAloneMakesNoHeading() {
-        let structure = formattedStructure([row(2, "BEFORE"), "", centered("333333333333"), "", row(2, "AFTER"), rightAligned("#A")])
-        XCTAssertEqual(structure.blocks, [paragraph("BEFORE"), paragraph("AFTER")])
+        // The second ends a section in a British book, and read as a heading of commas.
+        for rule in ["333333333333", "111111111111"] {
+            let structure = formattedStructure([row(2, "BEFORE"), "", centered(rule), "", row(2, "AFTER"), rightAligned("#A")])
+            XCTAssertEqual(structure.blocks, [paragraph("BEFORE"), paragraph("AFTER")], rule)
+        }
     }
 
     /// Letters repeated are not a rule: a centered row of them stays text.
