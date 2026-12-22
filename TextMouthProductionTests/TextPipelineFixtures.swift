@@ -1183,7 +1183,8 @@ enum TextPipelineBefore {
                     endParagraph()
                 } else {
                     let endedSpeechOrSentence = paragraph.last.map { $0.endsSentence || $0.hasSuffix("」") || $0.hasSuffix("』") } ?? false
-                    if isParagraphALine || rawLines[index].hasPrefix("\u{3000}")
+                    // By its scalar: `hasPrefix` doesn't find a space that a combining mark follows.
+                    if isParagraphALine || rawLines[index].unicodeScalars.first == "\u{3000}"
                         || endedSpeechOrSentence && (line.hasPrefix("「") || line.hasPrefix("『")) {
                         endParagraph()
                     }
