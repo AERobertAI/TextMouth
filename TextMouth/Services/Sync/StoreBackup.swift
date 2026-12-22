@@ -88,7 +88,7 @@ struct StoreBackup: Sendable {
 
     /// Whether `name` is a hidden file named by a UUID, as TextMouth names the audio that an edit's render or a
     /// conversion is still writing beside a track. A stop leaves it there, as large as the book.
-    private static func isHalfWritten(_ name: String) -> Bool {
+    static func isHalfWritten(_ name: String) -> Bool {
         name.hasPrefix(".") && UUID(uuidString: String(name.dropFirst().prefix(36))) != nil
     }
 

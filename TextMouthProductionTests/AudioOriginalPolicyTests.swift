@@ -458,6 +458,64 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: newer.appendingPathComponent(newerOriginal.file).path))
     }
 
+    // MARK: - What a Stopped Edit Leaves (B175)
+
+    /// The half-written file of an edit that TextMouth was stopped in goes at the next sweep, also beside a track in a
+    /// folder, and nothing else goes with it. While the book is in use it stays: an edit may be writing it.
+    func testWhatAStoppedEditLeftGoesOnceTheBookIsNotInUse() throws {
+        let package = try makeEditedPackage(policy: .keep, rendered: true), disc = "audio/Disc 2"
+        try AudioEditHistoryStore.update(package: package, bookFile: "Canal Survey.m4b") {
+            $0.setList(AudioEditList(audioFile: "\(disc)/03.mp3"))
+        }
+        try FileManager.default.createDirectory(at: package.appendingPathComponent(disc), withIntermediateDirectories: true)
+        let left = [".\(UUID().uuidString).editing.m4b", "\(disc)/.\(UUID().uuidString).editing.mp3"]
+        let others = [
+            // Another kind of half-written file, whose own sweep removes it.
+            ".\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)",
+            // Names that no render gives.
+            "\(UUID().uuidString).editing.m4b", ".Canal Survey.editing.m4b", "\(disc)/03.mp3"
+        ]
+        for path in left + others { try Data("audio".utf8).write(to: package.appendingPathComponent(path)) }
+        /// Those of `paths` that are still there.
+        func here(_ paths: [String]) -> [String] {
+            paths.filter { FileManager.default.fileExists(atPath: package.appendingPathComponent($0).path) }
+        }
+
+        let busy = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved, isInUse: { _ in true })
+        XCTAssertEqual(busy, AudioOriginalSweep.Result())
+        XCTAssertEqual(here(left + others), left + others)
+
+        let idle = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved)
+        XCTAssertEqual(idle, AudioOriginalSweep.Result(leftovers: 2))
+        XCTAssertEqual(here(left + others), others)
+        XCTAssertNotNil(try editList(in: package).original)
+    }
+
+    /// The library's own sweep, which launch runs: at once in a library only this Mac can open. In one another Mac can
+    /// open too, a file written within the last hour stays, since an edit there may be writing it.
+    @MainActor
+    func testInASharedLibraryAHalfWrittenFileWaitsAnHour() throws {
+        let (model, _, package) = try makeLibraryWithRecording(policy: .keep)
+        let left = package.appendingPathComponent(".\(UUID().uuidString).editing.m4a")
+        let written = Self.saved.addingTimeInterval(60)
+        /// What the sweep at `now` deletes of an edit stopped at `written`.
+        func leftovers(at now: Date) throws -> Int? {
+            try Data("half".utf8).write(to: left)
+            try FileManager.default.setAttributes([.modificationDate: written], ofItemAtPath: left.path)
+            return sweepInBackground(model, now: now)?.leftovers
+        }
+        let previous = CloudServices.itemStatus
+        addTeardownBlock { @MainActor in CloudServices.itemStatus = previous }
+
+        CloudServices.itemStatus = LocalItemStatusProvider()
+        XCTAssertEqual(try leftovers(at: written), 1)
+        CloudServices.itemStatus = SharedVolume()
+        XCTAssertEqual(try leftovers(at: written.addingTimeInterval(AudioOriginalSweep.leftoverAge)), 0)
+        XCTAssertEqual(try leftovers(at: written.addingTimeInterval(AudioOriginalSweep.leftoverAge + 1)), 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: left.path))
+        XCTAssertTrue(hasTake(package))
+    }
+
     // MARK: - The Library
 
     /// The library sweeps its audiobooks in the background, as storage work,
@@ -776,6 +834,14 @@ final class AudioOriginalPolicyTests: XCTestCase {
     private func config(_ json: String) throws -> ConfigService.AppConfig {
         try JSONDecoder().decode(ConfigService.AppConfig.self, from: Data(json.utf8))
     }
+}
+
+/// Stands in for a library on a volume that another Mac can open too.
+private struct SharedVolume: CloudItemStatusProviding {
+    func location(of folder: URL) -> StorageLocation { .otherVolume(name: "Shelf") }
+    func status(of file: URL) -> CloudItemStatus { LocalItemStatusProvider().status(of: file) }
+    func requestDownload(of file: URL) throws {}
+    func removeLocalCopy(of file: URL) throws {}
 }
 
 /// What a background sweep reported, handed from its queue to the test.

@@ -7,7 +7,8 @@ import TextMouthParsers
 extension LibraryViewModel {
     /// Applies the original policy to every audiobook in the library
     /// (`AudioOriginalSweep`), at `now`, on a background queue as storage
-    /// work, and hands what it did to `completion` there. Does nothing while
+    /// work, and hands what it did to `completion` there. What a stopped edit
+    /// left half-written goes too (B175). Does nothing while
     /// the data directory can't be used. The library runs it at launch,
     /// after each recording is saved, after each edit is rendered, and after
     /// a book's own policy changes; tests call it with a clock of their own.
@@ -29,13 +30,15 @@ extension LibraryViewModel {
         // way to another deletes an original.
         let global = AudioOriginalPolicy.forOlderBooks(in: TextMouthRuntime.current.preferences)
         let activity = audioEditActivity
+        let itemStatus = CloudServices.itemStatus
         DispatchQueue.global(qos: .utility).async {
             let result = StorageBoundary.shared.perform(.audioEditing) { _ in
                 AudioOriginalSweep.sweep(
                     packages: places.map(\.sweepPackage),
                     global: global,
                     now: now,
-                    isInUse: activity.isInUse
+                    isInUse: activity.isInUse,
+                    isShared: itemStatus.location(of: TextMouthPaths.root) != .local
                 )
             }
             completion?(result)

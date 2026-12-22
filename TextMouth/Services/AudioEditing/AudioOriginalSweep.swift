@@ -28,7 +28,14 @@ import TextMouthBase
 /// same once its history says its time is up. A history this version cannot
 /// read, damaged or from a later version, is left alone: no original is
 /// deleted on a guess.
+///
+/// It also deletes what an edit left half-written when TextMouth was stopped
+/// (B175, `AudioEditBookRender.removeLeftovers`), once the book is not in use.
 enum AudioOriginalSweep {
+    /// How long ago a half-written file was last written before it goes in a library that another Mac can open too: an
+    /// edit there may still be writing it. An edit writes all the time, so an hour is a guess on the safe side.
+    static let leftoverAge: TimeInterval = 60 * 60
+
     /// What one sweep did.
     struct Result: Equatable, Sendable {
         /// Originals deleted.
@@ -40,6 +47,8 @@ enum AudioOriginalSweep {
         /// Originals whose deletion, or whose history's update, failed;
         /// tried again by the next sweep.
         var failed = 0
+        /// Half-written files of stopped edits deleted.
+        var leftovers = 0
 
         /// Adds what another sweep did.
         mutating func add(_ other: Result) {
@@ -47,6 +56,7 @@ enum AudioOriginalSweep {
             leftInCloud += other.leftInCloud
             inUse += other.inUse
             failed += other.failed
+            leftovers += other.leftovers
         }
     }
 
@@ -62,7 +72,8 @@ enum AudioOriginalSweep {
     }
 
     /// Sweeps the packages `packages` at `now`, under the global policy
-    /// `global`, leaving alone every book `isInUse` says is in use. Logs what
+    /// `global`, leaving alone every book `isInUse` says is in use. `isShared`
+    /// says that another Mac can open the library too (`leftoverAge`). Logs what
     /// it did, when it did anything. The history is read through `reader`
     /// and a recording's origin record through `loadOrigin`, which leave
     /// files only in the cloud there; tests pass readers of their own, since
@@ -72,10 +83,12 @@ enum AudioOriginalSweep {
         global: AudioOriginalPolicy,
         now: Date,
         isInUse: (UUID) -> Bool = { _ in false },
+        isShared: Bool = false,
         reader: SavedFile.Reader = SavedFile.readWithoutDownloading,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:)
     ) -> Result {
         var result = Result()
+        let limit = isShared ? now.addingTimeInterval(-leftoverAge) : .distantFuture
         for package in packages {
             do {
                 let swept = try AudioEditHistoryStore.update(
@@ -84,7 +97,13 @@ enum AudioOriginalSweep {
                     using: reader,
                     loadOrigin: loadOrigin
                 ) { history in
-                    sweep(&history, of: package, global: global, now: now, isInUse: isInUse)
+                    var swept = sweep(&history, of: package, global: global, now: now, isInUse: isInUse)
+                    if !isInUse(package.bookID) {
+                        swept.leftovers = AudioEditBookRender.removeLeftovers(
+                            beside: history.files.map(\.audioFile), inPackage: package.url, writtenBefore: limit
+                        )
+                    }
+                    return swept
                 }
                 result.add(swept)
             } catch AudioEditError.historyInCloud {
@@ -98,10 +117,10 @@ enum AudioOriginalSweep {
                 logFailure(error, in: package)
             }
         }
-        if result.removed > 0 || result.leftInCloud > 0 {
+        if result.removed > 0 || result.leftInCloud > 0 || result.leftovers > 0 {
             DiagnosticLog.event(
                 .storage,
-                "AUDIO_ORIGINALS_SWEPT: removed \(result.removed) original(s); "
+                "AUDIO_ORIGINALS_SWEPT: removed \(result.removed) original(s) and \(result.leftovers) half-written file(s) of stopped edits; "
                     + "\(result.inUse) kept while their book is in use; "
                     + "\(result.leftInCloud) package(s) whose history is only in the cloud left for later"
             )
