@@ -638,19 +638,35 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
     }
 
-    /// Of two books named so, neither can be told for the copy, and beside a damaged book its copy may be the only good
-    /// one, under whichever name.
-    func testNoCopyGoesWhileTheBookIsInDoubt() throws {
+    /// Of two books named so, neither can be told for the copy.
+    func testABookNamedLikeACopyStays() throws {
         let file = try makeEPUB(package: EPUBPackageEditorTests.epub3), folder = file.deletingLastPathComponent()
         let named = folder.appendingPathComponent("7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.epub")
         try FileManager.default.moveItem(at: file, to: named)
         XCTAssertFalse(try removes(Self.olderName, besideBookAt: named))
+    }
 
-        try FileManager.default.moveItem(at: named, to: file)
+    /// Beside a damaged book its copy may be the only good one, under whichever name. Most damage leaves the archive's
+    /// directory as it was, so only reading every file of the book finds it.
+    func testNoCopyGoesWhileTheBookIsDamaged() throws {
+        let file = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters), chapter = Self.damagedChapter
+        let whole = try Data(contentsOf: file)
+        let damages: [(what: String, damage: () throws -> Void)] = [
+            ("cut short", { try whole.prefix(400).write(to: file) }),
+            ("gone", { try Data().write(to: file) }),
+            ("a chapter damaged", { try damageData(of: chapter, in: file) }),
+            ("the package document damaged", { try damageData(of: "OPS/package.opf", in: file) }),
+            ("a chapter that can't be found", { try damageHeader(.local, of: chapter, in: file) }),
+            ("a directory damaged in the middle", { try damageHeader(.central, of: chapter, in: file) }),
+            ("a chapter without its checksum", { try setRecordedChecksum(of: chapter, in: file, to: 0) }),
+            ("one that can't be read", { try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path) })
+        ]
         for name in [Self.olderName, ".\(UUID().uuidString).saving.epub"] {
-            let whole = try Data(contentsOf: file)
-            XCTAssertFalse(try removes(name, besideBookAt: file) { _ in try whole.prefix(400).write(to: file) }, name)
-            try whole.write(to: file)
+            for (what, damage) in damages {
+                XCTAssertFalse(try removes(name, besideBookAt: file) { _ in try damage() }, "\(name), \(what)")
+                try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+                try whole.write(to: file)
+            }
             XCTAssertTrue(try removes(name, besideBookAt: file), name)
         }
     }
