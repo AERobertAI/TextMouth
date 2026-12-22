@@ -205,13 +205,15 @@ Full Summary, then, while the window's book holds the media controls (see [Relea
 <!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; status: incomplete; issues: B160; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
 
 With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
-Skip Backward pressed again within two seconds goes one further back, although the book has read on a few words by then.
+A playing book reads on from where a move lands, so for two seconds Skip Backward counts from there: pressed again it goes one further back, and right after Skip Forward it goes to the one before.
+By heading, page, or bookmark the same holds for five seconds, time enough to hear a name.
 A skip out of the section says the heading there, or "Next section" or "Previous section" when no heading comes before the new place.
 
 - A sentence ends at a full stop, question mark, or exclamation mark of any script, such as "。" or "؟", with the quotation mark or bracket that closes it.
 - A period inside a number, a web address, or "U.S." ends none, and neither does the one-character ellipsis "…".
   A period before a space does, even after "Mr.".
-- Thai marks no sentence's end, so a whole section counts as one sentence there: go by paragraph instead.
+- A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
+- Thai marks no sentence's end, so each paragraph counts as one sentence there.
 - Known wrong (B160): the Mac offers both units for an audiobook too, which has no words to go by.
   Skip Forward then does nothing and says nothing, and Skip Backward goes to the chapter's start, or to the chapter before.
 - A number of seconds passes about the words the voice reads in that time, at the book's speed.
