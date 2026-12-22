@@ -735,18 +735,22 @@ final class FeedLifecycleTests: XCTestCase {
         let sessions = BookTextEditSessions()
         library.textEditSessions = sessions
         library.openBookIDs = [book.id]
-        var closingsAsked = 0
-        var isHeardOut = false
+        /// The reader that stays open behind the Library: how often it was asked to close, and whether all of it was heard.
+        @MainActor final class EndedReader {
+            var closingsAsked = 0
+            var isHeardOut = false
+        }
+        let reader = EndedReader()
         library.finishedReaderCloser = { [weak library] bookID in
-            closingsAsked += 1
-            if isHeardOut { library?.openBookIDs.remove(bookID) }
+            reader.closingsAsked += 1
+            if reader.isHeardOut { library?.openBookIDs.remove(bookID) }
         }
         /// Checks that a sweep now leaves the download, in use, and has asked for `asked` closings by then.
         func assertWaits(asked: Int, _ why: String) async {
             let report = await world.center.sweepPlayedDownloads()
             XCTAssertEqual(report.inUseBookIDs, [book.id], why)
             XCTAssertEqual(report.deletedBookIDs, [], why)
-            XCTAssertEqual(closingsAsked, asked, why)
+            XCTAssertEqual(reader.closingsAsked, asked, why)
         }
 
         world.center.markPlayed("guid:ep-1", of: feed.id)
@@ -761,10 +765,10 @@ final class FeedLifecycleTests: XCTestCase {
         sessions.end(book.id)
         await assertWaits(asked: 1, "with something left to hear")
 
-        isHeardOut = true
+        reader.isHeardOut = true
         let report = await world.center.sweepPlayedDownloads()
 
-        XCTAssertEqual(closingsAsked, 2)
+        XCTAssertEqual(reader.closingsAsked, 2)
         XCTAssertEqual(report.inUseBookIDs, [])
         XCTAssertEqual(report.deletedBookIDs, [book.id])
     }
