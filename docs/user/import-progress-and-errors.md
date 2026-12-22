@@ -266,7 +266,7 @@ Refusal sentences for XML, markup, files past 64 MB, web archives, SSML, Kindle,
 ## The Book Imported alert
 <!-- id: book-imported-alert; keys: Book Imported, Books Imported, Some Files Not Imported, alert title, left out chapters; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
-- Book Imported tells you about entries a playlist skipped, the original of an .rtfd that was kept, or chapters or pages left out.
+- Book Imported tells you about entries a playlist skipped, an original that was kept, chapters or pages left out, or what became of an [EPUB's narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration).
   If a single file failed to import, the alert is Error on the Mac and Nothing Imported on the iPhone.
 - The book is in the library, but it is not opened, so the alert is not left behind a reader window.
 - A ZIP batch's alert that sums up its failed and incomplete books is titled by what the batch did, never "Error", since the books that came in are in the library:

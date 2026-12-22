@@ -46,7 +46,10 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 - The existing copy's transcript stays when recognition made it, when you edited it or cleaned it up, or when this TextMouth can't tell, as for one made by a later version or one only in the cloud.
   It stays only when the audio is the same, as below.
 - The existing copy's transcript gives way to the file when it came from outside, from an attached file or a podcast, and you never edited or cleaned it up.
-- The question tells you which of the two will happen before you answer.
+- The transcript of an [EPUB imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is the book's own text, not a file.
+  A corrected edition brings its new words, unless you edited or cleaned up the existing copy's transcript, or made it by recognition.
+  Such a transcript stays when the audio is the same, and the question doesn't tell you which will happen.
+- For a file, the question tells you which of the two will happen before you answer.
 - After the answer, when a file was not used, VoiceOver hears "“lecture.vtt” beside the audio wasn't attached: Replacing kept the existing copy's transcript.
   To use it, open the book and choose Attach Transcript… from the Book menu."
   On the iPhone it ends "choose Attach Transcript… in Book Actions."

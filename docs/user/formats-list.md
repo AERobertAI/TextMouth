@@ -46,11 +46,12 @@ Details: [Text, HTML, and PDF files](reads-text-files.md).
 - Safari web archive (.webarchive): the archived page's text, read as HTML; iPhone: yes; Tested with made samples.
 
 ## Ebooks
-<!-- id: formats-list-ebooks; keys: EPUB, Kindle, MOBI, AZW3, KF8, KFX, FictionBook, copy protection; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/KFXParser.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/FictionBookParser.swift -->
+<!-- id: formats-list-ebooks; keys: EPUB, Kindle, MOBI, AZW3, KF8, KFX, FictionBook, copy protection; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/KFXParser.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/EPUBMediaOverlays.swift -->
 
-Details: [FictionBook files](what-textmouth-reads.md#fictionbook-files), [Kindle books](reads-kindle-books.md), and [Pages](reads-pages-and-limits.md).
+Details: [EPUB books with a recorded narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration), [FictionBook files](what-textmouth-reads.md#fictionbook-files), [Kindle books](reads-kindle-books.md), and [Pages](reads-pages-and-limits.md).
 
 - EPUB (.epub), versions 2 and 3: text, chapters and headings, page lists, title, author, and the rest of its metadata; iPhone: yes; Well tested.
+- EPUB 3 with Media Overlays, a read-along book with its publisher's recorded narration: an audiobook with the book's headings, and its text as the transcript; iPhone: yes; Tested with made samples.
 - FictionBook (.fb2, .fb2.zip): text, chapters and headings, emphasis, quotations, verse, tables, notes, picture descriptions, title, author, and series; iPhone: yes; Tested with made samples.
 - Kindle MOBI 6 and PalmDOC (.mobi, .prc, .azw): text, chapters, emphasis, title, and author; iPhone: yes; Tested with real files.
 - Kindle KF8 (.azw3, or a .mobi that holds KF8), and a hybrid file that holds both: the same, and pages; iPhone: yes; Tested with real files.

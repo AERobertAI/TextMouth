@@ -10,6 +10,23 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A member the book names in another letter case than its ZIP spells it, as a badly made book may, is found all the same: the exact spelling is looked for first.
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
 
+## EPUB books with a recorded narration
+<!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
+
+- An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
+  It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
+- A pause of up to 2 seconds between two phrases is heard, and a longer one is skipped.
+- A recording that reads less than half of the book, and leaves out more than 5,000 letters, isn't used, and the book imports as text.
+  An alert says "“Harbour Pilots” was imported as text, because its recorded narration reads less than half of it."
+- A recording that is missing, or can't be used, leaves the book as text too.
+  The alert says "“Harbour Pilots” was imported as text, because its recorded narration couldn't be used." and, when there is more to say, why.
+- When the recording is used and leaves out much of the text, the alert says "“Harbour Pilots” was imported as an audiobook of its recorded narration, which leaves out some of the text."
+- The audiobook has no pictures, no page numbers, and nothing that the recording doesn't read.
+  They stay in the EPUB file, which is [always kept](adding-books.md#the-original-file-after-an-import).
+- A narrated book already in your library as text stays text until you import it again and choose Replace Existing.
+  That keeps its folder and its place on the reading list, but not your place in it or your bookmarks.
+- Reload from Web never turns a text book into an audiobook, or the reverse.
+
 ## FictionBook files
 <!-- id: fictionbook-files; keys: .fb2, .fb2.zip, FictionBook, series, notes, verse, blurb, windows-1251; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Services/FileImportService.swift -->
 

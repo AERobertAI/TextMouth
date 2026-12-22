@@ -271,6 +271,7 @@ Not yet checked:
 
 - A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
+- Audio files whose names differ only in capitals are all kept, and a time that names no place in a recording counts as its start.
 - Each section keeps the level of its heading, so a chapter under a part is a level below it in the Headings list.
 - A heading the book gives only as spoken words, with no written name, is called "Section" and its place among the headings, such as "Section 3".
 - A part whose first chapter starts at the very same place, such as "Part One" right before "Chapter One", stays in the list: it comes just before the chapter, and choosing either plays from the chapter's start.

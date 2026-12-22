@@ -321,9 +321,10 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 - Made by recognition: "Transcribed on DATE, in English (United States)."
 - Attached: "Attached from “lecture.vtt” on DATE."
   With several files, or a file whose name isn't known, it says "Attached from a WebVTT file on …" or "Attached from a file on …".
-- Found at import: "Attached from “lecture.vtt” when the book was imported, on DATE."
-- Found at import in files of more than one format, such as 01.vtt beside the first track and 02.srt beside the second: "Attached from WebVTT and SubRip files when the book was imported, on DATE."
+- Found at import: "Attached from “lecture.vtt” at import, on DATE."
+- Found at import in files of more than one format, such as 01.vtt beside the first track and 02.srt beside the second: "Attached from WebVTT and SubRip files at import, on DATE."
 - A podcast's own: "The podcast's own transcript, downloaded with the episode on DATE."
+- The text of an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration): "The book's own text, imported with its narration on DATE."
 - If you edited it or cleaned it up, the line goes on with "You edited it on …" and "You cleaned it up on …".
 - A transcript only in the cloud: "The transcript is only in the cloud.
   Its details appear once the book is downloaded."

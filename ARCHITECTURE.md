@@ -66,7 +66,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Imports](docs/architecture/state/imports.md): the import itself, its progress, and folders.
   - [Duplicates](docs/architecture/state/imports-duplicates.md): import questions, duplicates, and Replace Existing.
   - [Web sources](docs/architecture/state/web-sources.md): Add from URL, Reload from Web, and reader mode.
-  - [DAISY 3 books](docs/architecture/state/imports-daisy.md): several DTBook files, and SMIL clocks.
+  - [DAISY 3 books](docs/architecture/state/imports-daisy.md): DTBook files, SMIL clocks, and narrated EPUBs.
   - [Audio](docs/architecture/state/imports-audio.md): manifests, conversion, playlists, Ogg, and chapters.
   - [Audio only FFmpeg reads](docs/architecture/state/imports-audio-ffmpeg.md): the helper, its sandbox, and its limits.
   - [Temporary names of audio conversions](docs/architecture/state/imports-audio-temporary-names.md): the hidden names, and the final one.

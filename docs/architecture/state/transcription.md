@@ -167,11 +167,12 @@ A transcript that comes from a file (FMT23, FMT25, FMT37): a WebVTT, SubRip, TTM
 <!-- id: where-file-transcript-kept; keys: cue limits, transcript.json, TranscriptSource, speaker voice, size caps; src: TextMouth/Parsers/TimedText.swift, TextMouth/Services/OutsideTranscript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Parsers/Transcript.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
 
 Owner: TranscriptStore keeps it as it keeps recognition's, in transcript.json.
-It records where it came from in a TranscriptSource (Parsers/Transcript.swift): an Origin of attached, imported, or podcast, the file's name, a TimedTextFormat, and, since 0.4.3, formats.
+It records where it came from in a TranscriptSource (Parsers/Transcript.swift): an Origin of attached, imported, podcast, or narration, the file's name, a TimedTextFormat, and, since 0.4.3, formats.
 The formats are the raw values of every format the files were of, each once, in the order they were read, when files of more than one format were read (01.vtt beside one track and 02.srt beside another).
 Otherwise it is nil, as in every transcript an earlier TextMouth wrote, which cannot read the field and keeps format as the first file's.
-The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files when the book was imported, on …".
-For imported files of several formats it says "Attached from WebVTT and SubRip files when the book was imported, on …".
+The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files at import, on …".
+For imported files of several formats it says "Attached from WebVTT and SubRip files at import, on …".
+The text of a narrated EPUB (`TranscriptSource.narration`, FMT46) has the format `epub-media-overlays`, which is no `TimedTextFormat`, and no file name (see [An EPUB's narration](imports-daisy.md#an-epubs-narration)).
 An origin or a format a later TextMouth wrote, which this one can't name, is read as unknown and worded "Attached on …".
 The files are read by TimedTextReader (one reader for each kind) and PodcastTranscriptReader (Podcasting 2.0 JSON, whose one-word segments of one speaker gather into sentences of at most 60 words, split by a gap of a second), through TimedTextMarkup.
 TimedTextLimits: 20 MB for a file from this Mac, 5 MB for a podcast transcript, 1 MB for chapters, 250,000 cues, and 5 seconds past the audio's end for a last cue.

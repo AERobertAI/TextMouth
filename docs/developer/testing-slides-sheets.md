@@ -10,5 +10,6 @@ The readers are described in [Imports: slides, sheets, and iWork](../architectur
 - The iWork classes are `IWorkBytesTests`, `IWorkTextTests`, `IWorkTableTests`, `IWorkSampleTests`, and `IWorkHostileFileTests`, with `IWorkTestSupport` building documents.
 - The FictionBook and flat OpenDocument classes are `FictionBookReaderTests`, `FictionBookImportTests`, `FlatODTReaderTests`, and `FlatODTImportTests`.
   `Scripts/make-xml-book-samples.py` makes their samples.
+- A narrated EPUB's classes are `EPUBMediaOverlayTests`, `MediaOverlayImportTests`, and `NarrationTranscriptTests`, and timed text's are `LRCReaderTests` and `TTMLReaderTests`.
 - The samples in `TestData/format-samples/` are made by `Scripts/make-slide-samples.py`, `make-sheet-samples.py`, `make-legacy-office-samples.py`, and `make-iwork-samples.py`, and `samples.tsv` says where each came from.
 - Tests bind smaller limits with `SheetLimits.$current` and `IWorkLimits.$current` instead of building huge files.

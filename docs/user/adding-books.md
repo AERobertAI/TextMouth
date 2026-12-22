@@ -274,14 +274,17 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A package whose book the library lists is skipped as a duplicate, and one that cannot be identified is a failure, so the archive is kept.
 
 ## The original file after an import
-<!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+MediaOverlays.swift -->
 
 - After Importing a Book in Storage settings can keep the original (the default), delete it or ask.
 - That setting skips TextMouth's own downloads from Add from URL…, including archives.
 - Import Folder… folders and .rtfd folders are always kept.
 - When After Importing a Book is set to Delete After Import or Ask Each Time, an alert titled "Book Imported" says "The original file was kept: it is a folder, and an import never deletes a folder.", and the book is added without opening, even if it came from Finder.
+- An EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is always kept, since it is the only copy of the book's pictures and layout.
+  The alert says "The original file was kept: TextMouth imported the recorded narration of “Harbour Pilots” with its words, and the file is the only copy of its pictures and layout."
+  A ZIP that holds such an EPUB is kept too, with nothing said.
 - TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
-- It is kept with nothing said, and the debug log notes it.
+  They are kept with nothing said, and the debug log notes it.
 
 ## A ZIP holding a DAISY book with audio
 <!-- id: zip-holding-daisy-book-audio; keys: DAISY ZIP, talking book, SMIL, archive kept, audio only; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift -->
