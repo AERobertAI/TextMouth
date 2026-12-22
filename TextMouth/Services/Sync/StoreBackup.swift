@@ -408,6 +408,9 @@ struct StoreBackup: Sendable {
             throw FilesAreAway()
         }
 
+        // Before the copying, which may need their room. The package or the sync folder holds each of these blobs whole.
+        removeLockedCopies(of: present.union(entries.map(\.blob)), in: bookFolder)
+
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
         if let pointer, present.contains(pointer.manifest),
            pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
@@ -446,6 +449,24 @@ struct StoreBackup: Sendable {
             manifestName: manifestName, manifest: manifest, bytesCopied: needed,
             uploadNames: Array(Set(entries.map(\.blob))).sorted() + [manifestName], modified: modified
         )
+    }
+
+    /// Removes the copies that an older TextMouth left of a file locked in the Finder, one in `Staging/` and one in
+    /// `bookFolder` at every launch, since it could neither move nor delete them (B205). Only a locked copy goes whose bytes
+    /// one of `blobs` has by its name. Any other stays, and so does a blob that is locked.
+    private func removeLockedCopies(of blobs: Set<String>, in bookFolder: URL) {
+        DatalessFiles.withoutDownloading {
+            for folder in [staging, bookFolder] {
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+                    let copy = folder.appendingPathComponent(name)
+                    // Such a copy's name ends with a UUID in both folders, and a blob's never does.
+                    guard UUID(uuidString: String(name.suffix(36))) != nil, SavedFile.isLocked(copy),
+                          let digest = try? FileDigest.sha256(of: copy), blobs.contains(where: { $0.hasPrefix(digest) }) else { continue }
+                    SavedFile.unlock(copy)
+                    try? FileManager.default.removeItem(at: copy)
+                }
+            }
+        }
     }
 
     /// The result for a book whose traveling files are the ones `pointer` names: the pointer's manifest and

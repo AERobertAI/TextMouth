@@ -935,6 +935,40 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertTrue(SavedFile.isLocked(file), "the listener's own file stays locked")
     }
 
+    /// The locked copies that an older TextMouth left of a book, in `Staging/` and in the book's folder, go once the book is
+    /// backed up (B205). One with other bytes stays, and so do a copy that another device is making and a blob that is locked.
+    func testLockedCopiesOfAnOlderVersionGoOnceTheBookIsBackedUp() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-locked-copies")
+        let package = try makePackage(in: sandbox)
+        let backup = makeRealBackup(sandbox), bookFolder = backup.folder.bookFolder(bookID)
+        let file = package.appendingPathComponent("book.epub")
+        try lock(file, in: sandbox)
+        for folder in [backup.staging, bookFolder] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        // Two launches.
+        for _ in 0..<2 {
+            try FileManager.default.copyItem(at: file, to: backup.staging.appendingPathComponent(UUID().uuidString.lowercased()))
+            try FileManager.default.copyItem(at: file, to: bookFolder.appendingPathComponent(".partial-" + UUID().uuidString.lowercased()))
+        }
+        let other = backup.staging.appendingPathComponent(UUID().uuidString.lowercased())
+        try Data("Chapter two.".utf8).write(to: other)
+        try lock(other, in: sandbox)
+        let making = bookFolder.appendingPathComponent(".partial-" + UUID().uuidString.lowercased())
+        try FileManager.default.copyItem(at: file, to: making)
+        SavedFile.unlock(making)
+
+        let first = try backup.back(up: package, bookID: bookID)
+        XCTAssertEqual(try everyName(in: backup.staging), [other.lastPathComponent])
+        XCTAssertEqual(try everyName(in: bookFolder), (first.uploadNames + [making.lastPathComponent]).sorted())
+
+        for name in first.uploadNames { try lock(bookFolder.appendingPathComponent(name), in: sandbox) }
+        try Data("cover".utf8).write(to: package.appendingPathComponent("cover.jpg"))
+        let second = try backup.back(up: package, bookID: bookID)
+        XCTAssertNotEqual(second.manifestName, first.manifestName)
+        XCTAssertTrue(Set(try everyName(in: bookFolder)).isSuperset(of: first.uploadNames + second.uploadNames))
+    }
+
     /// Uploaded once the drive says so, uploading while any file is, failed with its reason; evicted after.
     func testUploadStatesAndEviction() throws {
         let sandbox = try makeSandboxDirectory("store-backup-upload")
