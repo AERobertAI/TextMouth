@@ -2511,6 +2511,14 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  *
  * The pound sign in American braille (`put_pound`): liblouis writes the
  * number sign for it, so "£5" was ⠼⠼⠑, "#5", and "the £" ended in "ble".
+ *
+ * The marks . , ; : ! ? inside a word in American braille (`put_mark`): each
+ * has one cell, wherever it stands (Rule I), "a.m." ⠁⠲⠍⠲ and "Y.W.C.A."
+ * ⠠⠽⠲⠠⠺⠲⠠⠉⠲⠠⠁⠲ (the manual, 13.2). Before a letter liblouis writes the cells of
+ * computer braille, ⠨ ⠠ ⠰ ⠈⠒ ⠈⠖ ⠹, so that its uncontracted "a.m." read as "aµ.",
+ * and before a number after letters a decimal point, for the full stop of
+ * "p.12" ⠏⠲⠼⠁⠃ (17.5a). Web addresses, which it writes in computer braille,
+ * keep those cells.
  */
 
 /* "£" in print. */
@@ -2727,14 +2735,56 @@ put_pound(const widechar *print, const translation *t, print_piece pound, cell_l
 	}
 }
 
+/* EBAE's cell for `mark`, one of . , ; : ! ? in print (Rule I); 0 for any other character. */
+static widechar
+mark_cell(widechar mark) {
+	static const char marks[] = ".,;:!?";
+	static const widechar cells[] = {CELL_256, CELL_2, CELL_23, CELL_25, CELL_235, CELL_236};
+	for (size_t k = 0; k < sizeof cells / sizeof cells[0]; k++)
+		if (mark == (widechar)marks[k]) return cells[k];
+	return 0;
+}
+
+/*
+ * Writes the cells of `mark`, a character that is no letter, to `out`: where
+ * it is inside a word (`is_inside`) and one of the marks . , ; : ! ?, its own
+ * cell. A mark that begins a word stays as liblouis wrote it, ".NET", for its
+ * own cell would read as "dis" there, and ⠆ as "be".
+ */
+static void
+put_mark(const widechar *print, int count, int contracted, int is_inside, const translation *t, print_piece mark, cell_list *out) {
+	const widechar *cells = t->chars + mark.start;
+	int length = mark.end - mark.start;
+	widechar cell = is_inside && length > 0 && mark.next < count ? mark_cell(print[mark.i]) : 0;
+	/* A sign of emphasis among the cells, which has a blank, stays there. */
+	if (cell != 0 && is_print_letter(print[mark.next]) && cells[0] != CELL_BLANK && cells[length - 1] != CELL_BLANK) {
+		/* The sign of a single letter after the mark comes before it from liblouis: "a,b" ⠁⠰⠠⠃. "a;b" has
+		   one ⠰ for both. */
+		int is_signed = cells[0] == CELL_56 &&
+				(length > 1 || (contracted && cell == CELL_23 && word_end(print, mark.next, count) == mark.next + 1));
+		put_cell(out, cell);
+		if (is_signed) put_cell(out, CELL_56);
+	} else if (cell == CELL_256 && is_print_letter(print[mark.i - 1]) && length == 2 && cells[0] == CELL_3456 && cells[1] == CELL_46) {
+		put_cell(out, cell);
+		put_cell(out, CELL_3456);
+	} else {
+		put_cells(out, cells, 0, length);
+	}
+}
+
 /*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
- * table of `rules`, not RULES_OTHER, as the comment above says. The places in
- * `t->input_pos` no longer fit then; nothing reads them after this. Returns
- * 1, or 0 when memory runs out, leaving `t` empty.
+ * table of `emphasis->rules`, not RULES_OTHER, as the comment above says. The
+ * places in `t->input_pos` no longer fit then; nothing reads them after this.
+ * Returns 1, or 0 when memory runs out, leaving `t` empty.
  */
 static int
-mend_cells(int rules, const widechar *print, int count, translation *t) {
+mend_cells(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
+	int is_american = emphasis->rules == RULES_AMERICAN;
+	/* Whether a letter or a digit of the present word is written, and whether the cells are in EBAE's computer
+	   braille, where nothing is mended. */
+	int is_inside = 0;
+	int in_computer = 0;
 	/* Room for two cells in place of each of liblouis's, as `put_pound` may
 	   write, and, for each character, a letter and two signs: a word of one
 	   letter has no more, ⠰ and ⠠. */
@@ -2746,14 +2796,21 @@ mend_cells(int rules, const widechar *print, int count, translation *t) {
 	}
 	for (; piece.i < count; piece.i = piece.next, piece.start = piece.end) {
 		int is_word = is_print_letter(print[piece.i]);
+		int written = out.count;
 		piece.next = is_word ? word_end(print, piece.i, count) : piece.i + 1;
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
-		if (is_word)
-			put_word(rules, print, count, t, piece, &out);
-		else if (rules == RULES_AMERICAN && print[piece.i] == POUND_SIGN)
+		if (in_computer || (!is_word && !is_american))
+			put_cells(&out, t->chars, piece.start, piece.end);
+		else if (is_word)
+			put_word(emphasis->rules, print, count, t, piece, &out);
+		else if (print[piece.i] == POUND_SIGN)
 			put_pound(print, t, piece, &out);
 		else
-			put_cells(&out, t->chars, piece.start, piece.end);
+			put_mark(print, count, emphasis->contracted, is_inside, t, piece, &out);
+		/* A sign of computer braille has two cells, which two characters may have brought. */
+		touches_computer_braille(out.cells, written > 0 ? written - 1 : 0, out.count, &in_computer);
+		is_inside = out.count > 0 && out.cells[out.count - 1] != CELL_BLANK &&
+				(is_inside || is_word || is_print_digit(print[piece.i]));
 	}
 	put_cells(&out, t->chars, piece.start, t->length);
 	free(t->chars);
@@ -2962,7 +3019,7 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 		}
 	}
 	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) &&
-									(emphasis->rules == RULES_OTHER || mend_cells(emphasis->rules, chars, (int)count, &out))
+									(emphasis->rules == RULES_OTHER || mend_cells(emphasis, chars, (int)count, &out))
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	free(chars);
 	free(typeform);
