@@ -49,7 +49,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The Mac's Book content still shows nothing at such a chapter.
     Whether the Mac should do the same is an open question to the user.
 - `passage(in:at:maximumLength:)` begins at the start of the sentence at the place and holds up to 20,000 characters.
-  - Where that sentence is too long for the passage to reach the place, as in Thai, which marks no sentence's end, it begins at the place itself, or no page turn would get further.
+  - Where that sentence is too long for the passage to reach the place, as in a long paragraph of Thai, which marks no sentence's end, it begins at the place itself, or no page turn would get further.
   - `pageTarget` begins the next page at the first word after this one, past the white space that belongs to its last sentence.
   - The Sentences rotor finds the sentence before as a skip back does (`ReaderViewModel.previousStart(in:before:by:)`), past a paragraph break too.
 - `turnEffect(isPlaying:)` says what a page turn does.
@@ -350,7 +350,8 @@ Going forward checks both ID and path so another folder at the same path cannot 
 A reader or Search Library above the list leaves the checks intact.
 `PhoneLibraryEdit` checks the selection again when a command runs, including the destination of a move and the reach of sync at removal.
 Reading progress alone cannot invalidate a selection.
-Export checks it once more before it writes or shares, through `BookExportModel`'s `checkSelection`.
+Export is offered for any checked books, those in the cloud too, since its sheet dims what isn't downloaded and names the books (B187).
+It checks the selection once more before it writes or shares, through `BookExportModel`'s `checkSelection`.
 A sync command runs only if `checkedCloudCommand` finds the same kind for the same books after the menu has closed.
 `PhoneLibraryEdit.announceResult` says a command's result through `AnnouncementResults`, since VoiceOver's return from the menu cuts it off; over a playing book it says it once.
 `PhoneViewTarget` compares the definition and stored sort before using a menu command.
