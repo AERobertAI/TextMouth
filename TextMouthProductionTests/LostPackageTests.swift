@@ -241,15 +241,19 @@ final class LostPackageTests: XCTestCase {
         }
     }
 
-    /// The books of a restored iPhone come back together: as one change of the library and one of the states its rows show,
-    /// with two files for each, nothing said, and nothing left in the staging folder. The next sync finds nothing to do.
+    /// The books of a restored iPhone come back together, 500 at a time: as one change of the library and one of the states
+    /// its rows show, with two files for each, nothing said, and nothing left in the staging folder. Between two such steps
+    /// the main thread is free for VoiceOver. The next sync finds nothing to do.
     func testHundredsOfLostBooksAreOneChange() async throws {
-        let world = try makeWorld()
-        for number in 1...300 { _ = try world.addBook("Volume \(number)", in: number.isMultiple(of: 2) ? "Travel" : "", lost: true) }
+        let world = try makeWorld(), count = LostPackages.atOnce + 1
+        for number in 1...count { _ = try world.addBook("Volume \(number)", in: number.isMultiple(of: 2) ? "Travel" : "", lost: true) }
         let books = world.model.library.books
-        var changes = 0, inCloud: [Int] = []
+        var changes = 0, changesAtNextTurn: [Int] = [], inCloud: [Int] = []
         let subscriptions = [
-            world.model.$library.dropFirst().sink { _ in changes += 1 },
+            world.model.$library.dropFirst().sink { _ in
+                changes += 1
+                Task { changesAtNextTurn.append(changes) }
+            },
             BookCloudStates.shared.$states.map { states in books.count(where: { states[$0.id] == .inCloud }) }
                 .removeDuplicates().sink { inCloud.append($0) }
         ]
@@ -259,13 +263,14 @@ final class LostPackageTests: XCTestCase {
         await world.pass()
 
         XCTAssertEqual(books.filter { !world.hasPlaceholder($0) }.map(\.title), [])
-        XCTAssertEqual(changes, 1)
-        XCTAssertEqual(inCloud, [0, 300])
+        XCTAssertEqual(changes, 2)
+        XCTAssertEqual(changesAtNextTurn.first, 1, "nothing else had a turn between the two steps")
+        XCTAssertEqual(inCloud, [0, LostPackages.atOnce, count])
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(said).map(\.message), [])
         XCTAssertEqual(world.files(at: world.staging), [:], "the staging folder was not emptied")
 
         await world.pass()
-        XCTAssertEqual(changes, 1, "the second pass changed the library again")
+        XCTAssertEqual(changes, 2, "the second pass changed the library again")
     }
 
     /// After a deletion in Finder a book stays in the cloud, whatever this device downloads by itself, as after Remove
@@ -566,6 +571,35 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(world.model.library, library)
     }
 
+    /// Put Back in Finder replaces a placeholder with the old package, and the book is whole again. A text edited just before
+    /// the deletion, which no other device has, is still known for an edit once a place is saved: a record that forgot it
+    /// would let the next reading write over the text.
+    func testAPackagePutBackOverItsPlaceholderKeepsItsEditedText() async throws {
+        let world = try makeWorld()
+        var book = try world.addBook("From The Trash", in: "Travel")
+        let package = world.package(of: book), trash = world.root.appendingPathComponent("Trash.tmb"), text = "The buoy off the point is red."
+        try Data(text.utf8).write(to: MarkdownCacheService.cacheURL(for: book))
+        book.editedText = EditedText(cacheDigest: FingerprintHasher.md5.digestOfData(Data(text.utf8)), takenAt: Date(timeIntervalSince1970: 1_795_000_100))
+        world.model.library.books = [book]
+        try book.saveBookInfoThrowing(
+            contentIndex: BookContentIndex.build(fromChapters: [Chapter(title: "Pilot Notes", text: text)], format: book.format), inPackageAt: package
+        )
+        try FileManager.default.moveItem(at: package, to: trash)
+        await world.pass(deletedInFinder: true)
+        XCTAssertTrue(world.hasPlaceholder(book))
+
+        try world.lose(book)
+        try FileManager.default.moveItem(at: trash, to: package)
+        world.model.library.books[0].readingPosition = ReadingPosition(characterOffset: 240, globalCharacterOffset: 240)
+        let row = world.model.library.books[0]
+        LibraryPersistenceService.saveBookInfo(for: row)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+
+        XCTAssertTrue(BookTextEditSessions.holdsTakenEdit(row, access: .live))
+        XCTAssertEqual(try BookInfo.load(from: package).state.readingPosition?.characterOffset, 240)
+        XCTAssertEqual(world.booksAtTheNextLaunch(), [row])
+    }
+
     /// A book deleted meanwhile isn't brought back, now or at the next launch.
     func testABookDeletedMeanwhileStaysDeleted() throws {
         let world = try makeWorld()
@@ -641,6 +675,28 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(pointer.manifest, result.manifestName)
         XCTAssertEqual(pointer.files.filter { !$0.onThisDevice }.map(\.path), [book.bookFileURL.lastPathComponent])
         XCTAssertTrue(SyncPlaceholder.filesAreAway(package))
+    }
+
+    /// A backup comes to a changed book just after its package was deleted, and the placeholder returns while the backup
+    /// looks into the sync folder. No version goes up: it would hold no file and be the book's newest one, and the
+    /// placeholder would name it, so no download could bring the book back here.
+    func testABackupThatFindsNoPackageSendsNoEmptyVersion() throws {
+        let world = try makeWorld()
+        let book = try world.addBook("Gone Before Its Backup"), package = world.package(of: book)
+        let drive = SyncTestDrive(root: world.root.appendingPathComponent("cloud", isDirectory: true))
+        let backup = StoreBackup(folder: SyncFolder(root: drive.root, access: drive), storeID: world.storeID, staging: world.staging)
+        try world.lose(book)
+        drive.atNextListing(of: backup.folder.bookFolder(book.id).lastPathComponent) {
+            MainActor.assumeIsolated { world.putBack(world.stage()) }
+        }
+
+        XCTAssertThrowsError(try backup.back(up: package, bookID: book.id, source: book.bookFileURL.lastPathComponent)) {
+            XCTAssertTrue($0 is StoreBackup.FilesAreAway, "\($0)")
+        }
+
+        XCTAssertNil(world.files(at: backup.folder.bookFolder(book.id)), "a version without files went up")
+        world.putBack(world.stage())
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.manifest, "m1", "the placeholder names another version than the book's")
     }
 
     /// The row takes what the sync folder holds by now, which another device may have changed: the format, the counts, and

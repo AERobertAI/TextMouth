@@ -9,8 +9,9 @@ import TextMouthBase
 //
 // The moment is what can go wrong. A package that is only on its way somewhere is not lost: a placeholder at its old
 // place could make a second book at the next launch, and one for a book just deleted would bring the book back. So the
-// placeholders are made aside, off the main actor (`LostPackages.stage`), and take their places in one step on it
-// (`putBackLostPackages`), where the library begins and ends its moves, replacements, and removals.
+// placeholders are made aside, off the main actor (`LostPackages.stage`). Each takes its place in one step with a last
+// look at everything (`putBackLostPackages`), on the main actor, where the library begins and ends its moves,
+// replacements, and removals.
 //
 // A library in a cloud folder is never synced (R6), so nothing here is only in a cloud.
 
@@ -33,6 +34,9 @@ enum LostPackages {
     /// What may be left of a lost package: the book's record, and the file in which Finder keeps the folder's view, which
     /// can stay behind or come back when all else in the folder is deleted.
     private static let leftovers: Set<String> = [TextMouthPaths.bookInfoFileName, ".DS_Store"]
+
+    /// How many books come back in one step on the main thread, which each holds for about 0.7 ms (measured on a Mac).
+    static let atOnce = 500
 
     /// Makes the placeholder of each of `books` whose package is lost and whose files the sync folder holds, in
     /// `staging`. Runs off the main actor. Left as they are:
@@ -168,7 +172,12 @@ extension LibraryViewModel {
             )
         }
         guard !packages.isEmpty else { return }
-        putBackLostPackages(packages, in: libraryDirectory, deletedInFinder: deletedInFinder)
+        // Thousands may be missing after a restore, and VoiceOver waits while the main thread is held. So whatever waits for
+        // it gets a turn between two steps, each of which looks at everything again.
+        for done in stride(from: 0, to: packages.count, by: LostPackages.atOnce) {
+            putBackLostPackages(Array(packages.dropFirst(done).prefix(LostPackages.atOnce)), in: libraryDirectory, deletedInFinder: deletedInFinder)
+            await Task.yield()
+        }
         await OffMainWork.run { try? FileManager.default.removeItem(at: folder) }
     }
 

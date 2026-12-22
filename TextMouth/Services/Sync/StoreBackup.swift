@@ -350,6 +350,9 @@ struct StoreBackup: Sendable {
         if let pointer, pointer.files.contains(where: { $0.role == "content" }), !files.contains(where: { $0.role == "content" }) {
             throw FilesAreAway()
         }
+        // Of a package that went since the scan, not even the pointer is left to say so, and its placeholder may come back
+        // at this very moment. It would then name a version without a file, and no download could bring the book back (B173).
+        if files.isEmpty { throw FilesAreAway() }
         let bookFolder = folder.bookFolder(bookID)
         let present = Set(((try? folder.access.list(bookFolder)) ?? []).map(\.name))
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
