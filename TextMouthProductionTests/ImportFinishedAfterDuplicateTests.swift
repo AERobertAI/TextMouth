@@ -1487,7 +1487,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// that alert showed are said once in the next, which names their files.
     /// An archive's own alert stays apart, with its own title.
     func testBooksImportedTogetherAreToldOfTogether() {
-        let silence = { "Part of “\($0)” could not be decoded and is kept as silence." }
+        let silence = { (file: String) in "Part of “\(file)” could not be decoded and is kept as silence." }
         for number in 1...10 {
             let file = URL(fileURLWithPath: "/Users/reader/Reel \(number).wma")
             let imported = ImportedBook(book: Self.bareBook("Reel \(number)"), notice: silence(file.lastPathComponent))
