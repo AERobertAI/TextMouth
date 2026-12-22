@@ -246,6 +246,11 @@ final class BrailleEbaeFixesTests: XCTestCase {
             ("#CJ4A4-F4", "30.a.-f."), ("BOYS'-CLUB", "boys'-club"),
         ])
         try assertUnchanged([("7-PLETE7", "(complete)"), ("8,-E1", "\"Come,"), ("^W--^W", "word -- word"), ("7^W7--^W", "(word) -- word")])
+        // A joined "to", "into", or "by" is no mark (8.1).
+        try assertUnchanged([
+            ("6-E", "to come"), ("6-PLETE4", "to complete."), ("8,6-PREH5D", "\"To comprehend"), ("96-PANY", "into company"),
+            ("0-=T", "by comfort"), ("X--6-E", "it -- to come"),
+        ])
     }
 
     /// The signs of money alone have dot 4 before them (the manual, 13.1b and
