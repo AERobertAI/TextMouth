@@ -35,6 +35,8 @@ final class BookFormatTests: XCTestCase {
         for fileExtension in ["ttml", "dfxp", "itt"] {
             XCTAssertEqual(BookFormat.format(forExtension: fileExtension), .ttml, fileExtension)
         }
+        XCTAssertEqual(BookFormat.format(forExtension: "fodt"), .odt)
+        XCTAssertEqual(BookFormat.format(forExtension: "fb2"), .fictionBook)
         XCTAssertNil(BookFormat.format(forExtension: ""))
         XCTAssertNil(BookFormat.format(forExtension: "xyz"))
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Memo.rtf")), BookFormat.format(forExtension: "rtf"))
@@ -49,6 +51,7 @@ final class BookFormatTests: XCTestCase {
         for format: BookFormat in [
             .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv, .mobi, .kfx, .picture, .comic,
             .ttml,
+            .fictionBook,
         ] {
             XCTAssertTrue(format.stopsAtCancelWhileReadingText, "\(format)")
         }

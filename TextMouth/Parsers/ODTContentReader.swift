@@ -2,10 +2,14 @@ import Foundation
 
 // MARK: - The Reader of content.xml
 
-/// Reads the text of an OpenDocument document's `content.xml` (FMT27) into
-/// the blocks `RTFHTMLWriter` writes: headings, paragraphs, lists, and
-/// tables, with the pages, in reading order, by what a person reading the
-/// document sees in its ordinary view.
+/// Reads the text of an OpenDocument document's `content.xml` (FMT27), or of
+/// a whole flat document (FMT59), into the blocks `RTFHTMLWriter` writes:
+/// headings, paragraphs, lists, and tables, with the pages, in reading order,
+/// by what a person reading the document sees in its ordinary view.
+///
+/// A flat document is the package's parts in one: before the body come its
+/// metadata, whose names are read here, and every style, the named ones that
+/// a package keeps in `styles.xml` as well as the automatic ones.
 ///
 /// What is read, and what is not, by the one policy of TextMouth's document
 /// readers:
@@ -18,7 +22,7 @@ import Foundation
 ///   the file keeps them, with no heading and without its mark
 ///   (`text:note-citation`), and only if its reference is read;
 /// - comments (`office:annotation`) are not read, nor are headers and
-///   footers (they live in `styles.xml`, which is read for styles alone);
+///   footers (they live in the master pages, which are read for nothing);
 /// - text boxes and shapes are read right after the paragraph that holds
 ///   their anchor, and a picture, formula, or chart is read as its
 ///   description (`svg:desc`, or else `svg:title`), the only way into it for
@@ -31,16 +35,21 @@ import Foundation
 /// which Word 2003 XML's reader uses too; this class knows OpenDocument's
 /// elements and styles.
 package final class ODTContentReader: ODTXMLReader {
-    /// The styles (from `styles.xml`, and this part's automatic styles).
+    /// The styles (from `styles.xml`, and those of the data itself).
     private let sheet: ODTStyleSheet
     private let collector: ODTStyleCollector
+    /// The title and author a flat document's own metadata names. A package
+    /// keeps its names in `meta.xml`, so its content gives none.
+    private var names = OpenDocumentNames()
 
     /// Gathers the blocks.
     private let writer: OfficeBlockWriter
 
-    /// Whether the body of the document has begun, and the depth of
-    /// `office:body` until its first child shows which kind of document it is.
-    private var inBody = false
+    /// Whether the body of a text document has begun, which stays true to the
+    /// end of the reading: data that holds none is another kind of document.
+    package private(set) var hasTextBody = false
+    /// The depth of `office:body` until its first child shows which kind of
+    /// document it is.
     private var bodyDepth: Int?
 
     /// What encloses the text being read and may hold a description: a note,
@@ -78,7 +87,8 @@ package final class ODTContentReader: ODTXMLReader {
         "office:spreadsheet", "office:drawing", "office:presentation", "office:chart", "office:image", "office:database",
     ]
 
-    /// Prepares to read `data`, the document's `content.xml`.
+    /// Prepares to read `data`, the document's `content.xml` or a whole flat
+    /// document.
     package init(data: Data, file: String, sheet: ODTStyleSheet, includesPages: Bool, limit: Int64) {
         self.sheet = sheet
         collector = ODTStyleCollector(sheet: sheet)
@@ -88,31 +98,44 @@ package final class ODTContentReader: ODTXMLReader {
 
     // MARK: The result
 
-    /// The document the part read, once `read()` has returned: the blocks,
-    /// and how many page breaks the body holds.
+    /// The document the data holds, once `read()` has returned: the blocks,
+    /// how many page breaks the body holds, and the names of a flat document.
     /// - Throws: `DocumentTooLargeError`.
-    package func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
-        try writer.finish()
+    package func finish() throws -> RTFDocument {
+        let body = try writer.finish()
+        var document = RTFDocument()
+        document.blocks = body.blocks
+        document.pageBreaks = body.pageBreaks
+        document.title = names.title
+        document.author = names.author
+        return document
     }
 
     // MARK: Elements
 
-    /// An element starts: a style before the body, then the body's text.
+    /// An element starts: the head before the body, then the body's text.
     package override func startElement(_ name: String, attributes: [String: String]) {
-        guard inBody else {
+        guard hasTextBody else {
             // The body is the first child of `office:body` that is a text
             // document (a file may name it other than `office:text`). Before
-            // it come the automatic styles.
+            // it come the automatic styles, and in a flat document the names,
+            // the named styles, and the master pages, whose headers and
+            // footers are not read, nor the comments in them, which name
+            // their own `dc:creator`.
             if name == "office:body" {
                 bodyDepth = depth
             } else if let bodyDepth, depth == bodyDepth + 1 {
                 if Self.notTextBodies.contains(name) {
                     self.bodyDepth = nil
                 } else {
-                    inBody = true
+                    hasTextBody = true
                 }
+            } else if ODTStyleCollector.isMasterPages(name) {
+                skipSubtree()
             } else if ODTStyleCollector.handles(name) {
                 collector.start(name, attributes: attributes)
+            } else {
+                names.startElement(name)
             }
             return
         }
@@ -125,7 +148,8 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// An element ends.
     package override func endElement(_ name: String) {
-        guard inBody else {
+        guard hasTextBody else {
+            names.endElement(name)
             collector.end(name)
             // A style is added where it ends, so this is where the limit is met.
             if sheet.count > ODTStyleSheet.maximumStyles { fail(unreadable) }
@@ -141,7 +165,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// Text: a description's, or a paragraph's words. White space of the
     /// markup between a note's or a frame's tags is no part of the paragraph.
     package override func characters(_ text: String) {
-        guard inBody else { return }
+        guard hasTextBody else { return names.characters(text) }
         if var current = describing {
             // A description is a few words; a part that holds more is cut.
             if current.text.utf8.count < 4_096 { current.text += text }

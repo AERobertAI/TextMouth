@@ -29,8 +29,13 @@ final class DocumentTypeDeclarationTests: XCTestCase {
                     contentTypes: ["com.apple.rtfd"], isPackage: true),
         Declaration(name: "Word 97-2003 Document (DOC)", extensions: ["doc", "dot"],
                     contentTypes: ["com.microsoft.word.doc", "com.microsoft.word.dot"]),
-        Declaration(name: "OpenDocument Text (ODT)", extensions: ["odt", "ott"],
-                    contentTypes: ["org.oasis-open.opendocument.text", "org.oasis-open.opendocument.text-template"]),
+        // OpenDocument text, whose flat XML form (FMT59) the system declares no type for, so the app imports one.
+        Declaration(
+            name: "OpenDocument Text (ODT)", extensions: ["odt", "ott", "fodt"],
+            contentTypes: [
+                "org.oasis-open.opendocument.text", "org.oasis-open.opendocument.text-template", "com.textmouth.fodt",
+            ]
+        ),
         Declaration(name: "XML Document (DTBook, Word 2003 XML, or PEF)", extensions: ["xml"],
                     contentTypes: ["public.xml"]),
         Declaration(name: "Web Archive", extensions: ["webarchive"], contentTypes: ["com.apple.webarchive"]),
@@ -50,6 +55,8 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         Declaration(name: "Kindle Book (MOBI)", extensions: ["mobi", "prc", "azw", "azw3"], contentTypes: ["com.textmouth.mobi"]),
         // Kindle KFX books (FMT52); a .kpf is listed so it can be refused with its own sentence.
         Declaration(name: "Kindle Book (KFX)", extensions: ["kfx", "kfx-zip", "azw8", "kpf"], contentTypes: ["com.textmouth.kfx"]),
+        // FictionBooks (FMT26), for which macOS declares no type, so the app imports one.
+        Declaration(name: "FictionBook", extensions: ["fb2"], contentTypes: ["com.textmouth.fb2"]),
         // Pictures of pages read by text recognition, and comic book archives (FMT34): a Viewer at rank
         // Alternate puts TextMouth in Open With without ever making it the default app for a picture.
         Declaration(

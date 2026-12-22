@@ -1515,6 +1515,7 @@ targets:
       - TextMouthProductionTests/TimedWorkSupport.swift
       - TextMouthProductionTests/SlideTestSupport.swift
       - TextMouthProductionTests/SeededGenerator.swift
+      - TextMouthProductionTests/ODTTestSupport.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouthModuleTests
@@ -1664,9 +1665,13 @@ targets:
       - TextMouthProductionTests/FFmpegImportSnifferTests.swift
       - TextMouthProductionTests/FFmpegMetadataTests.swift
       - TextMouthProductionTests/FFmpegTestSupport.swift
+      - TextMouthProductionTests/FictionBookImportTests.swift
+      - TextMouthModuleTests/FictionBookReaderTests.swift
       - TextMouthProductionTests/FileDigestTests.swift
       - TextMouthProductionTests/FileNameLengthTests.swift
       - TextMouthProductionTests/FinishedBookModelTests.swift
+      - TextMouthProductionTests/FlatODTImportTests.swift
+      - TextMouthModuleTests/FlatODTReaderTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
@@ -1758,6 +1763,7 @@ targets:
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
       - TextMouthModuleTests/ODSReaderTests.swift
+      - TextMouthProductionTests/ODTTestSupport.swift
       - TextMouthProductionTests/OwnAudioImportTests.swift
       - TextMouthModuleTests/ODPDeckReaderTests.swift
       - TextMouthProductionTests/OwnAudioSampleSupport.swift
