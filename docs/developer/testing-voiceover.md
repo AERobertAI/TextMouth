@@ -139,6 +139,7 @@ The class's other tests read the items' labels without VoiceOver.
   It checks that Cancel in Add to Library returns to that button too (FR109).
   Its four tests named `testMeasure…` record where VoiceOver lands once a command is chosen from a menu, without requiring a place, and require that what the command did is heard.
   They choose one that does no harm, since nothing else closes an open menu here: with VoiceOver on, Escape leaves it open.
+- `PhoneHeadingsVoiceOverUITests` checks that C in Headings brings VoiceOver to the heading being read, and has its name said again when VoiceOver is there already (FR119).
 - `CleanUpTranscriptUITests.testVoiceOverGoesToWhyACleanupFailed` checks that VoiceOver goes to why a cleanup failed and stays there (FR96, `VOPROBE cleanup-failure`).
 - `TextDraftUITests` listens for the unsaved text question.
   `ProtectedImportUITests` checks the password refusal and that focus stays in the locked reader's question.

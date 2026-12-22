@@ -40,6 +40,16 @@ extension PhoneListFocus {
         })
     }
 
+    /// Sends VoiceOver to `row`, named `name`, for a command that may be given on that very row, as Current Heading on the
+    /// heading being read. VoiceOver says nothing of a move to where it is, so the app says the name then: else the key would
+    /// seem dead.
+    static func focus<ID: Hashable>(_ row: ID, named name: String, state: AccessibilityFocusState<ID?>.Binding) {
+        let start = VoiceOverLanding.current
+        focus(row, state: state, onLanding: {
+            if let start, start === VoiceOverLanding.current { PhoneAnnouncer.say(name) }
+        })
+    }
+
     /// A navigation bar button or title can take the place of an empty list.
     static func focusInBar<ID: Hashable>(_ value: ID, marked identifier: String, state: AccessibilityFocusState<ID?>.Binding) {
         VoiceOverLanding.shared.arrive(

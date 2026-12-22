@@ -65,7 +65,6 @@ final class VoiceOverLanding: NSObject {
             Target(
                 holds: { element in !VoiceOverLanding.inNavigationBar(element) && row.holds(ObjectIdentifier(element)) },
                 ask: {
-                    let current = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
                     row.ask(from: current.map(ObjectIdentifier.init), afterATurn: VoiceOverLanding.shared.afterATurn)
                 }
             )
@@ -332,9 +331,14 @@ final class VoiceOverLanding: NSObject {
         if !reached { ended.unreached?() }
     }
 
+    /// The element VoiceOver is on, as UIKit has it.
+    static var current: NSObject? {
+        UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
+    }
+
     /// Whether VoiceOver stands on the element that says `words`, and so has read them, or is reading them.
     static func isOn(_ words: String) -> Bool {
-        (UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject)?.accessibilityLabel == words
+        current?.accessibilityLabel == words
     }
 
     // MARK: The Place
@@ -403,8 +407,7 @@ final class VoiceOverLanding: NSObject {
         /// Ask UIKit at the deadline as well as listening for notices.
         @MainActor
         func current(for target: Target) -> VoiceOverArrival.Landing? {
-            guard let element = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject,
-                  holds(element) else { return nil }
+            guard let element = VoiceOverLanding.current, holds(element) else { return nil }
             return VoiceOverLanding.position(element, for: target)
         }
 

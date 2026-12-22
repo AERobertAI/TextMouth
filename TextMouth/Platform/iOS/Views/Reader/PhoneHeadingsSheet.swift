@@ -123,9 +123,9 @@ struct PhoneHeadingsSheet: View {
             model.currentHeadingIDs = current
             rows = model.rows(for: reader)
         }
-        guard let row = model.initialFocusID(in: rows) else { return }
-        reveal(.heading(row), with: proxy)
-        PhoneListFocus.focus(.heading(row), state: $focus)
+        guard let id = model.initialFocusID(in: rows), let row = rows.first(where: { $0.id == id }) else { return }
+        reveal(row.focus, with: proxy)
+        PhoneListFocus.focus(row.focus, named: row.label, state: $focus)
     }
 
     /// The sheet's one key; none reaches the reader under it.
