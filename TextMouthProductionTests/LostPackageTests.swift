@@ -217,6 +217,7 @@ final class LostPackageTests: XCTestCase {
 
     /// The books whose packages a restored iPhone does have follow the app's folder at launch: one that was imported there,
     /// and one that isn't downloaded. Otherwise the first couldn't be played, were it an audiobook, and neither be deleted.
+    /// All rows change together: each change of the library compares every book.
     func testTheOtherBooksOfARestoredPhoneNameTheirFilesInTodaysFolder() async throws {
         let world = try makeWorld()
         _ = try world.addBook("Imported", in: "Travel")
@@ -226,10 +227,15 @@ final class LostPackageTests: XCTestCase {
         let paths = world.model.library.books.map(\.filePath)
         world.nameFilesInAnEarlierFolder()
         XCTAssertNotEqual(world.model.library.books.map(\.filePath), paths)
+        var following: [Int] = []
+        let changes = world.model.$library.map { $0.books.count(where: { paths.contains($0.filePath) }) }
+            .removeDuplicates().sink { following.append($0) }
+        defer { changes.cancel() }
 
         world.model.migrateOldBooksIfNeeded()
 
         XCTAssertEqual(world.model.library.books.map(\.filePath), paths)
+        XCTAssertEqual(following, [0, 2], "the rows changed one by one")
         for book in world.model.library.books {
             XCTAssertNoThrow(try FileImportService.managedPackageURLForDeletion(book), book.title)
         }

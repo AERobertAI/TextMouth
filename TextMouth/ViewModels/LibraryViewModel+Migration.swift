@@ -296,15 +296,18 @@ extension LibraryViewModel {
     /// after an update of TextMouth. Leave packages at the top of
     /// the library to relocateMisplacedTMBPackages, which checks whose
     /// package it is before moving it.
-    /// Returns whether any row changed.
+    /// Returns whether any row changed. The library changes once, however
+    /// many rows do: each change compares every book, and after a restore
+    /// every row is a stale one.
     ///
     /// Only a file found missing counts as missing (FR02). A check that met
     /// a dataless folder, or a package that is itself in the cloud, decides
     /// nothing: the book keeps its row as it is, and is counted in `skips`.
     private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips) -> Bool {
+        var books = library.books
         var changed = false
-        for i in library.books.indices {
-            let book = library.books[i]
+        for i in books.indices {
+            let book = books[i]
             guard !book.tmbDirectoryName.isEmpty else { continue }
             /// What is at `url`, with the book counted in `skips` when the
             /// answer is in the cloud.
@@ -325,9 +328,10 @@ extension LibraryViewModel {
             // can't be deleted.
             guard presence(of: row.bookFileURL) == .present
                 || SyncPlaceholder.isPlaceholder(package: book.tmbDirectory, contentFile: row.bookFileURL) else { continue }
-            library.books[i] = row
+            books[i] = row
             changed = true
         }
+        if changed { library.books = books }
         return changed
     }
 
