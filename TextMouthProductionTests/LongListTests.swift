@@ -469,13 +469,13 @@ final class LongListTests: XCTestCase {
         let (window, view) = makeBareList()
         defer { takeDown(window) }
         var (names, drawn) = ((0..<300).map { "Row \($0)" }, String?.none)
-        view.show(bareContents(names) { drawn = $0 })
+        view.show(bareContents(names, drawn: { drawn = $0 }))
         XCTAssertTrue(window.makeFirstResponder(view))
         window.sendEvent(try XCTUnwrap(keyDown(.downArrow, in: window)))
         XCTAssertEqual(drawn, "Row 1")
 
         names.remove(at: 1)
-        view.show(bareContents(names) { drawn = $0 })
+        view.show(bareContents(names, drawn: { drawn = $0 }))
         XCTAssertEqual(view.keyboardIndex, 1)
         XCTAssertTrue(waitUntil { drawn == "Row 2" }, "\(drawn ?? "No row") is drawn as having the keyboard")
     }
@@ -486,10 +486,9 @@ final class LongListTests: XCTestCase {
         let (window, view) = makeBareList()
         defer { takeDown(window) }
         var (pressed, drawn) = ([String](), String?.none)
-        for name in ["First", "Second"] {
-            view.show(bareContents((0..<300).map { "\(name) \($0)" }, pressed: { pressed.append($0) }, drawn: { drawn = $0 }))
-            if view.keyboardIndex == nil, name == "First" { XCTAssertTrue(window.makeFirstResponder(view)) }
-        }
+        view.show(bareContents((0..<300).map { "First \($0)" }))
+        XCTAssertTrue(window.makeFirstResponder(view))
+        view.show(bareContents((0..<300).map { "Second \($0)" }, pressed: { pressed.append($0) }, drawn: { drawn = $0 }))
         XCTAssertNil(view.keyboardIndex)
         for key in [KeyEquivalent.return, .downArrow, .downArrow, .return] {
             window.sendEvent(try XCTUnwrap(keyDown(key, in: window)))
@@ -511,7 +510,7 @@ final class LongListTests: XCTestCase {
         if view.givenRows.allSatisfy(view.elements.indices.contains) {
             XCTAssertEqual(view.accessibilityChildren()?.count, 0)
         } else {
-            XCTFail("The list still gives \(view.givenRows.count) rows of its \(view.elements.count)")
+            XCTFail("The list has \(view.elements.count) rows and still gives the rows \(Array(view.givenRows))")
         }
     }
 
@@ -549,7 +548,7 @@ final class LongListTests: XCTestCase {
         let reader = makeReader(openAt: 500, bookmarks: 1_000)
         defer { reader.close() }
         try withOpenWindow(BookmarkPanelView(viewModel: reader)) { view in
-            let (place, deleted) = (view.screenFrame(ofRow: 501), reader.bookmarks[501...502].map(\.id))
+            let (place, deleted) = (view.screenFrame(ofRow: 501), reader.bookmarks.dropFirst(501).prefix(2).map(\.id))
             for count in [999, 998] {
                 try click(at: -LongListElement.sideButtonWidth / 2, inRow: 501, of: view)
                 XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == count }, "\(view.elements.count) rows")
@@ -568,7 +567,8 @@ final class LongListTests: XCTestCase {
         for (direction, count) in [(LayoutDirection.leftToRight, 999), (.rightToLeft, 998)] {
             try withOpenWindow(BookmarkPanelView(viewModel: reader).environment(\.layoutDirection, direction)) { view in
                 let row = view.screenFrame(ofRow: 501)
-                let buttons = try XCTUnwrap(view.elements[501].accessibilityChildren() as? [LongListElement]).map { $0.accessibilityFrame() }
+                let element = try XCTUnwrap(view.elements.dropFirst(501).first)
+                let buttons = try XCTUnwrap(element.accessibilityChildren() as? [LongListElement]).map { $0.accessibilityFrame() }
                 XCTAssertEqual(buttons.map(\.width).reduce(0, +), row.width)
                 let deletion = try XCTUnwrap(buttons.last)
                 let isOutermost = direction == .rightToLeft ? deletion.minX == row.minX : deletion.maxX == row.maxX
@@ -607,8 +607,9 @@ final class LongListTests: XCTestCase {
         }
         defer { menus.end() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
+            let heading = try XCTUnwrap(reader.headings.dropFirst(7).first)
             XCTAssertTrue(try row(7, in: hostingView).perform(kAXShowMenuAction))
-            XCTAssertTrue(waitUntil(timeout: 10) { reader.skippedHeadingIDs == [reader.headings[7].id] }, "The choice did nothing")
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.skippedHeadingIDs == [heading.id] }, "The choice did nothing")
             XCTAssertEqual(menus.titles, [["Go To", "Skip Section"]])
             XCTAssertTrue(workWentOn, "The main queue waited for the menu")
         }
@@ -628,7 +629,7 @@ final class LongListTests: XCTestCase {
 
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
             hostingView.window?.sendEvent(try XCTUnwrap(keyDown(.downArrow, in: XCTUnwrap(hostingView.window))))
-            let chosen = reader.bookmarks[1]
+            let chosen = try XCTUnwrap(reader.bookmarks.dropFirst().first)
             view.showContextMenuForSelection(nil)
             XCTAssertEqual(menus.titles, [BookmarkCommand.allCases.map(\.title)])
             XCTAssertEqual(reader.bookmarks.count, 399)
