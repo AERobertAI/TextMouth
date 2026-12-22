@@ -8,9 +8,9 @@ import SwiftUI
 /// through `SyncSettingsModel`, and every control speaks its label and hint.
 struct SyncSettingsSection: View {
     /// What the commands do and say.
-    @StateObject private var model = SyncSettingsModel()
+    @StateObject private var model: SyncSettingsModel
     /// The sync's state, which redraws the status line as it changes.
-    @ObservedObject private var center = SyncCenter.shared
+    @ObservedObject private var center: SyncCenter
     /// This Mac's own choice of books to keep, and the days a book may stay unopened (FR45).
     @ObservedObject private var space = SyncSpaceSettings.shared
     /// Whether Stop Syncing's question is up.
@@ -26,6 +26,13 @@ struct SyncSettingsSection: View {
     /// VoiceOver's focus in the section: on the status line when the controls
     /// change under it, so the button just pressed leaving does not lose it.
     @AccessibilityFocusState private var statusIsFocused: Bool
+
+    /// The section of the app's own sync, unless a test gives another
+    /// `center`, and a `model` whose commands go to it.
+    init(center: SyncCenter = .shared, model: @autoclosure @escaping () -> SyncSettingsModel = SyncSettingsModel()) {
+        self.center = center
+        _model = StateObject(wrappedValue: model())
+    }
 
     var body: some View {
         Section {
@@ -47,12 +54,10 @@ struct SyncSettingsSection: View {
             .accessibilityFocused($statusIsFocused)
             // What follows belongs to the whole section, but is attached to this one row, which is always there: SwiftUI
             // gives a section's modifiers to each of its rows, so the question could come up once for every row.
-            .alert(stopQuestion, isPresented: $confirmingStop) {
-                // Cancel is first, so Return presses the safe choice.
-                Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
-                    .keyboardShortcut(.defaultAction)
-                Button(Self.withoutEllipsis(SyncWording.stopTitle), role: .destructive) { model.stop() }
-            }
+            .alertWithSafeKeys(
+                stopQuestion, isPresented: $confirmingStop,
+                cancel: StorageSettingsWording.cancelTitle, answer: Self.withoutEllipsis(SyncWording.stopTitle)
+            ) { model.stop() }
             // The controls change when sync turns on or off; focus goes to the
             // status line, not to nothing.
             .onChange(of: center.status.isOn) { _, _ in statusIsFocused = true }
