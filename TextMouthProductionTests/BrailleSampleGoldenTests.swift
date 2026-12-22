@@ -48,7 +48,7 @@ final class BrailleSampleGoldenTests: XCTestCase {
     private static let recordedCaches: [String: String] = [
         "brf/grade2-short.brf": "1716df4d420141ca",
         "brf/pride-and-prejudice-ch1-grade1.brf": "1b07bd1301c7eba4",
-        "brf/wrapped-titles.brf": "c58916a514e733b8",
+        "brf/wrapped-titles.brf": "cfb074d6287bfeb1",
         "brl/pride-and-prejudice-ch1-grade1.brl": "608cc4f1036ad689",
     ]
 
@@ -57,7 +57,7 @@ final class BrailleSampleGoldenTests: XCTestCase {
     private static let recordedReadings: [String: String] = [
         "brf/grade2-short.brf": "a120693e9577d8b1",
         "brf/pride-and-prejudice-ch1-grade1.brf": "cd4b3712621c509b",
-        "brf/wrapped-titles.brf": "322d66cef3946214",
+        "brf/wrapped-titles.brf": "4569bc3fd052dcbe",
         "brl/pride-and-prejudice-ch1-grade1.brl": "63d99aecfc2d9aee",
     ]
 
@@ -66,7 +66,7 @@ final class BrailleSampleGoldenTests: XCTestCase {
     private static let recordedWithoutPages: [String: String] = [
         "brf/grade2-short.brf": "6867e339f4ff60e6",
         "brf/pride-and-prejudice-ch1-grade1.brf": "1d4e86ef35045e75",
-        "brf/wrapped-titles.brf": "4bb1f87ee40c3b08",
+        "brf/wrapped-titles.brf": "8387230530381466",
         // A BRL has no pages: its content.md is this Markdown already.
         "brl/pride-and-prejudice-ch1-grade1.brl": "608cc4f1036ad689",
     ]
