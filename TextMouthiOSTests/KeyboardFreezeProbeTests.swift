@@ -3,8 +3,9 @@ import UIKit
 import XCTest
 @testable import TextMouth
 
-/// Whether the iPhone app can freeze as the locked book's keyboard opens (B145),
-/// tried with the app's own password panel and iOS's own keyboard.
+/// Whether the iPhone app can freeze as the keyboard opens for a locked book's
+/// password or the audio editor's question (B145), tried with the app's own
+/// views and iOS's own keyboard.
 ///
 /// Each test opens and closes the prompt as the freeze of December 21, 2026
 /// had it: the import sheet's panel with its keyboard, then Import Locked,
