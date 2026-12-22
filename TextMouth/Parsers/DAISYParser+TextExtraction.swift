@@ -145,11 +145,20 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     package func convert() throws -> DTBookConversion {
         do {
             try parseDocument()
-            return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: nil, pagesRead: pagesRead)
+            return conversion(diagnostic: nil)
         } catch let damage as DAISYParserError where producedText {
             closeOpenElements()
-            return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: damage, pagesRead: pagesRead)
+            return conversion(diagnostic: damage)
         }
+    }
+
+    /// What was read, its Markdown finished, beside the damage that ended it.
+    private func conversion(diagnostic: DAISYParserError?) -> DTBookConversion {
+        let text = normalizeWhitespace(markdown)
+        return DTBookConversion(
+            markdown: includesPages ? Self.movingPicturesAndLinksOutOfCode(text) : text,
+            diagnostic: diagnostic, pagesRead: pagesRead
+        )
     }
 
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
@@ -533,6 +542,48 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         MarkdownMarkerWriter.write(
             marker, inline: !atBlockBoundary, keepingWordsApart: true, remembering: &markerRun, into: &markdown)
         dropsLeadingSpace = !atBlockBoundary
+    }
+
+    // MARK: - Pictures and Links in Lines of Code (B194)
+
+    /// What stands between the words of every picture and link this converter
+    /// writes with pages and its address.
+    private static let addressOpening = "](<"
+
+    /// `text`, the finished Markdown, with each block of code that holds a
+    /// picture or a link moved to the margin.
+    ///
+    /// The Markdown keeps the file's own line breaks and indentation, and lines
+    /// indented by four columns or more are code wherever no paragraph goes
+    /// on, every character of which is read: a picture on such a line was read
+    /// as "![Twitter](images/twitter.png)", and so was a link in an indented
+    /// list. cmark says which lines are code, as it does when the book is
+    /// opened. At the margin a line still reads the number or hyphen it begins
+    /// with (`guardingLineStart(_:)`). Code that holds neither picture nor link
+    /// stays code: it reads as its own words, a list item's number among them,
+    /// which no list reads aloud.
+    ///
+    /// A block moved out of a list ends the list, which can make code of what
+    /// stood in it further on, so cmark is asked again while a line that may
+    /// be such code is left. Every round moves at least one line for good.
+    private static func movingPicturesAndLinksOutOfCode(_ text: String) -> String {
+        guard text.contains(addressOpening) else { return text }
+        // The lines as cmark counts them: a carriage return ends one too.
+        var lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }.map(String.init)
+        var hasMoved = false
+        // A text nested too deeply to be read is left as it is, since the reader refuses it.
+        while lines.contains(where: { $0.contains(addressOpening) && ($0.contains("    ") || $0.contains("\t")) }),
+              let code = try? MarkdownTree.read(lines.joined(separator: "\n"), within: MarkupGuard.limits, { $0.indentedCodeLines }) {
+            let blocks = code.map { $0.clamped(to: lines.indices) }.filter { block in
+                lines[block].contains { $0.contains(addressOpening) }
+            }
+            guard !blocks.isEmpty else { break }
+            for number in blocks.joined() {
+                lines[number] = MarkdownLiteral.guardingLineStart(String(lines[number].drop { $0 == " " || $0 == "\t" }))
+            }
+            hasMoved = true
+        }
+        return hasMoved ? lines.joined(separator: "\n") : text
     }
 
     // MARK: - Helpers

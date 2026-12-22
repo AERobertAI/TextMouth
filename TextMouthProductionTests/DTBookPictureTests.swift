@@ -48,6 +48,61 @@ final class DTBookPictureTests: XCTestCase {
         )
     }
 
+    // MARK: - Indented Lines
+
+    /// A picture on a line of its own that the file indents, by four spaces,
+    /// by more, or by a tab, is read by its description, and one without a
+    /// description as nothing.
+    func testAPictureOnAnIndentedLineIsReadByItsDescription() throws {
+        for indentation in ["    ", "          ", "\t"] {
+            for (description, expected) in [("A chart of the sound", "Ahead\n\nA chart of the sound\n\nAstern"), ("", "Ahead\n\nAstern")] {
+                let body = "<p>Ahead</p>\n\(indentation)<img src=\"chart.png\" alt=\"\(description)\"/>\n<p>Astern</p>"
+
+                XCTAssertEqual(try reading(body), expected, "indented by \(indentation.debugDescription)")
+            }
+        }
+    }
+
+    /// A link in a list that the file indents is read by its words, and the
+    /// rest of its line as it was read before, the hyphen too.
+    func testALinkInAnIndentedListIsReadByItsWords() throws {
+        let body = """
+            <p>Write to us:</p>
+              <list type="ul">
+                <li><a href="https://example.org/report?id=12">Report an error</a></li>
+                <li>Ask <a href="mailto:desk@example.org">the desk</a> for a copy</li>
+              </list>
+            """
+
+        XCTAssertEqual(try reading(body), "Write to us:\n\n- Report an error\n\n- Ask the desk for a copy")
+    }
+
+    /// A paragraph that the file begins on an indented line of its own is one
+    /// paragraph, and the number it begins with is still read.
+    func testAPictureAndALinkInAnIndentedParagraphAreReadByTheirWords() throws {
+        let body = """
+            <p>Ahead</p>
+            <p>
+                1. From the pier, see <a href="#map">the map</a> and
+                the light: <img src="light.png" alt="A white light"/>
+            </p>
+            <p>Astern</p>
+            """
+
+        XCTAssertEqual(try reading(body), "Ahead\n\n1. From the pier, see the map and the light: A white light\n\nAstern")
+    }
+
+    /// Indented lines that hold neither a picture nor a link are written as
+    /// they were, and so is a list in a list that no indentation broke apart.
+    func testOtherIndentedLinesAreWrittenAsBefore() throws {
+        let steps = "<p>Ahead</p><list type=\"ol\">\n      <li><p>Cast off.</p></li>\n</list><p>Astern</p>\n    <img src=\"map.png\" alt=\"A map\"/>"
+        XCTAssertEqual(try markdown(steps), "Ahead\n\n\n      1.\n\nCast off.\n\n\nAstern\n\n\n![A map](<map.png>)")
+
+        let nested = "<list type=\"ul\"><li>Charts\n<list type=\"ul\">\n<li><a href=\"#north\">North</a></li>\n</list></li></list>"
+        XCTAssertEqual(try markdown(nested), "- Charts\n\n    - [North](<#north>)")
+        XCTAssertEqual(try reading(nested), "Charts\n\nNorth")
+    }
+
     // MARK: - Helpers
 
     /// The Markdown of a DAISY 3 book whose one section holds `body`.
