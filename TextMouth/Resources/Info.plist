@@ -145,6 +145,40 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>TTML Transcript</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>ttml</string>
+				<string>dfxp</string>
+				<string>itt</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.w3.ttml</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>LRC Lyrics</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>lrc</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.lrc</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Markdown Document</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
@@ -921,11 +955,13 @@
 			<array>
 				<string>odt</string>
 				<string>ott</string>
+				<string>fodt</string>
 			</array>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.oasis-open.opendocument.text</string>
 				<string>org.oasis-open.opendocument.text-template</string>
+				<string>com.textmouth.fodt</string>
 			</array>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
@@ -1063,6 +1099,22 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.textmouth.kfx</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>FictionBook</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>fb2</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.fb2</string>
 			</array>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
@@ -1276,6 +1328,46 @@
 			</dict>
 		</dict>
 		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>TTML Transcript</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.w3.ttml</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ttml</string>
+					<string>dfxp</string>
+					<string>itt</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/ttml+xml</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>LRC Lyrics</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.lrc</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>lrc</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
 			<key>UTTypeIdentifier</key>
 			<string>org.idpf.epub-container</string>
 			<key>UTTypeDescription</key>
@@ -1399,6 +1491,27 @@
 					<string>kfx-zip</string>
 					<string>azw8</string>
 					<string>kpf</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.fb2</string>
+			<key>UTTypeDescription</key>
+			<string>FictionBook</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fb2</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-fictionbook+xml</string>
 				</array>
 			</dict>
 		</dict>
@@ -1711,6 +1824,27 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>tzst</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.fodt</string>
+			<key>UTTypeDescription</key>
+			<string>Flat OpenDocument Text</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fodt</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.oasis.opendocument.text-flat-xml</string>
 				</array>
 			</dict>
 		</dict>

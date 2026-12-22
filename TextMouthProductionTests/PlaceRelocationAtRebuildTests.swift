@@ -150,6 +150,25 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         XCTAssertEqual(moved.moved.position?.characterOffset, (Self.punctuated as NSString).range(of: "lower").location)
     }
 
+    /// The old text is copied aside with the table reading its own record
+    /// holds, whatever the book is read in now (B92): none where another
+    /// device's commas have so far reached only the book, and commas where
+    /// only the record still says so. A book without a record goes by its row.
+    func testTheOldTextIsCopiedWithTheTableReadingItsRecordHolds() throws {
+        let readings: [(recorded: TableReading?, row: TableReading?)] = [(nil, .commas), (.commas, nil)]
+        for (recorded, row) in readings {
+            var book = try olderReading(of: oldTableBook()) { $0.tableReading = recorded }
+            book.tableReading = row
+            let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book, adoptingTableCommas: true))
+            let moved = try XCTUnwrap(generated.movedPlaces)
+            defer { moved.discardSnapshot() }
+            XCTAssertEqual(try XCTUnwrap(moved.snapshot).record.tableReading, recorded)
+        }
+        var bare = Book(title: "Loose Quay", format: .markdown, filePath: "/nonexistent/loose-quay.md", md5Hash: "loose-quay")
+        bare.tableReading = .commas
+        XCTAssertEqual(bare.tableReadingOfPresentText(), .commas)
+    }
+
     /// Redo changes both a pipe table and an already flattened HTML row.
     /// Keep the previous temporary cache alive to exercise the digest check.
     @MainActor

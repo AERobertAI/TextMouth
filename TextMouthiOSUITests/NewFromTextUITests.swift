@@ -135,7 +135,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
     }
 
     /// A swipe down closes the screen while it holds no text, and leaves it open once it does, with the text (B106):
-    /// only Cancel gives typed text up. Types, so it runs only where nobody listens.
+    /// only Cancel, which asks first, gives typed text up. Types, so it runs only where nobody listens.
     func testASwipeDownKeepsTypedText() throws {
         try requireSound("Typing the book's text")
         let app = try launch(sendingTheBook: false)
@@ -153,7 +153,45 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertFalse(textArea.waitForNonExistence(timeout: 2), "A swipe threw the text away")
         XCTAssertEqual(textArea.value as? String, typed)
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Cancel did not close the screen:\n\(app.debugDescription)")
+        let alert = app.alerts["Discard your changes?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Cancel did not ask before discarding typed text:\n\(app.debugDescription)")
+        alert.buttons["Discard"].tap()
+        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
+    }
+
+    /// Cancel closes at once when only the title was changed, and asks before
+    /// discarding when text was typed into the text area: choosing Cancel keeps
+    /// the text, and Discard closes the screen. Types, so it runs only where
+    /// nobody listens.
+    func testCancelAsksWithTextTypedAndClosesAtOnceWithOnlyATitle() throws {
+        try requireSound("Typing the book's title and text")
+        let app = try launch(sendingTheBook: false)
+        let textArea = app.textViews[Self.newBookTextArea]
+        let alert = app.alerts["Discard your changes?"]
+
+        openNewFromText(in: app)
+        try type(" Title Only", intoFieldLabeled: "Title", in: app)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Cancel with only a title did not close at once:\n\(app.debugDescription)")
+        XCTAssertFalse(alert.exists, "Cancel with only a title asked to discard")
+
+        openNewFromText(in: app)
+        try type("Notes from the meeting.", intoFieldLabeled: Self.newBookTextArea, isTextArea: true, in: app)
+        let typed = try XCTUnwrap(textArea.value as? String)
+        XCTAssertFalse(typed.isEmpty)
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Cancel with typed text did not ask:\n\(app.debugDescription)")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "Cancel on the discard alert did not dismiss it:\n\(app.debugDescription)")
+        XCTAssertTrue(textArea.exists, "Cancel on the discard alert closed the editor")
+        XCTAssertEqual(textArea.value as? String, typed)
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Second Cancel did not ask:\n\(app.debugDescription)")
+        alert.buttons["Discard"].tap()
+        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars["Library"].exists, "Discard did not return to the Library:\n\(app.debugDescription)")
     }
 
     /// Text typed into the text area becomes a book: Add to Library closes the screen, and the Library lists the book

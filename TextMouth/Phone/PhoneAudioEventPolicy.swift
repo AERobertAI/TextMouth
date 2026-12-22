@@ -94,7 +94,8 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// that the interruption itself paused it, and no end, route loss, reset,
     /// activation, or Pause from the listener has since said it shouldn't play
     /// on. A book the listener had paused before a call never starts by itself
-    /// as the call ends (the engineer's review, F24).
+    /// as the call ends (the engineer's review, F24), nor does one that a sleep
+    /// timer was fading out.
     private(set) var wasPlayingWhenInterrupted = false
 
     /// Whether the system has taken the audio away and not given it back:
@@ -118,7 +119,12 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     ///   - event: What the system did.
     ///   - bookCountsAsPlaying: Whether the book is playing, or about to,
     ///     as the reader counts it for the system's media commands.
-    mutating func respond(to event: PhoneAudioEvent, bookCountsAsPlaying: Bool) -> PhoneAudioResponse {
+    ///   - isFadingToSleep: Whether a sleep timer is fading the book out. An
+    ///     interruption's pause ends that timer, so the book played on after a
+    ///     call with none, all night.
+    mutating func respond(
+        to event: PhoneAudioEvent, bookCountsAsPlaying: Bool, isFadingToSleep: Bool = false
+    ) -> PhoneAudioResponse {
         switch event {
         case .interruptionBegan(let becauseRouteDisconnected):
             isInterrupted = true
@@ -127,7 +133,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
                 return respondToLostRoute(bookCountsAsPlaying: bookCountsAsPlaying)
             }
             guard bookCountsAsPlaying else { return .nothing }
-            wasPlayingWhenInterrupted = true
+            wasPlayingWhenInterrupted = !isFadingToSleep
             return .pauseAndSave
 
         case .interruptionEnded(let shouldResume):

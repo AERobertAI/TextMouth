@@ -29,12 +29,7 @@ package enum KFXParser {
     /// Reads the KFX book at `url` for direct reading.
     /// - Throws: what `prepareBook(url:fallbackTitle:includesPages:)` throws.
     package static func parse(url: URL) throws -> DocumentContent {
-        let book = try prepareBook(url: url)
-        return DocumentContent(
-            title: book.title,
-            author: book.author,
-            chapters: book.chapters.map(\.chapter)
-        )
+        try prepareBook(url: url).content
     }
 
     /// Opens the KFX book at `url` and prepares each of its sections that

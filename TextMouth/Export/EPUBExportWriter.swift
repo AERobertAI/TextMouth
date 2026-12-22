@@ -5,8 +5,9 @@ import ZIPFoundation
 // MARK: - The EPUB 3 Writer (FMT28)
 
 /// Writes a text book as an EPUB 3 file: its chapters, its headings nested in
-/// a navigation document, and its pages, so a blind reader's headings,
-/// pages, and contents go with the book to any reading system.
+/// a navigation document, its pages, and its pictures with their alternative
+/// text, so a blind reader's headings, pages, and contents go with the book to
+/// any reading system.
 ///
 /// It reads the `ExportDocument` that `ExportWalkOptions.bookStructure` asks
 /// for, and never parses Markdown. The chapters' markup is `XHTMLMarkup`'s,
@@ -15,6 +16,9 @@ import ZIPFoundation
 /// The package, in the order the ZIP holds it:
 /// - `mimetype`, first and stored, as EPUB requires;
 /// - `META-INF/container.xml`, which names the package document;
+/// - `OEBPS/images/picture-N.jpg` (or `.png`, `.gif`, `.webp`), a file for each
+///   picture the walk's finder had (DR22), as the book's own file holds it,
+///   before the chapters, which show only the pictures that are here;
 /// - `OEBPS/chapter-N.xhtml`, a file for each chapter, a long chapter
 ///   continued in another file when it passes `maximumFileBytes`, ending a
 ///   file where a heading begins when it can, so a file and the string made
@@ -26,9 +30,10 @@ import ZIPFoundation
 ///   language, the modified date, and accessibility metadata that says only
 ///   what is true of the file.
 ///
-/// What it leaves out: pictures (the book's text holds their alternative
-/// text), styles, and the book's cover. Every string it writes is escaped for
-/// XML, and a character XML 1.0 forbids is dropped (`XMLEscaping`).
+/// What it leaves out: the book's styles, its cover, and any picture the
+/// finder did not have or could not read again, whose alternative text stays
+/// as text. Every string it writes is escaped for XML, and a character XML 1.0
+/// forbids is dropped (`XMLEscaping`).
 package struct EPUBExportWriter: TextExportFileWriter {
     /// The writer's name in code, never shown.
     package let id = "epub"
@@ -39,10 +44,10 @@ package struct EPUBExportWriter: TextExportFileWriter {
     /// What the picker's hint says while this writer is chosen.
     package var hint: String {
         // Translators: The hint of the Convert to picker in the Export dialog while EPUB is chosen. Apple Books is an app's name.
-        InterfaceText.line("epubExportWriter.hint", "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. It holds no pictures.")
+        InterfaceText.line("epubExportWriter.hint", "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. A book imported from an EPUB keeps its pictures.")
     }
 
-    /// The book's chapters and pages are kept as well as its words.
+    /// The book's chapters, pages, and pictures are kept as well as its words.
     package var walkOptions: ExportWalkOptions { .bookStructure }
 
     /// The date the export says it was made on: the clock's, or a fixed one
@@ -95,7 +100,7 @@ package struct EPUBExportWriter: TextExportFileWriter {
         }
         do {
             let paths = try writePackage(of: document, to: url, cancellation: cancellation)
-            try Self.verify(url, holds: paths)
+            try Self.verify(url, holds: paths, cancellation: cancellation)
         } catch {
             // Whatever began the file is not an EPUB: remove it, and say why.
             try? FileManager.default.removeItem(at: url)
@@ -161,14 +166,16 @@ package struct EPUBExportWriter: TextExportFileWriter {
     /// the archive stores for it (the ZIP library returns the checksum of what
     /// it read and leaves the comparison to its caller). The ZIP library does
     /// not report a failure of its last flush, so a file cut short without its
-    /// central directory reads as nothing here.
-    package static func verify(_ url: URL, holds paths: [String]) throws {
+    /// central directory reads as nothing here. Stop ends it between entries,
+    /// since a book's pictures may be hundreds of megabytes to read back.
+    package static func verify(_ url: URL, holds paths: [String], cancellation: BookExportCancellation? = nil) throws {
         let archive = try Archive(url: url, accessMode: .read)
         let entries = Array(archive)
         guard entries.map(\.path) == paths else {
             throw TextExportError(Self.couldNotBeWritten)
         }
         for entry in entries {
+            try cancellation?.checkCancelled()
             let checksum = try archive.extract(entry) { _ in }
             guard checksum == entry.checksum else {
                 throw TextExportError(Self.couldNotBeWritten)

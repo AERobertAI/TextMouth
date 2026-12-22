@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 import TextMouthBase
 
 // The parts TextMouth's own audio readers share: the bytes of a file read
@@ -135,14 +136,26 @@ package protocol OwnAudioDecoder {
 /// The bytes of one file, read a piece at a time with every bound checked:
 /// a file on disk, read with `pread(2)` and never mapped (a mapped file
 /// that shrinks under the reader ends the process), or bytes in memory,
-/// which the tests and the fuzzers use.
-package final class OwnAudioBytes {
+/// which the tests and the fuzzers use. A Kindle book's pictures are read
+/// with it too (`KindlePictures`).
+package final class OwnAudioBytes: Sendable {
     /// The file's descriptor, or -1 for bytes in memory.
     private let descriptor: Int32
     /// The bytes in memory, empty for a file on disk.
     private let memory: [UInt8]
     /// How many bytes there are.
     package let count: Int
+    /// What tells this file, as it was when it was opened, from every other
+    /// and from itself once it changes: its volume, its number there, its
+    /// size, and when its content and its record last changed. Empty for
+    /// bytes in memory.
+    package let identity: [Int]
+    /// What `readFailed` answers, behind a lock: the one thing here that
+    /// changes, in a file that several threads may read.
+    private let failedRead = OSAllocatedUnfairLock(initialState: false)
+    /// Whether a read of bytes the file held when it was opened has failed,
+    /// as when the disk fails or the file has been cut short since.
+    package var readFailed: Bool { failedRead.withLock { $0 } }
 
     /// The bytes of the regular file at `path`; nil when it cannot be
     /// opened or is not a regular file. The file is opened non-blocking and
@@ -158,6 +171,10 @@ package final class OwnAudioBytes {
         descriptor = opened
         memory = []
         count = Int(clamping: status.st_size)
+        identity = [
+            Int(status.st_dev), Int(truncatingIfNeeded: status.st_ino), count,
+            status.st_mtimespec.tv_sec, status.st_mtimespec.tv_nsec, status.st_ctimespec.tv_sec, status.st_ctimespec.tv_nsec,
+        ]
     }
 
     /// Bytes already in memory.
@@ -165,6 +182,7 @@ package final class OwnAudioBytes {
         descriptor = -1
         memory = bytes
         count = bytes.count
+        identity = []
     }
 
     deinit {
@@ -189,7 +207,10 @@ package final class OwnAudioBytes {
                 return pread(descriptor, base + filled, length - filled, off_t(offset + filled))
             }
             if got < 0, errno == EINTR { continue }
-            guard got > 0 else { throw OwnAudioError.truncated }
+            guard got > 0 else {
+                failedRead.withLock { $0 = true }
+                throw OwnAudioError.truncated
+            }
             filled += got
         }
         return buffer
@@ -253,12 +274,13 @@ package enum OwnAudioCRC32 {
 package enum OwnAudioLeadingTag {
     /// The length in bytes of an ID3v2 tag that starts `head`, the first
     /// bytes of a file, or 0 when it starts with none: the ten-byte header,
-    /// the size its four 7-bit bytes give, and a footer when flagged.
-    package static func id3v2Length(in head: [UInt8]) -> Int {
+    /// the size its four 7-bit bytes give, and a footer when flagged, unless
+    /// `countsFooter` is false.
+    package static func id3v2Length(in head: [UInt8], countsFooter: Bool = true) -> Int {
         guard head.count >= 10, OwnAudioLittleEndian.holds(head, "ID3", at: 0) else { return 0 }
         var size = 0
         for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }
-        return size + 10 + (head[5] & 0x10 != 0 ? 10 : 0)
+        return size + 10 + (countsFooter && head[5] & 0x10 != 0 ? 10 : 0)
     }
 }
 

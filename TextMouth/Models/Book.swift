@@ -1303,22 +1303,28 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         localVoiceID != nil || localWPM != nil || localPitch != nil
     }
 
-    struct LocalVoiceSettings: Equatable {
-        var voiceID: String? = nil
-        var wordsPerMinute: Double? = nil
-        var pitch: Double? = nil
+    /// The voice, speed, and pitch this book keeps of its own, together: what
+    /// a reader sets, and what Save to Global Settings copies. The speed is in
+    /// words a minute, or a multiple for an audiobook (`PlaybackKind`).
+    var localVoiceSettings: PlaybackChoices {
+        get { PlaybackChoices(voiceID: localVoiceID, speed: localWPM, pitch: localPitch) }
+        set {
+            localVoiceID = newValue.voiceID
+            localWPM = newValue.speed
+            localPitch = newValue.pitch
+        }
     }
 
-    /// Snapshot used when copying this book's overrides into global settings.
-    var localVoiceSettings: LocalVoiceSettings {
-        LocalVoiceSettings(voiceID: localVoiceID, wordsPerMinute: localWPM, pitch: localPitch)
+    /// Whether this book keeps a setting of its own of the kind it plays as,
+    /// so that a change made while reading it changes the book alone (FR23).
+    /// An audiobook's voice is none: only "Where Am I?" speaks in it.
+    var keepsOwnPlayback: Bool {
+        format.isAudio ? localWPM != nil || localPitch != nil : hasLocalVoiceSettings
     }
 
     /// Remove all per-book voice overrides atomically from the model.
     mutating func clearLocalVoiceSettings() {
-        localVoiceID = nil
-        localWPM = nil
-        localPitch = nil
+        localVoiceSettings = PlaybackChoices()
     }
 
     /// The metadata the library's and the reader's metadata editors change:
@@ -1756,16 +1762,26 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         return (reading, (reading == .columnNames) != (recorded == .columnNames))
     }
 
+    /// How the text this book has now reads its tables (B92): as its
+    /// package's record says, which takes a new reading only together with the
+    /// text read in it, while a re-read has already given the new one to the
+    /// book it reads. A book without a record of its own goes by its row.
+    func tableReadingOfPresentText() -> TableReading? {
+        guard let recorded = ownStoredMetadata() else { return tableReading }
+        return recorded.tableReading
+    }
+
     /// Whether this book is a spreadsheet read with each column's name
     /// before its cells (FR58).
     var saysColumnNames: Bool { format.isSpreadsheet && tableReadingForReading().reading == .columnNames }
 
     /// The metadata of the record now in this book's package when that
     /// record is this book's own (`ownStoredRecord()`): what
-    /// `recordedTextEncodingRecord()`, `recordedBrailleFileCode()`, and
-    /// `tableReadingForReading()` weigh against the row. Such a record must
-    /// never give this row another book's encoding, braille file code, or
-    /// table reading, which every later reading of this book would then use.
+    /// `recordedTextEncodingRecord()`, `recordedBrailleFileCode()`,
+    /// `tableReadingForReading()`, and `tableReadingOfPresentText()` weigh
+    /// against the row. Such a record must never give this row another book's
+    /// encoding, braille file code, or table reading, which every later
+    /// reading of this book would then use.
     private func ownStoredMetadata() -> BookMetadata? {
         ownStoredRecord()?.metadata
     }

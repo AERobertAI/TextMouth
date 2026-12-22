@@ -184,7 +184,7 @@ extension AudioEditorModel {
         case .goToTime:
             return AudioEditorWording.clock(cursor)
         case .insertSilence:
-            return "1"
+            return 1.interfaceFormatted()
         case .insertChapter:
             // The title of a marker already here, which the answer renames;
             // otherwise the next chapter's number.

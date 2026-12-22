@@ -374,11 +374,17 @@ struct FeedItemRowContent: Equatable, Identifiable {
         self.isPlayed = isPlayed
         isArticle = item.isArticle
         // The kept row is found by the item's identity, in one step.
-        kept = center.library?.feedItemRows(of: feed.id).kept[item.id].map { row in
-            FeedKeptProgress(
-                row, isPlayed: isPlayed, besideDownloadPercentage: state.isDownloading,
-                wordsPerMinute: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed
+        if let library = center.library, let row = library.feedItemRows(of: feed.id).kept[item.id] {
+            // At the feed's own speed, or a folder's around it (FR23).
+            let speeds = library.playbackPlaces.speeds(
+                around: row, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed
             )
+            kept = FeedKeptProgress(
+                row, isPlayed: isPlayed, besideDownloadPercentage: state.isDownloading,
+                wordsPerMinute: speeds.wpm, defaultAudioSpeed: speeds.audio
+            )
+        } else {
+            kept = nil
         }
         dateText = item.published.map { FeedWording.itemDate($0) }
         duration = item.duration

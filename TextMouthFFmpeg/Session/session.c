@@ -567,12 +567,8 @@ void tmff_session_set_stop_check(tmff_session *session, tmff_stop_check check, v
     }
 }
 
-/* Open just the container, sharing the session's I/O and limits with the iPhone's MPEG-4
-   check. Even avformat_find_stream_info can decode packets, so it belongs to the caller.
-   `header_only`, which that check alone passes, has the mov demuxer read no further than the
-   tracks' descriptions (see below). */
-static tmff_session *open_container(int descriptor, const char *demuxer_name, int header_only,
-                                    tmff_stop_check check, void *context, int *status) {
+tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name, tmff_session_mode mode,
+                                        tmff_stop_check check, void *context, int *status) {
     int failure = TMFF_EXIT_MEMORY;
     unsigned char *buffer = NULL;
     av_log_set_level(AV_LOG_QUIET);
@@ -582,6 +578,7 @@ static tmff_session *open_container(int descriptor, const char *demuxer_name, in
     if (!session) {
         goto failed;
     }
+    session->mode = mode;
     session->descriptor = descriptor;
     session->stream_index = -1;
     session->stage = STAGE_HEAD;
@@ -622,76 +619,14 @@ static tmff_session *open_container(int descriptor, const char *demuxer_name, in
     session->format->interrupt_callback.callback = interrupted;
     session->format->interrupt_callback.opaque = session;
 
-    /* The MPEG-4 check needs only the sample descriptions in the movie header (B66 check).
-       AVFMT_FLAG_IGNIDX lets the mov demuxer stop once it has the movie header and the start of
-       the media data, as it stops on a stream it can't seek; without it, the demuxer reads on
-       through a fragmented file's every fragment to the end (81 of 82 MB of a ten-hour book).
-       ignore_chapters keeps the demuxer from reading chapters, which would read a chapter
-       track's text samples and turn every track a chapter reference names into data: a sound
-       track named so, Opus or not, would then pass the check unseen. */
-    AVDictionary *options = NULL;
-    if (header_only) {
-        session->format->flags |= AVFMT_FLAG_IGNIDX;
-        if (av_dict_set(&options, "ignore_chapters", "1", 0) < 0) {
-            goto failed;
-        }
-    }
     /* On a failure avformat_open_input frees the context and sets it to NULL; the I/O context
-       stays the session's to free. It takes the options it knows out of the dictionary. */
-    int error = avformat_open_input(&session->format, NULL, demuxer, &options);
-    av_dict_free(&options);
+       stays the session's to free. */
+    int error = avformat_open_input(&session->format, NULL, demuxer, NULL);
     if (error < 0) {
         failure = open_failure(session, error);
         goto failed;
     }
-    *status = TMFF_EXIT_DONE;
-    return session;
-
-failed:
-    tmff_session_close(session);
-    *status = failure;
-    return NULL;
-}
-
-/* A player can select another language or the default track. Check every sound track before
-   allowing the original file through. Conversion itself keeps the usual choose_stream policy. */
-int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *convert) {
-    int status;
-    tmff_session *session = open_container(descriptor, "mov", 1, check, context, &status);
-    if (!session) {
-        return status;
-    }
-    *convert = 0;
-    for (unsigned int index = 0; index < session->format->nb_streams; index++) {
-        const AVCodecParameters *parameters = session->format->streams[index]->codecpar;
-        if (parameters->codec_type != AVMEDIA_TYPE_AUDIO) {
-            continue;
-        }
-        /* Vorbis shares the standing prohibition on Apple's Opus decoder (B06, B07). */
-        if (parameters->codec_id == AV_CODEC_ID_OPUS || parameters->codec_id == AV_CODEC_ID_AC3
-            || parameters->codec_id == AV_CODEC_ID_VORBIS) {
-            *convert = 1;
-            break;
-        }
-    }
-    /* The demuxer can finish successfully even after its interrupt callback said stop. */
-    if (must_stop(session)) {
-        status = TMFF_EXIT_STOPPED;
-    }
-    tmff_session_close(session);
-    return status;
-}
-
-/* A full probe or decode also needs the stream's sample format and a working decoder. */
-tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name, tmff_session_mode mode,
-                                        tmff_stop_check check, void *context, int *status) {
-    tmff_session *session = open_container(descriptor, demuxer_name, 0, check, context, status);
-    if (!session) {
-        return NULL;
-    }
-    session->mode = mode;
-    int failure = TMFF_EXIT_MEMORY;
-    const int error = avformat_find_stream_info(session->format, NULL);
+    error = avformat_find_stream_info(session->format, NULL);
     if (error < 0) {
         failure = open_failure(session, error);
         goto failed;

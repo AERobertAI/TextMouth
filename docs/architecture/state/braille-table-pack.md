@@ -182,7 +182,7 @@ A platform never rewrites a value it reads: `table(withID:)` answers with the id
   It is used wherever a selection, the "offered" check, the source sentence, or a value's words are worked out: the Braille tab, Export's pop-ups, Book Information's pop-up and `description(ofTableID:)`, and the iPhone's selected row and row value.
   It never changes what is stored.
 - Each platform records the liblouis version it read with (`liblouisVersionRead(forTable:)`): the Mac's VoiceOver version for a table from VoiceOver's folder, and `bundledLiblouisVersion` for any other table the iPhone reads, `mac:` values included.
-  The four tables both apps carry (`tablesOfEveryPack`) record none, since both read them with the same files.
+  The four tables both apps carry (`tablesOfEveryPack`) record none, since both read them with the same files, and neither does a contracted British table, whose books are read with one of them ([Contracted British braille](braille-reading-passes.md#contracted-british-braille)).
   `BrailleBookReader.requireUnchangedTable` compares the recorded version with what this platform reads with now, and throws `Failure.changedTable`, worded by the reading platform: the iPhone's sentence never says "This Mac's".
 - The setting and config.json's mirror of it keep a value as read (`storableValue`), and a book keeps the table it was read with (see [The table](imports-braille.md#the-table)).
 - config.json also keeps a bare name this platform lacks, such as an iPhone's `en-nz-g2.ctb` on the Mac (`BrailleTableSource.isBareTableName`): decoding keeps it instead of repairing it to empty, and the setting never takes it.

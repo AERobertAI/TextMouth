@@ -86,7 +86,7 @@ struct RepeatedSymbolsSettingsView: View {
             Group {
                 Text(Self.thresholdLabel)
                     .accessibilityHidden(true)
-                TextField(Self.thresholdLabel, value: thresholdBinding, format: .number)
+                TextField(Self.thresholdLabel, value: thresholdBinding, format: .interfaceNumber)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 44)
                     .accessibilityLabel(Self.thresholdLabel)

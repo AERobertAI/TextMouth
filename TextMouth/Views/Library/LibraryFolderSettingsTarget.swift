@@ -1,10 +1,11 @@
 import Foundation
 import TextMouthBase
 
-/// Every word the Library toolbar's "Feed Settings" and "Folder Settings"
-/// button says and speaks (FR19), and the line said when its shortcut is
-/// pressed where no folder is shown. One place, so a test pins each string:
-/// the listener hears them through VoiceOver and reads them in braille.
+/// Every word the Library toolbar's "Feed Settings", "Folder Settings", and
+/// "Reading List Settings" button says and speaks (FR19), and the line said
+/// when its shortcut is pressed where there is nothing to set. One place, so a
+/// test pins each string: the listener hears them through VoiceOver and reads
+/// them in braille.
 enum LibraryFolderSettingsWording {
 
     /// The button's title in a feed's folder.
@@ -17,6 +18,13 @@ enum LibraryFolderSettingsWording {
     static var folderButtonTitle: String {
         // Translators: Title of the Library toolbar button, in a plain folder, that opens the folder's settings.
         InterfaceText.line("common.folderSettings", "Folder Settings")
+    }
+
+    /// The button's title, and what VoiceOver calls it, in the Reading List;
+    /// also the heading of the sheet it opens.
+    static var readingListButtonTitle: String {
+        // Translators: Title of the Library toolbar button, in the Reading List, that opens the list's settings, and the heading of the sheet it opens. Title case.
+        InterfaceText.line("libraryFolderSettings.readingListButtonTitle", "Reading List Settings")
     }
 
     /// What VoiceOver calls the button in the folder of the feed `title`.
@@ -49,11 +57,18 @@ enum LibraryFolderSettingsWording {
         InterfaceText.line("libraryFolderSettings.folderHint", "Opens the folder's settings: what it holds, and what happens when one of its books ends")
     }
 
-    /// The symbol both buttons draw.
+    /// What VoiceOver says the button does, in the Reading List.
+    static var readingListHint: String {
+        // Translators: Hint of the Library toolbar button, in the Reading List, that opens the list's settings.
+        InterfaceText.line("libraryFolderSettings.readingListHint", "Opens the Reading List's settings: the voice, speed, and pitch of the books opened from it")
+    }
+
+    /// The symbol every one of the buttons draws.
     static let systemImage = "slider.horizontal.3"
 
     /// Said when the Folder or Feed Settings shortcut is pressed where the
-    /// window shows no folder: the top level, or a category but Folders.
+    /// window shows no folder: the top level, or a category but Folders and
+    /// the Reading List.
     static var nothingToOpen: String {
         // Translators: VoiceOver announcement when the Folder Settings shortcut is pressed where the window shows no folder, at the top level or in a view other than Folders.
         InterfaceText.line("libraryFolderSettings.nothingToOpen", "Open a folder first to see its settings")
@@ -63,13 +78,16 @@ enum LibraryFolderSettingsWording {
 /// What the Library toolbar's settings button opens (FR19): the settings of
 /// the folder the window shows. A feed's folder opens the feed's Feed Info
 /// sheet, as Command-I on its row does; a plain folder opens the Folder
-/// Settings sheet. Nothing opens at the library's top level, nor in any
-/// category but Folders, which show no one folder.
+/// Settings sheet, and the Reading List its own settings (FR23). Nothing opens
+/// at the library's top level, nor in the other categories, which show no one
+/// folder.
 enum LibraryFolderSettingsTarget: Equatable {
     /// The folder of the feed `feedID`, whose title is `title`.
     case feed(feedID: UUID, title: String)
     /// The plain folder `folderID`, named `name`.
     case folder(folderID: UUID, name: String)
+    /// The Reading List.
+    case readingList
 
     /// The target for a window showing `folderPath` of `category`, or nil
     /// when it shows no folder. `feedID` finds the feed whose downloads go
@@ -82,6 +100,7 @@ enum LibraryFolderSettingsTarget: Equatable {
         feedID: (UUID) -> UUID?,
         feedTitle: (UUID) -> String?
     ) -> LibraryFolderSettingsTarget? {
+        if category == .readingList { return .readingList }
         // Only the Folders category shows a folder, and the top level, the
         // empty path, is no folder.
         guard category == .folders, !folderPath.isEmpty,
@@ -97,16 +116,19 @@ enum LibraryFolderSettingsTarget: Equatable {
     /// Opens the settings `target` names, by the one path the toolbar's
     /// button and the Folder or Feed Settings command share: a feed's goes
     /// through `showFeedInfo`, a plain folder's through `showFolderSettings`,
-    /// and with no target (no folder is shown) `announce` says so.
+    /// the Reading List's through `showReadingListSettings`, and with no
+    /// target (no folder is shown) `announce` says so.
     static func open(
         _ target: LibraryFolderSettingsTarget?,
         showFeedInfo: (UUID) -> Void,
         showFolderSettings: (UUID) -> Void,
+        showReadingListSettings: () -> Void,
         announce: (String) -> Void
     ) {
         switch target {
         case .feed(let feedID, _): showFeedInfo(feedID)
         case .folder(let folderID, _): showFolderSettings(folderID)
+        case .readingList: showReadingListSettings()
         case nil: announce(LibraryFolderSettingsWording.nothingToOpen)
         }
     }
@@ -116,6 +138,7 @@ enum LibraryFolderSettingsTarget: Equatable {
         switch self {
         case .feed: return LibraryFolderSettingsWording.feedButtonTitle
         case .folder: return LibraryFolderSettingsWording.folderButtonTitle
+        case .readingList: return LibraryFolderSettingsWording.readingListButtonTitle
         }
     }
 
@@ -124,6 +147,7 @@ enum LibraryFolderSettingsTarget: Equatable {
         switch self {
         case .feed(_, let title): return LibraryFolderSettingsWording.feedLabel(title: title)
         case .folder(_, let name): return LibraryFolderSettingsWording.folderLabel(name: name)
+        case .readingList: return LibraryFolderSettingsWording.readingListButtonTitle
         }
     }
 
@@ -135,6 +159,7 @@ enum LibraryFolderSettingsTarget: Equatable {
         switch self {
         case .feed: return LibraryFolderSettingsWording.feedHint(for: noun)
         case .folder: return LibraryFolderSettingsWording.folderHint
+        case .readingList: return LibraryFolderSettingsWording.readingListHint
         }
     }
 

@@ -267,11 +267,10 @@ final class PackageImportCancellationTests: XCTestCase {
         let entries = DAISYPackageFixtures.packageBook.map { TestZIPEntry($0.key, Data($0.value.utf8)) }
         let book = try archive(of: [.folder("extra/")] + entries, pathExtension: "zip")
         let opened = try ArchiveExtractor.open(book)
-        let provider = try ArchiveFileProvider(wholeArchive: opened, budget: ArchiveBudget())
+        let provider = try ArchiveFileProvider(wholeArchive: opened, holdingToDeclaredSizes: true)
         XCTAssertEqual(provider.inspection, ArchiveInspection(of: opened))
         XCTAssertEqual(provider.inspection.entryCount, entries.count + 1)
         let source = provider.outsideBudget
-        XCTAssertNil(source.budget)
         XCTAssertTrue(source.archive === opened)
         let named = try ImportedFileMetadata.readForImport(
             from: book.appendingPathExtension("absent"), format: .daisy, fallbackTitle: nil, daisyProvider: source

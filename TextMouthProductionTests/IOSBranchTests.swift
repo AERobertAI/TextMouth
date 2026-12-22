@@ -11,9 +11,10 @@ final class IOSBranchTests: XCTestCase {
 
     /// A Mac whose afinfo cannot start leaves an MPEG-4 file as it is: `read`
     /// has no answer, so the file is not listed for conversion. The iPhone,
-    /// which starts no afinfo, asks its linked FFmpeg about the tracks
-    /// instead (B66, AppleConvertedInAppTests). On the main actor only so
-    /// that the sandbox folder's tear-down block is added there.
+    /// which starts no afinfo, goes by the file's own header instead
+    /// (`ImportAudioConverter.isConvertedByItsHeader`, AudioContentTests). On
+    /// the main actor only so that the sandbox folder's tear-down block is
+    /// added there.
     @MainActor
     func testAnMPEG4FileIsLeftAsItIsWhenItsHelperCannotStart() async throws {
         let folder = try makeSandboxDirectory("IOSBranchMPEG4")
@@ -218,6 +219,14 @@ final class IOSBranchTests: XCTestCase {
         let launch = try Self.source("Platform/iOS/App/TextMouthAppDelegate.swift")
         XCTAssertTrue(launch.contains("model.soundEffects.previewMayStart = { PhoneAudioSession.shared.previewMayStart() }"))
         XCTAssertTrue(launch.contains("model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }"))
+    }
+
+    /// The audio session tells its policy of a sleep timer's fade, so that a
+    /// call that comes then leaves the book paused (`PhoneAudioEventPolicy`).
+    func testTheAudioSessionTellsOfASleepTimersFade() throws {
+        XCTAssertTrue(try Self.source("Platform/iOS/Services/PhoneAudioSession.swift").contains(
+            "isFadingToSleep: session?.reader?.sleepTimerService.isFadingOut == true\n"
+        ))
     }
 
     /// The Sounds sheet's two section titles are headings on the iPhone, as

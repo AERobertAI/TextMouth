@@ -87,12 +87,24 @@ package enum BookFormat: String, Codable, CaseIterable {
     // Standalone caption books keep their source format through every re-read.
     case webVTT
     case subRip
+    // The same of an LRC and of a TTML file (FMT37). Added after V03 (see
+    // above): TextMouth 0.2.1 to 0.6.10 opens a library that holds one
+    // without it, and one before 0.2.1 refuses the library.
+    case lrc
+    case ttml
+    // A FictionBook (FMT26): one XML file, read by TextMouth's own reader
+    // (`FictionBookParser`) on the Mac and on iOS. Added after V03 (see
+    // above): TextMouth 0.2.1 to 0.6.10 opens a library that holds one
+    // without it, and one before 0.2.1 refuses the library.
+    case fictionBook
 
     /// The caption reader of a standalone book, never a podcast's JSON.
     package var captionFormat: TimedTextFormat? {
         switch self {
         case .webVTT: return .webVTT
         case .subRip: return .subRip
+        case .lrc: return .lrc
+        case .ttml: return .ttml
         default: return nil
         }
     }
@@ -104,6 +116,8 @@ package enum BookFormat: String, Codable, CaseIterable {
         switch self {
         case .webVTT: return TimedTextFormat.webVTT.name
         case .subRip: return TimedTextFormat.subRip.name
+        case .lrc: return TimedTextFormat.lrc.name
+        case .ttml: return TimedTextFormat.ttml.name
         case .epub: return "EPUB"
         // Translators: Name of the book format of a plain text file (.txt), shown in a book's information, the format column, and the duplicate finder.
         case .txt: return InterfaceText.line("bookFormat.displayName.txt", "Plain Text")
@@ -150,6 +164,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .iworkKeynote: return InterfaceText.line("bookFormat.displayName.iworkKeynote", "Keynote Presentation")
         // Translators: Name of the book format of a spreadsheet made with Apple's Numbers app (Numbers is the app's name), shown in a book's information, the format column, and the duplicate finder.
         case .iworkNumbers: return InterfaceText.line("bookFormat.displayName.iworkNumbers", "Numbers Spreadsheet")
+        case .fictionBook: return "FictionBook"
         }
     }
 
@@ -178,7 +193,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .iworkKeynote: return "Keynote Presentation"
         case .iworkNumbers: return "Numbers Spreadsheet"
         // The names that read the same in every language.
-        case .epub, .html, .ssml, .daisy, .pdf, .csv, .webVTT, .subRip: return displayName
+        case .epub, .html, .ssml, .daisy, .pdf, .csv, .webVTT, .subRip, .lrc, .ttml, .fictionBook: return displayName
         }
     }
 
@@ -213,8 +228,10 @@ package enum BookFormat: String, Codable, CaseIterable {
         switch self {
         case .epub: return ["epub"]
         case .txt: return ["txt"]
-        case .webVTT: return [TimedTextFormat.webVTT.fileExtension]
-        case .subRip: return [TimedTextFormat.subRip.fileExtension]
+        case .webVTT: return TimedTextFormat.webVTT.fileExtensions
+        case .subRip: return TimedTextFormat.subRip.fileExtensions
+        case .lrc: return TimedTextFormat.lrc.fileExtensions
+        case .ttml: return TimedTextFormat.ttml.fileExtensions
         case .markdown: return ["md", "markdown"]
         case .html: return ["html", "htm", "xhtml"]
         case .webarchive: return ["webarchive"]
@@ -224,8 +241,10 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .rtfd: return ["rtfd"]
         // A .dot is a .doc with its template bit set, read exactly as one.
         case .doc: return ["doc", "dot"]
-        // A template (.ott) differs from a document only by its mimetype entry.
-        case .odt: return ["odt", "ott"]
+        // A template (.ott) differs from a document only by its mimetype
+        // entry, and the flat form (.fodt) is the same markup in one XML
+        // file. The bytes decide in the end (`ODTDocumentReader`).
+        case .odt: return ["odt", "ott", "fodt"]
         // WordML is an .xml file, known by its root element through
         // `XMLDocumentSniffer` (see `detect(from:)`), never by an extension.
         case .wordml: return []
@@ -277,6 +296,9 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .iworkPages: return ["pages"]
         case .iworkKeynote: return ["key"]
         case .iworkNumbers: return ["numbers"]
+        // A .fb2.zip is an archive that holds one, opened as every archive
+        // of books is.
+        case .fictionBook: return ["fb2"]
         }
     }
 
@@ -315,10 +337,11 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// TextMouth read comic book archives (FMT34), and so it still does.
     /// The same holds for a spreadsheet and for delimited text (FMT35,
     /// FMT36, FMT15): a track list kept as a .csv beside the tracks never
-    /// made an archive a batch, and does not now. Every other format
-    /// TextMouth reads does.
+    /// made an archive a batch, and does not now. Nor does a FictionBook
+    /// (FMT26), often the audiobook's own text. Every other format TextMouth
+    /// reads does.
     package var isBookBesideTracks: Bool {
-        isBookAmongOtherFiles && captionFormat == nil && self != .comic && self != .spreadsheet && self != .csv
+        isBookAmongOtherFiles && captionFormat == nil && self != .comic && self != .spreadsheet && self != .csv && self != .fictionBook
     }
 
     /// The extensions, in lowercase, that a package's track scan takes as
@@ -353,11 +376,16 @@ package enum BookFormat: String, Codable, CaseIterable {
     package var isAudio: Bool { self == .audio }
 
     /// Whether the book's file is plain text that `TextFileDecoder` reads in
-    /// an encoding the file may not name (FMT16): plain text, Markdown,
-    /// HTML, and delimited text (FMT15). The other formats are read through
-    /// their own readers, which know their encodings, so a recorded text
-    /// encoding means nothing to them.
-    package var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv || captionFormat != nil }
+    /// an encoding the file may not name (FMT16): plain text, captions,
+    /// Markdown, HTML, and delimited text (FMT15). The other formats are read
+    /// through their own readers, which know their encodings, as a TTML file's
+    /// XML names its own, so a recorded text encoding means nothing to them.
+    package var usesTextFileDecoder: Bool {
+        switch self {
+        case .txt, .markdown, .html, .csv, .webVTT, .subRip, .lrc: return true
+        default: return false
+        }
+    }
 
     /// Whether the book is a spreadsheet, whose rows can be read with their
     /// columns' names (`TableReading.columnNames`, FR58): an Excel or
@@ -371,14 +399,14 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// and TextMouth's own Rich Text and Word readers, Word, braille (whose
     /// translation helper Cancel stops), DAISY, slides, spreadsheets and
     /// delimited text (a row at a time, `SheetBookWriter`), iWork documents,
-    /// Kindle books, and pictures of pages. The others read a file whole and
-    /// finish it (B60).
+    /// Kindle books, FictionBooks, TTML (an element at a time), and pictures
+    /// of pages. The others read a file whole and finish it (B60).
     package var stopsAtCancelWhileReadingText: Bool {
         switch self {
         case .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv,
-             .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .picture, .comic:
+             .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .ttml, .picture, .comic, .fictionBook:
             return true
-        case .epub, .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
+        case .epub, .txt, .webVTT, .subRip, .lrc, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
             return false
         }
     }

@@ -99,7 +99,10 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         if discard.exists { discard.buttons["Cancel"].tap() }
         XCTAssertTrue(discard.waitForNonExistence(timeout: Self.patience))
         XCTAssertEqual(text.value as? String, before)
+        // Cancel asks the same question (Q30), and only Discard gives the text up.
         app.navigationBars["New Book from Text"].buttons["Cancel"].tap()
+        XCTAssertTrue(discard.appears(within: Self.patience), "Cancel did not ask about the draft:\n\(app.debugDescription)")
+        discard.buttons["Discard"].tap()
         XCTAssertTrue(text.waitForNonExistence(timeout: Self.patience))
     }
 

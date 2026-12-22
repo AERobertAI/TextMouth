@@ -478,7 +478,7 @@ def diff_files(base: str, paths: List[str], root: Optional[str] = None):
 _LINT_OK = re.compile(r"//\s*lint-ok:(.*)$")
 
 
-def _suppression(source: str, kept_view: str):
+def suppression(source: str, kept_view: str):
     """Look for a real `// lint-ok:` comment on one line.
 
     Returns None when there is none, otherwise the (possibly empty) reason.
@@ -512,7 +512,7 @@ def lint_file(path: str, text: str, rules: List[Rule],
                 continue
             if rule.unless and rule.unless(masked.code, index):
                 continue
-            reason = _suppression(source, masked.code_with_strings[index])
+            reason = suppression(source, masked.code_with_strings[index])
             message = rule.message
             if reason == "":
                 message += " (a lint-ok comment needs a reason after the colon)"

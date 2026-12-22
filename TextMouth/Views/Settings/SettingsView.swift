@@ -928,8 +928,8 @@ enum SettingsWording {
     }
     /// The text under the pitch slider.
     static var defaultPitchExplanation: String {
-        // Translators: Explanation under the default pitch slider in the Voice settings.
-        InterfaceText.line("settings.defaultPitchExplanation", "Default pitch for new books. 1.0 is normal. Each book can override this.")
+        // Translators: Explanation under the default pitch slider in the Voice settings. %@ is the number of the voice's normal pitch, 1.0, written for the person's region.
+        InterfaceText.line("settings.defaultPitchExplanation", "Default pitch for new books. \(1.0.interfaceFormatted(fractionDigits: 1)) is normal. Each book can override this.")
     }
     /// The pitch group's heading.
     static var defaultPitchHeader: String {
@@ -961,8 +961,8 @@ enum SettingsWording {
     }
     /// The text under the default audiobook pitch slider, and its hint.
     static var defaultAudioPitchExplanation: String {
-        // Translators: Explanation under the default audiobook pitch slider in the Playback settings, also its VoiceOver hint. 1.0 plays a recording at its own pitch.
-        InterfaceText.line("settings.defaultAudioPitchExplanation", "Default pitch for audiobooks. 1.0 is the recording's own. Each audiobook can override this with its own pitch.")
+        // Translators: Explanation under the default audiobook pitch slider in the Playback settings, also its VoiceOver hint. %@ is the number of a recording's own pitch, 1.0, written for the person's region.
+        InterfaceText.line("settings.defaultAudioPitchExplanation", "Default pitch for audiobooks. \(AudioSpeed.formattedNumber(AudioPitch.normal)) is the recording's own. Each audiobook can override this with its own pitch.")
     }
 
     // MARK: Playback: Skipping

@@ -11,7 +11,7 @@ import TextMouthBase
 /// Whenever a question appears, the next one in a sheet already open
 /// included, keyboard focus and VoiceOver move to its first control, and
 /// VoiceOver then announces the question, so it is heard in full however the
-/// user answered the one before. The launch's question about unsaved text is
+/// user answered the one before. The question about unsaved text is
 /// announced too, but moves neither: the user names each new place VoiceOver
 /// is sent to (B104). A question that appears while the user is
 /// in another window moves neither, and is not announced
@@ -239,7 +239,7 @@ struct ImportDecisionChoiceWording: Equatable {
     /// What choosing it does.
     let hint: String
 
-    /// Launch recovery opens the editors without submitting any books.
+    /// Opens the editors of texts never added, without submitting any books.
     static var continueDrafts: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
             title: BookTextEditWording.continueTitle,
@@ -252,8 +252,8 @@ struct ImportDecisionChoiceWording: Equatable {
     static var laterDrafts: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
             title: TranscriptionWording.offerNotNowTitle,
-            // Translators: VoiceOver hint of Not Now when offered unsaved text at launch.
-            hint: InterfaceText.line("textInput.laterHint", "Asks again next time TextMouth opens.")
+            // Translators: VoiceOver hint of Not Now when offered unsaved text, as TextMouth opens or as New from Text is chosen. "New from Text" is the command's name, without its ellipsis.
+            hint: InterfaceText.line("textInput.laterHint", "Asks again when you choose New from Text, and next time TextMouth opens.")
         )
     }
 

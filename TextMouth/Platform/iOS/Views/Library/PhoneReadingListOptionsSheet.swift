@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The Reading List's options on the iPhone (FR88): the sheet its Reading
 /// List Options row opens, holding the Mac's three choices in the Mac's
@@ -8,9 +9,10 @@ import SwiftUI
 /// VoiceOver's order: the title (a heading), Done, the heading "When a book
 /// ends" and its three choices, the chosen one read as selected, then the
 /// two switches, Skip finished books and Remove books when finished, each
-/// with its label, its value, and the Mac's hint. Choosing changes nothing
-/// else on the sheet and moves no focus; Done closes it, and the Library
-/// returns focus to the row that opened it.
+/// with its label, its value, and the Mac's hint, and last the voice, speed,
+/// and pitch the list can have of its own (FR23), which the Mac shows in
+/// Reading List Settings. Choosing moves no focus; Done closes the sheet, and
+/// the Library returns focus to the row that opened it.
 ///
 /// The choices are rows that stay, not a pop-up: SwiftUI's `Menu` doesn't
 /// return VoiceOver's focus when it closes (`PhoneChoiceSheet`).
@@ -83,6 +85,9 @@ struct PhoneReadingListOptionsSheet: View {
                         )
                     )
                 }
+                PlaybackScopeControls(
+                    place: .readingList, library: library, defaults: TextMouthRuntime.current.preferences
+                )
             }
             .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneReadingListOptions.title)

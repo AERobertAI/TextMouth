@@ -97,6 +97,20 @@ extension ReaderViewModel {
         sleepTimerComingHere?.stop(reason: reason)
     }
 
+    /// Whether this book is heard, or will be with no other Play: it plays,
+    /// waits for its chapter's speech or files (`isPlaybackUnderWay`), or
+    /// plays on as Where Am I? ends. A sleep timer counts only for such a
+    /// book.
+    var playsOrWillPlayOn: Bool {
+        isPlaybackUnderWay || whereAmIWillPlayBook
+    }
+
+    /// Whether a sleep timer of this reader's would run down over silence. One
+    /// held is on its way to the next book, which takes it as it loads.
+    var isSilentUnderItsSleepTimer: Bool {
+        !playsOrWillPlayOn && !sleepTimerService.isHolding
+    }
+
     /// Whether this reader's sleep timer is fading out, which ends listening
     /// at this book's end and when a book is asked for.
     var sleepTimerIsFadingOutHere: Bool {
@@ -236,6 +250,62 @@ extension ReaderViewModel {
         }
     }
 
+    /// Takes back every play that a sleep timer asked for in another window,
+    /// whose book still loads (B148), as the listener chooses this book since:
+    /// once loaded, that one would pause it.
+    func takeBackPlaysOfOtherTimers() {
+        autoplayRequests.discard { $0.isForSleepTimer && $0.bookID != book.id }
+    }
+
+    /// Claims playback for this reader as its book starts: every other reader
+    /// that plays is paused (`NowPlayingService.activateRemoteCommandsIfNeeded()`),
+    /// and a sleep timer that is another reader's comes along (B68), as on the
+    /// iPhone, whose two readers share one; each Mac window has its own.
+    ///
+    /// The listener set the timer for their listening, not for one book, so
+    /// it goes on with the book they play now, as it does with Next in
+    /// Folder: a countdown keeps its time left, and End of heading or End of
+    /// book waits for this book's. The other reader closes once this book
+    /// plays, and the timer once ended with it, without a word, so this book
+    /// played all night.
+    ///
+    /// Each of the three starts calls this before anything sounds, then
+    /// resumes the countdown, which the other reader's pause halted. Taken
+    /// later, once speech had begun, a timer for the end of the heading would
+    /// miss the start's own choice of heading
+    /// (`retargetSleepTimerHeading(toPlayStartingAt:)`), and could stop the
+    /// book at once.
+    ///
+    /// A timer fading out ends instead, as it does with Next in Folder, and
+    /// the listener, who did not ask to cancel it, is told.
+    ///
+    /// The book's first start takes back the plays that wait in other windows
+    /// (`takeBackPlaysOfOtherTimers()`). One that was started before, and is
+    /// paused and resumed, as the AirPods do, takes nothing back.
+    func claimPlayback() {
+        if !hasBeenStarted {
+            hasBeenStarted = true
+            takeBackPlaysOfOtherTimers()
+        }
+        let timer = sleepTimerService
+        // Read first: the pause of the reader that owns the timer ends its fade.
+        let endsAnothersFade = timer.isFadingOut && !sleepTimerIsFadingOutHere
+        nowPlayingService.activateRemoteCommandsIfNeeded()
+        if endsAnothersFade {
+            // A fade begun while the timer was held for a next book outlasts
+            // that pause (`pause(playingPauseSound:)`).
+            if timer.isFadingOut {
+                timer.stop(reason: "another book started while it faded out") // l10n: no (debug-log reason)
+            }
+            announceToVoiceOverAfterCurrentSpeech(SleepTimerHandOverWording.fadeEndedByTheMove)
+        } else if let owner = timer.ownerID, owner != readerID,
+                  timer.hold(forBook: book.id, from: owner, isBookOpen: bookIsOpenCheck) {
+            // This reader hears the ask, and takes the timer there and then
+            // (`claimSleepTimerHandOver()`).
+            timer.markAsked(forBook: book.id)
+        }
+    }
+
     /// Takes over the sleep timer held for this book, once this reader has
     /// loaded (the headings a timer for the end of a heading waits for are
     /// known by then), and before anything plays.
@@ -249,7 +319,7 @@ extension ReaderViewModel {
     /// in this book, and one for the end of the book for the end of this one.
     /// Its time left, its duration, and a countdown halted by the previous
     /// reader's pause are as they were; this reader's play resumes a halted
-    /// one.
+    /// one, at once when this book plays already.
     ///
     /// A timer that ran out, or began to fade out, before this reader took it
     /// has ended listening, so the request to start this book is dropped, and
@@ -287,6 +357,11 @@ extension ReaderViewModel {
             onFadeStep: handlers.onFadeStep,
             onFadeCancelled: handlers.onFadeCancelled
         ) else { return }
+        // No Play is to come of a book that plays already, or that Where Am I?
+        // will play on, so a halted countdown counts on from here.
+        if playsOrWillPlayOn {
+            sleepTimerService.resumeCountdown(by: readerID)
+        }
         // A timer for the end of the heading waits for the end of the heading
         // the cursor is in now, in this book.
         refreshSleepTimerHeading()

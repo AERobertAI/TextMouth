@@ -1,12 +1,18 @@
 """Check the working tree against source rules from the hosted tests (TL88).
 
 Read the data from the Swift tests themselves. If a fixture changes shape,
-stop and point to its test instead of silently checking an empty set.
+stop and point to its test instead of silently checking an empty set. One
+rule has no such test: scroll_fields.py's, which reads the app's views.
 """
 import ast
 import re
 import sys
 from pathlib import Path
+
+# python3 -I leaves this folder out of sys.path, and an import from it must leave no __pycache__ in the repository.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scroll_fields  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "TextMouthProductionTests"
@@ -273,6 +279,9 @@ def check_sources(read_folder):
         yield from import_answers(app, tests[fixture])
         folder, fixture = CONCURRENCY.split("/")
         yield from pinned_counts(app, sources(folder)[fixture])
+        # Last, since a commit from before B145's cure lacks its container.
+        folder, fixture = "TextMouth", scroll_fields.CONTAINER
+        yield from scroll_fields.findings(app)
     except KeyError as error:
         # Only the fixture lookups above require a key. Missing app files
         # are rule breaches, as are malformed fixtures and incomplete scans.

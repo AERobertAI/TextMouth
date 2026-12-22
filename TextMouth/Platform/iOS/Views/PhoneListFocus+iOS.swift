@@ -19,12 +19,25 @@ extension PhoneListFocus {
         choosing row: @escaping @MainActor () -> ID?,
         state: AccessibilityFocusState<ID?>.Binding,
         onLanding: (@MainActor () -> Void)? = nil,
+        unreached: (@MainActor () -> Void)? = nil,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
         let target = Row(wanted: row, read: { state.wrappedValue }, write: { state.wrappedValue = $0 })
         VoiceOverLanding.shared.arrive(
-            at: .row(target), waitForLanding: true, patience: settleDelay, onLanding: onLanding, whenOver: whenOver
+            at: .row(target), waitForLanding: true, patience: settleDelay,
+            onLanding: onLanding, unreached: unreached, whenOver: whenOver
         )
+    }
+
+    /// Sends VoiceOver to `row`, a line that says `words`, which VoiceOver reads as it lands there. Where it never lands, as
+    /// when the listener moved it first, the app says them instead: so they are heard once either way.
+    static func focus<ID: Hashable>(_ row: ID, saying words: String, state: AccessibilityFocusState<ID?>.Binding) {
+        focus(choosing: { row }, state: state, unreached: {
+            // The last request gets the time that one takes at most before VoiceOver's place is looked at.
+            PhoneAnnouncer.schedule(VoiceOverArrival.phoneRetryDelay) {
+                if !VoiceOverLanding.isOn(words) { PhoneLibraryEdit.announceResult(words) }
+            }
+        })
     }
 
     /// A navigation bar button or title can take the place of an empty list.

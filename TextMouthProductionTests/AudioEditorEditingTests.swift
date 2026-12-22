@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Editing in the audio editor (FR04), on generated audio through the real
 /// edit session, with a player that makes no sound and a recorder that
@@ -249,6 +250,8 @@ final class AudioEditorEditingTests: XCTestCase {
         model.perform(.editorInsertSilence)
         XCTAssertEqual(model.prompt, .insertSilence)
         XCTAssertEqual(model.initialText(for: .insertSilence), "1")
+        // In the digits the sheet writes its examples with (B94).
+        XCTAssertEqual(InterfaceLanguage.withScope(language: "ar", region: "EG") { model.initialText(for: .insertSilence) }, "١")
         XCTAssertEqual(model.answer(.insertSilence, with: "0"), "Silence must be longer than zero.")
         XCTAssertEqual(model.answer(.insertSilence, with: "48:00:00"), "Silence can last at most a day.")
 

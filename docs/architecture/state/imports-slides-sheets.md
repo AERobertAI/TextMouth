@@ -28,6 +28,24 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - A `.xls` is read by `LegacyExcelWorkbookReader` from BIFF records (`LegacyExcelRecords`), with its own password handling in `LegacyExcelEncryption`.
 - `LegacyOfficeNames` reads the title and author of a legacy Excel or PowerPoint file from its summary stream.
 
+## The column names switch
+<!-- id: column-names-switch; keys: FR58, namesSpreadsheetColumns, ColumnNamesProgress, SheetRowLines, SheetCellMap, TableReading; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+ColumnNames.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/SheetCellMap.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/SpreadsheetSwitchTests.swift, TextMouthProductionTests/SpreadsheetColumnNamesTests.swift -->
+
+"Say column names before cells" reads each cell of a spreadsheet after its column's name.
+- Owner: the preference `SpreadsheetPreferences.namesColumns`, off at first and mirrored in config.json, says how a new spreadsheet is read (`tableReading(ofNew:in:)`).
+  Each book keeps its own reading in `Book.tableReading`, `.columnNames` or `.commas`.
+- `SheetRowLines` writes every reader's rows, and `SheetRow` holds one row both ways, `alone` and `named`.
+- Who may write it: a change of the switch starts `LibraryViewModel.followColumnNamesSwitch`, which has `readTextAgain` read the library's spreadsheets one after another.
+  `ColumnNamesProgress` holds the switch as last followed and the books still to do, so a quit leaves the rest to the next launch.
+  The library is compared with the switch only when the switch changes.
+  The reading travels by sync, so two devices with the switch set apart would otherwise read the same books again at every launch.
+- An edited text is never replaced, whether this device's switch asks or another device's (`TextRereadChoice.leavesEditedText(of:)`), and a protected book stays as it is.
+  A book in an Edit Text session, or one that can't be read now, waits for the next launch.
+  A damaged or missing file is tried at one more launch and at no later one.
+- Places go with their cells.
+  The extraction that writes the new text keeps its rows (`TableExtraction.sheetRows`), and `SheetCellMap` takes each place to the same character of the same cell.
+  A place that another device saved in the other reading is found the same way.
+
 ## The compound file reader
 <!-- id: compound-file-reader; keys: OLE, CFB, OLEBytes, OLEDamage, Word 97-2003, SummaryInformation; src: TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/LegacyOfficeNames.swift -->
 

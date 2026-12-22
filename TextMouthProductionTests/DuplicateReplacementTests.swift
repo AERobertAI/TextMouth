@@ -332,6 +332,36 @@ final class DuplicateReplacementTests: XCTestCase {
         )
     }
 
+    /// A refusal names the button to choose again as the question's sheet does, and what choosing it now would cost, in
+    /// the interface's language (B150). Until December 21, 2026 both stayed English inside the translated sentences, so
+    /// the button a refusal named was on no sheet.
+    func testRefusalsNameTheButtonAsTheQuestionDoes() {
+        typealias Refusal = DuplicateReplacement.Refusal
+        let title = "Atlas of Tides"
+        let refusals: [Refusal] = [
+            .inUse(.openInReader, title: title), .inUse(.transcribing, title: title), .inUse(.exporting, title: title),
+            .audioBeingEdited(title: title), .filesInCloud(title: title),
+            .storageBusy(.movingBooksBetweenFolders), .storageBusy(.rebuildingDirectory),
+        ]
+        for (language, region) in [("ar", "EG"), ("de", "DE"), ("ja", "JP"), ("ru", "RU")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let button = ImportDecisionChoiceWording.replaceExisting.title
+                XCTAssertNotEqual(button, "Replace Existing", language)
+                for refusal in refusals {
+                    XCTAssertTrue(refusal.sentence.contains(button), "\(language): \(refusal.sentence)")
+                    XCTAssertFalse(refusal.sentence.contains("replacing it"), "\(language): \(refusal.sentence)")
+                }
+            }
+        }
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(
+                Refusal.inUse(.transcribing, title: title).sentence,
+                "„Atlas of Tides“ wird gerade transkribiert, und das Ersetzen würde jetzt zum Verlust des Transkripts führen. "
+                    + "Warte, bis die Transkription endet, oder brich sie ab, dann wähle Vorhandenes ersetzen erneut."
+            )
+        }
+    }
+
     // MARK: - Preparing the New Copy's Package
 
     /// The new copy's package moves into the old copy's folder, with every
@@ -839,6 +869,46 @@ final class DuplicateReplacementTests: XCTestCase {
         let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
         XCTAssertNil(preparation.broughtTranscriptNotUsed)
         XCTAssertTrue(preparation.hasTranscript)
+    }
+
+    /// The text of a narrated EPUB (FMT46) is no transcript file, so the
+    /// question never speaks of one: a corrected edition's words take the
+    /// place of the ones the listener never touched, and the ones they
+    /// edited are kept when the same EPUB is imported again.
+    func testANarratedEPUBsTextIsNoTranscriptFile() throws {
+        let scene = try makeScene()
+        /// An EPUB whose narration reads `words` in one second.
+        func epub(reading words: String) throws -> URL {
+            var book = NarratedEPUBFixture(documents: [
+                .init("one", "<p id=\"a\">\(words)</p>", pars: [.init("one.xhtml#a", 0, 1)]),
+            ])
+            book.audio = [NarratedEPUBFixture.voice: ToneWriting.wave([.silence(1)], sampleRate: 8_000)]
+            return try book.write(in: self)
+        }
+        /// Imports the EPUB at `url` to replace `existing`: the words the
+        /// new package holds then.
+        func words(replacing existing: Book, with url: URL) throws -> [String] {
+            let copy = try FileImportService.importFileWithReport(from: url, toFolder: scene.imports.path).book
+            XCTAssertEqual(DuplicateReplacement.transcriptOutcome(replacing: existing, with: copy), .asBefore)
+            let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            XCTAssertNil(preparation.broughtTranscriptNotUsed)
+            guard case .found(let held) = TranscriptStore.read(from: preparation.movedTo) else { return [] }
+            return held.files.flatMap(\.sentences).map(\.text)
+        }
+        let first = try epub(reading: "The ferry wait at the slip.")
+        let existing = try FileImportService.importFileWithReport(from: first, toFolder: scene.shelf.path).book
+
+        let corrected = try words(replacing: existing, with: epub(reading: "The ferry waits at the slip."))
+        XCTAssertEqual(corrected, ["The ferry waits at the slip."])
+
+        guard case .found(var edited) = TranscriptStore.read(from: existing.tmbDirectory),
+              edited.files.first?.sentences.count == 1 else {
+            return XCTFail("the narrated EPUB's transcript isn't its one sentence")
+        }
+        edited.files[0].sentences[0].rewrite(as: "The ferry waited.")
+        edited.editedAt = TranscriptFixtures.date
+        try TranscriptStore.write(edited, into: existing.tmbDirectory)
+        XCTAssertEqual(try words(replacing: existing, with: first), ["The ferry waited."])
     }
 
     // MARK: - Analyses on Their Way

@@ -64,10 +64,15 @@ enum TranscriptCleanupWording {
         InterfaceText.line("transcriptCleanup.userCopyInCloud", "Your copy of the rules is only in the cloud, so TextMouth asked for it and uses its own meanwhile.")
     }
 
-    /// The line saying the user's copy of the rules can't be used.
-    static func userCopyUnusable(reason: String) -> String {
-        // Translators: Line of the Clean Up Transcript sheet when the user's own rules file is damaged. %@ is the reason, a short technical phrase in English.
-        InterfaceText.line("transcriptCleanup.userCopyUnusable", "Your rules file can't be used: \(reason). TextMouth keeps it and a copy, and uses its own rules until you correct it.")
+    /// The line saying the user's copy of the rules can't be used, why, and,
+    /// when one line of the file is at fault, which (FR116).
+    static func userCopyUnusable(_ copy: TranscriptCleanupRuleSet.Unusable) -> String {
+        guard let line = copy.line else {
+            // Translators: Line of the Clean Up Transcript sheet when the user's own rules file is damaged. %@ is the reason, a short technical phrase in English.
+            return InterfaceText.line("transcriptCleanup.userCopyUnusable", "Your rules file can't be used: \(copy.reason). TextMouth keeps it and a copy, and uses its own rules until you correct it.")
+        }
+        // Translators: Line of the Clean Up Transcript sheet when one line of the user's own rules file is damaged. The first %@ is the number of that line in the file, an identifier written without digit grouping. The second is the reason, a short technical phrase in English, such as "it is not valid JSON".
+        return InterfaceText.line("transcriptCleanup.userCopyUnusable.atLine", "Your rules file can't be used because of line \(String(line)): \(copy.reason). TextMouth keeps it and a copy, and uses its own rules until you correct it.")
     }
 
     /// The line saying the rules in use hold no rule, and how to add some:

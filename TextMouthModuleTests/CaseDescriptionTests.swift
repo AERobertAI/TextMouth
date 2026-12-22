@@ -170,6 +170,19 @@ final class CaseDescriptionTests: XCTestCase {
         assertText(AudioPlaybackFailure.Reason.memoryRunaway(footprint: 0), "memoryRunaway(footprint: 0)", "TextMouthParsers.AudioPlaybackFailure.Reason")
     }
 
+    /// Every case of `StopReason` a probe printed on December 21, 2026, which each failure that holds one prints too: without
+    /// this text every kill printed the same reason, its type's name.
+    func testCasesOfStopReason() {
+        assertText(StopReason.tookTooLong(seconds: 61.2), "tookTooLong(seconds: 61.2)", "TextMouthBase.StopReason")
+        assertText(StopReason.usedTooMuchMemory(bytes: 1_073_741_824), "usedTooMuchMemory(bytes: 1073741824)", "TextMouthBase.StopReason")
+        assertText(StopReason.madeNoProgress(seconds: 20), "madeNoProgress(seconds: 20.0)", "TextMouthBase.StopReason")
+        assertText(StopReason.usedTooMuchProcessorTime(seconds: 240), "usedTooMuchProcessorTime(seconds: 240.0)", "TextMouthBase.StopReason")
+        assertText(StopReason.wroteTooMuch(bytes: 64), "wroteTooMuch(bytes: 64)", "TextMouthBase.StopReason")
+        assertText(StopReason.neededTooMuchMemory, "neededTooMuchMemory", "TextMouthBase.StopReason")
+        assertText(StopReason.memoryGrew(bytes: 0), "memoryGrew(bytes: 0)", "TextMouthBase.StopReason")
+        assertText(StopReason.beganShortOfMemory(freeBytes: 419_430_400), "beganShortOfMemory(freeBytes: 419430400)", "TextMouthBase.StopReason")
+    }
+
     /// Every case of `RARError.Unsupported` the probe printed, with each value as the cases printed it.
     func testCasesOfRARErrorUnsupported() {
         assertText(RARError.Unsupported.oldFormat, "oldFormat", "TextMouthArchives.RARError.Unsupported")
@@ -372,6 +385,14 @@ final class CaseDescriptionTests: XCTestCase {
         assertText(UnlockFailure.wrongPasswordOrDamaged, "wrongPasswordOrDamaged", "TextMouthParsers.UnlockFailure")
     }
 
+    /// The one case of `EPUBNarrationError`, with its two values.
+    func testCasesOfEPUBNarrationError() {
+        assertText(
+            EPUBNarrationError.referenceOutsideBook(reference: "../../a.mp3", file: "OEBPS/one.smil"),
+            "referenceOutsideBook(reference: \"../../a.mp3\", file: \"OEBPS/one.smil\")", "TextMouthParsers.EPUBNarrationError"
+        )
+    }
+
     /// Every case of `PronunciationLexicon.ReadError`, which prints its name.
     func testCasesOfPronunciationLexiconReadError() {
         let qualified = "TextMouthParsers.PronunciationLexicon.ReadError"
@@ -479,6 +500,13 @@ final class CaseDescriptionTests: XCTestCase {
             LibrarySearchTextStore.StoreError.notEnoughSpace(needed: 4_096), "notEnoughSpace(needed: 4096)",
             "TextMouthSearch.LibrarySearchTextStore.StoreError"
         )
+    }
+
+    /// Every case of `JSONLines.Mistake`, with the byte a hand-written file goes wrong at.
+    func testCasesOfJSONLinesMistake() {
+        let qualified = "TextMouthBase.JSONLines.Mistake"
+        assertText(JSONLines.Mistake.at(12), "at(12)", qualified)
+        assertText(JSONLines.Mistake.nestedTooDeep, "nestedTooDeep", qualified)
     }
 
     /// An error held as `any Error`, as XCTest holds the one a test throws, prints its own text: the failure Q63
