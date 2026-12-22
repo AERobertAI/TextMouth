@@ -10,7 +10,7 @@ ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift): the one q
 It throws ImportCancelled, as a cancelled textutil conversion ends, and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
 Call it in a loop of a reader that can run long.
 The rich text, DOCX, MOBI, KFX, OpenDocument, Word 2003 XML, and Word 97-2003 readers ask it.
-`PackageSAXParser.stopIfCancelled(_:every:)` is the exception: it reads `ImportCancellation.current` itself and aborts parsing every 1,024 start tags in Word and ComicInfo, or every 256 starts and ends in DTBook.
+`PackageSAXParser.stopIfCancelled(_:every:)` is the exception: it reads `ImportCancellation.current` itself and aborts parsing every 1,024 start tags in Word and ComicInfo, every 1,024 events in a FictionBook, or every 256 starts and ends in DTBook.
 `parseDocument()` throws `ImportCancelled` whether the input guard or a callback stopped it.
 `PageImageArchive` propagates both through the optional ComicInfo read (`PackageImportCancellationTests`).
 `importDAISYAudioZipWithReport` asks it once after a DAISY book's audio is converted, so a Cancel during the conversion stops the import (FMT63, D2); before then the conversion ignored Cancel.
@@ -25,7 +25,7 @@ The books after it in a batch still read the Cancel.
 OfficeXMLReader, XMLInputGuard, OfficeBlockWriter, and OfficeStyleChain (Parsers/): the base and writer of the OpenDocument and Word 2003 XML readers.
 OfficeXMLReader reads names by namespace and refuses a document type declaration and a nesting past 200 elements.
 XMLInputGuard checks the raw bytes of a part before XMLParser or XMLDocument sees it, each check one linear pass.
-Since 0.4.1 the DOCX, EPUB, DAISY, SSML, and PEF readers, the ODT manifest check, the SMIL source scan, and the feed and OPML readers ask it too.
+The DOCX, EPUB, FictionBook, DAISY, SSML, and PEF readers, the ODT manifest check, the SMIL source scan, and the feed and OPML readers ask it too.
 SMILTextSources.scan, which tells whether a DAISY archive holds text beyond its audio, reads the text elements of a file the guard refuses as text, one linear regular-expression pass with no XML parser, so that the archive holding the only copy of that text is still kept.
 The guard checks three things:
 - the document type in the prolog, found in any encoding (declaresDocumentType, which OfficeXMLReader refuses whole, and declaresInternalSubset, the definitions of its own that problem(with:) refuses, a name of an external type being read);

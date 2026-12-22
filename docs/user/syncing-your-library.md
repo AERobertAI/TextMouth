@@ -277,7 +277,8 @@ A TextMouth that finds a folder made by a later one leaves it alone and says "A 
 Update TextMouth to use it."
 
 A caption book (a .vtt or .srt file added as a book, see [Caption files as books](reads-text-files.md#caption-files-as-books)) needs 0.6.10 on every device.
-An older TextMouth hides it and syncs without it.
+A FictionBook needs 0.6.11.
+An older TextMouth hides such a book and syncs without it.
 After you go back to an older version, sync can drop the book from the Reading List.
 
 ## What isn't synced yet

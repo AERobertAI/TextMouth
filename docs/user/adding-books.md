@@ -41,9 +41,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - rich text with attachments,
   - Word 97-2003 documents and templates,
   - Word templates and macro documents,
-  - OpenDocument text and templates,
+  - OpenDocument text, its templates, and flat .fodt files,
   - web archives,
   - SSML files,
+  - FictionBooks (.fb2),
   - Kindle books (.mobi, .prc, .azw, and .azw3, and .kfx, .kfx-zip, .azw8, and .kpf),
   - Kindle page numbers (.apnx), which open only with their book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)),
   - BRF, BRL, and PEF braille files,
@@ -254,9 +255,11 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
-<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/BookFormat.swift -->
 
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
+- Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
+  Any other book there makes it a batch of books.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
   For a ZIP stopped partway, the alert says how many books TextMouth got through.

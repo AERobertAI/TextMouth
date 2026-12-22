@@ -46,11 +46,12 @@ Details: [Text, HTML, and PDF files](reads-text-files.md).
 - Safari web archive (.webarchive): the archived page's text, read as HTML; iPhone: yes; Tested with made samples.
 
 ## Ebooks
-<!-- id: formats-list-ebooks; keys: EPUB, Kindle, MOBI, AZW3, KF8, KFX, PRC, copy protection; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/KFXParser.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift -->
+<!-- id: formats-list-ebooks; keys: EPUB, Kindle, MOBI, AZW3, KF8, KFX, FictionBook, copy protection; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/KFXParser.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/FictionBookParser.swift -->
 
-Details: [Kindle books](reads-kindle-books.md), and [Pages](reads-pages-and-limits.md).
+Details: [FictionBook files](what-textmouth-reads.md#fictionbook-files), [Kindle books](reads-kindle-books.md), and [Pages](reads-pages-and-limits.md).
 
 - EPUB (.epub), versions 2 and 3: text, chapters and headings, page lists, title, author, and the rest of its metadata; iPhone: yes; Well tested.
+- FictionBook (.fb2, .fb2.zip): text, chapters and headings, emphasis, quotations, verse, tables, notes, picture descriptions, title, author, and series; iPhone: yes; Tested with made samples.
 - Kindle MOBI 6 and PalmDOC (.mobi, .prc, .azw): text, chapters, emphasis, title, and author; iPhone: yes; Tested with real files.
 - Kindle KF8 (.azw3, or a .mobi that holds KF8), and a hybrid file that holds both: the same, and pages; iPhone: yes; Tested with real files.
 - Kindle KFX (.kfx, .kfx-zip, .azw8): text, chapters, headings, pages, emphasis, lists, and tables; iPhone: yes; Tested with made samples.
@@ -73,8 +74,9 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, with the attachments left alone; iPhone: yes; Tested with made samples.
 - OpenDocument text (.odt): text, headings, lists, tables, notes, and pages; iPhone: yes; Tested with real files.
 - OpenDocument text template (.ott): read as an .odt is; iPhone: yes; Tested with made samples.
+- Flat OpenDocument text (.fodt): read as an .odt is; iPhone: yes; Tested with made samples.
 - Word 2003 XML (.xml, known by its root element): text, headings, tables, and pages; iPhone: yes; Tested with made samples.
-- Flat OpenDocument (.fodt) and OpenOffice 1.x (.sxw) files are not read.
+- OpenOffice 1.x (.sxw) files are not read.
 
 ## Presentations, spreadsheets, and iWork
 <!-- id: formats-list-slides-sheets; keys: PowerPoint, Excel, CSV, TSV, OpenDocument, Pages, Keynote, iWork; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Models/Book.swift -->

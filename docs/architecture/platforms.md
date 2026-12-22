@@ -128,7 +128,7 @@ Each of the four closures is a one-line default or argument made into a closure 
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
     The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordOlderThanSix`, DR36).
-    Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, and KFX (see [Imports](state/imports.md)).
+    Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, KFX, and FictionBook (see [Imports](state/imports.md)).
   - Editing in another app: BookTextEditor and BookManifestEditor open the file in [the iPhone's own editor](state/text-caches-rereads-edits.md#the-iphones-editor).
   - Windows and keys:
     - WindowAccessor reports no window;

@@ -17,7 +17,7 @@ iOS, which starts no child process, reads none with textutil (a run throws IOSUn
 The formats: BookFormat gained rtf, rtfd, doc, odt, wordml, webarchive, and ssml.
 Their raw values are written into library.json and bookInfo.json and never changed, and a build that does not know one cannot decode the index (Index-write suspension, in [The library index](library-index.md)).
 A build with V03 keeps such a row as it was read (Rows this TextMouth cannot read, there).
-A Word template or macro document (.dotx, .docm, .dotm) is a docx, which DOCXParser reads by opening only the XML parts it needs, so word/vbaProject.bin is never opened; a .dot is a doc, an .ott an odt, and a DTBook a daisy.
+A Word template or macro document (.dotx, .docm, .dotm) is a docx, which DOCXParser reads by opening only the XML parts it needs, so word/vbaProject.bin is never opened; a .dot is a doc, an .ott or .fodt an odt, and a DTBook a daisy.
 BookFormat.detect(from:) names an .xml file by XMLDocumentSniffer.bookFormat(ofFileAt:), which parses the first 64 KB (scanLength) only as far as the root element:
 - dtbook, in any namespace, gives daisy;
 - wordDocument in Word 2003's namespace gives wordml;

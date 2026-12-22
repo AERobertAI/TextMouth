@@ -186,7 +186,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 <!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->
 
 - A presentation, workbook, or iWork document is held to the same text limit, and a PowerPoint 97-2003 file may be up to 256 MB, since its pictures are read with it.
-- A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
+- A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, a FictionBook, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
 - For a Kindle book the limit is on its text.
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
 - For an .rtfd the limit is on its text file, TXT.rtf, alone: the attachments are not read, and do not count toward it.
@@ -198,8 +198,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   - "Rich Text" for an .rtf.
   - "Rich Text with Attachments" for an .rtfd.
   - "Word 97-2003 Document" for a .doc or .dot.
-  - "OpenDocument Text" for an .odt or .ott.
+  - "OpenDocument Text" for an .odt, .ott, or .fodt.
   - "Word 2003 XML", "Web Archive", and "SSML" for those formats.
+  - "FictionBook" for an .fb2.
   - "Kindle Book (MOBI)" for a .mobi, .prc, .azw, or .azw3.
   - "Kindle Book (KFX)" for a .kfx, .kfx-zip, or .azw8.
   - "Braille" for a BRF, BRL, or PEF.
