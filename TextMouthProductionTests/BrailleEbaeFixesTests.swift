@@ -176,7 +176,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertFixed([
             ("7^W7-^W", "(word)-word"), ("7! ^W7-^W", "(the word)-word"), ("7UN7-HAPPY", "(un)-happy"), ("7YES7-9", "(yes)-in"),
             ("8YES0-MAN", "\"yes\"-man"), ("8YES60-MAN", "\"yes!\"-man"), ("7YES76-MAN", "(yes)!-man"),
-            ("#CJ4A4-F4", "30.a.-f."), ("BOYS'-CLUB", "boys'-club"),
+            ("#CJ4A4-F4", "30.a.-f."), ("BOYS'-CLUB", "boys'-club"), ("WORD70-0", "word)\"-\""),
         ])
         try assertUnchanged([("7-PLETE7", "(complete)"), ("8,-E1", "\"Come,"), ("^W--^W", "word -- word"), ("7^W7--^W", "(word) -- word")])
         // "to", "into", and "by" joined to the word, and to each other, are no marks (8.1).

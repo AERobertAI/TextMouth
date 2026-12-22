@@ -966,11 +966,11 @@ opens_word(const widechar *cells, int start, int i) {
 }
 
 /* Whether the marks from `cells[i]` on, inside a word that ends at `end`, lead
-   to a hyphen ⠤ with more of the word after it, as in ""yes"-man". */
+   to a hyphen ⠤ and no dash, as in ""yes"-man". */
 static int
 is_before_hyphen(const widechar *cells, int i, int end) {
 	while (i < end && is_trailing_mark(cells[i]) && cells[i] != CELL_36) i++;
-	return i + 1 < end && cells[i] == CELL_36 && cells[i + 1] != CELL_36 && !only_trailing_marks(cells, i + 1, end);
+	return i + 1 < end && cells[i] == CELL_36 && cells[i + 1] != CELL_36;
 }
 
 /* The cells a rewriting pass has written (`rewrite_words`), with room for all of them. */
