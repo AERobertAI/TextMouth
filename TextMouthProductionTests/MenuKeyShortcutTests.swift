@@ -987,16 +987,21 @@ final class MenuKeyShortcutTests: XCTestCase {
             withoutKeyboard.append("the window")
         }
 
+        /// What is shown over the window now: its sheet, or an Open or Save
+        /// panel standing beside it.
+        func shown() -> NSWindow? {
+            window.attachedSheet ?? NSApp.windows.first { $0.isVisible && $0 is NSSavePanel }
+        }
         for thing in things(window, model) {
             thing.show()
-            guard waitUntil(timeout: 20, { window.attachedSheet != nil }), let sheet = window.attachedSheet else {
+            guard waitUntil(timeout: 20, { shown() != nil }), let front = shown() else {
                 XCTFail("\(thing.name) never came up")
                 return
             }
-            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheet), thing.kind, thing.name)
-            if waitUntil(timeout: 5, { sheet.isKeyWindow }) {
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: front), thing.kind, thing.name)
+            if waitUntil(timeout: 5, { front.isKeyWindow }) {
                 XCTAssertEqual(FrontWindowKind.shared.kind, thing.kind, "\(thing.name), to the menus")
-                if sheet.delegate is NSAlert {
+                if front.delegate is NSAlert {
                     let pressesBefore = model.buttonPresses
                     NSApp.sendEvent(press)
                     XCTAssertFalse(
@@ -1007,8 +1012,8 @@ final class MenuKeyShortcutTests: XCTestCase {
             } else {
                 withoutKeyboard.append(thing.name)
             }
-            thing.putAway(sheet)
-            guard waitUntil(timeout: 20, { window.attachedSheet == nil }) else {
+            thing.putAway(front)
+            guard waitUntil(timeout: 20, { shown() == nil }) else {
                 XCTFail("\(thing.name) stayed")
                 return
             }
