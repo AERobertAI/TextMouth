@@ -308,6 +308,11 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         }
         keyboardIndex = keyboardIndex.flatMap(moved)
         place = place.flatMap(moved)
+        // Where the keyboard's row has gone, the one it is on now must be drawn so, or Return would press a row nobody can tell.
+        // SwiftUI takes no such word amid its update, so it comes a turn later.
+        DispatchQueue.main.async { [weak self] in
+            if let self, let index = self.keyboardIndex, self.window?.firstResponder === self { self.keyboardIsOn(index) }
+        }
     }
 
     /// What the row at `index` says and does; nil when there is no such row.

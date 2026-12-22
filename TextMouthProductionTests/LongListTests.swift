@@ -461,6 +461,25 @@ final class LongListTests: XCTestCase {
         XCTAssertLessThan(height, BookSearchView.longListRowHeight - 1)
     }
 
+    // MARK: - Rows That Come and Go
+
+    /// Where the row that has the keyboard goes, the keyboard is on the one that took its place, and that one is drawn so:
+    /// Return would press it.
+    func testTheKeyboardsNextRowIsDrawnOnceItsOwnHasGone() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        var (names, drawn) = ((0..<300).map { "Row \($0)" }, String?.none)
+        view.show(bareContents(names) { drawn = $0 })
+        XCTAssertTrue(window.makeFirstResponder(view))
+        window.sendEvent(try XCTUnwrap(keyDown(.downArrow, in: window)))
+        XCTAssertEqual(drawn, "Row 1")
+
+        names.remove(at: 1)
+        view.show(bareContents(names) { drawn = $0 })
+        XCTAssertEqual(view.keyboardIndex, 1)
+        XCTAssertTrue(waitUntil { drawn == "Row 2" }, "\(drawn ?? "No row") is drawn as having the keyboard")
+    }
+
     // MARK: - The Pointer
 
     /// A click on a row presses it, and a click on a picture beside it presses that button.
@@ -700,6 +719,29 @@ final class LongListTests: XCTestCase {
             window.sendEvent(try XCTUnwrap(event))
             settle(window.contentView, seconds: 0.05)
         }
+    }
+
+    /// The view of a long list without a sheet, in the scroll view and the window it needs. Nobody sees it.
+    private func makeBareList() -> (window: SilentTestWindow, view: LongListElementsView) {
+        let bounds = NSRect(x: 0, y: 0, width: 300, height: 300)
+        let window = SilentTestWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let view = LongListElementsView(frame: NSRect(x: 0, y: 0, width: 300, height: 9_000)), scrollView = NSScrollView(frame: bounds)
+        scrollView.documentView = view
+        window.contentView = scrollView
+        return (window, view)
+    }
+
+    /// What such a list tells its view of the rows `names`. `drawn` hears which row is drawn as having the keyboard, and
+    /// `pressed` which one is pressed.
+    private func bareContents(
+        _ names: [String], pressed: @escaping (String) -> Void = { _ in }, drawn: @escaping (String?) -> Void = { _ in }
+    ) -> LongListContents {
+        LongListContents(
+            ids: names, sideButtonCount: 0, rowHeight: 30, landingIndex: nil, landingRequest: 0, rotorName: "Rows",
+            rotorLabel: { names[$0] }, describe: { index in LongListRow(label: names[index], hint: "", ownPress: { pressed(names[index]) }) },
+            actionName: { $0.name }, keyboardMoved: { drawn($0?.base as? String) }
+        )
     }
 
     /// The view of the long list in `hostingView`, if it shows one.
