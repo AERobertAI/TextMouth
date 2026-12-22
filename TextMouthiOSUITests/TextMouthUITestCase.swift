@@ -569,8 +569,30 @@ class TextMouthUITestCase: XCTestCase {
     /// unless a container orders its own. Read from one snapshot, so the
     /// screen can't change halfway through. Walked with a stack of its own.
     func elementsInOrder(of app: XCUIApplication) throws -> [Element] {
+        Self.elements(in: try app.snapshot())
+    }
+
+    /// The same, read again until an element named `label` is among them, for at most `Self.patience`. A reading without it
+    /// goes to the log, the first one whole. One read as the keyboard came up over a locked book's question held neither the
+    /// question nor the reader behind it, though the question was drawn all along (B145).
+    func elementsInOrder(of app: XCUIApplication, holding label: String) throws -> [Element] {
+        let start = Date()
+        var isFirst = true
+        while true {
+            let tree = try app.snapshot()
+            let elements = Self.elements(in: tree)
+            let seconds = Date().timeIntervalSince(start)
+            if elements.contains(where: { $0.label == label }) || seconds > Self.patience { return elements }
+            print("TREE without \"\(label)\" after \(seconds) s")
+            if isFirst { print(tree.dictionaryRepresentation) }
+            isFirst = false
+        }
+    }
+
+    /// The elements with a label of the screen that `snapshot` holds, in order.
+    private static func elements(in snapshot: any XCUIElementSnapshot) -> [Element] {
         var found: [Element] = []
-        var stack: [any XCUIElementSnapshot] = [try app.snapshot()]
+        var stack = [snapshot]
         while let snapshot = stack.popLast() {
             if !snapshot.label.isEmpty {
                 let value = snapshot.value.map { "\($0)" }
