@@ -34,6 +34,9 @@ package protocol PageImageBook {
     var subject: PageImageWording.Subject { get }
     /// How many pages it has, at least one.
     var pageCount: Int { get }
+    /// The side a comic's panels are read from; nil for a book that is no
+    /// comic.
+    var comicDirection: ComicPage.Direction? { get }
     /// The title of page `index`'s chapter (from 0) in a book of several
     /// pages.
     func title(ofPage index: Int) -> String
@@ -56,6 +59,7 @@ package struct PageImageFilePages: PageImageBook {
 
     package var subject: PageImageWording.Subject { .picture }
     package var pageCount: Int { source.pageIndexes.count }
+    package var comicDirection: ComicPage.Direction? { nil }
 
     package func title(ofPage index: Int) -> String {
         PageImageWording.pageTitle(index + 1)
@@ -187,7 +191,9 @@ package enum PageImageReader {
 
     /// Reads the page at `index` of `book`: decoded, flattened onto white,
     /// and read; read again flattened onto black when nothing was found and
-    /// the picture has transparency, where white would hide light print.
+    /// the picture has transparency, where white would hide light print. A
+    /// comic's page of panels or balloons has its words in the order of the
+    /// story (`ComicPage`), and any other page from its top (`PageImageText`).
     private static func read(
         pageAt index: Int,
         of book: any PageImageBook,
@@ -196,11 +202,14 @@ package enum PageImageReader {
         do {
             let decoded = try book.decodedPage(at: index)
             guard let recognizer else { return .recognitionUnavailable(recognitionNotAvailable) }
-            var lines = try recognizer.lines(in: try decoded.flattened(onto: .white))
+            var picture = try decoded.flattened(onto: .white)
+            var lines = try recognizer.lines(in: picture)
             if lines.isEmpty, decoded.hasAlpha {
-                lines = try recognizer.lines(in: try decoded.flattened(onto: .black))
+                picture = try decoded.flattened(onto: .black)
+                lines = try recognizer.lines(in: picture)
             }
-            return .read(PageImageText.paragraphs(of: lines))
+            let story = book.comicDirection.flatMap { ComicPage.paragraphs(of: lines, on: picture, reading: $0) }
+            return .read(story ?? PageImageText.paragraphs(of: lines))
         } catch let error as PageImageError {
             return .unreadable(error)
         } catch PDFTextRecognitionError.unavailable(let reason) {

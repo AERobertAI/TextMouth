@@ -17,10 +17,9 @@ import ZIPFoundation
 /// decoded within `PageImageDecoding`'s limits. Hidden files and the
 /// `__MACOSX` folder macOS adds to archives hold no pages.
 ///
-/// Vision reads a page's text top to bottom and left to right; it knows
-/// nothing of a comic's panels or speech balloons, so the words of a page of
-/// panels are read in the order they stand on the page, not in the order of
-/// the story.
+/// A page of panels or speech balloons is read in the order of its story
+/// (`ComicPage`), from the right when ComicInfo.xml says that the book is a
+/// manga printed that way.
 package struct PageImageArchive: PageImageBook {
     /// The extensions of the files taken as pages, in lowercase: the kinds of
     /// picture comic book archives hold that ImageIO decodes within
@@ -59,6 +58,7 @@ package struct PageImageArchive: PageImageBook {
 
     package var subject: PageImageWording.Subject { .archive }
     package var pageCount: Int { pages.count }
+    package var comicDirection: ComicPage.Direction? { comicInfo?.direction ?? .leftToRight }
 
     /// The pages of the comic book archive at `url`.
     /// - Parameter maximumPages: the most pictures it may hold (tests give a
@@ -377,8 +377,8 @@ private final class ComicInfoParser: PackageSAXParser {
             case "Series": info.series = info.series ?? value // l10n: no (a ComicInfo.xml name, not interface text)
             case "Number": info.number = info.number ?? value // l10n: no (a ComicInfo.xml name, not interface text)
             case "Writer": info.writer = info.writer ?? value // l10n: no (a ComicInfo.xml name, not interface text)
-            // "Yes" alone says that the book is a manga, but not that it is read from the right: a translation may be
-            // printed mirrored (the schema's documentation, anansi-project.github.io/docs/comicinfo/documentation).
+            // Only this value says that the book is read from the right; "Yes" says no more than that it is a manga
+            // (the schema's documentation, anansi-project.github.io/docs/comicinfo/documentation).
             case "Manga" where value == "YesAndRightToLeft": info.direction = .rightToLeft // l10n: no (a ComicInfo.xml name, not interface text)
             default: break
             }

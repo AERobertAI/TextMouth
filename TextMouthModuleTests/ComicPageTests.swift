@@ -238,6 +238,39 @@ final class ComicPageTests: XCTestCase {
 
     // MARK: - In a Book
 
+    /// A book of one drawn page.
+    private struct Book: PageImageBook {
+        let page: CGImage
+        let comicDirection: ComicPage.Direction?
+        let subject = PageImageWording.Subject.archive
+        let pageCount = 1
+        func title(ofPage index: Int) -> String { "Page 1" }
+        func decodedPage(at index: Int) throws -> DecodedPage { DecodedPage(image: page, hasAlpha: false) }
+    }
+
+    /// A recognizer that finds the same lines on every page.
+    private struct Recognizer: PageImageTextRecognizer {
+        let found: [RecognizedTextLine]
+        func lines(in image: CGImage) -> [RecognizedTextLine] { found }
+    }
+
+    /// The reader takes a comic's page in the order of its story, each balloon
+    /// a paragraph, and the same picture in no comic from its top, as before.
+    func testOnlyAComicIsReadInTheOrderOfItsStory() throws {
+        let page = try page(fourPanels())
+        let found = lines(of: oneInEach, on: page), picture = try page.picture()
+        func markdown(_ direction: ComicPage.Direction?) throws -> String {
+            try PageImageReader.extract(
+                Book(page: picture, comicDirection: direction), includesPages: false, recognizer: Recognizer(found: found)
+            ).markdown
+        }
+
+        XCTAssertEqual(try markdown(.leftToRight), "WHERE IS\nTHE FERRY?\n\nIT LEFT\nAT NOON\n\nTHEN WE\nMUST WAIT\n\nOR WALK\nAROUND")
+        XCTAssertTrue(try markdown(.rightToLeft).hasPrefix("IT LEFT\nAT NOON\n\nWHERE IS\nTHE FERRY?"))
+        XCTAssertTrue(try markdown(nil).hasPrefix("IT LEFT"))
+        XCTAssertNotEqual(try markdown(nil), try markdown(.rightToLeft))
+    }
+
     /// ComicInfo.xml has a comic read from the right only when it says so: a
     /// manga alone may be printed either way.
     func testComicInfoSaysWhichSideAComicIsReadFrom() throws {
