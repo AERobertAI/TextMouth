@@ -220,9 +220,7 @@ private struct LineFrame {
         let points = [corners.topLeft, corners.topRight, corners.bottomRight, corners.bottomLeft]
             .map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) }
         center = CGPoint(x: points.map(\.x).reduce(0, +) / 4, y: points.map(\.y).reduce(0, +) / 4)
-        // The top and the bottom edge together, and so twice the line's length.
-        let run = CGVector(dx: points[1].x - points[0].x + points[2].x - points[3].x,
-                           dy: points[1].y - points[0].y + points[2].y - points[3].y)
+        let run = CGVector(dx: corners.run.dx * size.width, dy: -corners.run.dy * size.height)
         let length = hypot(run.dx, run.dy)
         along = length > 0 ? CGVector(dx: run.dx / length, dy: run.dy / length) : CGVector(dx: 1, dy: 0)
         halfWidth = length / 4
