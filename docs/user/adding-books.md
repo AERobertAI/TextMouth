@@ -272,6 +272,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
   Any other book there makes it a batch of books.
 - A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
+  Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:
+  - An EPUB gains its missing chapters through Redo Text Extraction, in Storage settings.
+  - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
+    Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
   For a ZIP stopped partway, the alert says how many books TextMouth got through.
