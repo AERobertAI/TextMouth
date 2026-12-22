@@ -11,7 +11,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   A PDF that was in your library before version 0.6.11 gains the lines whose letters touch only through Redo Text Extraction.
 
 ## Pictures of pages and comic book archives
-<!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
+<!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 
 - A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's own text recognition, and its words become the book.
   A TIFF of several pages gives a chapter for each page that has text.
@@ -26,6 +26,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   It may be photographed askew: a price on a receipt still follows its own item.
 - Lines whose letters touch, and small print, are read a second time, set apart, since text recognition loses most of them at first.
   Print so tight that every letter touches can still lose words, and nothing says so.
+- Text recognition is asked for English alone, and a comic in Japanese isn't read at all (T10).
 - Every picture, TIFF page, and archive picture is a page of the book.
 - The book's title is the file's name, unless ComicInfo.xml gives one.
 - Transparent pictures are laid on white, and on black when nothing is found on white; a photo's orientation is applied.
