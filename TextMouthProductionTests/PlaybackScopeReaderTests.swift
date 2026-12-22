@@ -228,19 +228,29 @@ final class PlaybackScopeReaderTests: XCTestCase {
         world.center.store.add(record)
         let place = PlaybackPlace.feed(record.feed.id)
         world.library.setPlaybackScope(PlaybackScope(audio: PlaybackChoices(speed: 1.5)), of: place)
-        var item = Shelf.book("Episode", .audio, in: "")
-        item.feedLink = FeedBookLink(feedID: record.feed.id, itemID: record.items[0].id)
-        world.library.library.books.append(item)
-        let reader = ReaderViewModel(
-            book: item, libraryViewModel: world.library, settingsViewModel: try makeIsolatedSettings("PlaybackScopeReaderFeed"),
-            notificationCenter: NotificationCenter(), sleepTimer: SleepTimerService()
-        )
-        defer { reader.close() }
+        let reader = try openEpisode(of: record, in: world)
 
         XCTAssertEqual(reader.audioSpeed, 1.5)
         let recorder = recordingAnnouncements { reader.stepSpeed(forward: true) }
         XCTAssertEqual(recorder.announcements.map(\.message), ["1.6 times speed, for this feed"])
         XCTAssertEqual(world.library.playbackScope(of: place)?.audio?.speed, 1.6)
+    }
+
+    /// An episode opened before its feed's record is read, as TextMouth opens,
+    /// has the feed's speed at once. The feed can't keep a change yet, so the
+    /// episode does, and VoiceOver says so.
+    func testAnEpisodeOpenedBeforeItsFeedIsReadKeepsItsOwnChange() throws {
+        let world = try FeedTestWorld(self, label: "PlaybackScopeReaderUnread")
+        var record = FeedRecordTests.record(itemCount: 1, folderID: world.bookFolder.id)
+        record.feed.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
+        let kept = PlaybackFeedPlaces(feeds: [record.feed.id: PlaybackPlaces.FeedPlace(record.feed)], idsByFolderID: [:])
+        PlaybackFeedPlaces.preference.write(kept, to: world.preferences)
+
+        let reader = try openEpisode(of: record, in: world)
+        XCTAssertEqual(reader.audioSpeed, 1.5)
+        let recorder = recordingAnnouncements { reader.stepSpeed(forward: true) }
+        XCTAssertEqual(recorder.announcements.map(\.message), ["1.6 times speed, for this book only"])
+        XCTAssertEqual(world.library.library.books.map(\.localWPM), [1.6])
     }
 
     /// A book that keeps any setting of its own plays at it and changes
@@ -314,6 +324,20 @@ final class PlaybackScopeReaderTests: XCTestCase {
     }
 
     // MARK: - Fixtures
+
+    /// A reader of the first item of `record`'s feed, an audio episode added
+    /// to `world`'s library, closed as the test ends.
+    private func openEpisode(of record: FeedRecord, in world: FeedTestWorld) throws -> ReaderViewModel {
+        var episode = Shelf.book("Episode", .audio, in: "")
+        episode.feedLink = FeedBookLink(feedID: record.feed.id, itemID: record.items[0].id)
+        world.library.library.books.append(episode)
+        let reader = ReaderViewModel(
+            book: episode, libraryViewModel: world.library, settingsViewModel: try makeIsolatedSettings("PlaybackScopeReaderFeed"),
+            notificationCenter: NotificationCenter(), sleepTimer: SleepTimerService()
+        )
+        addTeardownBlock { reader.close() }
+        return reader
+    }
 
     /// The speed `reader` plays at, in its book's own unit.
     private static func speed(of reader: ReaderViewModel) -> Double {

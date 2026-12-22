@@ -73,10 +73,13 @@ extension ReaderViewModel {
     // MARK: What the Listener Changes
 
     /// The place that keeps what the listener changes while reading; nil when
-    /// the book does, which keeps a setting of its own already or lies in no
-    /// place that has any.
+    /// the book does: it keeps a setting of its own already, lies in no place
+    /// that has any, or lies in one that can keep nothing now, as a feed whose
+    /// record isn't read yet when TextMouth has just opened.
     var playbackOwner: PlaybackLayer? {
-        book.keepsOwnPlayback ? nil : playbackLayers.first
+        guard !book.keepsOwnPlayback, let nearest = playbackLayers.first,
+              libraryViewModel.playbackScope(of: nearest.place)?[PlaybackKind(of: book)] != nil else { return nil }
+        return nearest
     }
 
     /// Keeps `value`, a voice, speed, or pitch just chosen and applied, where
@@ -86,8 +89,7 @@ extension ReaderViewModel {
         _ value: Value, as choice: WritableKeyPath<PlaybackChoices, Value?>, saying words: String
     ) {
         let owner = playbackOwner
-        if let owner {
-            var scope = libraryViewModel.playbackScope(of: owner.place) ?? PlaybackScope()
+        if let owner, var scope = libraryViewModel.playbackScope(of: owner.place) {
             scope[PlaybackKind(of: book)]?[keyPath: choice] = value
             // Every reader in that place follows it, this one among them.
             libraryViewModel.setPlaybackScope(scope, of: owner.place)
