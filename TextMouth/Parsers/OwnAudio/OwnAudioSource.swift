@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 import TextMouthBase
 
 // The parts TextMouth's own audio readers share: the bytes of a file read
@@ -149,9 +150,12 @@ package final class OwnAudioBytes: Sendable {
     /// size, and when its content and its record last changed. Empty for
     /// bytes in memory.
     package let identity: [Int]
+    /// What `readFailed` answers, behind a lock: the one thing here that
+    /// changes, in a file that several threads may read.
+    private let failedRead = OSAllocatedUnfairLock(initialState: false)
     /// Whether a read of bytes the file held when it was opened has failed,
     /// as when the disk fails or the file has been cut short since.
-    package private(set) var readFailed = false
+    package var readFailed: Bool { failedRead.withLock { $0 } }
 
     /// The bytes of the regular file at `path`; nil when it cannot be
     /// opened or is not a regular file. The file is opened non-blocking and
@@ -204,7 +208,7 @@ package final class OwnAudioBytes: Sendable {
             }
             if got < 0, errno == EINTR { continue }
             guard got > 0 else {
-                readFailed = true
+                failedRead.withLock { $0 = true }
                 throw OwnAudioError.truncated
             }
             filled += got
