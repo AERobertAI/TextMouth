@@ -108,10 +108,10 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         assertItems([("Delete Download", "Shift + Command + Y")], in: app)
         keepScreenshot(of: app, named: "Downloaded episode's row with its keys")
         try waitUntilStill(app)
-        try pressHardwareEscape()
+        tapBesideMenu(in: app)
         XCTAssertTrue(
             button(beginning: "Delete Download", in: app).waitForNonExistence(timeout: Self.patience),
-            "Escape left the row's menu open:\n\(app.debugDescription)"
+            "A tap beside the row's menu left it open:\n\(app.debugDescription)"
         )
         try waitUntilStill(app)
 
