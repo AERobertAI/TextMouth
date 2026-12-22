@@ -667,6 +667,35 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
     }
 
+    /// Between the preparation and the commit, another device's version can
+    /// come in with files nobody checked, or this device's own copy can be
+    /// recorded, be it the book's first. What was handed on is out of date
+    /// then. With sync off no version counts (B173).
+    func testAPreparationIsOutOfDateOnceTheOldCopyNamesAnotherVersion() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        let beforeTheFirstCopy = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertTrue(beforeTheFirstCopy.isCurrent(for: existing))
+        try existing.writeSyncPointer(away: [], here: [existing.bookFileURL.lastPathComponent])
+        XCTAssertFalse(beforeTheFirstCopy.isCurrent(for: existing))
+        beforeTheFirstCopy.undo()
+
+        let afterIt = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertTrue(afterIt.isCurrent(for: existing))
+        var newer = try XCTUnwrap(StoreFetch.storedPointer(in: existing.tmbDirectory))
+        newer.manifest = "newer.json"
+        try StoreFetch.write(newer, in: existing.tmbDirectory)
+        XCTAssertFalse(afterIt.isCurrent(for: existing))
+        SyncActivity.set(false)
+        XCTAssertTrue(afterIt.isCurrent(for: existing))
+        afterIt.undo()
+    }
+
     /// An ordinary local book can be replaced while sync is on. A library
     /// with sync off ignores even a pointer left by an earlier sync (R1).
     func testReplacementNeedsNoPointerAndIgnoresOneWhileSyncIsOff() throws {

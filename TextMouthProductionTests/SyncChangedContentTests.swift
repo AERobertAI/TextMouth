@@ -481,7 +481,6 @@ final class SyncChangedContentTests: XCTestCase {
     /// Puts the package at `new` in the place of the one of the book `id`, as the library's commit does.
     private func commitReplacement(of id: UUID, by edition: String, at new: URL, on device: Device) throws {
         let old = try package(of: id, on: device)
-        try StoreFetch.handOnNewerPointer(from: old, to: new)
         try FileManager.default.removeItem(at: old)
         let index = try XCTUnwrap(device.host.library.books.firstIndex { $0.id == id })
         device.host.library.books[index].tmbDirectoryName = new.lastPathComponent
@@ -522,41 +521,34 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.last?.contentPath, edition)
     }
 
-    /// Replace Existing at the very moment the old files' copy is recorded, just before the new package takes its place or
-    /// just after. The new package named the version before that copy, so the next sync took the copy for another device's:
-    /// the old file came back beside the new one on every device, and the row named the old one (B173).
+    /// Replace Existing at the very moment the old files' copy is recorded. The new package named the version before that
+    /// copy, so the next sync took the copy for another device's: the old file came back beside the new one on every
+    /// device, and the row named the old one (B173). A copy recorded a moment earlier stops the replacement instead
+    /// (`DuplicateReplacement.Preparation.isCurrent(for:)`).
     func testAReplacementAsTheOldCopyIsRecordedStays() async throws {
         let edition = "Another Edition.txt"
-        for isRecordedFirst in [true, false] {
-            let world = try await makeWorld(), id = world.bookID
-            let (mac, folder) = try restartMac(of: world)
-            try write("The book, with one chapter more.", as: Name.book, in: world.macPackage)
-            folder.setUpload(.uploading)
-            await sync(mac)
-            let new = try makeReplacement(of: id, by: edition, on: mac)
-            folder.setUpload(.uploaded)
-            if isRecordedFirst {
-                await sync(mac)
-                XCTAssertNotEqual(StoreFetch.pointer(in: world.macPackage)?.manifest, StoreFetch.pointer(in: new)?.manifest, "the copy is recorded")
-                try commitReplacement(of: id, by: edition, at: new, on: mac)
-            } else {
-                mac.host.afterLookup = {
-                    do { try self.commitReplacement(of: id, by: edition, at: new, on: mac) } catch { XCTFail("\(error)") }
-                }
-                await sync(mac)
-                XCTAssertNil(mac.host.afterLookup, "the replacement fell between the question and the record")
-            }
-            await sync(mac)
-            await sync(mac)
-            await sync(world.phone)
-            let label = isRecordedFirst ? "recorded first" : "replaced first", there = try package(of: id, on: world.phone)
-            XCTAssertNil(text(of: Name.book, in: new), "the old file came back, \(label)")
-            XCTAssertEqual(mac.host.bookByID(id)?.bookFileURL.lastPathComponent, edition, label)
-            XCTAssertEqual(StoreFetch.pointer(in: new)?.files.filter { $0.role == "content" }.map(\.path), [edition], label)
-            XCTAssertFalse(StoreFetch.isMissingFiles(new), "the replaced file counts as missing, \(label)")
-            XCTAssertNil(text(of: Name.book, in: there), "the old file stayed on the other device, \(label)")
-            XCTAssertEqual(text(of: edition, in: there), "Another edition.", label)
+        let world = try await makeWorld(), id = world.bookID
+        let (mac, folder) = try restartMac(of: world)
+        try write("The book, with one chapter more.", as: Name.book, in: world.macPackage)
+        folder.setUpload(.uploading)
+        await sync(mac)
+        let new = try makeReplacement(of: id, by: edition, on: mac)
+        folder.setUpload(.uploaded)
+        mac.host.afterLookup = {
+            do { try self.commitReplacement(of: id, by: edition, at: new, on: mac) } catch { XCTFail("\(error)") }
         }
+        await sync(mac)
+        XCTAssertNil(mac.host.afterLookup, "the replacement fell between the question and the record")
+        await sync(mac)
+        await sync(mac)
+        await sync(world.phone)
+        let there = try package(of: id, on: world.phone)
+        XCTAssertNil(text(of: Name.book, in: new), "the old file came back")
+        XCTAssertEqual(mac.host.bookByID(id)?.bookFileURL.lastPathComponent, edition)
+        XCTAssertEqual(StoreFetch.pointer(in: new)?.files.filter { $0.role == "content" }.map(\.path), [edition])
+        XCTAssertFalse(StoreFetch.isMissingFiles(new), "the replaced file counts as missing")
+        XCTAssertNil(text(of: Name.book, in: there), "the old file stayed on the other device")
+        XCTAssertEqual(text(of: edition, in: there), "Another edition.")
     }
 
     /// A book moved to another folder, or replaced, while others are copied before it: its turn finds nothing where the

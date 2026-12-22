@@ -516,6 +516,9 @@ enum DuplicateReplacement {
         /// The names at the top of the new package before anything was
         /// carried into it.
         let namesBefore: Set<String>
+        /// The sync version the old package named when its files were checked, which the new one names now; nil for a book
+        /// never sent, and with sync off.
+        fileprivate let version: String?
         /// Additions below folders the new import already had.
         fileprivate let originalAdditions: [String]
         /// The files the re-read wrote, and the import's original record
@@ -528,6 +531,13 @@ enum DuplicateReplacement {
         /// Capture that write before the marker or index can fail.
         mutating func noteRecordWritten(_ bytes: Data) {
             committedRecordDigest = FingerprintHasher.md5.digestOfData(bytes)
+        }
+
+        /// Whether the package of `existing` still names the version that was handed on. Another device's can have come in
+        /// since, with files nobody checked. Or this device's own was recorded: under the version before it, the next sync
+        /// would bring the old files back, and under none the new ones would never go up (B173).
+        func isCurrent(for existing: Book) -> Bool {
+            !SyncActivity.isOn || StoreFetch.storedPointer(in: existing.tmbDirectory)?.manifest == version
         }
 
         /// Puts the new package back as its import published it, as a
@@ -712,6 +722,7 @@ enum DuplicateReplacement {
             publishedAt: publishedAt,
             movedTo: movedTo,
             namesBefore: namesBefore,
+            version: carried.pointer?.manifest,
             originalAdditions: originalAdditions,
             copyReadAgain: readAgain,
             originalRecord: originalRecord
