@@ -50,7 +50,6 @@ A device that still has one can also bring back an earlier place in a book.
 - Books that you add together tell in one alert what their imports could not do.
 - Add from URL reads TTML and SSML files that a server sends as plain XML.
 - A picture alone in a table cell is kept and can be described, and DAISY 3 books no longer read some pictures aloud as code.
-- Same ISBN finds books whose ISBN is written with "urn:isbn:" or with hyphens.
 - A book [exported as an EPUB](exporting-books.md#pictures-in-an-epub) keeps its pictures when it came from an EPUB or a newer Kindle book (.azw3).
   They bring their alternative text, or the description from Describe Pictures.
   A picture that can't be kept leaves its words in the text, and the end of the export names it.
@@ -125,6 +124,16 @@ A device that still has one can also bring back an earlier place in a book.
 - On the iPhone, Command-Delete and the other keys for a row no longer act on the book you left last while VoiceOver is on Back, the title or a heading.
 - On the iPhone, Command-Delete on a downloaded episode's or article's row asks, then deletes its download, as on the Mac.
 
+### Finding and removing duplicate books
+
+- [Find Duplicate Books](settings-storage.md#removing-the-copies-you-select) deletes nothing when a sync has taken the copy you meant to keep, or changed its file, since the scan.
+  You hear "The library changed. Check your selection and try again."
+  Before, the last copy could be deleted without a word.
+- Same ISBN also finds synced EPUBs you haven't opened on this device, and books whose ISBN is written with "urn:isbn:" or with hyphens.
+  It says how many books it skipped because their files are in the cloud.
+- On the iPhone, with sync on, the questions before you remove books now say that they are also deleted on your other devices, not on the Mac alone.
+- On the Mac, you hear what Find Duplicate Books did once its question has closed, so the closing can't cut the words off.
+
 ### Transcripts and imports on the iPhone
 
 - [Clean Up Transcript (Experimental)…](transcribing.md#clean-up-transcript-experimental) corrects a transcribed audiobook's transcript by your own rules, as on the Mac.
@@ -184,10 +193,6 @@ A device that still has one can also bring back an earlier place in a book.
 - A book's folder that can't be read, or a version that an older TextMouth sent without the book's files, no longer deletes them from your devices.
 - Replace Existing reaches your other devices even when the new file has the old one's name, size and date, or a name that starts with `content.md.`.
 - Loading a book again just as its download ends no longer downloads it twice or fails offline.
-- Find Duplicate Books deletes nothing from a group when a sync has just taken away the copy you were keeping.
-  With the Mac's confirmation off, it could delete the last copy.
-- While sync is on, the iPhone's questions before it removes books name all your other devices, not only the Mac.
-- Same ISBN also compares synced EPUBs that you never opened on the device, and says how many books in the cloud it left out.
 - Compare Libraries says when it couldn't read some books of a copy.
 
 ## 0.6.10 (December 21, 2026)

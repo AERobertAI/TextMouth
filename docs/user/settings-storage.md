@@ -94,7 +94,7 @@ Before the first scan, the sheet says "Check the criteria above, then Scan for D
 <!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; status: incomplete; issues: FU86; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
 
 The books you check, on every page, are moved to the Trash or deleted together, as Removal Behavior says, after asking when it says to.
-The Mac's button for it is there from the first scan on, dimmed while no book is checked.
+The Mac's button for it comes with a scan's results, and is dimmed while no book is checked.
 On the Mac with confirmation off, the selected books go at once, even if you checked every copy.
 When TextMouth asks, the question begins with any group in which you checked every book, as in "You selected every book in the group “Atlas”, so none of them stays in your library."
 While sync is on, it also says "Sync is on, so what you remove here is also deleted on your other devices."
