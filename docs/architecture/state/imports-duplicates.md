@@ -126,9 +126,10 @@ Who may write it: LibraryViewModel.replaceExisting(with:of:), which answerImport
 It finds the library's copy that matches now (duplicateMatch(for:)), which an earlier answer may have changed since the question arose, and adds the new copy as Keep Both does (keep(_:of:)) when none matches.
 It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
 - while another operation holds the library's storage work (StorageBoundary.shared.heldFor: .storageBusy, as a folder edit does while it moves packages off the main thread, when the replacement would carry nothing from a package moved meanwhile and write its record into the old package's new place);
-- while the copy is open in a reader, being transcribed, or being exported, the uses a deletion of a feed's download refuses (.inUse, FeedBookUse.refusal(of:doing:retry:), whose clause names the action);
+- while the copy is being transcribed or exported, uses a deletion of a feed's download refuses too (.inUse, FeedBookUse.refusal(of:doing:retry:), whose clause names the action);
 - while its audio is edited in the audio editor or saved from it (.audioBeingEdited, AudioEditActivity.isBeingEdited);
-- while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:), and is asked last, since a re-read ends by itself in a moment);
+- while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:));
+- while it is open in a reader (.inUse again), asked last of what the library knows: the iPhone, where nothing on screen closes a played book, closes its reader once nothing else refuses, and the place is saved (`refusalOnceReaderCloses(of:)`, B192);
 - and when the old package or a file carried over is only in the cloud (.filesInCloud), which a replacement never downloads.
   While sync is on, `OldPackage.pointerForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
   Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.
