@@ -48,13 +48,22 @@ package final class SheetCellMap: Sendable {
 
     /// The map to `content`, the text of a reading that kept the rows `kept`
     /// and that names the columns or not, as `namesColumns` says. Every row
-    /// is a line of the text, in the order they were read.
+    /// is a line of the text, in the order they were read, but for one of
+    /// nothing but zero-width spaces where the text begins or ends.
     /// - Throws: `Refusal.rowMissing` when one is not.
     package init(of kept: [SheetRow], in content: DocumentContent, namesColumns: Bool) throws {
-        var remaining = kept[...]
+        /// Whether a text that begins or ends with `row` holds nothing of it,
+        /// once its ends are trimmed. Such a row has no place to carry, and
+        /// at the beginning it comes before the names, so it reads alike.
+        func isTrimmedAway(_ row: SheetRow) -> Bool { Self.trimmed(namesColumns ? row.named : row.alone).isEmpty }
+
+        var remaining = kept.drop(while: isTrimmedAway)
         var rows: [[PlacedRow]] = []
         var chapters: [Chapter] = []
         for chapter in content.chapters {
+            // Where a heading begins there is no row, even if its sheet's
+            // first row says the same.
+            let headingStarts = Set(chapter.headings.map(\.characterOffset))
             var placed: [PlacedRow] = []
             var text = ""
             var alone = 0
@@ -66,10 +75,12 @@ package final class SheetCellMap: Sendable {
                     named += 1
                 }
                 let words = String(Substring(line))
-                // A heading or a notice reads alike both ways. One that reads
-                // as the next row does is harmless: only the first row of a
-                // sheet can follow either, and it reads alike both ways too.
-                guard let row = remaining.first, let other = Self.otherLine(of: row, readAs: words, naming: namesColumns) else {
+                // Whatever else is not a row, as a notice is not, reads alike
+                // both ways. One that reads as the next row does is harmless:
+                // only the first row of a sheet can follow it, and that one
+                // reads alike both ways too.
+                guard !headingStarts.contains(namesColumns ? named : alone), let row = remaining.first,
+                      let other = Self.otherLine(of: row, readAs: words, naming: namesColumns) else {
                     text += words
                     alone += words.utf16Length
                     named += words.utf16Length
@@ -88,9 +99,10 @@ package final class SheetCellMap: Sendable {
                 )
             }
             rows.append(placed)
-            chapters.append(Chapter(title: chapter.title, text: text, headings: headings))
+            // A last row that is seen in this text alone leaves an empty line.
+            chapters.append(Chapter(title: chapter.title, text: Self.trimmed(text), headings: headings))
         }
-        guard remaining.isEmpty else { throw Refusal.rowMissing }
+        guard remaining.allSatisfy(isTrimmedAway) else { throw Refusal.rowMissing }
         self.rows = rows
         self.namesColumns = namesColumns
         former = DocumentContent(title: content.title, author: content.author, chapters: chapters)
@@ -98,15 +110,19 @@ package final class SheetCellMap: Sendable {
 
     /// The line `row` reads as in the text without names, for a text that
     /// names the columns, or in the one with them, for one that doesn't, when
-    /// `words` is its line in this text; nil when it isn't. A reader trims
-    /// the ends of a text, and of a zero-width space a cell begins or ends
-    /// with, so such a row is known by what is left of it.
+    /// `words` is its line in this text; nil when it isn't, as the empty line
+    /// before a row never is. A row at one of the text's ends is known by
+    /// what its trimming left.
     private static func otherLine(of row: SheetRow, readAs words: String, naming namesColumns: Bool) -> String? {
+        guard !words.isEmpty else { return nil }
         let (line, other) = namesColumns ? (row.named, row.alone) : (row.alone, row.named)
         if words == line { return other }
-        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        return words == trimmed ? other.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        return words == trimmed(line) ? trimmed(other) : nil
     }
+
+    /// `line` as a reader leaves it at an end of a text: without the white
+    /// space, and the zero-width spaces, it begins and ends with.
+    private static func trimmed(_ line: String) -> String { line.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Where the place `offset` UTF-16 units into chapter `chapter` of
     /// `former` stands in the new text: in the same row, as `SheetRow` carries
