@@ -200,6 +200,21 @@ final class BrailleEbaeFixesTests: XCTestCase {
         try assertUnchanged([("7-PLETE7", "(complete)"), ("8,-E1", "\"Come,"), ("^W--^W", "word -- word"), ("7^W7--^W", "(word) -- word")])
     }
 
+    /// The signs of money alone have dot 4 before them (the manual, 13.1b and
+    /// 13.1e); liblouis read "the £" as "the `like". Beside a letter ⠈ is that
+    /// letter's accent.
+    func testSignsOfMoneyAlone() throws {
+        for table in [contracted, uncontracted] {
+            let samples = [
+                ("@L", "£"), ("7@L7", "(£)"), ("@L'S", "£'s"), ("@L1", "£,"), (",,US@L", "US£"), (",,US@4", "US$"), ("@Y", "¥"), ("8@C0", "\"¢\""),
+                ("CAF@E", "cafè"), ("@A LA", "à la"), (",@C", "ç"),
+            ]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+        XCTAssertEqual(try read(",! ,,US@4 &! @L FELL", contracted).text, "The US$ and the £ fell")
+        XCTAssertEqual(try read(",PAWE@L", contracted).text, try read(",PAWE@L", contracted, liblouisAlone: true).text)
+    }
+
     // MARK: - Still and St.
 
     /// ⠌⠲ read "St." always. It reads "Still." unless a capital sign and a

@@ -1493,7 +1493,8 @@ static const struct {
 		{D2 | D5, ':'},
 		{D4 | D6, '.'},
 		{D3 | D4, '/'},
-		/* Symbols that braille writes as letters (`symbol_beside_number`). */
+		/* Symbols that braille writes as letters (`symbol_beside_number`,
+		   `is_lone_symbol`). */
 		{D1 | D2 | D3, 0x00A3},           /* £ */
 		{D1 | D5, 0x20AC},                /* € */
 		{D1 | D4, 0x00A2},                /* ¢ */
@@ -1742,6 +1743,22 @@ symbol_beside_number(const widechar *cells, int i, int end, int after_number, in
 	return cell | OWN_DOTS;
 }
 
+/*
+ * Whether a sign of money that stands alone is at `cells[i]`, after the
+ * letters of `part`: £ ⠈⠇, "the £ fell" (the manual, 13.1e), ¢ ⠈⠉, or ¥ ⠈⠽
+ * (13.1b). Beside other letters ⠈ is the accent of the one after it, as in
+ * "Paweł" ⠠⠏⠁⠺⠑⠈⠇, but not after an abbreviation in capitals, "US£" ⠠⠠⠥⠎⠈⠇.
+ * € is left out, since it is also the "è" that stands alone in Italian.
+ */
+static int
+is_lone_symbol(const word_part *part, const widechar *cells, int start, int i, int end) {
+	int is_symbol = i + 1 < end && cells[i] == CELL_4 &&
+			(cells[i + 1] == letter_cell('l') || cells[i + 1] == letter_cell('c') || cells[i + 1] == letter_cell('y'));
+	int is_capital = i > start && (cells[i - 1] == CELL_6 || cells[i - 1] == CELL_56);
+	int in_capitals = i - start > 2 && cells[start] == CELL_6 && cells[start + 1] == CELL_6;
+	return is_symbol && !is_capital && (part->letters == 0 || in_capitals) && (i + 2 == end || is_trailing_mark(cells[i + 2]));
+}
+
 /* What `sign_numbers` has seen of the numbers in a word: where the last one
    ended, or -1, and the marks after it, or after letters, and whether a round
    bracket is open, 2 for one beside a number, and a square one. */
@@ -1952,6 +1969,10 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 		/* ⠇ is £ only where nothing says that it is a letter. */
 		if (cells[i] == CELL_4 || (part.letters == 0 && !part.letter_sign && !(i > start && cells[i - 1] == CELL_6)))
 			symbol = symbol_beside_number(cells, i, end, i == numbers.number_end, &length);
+		if (symbol == 0 && is_lone_symbol(&part, cells, start, i, end)) {
+			symbol = cells[i + 1] | OWN_DOTS;
+			length = 2;
+		}
 		if (symbol == 0) {
 			symbol = mark_inside_word(cells, start, i, end, &part, contracted, &numbers);
 			if (symbol != 0) {
