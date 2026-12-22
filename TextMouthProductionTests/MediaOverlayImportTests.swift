@@ -142,6 +142,22 @@ final class MediaOverlayImportTests: XCTestCase {
         )
     }
 
+    /// A phrase that ends past its file's end is heard to that end, as the
+    /// standard asks, and the next file's phrases are left as they are.
+    func testAPhraseMayEndPastItsFilesEnd() throws {
+        var fixture = narratedBook(Document("one", "<p id=\"a\">To the end.</p><p id=\"b\">Then on.</p>", pars: [
+            Par("one.xhtml#a", 1, 30, audio: "a.wav"), Par("one.xhtml#b", 0, 2, audio: "b.wav"),
+        ]))
+        fixture.audio = ["a.wav": Self.silence, "b.wav": Self.silence]
+
+        let imported = try importBook(fixture.write(in: self))
+
+        XCTAssertNil(imported.notice)
+        XCTAssertEqual(sentences(of: imported.book), ["a.wav 1000-4000 To the end.", "b.wav 0-2000 Then on."])
+        let index = try XCTUnwrap(BookInfo.load(from: imported.book.tmbDirectory).contentIndex)
+        XCTAssertEqual(index.restoredAudioSegments()?.flatMap(\.clips).map(\.endTime), [4, 2])
+    }
+
     /// A picture book whose narration reads no words is an audiobook without
     /// a transcript.
     func testANarrationOfPicturesHasNoTranscript() throws {

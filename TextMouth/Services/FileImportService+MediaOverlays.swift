@@ -131,15 +131,45 @@ extension FileImportService {
         // A Cancel pressed by now stops the import after this book.
         let cancellation = ImportCancellation.current.flatMap { $0.isCancelled ? nil : $0 }
         var imported = try ImportCancellation.$current.withValue(cancellation) {
-            try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
-                try NarrationTranscript.attach(narration, to: book, index: index)
-            })
+            let publish = { (run: inout ImportRun) in
+                try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
+                    try NarrationTranscript.attach(narration, to: book, index: index)
+                })
+            }
+            do {
+                return try publish(&run)
+            } catch AudioParseError.sectionEndsPastEnd(_, let file, _, _) {
+                DiagnosticLog.event(.import, "EPUB_NARRATION: \(metadata.title): a clip ends past the end of \(file)")
+                try endClipsWithTheirFiles(in: audioDirectory)
+                return try publish(&run)
+            }
         }
         // The EPUB alone still holds the pictures, the layout, and whatever
         // the narration leaves out.
         imported.tookOnlyPartOfOriginal = true
         imported.isFromWeb = epub.web != nil
         return imported
+    }
+
+    /// Lets each clip of the manifest in `audioDirectory` that ends past its
+    /// file's end play to that end, as the standard asks of a reader (EPUB
+    /// Reading Systems 3.3, section 9.2.2). The files are measured only for a
+    /// book that needs it, once its audio is converted.
+    private static func endClipsWithTheirFiles(in audioDirectory: URL) throws {
+        guard let found = AudioManifest.read(inAudioFolder: audioDirectory) else { return }
+        var manifest = found.manifest
+        var lengths: [String: TimeInterval] = [:]
+        manifest.segments = try manifest.segments?.map { section in
+            try section.mappingClips { clip in
+                let file = audioDirectory.appendingPathComponent(clip.file)
+                let length = try lengths[clip.file] ?? TranscriptionPlan.duration(ofAudioFileAt: file)
+                lengths[clip.file] = length
+                var ended = clip
+                if clip.endTime > length { ended.endTime = 0 }
+                return ended
+            }
+        }
+        try BookManifestFile.encoded(manifest).write(to: found.location.url)
     }
 }
 
