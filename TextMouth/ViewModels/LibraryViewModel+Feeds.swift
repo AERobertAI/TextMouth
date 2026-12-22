@@ -291,6 +291,14 @@ extension LibraryViewModel: FeedLibraryHost {
         feedBookUses.first { $0.bookIDs.contains(bookID) }?.use
     }
 
+    /// The work that holds the book `bookID` now, a transcription or an
+    /// export of it, whether or not a reader has it open too; nil when
+    /// neither does. A command that closes the book's reader asks this
+    /// before it closes anything (B192).
+    func feedBookWork(on bookID: UUID) -> FeedBookUse? {
+        feedBookUses.first { $0.use != .openInReader && $0.bookIDs.contains(bookID) }?.use
+    }
+
     /// Readies the downloads `books` for a deletion (B184). A transcription
     /// or an export of any of them refuses it first, with every reader left
     /// open. Then the listener's own deletion closes their readers through

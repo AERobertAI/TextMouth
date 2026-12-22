@@ -387,13 +387,18 @@ final class LibraryViewModel: ObservableObject {
         NotificationCenter.default.post(name: .openBookWindow, object: bookID)
     }
     /// Closes the reader that has a book open, if one has, before the book's
-    /// files are deleted. The iPhone's one session sets it
-    /// (`PhoneSession.closeBook(id:)`), and its app has the reader's screen
-    /// left too (`PhoneAppModel.closeReader(ofBook:)`): a deleted book would
-    /// otherwise play on behind the Library, with no row left to stop it
-    /// from. The Mac's readers are windows, which stay until they are closed,
-    /// so there it does nothing.
+    /// files are deleted, taken off this device, or replaced. The iPhone's
+    /// one session sets it (`PhoneSession.closeBook(id:)`), and its app has
+    /// the reader's screen left too (`PhoneAppModel.closeReader(ofBook:)`): a
+    /// deleted book would otherwise play on behind the Library, with no row
+    /// left to stop it from. The Mac's readers are windows, which stay until
+    /// they are closed, so there it does nothing.
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
+    /// Whether `readerCloser` closes readers, as the iPhone's session has it.
+    /// A command that works for a while before it needs a book closed asks
+    /// this first: where nothing would close the reader, on the Mac, an open
+    /// book refuses the command at once (B192).
+    var closesReaders = false
     /// The book that plays now and that deleting it would stop, since
     /// `readerCloser` closes its reader: the iPhone's session sets this too
     /// (`PhoneSession.playingBookID`), for the question before a deletion
