@@ -681,16 +681,26 @@ package enum DAISYAudioConverter {
     /// phrase. A clip that plays to the end of its file continues into
     /// nothing. With a `pause`, in seconds, a clip that starts no more than
     /// that after the one before it ends continues it too, and the pause
-    /// between them is heard.
+    /// between them is heard; and so does one that starts as shortly before
+    /// that end and plays on past it, and what the two share is heard once.
     package static func joiningContinuousClips(
         _ clips: [DAISYPlaybackSequence.Clip], acrossPausesUpTo pause: TimeInterval = 0
     ) -> [DAISYPlaybackSequence.Clip] {
+        let longest = max(continuityTolerance, pause)
+        /// The longest overlap `clip` may have with `last` and continue it:
+        /// more than the tolerance only when all of it was heard in `last`,
+        /// and `clip` plays on past it.
+        func longestOverlap(of clip: DAISYPlaybackSequence.Clip, with last: DAISYPlaybackSequence.Clip) -> TimeInterval {
+            let playsOn = clip.endTime == 0 || clip.endTime > last.endTime
+            return playsOn && clip.startTime >= last.startTime ? longest : continuityTolerance
+        }
+
         var joined: [DAISYPlaybackSequence.Clip] = []
         for clip in clips {
             if var last = joined.last,
                last.audioPath == clip.audioPath,
                last.endTime != 0,
-               (-continuityTolerance...max(continuityTolerance, pause)).contains(clip.startTime - last.endTime) {
+               (-longestOverlap(of: clip, with: last)...longest).contains(clip.startTime - last.endTime) {
                 last.endTime = clip.endTime
                 joined[joined.count - 1] = last
             } else {

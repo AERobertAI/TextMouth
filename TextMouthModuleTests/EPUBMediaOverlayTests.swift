@@ -255,6 +255,18 @@ final class EPUBMediaOverlayTests: XCTestCase {
         ]])
     }
 
+    /// Two phrases that share a moment of the recording, as hand-made
+    /// overlays do, are heard as one, with that moment once. A phrase that
+    /// reads words again, or that begins before what was heard, is played as
+    /// the overlay says.
+    func testPhrasesThatOverlapAreHeardOnce() throws {
+        let times: [(Double, Double)] = [(10, 12.1), (12, 14), (13, 13.5), (12.5, 15), (12.6, 16)]
+        let narration = try narration("<p id=\"a\">Words</p>", times.map { Par("one.xhtml#a", $0, $1) })
+        XCTAssertEqual(narration.sections.map { $0.clips.map { "\($0.startTime)-\($0.endTime)" } }, [
+            ["10.0-14.0", "13.0-13.5", "12.5-15.0", "12.6-16.0"],
+        ])
+    }
+
     /// A clip that plays nothing, or audio the book doesn't hold, is passed
     /// over, and the words it reads count as left out.
     func testAudioTheBookLacksIsPassedOver() throws {
