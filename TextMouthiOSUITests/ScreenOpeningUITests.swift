@@ -14,7 +14,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         assertStaysOpen(shortcuts, in: app)
 
         let row = button(beginning: "Skip Forward", in: app)
-        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
+        try swipe(to: row, towardTheEnd: true, in: app)
         let command = app.navigationBars["Skip Forward"]
         tap(row, until: command, in: app, what: "the row of Skip Forward")
         assertStaysOpen(command, in: app)

@@ -74,7 +74,7 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
         let row = app.buttons["Leading articles"]
-        try swipeThroughSettings(of: app) { row.exists && row.isHittable }
+        try swipeSettings(to: row, in: app)
         try checkChoice(
             "Leading articles", from: "Part of the Title", to: "Ignored When Typing and Sorting",
             in: app, service: service, record: record
@@ -104,7 +104,7 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         tap(format, until: row, in: app, what: "Format")
         tap(row, until: list, in: app, what: name)
         let choice = app.buttons["CSV"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { choice.exists && choice.isHittable }
+        try swipe(to: choice, towardTheEnd: true, in: app)
         choice.tap()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "The list stayed open after a choice")
         try waitForValue("CSV", of: row, in: app)

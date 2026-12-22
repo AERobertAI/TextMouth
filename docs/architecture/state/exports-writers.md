@@ -167,6 +167,7 @@ liblouis breaks some rules of American (EBAE) and British braille, so the helper
   After a hyphen or a slash each code's own rules say which letters have it, as in "300-cab" but not in "40-acre"; the file's comments cite them.
 - The pound sign in American braille: liblouis writes the number sign for it.
 - The marks . , ; : ! ? inside a word in American braille: each has its own cell, as in "a.m." and "p.12", where liblouis writes those of computer braille or a decimal point.
+  A mark that begins a word, after a dash, a hyphen or a slash too, stays as liblouis writes it: its own cell would read as "dis" there.
   A web address keeps computer braille.
 
 ### Braille layout and options
