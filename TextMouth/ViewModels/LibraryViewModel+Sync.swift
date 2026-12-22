@@ -626,10 +626,7 @@ extension LibraryViewModel: SyncLibraryHost {
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
         updateBook(id: bookID) { row in
             if outcome.changedContent {
-                row.format = content.format
-                if checksumIsFree, !content.md5Hash.isEmpty { row.md5Hash = content.md5Hash }
-                if let words = content.totalWordCount { row.totalWordCount = words }
-                if let duration = content.audioDuration { row.audioDuration = duration }
+                row.takeFiles(of: content, checksumIsFree: checksumIsFree)
                 if let path { row.filePath = path }
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
