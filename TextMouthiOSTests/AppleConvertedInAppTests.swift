@@ -126,12 +126,19 @@ final class AppleConvertedInAppTests: XCTestCase {
         static let silence = Track(entry: MPEG4TestFile.sound("sowt", rate: 24_000), rate: 24_000, sample: [0, 0], count: 24_000, frames: 1)
     }
 
-    /// "Track.m4a" in a new folder: a movie of `tracks`, titled "Slipway"
-    /// and with a Nero list of `chapters`, each track in one chunk before the
-    /// movie box, so the reader must find the index at the file's end. The
-    /// app's FFmpeg has no muxer, so the boxes are written by hand, as
-    /// AppleConvertedSamples does for CAF. No Apple reader is given the file.
-    private func movie(_ tracks: Track..., chapters: [(title: String, start: Double)] = []) throws -> URL {
+    /// The title "Slipway" as QuickTime writes it, and as iTunes does.
+    private static let quickTimeTitle = MPEG4TestFile.quickTimeText("©nam", "Slipway")
+    private static let iTunesTitle = MPEG4TestFile.iTunesList([MPEG4TestFile.iTunesTag("©nam", "Slipway")])
+
+    /// "Track.m4a" in a new folder: a movie of `tracks`, with `title` and a
+    /// Nero list of `chapters`, each track in one chunk before the movie
+    /// box, so the reader must find the index at the file's end. The app's
+    /// FFmpeg has no muxer, so the boxes are written by hand, as
+    /// AppleConvertedSamples does for CAF. No Apple reader is given a file
+    /// that holds Opus.
+    private func movie(
+        _ tracks: Track..., title: [UInt8] = quickTimeTitle, chapters: [(title: String, start: Double)] = []
+    ) throws -> URL {
         var sound: [UInt8] = []
         var boxes: [UInt8] = []
         for (index, track) in tracks.enumerated() {
@@ -143,7 +150,7 @@ final class AppleConvertedInAppTests: XCTestCase {
             boxes += MPEG4TestFile.track(id: UInt32(index + 1), media: media)
             sound += Array(repeating: track.sample, count: Int(track.count)).joined()
         }
-        let tags = MPEG4TestFile.userData(chapters: chapters, MPEG4TestFile.box("©nam", [0, 7, 0, 0], Array("Slipway".utf8)))
+        let tags = MPEG4TestFile.userData(chapters: chapters, title)
         let header = MPEG4TestFile.box("moov", MPEG4TestFile.movieHeader(nextTrack: UInt32(tracks.count + 1)), boxes, tags)
         let bytes = MPEG4TestFile.fileType() + MPEG4TestFile.box("mdat", sound) + header
         return try AppleConvertedSamples.write(bytes, named: "Track.m4a", in: makeSandboxDirectory("mpeg4-track"))
@@ -184,14 +191,18 @@ final class AppleConvertedInAppTests: XCTestCase {
         try checkConverted(source, to: "aac")
     }
 
-    /// AC-3 in an .m4a has no raw AC-3 sync word at the start.
+    /// AC-3 in an .m4a has no raw AC-3 sync word at the start. The book
+    /// keeps the file's title, in either form.
     func testAC3InM4AImportsAsAAC() throws {
-        try checkConverted(movie(.coded(opus: false, sound(opus: false))), to: "aac")
+        for title in [Self.quickTimeTitle, Self.iTunesTitle] {
+            try checkConverted(movie(.coded(opus: false, sound(opus: false)), title: title), to: "aac")
+        }
     }
 
-    /// PCM in an .m4a becomes Apple Lossless, as on the Mac (FU69).
+    /// PCM in an .m4a becomes Apple Lossless, as on the Mac (FU69), and the
+    /// book keeps the file's title, in either form.
     func testPCMInM4AImportsAsAppleLossless() throws {
-        try checkConverted(movie(.silence), to: "alac")
+        for title in [Self.quickTimeTitle, Self.iTunesTitle] { try checkConverted(movie(.silence, title: title), to: "alac") }
     }
 
     /// A movie with Opus in its second track is converted for it, and the

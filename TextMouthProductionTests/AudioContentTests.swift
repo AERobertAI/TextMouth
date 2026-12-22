@@ -385,8 +385,7 @@ final class AudioContentTests: XCTestCase {
     /// reader takes its title, author, and length from its own bytes.
     func testAnMPEG4FileWithOpusInAnyTrackIsConvertedAndNeverOpened() async throws {
         let aac = MPEG4TestFile.mp4a()
-        let named = MPEG4TestFile.box("udta", MPEG4TestFile.box("©nam", [0, 7, 0, 0], Array("Slipway".utf8)),
-                                      MPEG4TestFile.box("©ART", [0, 9, 0, 0], Array("A. Reader".utf8)))
+        let named = MPEG4TestFile.box("udta", MPEG4TestFile.quickTimeText("©nam", "Slipway"), MPEG4TestFile.quickTimeText("©ART", "A. Reader"))
         let saysAAC = try standInAfinfo(codec: "aac ")
         for (track, other) in [("opus", MPEG4TestFile.opus()), ("vorbis", MPEG4TestFile.mp4a(object: 0xDD))] {
             for name in ["\(track).m4a", "\(track).m4b", "\(track).mp4", "\(track).mov"] {
@@ -399,6 +398,29 @@ final class AudioContentTests: XCTestCase {
                 let tags = await AudioPlaybackService.extractFullMetadata(from: file)
                 XCTAssertEqual([tags.title, tags.artist, tags.duration, tags.fileFormat],
                                ["Slipway", "A. Reader", "1:02", file.pathExtension.uppercased()], name)
+            }
+        }
+    }
+
+    /// An MPEG-4 file that AVFoundation opens keeps its title, author, album,
+    /// genre, and year in each form they are written in: iTunes' list, whose
+    /// genre and year AVFoundation leaves out, and QuickTime's texts, which
+    /// it leaves out in a file of MPEG-4's own brand. The import converts
+    /// AC-3 and PCM into a file without tags, so they are read now or lost.
+    func testAnMPEG4FilesTagsAreReadInEachFormTheyAreWrittenIn() async throws {
+        typealias File = MPEG4TestFile
+        let values = [("©nam", "Slipway"), ("©ART", "A. Reader"), ("©alb", "Tides"), ("©gen", "Drama"), ("©day", "2011")]
+        let forms = [
+            ("iTunes", File.iTunesList(values.map { File.iTunesTag($0.0, $0.1) })),
+            ("QuickTime", values.flatMap { File.quickTimeText($0.0, $0.1) }),
+        ]
+        for (codec, sound) in [("AAC", File.mp4a()), ("AC-3", File.sound("ac-3")), ("PCM", File.sound("sowt"))] {
+            for (form, tags) in forms {
+                let file = folder.appendingPathComponent("\(codec), \(form).m4a")
+                try Data(File.fileType() + File.movie([sound], rest: File.box("udta", tags))).write(to: file)
+                XCTAssertNotNil(AudioPlaybackService.metadataAsset(for: file), file.lastPathComponent)
+                let read = await AudioPlaybackService.extractFullMetadata(from: file)
+                XCTAssertEqual([read.title, read.artist, read.album, read.genre, read.year], values.map { $0.1 }, file.lastPathComponent)
             }
         }
     }
