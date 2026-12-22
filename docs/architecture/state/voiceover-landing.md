@@ -66,3 +66,34 @@ A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into 
 Closing Add to Library asks for its button only if that button opened the sheet, nothing was chosen in it, the Library still shows, and no alert or question waits (FR109).
 Another sheet that a shortcut opened while VoiceOver was on that button returns it nowhere (`PhoneLibraryFocus.sheetReturn`).
 The audio editor's Filter sheet has a target only on the Mac, so iOS chooses where to start on the iPhone.
+
+## Lists with very many rows
+<!-- id: reader-long-lists; keys: B221, B222, LongList, thousands of headings, freeze with VoiceOver, updateFocusResponder, rows VoiceOver is given, LazyVStack; src: TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouthProductionTests/LongListTests.swift -->
+
+On the Mac, the Headings, Bookmarks and Search in Book sheets keep all their rows alive in a VStack while the rows hold at most 250 controls together, and show a LongList beyond that (LongListRule).
+At an accessibility client's first question, SwiftUI makes an element for every row it keeps, and for each control it searches the whole window for the keyboard's focus (AccessibilityNode.updateFocusResponder).
+So the time grows with the square of the rows: 2,912 headings took 66 seconds, and 400 bookmarks of three buttons each 4.9.
+A LazyVStack is no cure, since VoiceOver loses its place with each row that leaves the view, nor is a List, a table to VoiceOver.
+
+A LongList draws only the rows in view, all of one height.
+LongListElementsView has a light LongListElement for every row, kept by the row's ID for as long as the row is listed, which makes its words when first asked.
+VoiceOver is given the elements of 100 rows to each side of the one it is on, of the rows in view, and of the list's first and last row, so that a jump to either end arrives (LongListRule.rowsGiven).
+It gets more before it comes to the last of them, and the list scrolls to the row it comes to: the app hears each landing (VoiceOverLanding).
+VoiceOver isn't told of more rows, as it would ask about each of them at once; it finds them as it goes on.
+So its Item Chooser and its search know those rows alone, while the list's rotor goes through all of them.
+
+VoiceOver lands in the list as in any sheet: the landing row's button carries voiceOverFocusID, and as it opens the list scrolls that row to its middle.
+A later request, as after a Delete, leaves the list where it is, so that the next bookmark comes under the pointer.
+On its way there it has ten rows to each side, and the others a second after its landing (LongListRule.arrivalReach).
+VoiceOver asks about every row it has before it lands and again as it begins to speak: with 3,000 rows it landed after 6.5 seconds, and with 203 the second round broke off what it said.
+The keyboard has the list as one stop, the view behind the rows takes its keys, and it comes in at the row VoiceOver is on.
+Return and Space press that row, or the button beside it that VoiceOver is on, and Control-Return opens its menu from macOS 15 on, the keyboard's own way to those buttons.
+Where the level filter takes the row the list was at, its place is the row before it, the heading that one was under.
+The run loop opens the menu VoiceOver asks for: a menu opened in a block of the main queue holds up all other blocks, speech among them, until a choice is made.
+A window that opens doesn't begin in the list (canBecomeKeyView): AppKit takes a list scrolled far down for the topmost control, and VoiceOver would begin there before the app brings it to its row.
+In the focus bench, with a made-up book of 3,000 headings and 1,000 bookmarks, VoiceOver was on the current heading after 0.7 seconds, or 0.8 from another control than Play, and on the nearest bookmark after 0.5.
+It said each whole, in 16 of 16 openings, and after each of five Deletes it was on the next bookmark 0.6 seconds later (run 51049178711); the list before froze in 6 of 6 openings.
+AppKit's own scrolling to an element (AXScrollToShowDescendant) goes the wrong way for an NSAccessibilityElement on macOS 27.2: it takes the element's place on the screen for one in the scroll view.
+AXScrollToVisible on a row answers that it worked and does nothing (FU101).
+VoiceOver never asked for either in the focus bench.
+The iPhone's sheets are Lists, whose rows are made as they come into view.

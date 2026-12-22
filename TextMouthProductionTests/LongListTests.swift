@@ -461,6 +461,84 @@ final class LongListTests: XCTestCase {
         XCTAssertLessThan(height, BookSearchView.longListRowHeight - 1)
     }
 
+    // MARK: - Rows That Come and Go
+
+    /// Where the row that has the keyboard goes, the keyboard is on the one that took its place, and that one is drawn so:
+    /// Return would press it.
+    func testTheKeyboardsNextRowIsDrawnOnceItsOwnHasGone() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        var (names, drawn) = ((0..<300).map { "Row \($0)" }, String?.none)
+        view.show(bareContents(names, drawn: { drawn = $0 }))
+        XCTAssertTrue(window.makeFirstResponder(view))
+        window.sendEvent(try XCTUnwrap(keyDown(.downArrow, in: window)))
+        XCTAssertEqual(drawn, "Row 1")
+
+        names.remove(at: 1)
+        view.show(bareContents(names, drawn: { drawn = $0 }))
+        XCTAssertEqual(view.keyboardIndex, 1)
+        XCTAssertTrue(waitUntil { drawn == "Row 2" }, "\(drawn ?? "No row") is drawn as having the keyboard")
+    }
+
+    /// Where every row is a new one, as after another search, the keyboard is on none, and Return presses none. The next arrow
+    /// key begins at the first row in view, and the keys go on from there.
+    func testTheKeysGoOnWhereEveryRowIsNew() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        var (pressed, drawn) = ([String](), String?.none)
+        view.show(bareContents((0..<300).map { "First \($0)" }))
+        XCTAssertTrue(window.makeFirstResponder(view))
+        view.show(bareContents((0..<300).map { "Second \($0)" }, pressed: { pressed.append($0) }, drawn: { drawn = $0 }))
+        XCTAssertNil(view.keyboardIndex)
+        for key in [KeyEquivalent.return, .downArrow, .downArrow, .return] {
+            window.sendEvent(try XCTUnwrap(keyDown(key, in: window)))
+        }
+        XCTAssertEqual(pressed, ["Second 1"])
+        XCTAssertEqual(drawn, "Second 1")
+        XCTAssertEqual(window.keysNoViewTook, 0)
+    }
+
+    /// Where a filter takes the row the list was at, the list is at the heading that row was under, and it is still there once
+    /// every row is back: Tab comes in there. Where one row goes, as by a Delete, the next one has its place.
+    func testTheListStaysWhereItWasWhenRowsGo() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        let all = (1...3).flatMap { part in ["Part \(part)"] + (1...99).map { "Page \($0) of part \(part)" } }
+        /// Shows only the rows that `isShown` lets through, and says which one the list is at then.
+        func placeShowing(_ isShown: (String) -> Bool) -> String? {
+            let names = all.filter(isShown)
+            view.show(bareContents(names))
+            return view.place.map { names[$0] }
+        }
+        XCTAssertNil(placeShowing { _ in true })
+        try XCTUnwrap(view.elements.dropFirst(150).first).voiceOverLanded()
+        XCTAssertEqual(placeShowing { _ in true }, "Page 50 of part 2")
+        XCTAssertEqual(placeShowing { $0.hasPrefix("Part") }, "Part 2")
+        XCTAssertEqual(placeShowing { _ in true }, "Part 2")
+        XCTAssertEqual(placeShowing { $0 != "Part 2" }, "Page 1 of part 2")
+
+        // The last row has none after it.
+        XCTAssertEqual(placeShowing { _ in true }, "Page 1 of part 2")
+        try XCTUnwrap(view.elements.last).voiceOverLanded()
+        XCTAssertEqual(placeShowing { $0 != "Page 99 of part 3" }, "Page 98 of part 3")
+    }
+
+    /// A list that is out of its scroll view, as one that is being closed, answers with no row that has gone.
+    func testAListOutOfItsScrollViewHasNoRowThatHasGone() {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        view.show(bareContents((0..<300).map { "Row \($0)" }))
+        XCTAssertEqual(view.givenRows.last, 299)
+        view.removeFromSuperview()
+        view.show(bareContents(["Row 0", "Row 1"]))
+        // Asked only then: without its rows in order, an answer would end the app.
+        if view.givenRows.allSatisfy(view.elements.indices.contains) {
+            XCTAssertEqual(view.accessibilityChildren()?.count, 0)
+        } else {
+            XCTFail("The list has \(view.elements.count) rows and still gives the rows \(Array(view.givenRows))")
+        }
+    }
+
     // MARK: - The Pointer
 
     /// A click on a row presses it, and a click on a picture beside it presses that button.
@@ -489,6 +567,43 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// A click on Delete leaves the list where it is. The next bookmark comes under the pointer, as in a short list, so that a
+    /// second click there deletes that one, and no other that was scrolled there.
+    func testASecondClickOnDeleteDeletesTheNextBookmark() throws {
+        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        defer { reader.close() }
+        try withOpenWindow(BookmarkPanelView(viewModel: reader)) { view in
+            let (place, deleted) = (view.screenFrame(ofRow: 501), reader.bookmarks.dropFirst(501).prefix(2).map(\.id))
+            for count in [999, 998] {
+                try click(at: -LongListElement.sideButtonWidth / 2, inRow: 501, of: view)
+                XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == count }, "\(view.elements.count) rows")
+                settle(view.window?.contentView, seconds: 0.3)
+                XCTAssertEqual(view.screenFrame(ofRow: 501), place, "Another row is under the pointer")
+            }
+            XCTAssertTrue(reader.bookmarks.allSatisfy { !deleted.contains($0.id) })
+        }
+    }
+
+    /// VoiceOver has a row's buttons where they are drawn, also in a language written from right to left, whose rows end at the
+    /// left: a click in the middle of the place it has for Delete deletes the bookmark.
+    func testVoiceOverHasTheButtonsWhereTheyAreDrawn() throws {
+        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        defer { reader.close() }
+        for (direction, count) in [(LayoutDirection.leftToRight, 999), (.rightToLeft, 998)] {
+            try withOpenWindow(BookmarkPanelView(viewModel: reader).environment(\.layoutDirection, direction)) { view in
+                let row = view.screenFrame(ofRow: 501)
+                let element = try XCTUnwrap(view.elements.dropFirst(501).first)
+                let buttons = try XCTUnwrap(element.accessibilityChildren() as? [LongListElement]).map { $0.accessibilityFrame() }
+                XCTAssertEqual(buttons.map(\.width).reduce(0, +), row.width)
+                let deletion = try XCTUnwrap(buttons.last)
+                let isOutermost = direction == .rightToLeft ? deletion.minX == row.minX : deletion.maxX == row.maxX
+                XCTAssertTrue(isOutermost, "\(direction): Delete is at \(deletion), its row at \(row)")
+                try click(at: deletion.midX - row.minX, inRow: 501, of: view)
+                XCTAssertTrue(waitUntil(timeout: 10) { reader.bookmarks.count == count }, "\(direction): \(reader.bookmarks.count) bookmarks")
+            }
+        }
+    }
+
     /// A right click on a row offers the row's commands.
     func testARightClickOffersTheRowsCommands() throws {
         let reader = makeReader(openAt: 1_550, bookmarks: 1_000)
@@ -504,7 +619,105 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// The menu that VoiceOver opens on a row offers the row's commands and does the one chosen, and while it waits for the
+    /// choice the app's other work goes on, such as speech.
+    func testTheMenuVoiceOverOpensHoldsUpNothing() throws {
+        let reader = makeReader()
+        defer { reader.close() }
+        var workWentOn = false
+        let menus = shownMenus(choosing: 1) {
+            var ran = false
+            DispatchQueue.main.async { ran = true }
+            workWentOn = self.waitUntil { ran }
+        }
+        defer { menus.end() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
+            let heading = try XCTUnwrap(reader.headings.dropFirst(7).first)
+            XCTAssertTrue(try row(7, in: hostingView).perform(kAXShowMenuAction))
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.skippedHeadingIDs == [heading.id] }, "The choice did nothing")
+            XCTAssertEqual(menus.titles, [["Go To", "Skip Section"]])
+            XCTAssertTrue(workWentOn, "The main queue waited for the menu")
+        }
+    }
+
+    /// The Mac's key for a context menu opens the one of the row the keyboard is on. Tab comes to no button beside a row, so
+    /// the keyboard alone deletes a bookmark by it.
+    func testTheKeyForMenusOpensTheRowsOwn() throws {
+        guard #available(macOS 15, *) else { throw XCTSkip("This macOS has no key for context menus") }
+        let reader = makeReader(bookmarks: 400)
+        defer { reader.close() }
+        let delete = try XCTUnwrap(BookmarkCommand.allCases.firstIndex(of: .delete)), menus = shownMenus(choosing: delete)
+        defer { menus.end() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            view.showContextMenuForSelection(nil)
+            XCTAssertEqual(menus.titles, [], "The keyboard is on no row yet")
+
+            XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
+            hostingView.window?.sendEvent(try XCTUnwrap(keyDown(.downArrow, in: XCTUnwrap(hostingView.window))))
+            let chosen = try XCTUnwrap(reader.bookmarks.dropFirst().first)
+            view.showContextMenuForSelection(nil)
+            XCTAssertEqual(menus.titles, [BookmarkCommand.allCases.map(\.title)])
+            XCTAssertEqual(reader.bookmarks.count, 399)
+            XCTAssertFalse(reader.bookmarks.contains { $0.id == chosen.id })
+        }
+    }
+
+    /// With VoiceOver on a bookmark's Delete, Space deletes it, as pressing that button does. Once VoiceOver or the keyboard has
+    /// moved on, Return goes to the bookmark the keyboard is on and deletes none.
+    func testSpaceAndReturnPressTheButtonVoiceOverIsOn() throws {
+        let runs = VoiceOverLanding.voiceOverRuns
+        defer { VoiceOverLanding.voiceOverRuns = runs }
+        VoiceOverLanding.voiceOverRuns = { true }
+        let reader = makeReader(bookmarks: 400)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
+            /// Lets VoiceOver land on Delete of the row at `index`.
+            @MainActor func landOnDelete(ofRow index: Int) throws {
+                let buttons = try XCTUnwrap(view.elements.dropFirst(index).first?.accessibilityChildren())
+                VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(buttons.last as? LongListElement))
+            }
+            @MainActor func press(_ key: KeyEquivalent) throws {
+                hostingView.window?.sendEvent(try XCTUnwrap(keyDown(key, in: XCTUnwrap(hostingView.window))))
+            }
+            /// Presses Return, which should go to the bookmark at `index`.
+            @MainActor func returnGoes(toBookmark index: Int, _ line: UInt = #line) throws {
+                let bookmark = reader.bookmarks[index]
+                XCTAssertNotEqual(reader.currentChapterIndex, bookmark.chapterIndex, line: line)
+                try press(.return)
+                XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == bookmark.chapterIndex }, "Return went nowhere", line: line)
+                XCTAssertEqual(reader.bookmarks.count, 399, "Return deleted a bookmark", line: line)
+            }
+            let bookmarks = reader.bookmarks
+            try landOnDelete(ofRow: 5)
+            try press(.space)
+            XCTAssertEqual(reader.bookmarks.map(\.id), bookmarks.map(\.id).filter { $0 != bookmarks[5].id })
+            XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == 399 }, "\(view.elements.count) rows")
+
+            // The keyboard goes on to the next row.
+            try landOnDelete(ofRow: 250)
+            try press(.downArrow)
+            try returnGoes(toBookmark: 251)
+            // VoiceOver goes on to another control of the sheet, while the keyboard stays in the list.
+            try landOnDelete(ofRow: 100)
+            VoiceOverLanding.shared.voiceOverLanded(on: NSButton(title: "Add Bookmark", target: nil, action: nil))
+            try returnGoes(toBookmark: 100)
+        }
+    }
+
     // MARK: - Helpers
+
+    /// Catches the menus that rows open from now on, until its `end()`, so that none is seen: each is open while `meanwhile`
+    /// runs, and then the item at `choice` is chosen.
+    private func shownMenus(choosing choice: Int, meanwhile: @escaping @MainActor () -> Void = {}) -> ShownMenus {
+        let menus = ShownMenus()
+        LongListElement.showMenu = { menu, _, _ in
+            menus.titles.append(menu.items.map(\.title))
+            meanwhile()
+            menu.performActionForItem(at: choice)
+        }
+        return menus
+    }
 
     /// A reader of a made-up book of `parts` parts, each a chapter with a heading of level 1 and 99 pages with one of level 3,
     /// open at the heading numbered `place` from 0, with bookmarks at its first `bookmarks` headings. The book has no file, so
@@ -612,6 +825,29 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// The view of a long list without a sheet, in the scroll view and the window it needs. Nobody sees it.
+    private func makeBareList() -> (window: SilentTestWindow, view: LongListElementsView) {
+        let bounds = NSRect(x: 0, y: 0, width: 300, height: 300)
+        let window = SilentTestWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let view = LongListElementsView(frame: NSRect(x: 0, y: 0, width: 300, height: 9_000)), scrollView = NSScrollView(frame: bounds)
+        scrollView.documentView = view
+        window.contentView = scrollView
+        return (window, view)
+    }
+
+    /// What such a list tells its view of the rows `names`. `drawn` hears which row is drawn as having the keyboard, and
+    /// `pressed` which one is pressed.
+    private func bareContents(
+        _ names: [String], pressed: @escaping (String) -> Void = { _ in }, drawn: @escaping (String?) -> Void = { _ in }
+    ) -> LongListContents {
+        LongListContents(
+            ids: names, sideButtonCount: 0, rowHeight: 30, landingIndex: nil, landingRequest: 0, rotorName: "Rows",
+            rotorLabel: { names[$0] }, describe: { index in LongListRow(label: names[index], hint: "", ownPress: { pressed(names[index]) }) },
+            actionName: { $0.name }, keyboardMoved: { drawn($0?.base as? String) }
+        )
+    }
+
     /// The view of the long list in `hostingView`, if it shows one.
     private func listView(in hostingView: NSView) -> LongListElementsView? {
         descendants(of: hostingView, as: LongListElementsView.self).first
@@ -660,6 +896,18 @@ final class LongListTests: XCTestCase {
         guard let window = view.window else { return false }
         return window.convertToScreen(view.convert(view.visibleRect, to: nil)).insetBy(dx: -1, dy: -1).contains(view.screenFrame(ofRow: index))
     }
+}
+
+/// The menus a test caught in place of the screen.
+@MainActor
+private final class ShownMenus {
+    /// Each menu's items, by title.
+    var titles: [[String]] = []
+    /// What shows a menu outside this test.
+    private let showMenu = LongListElement.showMenu
+
+    /// Menus are shown again.
+    func end() { LongListElement.showMenu = showMenu }
 }
 
 /// A window that is open, since SwiftUI takes clicks in no other, but that nobody sees: its test makes it transparent and puts
