@@ -1397,7 +1397,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             epubPublisher = newValue.epubPublisher
             epubPublicationDate = newValue.epubPublicationDate
             handEdits = newValue.handEdits
-            details = newValue.details
+            // Details this TextMouth can't read count as none, and setting
+            // any lets go of them: they stay while none are set.
+            if details != newValue.details { details = newValue.details }
         }
     }
 

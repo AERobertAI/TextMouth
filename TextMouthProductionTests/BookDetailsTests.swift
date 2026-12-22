@@ -185,7 +185,10 @@ final class BookDetailsTests: XCTestCase {
             XCTAssertNil(book.details.stored)
             XCTAssertNotNil(book.unreadableFields["details"])
 
+            // Neither one field's change nor all the editors' fields set at once touches them.
             book.title = "Neap Tides"
+            book.editableMetadata.author = "Odile Przybylski"
+            XCTAssertEqual(book.author, "Odile Przybylski")
             XCTAssertEqual(try Self.object(of: book)["details"] as? NSObject, unreadable as? NSObject)
 
             book.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.narrator: "Odile Przybylski"]))
