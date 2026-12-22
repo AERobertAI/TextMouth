@@ -922,6 +922,14 @@ struct SyncCenterEnvironment {
 
     // MARK: Lost packages
 
+    /// Looks for lost packages between two syncs, when a person comes back to TextMouth on a Mac: a book deleted in Finder
+    /// then says In Cloud at once, rather than up to an hour later (B173). No other device's files are read.
+    func returnLostPackages() async {
+        await waitUntilIdle()
+        guard status.isOn, let engine = await readyEngine(), let host else { return }
+        await returnLostPackages(with: engine, to: host)
+    }
+
     /// Has `host` give each book that the sync folder holds, and whose package is gone from this device, its placeholder
     /// again (B173). An iPhone loses packages only to its restore, a Mac only to Finder.
     private func returnLostPackages(with engine: SyncEngine, to host: any SyncLibraryHost) async {

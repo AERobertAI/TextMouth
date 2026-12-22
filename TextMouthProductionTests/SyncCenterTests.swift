@@ -754,6 +754,26 @@ final class SyncCenterTests: XCTestCase {
         }
     }
 
+    /// Between two syncs the host looks when a person comes back to TextMouth on a Mac. That is no sync: it works with
+    /// the sync folder gone, and applies nothing. With sync off there is no look.
+    func testTheHostLooksForLostPackagesBetweenTwoSyncs() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        await world.center.returnLostPackages()
+        XCTAssertEqual(world.host.lostPackageLooks.count, 0, "sync is off")
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        try FileManager.default.removeItem(at: world.parent.appendingPathComponent("TextMouth Sync"))
+        let merges = world.host.appliedCount
+        world.host.lostPackageLooks = []
+
+        await world.center.returnLostPackages()
+
+        XCTAssertEqual(world.host.lostPackageLooks.map(\.deletedInFinder), [true])
+        XCTAssertNil(world.center.status.problem, "the look read the sync folder")
+        XCTAssertEqual(world.host.appliedCount, merges)
+    }
+
     /// Another device's engine and the sync folder it writes to.
     private func anotherDevice(in world: World) throws -> (engine: SyncEngine, folder: SyncFolder) {
         let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
