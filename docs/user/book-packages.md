@@ -145,6 +145,7 @@ At the first launch of version 0.4.1,
 - and every .docx and .wordml book is read again once more (1.2.0), for the hidden text it now finds: a table style's and the document defaults' hiding in a .docx, and the words of a hidden row in Word 2003 XML.
 
 Each is kept or replaced by the same rules, so your place follows its words and text you changed with Edit Text is kept.
+The first launch of version 0.6.11 reads a .docx book again only where its Chinese or Japanese lines would run together.
 
 ### New books, Edit Text, and transcribed audiobooks
 <!-- id: new-books-edit-text-transcribed; keys: new book, your own editor, transcript text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Services/TranscriptTextLoader.swift -->
@@ -161,6 +162,7 @@ Braille and plain text books gain their pages.
 An EPUB or HTML book loses the number of a page break from the name of any heading that held one.
 A book whose pages TextMouth has read already is read again without the comparison above, and keeps no copy of its old text.
 A book's places follow its words in every case.
+The first launch of version 0.6.11 reads every plain text book again once more, for [its paragraphs and headings](reads-text-files.md#html-markdown-and-plain-text-files).
 
 ### Braille books read again
 <!-- id: braille-books-read-again; keys: braille page reader, 1.3.0, divided words, lists, numbers, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
@@ -180,13 +182,14 @@ It keeps no copy of its old text, unless that text is from before version 0.2.2 
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
-The first launch of version 0.6.11 reads them all once more, for [a DAISY 3 book's pictures, links, and captions](reads-daisy-and-braille.md#daisy-books), and for a picture alone in a table cell.
+The first launch of version 0.6.11 reads them all once more, for [a DAISY 3 book's words, list numbers, producer's notes, pictures, links, and captions](reads-daisy-and-braille.md#daisy-books), a DAISY 2.02 book's line breaks and sentence numbers, and a picture alone in a table cell.
 
 ### Pictures and comics read again
 <!-- id: pictures-comics-read-again; keys: comic, CBZ, picture of a page, text recognition, lost lines; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 The first launch of version 0.6.11 reads every picture of a page and every comic book archive again, once, in the way just described.
 A comic's words then come in the order of its story, and [lines that text recognition had lost](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are there.
+A page that comes out worse than before keeps the words it had, and the next launch tries it once more.
 It also reads again each EPUB, HTML, and Kindle book whose tables are read with commas, since a picture alone in a table cell had been left out of its text.
 
 ### Kindle books read again

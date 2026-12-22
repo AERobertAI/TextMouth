@@ -49,6 +49,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - This covers Word documents (.docx) and Word templates and macro documents (.dotx, .docm, .dotm), which are read the same way and listed as Word documents.
 - No part of a macro project is read, and no macro ever runs.
+- A line ended with Shift-Return stays a line of its own.
 
 ## Rich text, Word 6 to Word 2003, OpenDocument text, and Word 2003 XML
 <!-- id: rich-text-word-6-word; keys: RTF, RTFD, .doc, .odt, WordML, TXT.rtf, re-read, launch; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Models/PageReaderVersions.swift; status: incomplete; issues: DR17 -->

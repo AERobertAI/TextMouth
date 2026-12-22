@@ -126,6 +126,11 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: html-markdown-plain-text-files; keys: line endings, TXT, .md, .html, .htm, TextFileDecoder; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/MarkdownParser.swift -->
 
 - TextMouth reads HTML, Markdown, and plain text files, whatever their text encoding and line endings.
+- In plain text, lines with no empty line between them are one paragraph.
+  When at least one line in 20 is wider than 200 columns, as in a file with a whole paragraph on each line, every line is a paragraph.
+- A line of plain text is a heading when it begins as in "Chapter 3", when a row of = or - stands under it, or when it is short and more than half of its letters, at least three, are capitals.
+- In Chinese and Japanese, a wrapped line goes on without a space, in Markdown too.
+  A line shorter than ten characters keeps its space, since a verse or an address has such lines.
 
 ### Where a file's text encoding comes from
 <!-- id: where-file-text-encoding-comes; keys: BOM, byte-order mark, ISO-2022-JP, meta charset, ISO Latin 1, strict UTF-8; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift -->

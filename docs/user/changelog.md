@@ -49,7 +49,15 @@ A device that still has one can also bring back an earlier place in a book.
 - On the Mac, [After Importing a Book](adding-books.md#the-original-file-after-an-import) keeps the original when TextMouth couldn't read all of its sound, and the alert says why.
 - Books that you add together tell in one alert what their imports could not do.
 - Add from URL reads TTML and SSML files that a server sends as plain XML.
-- A picture alone in a table cell is kept and can be described, and DAISY 3 books no longer read some pictures aloud as code.
+- A picture alone in a table cell is kept and can be described.
+- [DAISY 3 books](reads-daisy-and-braille.md#daisy-books) read every word as the file has it, with list numbers and the producer's notes, and no longer read some pictures aloud as code.
+  DAISY 2.02 books keep their line breaks and the numbers their sentences begin with.
+  Your DAISY books are read again once, and your places are kept.
+- A [plain text file](reads-text-files.md#html-markdown-and-plain-text-files) with a whole paragraph on each line has its paragraphs.
+  Before, it was read as one single paragraph.
+- A plain text file in a language without capitals, such as Chinese, Arabic or Thai, no longer has a heading at nearly every short line.
+- In Chinese and Japanese, a wrapped line of plain text, Markdown, a PDF, a scanned page or a comic's balloon goes on without a space.
+- A line break in a Word document (Shift-Return) stays one.
 - A book [exported as an EPUB](exporting-books.md#pictures-in-an-epub) keeps its pictures when it came from an EPUB or a newer Kindle book (.azw3).
   They bring their alternative text, or the description from Describe Pictures.
   A picture that can't be kept leaves its words in the text, and the end of the export names it.
@@ -76,6 +84,7 @@ A device that still has one can also bring back an earlier place in a book.
 - The prices on a menu or a receipt photographed askew are read after their own items.
 - Every comic and picture of a page is read again once at the first launch.
   Your place stays on its page, nearly always at its own words.
+  A page that comes out worse than before keeps the words it had.
 
 ### Spreadsheets and tables
 
@@ -145,6 +154,15 @@ A device that still has one can also bring back an earlier place in a book.
 - Book content now shows a transcribed audiobook's words.
 - What an import has to tell waits until the book or recording stops, and is said once.
 
+### Episodes and books you have finished
+
+- An episode that you download again after playing it stays until you have played it again.
+  It used to be deleted at the next refresh.
+- On the iPhone, [Delete downloads after playing](feed-listening-and-settings.md) also deletes the episode you heard last, once its days are over and you have left its reader.
+  It used to stay until another book played.
+- On the iPhone, with [Remove books when finished](library-reading-list.md) on, the book you heard last leaves the Reading List as you leave its reader.
+  It used to stay until another book played.
+
 ### Deleting and replacing books on the iPhone
 
 - An episode you have played can be deleted: Delete Download, Delete Episode…, Delete Feed…, and Remove in Edit Mode close it first.
@@ -190,6 +208,8 @@ A device that still has one can also bring back an earlier place in a book.
 - A file that a crash or a power cut emptied no longer replaces the good copies on your other devices.
   The book downloads it again.
 - An audio edit that was stopped halfway no longer leaves its half-written file in the book.
+- If TextMouth was stopped while it saved a book's details into its EPUB, your other devices could open the half-written copy instead of the book.
+  Now they open the book, and the copy goes at the next launch.
 - A file whose name changes only in its capitals, such as Book.MP3 for book.mp3, is renamed on your other devices.
   Before, a Mac could delete its only copy and pass the deletion on.
 - A file deleted from a book while the book uploads stays deleted on all your devices, and the book's later changes keep syncing.

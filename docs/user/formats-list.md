@@ -28,7 +28,7 @@ The level is one of four, and it says how well tested a format is, not how good 
 Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-pages-and-limits.md).
 
 - Markdown (.md, .markdown): text, headings, lists, tables, emphasis, and pages where it holds page lines; iPhone: yes; Well tested.
-- Plain text (.txt): text in any common encoding, which TextMouth recognizes or lets you choose, and pages from form feeds; no headings; iPhone: yes; Tested with real files.
+- Plain text (.txt): text in any common encoding, which TextMouth recognizes or lets you choose, headings from chapter lines, underlines, and capitals, and pages from form feeds; iPhone: yes; Tested with real files.
 - PDF (.pdf): text, headings from the PDF's outline and font sizes, pages with the PDF's page labels, and recognized text for a scanned page; iPhone: yes; Tested with made samples.
 - SSML (.ssml, or .xml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
 - Picture (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff): the words on the page, found by text recognition, with a chapter for each page of a TIFF that has text; iPhone: yes; Tested with made samples.

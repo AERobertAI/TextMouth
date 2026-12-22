@@ -20,6 +20,10 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
 - In a DAISY 3 book a picture is read by its description, a link by its words, and a caption as a paragraph of its own.
+- A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
+  A numbered list reads each item's number, letter, or Roman numeral.
+- What a DAISY 3 book's producer added, such as a picture's description, is read where it stands, after the picture and its caption.
+- A line break begins a new line, in DAISY 2.02 too, and a DAISY 2.02 sentence keeps the number it begins with.
 - A DAISY book's audio times may be written as clock values, as 0:02:43.650, as seconds, or, as SMIL allows, with a unit: "500ms", "38.228s", "2min", or "1h".
   Each unit reads as the time it names.
   A book's audio times are measured when it is imported, so a DAISY book gains them when it is imported again.
