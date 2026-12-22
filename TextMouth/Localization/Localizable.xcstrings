@@ -671857,6 +671857,162 @@
         }
       }
     },
+    "removal.syncSentences.books" : {
+      "comment" : "Sentence of a question that removes books and also deletes the downloads of episodes or articles, while sync between devices is on. Only the books, one or more, are deleted on the listener's other devices; the downloads there stay.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة قيد التشغيل، لذا فإن الكتب التي تزيلها هنا تُحذف أيضًا على أجهزتك الأخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু আছে, তাই আপনি এখান থেকে যে বই সরান তা আপনার অন্য ডিভাইসগুলোতেও মুছে ফেলা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist an, deshalb werden Bücher, die du hier entfernst, auch auf deinen anderen Geräten gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is on, so books you remove here are also deleted on your other devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización está activada, así que los libros que quites aquí también se eliminan en tus otros dispositivos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی روشن است، بنابراین کتاب‌هایی که اینجا بردارید در دستگاه‌های دیگر شما هم حذف می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est activée : les livres que vous retirez ici sont donc aussi supprimés sur vos autres appareils."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון פועל, ולכן ספרים שתסיר כאן יימחקו גם במכשירים האחרים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू है, इसलिए आप यहाँ से जो पुस्तकें हटाते हैं, वे आपके दूसरे डिवाइस पर भी मिटा दी जाती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi aktif, jadi buku yang Anda buang di sini juga dihapus di perangkat Anda yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione è attiva, quindi i libri che rimuovi qui vengono eliminati anche sugli altri tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンのため、ここで取り除いたブックはほかのデバイスでも削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있으므로 여기에서 제거한 책은 다른 기기에서도 삭제됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie staat aan, dus boeken die je hier weghaalt, worden ook op je andere apparaten verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest włączona, więc książki, które tutaj usuniesz, zostaną usunięte także na Twoich pozostałych urządzeniach."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização está ativada, então os livros que você remove aqui também são excluídos nos seus outros dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация включена, поэтому книги, которые вы уберёте здесь, будут удалены и на других ваших устройствах."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är på, så böcker du tar bort här raderas också på dina andra enheter."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การซิงค์เปิดอยู่ หนังสือที่คุณนำออกที่นี่จึงถูกลบในอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açık, bu yüzden burada kaldırdığınız kitaplar diğer aygıtlarınızda da silinir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізацію ввімкнено, тому книги, які ви вилучаєте тут, видаляються й на інших ваших пристроях."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہے، اس لیے آپ یہاں سے جو کتابیں ہٹاتے ہیں وہ آپ کے دوسرے آلات پر بھی حذف ہو جاتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đồng bộ đang bật, nên những sách bạn gỡ ở đây cũng bị xóa trên các thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已打开，因此你在这里移除的图书也会在你的其他设备上删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已開啟，因此你在這裡移除的書籍也會在你的其他裝置上刪除。"
+          }
+        }
+      }
+    },
     "removal.withEllipsis" : {
       "comment" : "Adds an ellipsis to the title of a command, which says a question follows the command: \"Delete Download…\". %@ is the title without the ellipsis.",
       "extractionState" : "manual",
