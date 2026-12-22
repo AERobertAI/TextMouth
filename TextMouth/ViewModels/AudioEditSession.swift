@@ -9,7 +9,7 @@ import TextMouthBase
 /// chapter markers), and changes both only through the history store, off
 /// the main thread, so what it shows is always what the package records.
 /// Every change is validated against the audio first: an edit that doesn't
-/// fit throws a sentence saying why (`AudioEditError.invalidEdit`) and
+/// fit throws an error (`AudioEditTimeline.apply(_:processor:)`) and
 /// changes nothing. A preview is a composition of the timeline for an
 /// `AVPlayer`, sample-exact; saving renders the edits into the book's file
 /// through the library (`LibraryViewModel.saveAudioEdits`).
@@ -209,8 +209,8 @@ final class AudioEditSession: ObservableObject {
     // MARK: Editing
 
     /// Makes `edit` and returns its entry, once it is in the history.
-    /// - Throws: `AudioEditError.invalidEdit` with a sentence saying why it
-    ///   doesn't fit, a filter's errors, or the history store's.
+    /// - Throws: as `AudioEditTimeline.apply(_:processor:)` does for an edit
+    ///   that doesn't fit, a filter's errors, or the history store's.
     @discardableResult
     func perform(_ edit: AudioEdit) async throws -> AudioEditEntry {
         // A filter over a processed stretch reads its sound.
@@ -420,8 +420,8 @@ final class AudioEditSession: ObservableObject {
     /// `url`: 32-bit float linear PCM in a CAF file at the audio's own rate
     /// and channels, which loses nothing of it, as the editor keeps audio
     /// copied or cut for a Paste (`insert(takeAt:at:using:)`).
-    /// - Throws: `AudioEditError.invalidEdit` for a range outside the audio,
-    ///   or the render's errors.
+    /// - Throws: `AudioEditError.editDoesNotFit` for a range outside the
+    ///   audio, or the render's errors.
     func renderStretch(_ range: AudioTimeRange, to url: URL) async throws {
         try await restorePurgedStretches()
         let frames = try timeline.frameRange(range)

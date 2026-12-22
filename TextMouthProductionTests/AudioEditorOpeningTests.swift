@@ -221,6 +221,32 @@ final class AudioEditorOpeningTests: XCTestCase {
         XCTAssertEqual(AudioEditorLauncher.describe(AudioEditError.missingAudio("Harbour Survey.wav")), "missingAudio")
     }
 
+    /// A saved edit that the book's audio no longer holds, another program
+    /// having shortened the file since, keeps the editor from opening. The
+    /// alert says so in one sentence; what doesn't fit is the debug log's,
+    /// which names no file (B181).
+    func testASavedEditThatNoLongerFitsIsSaid() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self)
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        try await session.perform(.cut(AudioTimeRange(start: 8, end: 9)))
+        session.close()
+        let rate = AudioEditorTestBook.rate
+        try FileManager.default.removeItem(at: fixture.book.bookFileURL)
+        try AudioTestFixtures.writeIdentityRamp(to: fixture.book.bookFileURL, frames: Int(5 * rate), sampleRate: rate)
+        let script = LauncherScript()
+
+        let outcome = await AudioEditorLauncher.open(fixture.book, in: fixture.library, from: nil, controller: script.windows, services: script.services)
+
+        let sentence = "The audio of Harbour Survey couldn't be opened for editing. An edit doesn't fit the audio."
+        XCTAssertEqual(outcome, .refused(sentence))
+        XCTAssertEqual(script.failures, [sentence])
+        XCTAssertTrue(script.presented.isEmpty)
+        XCTAssertEqual(
+            AudioEditorLauncher.describe(AudioEditError.editDoesNotFit("The range ends after the end of the audio, at 5.0 seconds.")),
+            "editDoesNotFit: The range ends after the end of the audio, at 5.0 seconds."
+        )
+    }
+
     // MARK: - The Window
 
     /// The model plays the edited audio through its player, loaded at the
