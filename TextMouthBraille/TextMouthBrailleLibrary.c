@@ -148,6 +148,11 @@
  */
 enum { CODE_NONE = 0, CODE_EBAE, CODE_UEB };
 
+/* Whose rules a table writes print by, where TextMouth mends what liblouis
+   wrote (`mend_cells`): American braille's (EBAE), British braille's, or any
+   other's, which stays as liblouis writes it. */
+enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH };
+
 /*
  * The emphasis classes the protocol carries, by the names liblouis's tables
  * give them, each with TextMouth's flag for it and its prefix in the two
@@ -210,6 +215,8 @@ typedef struct {
 	   a sign after each mark before liblouis reads them (`sign_numbers`,
 	   `reads_signed_numbers`). */
 	int signs_numbers;
+	/* Whose rules the table writes print by (`print_rules`). */
+	int rules;
 } table_emphasis;
 
 /* The EBAE signs, as indexes of `table_emphasis.strippable`: italic's word
@@ -2466,6 +2473,295 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
 	return translate(table, 0, cells, NULL, n, 1, result);
 }
 
+/* MARK: - Writing American and British braille */
+
+/*
+ * What liblouis 3.39.0's American (EBAE) and British tables write wrongly is
+ * put right here, in each record after they have written it (B169, December
+ * 21, 2026). `mend_cells` goes over the print and the cells together, by the
+ * character each cell came from, and changes nothing but what is listed.
+ * UEB, which liblouis writes right, and all other braille never come here
+ * (`print_rules`). The rules are cited from English Braille, American Edition
+ * (BANA, 1994), the Library of Congress's Instruction Manual for Braille
+ * Transcribing (2009, "the manual"), and British Braille (Braille Authority
+ * of the United Kingdom, 2004).
+ *
+ * The letter sign ⠰. The letters a to j are the digits' cells, so letters
+ * need it where a number sign still holds: "5a" is ⠼⠑⠰⠁, and ⠼⠑⠁ is "51". A
+ * word is spelled out after it, for the sign "precludes the use of
+ * contractions" (British 5.6.12; the manual, 6.1g and 12.3b).
+ * - Right after a number any letters have it (Rule II.12.a(1), "22B" ⠼⠃⠃⠰⠠⠃),
+ *   but not before a capital sign in British braille (5.6.8, "25B" ⠼⠃⠑⠠⠃), nor
+ *   an ending, "4th" or "911ed" (`is_ending`). liblouis leaves it out before
+ *   the words that begin with "a" ("10am"), a capital A, I, or O, an o in
+ *   British braille ("8oz"), and, uncontracted, a letter with a full stop
+ *   after it; and it takes the first letters of others for an ending: "1This"
+ *   came out as ⠼⠁⠰⠹⠊⠎, "1?is", and "3stage" as 3/175.
+ * - "Neither the hyphen nor the slash terminates the effect of the number
+ *   indicator" (the manual, 12.3b), nor does a comma or a colon (17.5a). So a
+ *   single letter has the sign there too, and any letters after a slash
+ *   (12.1d(3), "24/DPS"), but a word after a hyphen only when "all of the
+ *   letters of the word could be misread as a number" (12.3c): "300-cab"
+ *   ⠼⠉⠚⠚⠤⠰⠉⠁⠃, not "40-acre". "12-can" is ⠼⠁⠃⠤⠉⠁⠝, for its wordsign ⠉ would be a 3
+ *   and ⠰⠉ a "c". liblouis signs only some single letters there.
+ * - British braille's number sign holds over no hyphen (6.1.3, "8-cab"
+ *   ⠼⠓⠤⠉⠁⠃), but before 2004 it did, so TextMouth reads one or two such
+ *   letters, or no more than the number has digits, as a number
+ *   (`BritishBraille`). Those have the sign, and longer words don't.
+ */
+
+/* A word of print, or one other character, `print[i..next)`, and the cells
+   `chars[start..end)` that liblouis wrote for it. */
+typedef struct {
+	int i;
+	int next;
+	int start;
+	int end;
+} print_piece;
+
+/* Whether `c` is a digit of print. */
+static int
+is_print_digit(widechar c) {
+	return c >= '0' && c <= '9';
+}
+
+/* Whether `c` is a letter of print, with an accent or without. */
+static int
+is_print_letter(widechar c) {
+	return ((c | 0x20) >= 'a' && (c | 0x20) <= 'z') || (c >= 0xC0 && c < 0x250 && c != 0xD7 && c != 0xF7);
+}
+
+/* Whether `c` is an apostrophe of print, typed or typeset. */
+static int
+is_apostrophe(widechar c) {
+	return c == '\'' || c == 0x2019;
+}
+
+/*
+ * The end of the word that begins at `print[i]`, its letters and the
+ * apostrophes between them, since liblouis writes "can't" ⠉⠄⠞ all at once;
+ * `i` when no letter is there.
+ */
+static int
+word_end(const widechar *print, int i, int count) {
+	while (i < count && is_print_letter(print[i])) {
+		i++;
+		if (i + 1 < count && is_apostrophe(print[i]) && is_print_letter(print[i + 1])) i++;
+	}
+	return i;
+}
+
+/*
+ * How the word at `print[i]`, whose cells go after `out`, follows a number:
+ * CELL_3456 right after its last digit, or the last cell of the one mark
+ * between them; CELL_BLANK where no number is, or one in the lowered digits
+ * of computer braille.
+ */
+static widechar
+cell_after_number(const widechar *print, int i, const cell_list *out) {
+	const widechar *cells = out->cells;
+	int n = out->count;
+	int has_mark = i > 0 && !is_print_digit(print[i - 1]);
+	int is_slash = has_mark && n > 1 && joint_length(cells, n - 2, n) == 2;
+	int digit = i - 1 - has_mark;
+	int cell = n - 1 - has_mark - is_slash;
+	if (digit < 0 || cell < 0 || !is_print_digit(print[digit]) || !is_digit_cell(cells[cell])) return CELL_BLANK;
+	return has_mark ? cells[n - 1] : CELL_3456;
+}
+
+/*
+ * Whether the word `cells[start..stop)`, right after a number, stays as
+ * liblouis wrote it: one contraction alone or with an s, as in "4th", "911ed"
+ * and "10ers" (Rule VII.29; the manual, 6.1g), or letters that it gave no
+ * sign and that are no digits, "2nd", "3rd", and in British braille "1930s"
+ * (4.1.2). No cells at all are a word that a sign of emphasis parts from the
+ * number.
+ */
+static int
+is_ending(const widechar *cells, int start, int stop) {
+	int is_signed = start < stop && cells[start] == CELL_56;
+	widechar first;
+	start += is_signed;
+	if (start == stop) return 1;
+	first = cells[start];
+	if (first == CELL_6) return 0;
+	if (is_letter_cell(first)) return !is_signed && !is_digit_cell(first) && first != letter_cell('o');
+	return stop - start == 1 || (stop - start == 2 && cells[start + 1] == letter_cell('s'));
+}
+
+/*
+ * Whether the word `cells[start..stop)`, of `letters` characters in print,
+ * needs a letter sign after the mark whose last cell is `mark` and a number
+ * that ends in `digits` digits, by the comment above. What reads a word after
+ * a hyphen back, `reads_as_number`, tells whether it could be a number.
+ */
+static int
+needs_sign_after_mark(int rules, widechar mark, int digits, const widechar *cells, int start, int stop, int letters) {
+	int is_british = rules == RULES_BRITISH;
+	int first = start;
+	int digit_cells = 0;
+	while (first < stop && cells[first] == CELL_6) first++;
+	/* A contraction can't be misread, and liblouis's own sign is enough. */
+	if (first == stop || !is_letter_cell(cells[first]) || (is_british && first > start)) return 0;
+	switch (mark) {
+	case CELL_2:
+	case CELL_25:
+		return letters == 1 || is_digit_cell(cells[start]);
+	case CELL_34:
+		if (!is_british) return 1;
+		break;
+	case CELL_36:
+		while (is_digit_at(cells, start + digit_cells, stop)) digit_cells++;
+		if (is_british && digit_cells > 2 && digit_cells > digits) return 0;
+		break;
+	default:
+		return 0;
+	}
+	return letters == 1 || reads_as_number(cells, start, stop, 1);
+}
+
+/*
+ * How many capital signs `word` has, 0 to 2, when it can be spelled letter by
+ * letter in place of its cells: its letters are a to z, all lowercase, all
+ * capitals, or with the first one a capital, and its cells are its own, for
+ * they begin with its first letter and the next character's come after them.
+ * -1 for any other word.
+ */
+static int
+capitals_when_spelled(const widechar *print, int count, const translation *t, print_piece word) {
+	int next = word.end < t->length ? t->input_pos[word.end] : count;
+	int letters = 0;
+	int capitals = 0;
+	if (t->input_pos[word.start] != word.i || next != word.next) return -1;
+	for (int k = word.i; k < word.next; k++) {
+		if (is_apostrophe(print[k])) continue;
+		if (print[k] > 'z') return -1;
+		letters++;
+		capitals += print[k] < 'a';
+	}
+	if (capitals <= 1) return capitals == 0 || print[word.i] < 'a' ? capitals : -1;
+	return capitals == letters ? 2 : -1;
+}
+
+/* Whether `word` is an ordinal's ending in print, "st", "nd", "rd", or "th", in capitals too. */
+static int
+is_ordinal_ending(const widechar *print, print_piece word) {
+	static const widechar endings[][2] = {{'s', 't'}, {'n', 'd'}, {'r', 'd'}, {'t', 'h'}};
+	if (word.next - word.i != 2) return 0;
+	for (size_t k = 0; k < sizeof endings / sizeof endings[0]; k++)
+		if ((print[word.i] | 0x20) == endings[k][0] && (print[word.i + 1] | 0x20) == endings[k][1]) return 1;
+	return 0;
+}
+
+/*
+ * Writes the cells of `word` to `out`, and where it follows a number and they
+ * could be misread, a letter sign and the word spelled out.
+ */
+static void
+put_word(int rules, const widechar *print, int count, const translation *t, print_piece word, cell_list *out) {
+	widechar after = cell_after_number(print, word.i, out);
+	int letters = word.next - word.i;
+	int sign = out->count;
+	int stop = word.start;
+	int digits = 0;
+	int capitals;
+	int has_sign;
+	/* Signs of emphasis stand between blanks, before the word or after it. */
+	while (stop < word.end && t->chars[stop] != CELL_BLANK) stop++;
+	for (int k = word.i - 2; k >= 0 && is_print_digit(print[k]); k--) digits++;
+	capitals = after != CELL_BLANK && stop == word.end ? capitals_when_spelled(print, count, t, word) : -1;
+	if (after == CELL_BLANK ||
+			(after == CELL_3456 ? capitals <= 0 && is_ending(t->chars, word.start, stop)
+								: !needs_sign_after_mark(rules, after, digits, t->chars, word.start, stop, letters))) {
+		put_cells(out, t->chars, word.start, word.end);
+		return;
+	}
+	if (after == CELL_3456 && capitals == 2 && is_ordinal_ending(print, word)) {
+		/* "5TH" is ⠼⠑⠠⠠⠹, where liblouis writes ⠼⠑⠰⠠⠹, "5Th". */
+		while (t->chars[word.start] == CELL_56 || t->chars[word.start] == CELL_6) word.start++;
+		put_cell(out, CELL_6);
+		put_cell(out, CELL_6);
+		put_cells(out, t->chars, word.start, word.end);
+		return;
+	}
+	has_sign = rules == RULES_AMERICAN || (capitals < 0 ? t->chars[word.start] != CELL_6 : capitals == 0);
+	if (capitals < 0) {
+		/* An accent, "McD", or emphasis: the cells stay, and a wordsign, which would be a letter, has no sign. */
+		if (has_sign && t->chars[word.start] != CELL_56 && (after == CELL_3456 || stop - word.start >= letters))
+			put_cell(out, CELL_56);
+		put_cells(out, t->chars, word.start, word.end);
+		return;
+	}
+	if (has_sign) put_cell(out, CELL_56);
+	for (int k = 0; k < capitals; k++) put_cell(out, CELL_6);
+	for (int k = word.i; k < word.next; k++)
+		put_cell(out, is_apostrophe(print[k]) ? CELL_3 : letter_cell((char)(print[k] | 0x20)));
+	/* "can" needs no sign once it is spelled. */
+	if (after != CELL_3456 && !needs_sign_after_mark(rules, after, digits, out->cells, sign + 1, out->count, letters)) {
+		out->count--;
+		memmove(out->cells + sign, out->cells + sign + 1, (size_t)(out->count - sign) * sizeof(widechar));
+	}
+}
+
+/*
+ * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
+ * table of `rules`, not RULES_OTHER, as the comment above says. The places in
+ * `t->input_pos` no longer fit then; nothing reads them after this. Returns
+ * 1, or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+mend_cells(int rules, const widechar *print, int count, translation *t) {
+	/* Room for liblouis's cells and, for each character, a letter and two
+	   signs: a word of one letter has no more, ⠰ and ⠠. */
+	cell_list out = {malloc(((size_t)t->length + 3 * (size_t)count) * sizeof(widechar)), 0};
+	print_piece piece = {0, 0, 0, 0};
+	if (out.cells == NULL) {
+		free_translation(t);
+		return 0;
+	}
+	for (; piece.i < count; piece.i = piece.next, piece.start = piece.end) {
+		int is_word = is_print_letter(print[piece.i]);
+		piece.next = is_word ? word_end(print, piece.i, count) : piece.i + 1;
+		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
+		if (is_word)
+			put_word(rules, print, count, t, piece, &out);
+		else
+			put_cells(&out, t->chars, piece.start, piece.end);
+	}
+	put_cells(&out, t->chars, piece.start, t->length);
+	free(t->chars);
+	t->chars = out.cells;
+	t->length = out.count;
+	return 1;
+}
+
+/*
+ * Whose rules `table` writes print by, told by what it writes for "1.1-1y":
+ * in EBAE one number sign holds over the hyphen, ⠼⠁⠨⠁⠤⠁⠰⠽ (Rule VII.28.a),
+ * and in British braille each number has its own, and the point is ⠂,
+ * ⠼⠁⠂⠁⠤⠼⠁⠰⠽ (6.1.3 and 6.3). Of the 323 bundled tables and VoiceOver's, only
+ * the American and the British ones write either, and Tamil's, which does not
+ * read numbers as EBAE does (`signs_numbers`). Welsh, otherwise as British
+ * braille is, has no ⠰ before "y", a word.
+ */
+static int
+print_rules(const char *table, int signs_numbers) {
+	static const widechar print[] = {'1', '.', '1', '-', '1', 'y'};
+	static const widechar american[] = {CELL_3456, CELL_A, CELL_46, CELL_A, CELL_36, CELL_A, CELL_56};
+	static const widechar british[] = {CELL_3456, CELL_A, CELL_2, CELL_A, CELL_36, CELL_3456, CELL_A, CELL_56};
+	int rules = RULES_OTHER;
+	translation t;
+	if (!translate(table, 1, print, NULL, (int)(sizeof print / sizeof print[0]), 0, &t)) return RULES_OTHER;
+	if (signs_numbers && has_cells(t.chars, 0, t.length, american, (int)(sizeof american / sizeof american[0])))
+		rules = RULES_AMERICAN;
+	else if (has_cells(t.chars, 0, t.length, british, (int)(sizeof british / sizeof british[0])))
+		rules = RULES_BRITISH;
+	free_translation(&t);
+	return rules;
+}
+
+/* MARK: - The table, and each record */
+
 /* The probe of `check_readable`: plain lowercase words, which every bundled
    table reads back letter for letter, contracted or not, with punctuation
    where its emphasized words end. */
@@ -2574,6 +2870,7 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 	detect_codes(table, emphasis);
 	check_readable(table, emphasis);
 	emphasis->signs_numbers = uses_code(emphasis, CODE_EBAE) && reads_signed_numbers(table);
+	emphasis->rules = print_rules(table, emphasis->signs_numbers);
 }
 
 /*
@@ -2637,7 +2934,8 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 			return status;
 		}
 	}
-	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out)
+	translated = forward ? translate(table, 1, chars, typeform, (int)count, 0, &out) &&
+									(emphasis->rules == RULES_OTHER || mend_cells(emphasis->rules, chars, (int)count, &out))
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	free(chars);
 	free(typeform);
