@@ -95,8 +95,8 @@ final class SyncSpaceSettings: ObservableObject {
 /// The books a person freed on this device, with Remove Download or by deleting their files outside TextMouth (B149).
 /// Under "All books" the next sync would download them again and undo what was asked, so each stays freed until it is
 /// opened again: its row says In Cloud, and opening it downloads it. This device's own, kept in its preferences
-/// (`SyncPreferences.freedOnPurpose`, among the machine-local keys), and forgotten once the book is opened after it was
-/// freed.
+/// (`SyncPreferences.freedOnPurpose`, among the machine-local keys). A date outlives that opening: while the book's
+/// download can't begin, its files are still found deleted, and with no date they would free it once more.
 @MainActor
 final class BooksFreedOnPurpose {
     /// The device's own.
@@ -136,15 +136,10 @@ final class BooksFreedOnPurpose {
     }
 
     /// Whether `book` was freed by a person and not opened since: it is left in the cloud. A book opened after it
-    /// was freed is forgotten, and downloads as any other.
+    /// was freed downloads as any other.
     func isHeld(_ book: Book) -> Bool {
         guard let at = freed[book.id] else { return false }
-        if let opened = book.lastOpened, opened > at {
-            freed[book.id] = nil
-            save()
-            return false
-        }
-        return true
+        return (book.lastOpened ?? .distantPast) <= at
     }
 
     /// Keeps the books in the preferences.

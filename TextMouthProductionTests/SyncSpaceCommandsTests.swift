@@ -589,6 +589,8 @@ final class SyncSpaceCommandsTests: XCTestCase {
         deleted.lastOpened = opened
         deletedAgain.lastOpened = opened
         fixture.model.library = Library(books: [deleted, deletedAgain, kept])
+        // Asked in a sync that then has no room for it, say, so that its files are still gone at the next.
+        XCTAssertFalse(fixture.freed.isHeld(deleted))
         fixture.clock.advance(by: 60)
         fixture.commands.leaveInCloud([(id: deleted.id, arrived: .distantPast), (id: deletedAgain.id, arrived: opened.addingTimeInterval(1))])
         await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
