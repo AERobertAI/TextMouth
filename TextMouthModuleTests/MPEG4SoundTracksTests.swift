@@ -58,7 +58,7 @@ final class MPEG4SoundTracksTests: XCTestCase {
     /// An `esds` box is read past what may come before the object type: a
     /// length of several bytes, the stream it depends on, a web address, and
     /// a clock's number; and with the outer descriptor left out.
-    func testTheObjectTypeIsFoundPastTheDescriptorsOptions() {
+    func testTheObjectTypeIsFoundPastTheDescriptorsOptions() throws {
         let decoder: [UInt8] = [4, 0x80, 0x80, 0x80, 13, 0xAD, 0x15]
         let forms: [[UInt8]] = [
             decoder,
@@ -69,11 +69,13 @@ final class MPEG4SoundTracksTests: XCTestCase {
             let entry = MPEG4TestFile.sound("mp4a", config: MPEG4TestFile.box("esds", MPEG4TestFile.words(0), form))
             XCTAssertEqual(names(MPEG4TestFile.header(entry)), [["opus"]], "\(form)")
         }
-        // Cut off before the object type, it is what most such files are.
+        // Cut off before the object type, it may be any codec.
         for form in forms {
             for length in 0...(form.count - 2) {
                 let entry = MPEG4TestFile.sound("mp4a", config: MPEG4TestFile.box("esds", MPEG4TestFile.words(0), Array(form.prefix(length))))
-                XCTAssertEqual(names(MPEG4TestFile.header(entry)), [["aac"]], "\(form.prefix(length))")
+                let file = try XCTUnwrap(read(MPEG4TestFile.header(entry, aac)))
+                XCTAssertEqual(file.tracks.map { $0.map(\.formatID) }, [[], ["aac"]], "\(form.prefix(length))")
+                XCTAssertTrue(file.mustNotReachApple, "\(form.prefix(length))")
             }
         }
     }
@@ -106,7 +108,7 @@ final class MPEG4SoundTracksTests: XCTestCase {
 
     /// A track of pictures is no sound track, whatever its code; one that
     /// doesn't say what it holds is taken for sound.
-    func testOnlySoundTracksAreRead() {
+    func testOnlySoundTracksAreRead() throws {
         typealias File = MPEG4TestFile
         let picture = File.track(id: 1, media: File.media(File.sound("Opus"), kind: "vide"))
         let sound = File.track(id: 2, media: File.media(aac))
@@ -114,7 +116,13 @@ final class MPEG4SoundTracksTests: XCTestCase {
 
         let unnamed = File.box("trak", File.box("mdia", File.box("minf", File.box("stbl", File.box("stsd", File.words(0, 1), File.opus())))))
         XCTAssertEqual(names(File.fileType() + File.box("moov", unnamed)), [["opus"]])
-        XCTAssertEqual(names(File.fileType() + File.box("moov", File.box("trak"))), [[]], "a track of nothing holds no codec")
+
+        // One that names no codec may hold any.
+        for empty in [File.box("trak"), File.track(id: 3, media: File.media())] {
+            let file = try XCTUnwrap(read(File.fileType() + File.box("moov", sound, empty)))
+            XCTAssertEqual(file.tracks.map { $0.map(\.formatID) }, [["aac"], []])
+            XCTAssertTrue(file.mustNotReachApple)
+        }
     }
 
     // MARK: - Where the Header Lies
@@ -236,6 +244,47 @@ final class MPEG4SoundTracksTests: XCTestCase {
             ("boxes in the header", File.fileType() + File.movie([aac], rest: filler)),
         ] {
             let file = try XCTUnwrap(read(bytes), name)
+            XCTAssertFalse(file.isWhole, name)
+            XCTAssertTrue(file.mustNotReachApple, name)
+        }
+    }
+
+    /// A header cut off anywhere, and one with a box that says it is longer
+    /// than what holds it, is not taken for a harmless one, though its AAC can
+    /// be told: Core Audio opens many such files, and AVFoundation plays none
+    /// (each measured with AAC). A file's last box may be cut, as a download
+    /// that broke off leaves it.
+    func testAHeaderThatIsCutOffOrLiesKeepsAppleOut() throws {
+        typealias File = MPEG4TestFile
+        let whole = File.header(aac)
+        for length in (File.fileType().count + 8)..<whole.count {
+            let file = try XCTUnwrap(read(Array(whole.prefix(length))), "cut after \(length) bytes")
+            XCTAssertTrue(file.mustNotReachApple, "cut after \(length) bytes")
+        }
+        for type in ["mvhd", "trak", "tkhd", "mdia", "mdhd", "hdlr", "minf", "stbl", "stsd", "mp4a"] {
+            let size = try XCTUnwrap(whole.firstRange(of: Array(type.utf8)), type).lowerBound - 4
+            var lying = whole
+            lying.replaceSubrange(size..<size + 4, with: File.words(BigEndianBytes.uint32(whole, at: size) + 1))
+            let file = try XCTUnwrap(read(lying + File.box("mdat")), type)
+            XCTAssertTrue(file.mustNotReachApple, type)
+        }
+        let brokenOff = try XCTUnwrap(read(whole + File.box("mdat", [1, 2, 3], size: 9_000)))
+        XCTAssertFalse(brokenOff.mustNotReachApple)
+    }
+
+    /// A QuickTime reference movie names another file, which AVFoundation plays
+    /// in its place (measured with AAC), so it is not taken for a harmless one:
+    /// alone, beside a track, or compressed.
+    func testAHeaderThatPointsAtAnotherFileKeepsAppleOut() throws {
+        typealias File = MPEG4TestFile
+        let address = Array("Slipway.m4a\0".utf8)
+        let other = File.box("rdrf", File.words(0), Array("url ".utf8), File.words(UInt32(address.count)), address)
+        let reference = File.box("rmra", File.box("rmda", other))
+        for (name, header) in [
+            ("alone", File.box("moov", reference)), ("beside a track", File.movie([aac], rest: reference)),
+            ("compressed", File.box("moov", packed(File.box("moov", reference)))),
+        ] {
+            let file = try XCTUnwrap(read(File.fileType("qt  ") + header), name)
             XCTAssertFalse(file.isWhole, name)
             XCTAssertTrue(file.mustNotReachApple, name)
         }

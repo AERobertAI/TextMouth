@@ -35,8 +35,9 @@ enum ReaderOggWording {
 extension ReaderViewModel {
     /// Whether the current chapter's audio may be handed to the player:
     /// never while the book's audio is being converted to AAC, and never
-    /// from a file whose bytes no reader may decode
-    /// (`ImportAudioConverter.isNeverDecodedInApp`, whose answer is kept).
+    /// from a file that must be converted before any reader decodes it
+    /// (`ImportAudioConverter.mustBeConverted`, whose answer is kept). A file
+    /// that is only in the cloud downloads first, and is asked about then.
     /// On October 14, 2026 Apple's Vorbis decoder locked up playing Ogg
     /// through AVPlayer and took the Mac down, so such audio is converted
     /// rather than played. A chapter that needs it, as one of a book added
@@ -61,7 +62,7 @@ extension ReaderViewModel {
     /// converted, so it holds the old file, or none under the new name.
     private func chapterMustBeConverted() -> Bool {
         let files = chapterAudioSource(forChapterAt: currentChapterIndex).files
-        let mustConvert = files.contains(where: ImportAudioConverter.isNeverDecodedInApp)
+        let mustConvert = files.contains(where: ImportAudioConverter.mustBeConverted)
         guard playsFromWorkingCopy,
               mustConvert || !files.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return mustConvert }
         removeWorkingCopy()
@@ -78,7 +79,7 @@ extension ReaderViewModel {
         let audio = URL(fileURLWithPath: filePath)
         // The error names a book's one file, or a track by its path in the book's folder.
         let file = audio.lastPathComponent == name ? audio : audio.appendingPathComponent(name)
-        guard ImportAudioConverter.isNeverDecodedInApp(file) else { return error.localizedDescription }
+        guard ImportAudioConverter.mustBeConverted(file) else { return error.localizedDescription }
         return libraryViewModel.askForConversion(ofBook: book.id).localizedDescription
     }
 

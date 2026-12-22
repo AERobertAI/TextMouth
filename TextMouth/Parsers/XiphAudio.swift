@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 import TextMouthBase
@@ -21,16 +22,28 @@ package enum XiphAudio {
     private static let mostAnswers = 10_000
 
     /// Whether the file at `url` holds such audio, as `holds(_:)` says of its
-    /// bytes. False for a file that is only in the cloud, which is never
-    /// downloaded for the question and is asked about again once it is here,
-    /// and for anything that is not a regular file.
-    /// - Parameter look: What looks into a file not asked about before; a
-    ///   test counts its calls.
-    package static func isIn(_ url: URL, look: (OwnAudioBytes) -> Bool = holds) -> Bool {
-        guard !DatalessFiles.isDataless(url), let file = OwnAudioBytes(path: url.path) else { return false }
+    /// bytes. Nil while they can't be read, so that it may hold anything: the
+    /// file is only in the cloud, and is never downloaded for the question,
+    /// or it can't be opened or read to the place asked for. It is looked
+    /// into again then. False for anything that is not a regular file.
+    /// - Parameters:
+    ///   - isDataless: Whether a file is only in the cloud.
+    ///   - look: What looks into a file not asked about before; a test counts
+    ///     its calls.
+    package static func isIn(
+        _ url: URL,
+        isDataless: (URL) -> Bool = DatalessFiles.isDataless,
+        look: (OwnAudioBytes) -> Bool = holds
+    ) -> Bool? {
+        guard !isDataless(url) else { return nil }
+        guard let file = OwnAudioBytes(path: url.path) else {
+            var status = stat()
+            return stat(url.path, &status) == 0 && status.st_mode & S_IFMT == S_IFREG ? nil : false
+        }
         let identity = file.identity
         if let answer = answers.withLock({ $0[identity] }) { return answer }
         let answer = look(file)
+        guard !file.readFailed else { return nil }
         answers.withLock { answers in
             if answers.count >= mostAnswers { answers.removeAll() }
             answers[identity] = answer
@@ -38,18 +51,19 @@ package enum XiphAudio {
         return answer
     }
 
-    /// Whether `file` holds such audio, or is an MPEG-4 file whose sound
-    /// can't be told (`MPEG4SoundTracks.mustNotReachApple`). It reads a few
-    /// box headers of an MPEG-4 file and a few dozen bytes of any other.
+    /// Whether `file` holds such audio, or is an MPEG-4 or CAF file whose
+    /// sound can't be told (`MPEG4SoundTracks.mustNotReachApple`). It reads a
+    /// few box headers of an MPEG-4 file and a few dozen bytes of any other.
     package static func holds(_ file: OwnAudioBytes) -> Bool {
-        let head = file.readUpTo(at: 0, count: 32)
+        guard let head = head(of: file) else { return true }
         if FFmpegContainer.of(head) != nil { return true }
         switch AudioContentSniffer.kind(of: head) {
         case .caf:
-            // A CAF file names its codec at the end of its first chunk's
-            // fixed fields: the file's header takes 8 bytes, the chunk's 12,
-            // and the sample rate 8.
-            return ["opus", "vorb"].contains { head.suffix(from: min(28, head.count)).elementsEqual($0.utf8) }
+            // A CAF file names its codec at the end of the fixed fields of its
+            // first chunk, which must be `desc`: the file's header takes 8
+            // bytes, the chunk's 12, and the sample rate 8.
+            return !head.dropFirst(8).starts(with: Array("desc".utf8))
+                || ["opus", "vorb"].contains { head.dropFirst(28).elementsEqual($0.utf8) }
         case .wave, .aiff, .aifc, .au, .wave64:
             // No MPEG-4 file starts so, and hours of plain samples could read
             // as more little boxes than a reading looks at.
@@ -57,5 +71,24 @@ package enum XiphAudio {
         default:
             return MPEG4SoundTracks(file)?.mustNotReachApple ?? false
         }
+    }
+
+    /// The most ID3v2 tags in a row that are looked past.
+    private static let mostLeadingTags = 100
+
+    /// The first bytes of the audio of `file`, past any ID3v2 tags before it,
+    /// where AVFoundation looks for it: measured on December 21, 2026 with
+    /// WAVE, AIFF, and FLAC files, it steps over every tag in a row and takes
+    /// no footer for a part of one, and opens no MPEG-4 or CAF file so. Nil
+    /// when there are more than `mostLeadingTags`.
+    private static func head(of file: OwnAudioBytes) -> [UInt8]? {
+        var start = 0
+        for _ in 0...mostLeadingTags {
+            let head = file.readUpTo(at: start, count: 32)
+            let tag = OwnAudioLeadingTag.id3v2Length(in: head, countsFooter: false)
+            guard tag > 0 else { return head }
+            start += tag
+        }
+        return nil
     }
 }

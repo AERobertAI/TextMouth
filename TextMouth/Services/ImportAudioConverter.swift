@@ -250,6 +250,11 @@ enum ImportAudioConverter {
         AudioFormatExtensions.isNeverDecodedInApp(url)
     }
 
+    /// `AudioFormatExtensions.mustBeConverted(_:)`, which a conversion goes by.
+    static func mustBeConverted(_ url: URL) -> Bool {
+        AudioFormatExtensions.mustBeConverted(url)
+    }
+
     /// The tracks of the folder `folder` that the import converts whatever
     /// their extension and wherever the bytes alone settle it
     /// (`verdict(for:)` is `.convert`), found by the reader's own rules. A
@@ -263,7 +268,7 @@ enum ImportAudioConverter {
 
     /// What the import does about the file at `url`, going by its extension
     /// and its content: `.convert` when the extension is one the import
-    /// converts, no reader may decode the file (`isNeverDecodedInApp(_:)`:
+    /// converts, no reader may decode the file (`mustBeConverted(_:)`:
     /// Opus or Vorbis in any track of an MPEG-4 file, B88), or its first
     /// bytes are of a format it converts (`AudioContentSniffer`; a file is
     /// converted whatever it is named, and the guards refuse a converted
@@ -271,7 +276,7 @@ enum ImportAudioConverter {
     /// TextMouth plays; `.askAfinfo` when they do not settle it (MPEG-4,
     /// QuickTime, unrecognized or unreadable content).
     static func verdict(for url: URL) -> AudioContentSniffer.Verdict {
-        if isConvertedAtImport(url) || isNeverDecodedInApp(url) { return .convert }
+        if isConvertedAtImport(url) || mustBeConverted(url) { return .convert }
         return AudioContentSniffer.verdict(for: AudioContentSniffer.kind(of: url))
     }
 
@@ -1197,13 +1202,13 @@ enum ImportAudioConverter {
     }
 
     /// The name of the `number`th candidate for a final name: `stem` with
-    /// .m4a for the first, "<stem> 2.m4a" and so on after. Should the name
-    /// pass `maximumNameLength` UTF-16 units, whole characters (never half
-    /// a grapheme cluster) are dropped from the end of the stem until it
-    /// fits; the stem itself is not changed, so each candidate is fitted on
-    /// its own.
-    static func candidateName(stem: String, number: Int) -> String {
-        let ending = number == 1 ? ".m4a" : " \(number).m4a"
+    /// .m4a, or another `pathExtension`, for the first, "<stem> 2.m4a" and so
+    /// on after. Should the name pass `maximumNameLength` UTF-16 units, whole
+    /// characters (never half a grapheme cluster) are dropped from the end of
+    /// the stem until it fits; the stem itself is not changed, so each
+    /// candidate is fitted on its own.
+    static func candidateName(stem: String, number: Int, pathExtension: String = "m4a") -> String {
+        let ending = (number == 1 ? "." : " \(number).") + pathExtension
         var characters = Substring(stem)
         // Drop the stem's last character until the whole name fits.
         while characters.utf16.count + ending.utf16.count > maximumNameLength, !characters.isEmpty {
@@ -1479,15 +1484,42 @@ enum ImportAudioConverter {
         return place
     }
 
+    /// Copies `source`, a file of the folder `base`, to its place among the
+    /// kept originals of `package`, where `keepSources(of:from:inPackage:)`
+    /// would move it. The copy takes its name once it is whole: a kill leaves
+    /// a hidden file beside the source at most, which the next conversion
+    /// removes. A file kept there before is never touched: it is this very
+    /// one, which an attempt that failed later left, or this one's name gains
+    /// a number.
+    private static func keepCopy(of source: URL, from base: URL, inPackage package: URL) throws {
+        let place = try keptPlace(of: source, from: base, inPackage: package)
+        let stem = place.deletingPathExtension().lastPathComponent
+        var kept = place
+        var number = 1
+        while FileManager.default.fileExists(atPath: kept.path) {
+            if FileManager.default.contentsEqual(atPath: source.path, andPath: kept.path) { return }
+            number += 1
+            kept = place.deletingLastPathComponent()
+                .appendingPathComponent(candidateName(stem: stem, number: number, pathExtension: place.pathExtension))
+        }
+        let copy = temporaryURL(beside: source)
+        do {
+            try FileManager.default.copyItem(at: source, to: copy)
+            try FileManager.default.moveItem(at: copy, to: kept)
+        } catch {
+            try? FileManager.default.removeItem(at: copy)
+            throw error
+        }
+    }
+
     /// Puts the converted file of each of `conversions` in its source's
     /// place, under the source's own name, as the library converts a book it
     /// already has whose .m4a, .m4b, .mp4, .m4v, or .mov file no reader may
     /// open (B88): AVFoundation opens the AAC in it under any of those names,
     /// so the book's record, manifest, and places stay as they are. Each is
     /// put there in one step, so the book has a whole file at every moment.
-    /// A copy of each source that `keepsOriginal` accepts is kept first,
-    /// where `keepSources(of:from:inPackage:)` would move it, unless an
-    /// attempt that failed after it left one there.
+    /// A copy of every source that `keepsOriginal` accepts is kept before the
+    /// first is replaced, so a full disk leaves the book as it was.
     /// - Throws: the file system's error; the sources from that one on stay
     ///   as they were.
     static func replaceSources(
@@ -1496,13 +1528,10 @@ enum ImportAudioConverter {
         inPackage package: URL,
         keepsOriginal: (Conversion) -> Bool
     ) throws {
+        for conversion in conversions where keepsOriginal(conversion) {
+            try keepCopy(of: conversion.source, from: base, inPackage: package)
+        }
         for conversion in conversions {
-            if keepsOriginal(conversion) {
-                let kept = try keptPlace(of: conversion.source, from: base, inPackage: package)
-                if !FileManager.default.fileExists(atPath: kept.path) {
-                    try FileManager.default.copyItem(at: conversion.source, to: kept)
-                }
-            }
             _ = try FileManager.default.replaceItemAt(conversion.source, withItemAt: conversion.converted)
         }
     }

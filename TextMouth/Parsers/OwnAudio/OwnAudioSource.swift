@@ -149,6 +149,9 @@ package final class OwnAudioBytes: Sendable {
     /// size, and when its content and its record last changed. Empty for
     /// bytes in memory.
     package let identity: [Int]
+    /// Whether a read of bytes the file held when it was opened has failed,
+    /// as when the disk fails or the file has been cut short since.
+    package private(set) var readFailed = false
 
     /// The bytes of the regular file at `path`; nil when it cannot be
     /// opened or is not a regular file. The file is opened non-blocking and
@@ -200,7 +203,10 @@ package final class OwnAudioBytes: Sendable {
                 return pread(descriptor, base + filled, length - filled, off_t(offset + filled))
             }
             if got < 0, errno == EINTR { continue }
-            guard got > 0 else { throw OwnAudioError.truncated }
+            guard got > 0 else {
+                readFailed = true
+                throw OwnAudioError.truncated
+            }
             filled += got
         }
         return buffer
@@ -264,12 +270,13 @@ package enum OwnAudioCRC32 {
 package enum OwnAudioLeadingTag {
     /// The length in bytes of an ID3v2 tag that starts `head`, the first
     /// bytes of a file, or 0 when it starts with none: the ten-byte header,
-    /// the size its four 7-bit bytes give, and a footer when flagged.
-    package static func id3v2Length(in head: [UInt8]) -> Int {
+    /// the size its four 7-bit bytes give, and a footer when flagged, unless
+    /// `countsFooter` is false.
+    package static func id3v2Length(in head: [UInt8], countsFooter: Bool = true) -> Int {
         guard head.count >= 10, OwnAudioLittleEndian.holds(head, "ID3", at: 0) else { return 0 }
         var size = 0
         for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }
-        return size + 10 + (head[5] & 0x10 != 0 ? 10 : 0)
+        return size + 10 + (countsFooter && head[5] & 0x10 != 0 ? 10 : 0)
     }
 }
 

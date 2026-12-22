@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The question asked of every file before an Apple framework opens it:
@@ -12,10 +13,16 @@ final class XiphAudioTests: XCTestCase {
         return url
     }
 
-    /// The start of a CAF file whose sound is in the codec `codec`.
-    private func caf(_ codec: String) -> [UInt8] {
-        Array("caff".utf8) + [0, 1, 0, 0] + Array("desc".utf8) + MPEG4TestFile.words(0, 32) + MPEG4TestFile.words(0x40E7_7000, 0)
+    /// The start of a CAF file whose sound is in the codec `codec`, which its
+    /// first chunk, of the type `chunk`, names.
+    private func caf(_ codec: String, chunk: String = "desc") -> [UInt8] {
+        Array("caff".utf8) + [0, 1, 0, 0] + Array(chunk.utf8) + MPEG4TestFile.words(0, 32) + MPEG4TestFile.words(0x40E7_7000, 0)
             + Array(codec.utf8) + [UInt8](repeating: 0, count: 20)
+    }
+
+    /// An ID3v2 tag of `size` empty bytes with the flags `flags`.
+    private func tag(_ size: UInt8, flags: UInt8 = 0) -> [UInt8] {
+        Array("ID3".utf8) + [4, 0, flags, 0, 0, 0, size] + [UInt8](repeating: 0, count: Int(size))
     }
 
     /// What a file holds decides, under any name: Ogg, a CAF file or a track
@@ -26,6 +33,7 @@ final class XiphAudioTests: XCTestCase {
         let files: [(name: String, bytes: [UInt8], holds: Bool)] = [
             ("ogg", Array("OggS".utf8) + [UInt8](repeating: 0, count: 60), true),
             ("caf-opus", caf("opus"), true), ("caf-vorbis", caf("vorb"), true), ("caf-aac", caf("aac "), false),
+            ("caf-of-no-codec", caf("aac ", chunk: "free"), true), ("caf-cut-off", Array("caff".utf8) + [0, 1, 0, 0], true),
             ("m4a-opus", MPEG4TestFile.header(MPEG4TestFile.opus()), true),
             ("m4a-opus-second", MPEG4TestFile.header(MPEG4TestFile.mp4a(), MPEG4TestFile.opus()), true),
             ("3gp-vorbis", MPEG4TestFile.header(MPEG4TestFile.mp4a(object: 0xDD), brand: "3gp5"), true),
@@ -43,6 +51,21 @@ final class XiphAudioTests: XCTestCase {
         }
     }
 
+    /// Audio is looked for past every ID3v2 tag at the file's start, as
+    /// AVFoundation looks for it: a tag that says a footer follows has none
+    /// there. A file of nothing but tags for as far as is looked is not taken
+    /// for a harmless one.
+    func testAudioIsLookedForPastID3Tags() {
+        let ogg = Array("OggS".utf8) + [UInt8](repeating: 0, count: 60)
+        let mp3: [UInt8] = [0xFF, 0xFB, 0x90, 0x64] + [UInt8](repeating: 0, count: 60)
+        for tags in [tag(0), tag(100), tag(9) + tag(0) + tag(60), tag(20, flags: 0x10)] {
+            XCTAssertTrue(XiphAudio.holds(OwnAudioBytes(tags + ogg)), "\(tags.count) bytes of tags")
+            XCTAssertFalse(XiphAudio.holds(OwnAudioBytes(tags + mp3)), "\(tags.count) bytes of tags")
+        }
+        XCTAssertTrue(XiphAudio.holds(OwnAudioBytes(Array(Array(repeating: tag(0), count: 200).joined()) + mp3)))
+        XCTAssertFalse(XiphAudio.holds(OwnAudioBytes(Array(tag(100).prefix(40)))), "a tag that runs past the file's end")
+    }
+
     /// A file is looked into once, whatever address it is asked about by, and
     /// again only when it has changed.
     func testAFileIsLookedIntoOnceUntilItChanges() throws {
@@ -50,19 +73,46 @@ final class XiphAudioTests: XCTestCase {
         let file = try write(MPEG4TestFile.header(MPEG4TestFile.opus()), named: "book.m4b", in: folder)
         var looks = 0
         /// The answer about `url`, counting each look into a file.
-        func ask(_ url: URL) -> Bool {
-            XiphAudio.isIn(url) { looks += 1; return XiphAudio.holds($0) }
+        func ask(_ url: URL) -> Bool? {
+            XiphAudio.isIn(url, look: { looks += 1; return XiphAudio.holds($0) })
         }
-        for _ in 0..<3 { XCTAssertTrue(ask(file)) }
+        for _ in 0..<3 { XCTAssertEqual(ask(file), true) }
         let link = folder.appendingPathComponent("link.m4b")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
-        XCTAssertTrue(ask(link))
+        XCTAssertEqual(ask(link), true)
         XCTAssertEqual(looks, 1, "an answer is kept")
 
         // Another file in its place, as a conversion leaves one, is asked about again.
         try Data(MPEG4TestFile.header(MPEG4TestFile.mp4a())).write(to: file, options: .atomic)
-        for _ in 0..<3 { XCTAssertFalse(ask(file)) }
+        for _ in 0..<3 { XCTAssertEqual(ask(file), false) }
         XCTAssertEqual(looks, 2)
+    }
+
+    /// A file whose bytes can't be read now is not taken for a harmless one:
+    /// one only in the cloud, one that can't be opened, and one cut short
+    /// while it is looked into. No reader may open it, no conversion is asked
+    /// for it, and it is looked into again once its bytes are there.
+    func testAFileThatCannotBeReadIsNotTakenForHarmless() throws {
+        let folder = try makeSandboxDirectory("xiph-audio-unreadable")
+        let aac = MPEG4TestFile.header(MPEG4TestFile.mp4a())
+        let file = try write(aac, named: "book.m4b", in: folder)
+        XCTAssertNil(XiphAudio.isIn(file, isDataless: { $0 == file }), "only in the cloud")
+
+        XCTAssertEqual(chmod(file.path, 0), 0)
+        XCTAssertNil(XiphAudio.isIn(file), "closed to TextMouth")
+        XCTAssertTrue(AudioFormatExtensions.isNeverDecodedInApp(file))
+        XCTAssertFalse(AudioFormatExtensions.mustBeConverted(file))
+        XCTAssertEqual(chmod(file.path, 0o644), 0)
+
+        let cutShort = XiphAudio.isIn(file, look: { bytes in
+            XCTAssertEqual(truncate(file.path, 8), 0)
+            return XiphAudio.holds(bytes)
+        })
+        XCTAssertNil(cutShort, "cut short while it was looked into")
+
+        try Data(aac).write(to: file)
+        XCTAssertEqual(XiphAudio.isIn(file), false)
+        XCTAssertFalse(AudioFormatExtensions.isNeverDecodedInApp(file))
     }
 
     /// Hours of plain samples are not taken for the boxes of an MPEG-4 file,
@@ -76,7 +126,7 @@ final class XiphAudioTests: XCTestCase {
         defer { try? handle.close() }
         try handle.seek(toOffset: 0x5249_4646)
         try handle.write(contentsOf: Data(Array(repeating: MPEG4TestFile.box("free"), count: MPEG4Boxes.mostBoxes + 1).joined()))
-        XCTAssertFalse(XiphAudio.isIn(file))
+        XCTAssertEqual(XiphAudio.isIn(file), false)
     }
 
     /// Nothing but a regular file is looked into: a folder and a missing file
@@ -86,11 +136,11 @@ final class XiphAudioTests: XCTestCase {
         let pipe = folder.appendingPathComponent("pipe.m4a")
         XCTAssertEqual(mkfifo(pipe.path, 0o644), 0, "could not make the pipe")
         for url in [folder, pipe, folder.appendingPathComponent("missing.m4a")] {
-            let isIn = XiphAudio.isIn(url) { _ in
+            let isIn = XiphAudio.isIn(url, look: { _ in
                 XCTFail("\(url.lastPathComponent) was looked into")
                 return true
-            }
-            XCTAssertFalse(isIn, url.lastPathComponent)
+            })
+            XCTAssertEqual(isIn, false, url.lastPathComponent)
         }
     }
 }
