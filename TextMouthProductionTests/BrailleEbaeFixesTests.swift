@@ -47,17 +47,61 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
 
     // MARK: - "ing" before a hyphen
 
-    /// Computer braille, between ⠸⠬ and ⠸⠱, holds no contraction: nothing in it
-    /// is fixed, so "+-" there reads as liblouis alone reads it, before and
-    /// after a blank.
+    /// Computer braille, between ⠸⠬ and ⠸⠱, holds no contraction: "+-" there is a
+    /// plus sign and a hyphen, before and after a blank.
     func testComputerBrailleKeepsPlusAndHyphen() throws {
-        for inside in ["_+a+-b_:", "_+a+-b _+x+-y_:"] {
-            XCTAssertEqual(
-                try read(inside, contracted).text, try read(inside, contracted, liblouisAlone: true).text, inside
-            )
+        for (inside, print) in [("_+a+-b_:", "a+-b"), ("_+a+-b x+-y_:", "a+-b x+-y")] {
+            XCTAssertEqual(try read(inside, contracted).text, print)
             // A word after the computer braille is fixed again.
-            XCTAssertTrue(try read(inside + " MOV+-IN", contracted).text.hasSuffix("moving-in"), inside)
+            XCTAssertEqual(try read(inside + " MOV+-IN", contracted).text, print + " moving-in")
         }
+    }
+
+    /// In computer braille each cell is the character that braille ASCII has for it,
+    /// and ⠸ makes it a capital, or its second sign. The samples in contracted EBAE are
+    /// BANA's (Computer Braille Code, 2000, examples 2.3.6, 4.3.2, 4.4.1, 6.3.2, and
+    /// 10.1.2). liblouis read words in them: "is _redbbñetcom.ca." (B220).
+    func testComputerBrailleIsReadSignBySign() throws {
+        try assertFixed([
+            ("IS _+_red2@netcom.ca_:4", "is Red2@netcom.ca."),
+            ("_+_>vfun _>pst_<msg_to_vec(ipc_msg_:", "VFUN PSTmsgToVec(ipcMsg"),
+            // A line divided by ⠸⠯ goes on without a blank.
+            ("_+www.cnn.com/_>showbiz/tv_</9805/_& 28/hartman.obit/phil.hartman.43.3.8._& mov_:4",
+             "www.cnn.com/SHOWBIZ/TV/9805/28/hartman.obit/phil.hartman.43.3.8.mov."),
+            ("_+&_h_*dddd_/ WHERE _*dddd_/_: IS A #A 6#D DIGIT SEQU;E", "&Hdddd where dddd is a 1 to 4 digit sequence"),
+        ])
+        try assertUnchanged([("H1D TO _+www.castles-of-britain.com_:4", "head to www.castles-of-britain.com.")])
+        let marked = [
+            ("7_+info@aph.org_:7", "(info@aph.org)"), ("8_+www.loc.gov/nls_:40", #""www.loc.gov/nls.""#),
+            ("_+a_@b_[c_\\d_]e_^f__g_:", "a`b{c|d}e~f_g"), ("_+do _0 x _;_:", "do 0 x ;"), ("_+a.b_:--_+c.d_:", "a.b -- c.d"),
+            ("_+_>abc def_:", "ABC def"), ("_+a__:b_:", "a_:b"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(marked.map(\.0), table).map(\.text), marked.map(\.1), table)
+        }
+    }
+
+    /// ⠸⠬ begins computer braille only where ⠸⠱ ends it before another begins: else a
+    /// missing sign would turn the rest of a paragraph into braille ASCII. Nor does it in a
+    /// list of special symbols, where a blank follows it or stands before ⠸⠱, nor before
+    /// "whose", the same two cells.
+    func testComputerBrailleWithoutItsEndIsNoComputerBraille() throws {
+        let withoutEnd = ["_+a.b ! BOY", "_+a.b ! BOY _+", "! BOY_: _+a.b", "_+a.b ! BOY _: HAT"]
+        let listOfSigns = ["_+ 2G9 ,-PUT] ,BRL ,CODE _: 5D", "_+1 : 2G9S1 & _: 5D"]
+        for braille in withoutEnd + listOfSigns {
+            XCTAssertEqual(try read(braille, contracted).text, try read(braille, contracted, liblouisAlone: true).text, braille)
+        }
+        XCTAssertTrue(try read("_+a.b ! BOY _+c.d_:4", contracted).text.hasSuffix("the boy c.d."))
+    }
+
+    /// Web and mail addresses, and names of files, that TextMouth's own export
+    /// writes in computer braille come back as they were.
+    func testAddressesComeBackAsTheyWereWritten() throws {
+        let prints = [
+            "Visit www.iceb.org today.", "See http://www.gutenberg.org/ebooks/84 for more.", "Write to info@aph.org or call.",
+            "www.loc.gov/nls", "https://en.wikipedia.org/wiki/Braille", #"C:\Files\new.txt"#, "(www.a-b.org/x_y/~z?q=1&r=20%)",
+        ]
+        for table in [contracted, uncontracted] { try assertComeBack(prints, table, alone: false) }
     }
 
     /// "ing" (⠬) before a hyphen (⠤) read "±" with the table; it reads "ing".
@@ -116,9 +160,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         for (braille, print) in samples where !braille.contains(" ") {
             XCTAssertNotEqual(try read(braille, uncontracted, liblouisAlone: true).text, print, "liblouis alone: \(braille)")
         }
-        // Computer braille, between ⠸⠬ and ⠸⠱, stays as liblouis reads it, and so
-        // does its "½", whose cells look like marks after the "th" ⠹.
-        let others = ["_+www4old4org_:", "?1/2#1--THE", "7?1/2#7@1", "87?1/2#7--THE"]
+        // "½" stays as liblouis reads it: its cells look like marks after the "th" ⠹.
+        let others = ["?1/2#1--THE", "7?1/2#7@1", "87?1/2#7--THE"]
         XCTAssertEqual(try readings(others, uncontracted).map(\.text), try readings(others, uncontracted, liblouisAlone: true).map(\.text))
     }
 

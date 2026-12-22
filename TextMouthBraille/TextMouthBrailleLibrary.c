@@ -114,7 +114,7 @@
 #define CELL_2356 CELL(D2 | D3 | D5 | D6) /* ⠶ EBAE's parenthesis; UEB's passage indicator */
 #define CELL_3456 CELL(D3 | D4 | D5 | D6) /* ⠼ number sign; in UEB's transcriber prefixes */
 /* The cells of contracted braille's wordsigns EBAE writes together (`fix_ebae_cells`). */
-#define CELL_AND CELL(D1 | D2 | D3 | D4 | D6)      /* ⠯ "and" */
+#define CELL_AND CELL(D1 | D2 | D3 | D4 | D6)      /* ⠯ "and"; after ⠸, computer braille goes on in the next line */
 #define CELL_FOR CELL(D1 | D2 | D3 | D4 | D5 | D6) /* ⠿ "for" */
 #define CELL_OF CELL(D1 | D2 | D3 | D5 | D6)       /* ⠷ "of" */
 #define CELL_THE CELL(D2 | D3 | D4 | D6)           /* ⠮ "the" */
@@ -122,7 +122,8 @@
 #define CELL_A CELL(D1)                            /* ⠁ "a" */
 
 /*
- * TextMouth's own cells have dots 7 and 8, which six-dot braille never has.
+ * TextMouth's own cells have dots 7 and 8, which six-dot braille never has, or dot 8
+ * alone, in computer braille (`write_computer_braille`).
  * The app's rewriting of British braille (`BritishBraille`, B155) begins and
  * ends italics with two of them, anywhere in a word, since EBAE's sign ⠨ may
  * be liblouis's full stop (`strip_ebae_word`).
@@ -1592,6 +1593,12 @@ static const struct {
 		{D2 | D3 | D6, '?'},
 		{D3 | D5 | D6, '"'},
 		{D3 | D6, '-'},
+		/* The second signs of marks in computer braille (`write_computer_braille`). */
+		{D4, '`'},
+		{D2 | D4 | D6, '{'},
+		{D1 | D2 | D5 | D6, '|'},
+		{D1 | D2 | D4 | D5 | D6, '}'},
+		{D4 | D5, '~'},
 		/* No print: a gap between letters and the number sign after them,
 		   and the signs of italics, should any reach liblouis. */
 		{0, 0},
@@ -2243,6 +2250,78 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 }
 
 /*
+ * In computer braille, between ⠸⠬ and ⠸⠱, each cell is the character that braille ASCII
+ * has for it, and ⠸ before it makes it a capital, or the second sign of six cells: "{"
+ * ⠸⠪, "_" ⠸⠸ (BANA, Computer Braille Code, 2000, 4.2 and its list of symbols). American
+ * books write addresses and file names so, and liblouis reads them as words:
+ * "info@aph.org" was "infoàphorg", and "www.loc.gov/nls" "wwwloc.govstnls" (December
+ * 22, 2026).
+ *
+ * So `write_computer_braille` gives each of these cells dot 8, which makes it a cell of
+ * TextMouth's own whose print is its sign in braille ASCII (`own_cell_at`). A capital has
+ * dot 7, as in eight-dot braille, and liblouis's tables read it. A mark's second sign has
+ * both dots (`OWN_CELLS`).
+ */
+
+/*
+ * Where the computer braille that begins at `cells[i]`, after its ⠸⠬, ends: the place of
+ * its ⠸⠱. 0 when `cells[0..n)` has none before the next ⠸⠬, or when a blank stands on the
+ * inner side of either sign: a book's list of special symbols has the two signs alone,
+ * and the words between them say what they are, and ⠸⠱ after a blank is "whose". ⠸ and
+ * the cell after it are one sign.
+ */
+static int
+end_of_computer_braille(const widechar *cells, int i, int n) {
+	if (i < n && cells[i] == CELL_BLANK) return 0;
+	for (; i + 1 < n; i += cells[i] == CELL_456 ? 2 : 1)
+		if (cells[i] == CELL_456 && (cells[i + 1] == CELL_156 || cells[i + 1] == CELL_346))
+			return cells[i + 1] == CELL_156 && cells[i - 1] != CELL_BLANK ? i : 0;
+	return 0;
+}
+
+/*
+ * Rewrites the computer braille in `cells[0..n)`, in place, as cells of TextMouth's own,
+ * and returns how many cells there are then. ⠸⠬ and ⠸⠱ stay, since liblouis writes
+ * nothing for them. ⠸⠜ makes all letters capitals up to ⠸⠣ or a blank (4.3, 4.4). What
+ * print doesn't have is left out: the signs of emphasis ⠸⠡ and ⠸⠌ (10.1), ⠸ before a
+ * mark that stands alone (8.1), and ⠸⠯ at a line's end (6.1), with the blank that joined
+ * the next line to it.
+ */
+static int
+write_computer_braille(widechar *cells, int n) {
+	int count = 0;
+	/* Where the computer braille that `i` is in ends; not after `i` outside it. */
+	int end = 0;
+	int capitals = 0;
+	for (int i = 0; i < n; i++) {
+		widechar cell = cells[i];
+		if (i >= end) {
+			cells[count++] = cell;
+			if (cell != CELL_456 || i + 1 >= n || cells[i + 1] != CELL_346) continue;
+			cells[count++] = cells[++i];
+			end = end_of_computer_braille(cells, i + 1, n);
+			capitals = 0;
+		} else if (cell == CELL_BLANK) {
+			cells[count++] = cell;
+			capitals = 0;
+		} else if (cell != CELL_456) {
+			cells[count++] = cell | (capitals && is_letter_cell(cell) ? D7 : D8);
+		} else {
+			cell = cells[++i];
+			if (cell == CELL_345 || cell == CELL_126)
+				capitals = cell == CELL_345;
+			else if (cell == CELL_AND)
+				i += cells[i + 1] == CELL_BLANK;
+			else if (is_letter_cell(cell))
+				cells[count++] = cell | D7;
+			else if (!is_one_of(cell, "*/"))
+				cells[count++] = cell | (is_one_of(cell, "@[\\]^") ? OWN_DOTS : D8);
+		}
+	}
+	return count;
+}
+
+/*
  * The length of liblouis's notation for one of TextMouth's own cells at
  * `t->chars[k]`, "\278/" for ⣂, with the cell's print in `*print`; 0 for
  * none. liblouis writes all of it from one cell, which tells it from a
@@ -2255,6 +2334,10 @@ own_cell_at(const translation *t, int k, widechar *print) {
 	if (t->chars[k] != '\\') return 0;
 	for (; i < t->length && t->chars[i] >= '1' && t->chars[i] <= '8'; i++) dots |= 1u << (t->chars[i] - '1');
 	if (i >= t->length || t->chars[i] != '/' || t->input_pos[i] != t->input_pos[k]) return 0;
+	if ((dots & OWN_DOTS) == D8) {
+		*print = (widechar)CELL_SIGNS[dots & 0x3Fu];
+		return i + 1 - k;
+	}
 	for (size_t own = 0; own < sizeof OWN_CELLS / sizeof OWN_CELLS[0]; own++) {
 		if (dots != (OWN_CELLS[own].dots | OWN_DOTS)) continue;
 		*print = OWN_CELLS[own].print;
@@ -2934,7 +3017,8 @@ fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int
 			: NULL;
 	if (words != NULL) free(numbers);
 	else words = numbers;
-	if (words != NULL) *count = n;
+	/* After both, which copy computer braille as it is (`rewrite_words`). */
+	if (words != NULL) *count = signs ? write_computer_braille(words, n) : n;
 	return words;
 }
 
