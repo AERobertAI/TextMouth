@@ -152,13 +152,9 @@ struct PhoneDuplicateFinderView: View {
                 .phonePrimaryText()
                 .phoneWholeWords()
         }
-        Text(
-            finder.hasScanned
-                ? Words.scanResult(groupCount: finder.scanResults.count, skipped: finder.skippedInCloud)
-                : Words.notScannedYet
-        )
-        .phonePrimaryText()
-        .phoneWholeWords()
+        Text(finder.hasScanned ? finder.resultLine : Words.notScannedYet)
+            .phonePrimaryText()
+            .phoneWholeWords()
     }
 
     /// A section's heading, which VoiceOver's Headings rotor moves by.

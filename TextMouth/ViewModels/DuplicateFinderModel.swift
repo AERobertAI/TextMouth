@@ -34,6 +34,9 @@ final class DuplicateFinderModel: ObservableObject {
     /// How many EPUBs the last scan by ISBN skipped: only their files name
     /// one, and those are in the cloud.
     @Published private(set) var skippedInCloud = 0
+    /// Whether the last scan compared any book: one that has what every
+    /// criterion checked compares.
+    @Published private(set) var comparedBooks = true
     /// The removal waiting for the listener's answer.
     @Published private(set) var pendingRemoval: PendingRemoval?
     /// What the last removal did.
@@ -68,7 +71,6 @@ final class DuplicateFinderModel: ObservableObject {
         }
         hasScanned = false
         scanResults = []
-        skippedInCloud = 0
         pageIndex = 0
         selectedForRemoval = []
     }
@@ -112,17 +114,26 @@ final class DuplicateFinderModel: ObservableObject {
     /// holding the group that headed the page shown.
     private func runScan(afterRemoval: Bool = false) {
         let headingGroupID = afterRemoval ? shownGroups.first?.id : nil
-        scanResults = DuplicateFinderEngine.findDuplicates(
-            books: library.booksForDuplicateScan,
-            filters: activeFilters,
-            isbnCache: isbnCache.isbns
-        )
+        let books = library.booksForDuplicateScan
+        let isbns = isbnCache.isbns
+        scanResults = DuplicateFinderEngine.findDuplicates(books: books, filters: activeFilters, isbnCache: isbns)
+        comparedBooks = books.contains {
+            DuplicateFinderEngine.key(of: $0, filters: activeFilters, isbnCache: isbns) != nil
+        }
         selectedForRemoval = DuplicateRemoval.stillShown(selectedForRemoval, in: scanResults)
         pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
         hasScanned = true
         if !afterRemoval {
-            DuplicateFinderWording.announceScanResult(groupCount: scanResults.count, skipped: skippedInCloud)
+            // VoiceOver stays on the scan button as the results appear below it.
+            VoiceOverAnnouncer.announce(resultLine)
         }
+    }
+
+    /// What the last scan found, as it is shown and said.
+    var resultLine: String {
+        DuplicateFinderWording.scanResult(
+            groupCount: scanResults.count, compared: comparedBooks, skipped: skippedInCloud
+        )
     }
 
     /// The ISBNs of `books` (`DuplicateISBNCache.booksToRead`), as

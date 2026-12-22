@@ -129,27 +129,21 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(phoneRow(copy(opened: true, at: 1_000)), macRow + ", Finished")
     }
 
-    /// What a scan found is said in the right number, and spoken when the
-    /// scan ends, as the removal's outcome is; until October 6, 2026 one
-    /// group was "1 duplicate groups found" and a scan said nothing.
-    @MainActor
-    func testAScansResultIsCountedAndSpoken() {
+    /// What a scan found is said in the right number; until October 6, 2026
+    /// one group was "1 duplicate groups found". A scan that skipped books,
+    /// or compared none, never says "No duplicates found" alone (FR91).
+    func testAScansResultIsCounted() {
         XCTAssertEqual(DuplicateFinderWording.scanResult(groupCount: 0), "No duplicates found with the selected criteria")
         XCTAssertEqual(DuplicateFinderWording.scanResult(groupCount: 1), "1 duplicate group found")
         XCTAssertEqual(DuplicateFinderWording.scanResult(groupCount: 3), "3 duplicate groups found")
         XCTAssertEqual(DuplicateFinderWording.noDuplicates, "No duplicates found.")
-
-        let heard = recordingAnnouncements {
-            DuplicateFinderWording.announceScanResult(groupCount: 0)
-            DuplicateFinderWording.announceScanResult(groupCount: 2)
-            DuplicateFinderWording.announceScanResult(groupCount: 0, skipped: 12)
-        }
         XCTAssertEqual(
-            heard.announcements.map(\.message),
-            [
-                "No duplicates found with the selected criteria", "2 duplicate groups found",
-                "No duplicates found with the selected criteria. 12 books in the cloud were skipped.",
-            ]
+            DuplicateFinderWording.scanResult(groupCount: 0, skipped: 12),
+            "No duplicates found with the selected criteria. 12 books in the cloud were skipped."
+        )
+        XCTAssertEqual(
+            DuplicateFinderWording.scanResult(groupCount: 0, compared: false),
+            "No books could be compared by the selected criteria"
         )
     }
 
@@ -362,8 +356,9 @@ final class DuplicateFinderTests: XCTestCase {
     /// An ISBN doesn't travel with a synced book, so on a device that never
     /// opened it only its file names one. A scan reads the files that are
     /// here, and says how many books it skipped since theirs are in the
-    /// cloud. Until December 21, 2026 it read the packages' records alone,
-    /// found none of these books, and said nothing of it (FR91).
+    /// cloud, or that it could compare none. Until December 21, 2026 it read
+    /// the packages' records alone, found none of these books, and said "No
+    /// duplicates found" (FR91).
     @MainActor
     func testAScanByISBNReadsTheFilesOfSyncedBooks() throws {
         let isbn = "9780000000002"
@@ -384,7 +379,7 @@ final class DuplicateFinderTests: XCTestCase {
         try FileManager.default.removeItem(at: damaged.tmbDirectory.appendingPathComponent(StorePointer.fileName))
         try Data("Not an EPUB".utf8).write(to: damaged.bookFileURL)
         let library = LibraryViewModel(initializeServices: false)
-        library.library = Library(books: [opened, away, damaged] + arrived)
+        library.library = Library(books: [away, damaged])
         let finder = DuplicateFinderModel(library: library)
         finder.setFilter(.md5Hash, isOn: false)
         finder.setFilter(.isbn, isOn: true)
@@ -398,10 +393,12 @@ final class DuplicateFinderTests: XCTestCase {
             return (heard.announcements.map(\.message), finder.scanResults.map { Set($0.books.map(\.title)) })
         }
 
+        XCTAssertEqual(scan().said, ["No books could be compared by the selected criteria. 1 book in the cloud was skipped."])
+
+        library.library = Library(books: [opened, away, damaged] + arrived)
         let first = scan()
         XCTAssertEqual(first.said, ["1 duplicate group found. 1 book in the cloud was skipped."])
         XCTAssertEqual(first.found, [["Atlas", "World Atlas", "Atlas, Revised"]])
-        XCTAssertEqual(finder.skippedInCloud, 1)
 
         // Once its file is here, the next scan reads it.
         try FileManager.default.copyItem(at: file, to: away.bookFileURL)

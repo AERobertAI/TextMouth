@@ -91,16 +91,8 @@ enum DuplicateFinderEngine {
 
         var buckets: [[String]: [Book]] = [:]
         for book in books {
-            var compositeKey: [String] = []
-            for filter in orderedFilters {
-                guard let component = keyComponent(for: book, filter: filter, isbnCache: isbnCache) else {
-                    compositeKey = []
-                    break
-                }
-                compositeKey.append(component)
-            }
-            guard compositeKey.count == orderedFilters.count else { continue }
-            buckets[compositeKey, default: []].append(book)
+            guard let values = key(of: book, filters: filters, isbnCache: isbnCache) else { continue }
+            buckets[values, default: []].append(book)
         }
 
         return buckets
@@ -117,6 +109,17 @@ enum DuplicateFinderEngine {
                 )
             }
             .sortedStably { $0.matchKey.localizedCaseInsensitiveCompare($1.matchKey) == .orderedAscending }
+    }
+
+    /// What `book` is compared by: a value for each of `filters`, in the
+    /// criteria's order. Nil when it lacks one, so that no book matches it.
+    static func key(of book: Book, filters: Set<DuplicateFilter>, isbnCache: [UUID: String]) -> [String]? {
+        var values: [String] = []
+        for filter in DuplicateFilter.allCases where filters.contains(filter) {
+            guard let value = keyComponent(for: book, filter: filter, isbnCache: isbnCache) else { return nil }
+            values.append(value)
+        }
+        return values
     }
 
     private static func keyComponent(
@@ -463,23 +466,22 @@ enum DuplicateFinderWording {
 
     /// What a scan found, read from its results and spoken when the scan
     /// ends: "No duplicates found with the selected criteria", "1 duplicate
-    /// group found", "3 duplicate groups found". A scan by ISBN that
-    /// `skipped` books in the cloud says how many.
-    static func scanResult(groupCount: Int, skipped: Int = 0) -> String {
-        let found = groupCount > 0
+    /// group found", "3 duplicate groups found". With no book `compared`,
+    /// since none has what the criteria compare, it says that instead. A
+    /// scan by ISBN that `skipped` books in the cloud says how many.
+    static func scanResult(groupCount: Int, compared: Bool = true, skipped: Int = 0) -> String {
+        let found: String
+        if groupCount > 0 {
             // Translators: Spoken and read when a scan of Find Duplicate Books ends. %lld is the number of groups of duplicate books found.
-            ? InterfaceText.line("duplicateFinder.scanResult.groups", "\(number: groupCount) duplicate groups found")
+            found = InterfaceText.line("duplicateFinder.scanResult.groups", "\(number: groupCount) duplicate groups found")
+        } else if compared {
             // Translators: Spoken and read when a scan of Find Duplicate Books ends having found nothing.
-            : InterfaceText.line("duplicateFinder.scanResult.duplicates", "No duplicates found with the selected criteria")
+            found = InterfaceText.line("duplicateFinder.scanResult.duplicates", "No duplicates found with the selected criteria")
+        } else {
+            // Translators: Spoken and read when a scan of Find Duplicate Books ends without having compared a single book, such as a scan for the same ISBN when no book has an ISBN. A sentence saying how many books in the cloud were skipped can follow.
+            found = InterfaceText.line("duplicateFinder.scanResult.nothingCompared", "No books could be compared by the selected criteria")
+        }
         return LibraryCloudWording.result(found, skipping: skipped)
-    }
-
-    /// Says what a scan the user asked for found, as the removal's outcome
-    /// is said, since VoiceOver stays on the Scan button as the results
-    /// appear below it.
-    @MainActor
-    static func announceScanResult(groupCount: Int, skipped: Int = 0) {
-        VoiceOverAnnouncer.announce(scanResult(groupCount: groupCount, skipped: skipped))
     }
 
     // MARK: Pages (REV13)
@@ -668,8 +670,8 @@ struct DuplicateFinderView: View {
                 if let outcome = finder.removalOutcome, let message = outcome.message {
                     note(message, color: outcome.succeeded ? .secondary : .red)
                 }
-                // Also announced, with the scan's result.
-                if finder.skippedInCloud > 0 {
+                // Also announced, with the number of groups.
+                if finder.skippedInCloud > 0, !finder.scanResults.isEmpty {
                     note(LibraryCloudWording.booksSkipped(finder.skippedInCloud))
                 }
             }
@@ -686,10 +688,12 @@ struct DuplicateFinderView: View {
                 Spacer()
             } else if finder.scanResults.isEmpty {
                 Spacer()
-                Text(DuplicateFinderWording.noDuplicates)
+                // The short sentence is only for a scan that compared the books and skipped none.
+                Text(finder.comparedBooks && finder.skippedInCloud == 0 ? DuplicateFinderWording.noDuplicates : finder.resultLine)
+                    .multilineTextAlignment(.center)
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity)
-                    .accessibilityLabel(DuplicateFinderWording.scanResult(groupCount: 0))
+                    .accessibilityLabel(finder.resultLine)
                 Spacer()
             } else {
                 if finder.pages.count > 1 {

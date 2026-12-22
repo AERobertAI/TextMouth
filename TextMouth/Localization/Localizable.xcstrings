@@ -200821,6 +200821,162 @@
         }
       }
     },
+    "duplicateFinder.scanResult.nothingCompared" : {
+      "comment" : "Spoken and read when a scan of Find Duplicate Books ends without having compared a single book, such as a scan for the same ISBN when no book has an ISBN. A sentence saying how many books in the cloud were skipped can follow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّرت مقارنة أي كتاب وفق المعايير المحددة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "নির্বাচিত মানদণ্ডে কোনো বই তুলনা করা যায়নি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mit den gewählten Kriterien ließen sich keine Bücher vergleichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No books could be compared by the selected criteria"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo comparar ningún libro según los criterios seleccionados"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بر اساس معیارهای انتخاب‌شده هیچ کتابی قابل مقایسه نبود"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aucun livre n’a pu être comparé selon les critères sélectionnés"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה להשוות אף ספר לפי הקריטריונים שנבחרו"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चुने गए मानदंडों के आधार पर किसी पुस्तक की तुलना नहीं की जा सकी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada buku yang dapat dibandingkan berdasarkan kriteria yang dipilih"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato possibile confrontare nessun libro in base ai criteri selezionati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "選択した条件で比較できるブックはありませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "선택한 기준으로 비교할 수 있는 책이 없습니다"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er konden geen boeken worden vergeleken op basis van de geselecteerde criteria"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można było porównać żadnej książki według wybranych kryteriów"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível comparar nenhum livro pelos critérios selecionados"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось сравнить ни одной книги по выбранным критериям"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inga böcker kunde jämföras utifrån de valda kriterierna"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่มีหนังสือที่เปรียบเทียบได้ตามเกณฑ์ที่เลือก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seçilen ölçütlere göre hiçbir kitap karşılaştırılamadı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося порівняти жодної книги за вибраними критеріями"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "منتخب معیارات کے مطابق کسی کتاب کا موازنہ نہیں ہو سکا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể so sánh sách nào theo các tiêu chí đã chọn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "没有图书可按所选条件进行比较"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "沒有書籍可依所選條件進行比較"
+          }
+        }
+      }
+    },
     "duplicateFinder.scanTitle" : {
       "comment" : "Title of the button in Find Duplicate Books that scans the library for duplicates.",
       "extractionState" : "manual",
