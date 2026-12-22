@@ -4,8 +4,7 @@ import XCTest
 @testable import TextMouth
 
 /// Whether the iPhone app can freeze as the keyboard opens for a locked book's
-/// password or the audio editor's question (B145), tried with the app's own
-/// views and iOS's own keyboard.
+/// password (B145), tried with the app's own panel and iOS's own keyboard.
 ///
 /// Each test opens and closes the prompt as the freeze of December 21, 2026
 /// had it: the import sheet's panel with its keyboard, then Import Locked,
@@ -21,6 +20,10 @@ import XCTest
 /// every opening (`FreezeMoment`). The panel, the keyboard, and all that the
 /// main thread does stay the app's and iOS's own; only the thread that has
 /// SwiftUI's lock is the test's, in place of SwiftUI's drawing thread.
+///
+/// The audio editor's question isn't tried: in 54 openings on iOS 27.2 its
+/// keyboard gave the bar no new size, so the moment never came.
+/// `KeyboardChainTests` climbs from its field against SwiftUI's lock instead.
 ///
 /// **Opt-in.** The tests run only for a request sent by hand that says how many
 /// seconds each goes on, as `"keyboard_probe": 200` (10 to 230). Then
@@ -62,12 +65,11 @@ final class KeyboardFreezeProbeTests: XCTestCase {
     func test12OpeningsInAScrollViewAgain() throws { try openAndClose(.scrollView) }
     func test13OpeningsInAScrollViewOnceMore() throws { try openAndClose(.scrollView) }
 
-    // MARK: - The App's Two Questions, and the Containers of Its Other Fields
+    // MARK: - The App's Panel, and the Containers of Its Other Fields
 
     func test21OpeningsOfThePasswordPanel() throws { try openAndClose(.panel) }
-    func test22OpeningsOfTheAudioEditorsQuestion() throws { try openAndClose(.audioEditorQuestion) }
-    func test23OpeningsInAList() throws { try openAndClose(.list) }
-    func test24OpeningsInAForm() throws { try openAndClose(.form) }
+    func test22OpeningsInAList() throws { try openAndClose(.list) }
+    func test23OpeningsInAForm() throws { try openAndClose(.form) }
 
     // MARK: - Opening and Closing
 
