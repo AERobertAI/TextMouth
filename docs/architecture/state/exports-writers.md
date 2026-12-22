@@ -162,9 +162,9 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
 liblouis breaks some rules of American (EBAE) and British braille, so the helper puts its cells right after it has written them (`mend_cells`, B169).
 `print_rules` tells the two codes' tables by what they write for a short text; every other table, UEB's too, stays as liblouis writes it.
 
-- The letter sign: letters after a number have one where they could be read as its digits, and the word is spelled out after it.
-  "5a" came out as "51", and "300-cab" as a longer number.
-  An ending such as "4th" has none, and British braille has none before a capital right after the number.
+- The letter sign, after which the word is spelled out: letters right after a number have it, since "5a" came out as "51".
+  An ending such as "4th" has none (`is_ending`), nor in British braille the s of "1930s" or a capital.
+  After a hyphen or a slash each code's own rules say which letters have it, as in "300-cab" but not in "40-acre"; the file's comments cite them.
 - The pound sign in American braille: liblouis writes the number sign for it.
 - The marks . , ; : ! ? inside a word in American braille: each has its own cell, as in "a.m." and "p.12", where liblouis writes those of computer braille or a decimal point.
   A web address keeps computer braille.
