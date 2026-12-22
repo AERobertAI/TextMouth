@@ -231,7 +231,7 @@ struct ComicPageOrder {
             let whole = Double(drawingCost) * Double(steps.count)
             for end in places.indices {
                 let place = end - places.lowerBound, share = Double(costs[place]) / whole
-                guard share <= greatestShare, share <= max(ways.cut?.way.share ?? 1, cleanShare) else { continue }
+                guard share <= greatestShare else { continue }
                 let way = Way(course: course, places: wayBack(from: place, asides, depth: places.count).map { places.lowerBound + $0 }, share: share)
                 /// Whether the balloon `number` is above the way, or to its left.
                 func isBefore(_ number: Int) -> Bool {
@@ -241,7 +241,6 @@ struct ComicPageOrder {
                 }
                 let first = numbers.filter(isBefore), second = numbers.filter { !isBefore($0) }
                 if first.isEmpty || second.isEmpty {
-                    guard share <= cleanShare else { continue }
                     if first.isEmpty { ways.before = way } else if ways.after == nil { ways.after = way }
                     continue
                 }

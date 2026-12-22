@@ -137,7 +137,8 @@ package struct PlainAreas {
     /// Where panels run off the page, the gaps between them reach its edge
     /// too: areas of the margin's colour, or white, or black, and thin, unlike
     /// a white panel that runs off the page. From these the paper goes on into
-    /// gaps too narrow for a cell of their own, up to the panels' borders.
+    /// gaps too narrow for a cell of their own, up to the panels' borders, but
+    /// not into such a panel.
     package func paper() -> [Bool] {
         var onEdge: [Int: Int] = [:]
         for x in 0..<width { for y in [0, height - 1] { onEdge[area(atX: x, y: y), default: 0] += 1 } }
@@ -156,7 +157,7 @@ package struct PlainAreas {
         while let (cell, from) = reached.popLast() {
             let x = cell % width
             for next in [x > 0 ? cell - 1 : -1, x + 1 < width ? cell + 1 : -1, cell - width, cell + width]
-            where next >= 0 && next < paper.count && !paper[next] && isNear(next, from) {
+            where next >= 0 && next < paper.count && !paper[next] && isThin(areas[Int(areaOfCell[next])]) && isNear(next, from) {
                 paper[next] = true
                 reached.append((next, from))
             }

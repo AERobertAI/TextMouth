@@ -87,6 +87,12 @@ final class ComicPageTests: XCTestCase {
 
         XCTAssertEqual(try read(balloons, on: page(stack + [tall])), ["FIRST", "SECOND", "LAST"])
         XCTAssertEqual(try read(balloons, on: page(stack + [tall]), reading: .rightToLeft), ["LAST", "FIRST", "SECOND"])
+
+        // The tall one white, running off the page, and in it a railing that does too: still a panel, and no gap.
+        let offThePage = try page(stack)
+        offThePage.panel(CGRect(x: 194, y: -4, width: 170, height: 548), ground: 1)
+        offThePage.gap(from: CGPoint(x: 362, y: 402), to: CGPoint(x: 260, y: 340), width: 1)
+        XCTAssertEqual(try read(balloons, on: offThePage), ["FIRST", "SECOND", "LAST"])
     }
 
     /// Panels without a word among them change nothing: the gaps of the tiers
@@ -154,6 +160,18 @@ final class ComicPageTests: XCTestCase {
         let speech = "ALL THE WAY FROM THE PIER TO THE OLD HARBOUR WALL"
         XCTAssertEqual(try read(balloons, on: page(panel)), [speech, "WHY?", "BECAUSE"])
         XCTAssertEqual(try read(balloons, on: page(panel), reading: .rightToLeft), ["WHY?", speech, "BECAUSE"])
+    }
+
+    /// The balloons of a panel are not parted by a way through them that goes
+    /// on along a gap further down, though a drawing breaks out of the panel
+    /// into the gap below it.
+    func testBalloonsAreNotPartedAlongAGapBelowTheirPanel() throws {
+        let page = try page([
+            CGRect(x: 20, y: 20, width: 320, height: 120), CGRect(x: 20, y: 152, width: 154, height: 368), CGRect(x: 186, y: 152, width: 154, height: 368)
+        ])
+        page.panel(CGRect(x: 40, y: 120, width: 50, height: 50), ground: 0.5)
+        let balloons: [Balloon] = [("IS THE LAST/FERRY GONE?", 220, 54), ("LONG AGO,/I FEAR SO", 140, 106)]
+        XCTAssertEqual(try read(balloons, on: page), ["IS THE LAST FERRY GONE?", "LONG AGO, I FEAR SO"])
     }
 
     /// Two pages in one picture are read one after the other, though their
