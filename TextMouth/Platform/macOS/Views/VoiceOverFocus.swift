@@ -265,6 +265,8 @@ final class VoiceOverLanding: NSObject {
     private var courses: [ObjectIdentifier: Course] = [:]
     /// The element VoiceOver landed on last, while it lives, and its window.
     private var lastLanding: (element: WeakElement, window: WeakElement)?
+    /// The element of the app that VoiceOver is on, or was on as it left the app; nil without VoiceOver.
+    var voiceOverElement: AnyObject? { Self.voiceOverRuns() ? lastLanding?.element.element : nil }
     /// The element VoiceOver stood on when each window's sheet began.
     private var returnPoints: [ObjectIdentifier: WeakElement] = [:]
     /// The sheets whose closing sees VoiceOver back to where it stood, held without keeping them.

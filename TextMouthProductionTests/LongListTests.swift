@@ -663,30 +663,45 @@ final class LongListTests: XCTestCase {
     }
 
     /// With VoiceOver on a bookmark's Delete, Space deletes it, as pressing that button does. Once VoiceOver or the keyboard has
-    /// moved on, Return goes to the bookmark it is on.
+    /// moved on, Return goes to the bookmark the keyboard is on and deletes none.
     func testSpaceAndReturnPressTheButtonVoiceOverIsOn() throws {
+        let runs = VoiceOverLanding.voiceOverRuns
+        defer { VoiceOverLanding.voiceOverRuns = runs }
+        VoiceOverLanding.voiceOverRuns = { true }
         let reader = makeReader(bookmarks: 400)
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
-            /// Lets VoiceOver land on the button numbered `button` of the row at `index`, then presses `key`.
-            @MainActor func press(_ key: KeyEquivalent, withVoiceOverOn button: Int, ofRow index: Int) throws {
-                let row = try XCTUnwrap(view.elements.dropFirst(index).first)
-                try XCTUnwrap(row.accessibilityChildren()?.dropFirst(button).first as? LongListElement).voiceOverLanded()
+            /// Lets VoiceOver land on Delete of the row at `index`.
+            @MainActor func landOnDelete(ofRow index: Int) throws {
+                let buttons = try XCTUnwrap(view.elements.dropFirst(index).first?.accessibilityChildren())
+                VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(buttons.last as? LongListElement))
+            }
+            @MainActor func press(_ key: KeyEquivalent) throws {
                 hostingView.window?.sendEvent(try XCTUnwrap(keyDown(key, in: XCTUnwrap(hostingView.window))))
             }
+            /// Presses Return, which should go to the bookmark at `index`.
+            @MainActor func returnGoes(toBookmark index: Int, _ line: UInt = #line) throws {
+                let bookmark = reader.bookmarks[index]
+                XCTAssertNotEqual(reader.currentChapterIndex, bookmark.chapterIndex, line: line)
+                try press(.return)
+                XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == bookmark.chapterIndex }, "Return went nowhere", line: line)
+                XCTAssertEqual(reader.bookmarks.count, 399, "Return deleted a bookmark", line: line)
+            }
             let bookmarks = reader.bookmarks
-            try press(.space, withVoiceOverOn: 2, ofRow: 5)
+            try landOnDelete(ofRow: 5)
+            try press(.space)
             XCTAssertEqual(reader.bookmarks.map(\.id), bookmarks.map(\.id).filter { $0 != bookmarks[5].id })
             XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == 399 }, "\(view.elements.count) rows")
 
-            // An arrow key takes the keyboard from the button to the next row, and Return goes to that one's bookmark.
-            let next = reader.bookmarks[251]
-            XCTAssertNotEqual(reader.currentChapterIndex, next.chapterIndex)
-            try press(.downArrow, withVoiceOverOn: 2, ofRow: 250)
-            hostingView.window?.sendEvent(try XCTUnwrap(keyDown(.return, in: XCTUnwrap(hostingView.window))))
-            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == next.chapterIndex }, "Return did nothing")
-            XCTAssertEqual(reader.bookmarks.count, 399, "Return deleted a bookmark")
+            // The keyboard goes on to the next row.
+            try landOnDelete(ofRow: 250)
+            try press(.downArrow)
+            try returnGoes(toBookmark: 251)
+            // VoiceOver goes on to another control of the sheet, while the keyboard stays in the list.
+            try landOnDelete(ofRow: 100)
+            VoiceOverLanding.shared.voiceOverLanded(on: NSButton(title: "Add Bookmark", target: nil, action: nil))
+            try returnGoes(toBookmark: 100)
         }
     }
 
