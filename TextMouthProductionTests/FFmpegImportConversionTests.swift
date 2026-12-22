@@ -116,21 +116,6 @@ final class FFmpegImportConversionTests: XCTestCase {
 
     // MARK: - Sound the Decoder Refused (FU03)
 
-    /// A stand-in that probes a sample of two seconds and decodes two seconds of
-    /// silence in a stream whose END counts `refusedPackets`: what the session
-    /// writes when its decoder refused packets and the session kept their place
-    /// as silence.
-    private func standInOfTwoSeconds(refusedPackets: UInt32) throws -> FFmpegTestHelper {
-        let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
-            FFmpegTestStream.replacing("bits", with: "16", in:
-                FFmpegTestStream.replacing("duration", with: "2.000000", in:
-                    FFmpegTestStream.replacing("format_duration", with: "2.000000", in: FFmpegTestStream.wmaInfo))))
-        let decode = FFmpegTestStream.head() + FFmpegTestStream.info(info)
-            + FFmpegTestStream.pcm16([Int16](repeating: 0, count: 44_100))
-            + FFmpegTestStream.end(frames: 44_100, refusedPackets: refusedPackets)
-        return try ffmpegHelperStandIn(probe: .write(FFmpegTestStream.probe(info: info), status: 0), decode: .write(decode, status: 0)).helper
-    }
-
     /// A conversion whose stream counts refused packets says so, and one that
     /// counts none does not; the import tells the listener of the first, in one
     /// short sentence naming the file, and of the second nothing.

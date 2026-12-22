@@ -1,0 +1,61 @@
+import Foundation
+import os
+import TextMouthBase
+
+/// Whether a file holds audio of the Xiph.Org Foundation's that no Apple
+/// framework may open in TextMouth: Ogg, Opus, or Vorbis (B06). Apple's
+/// Vorbis decoder once grew TextMouth to 34 GB and took the Mac down, so such
+/// audio is converted by another program, or by the iPhone's FFmpeg, and only
+/// the result is ever played.
+///
+/// The file is told by its own bytes, whatever it is named: Ogg, a CAF file,
+/// or any sound track of an MPEG-4 or QuickTime file (B88). So is a container
+/// that only FFmpeg reads, such as WebM, whose sound is often Opus or Vorbis:
+/// Apple's frameworks could play none of them (FU69).
+package enum XiphAudio {
+    /// What was found in each file asked about since TextMouth opened, by the
+    /// file's identity, so that one is read again only after it changes.
+    private static let answers = OSAllocatedUnfairLock(initialState: [[Int]: Bool]())
+    /// The most answers kept. Past it they are all let go, and each file is
+    /// read once more.
+    private static let mostAnswers = 10_000
+
+    /// Whether the file at `url` holds such audio, as `holds(_:)` says of its
+    /// bytes. False for a file that is only in the cloud, which is never
+    /// downloaded for the question and is asked about again once it is here,
+    /// and for anything that is not a regular file.
+    /// - Parameter look: What looks into a file not asked about before; a
+    ///   test counts its calls.
+    package static func isIn(_ url: URL, look: (OwnAudioBytes) -> Bool = holds) -> Bool {
+        guard !DatalessFiles.isDataless(url), let file = OwnAudioBytes(path: url.path) else { return false }
+        let identity = file.identity
+        if let answer = answers.withLock({ $0[identity] }) { return answer }
+        let answer = look(file)
+        answers.withLock { answers in
+            if answers.count >= mostAnswers { answers.removeAll() }
+            answers[identity] = answer
+        }
+        return answer
+    }
+
+    /// Whether `file` holds such audio, or is an MPEG-4 file whose sound
+    /// can't be told (`MPEG4SoundTracks.mustNotReachApple`). It reads a few
+    /// box headers of an MPEG-4 file and a few dozen bytes of any other.
+    package static func holds(_ file: OwnAudioBytes) -> Bool {
+        let head = file.readUpTo(at: 0, count: 32)
+        if FFmpegContainer.of(head) != nil { return true }
+        switch AudioContentSniffer.kind(of: head) {
+        case .caf:
+            // A CAF file names its codec at the end of its first chunk's
+            // fixed fields: the file's header takes 8 bytes, the chunk's 12,
+            // and the sample rate 8.
+            return ["opus", "vorb"].contains { head.suffix(from: min(28, head.count)).elementsEqual($0.utf8) }
+        case .wave, .aiff, .aifc, .au, .wave64:
+            // No MPEG-4 file starts so, and hours of plain samples could read
+            // as more little boxes than a reading looks at.
+            return false
+        default:
+            return MPEG4SoundTracks(file)?.mustNotReachApple ?? false
+        }
+    }
+}

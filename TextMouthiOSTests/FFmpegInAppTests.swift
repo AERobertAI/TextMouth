@@ -4,23 +4,6 @@ import TextMouthFFmpegSession
 import XCTest
 @testable import TextMouth
 
-extension XCTestCase {
-    /// Count header budgets separately from sessions that open a decoder.
-    /// Only an AAC import, which needs no full probe, uses these counters.
-    func countingMPEG4Checks() throws -> (
-        tool: FFmpegAudioConverter.Tool, checks: @Sendable () -> Int, starts: @Sendable () -> Int
-    ) {
-        let (counted, starts) = countingSessionStarts(of: try bundledFFmpegTool())
-        let checks = OSAllocatedUnfairLock(initialState: 0)
-        var tool = counted
-        tool.probeLimits = { bytes in
-            checks.withLock { $0 += 1 }
-            return counted.probeLimits(bytes)
-        }
-        return (tool, { checks.withLock { $0 } }, starts)
-    }
-}
-
 /// FFmpeg's session in the iPhone app itself (FMT54), which only the iPhone
 /// links and runs in its own process: where the bundled tool runs it, the
 /// stop check its steps and FFmpeg's interrupt callback ask, a call that
@@ -55,77 +38,6 @@ final class FFmpegInAppTests: XCTestCase {
         // Its run and its engine count only the time TextMouth runs (B18), by the app's one clock.
         XCTAssertTrue(FFmpegAudioConverter.Tool.bundled.clock === RunningClock.app)
         XCTAssertTrue(FFmpegAudioConverter.sessionEngine.clock === RunningClock.app)
-    }
-
-    // MARK: - MPEG-4 at Import
-
-    /// Time the complete iPhone check on the repository's chaptered AAC
-    /// book, including the engine hop. The runner's load varies, so report
-    /// the cost without imposing a wall-clock threshold. Each check must
-    /// use the probe budget and leave the decoder unopened.
-    func testTheChapteredM4BNeedsOnlyAHeaderCheck() async throws {
-        let file = try requireFile("format-samples/m4b-chapters/three-tones.m4b")
-        let (tool, checks, starts) = try countingMPEG4Checks()
-        let runs = 10
-        let elapsed = try await FFmpegAudioConverter.$tool.withValue(tool) {
-            try await ContinuousClock().measure {
-                for _ in 0..<runs {
-                    let conversions = try await ImportAudioConverter.needsConversion(among: [file])
-                    XCTAssertEqual(conversions, [])
-                }
-            }
-        }
-        NSLog("%@", "B66: \(runs) checks of \(file.lastPathComponent) in \(elapsed)")
-        XCTAssertEqual(checks(), runs)
-        XCTAssertEqual(starts(), 0, "AAC went through a full probe or decode")
-    }
-
-    /// The header check has the session's memory floor. A stop must never
-    /// look like permission to play the unchecked file (B66).
-    func testAnInterruptedMPEG4CheckCannotClearTheFileForPlayback() async throws {
-        let file = try requireFile("format-samples/m4b-chapters/three-tones.m4b")
-        var tool = try bundledFFmpegTool()
-        let megabyte = Self.megabyte
-        tool.memoryFloor = SessionMemoryFloor(
-            bytes: 512 * megabyte, available: Self.memory(atStart: 2_000 * megabyte, after: 300 * megabyte)
-        )
-        do {
-            let convert = try await FFmpegAudioConverter.mpeg4NeedsConversion(file, using: tool)
-            XCTFail("The interrupted check returned convert = \(convert)")
-        } catch ImportAudioConverter.Failure.killed(let name, let reason) {
-            XCTAssertEqual(name, file.lastPathComponent)
-            XCTAssertEqual(reason, .memoryGrew(bytes: Int64(1_700 * megabyte)))
-        }
-    }
-
-    /// A check told to stop at any of its asks, as one past its time is, ends
-    /// with the session's stop (11), never with a verdict (the B66 check).
-    /// FFmpeg's mov demuxer takes a read the check refused for the end of the
-    /// file, and can finish the movie header without the tracks after it:
-    /// here a long PCM track, whose size table fills several of the session's
-    /// reads, before an Opus track
-    /// (`AppleConvertedInAppTests.pcmThenOpusMovie`), so a stop passed on as
-    /// done would clear the Opus file for Apple's player. The session's last
-    /// ask, once FFmpeg is done, is what keeps such a stop a stop.
-    func testAStopAtAnyAskOfTheMPEG4CheckEndsItStopped() throws {
-        let sound = try mpeg4Sound(opus: true)
-        let bytes = AppleConvertedInAppTests.pcmThenOpusMovie(rate: sound.rate, frames: 200_000, opus: sound.packet)
-        let file = try AppleConvertedSamples.write(bytes, named: "Two tracks.m4a", in: makeSandboxDirectory("mpeg4-stops"))
-        let whole = try checkMPEG4(file, stopAt: 0)
-        XCTAssertEqual(whole.status, TMFF_EXIT_DONE)
-        XCTAssertEqual(whole.convert, 1, "The check missed the Opus track after the PCM track")
-        // A header of one read takes three asks. A guard, not an assertion:
-        // a range from 1 to fewer asks than 1 would trap.
-        guard whole.asks > 3 else {
-            return XCTFail("The check asked \(whole.asks) times: the movie header fit one read, so the file no longer shows a stop between its tracks")
-        }
-        for ask in 1...whole.asks {
-            let stopped = try checkMPEG4(file, stopAt: ask)
-            XCTAssertEqual(
-                stopped.status, TMFF_EXIT_STOPPED,
-                "A stop at ask \(ask) of \(whole.asks) ended with status \(stopped.status) and convert \(stopped.convert)"
-            )
-        }
     }
 
     // MARK: - The Stop Check
@@ -165,58 +77,27 @@ final class FFmpegInAppTests: XCTestCase {
         }
     }
 
-    /// What `call` gave, run on the test's engine with the file at `file`
-    /// open, given its descriptor and the context of `stopAtAsk`, set to say
-    /// stop from its `stopAt`th ask (0: never), with how often the check was
-    /// asked; nil when the file can't be opened.
-    private func withStopAtAsk<Value: Sendable>(
-        _ file: URL, stopAt: Int32,
-        _ call: @escaping @Sendable (_ descriptor: Int32, _ context: UnsafeMutablePointer<Int32>) -> Value
-    ) throws -> (value: Value, asks: Int32)? {
-        let path = file.path
-        return try engine.run(limit: 30) { _ -> (value: Value, asks: Int32)? in
-            let counts = UnsafeMutablePointer<Int32>.allocate(capacity: 2)
-            counts.initialize(repeating: 0, count: 2)
-            counts[1] = stopAt
-            defer { counts.deallocate() }
-            let descriptor = tmff_open_regular_file(path)
-            guard descriptor >= 0 else { return nil }
-            defer { close(descriptor) }
-            let value = call(descriptor, counts)
-            return (value: value, asks: counts[0])
-        }
-    }
-
     /// What opening the file at `file` with `demuxer` in a probe gave, on the
     /// test's engine, with a check that says stop from its `stopAt`th ask (0:
     /// never): the session's status, how often the check was asked, and how
     /// far into the file the session had read, the descriptor's offset; the
     /// session, opened or not, is closed.
     private func open(_ file: URL, demuxer: String, stopAt: Int32) throws -> (status: Int32, asks: Int32, offset: off_t) {
-        let opened = try withStopAtAsk(file, stopAt: stopAt) { (descriptor, context) -> (status: Int32, offset: off_t) in
+        let path = file.path
+        return try engine.run(limit: 30) { _ in
+            let counts = UnsafeMutablePointer<Int32>.allocate(capacity: 2)
+            counts.initialize(repeating: 0, count: 2)
+            counts[1] = stopAt
+            defer { counts.deallocate() }
+            let descriptor = tmff_open_regular_file(path)
+            guard descriptor >= 0 else { return (TMFF_EXIT_UNREADABLE, 0, -1) }
+            defer { close(descriptor) }
             var status = TMFF_EXIT_DONE
-            let session = tmff_session_open_checked(descriptor, demuxer, TMFF_SESSION_PROBE, Self.stopAtAsk, context, &status)
+            let session = tmff_session_open_checked(descriptor, demuxer, TMFF_SESSION_PROBE, Self.stopAtAsk, counts, &status)
             let offset = lseek(descriptor, 0, SEEK_CUR)
             tmff_session_close(session)
-            return (status: status, offset: offset)
+            return (status, counts[0], offset)
         }
-        guard let opened else { return (TMFF_EXIT_UNREADABLE, 0, -1) }
-        return (opened.value.status, opened.asks, opened.value.offset)
-    }
-
-    /// What the iPhone's MPEG-4 check (`tmff_mpeg4_audio`) of the file at
-    /// `file` gave, on the test's engine, with a check that says stop from
-    /// its `stopAt`th ask (0: never): the session's status, its verdict (1 to
-    /// convert, 0 to leave, -1 when it gave none), and how often the check
-    /// was asked.
-    private func checkMPEG4(_ file: URL, stopAt: Int32) throws -> (status: Int32, convert: Int32, asks: Int32) {
-        let checked = try withStopAtAsk(file, stopAt: stopAt) { (descriptor, context) -> (status: Int32, convert: Int32) in
-            var convert: Int32 = -1
-            let status = tmff_mpeg4_audio(descriptor, Self.stopAtAsk, context, &convert)
-            return (status: status, convert: convert)
-        }
-        guard let checked else { return (TMFF_EXIT_UNREADABLE, -1, 0) }
-        return (checked.value.status, checked.value.convert, checked.asks)
     }
 
     /// The session's check is asked as a file opens, and its answer ends the

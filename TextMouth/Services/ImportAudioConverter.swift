@@ -262,16 +262,17 @@ enum ImportAudioConverter {
     // MARK: - Which Files, by Content
 
     /// What the import does about the file at `url`, going by its extension
-    /// and its first bytes (`AudioContentSniffer`): `.convert` when the
-    /// extension is one the import converts or the bytes are of a format it
-    /// converts (a file is converted whatever it is named, and the guards
-    /// refuse a converted extension all the same); `.leave` when the bytes
-    /// are of a format TextMouth plays; `.askAfinfo` when they do not settle
-    /// it (MPEG-4, QuickTime, unrecognized or unreadable content).
-    static func verdict(for url: URL, unknown: AudioContentSniffer.Verdict = .askAfinfo) -> AudioContentSniffer.Verdict {
-        if isConvertedAtImport(url) { return .convert }
-        let kind = AudioContentSniffer.kind(of: url)
-        return kind == .unknown ? unknown : AudioContentSniffer.verdict(for: kind)
+    /// and its content: `.convert` when the extension is one the import
+    /// converts, no reader may decode the file (`isNeverDecodedInApp(_:)`:
+    /// Opus or Vorbis in any track of an MPEG-4 file, B88), or its first
+    /// bytes are of a format it converts (`AudioContentSniffer`; a file is
+    /// converted whatever it is named, and the guards refuse a converted
+    /// extension all the same); `.leave` when the bytes are of a format
+    /// TextMouth plays; `.askAfinfo` when they do not settle it (MPEG-4,
+    /// QuickTime, unrecognized or unreadable content).
+    static func verdict(for url: URL) -> AudioContentSniffer.Verdict {
+        if isConvertedAtImport(url) || isNeverDecodedInApp(url) { return .convert }
+        return AudioContentSniffer.verdict(for: AudioContentSniffer.kind(of: url))
     }
 
     /// Whether a file that `afinfo` describes by `formatID` (its first
@@ -306,21 +307,14 @@ enum ImportAudioConverter {
     static let unreadableAppleLosslessBits = 20
 
     /// The files among `files` that the import converts, in their order: by
-    /// their extension and bytes (`verdict(for:)`), and, for those the bytes
-    /// leave open, by what `afinfo` names (`playsAsIs(formatID:fileType:)`),
+    /// their extension and content (`verdict(for:)`), and, for those that
+    /// leaves open, by their first sound track (`isConvertedByWhatItHolds`),
     /// at most `maximumConcurrentConversions` asked at once. A file `afinfo`
     /// cannot read is left as it is: `afconvert` could not convert it either,
-    /// and the probe refuses it as before. On the iPhone there is no afinfo:
-    /// leave unknown content as before and ask the linked MOV demuxer only
-    /// about MPEG-4. The staged bytes are checked even if the source was
-    /// checked earlier for its tags.
-    /// - Throws: cancellation or an iPhone container check failure.
+    /// and the probe refuses it as before.
+    /// - Throws: `CancellationError` only.
     static func needsConversion(among files: [URL], using tool: AudioFileInfo.Tool = .afinfo) async throws -> [URL] {
-        #if os(iOS)
-        let verdicts = files.map { verdict(for: $0, unknown: .leave) }
-        #else
-        let verdicts = files.map { verdict(for: $0) }
-        #endif
+        let verdicts = files.map(verdict(for:))
         var converts = verdicts.map { $0 == .convert }
         let undecided = verdicts.indices.filter { verdicts[$0] == .askAfinfo }
         // Limit concurrent checks even for a folder with thousands of files.
@@ -340,36 +334,52 @@ enum ImportAudioConverter {
         return zip(files, converts).filter(\.1).map(\.0)
     }
 
-    /// Ask afinfo on the Mac or inspect the MPEG-4 header on the iPhone.
-    /// The latter uses the same conversion path as an AC-3 or Opus file.
+    /// Whether the import converts the file at `url` for the codec of its
+    /// first sound track: the one afinfo names, or on the iPhone, which has no
+    /// afinfo, the one an MPEG-4 file's header does (`isConvertedByItsHeader`).
     private static func isConvertedByWhatItHolds(_ url: URL, using tool: AudioFileInfo.Tool) async throws -> Bool {
         #if os(iOS)
-        return try await FFmpegAudioConverter.mpeg4NeedsConversion(url, using: FFmpegAudioConverter.tool)
+        return isConvertedByItsHeader(url)
         #else
         guard let facts = try await AudioFileInfo.read(url, using: tool) else { return false }
         return !playsAsIs(formatID: facts.formatID, fileType: facts.fileType, bitsPerSample: facts.bitsPerSample)
         #endif
     }
 
+    /// Whether the iPhone converts the MPEG-4 or QuickTime file at `url`, by
+    /// the codec its header gives its first sound track (`MPEG4SoundTracks`):
+    /// it converts what the Mac does (`playsAsIs`), as far as its FFmpeg
+    /// decodes it (FU69). Any other codec stays as it is, for the player to
+    /// try, and so does MP2, which the header doesn't tell from MP3. False
+    /// for any other file.
+    static func isConvertedByItsHeader(_ url: URL) -> Bool {
+        guard let codec = OwnAudioBytes(path: url.path).flatMap({ MPEG4SoundTracks($0) })?.tracks.joined().first else { return false }
+        return codecsConvertedFromMPEG4.contains(codec.formatID)
+            && !playsAsIs(formatID: codec.formatID, fileType: nil, bitsPerSample: codec.bitsPerSample)
+    }
+
+    /// The codecs, as `MPEG4SoundTracks` names them, that the iPhone's FFmpeg
+    /// decodes out of an MPEG-4 or QuickTime file, besides Opus and Vorbis,
+    /// AAC, and MP3: AC-3 and Enhanced AC-3, DTS, TrueHD, AMR, FLAC and Apple
+    /// Lossless, QuickTime's ADPCM, and linear, A-law, and mu-law PCM.
+    private static let codecsConvertedFromMPEG4: Set<String> = [
+        "ac-3", "ec-3", "dtsc", "dtsh", "dtsl", "dtse", "mlpa", "samr", "sawb", "flac", "alac", "ima4",
+        "lpcm", "ipcm", "fpcm", "sowt", "twos", "raw ", "in24", "in32", "fl32", "fl64", "alaw", "ulaw",
+    ]
+
     /// The tracks of the folder `folder` that the import converts, by
     /// extension and content, `needsConversion(among:using:)` deciding the
     /// ones the bytes leave open.
-    /// - Throws: cancellation or an iPhone container check failure.
+    /// - Throws: `CancellationError` only.
     static func tracksNeedingConversion(in folder: URL, using tool: AudioFileInfo.Tool = .afinfo) async throws -> [URL] {
         try await needsConversion(among: tracks(in: folder) { _ in true }, using: tool)
-    }
-
-    /// The Ogg files among the tracks of the folder `folder` (the library's
-    /// conversion of Ogg books uses it), found like `filesToConvert(in:)`.
-    static func oggFiles(in folder: URL) -> [URL] {
-        tracks(in: folder, where: isOgg) // lint-ok: selects the Ogg tracks the library converts alone, opening no reader
     }
 
     /// The tracks of `folder` that `accepts`, found by the reader's own
     /// rules (`AudioBookParser.audioFiles(in:)`: wrapper folders count;
     /// hidden files, AppleDouble sidecars, and symbolic links do not), in
     /// Finder's order; none when the folder can't be read.
-    private static func tracks(in folder: URL, where accepts: (URL) -> Bool) -> [URL] {
+    static func tracks(in folder: URL, where accepts: (URL) -> Bool) -> [URL] {
         ((try? AudioBookParser.audioFiles(in: folder, scan: .importing)) ?? []).filter(accepts)
     }
 
@@ -433,8 +443,9 @@ enum ImportAudioConverter {
         /// cannot be mixed to stereo (`Failure.unlabelledChannels`).
         var hasChannelLayout = true
         /// The source's chapters, which no conversion carries (FMT17): an Ogg
-        /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), or
-        /// the markers afinfo lists of any other (`AudioFileInfo.markers`).
+        /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), the
+        /// markers afinfo lists of any other (`AudioFileInfo.markers`), or an
+        /// MPEG-4 file's Nero list, which afinfo doesn't read.
         /// A conversion that keeps chapters writes them into the .m4a's
         /// chapter track (`ChapterTrackWriter`).
         var chapters: [NeroChapterReader.Chapter] = []
@@ -467,19 +478,16 @@ enum ImportAudioConverter {
     /// decides. A file whose bytes cannot be read is judged by its extension
     /// alone.
     static func plan(for source: URL, info: SourceInfo) -> Plan {
-        var converts = isConvertedAtImport(source)
-        if !converts {
-            let kind = AudioContentSniffer.kind(of: source)
-            switch AudioContentSniffer.verdict(for: kind) {
-            case .convert: converts = true
-            case .leave: converts = false
-            case .askAfinfo:
-                // Like needsConversion(among:), the codec decides MPEG-4 and unrecognized
-                // content; a file that cannot be read at all keeps its extension's answer.
-                let isReadable = AudioContentSniffer.firstBytes(of: source, upTo: 1) != nil
-                converts = isReadable
-                    && !playsAsIs(formatID: info.formatID, fileType: nil, bitsPerSample: info.bitsPerSample)
-            }
+        let converts: Bool
+        switch verdict(for: source) {
+        case .convert: converts = true
+        case .leave: converts = false
+        case .askAfinfo:
+            // Like needsConversion(among:), the codec decides MPEG-4 and unrecognized
+            // content; a file that cannot be read at all keeps its extension's answer.
+            let isReadable = AudioContentSniffer.firstBytes(of: source, upTo: 1) != nil
+            converts = isReadable
+                && !playsAsIs(formatID: info.formatID, fileType: nil, bitsPerSample: info.bitsPerSample)
         }
         guard converts else { return .leaveAsItIs }
         return info.isLossless ? .convertToAppleLossless : .convertToAAC
@@ -511,10 +519,12 @@ enum ImportAudioConverter {
             )
         }
         guard let facts = try await AudioFileInfo.read(url, using: afinfo) else { return nil }
+        let markers = facts.markerChapters
         return SourceInfo(
             sampleRate: facts.sampleRate, channels: facts.channels, duration: facts.duration,
             formatID: facts.formatID, bitsPerSample: facts.bitsPerSample, isLossless: facts.isLossless,
-            hasChannelLayout: facts.hasChannelLayout, chapters: facts.markerChapters, sampleForm: facts.sampleForm
+            hasChannelLayout: facts.hasChannelLayout,
+            chapters: markers.isEmpty ? NeroChapterReader.chaptersToKeep(of: url) : markers, sampleForm: facts.sampleForm
         )
     }
 
@@ -886,8 +896,10 @@ enum ImportAudioConverter {
     /// samples copied as they are, and the file with them checked again;
     /// when either fails, the file keeps no chapters, as before, and
     /// `AUDIO_CHAPTERS_NOT_KEPT` says why in the debug log. The library's
-    /// conversion of an older book's Ogg files keeps none, so that book's
-    /// chapters, and the places in it, stay as they were.
+    /// conversion of an older book's files keeps none for a file it renames,
+    /// whose book is read again, so that book's chapters, and the places in
+    /// it, stay as they were; a file that keeps its name keeps its chapters
+    /// (B88), as its book does.
     ///
     /// A file only FFmpeg reads (`FFmpegAudioConverter.converts(_:)`, FMT31)
     /// is converted by TextMouth's own FFmpeg helper instead, with
@@ -1351,13 +1363,14 @@ enum ImportAudioConverter {
     /// length at the bit rate it would be written at (`target(for:bytes:)`),
     /// with a hundredth more and 64 KB for the file's own tables; each
     /// lossless one's own size and 64 KB; or a file's own size when it can't
-    /// be read. Reads only each file's header; never decodes.
-    static func estimatedSize(of sources: [URL]) async -> Int64 {
+    /// be read. Reads only each file's header; never decodes. `afinfo` is
+    /// what describes a file (a stand-in in tests).
+    static func estimatedSize(of sources: [URL], using afinfo: AudioFileInfo.Tool = .afinfo) async -> Int64 {
         var total: Int64 = 0
         for source in sources {
             let bytes = fileSize(of: source)
             // A cancellation counts as an unreadable file: only a size is wanted.
-            guard let info = try? await inspect(source) else {
+            guard let info = try? await inspect(source, using: afinfo) else {
                 total += bytes
                 continue
             }
@@ -1444,17 +1457,8 @@ enum ImportAudioConverter {
     /// - Throws: the file system's error; the import then fails at
     ///   Converting its audio, with everything staged removed.
     static func keepSources(of conversions: [Conversion], from base: URL, inPackage package: URL) throws {
-        let keptFolder = package.appendingPathComponent(keptOriginalsFolderName, isDirectory: true)
         for conversion in conversions {
-            // The path is read before the move, while the source exists to
-            // be resolved.
-            let destination = keptFolder.appendingPathComponent(
-                AudioBookParser.relativeName(of: conversion.source, in: base)
-            )
-            try FileManager.default.createDirectory(
-                at: destination.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
+            let destination = try keptPlace(of: conversion.source, from: base, inPackage: package)
             // A companion (a WavPack correction file) is kept beside its file, under its own name.
             if let companion = OwnAudioConverter.companion(of: conversion.source) {
                 try FileManager.default.moveItem(
@@ -1463,6 +1467,43 @@ enum ImportAudioConverter {
                 )
             }
             try FileManager.default.moveItem(at: conversion.source, to: destination)
+        }
+    }
+
+    /// Where the kept originals folder of `package` keeps `source`, a file
+    /// still in `base`, by its path from there; its folder is made.
+    private static func keptPlace(of source: URL, from base: URL, inPackage package: URL) throws -> URL {
+        let place = package.appendingPathComponent(keptOriginalsFolderName, isDirectory: true)
+            .appendingPathComponent(AudioBookParser.relativeName(of: source, in: base))
+        try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return place
+    }
+
+    /// Puts the converted file of each of `conversions` in its source's
+    /// place, under the source's own name, as the library converts a book it
+    /// already has whose .m4a, .m4b, .mp4, .m4v, or .mov file no reader may
+    /// open (B88): AVFoundation opens the AAC in it under any of those names,
+    /// so the book's record, manifest, and places stay as they are. Each is
+    /// put there in one step, so the book has a whole file at every moment.
+    /// A copy of each source that `keepsOriginal` accepts is kept first,
+    /// where `keepSources(of:from:inPackage:)` would move it, unless an
+    /// attempt that failed after it left one there.
+    /// - Throws: the file system's error; the sources from that one on stay
+    ///   as they were.
+    static func replaceSources(
+        of conversions: [Conversion],
+        from base: URL,
+        inPackage package: URL,
+        keepsOriginal: (Conversion) -> Bool
+    ) throws {
+        for conversion in conversions {
+            if keepsOriginal(conversion) {
+                let kept = try keptPlace(of: conversion.source, from: base, inPackage: package)
+                if !FileManager.default.fileExists(atPath: kept.path) {
+                    try FileManager.default.copyItem(at: conversion.source, to: kept)
+                }
+            }
+            _ = try FileManager.default.replaceItemAt(conversion.source, withItemAt: conversion.converted)
         }
     }
 

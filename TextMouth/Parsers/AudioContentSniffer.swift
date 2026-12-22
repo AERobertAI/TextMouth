@@ -35,8 +35,10 @@ package enum AudioContentSniffer {
         /// 3GPP or 3GPP2 audio (an `ftyp` box of a `3gp` or `3g2` brand).
         case threeGPP
         /// Any other MPEG-4 or QuickTime file: an `ftyp` box of another
-        /// brand, or a file that starts with a `moov`, `mdat`, `wide`,
-        /// `free`, or `skip` box. What it holds depends on its tracks.
+        /// brand, a file that starts with a `moov`, `mdat`, `wide`, `free`, or
+        /// `skip` box, or, read from the file itself (`kind(of:)`), one that
+        /// starts with any other box and has a movie header. What it holds
+        /// depends on its tracks.
         case mpeg4
         /// WAVE ("RIFF", "RF64", or "BW64", then "WAVE"), whatever its codec.
         case wave
@@ -78,9 +80,6 @@ package enum AudioContentSniffer {
     /// (a Matroska file with MP3 frames deep inside is not an MP3 file).
     package static let frameSearchLength = 8 * 1024
 
-    /// The bytes read to tell Ogg alone ("OggS").
-    package static let oggSignatureLength = 4
-
     // MARK: - The Kind
 
     /// What the file at `url` holds: `.unknown` when it cannot be read as a
@@ -89,15 +88,20 @@ package enum AudioContentSniffer {
     /// An ID3v2 tag with cover art can run past the first window (audiobooks
     /// carry them often): the audio is then looked for in a second window,
     /// read at the tag's end, so such an MP3 is told from its frames and
-    /// needs no `afinfo`.
+    /// needs no `afinfo`. Last, a file that starts with no known box may be
+    /// MPEG-4 all the same, as AVFoundation finds it: its movie header, the
+    /// boxes before it stepped over, tells (FU69).
     package static func kind(of url: URL) -> Kind {
         guard let head = firstBytes(of: url, upTo: windowLength) else { return .unknown }
         let found = kind(of: head)
+        guard found == .unknown else { return found }
         let start = audioStart(in: head)
-        guard found == .unknown, start >= head.count, text(in: head, at: 0, is: "ID3"),
-              let next = firstBytes(of: url, upTo: windowLength, from: start) else { return found }
-        if let format = OwnAudioFormat.starting(next) { return .ownReader(format) }
-        return mpegAudioKind(in: next) ?? .unknown
+        if start >= head.count, text(in: head, at: 0, is: "ID3"),
+           let next = firstBytes(of: url, upTo: windowLength, from: start) {
+            if let format = OwnAudioFormat.starting(next) { return .ownReader(format) }
+            return mpegAudioKind(in: next) ?? .unknown
+        }
+        return OwnAudioBytes(path: url.path).flatMap { MPEG4SoundTracks($0) } == nil ? .unknown : .mpeg4
     }
 
     /// What the file starts with, `bytes` being the first bytes of a file
@@ -127,14 +131,6 @@ package enum AudioContentSniffer {
         case .mpeg4, .unknown:
             return .askAfinfo
         }
-    }
-
-    /// Whether the file at `url` starts with "OggS": one open and four
-    /// bytes, for the guards that ask it on any thread. False for a file
-    /// that cannot be read as a regular file or is only in the cloud.
-    package static func isOgg(at url: URL) -> Bool {
-        guard let bytes = firstBytes(of: url, upTo: oggSignatureLength) else { return false }
-        return kind(of: bytes) == .ogg
     }
 
     // MARK: - Reading

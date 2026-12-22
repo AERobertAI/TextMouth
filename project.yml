@@ -1495,6 +1495,7 @@ targets:
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthProductionTests/MOBIFixture.swift
+      - TextMouthProductionTests/MPEG4TestFile.swift
       - TextMouthProductionTests/KF8Fixture.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/LegacyExcelTestSupport.swift
@@ -1732,6 +1733,9 @@ targets:
       - TextMouthProductionTests/LogTestSupport.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
+      - TextMouthModuleTests/MPEG4SoundTracksTests.swift
+      - TextMouthModuleTests/MPEG4TagsTests.swift
+      - TextMouthProductionTests/MPEG4TestFile.swift
       - TextMouthModuleTests/MarkdownEmphasisTests.swift
       - TextMouthProductionTests/MarkdownExportWriterTests.swift
       - TextMouthProductionTests/MarkdownMarkerSupport.swift
@@ -1917,6 +1921,7 @@ targets:
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift
+      - TextMouthModuleTests/XiphAudioTests.swift
       - TextMouthProductionTests/ZIP64SizeTests.swift
       - TextMouthProductionTests/ZIPTestSupport.swift
       - TextMouthProductionTests/ZIPEncryptionTestSupport.swift
