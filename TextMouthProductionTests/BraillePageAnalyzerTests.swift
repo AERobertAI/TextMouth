@@ -694,6 +694,21 @@ final class BraillePageAnalyzerTests: XCTestCase {
         ])
     }
 
+    /// The row above the line of a new print page ends where that page did, so
+    /// a row in the cell an item ran over in goes on it, though it could have
+    /// fitted there. An item that begins there, or in cell 1, still begins.
+    func testAPrintPagesLineInsideAnItemDoesNotEndIt() {
+        let line = row(0, "------#CB")
+        for runover in [2, 4] {
+            let item = [fillerRow(0, 39), row(runover, "WWWW ONE"), line, row(runover, "TWO"), row(0, "THREE4"), rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(item).blocks, [paragraph(filler(39) + " WWWW ONE TWO"), paragraph("THREE4")], "\(runover)")
+        }
+        let numbered = [row(0, "#A4 " + filler(34)), row(2, "WWWWW END"), line, row(2, "#A4 INSIDE"), row(0, "#B4 SHORT"), line, row(0, "#C4 LAST")]
+        XCTAssertEqual(formattedStructure(numbered + [rightAligned("#A")]).blocks, [
+            item(1, "#A4 " + filler(34) + " WWWWW END"), item(2, "#A4 INSIDE"), item(1, "#B4 SHORT"), item(1, "#C4 LAST"),
+        ])
+    }
+
     /// One that could have fitted is the first row of another block.
     func testARowThatCouldHaveFittedOnTheRowAboveBeginsAnotherBlock() {
         let structure = formattedStructure([row(0, "ITEM ONE"), row(2, "ITEM TWO"), rightAligned("#A")])

@@ -457,6 +457,9 @@ package enum BraillePageAnalyzer {
         /// The cells its text had room for, where a page number took the end
         /// of its line; nil for the whole line.
         var room: Int?
+        /// Whether a line that marks a new print page stood right above it. The
+        /// row above that line ends where the print page did.
+        var followsChangeLine = false
 
         var isBlank: Bool { content.isEmpty }
     }
@@ -1051,7 +1054,8 @@ package enum BraillePageAnalyzer {
             let end = !numbersTopLine && numbers.braillePageNumber != nil ? (lastIndex ?? -1) + 1 : rawRows.count
             var kept: [Row] = []
             for index in 0..<end where !dropped.contains(index) {
-                let row = shortened[index] ?? makeRow(rawRows[index])
+                var row = shortened[index] ?? makeRow(rawRows[index])
+                row.followsChangeLine = changeRows.contains(index - 1)
                 if dropsTopBlankRows && kept.isEmpty && row.isBlank { continue }
                 kept.append(row)
             }
@@ -1433,6 +1437,9 @@ package enum BraillePageAnalyzer {
         ///   heading in cell 5 follows a paragraph of one row as a runover
         ///   would, and the page break leaves no blank row to tell them
         ///   apart), unless the list's other items ran over in that cell.
+        /// - After a line that marks a new print page, a row in the cell the
+        ///   paragraph ran over in goes on it, however short the row above that
+        ///   line is, unless it has an item's number or bullet.
         /// - A row of any other indent begins another block.
         private func goesOn(_ row: Row, _ paragraph: OpenBlock, atPageTop: Bool) -> Bool {
             if row.indent == 0 {
@@ -1442,7 +1449,9 @@ package enum BraillePageAnalyzer {
                 return !stretch.hasRunover || paragraph.mayFollowList || couldNotHaveFitted(row)
             }
             if atPageTop && paragraph.runoverIndent == nil && row.indent != stretch.nestedRunover { return false }
-            guard couldNotHaveFitted(row) else { return false }
+            let isCutByChangeLine = row.followsChangeLine && row.indent == paragraph.runoverIndent
+                && BraillePageAnalyzer.itemMark(of: row, in: book.cells) == nil
+            guard isCutByChangeLine || couldNotHaveFitted(row) else { return false }
             if let runoverIndent = paragraph.runoverIndent { return row.indent == runoverIndent }
             return (1...4).contains { row.indent == paragraph.indent + 2 * $0 }
         }
