@@ -51,17 +51,23 @@ struct FormattedBookSource: Equatable, Sendable {
     /// documents hold braille cells, and the print the reading text gives
     /// is what the view shows.
     init?(_ book: Book) {
-        guard !book.format.isAudio, !book.isPasswordProtected, !book.tmbDirectoryName.isEmpty else { return nil }
-        switch book.format {
-        case .epub: kind = .epub
-        case .html: kind = .htmlFile
-        case .webarchive: kind = .webArchive
-        case .daisy: kind = .daisy
-        default: return nil
-        }
+        guard let kind = Self.kind(of: book.format), !book.isPasswordProtected, !book.tmbDirectoryName.isEmpty else { return nil }
+        self.kind = kind
         fileURL = book.bookFileURL
         bookID = book.id
         charset = book.format == .html ? book.textEncoding : nil
+    }
+
+    /// What holds the documents of a book of `format`; nil for a format
+    /// that has none to show.
+    static func kind(of format: BookFormat) -> Kind? {
+        switch format {
+        case .epub: return .epub
+        case .html: return .htmlFile
+        case .webarchive: return .webArchive
+        case .daisy: return .daisy
+        default: return nil
+        }
     }
 
     /// A source of the file or folder at `fileURL`.
