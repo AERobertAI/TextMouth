@@ -4,7 +4,7 @@ title: EPUB 3 with Media Overlays (read-along books)
 kind: format
 status: open
 priority: P2
-platform: mac
+platform: both
 assignee: overlays
 created: 2026-10-17
 updated: 2026-12-21
@@ -26,3 +26,7 @@ labels:
 ### 2026-11-16, issuelib, 1 line
 
 Moved from TODO-2026-09-04.md, line 5879 of the version this import read, where it was an open item; the description is its text as it was.
+
+### 2026-12-21, orchestrator, 1 line
+
+The user's answer of December 21, 2026 (question 16): these books should work as DAISY books do, with a switch between narrator and text. The branch stays as built; the switch, for both kinds, is FR113.
