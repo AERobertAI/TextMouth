@@ -712,6 +712,47 @@ final class MenuKeyShortcutTests: XCTestCase {
         }
     }
 
+    /// While an alert has the keyboard, nothing in the running app's menus
+    /// acts on the window behind it (B170), a reader or a Library window:
+    /// TextMouth's own items can't be chosen, those working in every window
+    /// among them, and show no key. Once the alert has gone, the same items
+    /// act as before. Skipped when this run's menu bar has no Library menu.
+    func testNoMenuCommandActsBehindAnAlert() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        let everywhere: [ShortcutAction] = [.openBook, .newRecording, .searchLibrary]
+        let places: [(kind: ShortcutWindowKind, commands: [ShortcutAction])] = [
+            (.reader, everywhere + [.searchInBook, .copyReadingPosition]),
+            (.library, everywhere + [.newFromText, .addFeed, .importDAISYFolder, .newFolder]),
+        ]
+        for (kind, commands) in places {
+            let titles = commands.map(\.title) + [BookExportWording.commandTitle]
+            let window = makeShortcutWindow(kind)
+            putInFront(window)
+            // The menus take a moment to follow the window in front: they
+            // have once two looks at them agree.
+            var acting: [String] = []
+            XCTAssertTrue(
+                waitUntil(timeout: 5) {
+                    let before = acting
+                    acting = Self.actingItems()
+                    return acting == before && titles.allSatisfy { title in acting.contains { $0.hasPrefix(title) } }
+                },
+                "with a \(kind) window in front, only these act: \(acting)"
+            )
+
+            putInFront(makeShortcutAlert(over: window))
+            XCTAssertTrue(
+                waitUntil(timeout: 5) { Self.actingItems().isEmpty },
+                "behind an alert over a \(kind) window: \(Self.actingItems())"
+            )
+
+            putInFront(window)
+            XCTAssertTrue(waitUntil(timeout: 5) { Self.actingItems() == acting }, "\(Self.actingItems()), before: \(acting)")
+        }
+    }
+
     /// A window menu's item follows a shortcut changed in the app's own store,
     /// a test sandbox's, as the Shortcuts tab changes it: another key, a key
     /// pressed twice, a second key, and none. Skipped when this run's menu bar
@@ -1111,6 +1152,25 @@ final class MenuKeyShortcutTests: XCTestCase {
     private static var keyOfEditMode: String? {
         NSApp.mainMenu?.items.first { $0.title == "Library" }?.submenu?.items
             .first { $0.title == ShortcutAction.toggleEditMode.title }?.keyEquivalent
+    }
+
+    /// The commands of TextMouth's own in the menu bar that can be chosen now,
+    /// or that show a key, each with the keys it shows: every item of the
+    /// window menus but those that only open a submenu, and TextMouth's among
+    /// macOS's in the File and Edit menus.
+    private static func actingItems() -> [String] {
+        let amongMacOSs = [ShortcutAction.openBook, .newFromText, .newRecording, .searchLibrary].map(\.title)
+            + [BookExportWording.commandTitle]
+        /// Every item of the menu titled `title`, its submenus' included.
+        func items(ofMenu title: String) -> [NSMenuItem] {
+            menu(titled: title).map { itemsAndParents(of: $0).map(\.item) } ?? []
+        }
+        let commands = ["File", "Edit"].flatMap(items).filter { amongMacOSs.contains($0.title) }
+            + windowMenus.map(\.title).flatMap(items)
+        return commands.filter { !$0.isSeparatorItem && !$0.hasSubmenu }
+            .map { (item: $0, keys: ShownMenuKeys.text(of: $0)) }
+            .filter { $0.item.isEnabled || !$0.keys.isEmpty }
+            .map { "\($0.item.title) \($0.keys)" }
     }
 
     /// Gives `action` the keys `keys`, none for an empty list, in the app's

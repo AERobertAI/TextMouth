@@ -184,6 +184,33 @@ extension FocusedValues {
     }
 }
 
+// MARK: - A Window's Menu
+
+/// A menu of the menu bar whose commands act on the window in front, a
+/// Library window or a reader (`MenuVisibilityManager`). While an Open or
+/// Save panel or an alert has the keyboard, every item is dimmed, and so has
+/// no key: nothing acts on the window behind it (B170).
+struct WindowMenu<Items: View>: Commands {
+    /// The window in front, observed so the items follow it.
+    @ObservedObject private var front = FrontWindowKind.shared
+    /// The menu's title.
+    private let title: String
+    /// Makes the menu's items.
+    private let items: () -> Items
+
+    /// The menu named `title`, of `items`.
+    init(_ title: String, @ViewBuilder items: @escaping () -> Items) {
+        self.title = title
+        self.items = items
+    }
+
+    var body: some Commands {
+        CommandMenu(title) {
+            items().disabled(front.kind == .panelOrAlert)
+        }
+    }
+}
+
 // MARK: - Menu Commands
 
 /// The File menu's commands beside New Window (Command-N): Open Book…, New
@@ -290,7 +317,7 @@ struct PlaybackCommands: Commands {
 
     var body: some Commands {
         let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
-        CommandMenu(MenuWording.playback) {
+        WindowMenu(MenuWording.playback) {
             ShortcutMenuItem(.togglePlayback, keys: keys)
 
             Divider()
@@ -352,6 +379,9 @@ struct ViewCommands: Commands {
     @ObservedObject private var settings: SettingsViewModel
     /// Whether the key reader shows a text book.
     @FocusedValue(\.readerShowsBookText) var readerShowsBookText
+    /// The window in front, observed so the menu is dimmed while a panel or
+    /// an alert over the reader has the keyboard (B170).
+    @ObservedObject private var front = FrontWindowKind.shared
 
     /// The View menu's commands, for the choice `settings` keeps.
     init(settings: SettingsViewModel) {
@@ -365,7 +395,7 @@ struct ViewCommands: Commands {
                     Text(BookContentWording.menuTitle(for: mode)).tag(mode)
                 }
             }
-            .disabled(readerShowsBookText != true)
+            .disabled(readerShowsBookText != true || front.kind == .panelOrAlert)
         }
     }
 
@@ -410,7 +440,7 @@ struct NavigationCommands: Commands {
 
     var body: some Commands {
         let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
-        CommandMenu(MenuWording.navigate) {
+        WindowMenu(MenuWording.navigate) {
             ShortcutMenuItem(.goToLibrary, keys: keys)
 
             ShortcutMenuItem(.goBack, keys: keys)
@@ -503,7 +533,7 @@ struct LibraryCommands: Commands {
 
     var body: some Commands {
         let keys = shortcuts.menuKeys(in: .library, front: front.kind)
-        CommandMenu(MenuWording.library) {
+        WindowMenu(MenuWording.library) {
             // Chooses DAISY books kept as loose files by their folders, in a
             // folder-only panel the Library window presents (TODO I02). The
             // Open Book… panel stays file-only, so Return on a folder there
@@ -710,7 +740,7 @@ struct BookmarkCommands: Commands {
 
     var body: some Commands {
         let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
-        CommandMenu(MenuWording.bookmarks) {
+        WindowMenu(MenuWording.bookmarks) {
             ShortcutMenuItem(.addBookmark, keys: keys)
 
             ShortcutMenuItem(.showBookmarkList, keys: keys)
@@ -863,9 +893,10 @@ struct BookCommands: Commands {
                 // nothing can be exported, as when only Settings is open.
                 ExportCommandRouting.exportFromWindowInFront()
             }
+            .disabled(front.kind == .panelOrAlert)
         }
 
-        CommandMenu(MenuWording.book) {
+        WindowMenu(MenuWording.book) {
             Button(BookTextEditWording.editTitle) {
                 NotificationCenter.default.post(name: .editBookText, object: nil)
             }
