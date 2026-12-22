@@ -234,12 +234,14 @@ enum AudioEditBookRender {
     /// - Returns: How many were deleted.
     static func removeLeftovers(beside audioFiles: [String], inPackage package: URL, writtenBefore limit: Date) -> Int {
         let folders = Set(audioFiles.compactMap { AudioEditPackage.url(of: $0, in: package)?.deletingLastPathComponent() })
+        // A book's own file can have such a name, imported from what a stop left.
+        let own = Set(audioFiles.map { ($0 as NSString).lastPathComponent })
         return DatalessFiles.withoutDownloading {
             var removed = 0
             for folder in folders {
                 let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
                 // Only the very names `run` gives: a dot and a UUID, 37 characters, then the mark.
-                for name in names where StoreBackup.isHalfWritten(name) && name.dropFirst(37).hasPrefix(stagedMark) {
+                for name in names where StoreBackup.isHalfWritten(name) && name.dropFirst(37).hasPrefix(stagedMark) && !own.contains(name) {
                     let file = folder.appendingPathComponent(name)
                     guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]),
                           values.isRegularFile == true, let written = values.contentModificationDate, written < limit else { continue }
