@@ -194,33 +194,37 @@ extension LibraryViewModel {
     /// just before it would be opened (B06, B88): from now until then, the
     /// book counts as converting, so its reader refuses to play it. A book
     /// already converting or in line is left in its place, and one whose
-    /// conversion failed waits for the next launch. Whoever tried to open the
-    /// book is told how this ends: aloud once it can be played, and in an
-    /// alert when it can't.
+    /// conversion failed waits for the next launch. A book that moved or
+    /// changed meanwhile is converted once more, as it is then. Whoever tried
+    /// to open the book is told how this ends, however it does: aloud once it
+    /// can be played, and in an alert when it can't.
     func requestOggConversion(ofBook bookID: UUID, access: MaintenanceFileAccess = .live) {
         guard !oggConversion.isConverting(bookID), !oggConversion.hasFailed(bookID) else { return }
         oggConversion.enqueue(bookID: bookID) { [weak self] in
             guard let self else { return }
-            let result = await self.convertOggBookAudio(
-                ofBook: bookID, holding: ImportAudioConverter.mustBeConverted, access: access
-            )
+            var result = OggBookConversionResult.waiting(.bookChanged)
+            for _ in 1...2 where result == .waiting(.bookChanged) {
+                result = await self.convertOggBookAudio(
+                    ofBook: bookID, holding: ImportAudioConverter.mustBeConverted, access: access
+                )
+            }
             guard let title = self.bookByID(bookID)?.title else { return }
+            let ready = OggConversionWording.ready(title: title)
             switch result {
-            case let .converted(_, notice):
-                let ready = OggConversionWording.ready(title: title)
-                if let notice {
-                    // The alert says both: it would cut an announcement short.
-                    self.presentAlert([ready, notice].joined(separator: " "), title: title)
-                } else {
-                    VoiceOverAnnouncer.announceProgress(ready, priority: .high)
-                }
+            case .converted(_, notice: nil), .noOggAudio:
+                // With nothing to convert, what had to be is gone or replaced.
+                VoiceOverAnnouncer.announceProgress(ready, priority: .high)
+            case let .converted(_, notice?):
+                // The alert says both: it would cut an announcement short.
+                self.presentAlert([ready, notice].joined(separator: " "), title: title)
             case let .waiting(.space(needed, _)):
                 self.presentAlert(OggConversionWording.notEnoughSpace([(title, needed)]), title: OggConversionWording.notEnoughSpaceTitle)
-            case .waiting(.failed):
+            case .waiting(.inCloud):
+                self.presentAlert(ReaderCloudWording.partNotOnThisMac(title: title), title: title)
+            case .waiting(.failed), .waiting(.bookChanged):
+                // As the words say, it isn't tried again before the next launch.
+                self.oggConversion.markFailed(bookID)
                 self.presentAlert(ReaderOggWording.conversionFailed, title: title)
-            case .waiting(.inCloud), .waiting(.bookChanged), .noOggAudio:
-                // The next Play finds the book as it is then.
-                break
             }
         }
     }

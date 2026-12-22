@@ -67,6 +67,44 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         XCTAssertTrue(reader.chapterAudioIsClearOfOgg())
     }
 
+    /// Play told the listener to wait for the conversion's end, so they hear
+    /// of it though there was nothing to do, or it couldn't begin: the file
+    /// needs no conversion any more, or is only in the cloud.
+    func testAConversionThatDoesNothingIsToldOf() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Nothing")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+
+        world.library.requestOggConversion(ofBook: book.id)
+        await waitForConversion(of: book, in: world)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last?.message, "“Slipway” is ready to play.")
+
+        try Self.opus.write(to: file)
+        world.library.requestOggConversion(ofBook: book.id, access: MaintenanceFileAccess(isDataless: { _ in true }))
+        await waitForConversion(of: book, in: world)
+        XCTAssertEqual(world.library.errorMessage, "Part of Slipway isn't on this Mac.")
+        XCTAssertEqual(try Data(contentsOf: file), Self.opus)
+    }
+
+    /// A book that changed while it was converted is converted once more, as
+    /// it is then. One that changes that time too can't be, which the
+    /// listener is told, and it isn't tried again before the next launch.
+    func testABookThatChangesIsConvertedOnceMore() async throws {
+        for (name, changesOnce) in [("Slipway.m4a", true), ("Breakwater.m4b", false)] {
+            let (world, aac) = try makeWorld("MPEG-4 Twice")
+            let (book, file) = try makeBook(name, from: aac, in: world)
+            try Self.opus.write(to: file)
+            try changeSources(in: world, onlyOnce: changesOnce)
+
+            world.library.requestOggConversion(ofBook: book.id)
+            await waitForConversion(of: book, in: world)
+
+            XCTAssertEqual(try Data(contentsOf: file), changesOnce ? aac : Self.opus + Data("xx".utf8), name)
+            XCTAssertEqual(world.library.errorMessage, changesOnce ? nil : ReaderOggWording.conversionFailed, name)
+            XCTAssertEqual(world.library.oggConversion.hasFailed(book.id), !changesOnce, name)
+            XCTAssertEqual(hiddenFiles(beside: file), [], name)
+        }
+    }
+
     /// The pass over the library at launch, which converts Ogg books alone,
     /// leaves the file for its first Play.
     func testTheLaunchLeavesTheFileForItsFirstPlay() async throws {
@@ -189,12 +227,7 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         let (world, aac) = try makeWorld("MPEG-4 Changed")
         let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
         try Self.opus.write(to: file)
-        let copy = world.library.oggConversion.tool.command
-        world.library.oggConversion.tool.command = { source, output, info, target in
-            // The stand-in's own copy, and then a byte more in the source.
-            let arguments = copy(source, output, info, target).arguments
-            return (URL(fileURLWithPath: "/bin/sh"), ["-c", #"cp "$1" "$2" && printf x >> "$3""#, "sh"] + arguments + [source.path])
-        }
+        try changeSources(in: world, onlyOnce: false)
 
         let result = await convert(book, in: world)
 
@@ -281,6 +314,20 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
             folderPath: world.folder.path, tmbDirectoryName: packageName
         ), lasting: 1)
         return (book, tracks)
+    }
+
+    /// Has each conversion in `world`, or the first alone, add a byte to the
+    /// file it reads, once the stand-in has made its copy.
+    private func changeSources(in world: IntegrationWorld, onlyOnce: Bool) throws {
+        let copy = world.library.oggConversion.tool.command
+        // The first conversion makes this folder, which no other can then.
+        let mark = try makeSandboxDirectory("MPEG-4 Changed Mark").appendingPathComponent("Changed").path
+        let isDue = onlyOnce ? #"mkdir "$4" 2>/dev/null"# : "true"
+        world.library.oggConversion.tool.command = { source, output, info, target in
+            let arguments = copy(source, output, info, target).arguments
+            let script = #"cp "$1" "$2" && if \#(isDue); then printf x >> "$3"; fi"#
+            return (URL(fileURLWithPath: "/bin/sh"), ["-c", script, "sh"] + arguments + [source.path, mark])
+        }
     }
 
     /// Converts the files of `book` that no reader may open.
