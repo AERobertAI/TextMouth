@@ -623,7 +623,7 @@ final class LostPackageTests: XCTestCase {
     }
 
     /// A backup that was under way when the package went ends after the placeholder took its place, and writes its pointer
-    /// over the placeholder's. All files are still away, so the book downloads the version that was just backed up.
+    /// over the placeholder's. The book's own file still counts as away, so the version just backed up downloads.
     func testABackupThatEndsAfterThePackageWentLeavesTheBookInTheCloud() throws {
         let world = try makeWorld()
         let book = try world.addBook("Late Backup"), package = world.package(of: book)
@@ -638,7 +638,7 @@ final class LostPackageTests: XCTestCase {
 
         let pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
         XCTAssertEqual(pointer.manifest, result.manifestName)
-        XCTAssertEqual(pointer.files.filter(\.onThisDevice).map(\.path), [])
+        XCTAssertEqual(pointer.files.filter { !$0.onThisDevice }.map(\.path), [book.bookFileURL.lastPathComponent])
         XCTAssertTrue(SyncPlaceholder.filesAreAway(package))
     }
 
