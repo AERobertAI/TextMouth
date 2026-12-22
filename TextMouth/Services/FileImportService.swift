@@ -651,26 +651,46 @@ struct ImportedBookNotice: Equatable {
         }
         return alike.map { group in
             let first = group[0]
-            let words = first.nameInText == nil ? SentenceWording.labelled(first.name, first.text) : first.text
+            let words = first.namings.isEmpty ? SentenceWording.labelled(first.name, first.text) : first.text
             guard group.count > 1 else { return words }
             return SentenceWording.joined([words, ImportProgressWording.sameApplies(to: group.dropFirst().map(\.name))])
         }
     }
 
-    /// The name `text` calls the book by, nil when it gives none: its file's
+    /// Where `text` names the book, empty when it does not: by its file's
     /// name, its title, or the file's name without the extension, which a
     /// transcript beside it shares. The longest one found is meant, since
     /// each may be part of another.
-    private var nameInText: String? {
+    private var namings: [Range<String.Index>] {
         [name, title, (name as NSString).deletingPathExtension]
-            .filter { !$0.isEmpty && text.contains($0) }
-            .max { $0.count < $1.count }
+            .sorted { $0.count > $1.count }
+            .map(places(of:))
+            .first { !$0.isEmpty } ?? []
+    }
+
+    /// Where `text` holds `name` on its own, not within a longer name: a
+    /// book called "1" is not the “01.wma” its notice tells of. A letter of
+    /// a script without capitals may touch it, as in Japanese, which puts no
+    /// space after a name.
+    private func places(of name: String) -> [Range<String.Index>] {
+        guard !name.isEmpty else { return [] }
+        return text.ranges(of: name).filter { place in
+            let neighbours = [text[..<place.lowerBound].last, text[place.upperBound...].first].compactMap { $0 }
+            return !neighbours.contains { $0.isCased || $0.isNumber }
+        }
     }
 
     /// What `text` says whichever book it names: the same for two books
     /// when only their names differ.
     private var saying: String {
-        nameInText.map { text.replacingOccurrences(of: $0, with: "\u{FFFC}") } ?? text
+        var saying = ""
+        var rest = text[...]
+        for place in namings {
+            saying += text[rest.startIndex..<place.lowerBound]
+            saying += "\u{FFFC}"
+            rest = text[place.upperBound...]
+        }
+        return saying + rest
     }
 }
 

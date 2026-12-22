@@ -407,6 +407,25 @@ final class ImportProgressWordingTests: XCTestCase {
         ])
     }
 
+    /// A book whose name is only part of another, as "1" is of “01.wma”, is
+    /// not named by it: its words are labelled with its file, and are not
+    /// taken for those of a book with another such track. A name followed by
+    /// a letter without a space, as in Japanese, is one all the same.
+    func testANameWithinALongerOneIsNotTheBooks() {
+        XCTAssertEqual(
+            ImportedBookNotice.lines(for: [
+                notice("1.zip", title: "1", silence("01.wma")), notice("3.zip", title: "3", silence("03.wma")),
+                notice("Art.zip", title: "Art", "TextMouth left out “Artist.spx”, which holds no sound it can read."),
+            ]),
+            [
+                "1.zip: " + silence("01.wma"), "3.zip: " + silence("03.wma"),
+                "Art.zip: TextMouth left out “Artist.spx”, which holds no sound it can read.",
+            ]
+        )
+        let japanese = "方丈記のテキストを、元のファイルから再び読み込みました。"
+        XCTAssertEqual(ImportedBookNotice.lines(for: [notice("方丈記.tmb", title: "方丈記", japanese)]), [japanese])
+    }
+
     /// The alert about an archive tells of its books after how many came in
     /// and what failed, and says that the archive was kept when it holds the
     /// only copy of some sound (B165). A notice alone doesn't keep it.
