@@ -96,7 +96,9 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 ## XML files of no known kind
 <!-- id: xml-files-no-known-kind; keys: .xml, DTBook, Word 2003 XML, PEF, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
 
-- An .xml file that is not a DTBook, Word 2003 XML, or a PEF braille file is refused before anything is copied, at the step "Checking its format", with "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+- An .xml file that is not a DTBook, Word 2003 XML, a PEF braille file, TTML, or SSML is refused before anything is copied, at the step "Checking its format".
+  The refusal says "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+  It doesn't name TTML and SSML, which TextMouth reads too.
 
 ## Kindle books that can't be read
 <!-- id: kindle-books-that-cant-be; keys: MOBI, AZW, AZW3, KF8, DRM, copy-protected, damaged; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIParser.swift -->
