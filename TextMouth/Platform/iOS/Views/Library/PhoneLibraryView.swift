@@ -699,7 +699,7 @@ struct PhoneLibraryView: View {
             PhoneFolderSheet(model: move) { _ in }
                 .environment(\.systemFocusOnArrival, true)
         case .exportSelection(let books):
-            exportSheet(books, checkSelection: rows.checkedExport)
+            exportSheet(books, checkSelection: rows.checkedFiles(_:))
                 .environment(\.systemFocusOnArrival, true)
         case .export(let bookID):
             // A book gone meanwhile has no sheet. What keeps the app running

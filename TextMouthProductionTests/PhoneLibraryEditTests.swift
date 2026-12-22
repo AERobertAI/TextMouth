@@ -1376,8 +1376,9 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// Keep a feed item in the count, even when its neighbor is in the
-    /// cloud. An empty or entirely unavailable selection has no Export.
+    /// Count every checked book, a feed item and one in the cloud among
+    /// them: the sheet says what isn't downloaded (B187). Only an empty
+    /// selection has no Export.
     func testExportCountsFeedItemsAndKeepsListOrder() throws {
         var item = PhoneLibraryFixture.book("Dispatch")
         item.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
@@ -1385,19 +1386,24 @@ extension PhoneLibraryEditTests {
         let library = PhoneLibraryFixture.model(books: [own, item], readingList: [item.id, own.id])
         let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .readingList, folderPath: ""))
         rows.toggleEditing()
-        let states = BookCloudStates()
+        let states = BookCloudStates.shared
+        let syncWasOn = states.syncIsOn
         states.setSyncIsOn(true)
-        XCTAssertNil(rows.editBar?.exportTitle(states: states))
-        XCTAssertTrue(rows.toggleCheck(own.id))
-        XCTAssertEqual(rows.editBar?.exportTitle(states: states), "Export…")
         states.record(.inCloud, for: own.id)
-        XCTAssertNil(rows.editBar?.exportTitle(states: states))
+        addTeardownBlock { @MainActor in
+            states.setSyncIsOn(syncWasOn)
+            states.reset()
+        }
+        XCTAssertNotNil(rows.editBar)
+        XCTAssertNil(rows.editBar?.exportTitle)
+        XCTAssertTrue(rows.toggleCheck(own.id))
+        XCTAssertEqual(rows.editBar?.exportTitle, "Export…")
         XCTAssertTrue(rows.toggleCheck(item.id))
         let bar = try XCTUnwrap(rows.editBar)
-        XCTAssertEqual(bar.exportTitle(states: states), "Export 2 Books…")
-        XCTAssertEqual(try rows.checkedExport(bar.selected).get().map(\.id), [item.id, own.id])
+        XCTAssertEqual(bar.exportTitle, "Export 2 Books…")
+        XCTAssertEqual(try rows.checkedFiles(bar.selected).get().map(\.id), [item.id, own.id])
         library.library.books = [item]
-        XCTAssertThrowsError(try rows.checkedExport(bar.selected).get())
+        XCTAssertThrowsError(try rows.checkedFiles(bar.selected).get())
         XCTAssertEqual(rows.editSelection, [item.id])
     }
 
@@ -1416,10 +1422,10 @@ extension PhoneLibraryEditTests {
         let rows = PhoneLibraryFixture.rows(of: library)
         rows.toggleEditing()
         rows.selectAll(try XCTUnwrap(rows.editBar))
-        let named = try rows.checkedExport(books).get()
+        let named = try rows.checkedFiles(books).get()
         let model = BookExportModel(
             books: named, library: library, destination: folder, offering: PhoneExportOffer.kinds,
-            checkSelection: rows.checkedExport
+            checkSelection: rows.checkedFiles(_:)
         )
         XCTAssertEqual(model.title, "Export 2 Books")
         await model.load()

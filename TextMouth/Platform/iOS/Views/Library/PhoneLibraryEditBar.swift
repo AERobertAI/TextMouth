@@ -48,9 +48,9 @@ extension PhoneLibraryView {
                 .accessibilityHint(ReadingListWording.editBarHint(command.kind))
                 .disabled(command.books.isEmpty)
             }
-            if let title = bar.exportTitle() {
+            if let title = bar.exportTitle {
                 Button(title) {
-                    switch rows.checkedExport(bar.selected) {
+                    switch rows.checkedFiles(bar.selected) {
                     case .success(let books): open(.exportSelection(books), from: .bookActions)
                     case .failure(let refusal): PhoneLibraryEdit.announceResult(refusal.message)
                     }
