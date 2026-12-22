@@ -28,35 +28,41 @@ extension BinaryInteger {
 }
 
 extension InterfaceLanguage {
-    /// `text` as `Int` and `Double` read it, when it was typed as the interface locale writes a decimal, or with a point:
-    /// the locale's decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal digit of any script
-    /// its ASCII digit. The mark is the one every decimal the interface writes carries
-    /// (`Double.interfaceFormatted(fractionDigits:)`), so what a field starts with reads back; so does a number copied from
-    /// the interface, since the invisible controls of writing direction are dropped: Arabic writes them beside a percent
-    /// sign, and Foundation puts them round a number in a sentence written from right to left. The Arabic decimal mark "٫"
-    /// is read in every region, also where Arabic writes a point (the Emirates), and so is the full-width point "．" that a
-    /// Chinese or Japanese keyboard types: no locale of the system groups thousands with either.
+    /// `text` as `Int` and `Double` read it, when its number was typed with the marks the interface writes, with the
+    /// person's own, or with a point: a decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal
+    /// digit of any script its ASCII digit. So what a field starts with reads back, and so does a number copied from the
+    /// interface, since the invisible controls of writing direction are dropped: Arabic writes them beside a percent sign,
+    /// and Foundation puts them round a number in a sentence written from right to left.
+    ///
+    /// The interface's mark is taken from a number it wrote, not from the locale. A person may choose other marks than their
+    /// region's (Number format, in the system's settings): the locale then names the chosen ones, while the interface goes on
+    /// writing the region's (`Double.interfaceFormatted(fractionDigits:)`). `person` is the locale that names the person's
+    /// own, which only a test sets. The Arabic decimal mark "٫" is read in every region, also where Arabic writes a point
+    /// (the Emirates), and so is the full-width point "．" that a Chinese or Japanese keyboard types: no locale of the system
+    /// groups thousands with either.
     ///
     /// Every other character stays as it was, so a second mark, or a comma where the region groups thousands with one,
     /// still fails to read: "1,5" in the United States and "1,500" in Mexico are refused, never read as 15 or 1.5. A point
     /// stays a point, since one is always typeable, even where the region groups thousands with it: "1.500" in Germany
     /// reads as one and a half.
-    package static func decimalInput(_ text: String) -> String {
-        let mark = current.locale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
-        let normalized = ([mark] + decimalMarksOfEveryRegion).reduce(text) { $0.replacingOccurrences(of: $1, with: ".") }
-        let visible = normalized.filter { !$0.unicodeScalars.allSatisfy(\.properties.isBidiControl) }
-        return String(visible.map { character in
+    package static func decimalInput(_ text: String, person: Locale = current.locale) -> String {
+        let visible = text.filter { !$0.unicodeScalars.allSatisfy(\.properties.isBidiControl) }
+        let typed = String(visible.map { character in
             // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
             guard !character.isASCII, character.unicodeScalars.count == 1,
                   character.unicodeScalars.first?.properties.numericType == .decimal,
                   let digit = character.wholeNumberValue else { return character }
             return Character(String(digit))
         })
+        let decimals = marks(of: 0.5.interfaceFormatted(fractionDigits: 1), and: person.decimalSeparator)
+            .union(["\u{066B}", "\u{FF0E}"])
+        return String(typed.map { decimals.contains($0) ? "." : $0 })
     }
 
-    /// The decimal marks read whatever the region: the Arabic script's, "٫", which Egypt, Saudi Arabia, and Iran write among
-    /// others, and the full-width point, "．".
-    private static let decimalMarksOfEveryRegion = ["\u{066B}", "\u{FF0E}"]
+    /// The marks between the digits of `number`, which the interface wrote, and `chosen`, the person's own mark for the same.
+    private static func marks(of number: String, and chosen: String?) -> Set<Character> {
+        Set(number.filter { !$0.isNumber } + (chosen ?? ""))
+    }
 }
 
 extension Double {

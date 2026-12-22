@@ -77,6 +77,23 @@ final class TimeEntryTests: XCTestCase {
         }
     }
 
+    /// A person may choose other marks than their region's (Number format, in the system's settings). The interface goes on
+    /// writing the region's, so a field reads both: with "1,234.5" chosen in Germany, the "12:04,3" Go to Time starts with
+    /// there, and the person's own "47.5". A test can't choose a format for the whole process, so a locale with the chosen
+    /// marks stands for the person's.
+    func testAPersonsOwnNumberFormatIsReadBesideTheRegions() {
+        for (region, chosen) in [("DE", "en_US"), ("US", "de_DE"), ("DE", "fr_FR"), ("US", "fr_FR"), ("DE", "de_CH")] {
+            let person = Locale(identifier: chosen)
+            InterfaceLanguage.withScope(language: "en", region: region) {
+                let name = "\(chosen)'s marks in \(region)"
+                let written = [AudioEditorWording.clock(724.3), 47.5.interfaceFormatted(fractionDigits: 1)]
+                XCTAssertEqual(written.map { InterfaceLanguage.decimalInput($0, person: person) }, ["12:04.3", "47.5"], name)
+                let own = [person.decimalSeparator ?? "", "."].map { "47\($0)5" }
+                XCTAssertEqual(own.map { InterfaceLanguage.decimalInput($0, person: person) }, ["47.5", "47.5"], name)
+            }
+        }
+    }
+
     /// Both fields read the Arabic decimal mark in every region (B94), also where Arabic writes a point (the Emirates),
     /// since no region groups thousands with it. Two marks, the Arabic comma, and the Arabic thousands mark are refused.
     func testTheArabicDecimalMarkIsReadInEveryRegion() {
