@@ -13,9 +13,33 @@ package struct PageImagePageText: Equatable, Sendable {
     /// The page's paragraphs, each the lines it holds in reading order;
     /// empty for a page on which no text was found.
     package var paragraphs: [[String]]
+    /// The page's text as its book's content.md has it, which stands in place
+    /// of `paragraphs` when these are clearly the poorer (`keep(_:)`).
+    package private(set) var earlierText: String?
 
-    /// Whether any text was found on the page.
-    package var hasText: Bool { !paragraphs.isEmpty }
+    /// Whether any text was found on the page, now or before.
+    package var hasText: Bool { earlierText != nil || !paragraphs.isEmpty }
+
+    /// Keeps `earlier`, the text the page has in its book's content.md, when
+    /// this reading of the page found more than a twentieth fewer letters.
+    ///
+    /// Text recognition may fail for a while, and Vision has lost lines of a
+    /// page without a word: from four to sixteen of its 24 to 38, the long
+    /// ones, in one app and at every try (B56). Otherwise it finds the same
+    /// letters each time, and the rows it lost are read as well since, so a
+    /// page has no fewer than before, but for a few that another macOS or iOS
+    /// may see in a drawing.
+    /// - Returns: how many letters fewer this reading found when `earlier` is
+    ///   kept; nil when this reading stands.
+    package mutating func keep(_ earlier: String) -> Int? {
+        /// How many letters and digits `text` has.
+        func letters(in text: String) -> Int { text.count(where: { $0.isLetter || $0.isNumber }) }
+        let before = letters(in: earlier)
+        let missed = before - paragraphs.joined().reduce(0) { $0 + letters(in: $1) }
+        guard 20 * missed > before else { return nil }
+        earlierText = earlier
+        return missed
+    }
 }
 
 // MARK: - Lines into Paragraphs, Pages into Markdown
@@ -132,10 +156,10 @@ package enum PageImageText {
             let marker = MarkdownPageMarker(label: String(number), ordinal: number)
             MarkdownMarkerWriter.write(marker.markdown, inline: false, into: &markdown)
         }
-        /// Writes `page`'s paragraphs after what `markdown` holds.
+        /// Writes `page`'s paragraphs, or the text it keeps, after what `markdown` holds.
         func writeText(of page: PageImagePageText, into markdown: inout String) {
             MarkdownMarkerWriter.ensureBlankLine(&markdown)
-            markdown += page.paragraphs.map { lines in
+            markdown += page.earlierText ?? page.paragraphs.map { lines in
                 lines.map { MarkdownLiteral.guardingLineStart(MarkdownLiteral.minimallyEscaped($0, smartPunctuation: true)) }
                     .joined(separator: "\n")
             }.joined(separator: "\n\n")
@@ -172,5 +196,24 @@ package enum PageImageText {
         // A marker written as a block ends in a blank line of its own, which
         // the blank line between chapters makes enough.
         return chapters.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n\n")
+    }
+
+    /// The text of each page in `markdown`, a content.md that `markdown(of:includesPages:)`
+    /// wrote with its pages: what stands under each page's marker, as it is
+    /// written there, and empty for a page without text.
+    package static func pageTexts(in markdown: String) -> [String] {
+        let chapters = ContentMarkdown.splitChapters(markdown).map(\.content)
+        var pages: [[Substring]] = []
+        // A book of one page has no chapters.
+        for text in chapters.isEmpty ? [markdown] : chapters {
+            for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+                if MarkdownPageMarker.decode(String(line)) != nil {
+                    pages.append([])
+                } else if !pages.isEmpty {
+                    pages[pages.count - 1].append(line)
+                }
+            }
+        }
+        return pages.map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 }

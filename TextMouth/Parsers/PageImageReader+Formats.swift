@@ -9,6 +9,8 @@ extension PageImageReader {
     /// - Parameter includesPages: whether page markers are written (PG06).
     /// - Parameter recognizer: reads each page; nil when text recognition is
     ///   not available.
+    /// - Parameter earlierMarkdown: the content.md the book has, whose text a
+    ///   page keeps where this reading of it is clearly the poorer.
     /// - Throws: `PageImageError` when the file is no book of pictures
     ///   TextMouth reads, or no text can be found in it; `ImportCancelled`
     ///   when the import reading it is cancelled.
@@ -16,10 +18,11 @@ extension PageImageReader {
         from url: URL,
         format: BookFormat,
         includesPages: Bool = true,
-        recognizer: (any PageImageTextRecognizer)? = defaultRecognizer
+        recognizer: (any PageImageTextRecognizer)? = defaultRecognizer,
+        keeping earlierMarkdown: String? = nil
     ) throws -> Extraction {
         let book: any PageImageBook = format == .comic ? try PageImageArchive(url: url) : try PageImageFilePages(url: url)
-        return try extract(book, includesPages: includesPages, recognizer: recognizer)
+        return try extract(book, includesPages: includesPages, recognizer: recognizer, keeping: earlierMarkdown)
     }
 
     /// The book of `format` at `url` as the reader shows it, read straight

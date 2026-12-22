@@ -131,11 +131,21 @@ package enum PageImageReader {
         case recognitionUnavailable(String)
     }
 
+    /// How many letters fewer a page is read with, a short line's, for its
+    /// book to be read once more: fewer may be what another version of Vision
+    /// no longer sees in a drawing.
+    private static let fewestLettersMissed = 20
+
     /// `book`, read page by page.
+    /// - Parameter earlierMarkdown: The content.md the book has, for a book
+    ///   that is read again: a page keeps its text there where this reading is
+    ///   clearly the poorer (`PageImagePageText.keep(_:)`), and the report
+    ///   names it (`PDFExtractionDiagnostics.pagesKeepingEarlierText`).
     package static func extract(
         _ book: any PageImageBook,
         includesPages: Bool,
-        recognizer: (any PageImageTextRecognizer)?
+        recognizer: (any PageImageTextRecognizer)?,
+        keeping earlierMarkdown: String? = nil
     ) throws -> Extraction {
         let total = book.pageCount
         var pages: [PageImagePageText] = []
@@ -181,10 +191,21 @@ package enum PageImageReader {
             try ImportPageProgress.pagesRead(number, of: total)
         }
 
-        let diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures)
+        var diagnostics = PDFExtractionDiagnostics(pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures)
         guard pages.contains(where: \.hasText) else {
             throw refusal(of: book, diagnostics: diagnostics, firstUnreadable: firstUnreadable,
                           firstRecognitionFailure: firstRecognitionFailure)
+        }
+        let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
+        for index in earlierTexts.indices where earlierTexts.count == total {
+            guard let missed = pages[index].keep(earlierTexts[index]) else { continue }
+            diagnostics.pages[index].source = .recognized
+            if case .couldNotRun(let reason) = diagnoses[index].recognition {
+                diagnostics.pages[index].recognition = .keptEarlierText(reason)
+            } else {
+                diagnostics.pages[index].recognition = missed < fewestLettersMissed
+                    ? .recognizedText : .keptEarlierText("it was read with \(missed) letters fewer") // l10n: no (debug log)
+            }
         }
         return Extraction(
             markdown: PageImageText.markdown(of: pages, includesPages: includesPages),

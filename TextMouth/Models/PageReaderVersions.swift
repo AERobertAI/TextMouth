@@ -379,7 +379,9 @@ enum PageReaderVersions {
     /// the book was read without pages, and the stamp notes it rather than
     /// record its pages as done: "1.0.0+failed-once" the first time, which
     /// the next launch reads again, and "1.0.0+failed" when that try fails
-    /// too, so a document that always fails is not read at every launch.
+    /// too, so a document that always fails is not read at every launch. So
+    /// it is with a book of pictures, a page of which keeps its earlier text
+    /// because it was read clearly worse this time (B56).
     static func stamp(for format: BookFormat, pageRunFailed: Bool, previous: String?) -> String? {
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
         return current + (previous == current + failedOnceNote ? failedNote : failedOnceNote)
@@ -427,12 +429,13 @@ enum PageReaderVersions {
     }
 
     /// The line logged for `title`'s book when its run for pages failed and
-    /// `stamp` notes it, saying whether the next launch reads it again.
-    static func failedRunLogLine(title: String, stamp: String?) -> String {
+    /// `stamp` notes it, with what is known of the `problem`, saying whether
+    /// the next launch reads it again.
+    static func failedRunLogLine(title: String, problem: String?, stamp: String?) -> String {
         let next = stamp?.hasSuffix(failedOnceNote) == true
-            ? "it is read again for them at the next launch"
-            : "it keeps its text without them until Redo Text Extraction"
-        return "PAGES_RUN_FAILED: \(title): its pages could not be read; \(next)"
+            ? "It is read again at the next launch."
+            : "It keeps the text it has until Redo Text Extraction."
+        return "PAGES_RUN_FAILED: \(title): \(problem ?? "Its pages could not be read.") \(next)"
     }
 
     /// Whether `book`'s content.md predates its format's page reader.

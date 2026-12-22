@@ -159,4 +159,38 @@ final class PageImageTextTests: XCTestCase {
         XCTAssertEqual(content.chapters.last?.text, "Last page \"quoted\" -- dashed...", markdown)
         XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2", "3"], markdown)
     }
+
+    // MARK: - A Page's Earlier Text
+
+    /// The text of every page is found again in the content.md written of
+    /// them, a page without any at each place included, and a book whose every
+    /// page keeps it is written byte for byte as it was.
+    func testEachPagesTextIsFoundInItsContentAndWrittenBack() {
+        let tricky = [["# 42 is the berth", "<!-- page: 9 -->"], ["1. Report to <office>"]]
+        let books: [[[[String]]]] = [[tricky], [tricky, [["Two"]]], [[], tricky, [], [], [["Five"]], []]]
+        for texts in books {
+            var pages = texts.enumerated().map { PageImagePageText(title: "Page \($0 + 1)", paragraphs: $1) }
+            let markdown = PageImageText.markdown(of: pages, includesPages: true)
+            let found = PageImageText.pageTexts(in: markdown)
+            XCTAssertEqual(found.map(\.isEmpty), texts.map(\.isEmpty), markdown)
+
+            for index in pages.indices where found.count == pages.count {
+                pages[index].paragraphs = []
+                XCTAssertEqual(pages[index].keep(found[index]) == nil, texts[index].isEmpty, markdown)
+            }
+            XCTAssertEqual(PageImageText.markdown(of: pages, includesPages: true), markdown)
+        }
+    }
+
+    /// A page keeps its text only when a new reading has more than a twentieth
+    /// fewer letters, whatever their order, spaces and marks.
+    func testAPageKeepsItsTextOnlyWhenReadClearlyWorse() {
+        let earlier = String(repeating: "Ferry ", count: 20) // 100 letters
+        for (letters, missed) in [(120, nil), (100, nil), (95, nil), (94, 6), (0, 100)] as [(Int, Int?)] {
+            let text = String(repeating: "a", count: letters)
+            var page = PageImagePageText(title: "Page 1", paragraphs: letters == 0 ? [] : [["\(text)!"], ["..."]])
+            XCTAssertEqual(page.keep(earlier), missed, "\(letters) letters")
+            XCTAssertEqual(page.earlierText, missed == nil ? nil : earlier, "\(letters) letters")
+        }
+    }
 }

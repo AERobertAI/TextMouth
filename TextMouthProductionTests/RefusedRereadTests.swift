@@ -340,34 +340,66 @@ final class RefusedRereadTests: XCTestCase {
 
     // MARK: - A Page Not Read Again (B56)
 
-    /// A picture of two pages, whose second one text recognition fails on this time, keeps its text at every launch and in Redo Text
-    /// Extraction, since that page has words in it, and takes the new text once both pages read.
+    /// A picture of two pages, whose second one text recognition fails on this time, or finds clearly less on than before, keeps that
+    /// page's text and takes the new one of the first. One more launch reads it, each page once, and no later one does. Redo Text
+    /// Extraction, which says so, leaves all of it as it is until both pages read.
     @MainActor
-    func testAPageThatIsNotReadAgainKeepsItsWords() async throws {
+    func testAPageReadWorseThanBeforeKeepsItsWordsForTwoLaunches() async throws {
         let recognizer = PageImageReader.defaultRecognizer
         defer { PageImageReader.defaultRecognizer = recognizer }
-        let kept = pictureText("Kept first page", "Kept second page")
-        let book = try makeBook("Two pages", format: .picture, file: pictureFile(), text: kept)
-        LibraryPersistenceService.save(Library(books: [book]))
+        let current = try XCTUnwrap(PageReaderVersions.current(for: .picture))
+        let earlier = "The ferry timetable changes on Monday"
+        let readings: [(worse: String?, why: String)] = [(nil, "the model gave up"), ("The ferry", "it was read with 24 letters fewer")]
+        for (worse, why) in readings {
+            let book = try makeBook("Two pages", format: .picture, file: pictureFile(), text: pictureText("Notice", earlier))
+            LibraryPersistenceService.save(Library(books: [book]))
+            let pages = PagesInTurn("Notice of works", worse)
+            PageImageReader.defaultRecognizer = pages
+            let problem = "1 of 2 pages keeps the text it had: page 2 (\(why))."
+            for (number, note) in ["+failed-once", "+failed"].enumerated() {
+                let launched = try await launch()
+                XCTAssertEqual(text(of: book), pictureText("Notice of works", earlier), "launch \(number + 1), \(why)")
+                XCTAssertEqual(launched.library.bookByID(book.id)?.pageReaderVersion, current + note, why)
+                XCTAssertEqual(debugLogLines(containing: "PAGES_RUN_FAILED: \(book.title): \(problem)").count, number + 1)
+                XCTAssertEqual(pages.readings, 2 * (number + 1), "a page was read twice at launch \(number + 1), \(why)")
+            }
+            let last = try await launch()
+            XCTAssertEqual(last.read, [], "a third launch read it, \(why)")
 
-        PageImageReader.defaultRecognizer = PagesInTurn("First page", nil)
-        let why = "Text recognition could not read 1 of 2 pages: page 2 (the model gave up)."
-        for number in 1...2 {
-            let launched = try await launch()
-            XCTAssertEqual(text(of: book), kept, "launch \(number)")
-            XCTAssertNil(launched.library.bookByID(book.id)?.pageReaderVersion, "stamped at launch \(number)")
-            XCTAssertEqual(failureLines(of: book, next: "read again at the next launch: \(why)"), number)
+            let redone = await last.library.redoAllTextExtractionReturningOutcome()
+            XCTAssertEqual(redone, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: [book.title]))
+            XCTAssertEqual(failureLines(of: book, next: problem), 1)
+            XCTAssertEqual(text(of: book), pictureText("Notice of works", earlier), "Redo Text Extraction, \(why)")
+
+            PageImageReader.defaultRecognizer = PagesInTurn("Notice of works", "\(earlier), the third of May")
+            let mended = await last.library.redoAllTextExtractionReturningOutcome()
+            XCTAssertEqual(mended, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0), why)
+            XCTAssertEqual(text(of: book), pictureText("Notice of works", "\(earlier), the third of May"), why)
+            XCTAssertEqual(last.library.bookByID(book.id)?.pageReaderVersion, current, why)
         }
+    }
+
+    /// Redo Text Extraction reads a picture's file over the text the user made longer in Edit Text, as it does for every book, though
+    /// the file has fewer words; and it leaves that text when a page that has words in it can't be read.
+    @MainActor
+    func testRedoReadsAPicturesFileOverAnEdit() async throws {
+        let recognizer = PageImageReader.defaultRecognizer
+        defer { PageImageReader.defaultRecognizer = recognizer }
+        let edited = pictureText("Notice, with a note of my own that no picture holds", "Second page")
+        var book = try makeBook("Edited picture", format: .picture, file: pictureFile(), text: edited)
+        book.editedText = EditedText(cacheDigest: FingerprintHasher.md5.digestOfData(Data(edited.utf8)), takenAt: Date(timeIntervalSince1970: 10_000))
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: [book])
-        let redone = await model.redoAllTextExtractionReturningOutcome()
-        XCTAssertEqual(redone, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: [book.title]))
-        XCTAssertEqual(text(of: book), kept, "Redo Text Extraction")
 
-        PageImageReader.defaultRecognizer = PagesInTurn("First page", "Second page")
-        let mended = try await launch()
-        XCTAssertEqual(text(of: book), pictureText("First page", "Second page"))
-        XCTAssertEqual(mended.library.bookByID(book.id)?.pageReaderVersion, PageReaderVersions.current(for: .picture))
+        PageImageReader.defaultRecognizer = PagesInTurn("Notice", nil)
+        let refused = await model.redoAllTextExtractionReturningOutcome()
+        XCTAssertEqual(refused, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: [book.title]))
+        XCTAssertEqual(text(of: book), edited)
+
+        PageImageReader.defaultRecognizer = PagesInTurn("Notice", "Second page")
+        let redone = await model.redoAllTextExtractionReturningOutcome()
+        XCTAssertEqual(redone, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0))
+        XCTAssertEqual(text(of: book), pictureText("Notice", "Second page"))
     }
 
     /// A page that never read has no words to lose, so its book takes the new text of the others, and no later launch reads it.
@@ -375,7 +407,7 @@ final class RefusedRereadTests: XCTestCase {
     func testAPageThatNeverReadDoesNotHoldItsBook() async throws {
         let recognizer = PageImageReader.defaultRecognizer
         defer { PageImageReader.defaultRecognizer = recognizer }
-        let book = try makeBook("Unread page", format: .picture, file: pictureFile(), text: pictureText("Kept first page", nil))
+        let book = try makeBook("Unread page", format: .picture, file: pictureFile(), text: pictureText("First", nil))
         LibraryPersistenceService.save(Library(books: [book]))
 
         PageImageReader.defaultRecognizer = PagesInTurn("First page", nil)
@@ -711,6 +743,9 @@ final class RefusedRereadTests: XCTestCase {
         init(_ pages: String?...) {
             self.pages = pages
         }
+
+        /// How many pages were read so far.
+        var readings: Int { asked.withLock { $0 } }
 
         func lines(in image: CGImage) throws -> [RecognizedTextLine] {
             let number = asked.withLock { count in

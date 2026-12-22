@@ -1513,8 +1513,11 @@ extension LibraryViewModel {
         // build that records every edit wrote it (B12), and an edit taken is
         // kept before this check is asked. Compared, it would differ from
         // what the newer reader writes, and the first bump of a format's page
-        // reader would keep a copy of every one of its books.
-        if contentAsRecorded, PageReaderVersions.notesSuccess(book.pageReaderVersion) {
+        // reader would keep a copy of every one of its books. Pictures of
+        // pages came after B12, so their text is TextMouth's own whatever the
+        // stamp notes, and to compare it would take text recognition twice
+        // over every page.
+        if contentAsRecorded, PageReaderVersions.notesSuccess(book.pageReaderVersion) || book.format == .picture || book.format == .comic {
             return .readAgain
         }
         guard sourceStamp != nil || contentChanged else { throw CocoaError(.fileReadNoSuchFile) }
