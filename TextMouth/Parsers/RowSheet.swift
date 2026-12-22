@@ -11,6 +11,9 @@ package struct RowSheet {
     /// The most pixels of one sheet, of one byte each: a page as the iPhone
     /// decodes it.
     private static let maximumPixels: CGFloat = 4_000_000
+    /// How high a sheet is at most, in its pixels: on higher ones, as short
+    /// rows made them, Vision read three words in four; on these, nearly all.
+    private static let greatestHeight: CGFloat = 3_600
     /// The most sheets made of one page: more rows than any page prints, and
     /// an end to the time a drawing full of small shapes may take.
     private static let mostSheets = 12
@@ -56,7 +59,7 @@ package struct RowSheet {
         for number in numbers {
             let cut = Cut(row: number, of: print.rows, filedIn: bands)
             let size = layouts[layouts.count - 1].size(adding: cut)
-            if !layouts[layouts.count - 1].cuts.isEmpty, size.width * size.height > maximumPixels {
+            if !layouts[layouts.count - 1].cuts.isEmpty, size.width * size.height > maximumPixels || size.height > greatestHeight {
                 guard layouts.count < mostSheets else { break }
                 layouts.append(Layout())
             }

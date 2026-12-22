@@ -231,7 +231,7 @@ final class LostRowsTests: XCTestCase {
         let sheets = RowSheet.layouts(ofRows: Array(print.rows.indices), of: print).compactMap { RowSheet($0, from: print) }
 
         XCTAssertGreaterThan(sheets.count, 1)
-        XCTAssertTrue(sheets.allSatisfy { $0.image.width * $0.image.height <= 4_000_000 })
+        XCTAssertTrue(sheets.allSatisfy { $0.image.width * $0.image.height <= 4_000_000 && $0.image.height <= 3_600 })
         XCTAssertEqual(sheets.map { PagePrint(on: $0.image)?.rows.count ?? 0 }.reduce(0, +), 40)
     }
 }
