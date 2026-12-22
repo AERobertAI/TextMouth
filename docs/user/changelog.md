@@ -129,6 +129,7 @@ A device that still has one can also bring back an earlier place in a book.
   Those keys do nothing in Settings or the New Recording window either.
 - [Headings](reader-windows.md#show-headings) has a Current Heading button, which brings the list and VoiceOver back to the heading being read.
   Its key is C, and you can change it in the Shortcuts settings.
+- In the Mac's Bookmarks, VO-Space goes to the bookmark also while VoiceOver is on its whole row, a group of three buttons.
 - Menus name their [keyboard shortcuts](settings-shortcuts.md#keys-that-menus-and-voiceover-name).
   On the Mac, items in the menu bar and in context menus show their command's key while you can choose them, and VoiceOver's actions say it after their names, as in "Move Up, Shift + Command + Up Arrow".
   On the iPhone, menus and the Actions rotor do so while a hardware keyboard is connected.
