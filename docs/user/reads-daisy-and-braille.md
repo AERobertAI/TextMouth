@@ -209,7 +209,8 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 <!-- id: contracted-british-braille; keys: British Braille, en_GB.tbl, U.K., EBAE table, 10 30, dates, macOS update; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 A book whose Braille Code is "English braille as used in the U.K., contracted (Grade 2)" is read with the table for English Braille, American Edition, once the numbers, capitals, and italics that the two codes write differently have been put in that code's signs.
-Read so, 99.9 words in 100 of three novels came back right; with the British table itself it was 82.
+Read so, 99.9 words in 100 of three novels that liblouis had put into braille came back right, and about 95 in 100 of the Braille Authority of the United Kingdom's own books.
+With the British table itself it was 82 for both.
 
 - Two numbers that stand together read with a space between them, "10 30" for 10:30 and "8 9 36" for a date, since the braille leaves out what stood there.
 - Some words still read wrongly: "friend's" reads "fr's", a closing quotation mark after a dash reads "was", and so do a few words such as "hereafter" and "besieged", and accented letters.
