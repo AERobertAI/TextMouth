@@ -284,13 +284,23 @@ final class LostRowsTests: XCTestCase {
 
     /// A page with more rows than one sheet holds is read again on several,
     /// each row on one of them, with the ink of its neighbours left out.
+    /// Short rows fill no sheet with their pixels, but Vision reads a sheet
+    /// badly that is much higher than wide.
     func testManyLostRowsMakeSeveralSheets() throws {
-        let print = try XCTUnwrap(PagePrint(on: crowdedPage()))
-        XCTAssertEqual(print.rows.count, 40)
+        let narrow = try DrawnPage(width: 400, height: 1_500)
+        narrow.write(Array(repeating: "the ferry leaves at nine", count: 100), x: 40, baseline: 60, size: 16, pitch: 0.85)
+        for (page, count) in [(try crowdedPage(), 40), (try narrow.picture(), 100)] { try assertSeveralSheets(of: page, holding: count) }
+    }
+
+    /// Fails unless the `count` rows of `page` stand on several sheets, each
+    /// row on one of them, and none too large or too high.
+    private func assertSeveralSheets(of page: CGImage, holding count: Int) throws {
+        let print = try XCTUnwrap(PagePrint(on: page))
+        XCTAssertEqual(print.rows.count, count)
         let sheets = RowSheet.layouts(ofRows: Array(print.rows.indices), of: print).compactMap { RowSheet($0, from: print) }
 
         XCTAssertGreaterThan(sheets.count, 1)
         XCTAssertTrue(sheets.allSatisfy { $0.image.width * $0.image.height <= 4_000_000 && $0.image.height <= 3_600 })
-        XCTAssertEqual(sheets.map { PagePrint(on: $0.image)?.rows.count ?? 0 }.reduce(0, +), 40)
+        XCTAssertEqual(sheets.map { PagePrint(on: $0.image)?.rows.count ?? 0 }.reduce(0, +), count)
     }
 }
