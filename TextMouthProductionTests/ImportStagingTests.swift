@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The pieces every import is built from (TODO S02): the failure that names
@@ -17,10 +18,12 @@ final class ImportStagingTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        // Some tests take write permission away; give it back so the folder
-        // can be removed whatever a test left behind.
+        // Some tests take write permission away, and some lock files; give
+        // it back, and unlock them, so the folder can be removed whatever a
+        // test left behind.
         if let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
             for case let item as URL in items {
+                SavedFile.unlock(item)
                 chmod(item.path, 0o755)
             }
         }
@@ -331,6 +334,31 @@ final class ImportStagingTests: XCTestCase {
         XCTAssertEqual(try entries(), [staging.name])
     }
 
+    // MARK: - Copies of Locked Files
+
+    /// Unlocking a copy and dating it now changes the copy alone. The copy of
+    /// a symbolic link is a link to the listener's own file, which stays
+    /// locked and keeps its date (B205).
+    func testUnlockingACopyNeverReachesTheListenersOwnFile() throws {
+        let original = try makeLockedFile("original.mp3")
+        let copy = folder.appendingPathComponent("copy.mp3")
+        let link = folder.appendingPathComponent("link.mp3")
+        try FileManager.default.copyItem(at: original, to: copy)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
+        XCTAssertTrue(SavedFile.isLocked(copy), "a copy of a locked file is locked")
+
+        SavedFile.prepareCopy(at: copy)
+        SavedFile.prepareCopy(at: link)
+
+        XCTAssertFalse(SavedFile.isLocked(copy))
+        XCTAssertNotEqual(try modificationDate(of: copy), Self.lockedDate)
+        XCTAssertTrue(SavedFile.isLocked(original))
+        // Only an unlocked file could take the date.
+        SavedFile.unlock(original)
+        SavedFile.prepareCopy(at: link)
+        XCTAssertEqual(try modificationDate(of: original), Self.lockedDate)
+    }
+
     /// A staged book's paths move with the package: its package name
     /// becomes the destination's, and a path inside the staged package
     /// points to the same place inside the destination.
@@ -400,6 +428,25 @@ final class ImportStagingTests: XCTestCase {
     /// The names in this test's folder.
     private func entries() throws -> Set<String> {
         Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+    }
+
+    /// The date of every file `makeLockedFile(_:)` makes.
+    private static let lockedDate = Date(timeIntervalSince1970: 1_500_000_000)
+
+    /// Creates the file at `path` in this test's folder, dated long ago and
+    /// locked, as the Finder's Get Info locks one.
+    private func makeLockedFile(_ path: String) throws -> URL {
+        let file = folder.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("locked".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Self.lockedDate], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        return file
+    }
+
+    /// When the file at `url` was last modified, asked of the disk.
+    private func modificationDate(of url: URL) throws -> Date? {
+        try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
     }
 
     /// Creates the directory `name` in this test's folder holding one file
