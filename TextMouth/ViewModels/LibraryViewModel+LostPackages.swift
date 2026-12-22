@@ -175,6 +175,9 @@ extension LibraryViewModel {
         guard SyncActivity.isOn, maySyncNow, TextMouthPaths.libraryDir == libraryDirectory,
               !StorageBoundary.shared.isUnderWay(.importing) else { return }
         let waiting = Dictionary(packages.map { ($0.book.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // A reading that ended just now reaches its row up to half a second later: after the change below it would say
+        // again that the book was read here.
+        analysisSummaries.flush()
         var books = library.books
         var returned: [UUID] = [], changedSince: [Book] = []
         for index in books.indices {

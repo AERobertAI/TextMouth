@@ -593,6 +593,41 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(try BookInfo.load(from: world.package(of: book)).metadata.title, "After")
     }
 
+    /// A reading that ended just before the package went reaches the row up to half a second later. After the placeholder
+    /// it would say again that the book was read here, and the text edited here would not come back.
+    func testAReadingThatStillWaitsForItsRowGoesWithThePackage() throws {
+        let world = try makeWorld()
+        let book = try world.addBook("Just Read", lost: true)
+        let staged = world.stage()
+        world.model.analysisSummaries.add(ContentAnalysisSummary(committed: book))
+
+        world.putBack(staged)
+        world.model.analysisSummaries.flush()
+
+        XCTAssertTrue(world.hasPlaceholder(book))
+        XCTAssertEqual(world.model.bookByID(book.id)?.recordsNoReadingHere, true)
+    }
+
+    /// A backup that was under way when the package went ends after the placeholder took its place, and writes its pointer
+    /// over the placeholder's. All files are still away, so the book downloads the version that was just backed up.
+    func testABackupThatEndsAfterThePackageWentLeavesTheBookInTheCloud() throws {
+        let world = try makeWorld()
+        let book = try world.addBook("Late Backup"), package = world.package(of: book)
+        try FileManager.default.removeItem(at: package.appendingPathComponent(StorePointer.fileName))
+        let drive = SyncTestDrive(root: world.root.appendingPathComponent("cloud", isDirectory: true))
+        let backup = StoreBackup(folder: SyncFolder(root: drive.root, access: drive), storeID: world.storeID, staging: world.staging)
+        let result = try backup.back(up: package, bookID: book.id, source: book.bookFileURL.lastPathComponent)
+        try world.lose(book)
+        world.putBack(world.stage())
+
+        try backup.markUploaded(package: package, bookID: book.id, result: result)
+
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        XCTAssertEqual(pointer.manifest, result.manifestName)
+        XCTAssertEqual(pointer.files.filter(\.onThisDevice).map(\.path), [])
+        XCTAssertTrue(SyncPlaceholder.filesAreAway(package))
+    }
+
     /// The row takes what the sync folder holds by now, which another device may have changed: the format, the counts, and
     /// the checksum, unless another book here has that one, since the library lists one book for each. The ISBN of the file
     /// that was here goes with it.
