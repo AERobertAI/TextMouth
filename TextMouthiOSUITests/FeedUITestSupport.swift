@@ -23,10 +23,12 @@ enum StandInFeed {
 /// and serves every episode as the silent audio file the launch names
 /// (`PhoneUITestFeedStub`, debug builds, a sandboxed launch only).
 extension TextMouthUITestCase {
-    /// Launches with an empty library and the stand-in feed's episode file: a silent WAV, long enough that Play finds
-    /// it still playing. `arguments` and `environment` are added to the launch's.
-    func launchWithTheStandInFeed(arguments: [String] = [], environment: [String: String] = [:]) throws -> XCUIApplication {
-        let episode = try writeSilentWAV(named: "feed-episode-\(UUID().uuidString).wav", seconds: 30)
+    /// Launches with an empty library and the stand-in feed's episode file: a silent WAV of `episodeSeconds`, long enough
+    /// that Play finds it still playing. `arguments` and `environment` are added to the launch's.
+    func launchWithTheStandInFeed(
+        arguments: [String] = [], environment: [String: String] = [:], episodeSeconds: Int = 30
+    ) throws -> XCUIApplication {
+        let episode = try writeSilentWAV(named: "feed-episode-\(UUID().uuidString).wav", seconds: episodeSeconds)
         return try launch(
             sendingBookAt: nil, arguments: arguments,
             environment: environment.merging(["TEXTMOUTH_UI_FEED_EPISODE": episode]) { _, new in new }
@@ -75,10 +77,18 @@ extension TextMouthUITestCase {
         return notDownloaded
     }
 
-    /// Downloads the stand-in feed's newest episode by opening it, goes back to the feed's folder, and returns the
-    /// episode's row there, which is a downloaded book's now.
-    func downloadTheNewestEpisode(in app: XCUIApplication) throws -> XCUIElement {
+    /// Waits until the episode the reader opened has loaded, and plays it. Skips the test where sound isn't allowed.
+    func playTheOpenEpisode(in app: XCUIApplication) throws {
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == nil OR value != %@", "Loading"), object: app.buttons["Play"])
+        XCTAssertEqual(XCTWaiter().wait(for: [loaded], timeout: Self.patience), .completed, "The episode never finished loading")
+        try pressPlay(in: app)
+    }
+
+    /// Downloads the stand-in feed's newest episode by opening it, plays it when `playing`, goes back to the feed's folder,
+    /// and returns the episode's row there, which is a downloaded book's now.
+    func downloadTheNewestEpisode(in app: XCUIApplication, playing: Bool = false) throws -> XCUIElement {
         let notDownloaded = try openTheNewestEpisode(in: app)
+        if playing { try playTheOpenEpisode(in: app) }
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars[StandInFeed.title], in: app, what: "Back")
         XCTAssertTrue(notDownloaded.waitForNonExistence(timeout: Self.patience), "The episode's row still says Not Downloaded:\n\(app.debugDescription)")
         let episode = button(beginning: StandInFeed.newestEpisode, in: app)

@@ -388,11 +388,17 @@ final class LibraryViewModel: ObservableObject {
     }
     /// Closes the reader that has a book open, if one has, before the book's
     /// files are deleted. The iPhone's one session sets it
-    /// (`PhoneSession.closeBook(id:)`): a deleted book would otherwise play
-    /// on behind the Library, with no row left to stop it from. The Mac's
-    /// readers are windows, which stay until they are closed, so there it
-    /// does nothing.
+    /// (`PhoneSession.closeBook(id:)`), and its app has the reader's screen
+    /// left too (`PhoneAppModel.closeReader(ofBook:)`): a deleted book would
+    /// otherwise play on behind the Library, with no row left to stop it
+    /// from. The Mac's readers are windows, which stay until they are closed,
+    /// so there it does nothing.
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
+    /// The book that plays now and that deleting it would stop, since
+    /// `readerCloser` closes its reader: the iPhone's session sets this too
+    /// (`PhoneSession.playingBookID`), for the question before a deletion
+    /// (`deletionMessage(_:deleting:)`). Nil on the Mac.
+    var playingBookID: @MainActor () -> UUID? = { nil }
     /// Whether an import offers to transcribe the book it added (FR05):
     /// the setting and this Mac's system decide (`TranscriptionOffers`);
     /// tests replace it to offer without either.

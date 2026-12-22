@@ -147,12 +147,15 @@ protocol FeedLibraryHost: AnyObject {
     /// the download going (the listener's own deletions do not wait for
     /// these, since an editing session ends only when TextMouth quits).
     var feedBooksInUse: Set<UUID> { get }
-    /// How the book `bookID` is in use now in a way the listener's own
-    /// deletions refuse, saying why (`FeedDownloadInUseError`), or nil when
-    /// it is not: every book with a use is in `feedBooksInUse`, which the
-    /// rules wait for, but not the reverse (a book whose text is being
-    /// edited has none, so those deletions go ahead).
-    func feedBookUse(of bookID: UUID) -> FeedBookUse?
+    /// Readies the downloads `books` for a deletion. One being transcribed
+    /// or exported refuses it before anything closes, since its work would
+    /// be lost. Then a reader that has one open closes, saving the place,
+    /// where TextMouth closes readers itself (the iPhone), unless another
+    /// device made the deletion (`fromSync`), which waits for the reader.
+    /// - Returns: The refusal for the first download still in use, or nil:
+    ///   every such book is in `feedBooksInUse`, which the rules wait for,
+    ///   but not the reverse (one whose text is being edited goes ahead).
+    func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError?
     /// Whether the book `bookID` is on the reading list, whose downloads the
     /// newest-N rule never removes (FR11).
     func feedBookIsOnReadingList(_ bookID: UUID) -> Bool
