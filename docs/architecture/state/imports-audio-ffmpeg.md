@@ -22,6 +22,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   Musepack is in the build and the sniff on both platforms, but no sample has ever been decoded on either (Q13).
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files only ffmpeg reads that can't be converted (the helper is missing from the app, or this is the iPhone) and those whose bytes are of no container the helper reads.
   FileImportService.leavingOutWhatOnlyFFmpegReads removes their staged copies and returns the notice (FFmpegImportWording.tracksLeftOutNotice), and the book is refused only when no track is left.
+  The original stays then, whatever the settings say (`ImportRun.lacksSound`, B165).
 - The iPhone starts no program, so it runs the same session inside the app ([The in-app run](#the-in-app-run)), and its files are converted as the Mac's are; the build is in [Building TextMouth](../../developer/building.md).
   It converts with that session the audio the Mac hands to afconvert too ([below](#the-audio-the-mac-hands-to-afconvert)).
 
@@ -130,7 +131,7 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 - `AppleConvertedSamples` builds the files no sample holds: a CAF and an AIFF-C with markers, a CAF of a codec FFmpeg lacks, and the damaged copies.
 
 ## What is written
-<!-- id: ffmpeg-conversion-plan; keys: plan, Apple Lossless, AAC, writeBlocks, tags, form changed, no length; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Services/OwnAudioConverter.swift -->
+<!-- id: ffmpeg-conversion-plan; keys: plan, Apple Lossless, AAC, writeBlocks, tags, form changed, no length; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/ImportFailure.swift -->
 
 - The plan (FFmpegAudioConverter.plan(for:fileName:)): the session chose the first sound stream the build decodes that the file marks as default, else the first.
   A lossless codec (isLossless(codec:)) becomes Apple Lossless at its depth; anything else, AAC included, is decoded and written again as AAC at its own bit rate (OwnAudioConverter.writeBlocks, the writer TextMouth's own readers use), mixed to stereo when it has more channels.
@@ -146,6 +147,8 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   The silence is bounded by the file's stated length (an hour when it states none, 12 hours at most) and by the file's size at 1 kbit/s (`silence_limit`); past the bound none is owed and the decode goes on.
   A file with no good packet ends with exit 6 and the damaged sentence.
   END carries no silence length, so the import tells only that part was kept: `Conversion.partlyDecoded` and `FFmpegImportWording.partlyDecodedNotice` join the import's notices, for a single file, a folder, or several tracks.
+  `Conversion.keepsSilence` is true where packets were refused: refused frames leave no silence, so for a file with those alone the notice promises none (`partlyDecodedNotice(_:keptAsSilence:)`).
+  `ImportRun.audioNotice` keeps the notice when a cue sheet that didn't fit makes the book be published a second time.
 - The edge samples are in TestData/format-samples/ffmpeg-edge (see [Formats only ffmpeg reads](../../developer/testing-formats.md#formats-only-ffmpeg-reads)).
 - Limits on a source with no length: assumedDuration at 6 kbit/s, and an output cap of max(64 MB, 50 times the file) (unknownLengthOutputCap), refused before running when the volume lacks that and downmixReserveBytes.
   A stated length the file's size can't hold is taken as unknown (believedDuration, AUDIO_INFO_IMPLAUSIBLE).

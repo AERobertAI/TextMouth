@@ -22,6 +22,7 @@ BookFormat.detect(from:) names an .xml file by XMLDocumentSniffer.bookFormat(ofF
 - dtbook, in any namespace, gives daisy;
 - wordDocument in Word 2003's namespace gives wordml;
 - pef in PEF 2008-1's namespace gives braille (FMT20);
+- tt in one of TTML's namespaces gives ttml, and speak in SSML's namespace or in none gives ssml (B156);
 - anything else gives nil.
 
 FileImportService.supportedTypes offers the matching types in Open Book, and Info.plist makes each a document type at Alternate rank (org.w3.ssml is imported there).
@@ -135,7 +136,9 @@ FileStamp(of:) and FingerprintHasher.md5 use the same walk, so a text cache's fi
 - md5Hash(of:) refuses a folder rather than crash.
 
 ImportedBook.isFromFolder is set, so mayDeleteOriginal is false, and when importDeleteBehavior is not keepOriginal, importWarning(for:) tells the reader ImportedBook.originalKeptNotice once, which also keeps the book from opening after the import.
-ImportedBook.tookOnlyPartOfOriginal, set by importDAISYAudioZipWithReport, is the other cause mayDeleteOriginal honors: a ZIP's DAISY book with audio imports as its audio alone.
+ImportedBook.tookOnlyPartOfOriginal, set by importDAISYAudioZipWithReport, is another cause mayDeleteOriginal honors: a ZIP's DAISY book with audio imports as its audio alone.
+`ImportedBook.lacksSound` is the third (B165): the decoder refused some of the sound and the package keeps no original, or a track was left out.
+`ImportRun.lacksSound` collects it, and `ZipImportResult.lacksSound` keeps an archive.
 The archive is scanned without extracting anything (DAISYArchiveLeftovers), so that the original is kept only when something is left, and the notice is DAISYArchiveWording.originalKept(bookTitle:leftovers:).
 DAISYArchiveLeftovers has holdsText, for a DTBook or a text document a SMIL file names other than the navigation file, and otherBookCount, for books outside the DAISY folder.
 

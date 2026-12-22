@@ -74,7 +74,7 @@ The diagnostic logs.
   - Maintenance: MAINTENANCE_SKIPPED_IN_CLOUD, one line for each pass that left books in the cloud.
   - Package records: BOOK_RECORD_IN_CLOUD, once for each book whose saves go to library.json alone while its record is only in the cloud.
   - The data directory: DATA_DIRECTORY_FOUND, DATA_DIRECTORY_AVAILABLE, DATA_DIRECTORY_UNAVAILABLE, DATA_DIRECTORY_UNMOUNTED, DATA_DIRECTORY_LOST, DATA_DIRECTORY_MOVE, DATA_DIRECTORY_SWITCH, LIBRARY_IDENTITY, and LIBRARY_SESSION.
-    Beside them are LIBRARY_COMPARED, CONFLICT_COPY_FOUND, SUBSTITUTIONS_FILE, and READING_STATS_FILE.
+    Beside them are LIBRARY_COMPARED (the differences, and the files and index rows it could not read, B97), CONFLICT_COPY_FOUND, SUBSTITUTIONS_FILE, and READING_STATS_FILE.
 
 ### Log tags for recovery and sync
 <!-- id: logs-repair-610; keys: package, baseline, registers; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
@@ -105,7 +105,7 @@ The diagnostic logs.
 - Audio editing:
   - AUDIO_EDITS_FILE, for an edit history that can't be used, preserved beside itself, which never quotes the history, since it can hold chapter titles;
   - AUDIO_EDITS_SAVED, for edits saved into a book's audio;
-  - AUDIO_ORIGINALS_SWEPT and AUDIO_ORIGINAL_REMOVAL_FAILED, for the originals of recordings and edited audiobooks the policy deleted or couldn't;
+  - AUDIO_ORIGINALS_SWEPT and AUDIO_ORIGINAL_REMOVAL_FAILED, for the originals of recordings and edited audiobooks the policy deleted or couldn't, the first also for the half-written files of stopped edits;
   - AUDIO_FILTERS_FILE, for the filter presets' file, unusable or only in the cloud;
   - AUDIO_EDIT_CACHES_SWEPT, for the folders a crash, or a quit with editors open, left in this Mac's audio editing caches, removed at launch;
   - AUDIO_MARKERS_NOT_WRITTEN, for a render whose WAVE, AIFF, or CAF file could not be given its chapter markers, naming the file and an error, never a folder;

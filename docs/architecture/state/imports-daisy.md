@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## DAISY 3 books of several DTBook files
-<!-- id: daisy-3-books-several-dtbook; keys: talking book, NCX, wordless page, reading order, audio clip, WebArchiveReader, SSMLReader, page markers; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/FeedTextConverter.swift -->
+<!-- id: daisy-3-books-several-dtbook; keys: talking book, NCX, wordless page, reading order, audio clip, WebArchiveReader, SSMLReader, page markers; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouthModuleTests/DAISYAudioFileTests.swift -->
 
 DAISY 3 books of several DTBook files, and SMIL clocks: DAISYParser reads the package's DTBook files in one fixed order, orderedDTBookPaths(of:opfPath:in:), the same on every launch since pages are numbered through that order:
 
@@ -16,14 +16,27 @@ A SMIL file that is missing or damaged orders nothing, so the files it would hav
 For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFileProvider.readFileIfPresent(at:)` returns nil only for `DAISYParserError.missingContent`.
 `extractDAISY202Fragments`, `DAISY202SMILCache.references(at:)` and `DAISYAudioConverter.cachedAudioSMIL` pass over missing files and propagate damage.
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
+A talking book that lacks a track is refused by the track's name (`PackageDamage.missingFile`), once the conversion has looked for a file of that name in the book's other folders (B189).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
-DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.1" (it shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
+DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.2" (it shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
 DAISYParser.parseTime reads a SMIL timecount, a number with ms, min, h, or s ("500ms" is 0.5, "2min" 120, "1h" 3,600), as well as "npt=38.228s", "0:02:43.650", and plain seconds.
 A time that is no place in a recording ("inf", "nan", or one below 0) is 0, as text that is no time is.
 Clips are measured at import, so only a DAISY book imported again gains the times, and no text changes, so no version was raised for it.
 A web page named .doc (TextutilDocumentReader.extract), a web archive (MainPage.markdown(includesPages:)), and SSML honour includesPages: false, so a read "without pages" gives the text written before pages (PG09).
 With pages, which every written cache has, the output is as before, so no book is read again.
 FeedTextConverter has no pages flag and stays as it is, since dropping page-break numbers would make a feed article read a page number's text ("One 12two").
+
+## Pictures and links of a DAISY 3 book
+<!-- id: dtbook-pictures-links; keys: DTBook, imggroup, caption, brackets, indented line, code block, PictureMarkdown, B194; src: TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouthProductionTests/DTBookPictureTests.swift -->
+
+The DTBook converter writes a picture and a link as the HTML converter does (`PictureMarkdown.image(_:source:)`, `MarkdownLiteral.destination(_:)`): the words escaped, the address in angle brackets.
+Written as the file has them, a bracket in a description or a space in an address ended the form early, and all of it was read aloud (B194).
+
+- The converter keeps a file's own indentation, which Markdown takes for code from four columns on.
+  A block of such lines that holds a picture or a link moves to the margin; lines of code without either stay, with the numbers heard there.
+- A caption is a paragraph of its own, so it never runs into its picture's description.
+- A place that links lead to, a link without an address, is read without brackets.
+- Read without pages, the Markdown stays what cache format 3.0.7 wrote, since the launch compares it with the text of books from before pages.
 
 ## Naming a talking book's chapters at import
 <!-- id: daisy-chapter-naming-import; keys: FMT63, D2, D4, talking book, iPhone, background, leaving the screen, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift, TextMouthProductionTests/ChapterNamingStepTests.swift, TextMouth/Parsers/DAISYParser.swift; status: incomplete; issues: FMT63 -->
@@ -71,13 +84,14 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 
 - `FileImportService.importFileWithReport` asks `importNarration(of:run:)` first for an EPUB whose package document names Media Overlays, and imports the text when it answers `.text`.
   Only `ImportCancelled` is thrown: any other failure is logged (`EPUB_NARRATION_UNUSED`) and told with the text's import.
+  What the failed narration's conversion noted in the run (`lacksSound`, `audioNotice`) is dropped, since the text's package holds the whole EPUB (B165).
   Overlays that name no recording, written for a synthesized voice, are no narration, and nothing is told.
 - `EPUBNarration` reads the overlays with `DAISYAudioSMILParser` into phrases: a clip, and the words of the element it reads (`EPUBNarratedDocument`).
   A reference out of the book fails the narration, and a clip of a file the book lacks, or holds encrypted, is passed over, its words counted as left out.
 - `readsTheBook` wants half the letters, or no more than 5,000 left out, which is a guess at what title and copyright pages hold.
 - A heading of the navigation starts a section at the first phrase that reads from its place on; one that leads to text nobody reads is left out.
   `joiningContinuousClips(_:acrossPausesUpTo:)` joins clips that are up to 2 seconds apart.
-- The book is an audio folder with a manifest, as a DAISY audio ZIP's is.
+- The book is an audio folder with a manifest, as a DAISY audio ZIP's is, and `publishReadableBook` converts its audio, as it does theirs.
   A clip that ends past its file's end plays to that end, as the standard asks (`endClipsWithTheirFiles`), but a phrase that begins past it fails the narration.
 - `NarrationTranscript.attach` writes the transcript into the staged package.
   Each paragraph is cut into sentences by itself, and a sentence that begins inside a phrase gets the time its share of the letters gives, an estimate.

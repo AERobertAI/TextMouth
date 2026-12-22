@@ -69,6 +69,7 @@ CountWording (Base/CountWording.swift): a count with the right singular or plura
 Where episodes and articles are listed beside books, as in Recently Opened and the Reading List, each kind is counted apart, "9 books, 1 article" (listItems(books:episodes:articles:feeds:) and listItems(of:feeds:), of which booksAndFeeds is the case without feed items).
 A section is headed the same way, "Books (9), Articles (1)" (booksHeader(of:)).
 CountWording.list(_:) is the one "a, b, and c" joiner, which the cloud, removal, feed, shortcut, and filter wording use.
+`CountWording.quotedNames(_:)` lists file names in curly quotes, five at most, then "and 2 more".
 The named counts are localized plural strings: books, feeds, bookmarks, hours, minutes, seconds, episodes, and articles.
 Each is one `InterfaceText.line` call with a number interpolation, and has its English `one` and `other` forms in the catalog (written with `l10n.py plural`), so each language counts by its own rules.
 The number is written for the region, so 1,000 books has its separator.
