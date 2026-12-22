@@ -242,6 +242,21 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertTrue(pair.session.reader === pair.second)
     }
 
+    /// The question before a deletion names the book that plays, also behind
+    /// the screen, as one that stops, and not a book that is only open (B184).
+    func testADeletionsQuestionSaysThatThePlayingBookStops() throws {
+        let pair = try makePlayingPair("PhoneDeleteQuestion")
+        let library = pair.world.library
+
+        XCTAssertEqual(library.deletionMessage("It goes.", deleting: [pair.secondBook]), "It goes.")
+        XCTAssertEqual(
+            library.deletionMessage("They go.", deleting: [pair.secondBook, pair.firstBook]),
+            "They go. “\(pair.firstBook.title)” stops playing."
+        )
+        pair.session.closeBook(id: pair.firstBook.id)
+        XCTAssertNil(pair.session.playingBookID)
+    }
+
     /// A checked book may still be playing behind another one. The
     /// shared removal owns the only close, after Edit Mode validates.
     func testEditModeClosesOnlyTheConfirmedReaderOnce() throws {

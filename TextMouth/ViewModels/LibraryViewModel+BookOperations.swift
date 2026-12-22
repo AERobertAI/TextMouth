@@ -246,6 +246,15 @@ extension LibraryViewModel {
         return .failure(report.joined(separator: "\n\n"))
     }
 
+    /// `message`, which the question before deleting `books` says, with one
+    /// sentence more while one of them plays: that it stops, since its reader
+    /// closes as it goes (`playingBookID`).
+    func deletionMessage(_ message: String, deleting books: some Sequence<Book>) -> String {
+        let playing = playingBookID()
+        guard let book = books.first(where: { $0.id == playing }) else { return message }
+        return SentenceWording.joined([message, RemovalText.playbackStops(title: book.title)])
+    }
+
     /// The report of a removal that deleted `removed` in `mode`, or nil when
     /// it removed nothing: the books of the library's own as having gone,
     /// and the feed items, whose Remove is Delete Download (FR11), as having

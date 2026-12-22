@@ -306,15 +306,17 @@ enum PhoneLibraryAlert: Equatable {
     }
 
     /// The alert's message. `syncIsOn` is whether sync is on as it is shown, which decides what the removal question
-    /// says of the Mac's library (`PhoneRowWording.removalReach(count:syncIsOn:)`).
-    func message(syncIsOn: Bool) -> String {
+    /// says of the Mac's library (`PhoneRowWording.removalReach(count:syncIsOn:)`); a removal from `library` that stops
+    /// the book playing there says so last (B184).
+    @MainActor
+    func message(syncIsOn: Bool, in library: LibraryViewModel) -> String {
         switch self {
-        case .selection(let request): return request.message
+        case .selection(let request): return library.deletionMessage(request.message, deleting: request.books)
         case .removal(let book):
-            if book.isFeedItem {
-                return FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
-            }
-            return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+            let message = book.isFeedItem
+                ? FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
+                : PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+            return library.deletionMessage(message, deleting: [book])
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

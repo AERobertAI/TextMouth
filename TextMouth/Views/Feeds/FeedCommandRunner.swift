@@ -204,24 +204,25 @@ extension LibraryFeedsPresenter {
     /// what goes: the feed, its downloads, and what it kept for removed
     /// ones, naming what those hold, to the Trash or for good as the removal
     /// setting says, and its library folder when nothing else is in it,
-    /// pointing to Move to Library… for a download to keep; nil once its
-    /// record is gone.
+    /// pointing to Move to Library… for a download to keep, and saying that
+    /// an episode of it that plays stops; nil once its record is gone.
     func deleteFeedConfirmation(for feedID: UUID, in context: FeedCommandContext) -> FeedConfirmation? {
         let center = context.center
         guard let feed = center.store.record(of: feedID)?.feed else { return nil }
         let rows = context.library.feedItemRows(of: feedID)
+        let message = FeedWording.deleteFeedMessage(
+            downloads: rows.downloaded.count,
+            kept: rows.kept.count,
+            keptParts: keptParts(ofFeed: feedID, in: context),
+            noun: .of(center.listedItems(of: feedID)),
+            folderPath: center.folderPath(of: feed),
+            mode: context.library.removalPreferences.deletionMode,
+            syncIsOn: SyncCenter.shared.status.isOn
+        )
         return FeedConfirmation(
             kind: .deleteFeed(feedID: feedID),
             title: FeedWording.deleteFeedQuestion(title: feed.title),
-            message: FeedWording.deleteFeedMessage(
-                downloads: rows.downloaded.count,
-                kept: rows.kept.count,
-                keptParts: keptParts(ofFeed: feedID, in: context),
-                noun: .of(center.listedItems(of: feedID)),
-                folderPath: center.folderPath(of: feed),
-                mode: context.library.removalPreferences.deletionMode,
-                syncIsOn: SyncCenter.shared.status.isOn
-            ),
+            message: context.library.deletionMessage(message, deleting: rows.downloaded.values),
             confirmTitle: FeedWording.deleteFeedButton
         )
     }
@@ -333,14 +334,16 @@ extension LibraryFeedsPresenter {
                 revealBooks([book])
             }
         case .deleteItem:
+            let message = FeedWording.deleteItemMessage(
+                isArticle: item.isArticle,
+                keepsListenerState: keepsListenerState(of: item.id, in: record.feed.id, context),
+                isInLibrary: state.libraryBookID != nil
+            )
+            let download = center.downloadedRow(of: item, in: record.feed.id)
             confirmation = FeedConfirmation(
                 kind: .deleteItem(feedID: record.feed.id, itemID: item.id, title: item.title),
                 title: FeedWording.deleteItemQuestion(title: item.title),
-                message: FeedWording.deleteItemMessage(
-                    isArticle: item.isArticle,
-                    keepsListenerState: keepsListenerState(of: item.id, in: record.feed.id, context),
-                    isInLibrary: state.libraryBookID != nil
-                ),
+                message: context.library.deletionMessage(message, deleting: download.map { [$0] } ?? []),
                 confirmTitle: FeedWording.deleteItemButton(isArticle: item.isArticle)
             )
         }

@@ -5,7 +5,8 @@ import XCTest
 
 /// Deleting an episode that a reader has open, on the iPhone (B162, B184). Nothing there closes a book that has played, so
 /// each deletion closes the episode's reader itself, which saves the listener's place, and the episode goes. One being
-/// transcribed or exported is refused first, with its reader left open.
+/// transcribed or exported is refused first, with its reader left open. The question before a deletion says that the
+/// episode playing stops.
 ///
 /// A stand-in has the episode open here; `PhoneSessionTests` closes the session's real readers. Against a stub server;
 /// nothing is played, and nothing goes to the Trash.
@@ -110,6 +111,33 @@ final class PhoneFeedDeletionTests: XCTestCase {
         }
         XCTAssertEqual(episode.closings, 0)
         XCTAssertNotNil(episode.world.library.bookByID(episode.book.id))
+    }
+
+    // MARK: - The Questions
+
+    /// Each question before a deletion of the episode that plays says last that it stops, and says nothing of it while
+    /// nothing plays, or another book does.
+    func testEachQuestionSaysThatThePlayingEpisodeStops() async throws {
+        let episode = try await OpenEpisode(self, label: "PhoneDeletionQuestions")
+        let library = episode.world.library
+        /// What each question says now: those of Delete Episode…, Delete Feed…, Edit Mode's Remove, and Command-Delete.
+        func questions() throws -> [String] {
+            try episode.perform(.deleteItem)
+            let checked = PhoneLibraryAlert.selection(PhoneLibraryRemoval(books: [episode.book], syncIsOn: false))
+            return [
+                try XCTUnwrap(episode.presenter.confirmation).message,
+                try XCTUnwrap(episode.presenter.deleteFeedConfirmation(for: episode.feed.id, in: episode.context)).message,
+                checked.message(syncIsOn: false, in: library),
+                PhoneLibraryAlert.removal(episode.book).message(syncIsOn: false, in: library),
+            ]
+        }
+
+        library.playingBookID = { nil }
+        let silent = try questions()
+        library.playingBookID = { UUID() }
+        XCTAssertEqual(try questions(), silent, "another book's playing was said")
+        library.playingBookID = { episode.book.id }
+        XCTAssertEqual(try questions(), silent.map { "\($0) “\(episode.book.title)” stops playing." })
     }
 
     // MARK: - Support

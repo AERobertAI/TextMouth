@@ -390,6 +390,11 @@ final class LibraryViewModel: ObservableObject {
     /// from. The Mac's readers are windows, which stay until they are closed,
     /// so there it does nothing.
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
+    /// The book that plays now and that deleting it would stop, since
+    /// `readerCloser` closes its reader: the iPhone's session sets this too
+    /// (`PhoneSession.playingBookID`), for the question before a deletion
+    /// (`deletionMessage(_:deleting:)`). Nil on the Mac.
+    var playingBookID: @MainActor () -> UUID? = { nil }
     /// Whether an import offers to transcribe the book it added (FR05):
     /// the setting and this Mac's system decide (`TranscriptionOffers`);
     /// tests replace it to offer without either.
