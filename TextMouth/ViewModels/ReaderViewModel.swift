@@ -209,6 +209,9 @@ final class ReaderViewModel: ObservableObject {
     /// from the cloud (FR02): a download, or why the book isn't ready. Nil
     /// while it shows the book, or Loading.
     @Published var cloudPhase: ReaderCloudPhase?
+    /// What the text shown was read without, a text book's file or others
+    /// of its files, until they are here (FR115, `noteMissingFiles(_:)`).
+    @Published var missingFiles: MissingBookFiles?
     @Published var errorMessage: String?
     /// The panel that asks for the password of a protected book, shown in
     /// place of the book while it is locked (FR41); nil when the book needs
@@ -1564,6 +1567,9 @@ final class ReaderViewModel: ObservableObject {
         /// load read the book from it, and the reader takes it first of all
         /// (`takeNewerRecordedState(_:)`). Nil when the row's stood.
         var recordedState: Book.ReadingState? = nil
+        /// What a text book was read without, from the text TextMouth saved
+        /// from its file (FR115); nil when its files are here.
+        var missingFiles: MissingBookFiles? = nil
     }
 
     /// Start getting the book ready to read, showing Loading meanwhile.
@@ -1632,11 +1638,17 @@ final class ReaderViewModel: ObservableObject {
     /// (`LoadedContent.recordedState`, risk 2); a later load of the same
     /// reader passes false, its copy of the book keeping the place it opened
     /// with while its own saves went on.
+    ///
+    /// `fromSavedText`, for a text book whose file isn't on this device
+    /// (FR115), reads the text saved in its package and rebuilds nothing. The
+    /// load then saves no index, and moves only the places whose words it
+    /// finds for certain (`openSavedText(insteadOf:)`).
     nonisolated static func readContent(
         of book: Book,
         audioTagsFrom tagsURL: URL? = nil,
         readingTexts: ReadingTextCache? = .shared,
-        weighingRecordedState: Bool = false
+        weighingRecordedState: Bool = false,
+        fromSavedText: Bool = false
     ) throws -> LoadedContent {
         var book = book
         let url = book.bookFileURL
@@ -1703,11 +1715,15 @@ final class ReaderViewModel: ObservableObject {
         }
         let cacheOutdated = !format.isAudio
             && MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion)
-        let analysis = try BookContentAnalysisService.load(
-            book: book,
-            regenerateTextCache: cacheOutdated,
-            readingTexts: readingTexts
-        )
+        let analysis = try fromSavedText
+            ? BookContentAnalysisService.loadSavedText(of: book, readingTexts: readingTexts)
+            : BookContentAnalysisService.load(
+                book: book,
+                regenerateTextCache: cacheOutdated,
+                readingTexts: readingTexts
+            )
+        // A saved text without a word in it is no text to read.
+        guard !fromSavedText || analysis.content.totalCharacterCount > 0 else { throw SavedTextRefusal.notSaved }
         // A rebuild of the text moved the book's places (T06's branch D):
         // the record takes them with the rebuilt text's analysis, each only
         // where it still holds it as it was, and the copy of the old text
@@ -1742,10 +1758,12 @@ final class ReaderViewModel: ObservableObject {
             let before = book.relocatablePlaces
             // A spreadsheet's place another device saved in the other reading
             // of its rows goes with its cell (FR58): only then is the file read.
-            let outcome = PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date()) {
-                MarkdownCacheService.sheetCells(of: book, in: analysis.content)
-            }
-            if let outcome {
+            let found = try fromSavedText
+                ? PlaceRelocator.relocateForCertain(before, within: analysis.content)
+                : PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date(), cells: {
+                    MarkdownCacheService.sheetCells(of: book, in: analysis.content)
+                })
+            if let outcome = found {
                 // Said only when the places changed: a book whose only
                 // place stays as saved (nothing finds it) logs nothing at
                 // each open.
@@ -1784,8 +1802,9 @@ final class ReaderViewModel: ObservableObject {
             audioFiles: analysis.audioFilePaths,
             audioSegments: analysis.audioSegments,
             audioTags: audioTags,
-            // Never for a protected book, whose headings stay out of its record (FR41).
-            shouldPersistContentIndex: !book.isPasswordProtected && (!analysis.usedPersistedIndex
+            // Never for a protected book, whose headings stay out of its record (FR41), nor of a saved text read without
+            // the book's file, which may not be the text the record describes (FR115).
+            shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText && (!analysis.usedPersistedIndex
                 || transcriptIndexChanged
                 || book.contentIndexVersion != BookContentIndex.currentVersion
                 || (!format.isAudio
@@ -1797,7 +1816,8 @@ final class ReaderViewModel: ObservableObject {
             chapterPauses: format.isAudio ? ChapterPauses.betweenTracks(of: analysis.index, inAudioFolder: url) : .none,
             transcriptWithheld: transcriptWithheld,
             manifestLook: manifestLook,
-            recordedState: recordedState
+            recordedState: recordedState,
+            missingFiles: format.isAudio || FileManager.default.fileExists(atPath: url.path) ? nil : .file
         )
     }
 
@@ -1873,12 +1893,7 @@ final class ReaderViewModel: ObservableObject {
         // `openingPlace(of:savedGlobalOffset:in:)`). A place saved with its
         // words was found by them first (above); this clamp takes the places
         // saved without words, which nothing can find without the old text.
-        let saved = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        let opening = Self.openingPlace(of: saved, savedGlobalOffset: savedGlobalOffset(of: saved), in: parsed)
-        if opening != saved {
-            currentChapterIndex = opening.chapter
-            currentCharacterOffset = opening.offset
-        }
+        holdOpenedPlace(within: parsed)
         // The place the book opened at keeps its date until the cursor
         // moves, the load's own save below included (risk 2). A later load
         // keeps the place and date of this reader's last save.
@@ -1942,6 +1957,8 @@ final class ReaderViewModel: ObservableObject {
         // An edit of the manifest the load took, or refused, is given to the
         // library and announced now that the book shows (FR18).
         reportManifestLookAtLoad(loaded.manifestLook)
+        // Said after the words of a match moved to above.
+        noteMissingFiles(loaded.missingFiles)
     }
 
     /// Shows why the book at `filePath` could not be read, in place of the

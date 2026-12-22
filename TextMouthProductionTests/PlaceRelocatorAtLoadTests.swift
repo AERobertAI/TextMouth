@@ -319,6 +319,75 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
         }
     }
 
+    // MARK: - A Saved Text Read Without Its File (FR115)
+
+    /// The mill book with chapter III in it twice, so words of that chapter
+    /// stand alike at two spots; and the same book with a paragraph or a note
+    /// put in before every one of its places.
+    private var twice: (old: [String], new: [String]) {
+        let noted = Self.editorsNote + MillBook.stones
+        return ([MillBook.millrace, MillBook.stones, MillBook.stones], Array(rained.prefix(1)) + [noted, noted])
+    }
+
+    /// In a saved text that may be of another version, a position found by
+    /// its words moves there and keeps its date: nobody has read since, and a
+    /// new date would win over a place reached later on another device.
+    func testASavedTextMovesAFoundPositionAndKeepsItsDate() throws {
+        let old = MillBook.chapters
+        let saved = try position(at: try Phrase.place(of: "spirit level", inChapter: 0, of: old), in: old)
+        let places = PlaceRelocator.Places(position: saved)
+
+        let outcome = try XCTUnwrap(PlaceRelocator.relocateForCertain(places, within: loaded(rained)))
+
+        XCTAssertEqual(try place(of: outcome.places.position), try Phrase.place(of: "spirit level", inChapter: 0, of: rained))
+        XCTAssertEqual(outcome.places.position?.lastUpdated, saved.lastUpdated)
+        XCTAssertNil(try PlaceRelocator.relocateForCertain(places, within: loaded(old)), "a place that stands moved")
+    }
+
+    /// A position whose words stand nowhere in the saved text, or alike at
+    /// two spots of it, is refused: the text isn't the one the place was made
+    /// in. One saved without words can't be judged, and opens at its numbers.
+    func testASavedTextRefusesAPositionItCouldOnlyGuess() throws {
+        let twice = self.twice
+        let granary = [MillBook.millrace, MillBook.granary]
+        let refused = [
+            (try position(at: try Phrase.place(of: "French burrs", inChapter: 1, of: twice.old), in: twice.old), twice.new),
+            (try position(at: try Phrase.place(of: "a retired surveyor", inChapter: 1, of: granary), in: granary), MillBook.chapters),
+        ]
+        for (position, text) in refused {
+            XCTAssertThrowsError(try PlaceRelocator.relocateForCertain(PlaceRelocator.Places(position: position), within: loaded(text))) { error in
+                XCTAssertEqual(error as? SavedTextRefusal, .placeNotFound)
+            }
+        }
+
+        let wordless = PlaceRelocator.Places(
+            position: ReadingPosition(chapterIndex: 9, characterOffset: 4),
+            bookmarks: [try bookmark(at: try Phrase.place(of: "spirit level", inChapter: 0, of: MillBook.chapters), in: MillBook.chapters)]
+        )
+        let outcome = try XCTUnwrap(PlaceRelocator.relocateForCertain(wordless, within: loaded(rained)))
+        XCTAssertEqual(outcome.places.position, wordless.position)
+    }
+
+    /// A bookmark that only a guess would place stays exactly as saved, words
+    /// and all, beside one that its words find: the usual check at load would
+    /// have moved it to the guess, and saved that.
+    func testASavedTextKeepsABookmarkItCouldOnlyGuess() throws {
+        let twice = self.twice
+        let found = try bookmark(at: try Phrase.place(of: "spirit level", inChapter: 0, of: twice.old), in: twice.old, number: 1)
+        let guessed = try bookmark(at: try Phrase.place(of: "French burrs", inChapter: 1, of: twice.old), in: twice.old, number: 2)
+        let places = PlaceRelocator.Places(bookmarks: [found, guessed])
+
+        let outcome = try XCTUnwrap(PlaceRelocator.relocateForCertain(places, within: loaded(twice.new)))
+
+        XCTAssertEqual(outcome.places.bookmarks.last, guessed)
+        XCTAssertEqual(
+            outcome.places.bookmarks.first.map { place(of: $0) },
+            try Phrase.place(of: "spirit level", inChapter: 0, of: twice.new)
+        )
+        let usual = try XCTUnwrap(PlaceRelocator.relocate(places, within: loaded(twice.new), movedAt: SavedPlace.moveDate))
+        XCTAssertNotEqual(usual.places.bookmarks.last, guessed, "the usual check guessed nothing")
+    }
+
     // MARK: - Skipped Headings
 
     /// A waiting skip whose heading stands again exactly as it was skipped is

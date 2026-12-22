@@ -423,7 +423,8 @@ struct PhoneExportSheet: View {
     // MARK: - The Kinds
 
     /// "What to export", a heading, and a switch for each kind, with its
-    /// Convert to row while it is on.
+    /// Convert to row while it is on; then why some can't be exported now, as
+    /// the Mac's dialog says it.
     private var kindsSection: some View {
         Section {
             ForEach(model.choices) { choice in
@@ -436,6 +437,11 @@ struct PhoneExportSheet: View {
                     formatRow(for: choice.kind)
                 }
                 optionRows(for: choice.kind)
+            }
+            if let notice = model.cloudNotice {
+                Text(notice)
+                    .phoneSecondaryText()
+                    .phoneWholeWords()
             }
         } header: {
             Text(BookExportWording.choicesLabel)

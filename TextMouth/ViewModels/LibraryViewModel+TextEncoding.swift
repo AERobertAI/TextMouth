@@ -401,7 +401,12 @@ extension LibraryViewModel {
             // Its paths in the data directory in use now, should a move have
             // published while the work waited to begin.
             let book = StorageBoundary.shared.rebasedToCurrent(book)
-            guard access.fileInCloud(of: book, reading: .all) == nil else { return notDownloaded }
+            if let refusal = access.missingFileRefusal(of: book) {
+                // A file that nothing is to bring back stays refused, judged as a failed reading of it is (FR58): the
+                // column names' pass would otherwise try the book again at every launch.
+                let missing = RereadFailure(CocoaError(.fileReadNoSuchFile), reading: book, stampedBefore: nil, access: access)
+                return .refused(refusal, lasts: missing.isLasting)
+            }
             // The file as it is before it is read, which a failure is judged by.
             let stamp = FileStamp(of: book.bookFileURL)
             do {

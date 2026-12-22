@@ -108,6 +108,26 @@ final class BookExportSheetTests: XCTestCase {
         XCTAssertEqual(announcements.messages, [words])
     }
 
+    /// Where a text book's own file is gone, the dialog offers its text and
+    /// says why there is no Original file; with several books, the checkbox's
+    /// count of them says it (FR115).
+    func testABookWhoseFileIsGoneSaysSo() async throws {
+        let world = try makeIntegrationWorld("Export Dialog Gone")
+        let gone = try world.importBook(from: writeSource(named: "Harbour Pilots.md"))
+        let whole = try world.importBook(from: writeSource(named: "Lock Keeper.md"))
+        try FileManager.default.removeItem(at: gone.bookFileURL)
+        let folder = try makeSandboxDirectory("Export Dialog Gone Folder")
+
+        let alone = BookExportModel(books: [gone], destination: folder)
+        await alone.load()
+        XCTAssertEqual(alone.choices.map(\.kind), [.markdown, .plainText, .spokenAudio])
+        XCTAssertEqual(alone.cloudNotice, SavedTextWording.fileIsNotHere())
+
+        let both = BookExportModel(books: [gone, whole], destination: folder)
+        await both.load()
+        XCTAssertNil(both.cloudNotice)
+    }
+
     /// With several books, each checkbox counts the books holding its kind,
     /// and the dialog counts the books in its title.
     func testSeveralBooksAreCountedPerKind() async throws {

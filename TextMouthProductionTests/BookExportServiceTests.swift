@@ -611,6 +611,31 @@ final class BookExportServiceTests: XCTestCase {
         )
     }
 
+    /// A text book freed by Remove Download, which leaves nothing in the
+    /// file's place, offers its original file as in the cloud while sync can
+    /// bring it back, and its text is exported all the same (FR115). With
+    /// sync off, the file is just not here.
+    func testAFreedBooksOriginalFileIsOfferedAsInTheCloud() throws {
+        let world = try makeIntegrationWorld("Export Freed Book")
+        let book = try world.importBook(from: writeSource(named: "Harbour Pilots.md", Self.twoChapters))
+        let destination = try makeSandboxDirectory("Export Freed Book Destination")
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        try book.freeDownload()
+
+        let offer = BookExportService.offer(for: book)
+        let outcome = BookExportService.export([offer], kinds: [.originalFile, .markdown], to: destination)
+
+        XCTAssertEqual(offer.items.map(\.kind), [.originalFile, .markdown, .plainText, .spokenAudio])
+        XCTAssertEqual(offer.items.map(\.isInCloud), [true, false, false, false])
+        XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["\(BookExportService.fileNameStem(for: book.title)) - Text.md"])
+        XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(book)])
+
+        SyncActivity.set(false)
+        XCTAssertNil(BookExportService.offer(for: book).item(.originalFile))
+    }
+
     /// A package only in the cloud, as iCloud Drive keeps a book it has
     /// evicted, lists nothing and exports nothing.
     func testAPackageOnlyInTheCloudListsNothing() throws {

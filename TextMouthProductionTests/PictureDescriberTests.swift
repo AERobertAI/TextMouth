@@ -594,4 +594,26 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: loose))
         XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes the pictures of EPUB books only, for now.")
     }
+
+    /// The pictures are in the book's file: while it is away, the command
+    /// says so and describes nothing (FR115). A file deleted without sync is
+    /// just not here.
+    @MainActor
+    func testTheCommandSaysThatTheBooksFileIsAway() async throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart))
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        try book.freeDownload()
+        let away = await model.describePictures(of: book, describer: describer)
+        XCTAssertEqual(away, PictureWording.failed(LibraryCloudWording.notDownloaded(titles: [book.title])))
+
+        try FileManager.default.removeItem(at: book.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        let deleted = await model.describePictures(of: book, describer: describer)
+        XCTAssertEqual(deleted, PictureWording.failed(SavedTextWording.fileIsNotHere()))
+    }
 }

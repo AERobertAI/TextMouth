@@ -228,6 +228,11 @@ extension LibraryViewModel {
             if holdsAnEdit(book) {
                 return .textEdited
             }
+            // The pictures are in the book's file, which can be away while
+            // its reader shows its saved text (FR115).
+            if let refusal = MaintenanceFileAccess.live.missingFileRefusal(of: book) {
+                return .failed(refusal)
+            }
             do {
                 let places = try EPUBPictures.undescribedPictures(inBookAt: book.bookFileURL).places
                 switch PictureDescriptionStore.read(from: book.tmbDirectory) {
