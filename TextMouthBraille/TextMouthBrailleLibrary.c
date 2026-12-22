@@ -872,25 +872,27 @@ detect_codes(const char *table, table_emphasis *emphasis) {
 
 /* MARK: - EBAE's cells */
 
-/* Letter cells: a to z, by their dots. */
-static const unsigned LETTER_DOTS[26] = {D1, D1 | D2, D1 | D4, D1 | D4 | D5, D1 | D5, D1 | D2 | D4,
-		D1 | D2 | D4 | D5, D1 | D2 | D5, D2 | D4, D2 | D4 | D5, D1 | D3, D1 | D2 | D3, D1 | D3 | D4,
-		D1 | D3 | D4 | D5, D1 | D3 | D5, D1 | D2 | D3 | D4, D1 | D2 | D3 | D4 | D5, D1 | D2 | D3 | D5,
-		D2 | D3 | D4, D2 | D3 | D4 | D5, D1 | D3 | D6, D1 | D2 | D3 | D6, D2 | D4 | D5 | D6,
-		D1 | D3 | D4 | D6, D1 | D3 | D4 | D5 | D6, D1 | D3 | D5 | D6};
+/* The 64 cells of six dots as North American Braille ASCII writes them, the letters in
+   lowercase. A sign's place is the number that its dots are. */
+static const char CELL_SIGNS[] = " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)=";
 
-/* The cell of the lowercase letter `letter` ('a' to 'z'). */
+/* The cell that `sign` stands for: 'a' to 'z', '5' for "en", '*' for "ch", and so on. */
 static widechar
-letter_cell(char letter) {
-	return CELL(LETTER_DOTS[letter - 'a']);
+letter_cell(char sign) {
+	const char *place = sign == '\0' ? NULL : strchr(CELL_SIGNS, sign);
+	return place == NULL ? CELL_BLANK : CELL((unsigned)(place - CELL_SIGNS));
+}
+
+/* Whether `cell` is one of the cells that `signs` name (`CELL_SIGNS`). */
+static int
+is_one_of(widechar cell, const char *signs) {
+	return cell >= CELL_BLANK && cell <= CELL(0x3Fu) && strchr(signs, CELL_SIGNS[cell - CELL_BLANK]) != NULL;
 }
 
 /* Whether `cell` is one of the letters a to z. */
 static int
 is_letter_cell(widechar cell) {
-	for (size_t k = 0; k < sizeof LETTER_DOTS / sizeof LETTER_DOTS[0]; k++)
-		if (cell == CELL(LETTER_DOTS[k])) return 1;
-	return 0;
+	return is_one_of(cell, "abcdefghijklmnopqrstuvwxyz");
 }
 
 /*
@@ -1221,11 +1223,7 @@ dash_or_slash(const widechar *cells, int i, int end) {
    number sign. */
 static int
 is_digit_cell(widechar cell) {
-	static const unsigned digits[] = {D1, D1 | D2, D1 | D4, D1 | D4 | D5, D1 | D5, D1 | D2 | D4,
-			D1 | D2 | D4 | D5, D1 | D2 | D5, D2 | D4, D2 | D4 | D5};
-	for (size_t k = 0; k < sizeof digits / sizeof digits[0]; k++)
-		if (cell == CELL(digits[k])) return 1;
-	return 0;
+	return is_one_of(cell, "abcdefghij");
 }
 
 /*
@@ -1695,9 +1693,7 @@ add_to_part(word_part *part, const widechar *cells, int start, int i, int contra
 		part->letter_sign = 1;
 	} else if ((contracted ? is_upper_sign(cells[i]) : is_letter_cell(cells[i])) && before != CELL_4) {
 		/* A cell after ⠈ is part of a sign, such as liblouis's "+" ⠈⠬. */
-		static const char vowels[] = "aeiouy";
-		int is_vowel = 0;
-		for (const char *vowel = vowels; *vowel != '\0'; vowel++) is_vowel |= cells[i] == letter_cell(*vowel);
+		int is_vowel = is_one_of(cells[i], "aeiouy");
 		part->letters++;
 		part->consonants += is_letter_cell(cells[i]) && !is_vowel;
 		part->capital = before == CELL_6 && !(i - 1 > start && cells[i - 2] == CELL_6);
