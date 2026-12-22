@@ -66,9 +66,13 @@ extension XCTestCase {
     /// of `kind` (`KeyboardShortcutManager.windowKind(of:)`, FR12's branch
     /// E): a reader's, an audio editor's, or the Record window by their
     /// identifiers, a Library window as any other titled window is taken,
-    /// and a panel for any other kind. It is closed when the test ends.
+    /// an alert's own, and a panel for any other kind. It is closed when the
+    /// test ends.
     @MainActor
     func makeShortcutWindow(_ kind: ShortcutWindowKind) -> NSWindow {
+        if kind == .panelOrAlert {
+            return makeShortcutAlert()
+        }
         let frame = NSRect(x: 0, y: 0, width: 320, height: 120)
         let window = kind == .other
             ? NSPanel(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
@@ -82,7 +86,7 @@ extension XCTestCase {
         case .reader: window.identifier = NSUserInterfaceItemIdentifier("book-reader-AppWindow-1")
         case .audioEditor: window.identifier = NSUserInterfaceItemIdentifier(AudioEditorWindowController.windowIdentifier)
         case .recording: window.identifier = NSUserInterfaceItemIdentifier(RecordingWindowController.windowIdentifier)
-        case .library, .other: break
+        case .library, .panelOrAlert, .other: break
         }
         addTeardownBlock { @MainActor in window.close() }
         return window
@@ -105,6 +109,22 @@ extension XCTestCase {
         sheet.title = "Hosted test sheet"
         sheet.presentedOn = window
         addTeardownBlock { @MainActor in sheet.close() }
+        return sheet
+    }
+
+    /// An alert's own window as AppKit makes it, never shown; or, over
+    /// `window`, a window that says it is a sheet there
+    /// (`makeShortcutSheet(on:)`) and has the alert for its delegate, as the
+    /// window of an alert shown there has.
+    @MainActor
+    func makeShortcutAlert(over window: NSWindow? = nil) -> NSWindow {
+        let alert = NSAlert()
+        // A window doesn't keep its delegate, so the test does, as AppKit
+        // keeps an alert while it shows it.
+        addTeardownBlock { @MainActor in withExtendedLifetime(alert) {} }
+        guard let window else { return alert.window }
+        let sheet = makeShortcutSheet(on: window)
+        sheet.delegate = alert.window.delegate
         return sheet
     }
 

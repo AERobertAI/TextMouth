@@ -119,7 +119,8 @@ final class MenuKeyShortcutTests: XCTestCase {
     /// a key equivalent in the Library group, titled as the Search Library
     /// window is, posting the name the window listens for, and working in
     /// every window, which is the one scope it can be given, so its menu item
-    /// shows its key whichever kind of window is in front.
+    /// shows its key whichever kind of window is in front, but for a panel or
+    /// an alert.
     func testSearchLibraryIsAMenuCommandOnOptionCommandFInEveryWindow() {
         let action = ShortcutAction.searchLibrary
         let optionCommandF = KeyBinding(key: "f", command: true, option: true)
@@ -135,7 +136,7 @@ final class MenuKeyShortcutTests: XCTestCase {
         XCTAssertNil(action.refusal(ofKeys: [optionCommandF]))
         XCTAssertEqual(action.defaultScope, .app)
         XCTAssertEqual(action.availableScopes, [.app], "a Library-group menu command's scope is fixed, and this one's is every window")
-        for kind in ShortcutWindowKind.allCases {
+        for kind in ShortcutWindowKind.allCases where kind != .panelOrAlert {
             XCTAssertTrue(ShortcutScope.app.admitsMenuCommand(in: kind), "\(kind)")
             XCTAssertTrue(ShortcutScope.app.windowKinds(of: action).contains(kind), "its key is claimed in a \(kind) window")
         }
@@ -489,9 +490,9 @@ final class MenuKeyShortcutTests: XCTestCase {
     func testTheIndexNotesKeyEquivalentsAndTheFirstListedHasAKey() {
         let defaults = ShortcutPressDispatcher.Index(ShortcutAction.defaultBindings)
         // Open Book… works in every window, its menu item in an audio
-        // editor's too (REV11).
+        // editor's too (REV11), and in no panel or alert (B170).
         for kind in ShortcutWindowKind.allCases {
-            XCTAssertTrue(defaults.isKeyEquivalent(commandO, in: kind), "\(kind)")
+            XCTAssertEqual(defaults.isKeyEquivalent(commandO, in: kind), kind != .panelOrAlert, "\(kind)")
             XCTAssertNil(defaults.actions(for: commandO, in: kind), "\(kind)")
         }
         // Shift-Command-T is New from Text's key equivalent in a Library
@@ -862,10 +863,11 @@ final class MenuKeyShortcutTests: XCTestCase {
 
     /// A menu command working in every window acts in any, an audio
     /// editor's included, as menus always have; one working in a kind of
-    /// window acts only in that kind; and any acts with no window open.
+    /// window acts only in that kind; any acts with no window open; and none
+    /// acts behind a panel or an alert (B170).
     func testAMenuCommandActsWhereItsActionWorks() {
         for kind in ShortcutWindowKind.allCases {
-            XCTAssertTrue(ShortcutScope.app.admitsMenuCommand(in: kind), "\(kind)")
+            XCTAssertEqual(ShortcutScope.app.admitsMenuCommand(in: kind), kind != .panelOrAlert, "\(kind)")
         }
         XCTAssertTrue(ShortcutScope.library.admitsMenuCommand(in: .library))
         XCTAssertFalse(ShortcutScope.library.admitsMenuCommand(in: .reader))
@@ -875,16 +877,21 @@ final class MenuKeyShortcutTests: XCTestCase {
         XCTAssertFalse(ShortcutScope.reader.admitsMenuCommand(in: .recording))
         for scope in ShortcutScope.allCases {
             XCTAssertTrue(scope.admitsMenuCommand(in: nil), "\(scope) with no window")
+            XCTAssertFalse(scope.admitsMenuCommand(in: .panelOrAlert), "\(scope) behind an alert")
         }
     }
 
     /// The menus take the kind of the window in front as the shortcut
     /// manager tells kinds apart: a reader's, a Library window, an audio
-    /// editor's, the Record window, any other window, or none.
+    /// editor's, the Record window, an alert, any other window, or none. A
+    /// sheet counts as the window under it (`AudioEditorShortcutTests`), but
+    /// an alert there is an alert.
     func testTheMenusTellTheWindowInFrontApart() {
         XCTAssertNil(FrontWindowKind.kind(of: nil))
         for kind in ShortcutWindowKind.allCases {
-            XCTAssertEqual(FrontWindowKind.kind(of: makeShortcutWindow(kind)), kind, "\(kind)")
+            let window = makeShortcutWindow(kind)
+            XCTAssertEqual(FrontWindowKind.kind(of: window), kind, "\(kind)")
+            XCTAssertEqual(FrontWindowKind.kind(of: makeShortcutAlert(over: window)), .panelOrAlert, "an alert over \(kind)")
         }
     }
 
