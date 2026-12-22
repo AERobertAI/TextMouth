@@ -390,6 +390,32 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// A scan by ISBN reads files first, so it can end while the question
+    /// about the list before it is open. A book that the new scan lists in no
+    /// group is no copy of anything, and stays.
+    func testABookStaysThatANewScanNoLongerLists() throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        var other = try XCTUnwrap(copies.first)
+        let selected = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        var said: [String] = []
+        let finder = DuplicateFinderModel(library: library) { said.append($0) }
+        recordingAnnouncements { finder.performScan() }
+        finder.selectedForRemoval = [selected.id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+
+        other.md5Hash = "another edition"
+        library.library = Library(books: [other, selected])
+        recordingAnnouncements { finder.performScan() }
+        XCTAssertTrue(finder.scanResults.isEmpty)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(library.library.books.map(\.id), copies.map(\.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: selected.tmbDirectory.path), "its files stay")
+        XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+    }
+
     /// A book that couldn't be deleted keeps its check, to be tried again,
     /// as long as the new scan still lists it. Other criteria start over:
     /// what they match hasn't been looked at.

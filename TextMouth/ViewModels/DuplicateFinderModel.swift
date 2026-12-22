@@ -254,6 +254,9 @@ final class DuplicateFinderModel: ObservableObject {
     /// - It put another edition under the same row (B127). The group may hold
     ///   no copies any more, and the book selected may be the only one of its
     ///   edition.
+    ///
+    /// A scan can also have ended since the question was asked, and no longer
+    /// list a book at all.
     private func listHolds(for bookIDs: Set<UUID>, emptying expected: [DuplicateGroup]) -> Bool {
         let isbns = isbnCache.isbns
         /// The file of `book`, and what a scan compares it by.
@@ -261,7 +264,8 @@ final class DuplicateFinderModel: ObservableObject {
             DuplicateFinderEngine.key(of: book, filters: activeFilters, isbnCache: isbns).map { $0 + [book.md5Hash] }
         }
         let touched = scanResults.filter { $0.books.contains { bookIDs.contains($0.id) } }.flatMap(\.books)
-        return emptiedGroups(by: bookIDs).map(\.id) == expected.map(\.id)
+        return bookIDs.isSubset(of: touched.map(\.id))
+            && emptiedGroups(by: bookIDs).map(\.id) == expected.map(\.id)
             && touched.allSatisfy { found in library.bookByID(found.id).map { facts($0) == facts(found) } ?? true }
     }
 
