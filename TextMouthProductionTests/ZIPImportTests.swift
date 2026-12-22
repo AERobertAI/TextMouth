@@ -282,7 +282,7 @@ final class ZIPImportTests: XCTestCase {
                 isCancelled: cancellation.check,
                 checksum: { $0.lastPathComponent },
                 importer: { file, _, _, _ in
-                    if file == files[1] { throw ImportCancelled() }
+                    if file.lastPathComponent == "2.wma" { throw ImportCancelled() }
                     if !stopsWithinABook { cancellation.cancel() }
                     let book = Book(title: "One", format: .audio, filePath: file.path, md5Hash: "1")
                     return ImportedBook(book: book, notice: "Part of “1.wma” is missing.", lacksSound: true)
