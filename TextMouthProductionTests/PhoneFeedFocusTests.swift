@@ -139,6 +139,17 @@ final class PhoneFeedFocusTests: XCTestCase {
         XCTAssertNil(left.rowOnReturn(in: []), "a row was made up for an empty list")
     }
 
+    /// The download of an episode heard to its end goes just after its reader is left (B206). VoiceOver, on the episode's
+    /// row by then, stays with the episode as the row becomes the item's own. It is sent nowhere while the row is still
+    /// listed, nor to another episode once this one has left the list.
+    func testVoiceOverStaysWithAnEpisodeWhoseDownloadGoesAfterTheReturn() throws {
+        let left = try XCTUnwrap(returning(rows))
+
+        XCTAssertNil(left.heir(in: rows))
+        XCTAssertEqual(left.heir(in: [before, itemRow, after]), itemRow)
+        XCTAssertNil(left.heir(in: [before, after]))
+    }
+
     /// Back from an episode opened by the item's own row goes to that row while the list shows it, as for a book in the
     /// library, and to the book's row once the episode was downloaded to open it.
     func testBackFromAnItemOpenedByItsOwnRowFollowsIt() throws {

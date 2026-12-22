@@ -113,6 +113,9 @@ struct PhoneLibraryView: View {
     /// returns to, with the rows around it then, for the one that takes its
     /// place if it has gone.
     @State private var rowLeft: PhoneFeedFocusRequest?
+    /// The row of the episode whose reader was just left and whose download goes now (B206), for VoiceOver to stay with the
+    /// episode as its row changes (`feedRowsChanged(to:)`).
+    @State private var rowOfDownloadGoing: PhoneFeedFocusRequest?
     /// Whether the screen has appeared before, so a folder says its words once.
     @State private var hasAppeared = false
     /// The row a feed command was run from, until the row it takes away has gone and focus has moved to its place (FR53).
@@ -886,6 +889,7 @@ struct PhoneLibraryView: View {
     /// the search.
     private func leave(_ row: PhoneFeedFocusRequest?) {
         rowLeft = row
+        rowOfDownloadGoing = nil
         searchFieldFocused = false
     }
 
@@ -953,7 +957,11 @@ struct PhoneLibraryView: View {
         guard let left = rowLeft else { return }
         rowLeft = nil
         if let target = left.rowOnReturn(in: rows.rowIDs) {
-            requestFocus(.row(target))
+            // The download of an episode heard to its end can go as its reader closes, which gives the episode another row
+            // (B206): the row is looked up again as VoiceOver lands, and followed if it changes only after that.
+            if case .book(let bookID) = target, library.feeds.downloadIsDue(ofBook: bookID) { rowOfDownloadGoing = left }
+            scroller?.scrollTo(PhoneLibraryFocus.row(target))
+            PhoneListFocus.focus(choosing: { [rows] in left.rowOnReturn(in: rows.rowIDs).map(PhoneLibraryFocus.row) }, state: $focus)
         } else if rows.continueRow != nil {
             requestFocus(.continueRow)
         }
@@ -1049,7 +1057,14 @@ struct PhoneLibraryView: View {
     /// leaves focus where VoiceOver has it (the command was cancelled, or
     /// changed only the row's words), and so does a command whose sheet has
     /// yet to close (`PhoneFeedFocusRequest.resolution(in:)`).
+    ///
+    /// VoiceOver also stays with an episode whose download goes just after its
+    /// reader was left, if it is still on the episode's row (B206).
     private func feedRowsChanged(to now: [PhoneRowID]) {
+        if feedFocus == nil, let left = rowOfDownloadGoing, focus == .row(left.row), let heir = left.heir(in: now) {
+            rowOfDownloadGoing = nil
+            requestFocus(.row(heir))
+        }
         guard case .focus(let target) = feedFocus?.resolution(in: now) else { return }
         feedFocus = nil
         if let target {

@@ -40,8 +40,14 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
     /// - A row that has gone gives focus to the row that took its identity, else the one after it, or before it.
     func resolution(in now: [PhoneRowID]) -> Resolution {
         guard !awaitsSheet, !now.contains(row) else { return .waiting }
-        let heir = successor.flatMap { now.contains($0) ? $0 : nil }
-        return .focus(heir ?? PhoneListFocus.fallback(forGone: row, oldRows: oldRows, newRows: now, otherwise: nil))
+        return .focus(heir(in: now) ?? PhoneListFocus.fallback(forGone: row, oldRows: oldRows, newRows: now, otherwise: nil))
+    }
+
+    /// The row that has taken the identity of the request's row in a list whose rows are now `now`; nil while that row is
+    /// still listed, and when none has taken it.
+    func heir(in now: [PhoneRowID]) -> PhoneRowID? {
+        guard !now.contains(row), let successor, now.contains(successor) else { return nil }
+        return successor
     }
 
     /// The row for focus on returning to a list whose rows are now `now`: the row left while it is still listed, and
