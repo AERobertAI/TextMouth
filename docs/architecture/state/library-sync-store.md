@@ -6,7 +6,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The second half of [Library sync: the folder, the outbox, and the merge](library-sync.md): how a book's files travel, how each platform reaches the folder, when sync runs, and the nine rules.
 
 ## Placeholders and the pointer
-<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift -->
+<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; status: incomplete; issues: B203; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift -->
 
 A book another device added, and this one hasn't fetched, is a placeholder: a package holding only its bookInfo.json, made from the row the merge gave it, and `.storeCopy.json`, its pointer.
 The pointer (`StorePointer`) names the store, the book's manifest, the manifest's `uploaded` copy, and each file with its digest, size, modification time, and whether it is `onThisDevice`.
@@ -22,7 +22,7 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 - A book's downloads fetch one at a time: each waits until the fetch before it has stopped, its work and not only its progress, then looks again, and fetches nothing when the files are here (B51, B52).
 - So the row says In Cloud, Download Now and the reader's download view (with Cancel and Try Again) fetch it, and `MaintenanceFileAccess` leaves it alone.
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
-- Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair passes it by.
+- Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair names its file in its package, as any book's.
 - A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`).
   Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
 
@@ -30,6 +30,30 @@ A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable fr
 After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
 A book whose files someone deleted outside TextMouth (`StoreFetch.wereFilesDeleted`) also gets Remove Download's mark (`LibraryCloudCommands.leaveInCloud`), so under All books it stays in the cloud until it is opened or asked for.
 Neither a kept book nor one whose download stopped part way gets the mark, so both download again.
+
+### A book whose whole package is gone
+<!-- id: sync-lost-packages; keys: B173, LostPackages, returnLostPackages, putBackLostPackages, neverRead, restored iPhone, deleted in Finder, LostPackageTests; src: TextMouth/ViewModels/LibraryViewModel+LostPackages.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouthProductionTests/LostPackageTests.swift -->
+
+Without a package a book has no pointer, so it could be neither opened nor downloaded: after its deletion in Finder, or on an iPhone restored from a backup, which holds no downloads.
+A folder left empty, or with the book's record alone, counts as gone too (`LostPackages.isLost`).
+`SyncCenter.returnLostPackages()` gives the book its placeholder again:
+- in every sync that reads the sync folder, before the merge, even when the folder can't be read;
+- when the Mac's TextMouth becomes active, once it has shown a Library window (`LibraryCloudRefresher`); and
+- before Stop Syncing counts the books that only the sync folder has, unless a sync is running, which looks itself.
+
+- `LostPackages.stage` finds them off the main actor and makes each placeholder aside.
+  It leaves out a book the sync folder doesn't hold, as one that another device removed, a feed's item, a book its web address brings, and one whose package is elsewhere in the library or on its way to Recently Deleted.
+  While a folder of the library can't be read it makes none, since what is missing may be there.
+- `putBackLostPackages` puts them in their places in one step on the main actor, with one change of the list and one save, on disk at once.
+  It looks again first: a book being moved, read again or written waits for the next look, and so do all while an import runs.
+  Nothing is replaced but a folder that holds the book's record at most.
+- The row keeps its place, bookmarks and choices, and forgets what a reading recorded (`neverRead(at:holding:among:)`), so the first reading takes the text edited on any device.
+- On the Mac such a book gets Remove Download's mark, unless it is kept.
+- A reader that couldn't open the book loads it then (`packagesCameBack`), and an open audiobook downloads as it plays on (`chapterHasFileOnlyInCloud`).
+- A folder can be renamed or moved while a book in it has no package: only the book's row goes along (`LibraryTransitionDiskWork.perform`).
+  One whose disk is away still stops the edit.
+- On a restored iPhone the row of a book that another device has removed since gets no placeholder.
+  Its removal names its file anew first (`takePackage`), since such a row names the app's old folder.
 
 ## Copies that stay on one device
 <!-- id: sync-kept-files; keys: Kept Copies, old manifests; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift -->
@@ -264,7 +288,7 @@ After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `
 - the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
 
 ## Freeing a synced book
-<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
+<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; status: incomplete; issues: B203; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
 
 `StoreRemoval.removeDownload(of:bookID:mayDownload:)` frees a book's own files (`StoreBackup.role` content) and leaves the record, the text, and every other file.
 Never the last copy.
