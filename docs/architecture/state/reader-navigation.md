@@ -267,8 +267,7 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
   - The Mac's sheet hands a chosen result to goToSearchResult(chapterIndex:characterOffset:inTranscript:) (ReaderView.swift, searchSheet), which chooses between navigateToTranscriptSearchResult for a transcript and navigateToSearchResult for any other book.
     It is the one place that decides, so the phone's sheet moves the same way.
   - BookSearchWording (Search/BookSearchWording.swift) now holds the sentences of the Mac's search that the phone shares, with their values unchanged: the search field's label and hints, the regular-expression switch's label and hint, the results label, and Back to Book's hint.
-  - noTextToSearch(bookTitle:canTranscribe:hasTranscript:withheld:offersTranscription:) and announceNoTextToSearch(hasTranscript:offersTranscription:) take offersTranscription, true by default.
-    The Mac passes nothing and says what it said.
-    With false, no sentence names Transcribe Audio or tells the listener to transcribe again: "TITLE has no transcript to search." and the stale transcript's reason alone.
+  - noTextToSearch(bookTitle:canTranscribe:hasTranscript:withheld:isPhone:) and announceNoTextToSearch(hasTranscript:isPhone:) name Transcribe Audio on both apps, which is in Book Actions on the iPhone (DR27).
+    A book outside a package of its own can't be transcribed, so nothing is named: "TITLE has no transcript to search."
   - BookSearchModel takes a debounceInterval, init(corpus:debounceInterval:announce:).
     Its default, BookSearchModel.debounceInterval, is the Mac's 250 milliseconds, and the Mac's one call (BookSearchView) passes none.

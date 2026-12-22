@@ -30,7 +30,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
 #### The steps of a re-read
 <!-- id: re-read-steps; keys: readTextAgain, rereadText, rereadFiles, validatedChoice, rollback, announcement; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Services/TranscriptInstallation.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
-- Who may write it: LibraryViewModel.readTextAgain(bookID:as:access:) (ViewModels/LibraryViewModel+TextEncoding.swift), on the main actor, in this order.
+- Who may write it: LibraryViewModel.readTextAgain(bookID:choosing:quietly:access:) (ViewModels/LibraryViewModel+TextEncoding.swift), on the main actor, in this order.
   1. It refuses a book that has left the library (TextEncodingWording.bookGoneRefusal) and one that no longer offers the choice (failedRefusal).
      It then refuses whatever textEncodingChangeRefusal(of:) says, which the pop-up asked too before it confirmed:
      - another operation holding the storage work (StorageBoundary.shared.heldFor, worded by StorageBusyError, as Replace Existing words it),

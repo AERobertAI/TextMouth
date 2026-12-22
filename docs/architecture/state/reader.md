@@ -67,7 +67,7 @@ A listener of its own on the settings model (objectWillChange) rebuilds only if 
 One file's chapter marks are not on the clock as marked: the content index keeps no mark's own start, so each chapter there starts at the sum of the placeholders before it, up to a tenth of a second per chapter before its mark, which the Headings sheet's times and Next Heading follow.
 Mending it needs the parser to keep mark starts and chaptered books analyzed again.
 With SettingsViewModel.includeSpeedWithTimes on, namedListeningSpeed (a ReaderTimeWording.ListeningSpeed) names the speed beside the status row's time left and total, Where Am I?'s time left and total, and Copy Reading Position's time left.
-It also names it beside the Headings sheet's durations (shownSpeed(_:), spokenSpeed(_:)), and an audiobook at 1x names none.
+It also names it beside the Headings sheet's durations (ReaderTimeWording.shown(_:speed:) and spoken(_:speed:)), and an audiobook at 1x names none.
 The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, and keeps every result row alive in a VStack, as the headings and bookmarks panels do, so VoiceOver's cursor is not sent back up a long list.
 A kept row costs about half a millisecond and a tenth of a megabyte to draw.
 Find Duplicate Books' list (DuplicateGroupList) keeps every row of the page it shows the same way, and shows a scan's groups in pages of whole groups listing at most 40 books (DuplicateGroupPages).

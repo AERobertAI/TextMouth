@@ -22,7 +22,7 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   Several books get a folder each.
   A name already taken is followed by a number (UniqueNames, compared without case), so nothing is replaced.
   When Export is pressed, the model lists the books again as the library holds them, and runs export(_:kinds:conversions:to:access:cancellation:progress:) off the main thread.
-  It leaves out books and items only in the cloud, copies each file with dataless files left in the cloud, and writes the plain text (plainText(fromMarkdown:at:title:): the chapters as the reader parses them).
+  It leaves out books and items only in the cloud, copies each file with dataless files left in the cloud, and writes the plain text (plainText(fromMarkdown:at:title:tables:): the chapters as the reader parses them).
   The Text as Markdown item, and the Markdown of a transcribed audiobook's Transcript, are made from content.md, not copied.
   BookExportService.markdownFile(of:from:as:) lists each as a .converted source by BookExportConversion.markdown, with content.md's size as the offer's.
   Only transcript.json is copied byte for byte.

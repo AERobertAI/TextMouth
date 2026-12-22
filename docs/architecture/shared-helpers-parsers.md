@@ -41,7 +41,7 @@ XMLInputGuard.problem(with:isDecodedText:) asks the encoding first, since the ot
 The parts these two read are the container, package document, and navigation files, which are decoded text.
 XMLInputGuard.problemLeavingDefinitions(with:) asks the encoding and the attributes only, for FeedParser.parse and the OPML reader, since old RSS feeds declare entities of their own.
 XMLInputGuard.reason(for:) completes their "is damaged at line 1" sentence.
-The sentences are refusalSentence(for:file:in:original:) for an internal subset or an encoding (SSML has its own, whose next step is a text editor) and tooManyAttributesProblem, which is damage (PackageDamage.message).
+The sentences are refusalSentence(for:file:in:) for an internal subset or an encoding (SSML has its own, whose next step is a text editor) and tooManyAttributesProblem, which is damage (PackageDamage.message).
 XMLInputGuard.walkStartTags is the one scan that finds the tags, shared with DOCXPictureAttribute, which empties every o:gfxdata value before DOCXSAXParser's parse, since XMLParser stops at an attribute of more than 10 MB and loses the words after it.
 OfficeBlockWriter holds a paragraph until it ends and writes what is anchored in it, a text box's paragraphs, a picture's description, and the notes whose references it holds, right after it.
 OfficeStyleChain walks a style's based-on chain.

@@ -223,7 +223,7 @@ Listening checkpoints.
   And Recently Finished lists recentlyFinished(limit:), the last ten of them, newest first, its rows keyed by entry (FinishedBookEntry is Identifiable by its book and date).
   The Stats tab reads every figure at one instant on each tick (ReadingStatsFigures), including the open session's time since its last checkpoint, and the books finished by kind (booksFinishedThisYearByKind(at:) and booksFinishedAllTimeByKind, as FinishedBookCounts).
   A book finished before kinds were recorded counts by the library's answer while the library holds it, and in no kind after.
-  The two Books Finished tiles show the kinds under the count and speak them with it (ReadingStatsTileWording.books(_:byKind:finished:)).
+  The two Books Finished tiles show the kinds under the count and speak them with it (ReadingStatsTileWording.books(_:byKind:spoken:)).
 
 ## Day keys
 <!-- id: day-keys; keys: day key, Gregorian calendar, time zone, reading_stats.json, dayKeyVersion, Today, This Week; src: TextMouth/Services/ListeningDays.swift, TextMouth/Services/ListeningDayKeyMigration.swift, TextMouth/Services/ReadingStatsService.swift -->
