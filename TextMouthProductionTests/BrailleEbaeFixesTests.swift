@@ -363,6 +363,18 @@ final class BrailleEbaeFixesTests: XCTestCase {
         )
     }
 
+    /// A word may follow a number and a slash, as it may follow a hyphen: only
+    /// what `reads_as_number` takes for one is a number there.
+    func testAWordAfterANumbersSlashStaysAWord() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["$20/hour", "60/hour", "14/current"], table, alone: true)
+            let samples = [("#BD_/G_/CFE", "24/7/365"), ("#G_/G_/;PP", "7/7/pp"), ("#AIFJ-FB_/FC", "1960-62/63"), ("#AB_/BE_/IH4", "12/25/98.")]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+        try assertComeBack(["$5/head", "enabled/easy"], contracted, alone: true)
+        XCTAssertEqual(try read("A##D_/E", contracted).text, "able4/5")
+    }
+
     /// A number in italics keeps them over all of it.
     func testAnItalicNumberIsItalicThroughout() throws {
         for table in [contracted, uncontracted] {

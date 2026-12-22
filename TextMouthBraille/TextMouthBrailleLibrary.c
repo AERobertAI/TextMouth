@@ -1510,21 +1510,26 @@ is_number_at(const widechar *cells, int i, int end) {
 }
 
 /*
- * The length of the mark at `cells[i..end)`, after a digit, that the number
- * goes on through to another digit: a comma ⠂, a colon ⠒, a decimal point ⠨,
- * the line of a fraction ⠌ (1/2 is ⠼⠁⠌⠃, Rule VII.28.c), or a slash ⠸⠌ (the
- * manual, 14.2b); 0 for none. With no digit after it, ⠌ is the "st" of
- * "1st", and the others are marks after the number. A hyphen is judged by
- * `reads_as_number`.
+ * Whether the number before `cells[i]` goes on through the mark there to
+ * another digit: a comma ⠂, a colon ⠒, a decimal point ⠨, or the line of a
+ * fraction ⠌ (1/2 is ⠼⠁⠌⠃, Rule VII.28.c). With no digit after it, ⠌ is the
+ * "st" of "1st", and the others are marks after the number.
  */
 static int
-number_mark(const widechar *cells, int i, int end) {
-	int length = 0;
-	if (i + 1 < end && cells[i] == CELL_456 && cells[i + 1] == CELL_34)
-		length = 2;
-	else if (i < end && (cells[i] == CELL_2 || cells[i] == CELL_25 || cells[i] == CELL_46 || cells[i] == CELL_34))
-		length = 1;
-	return length > 0 && is_digit_at(cells, i + length, end) ? length : 0;
+is_number_mark(const widechar *cells, int i, int end) {
+	return i < end && (cells[i] == CELL_2 || cells[i] == CELL_25 || cells[i] == CELL_46 || cells[i] == CELL_34) &&
+			is_digit_at(cells, i + 1, end);
+}
+
+/*
+ * The length of the hyphen ⠤ or the slash ⠸⠌ at `cells[i]`; 0 for neither.
+ * They don't end a number either (the manual, 12.3b and 14.2b), but a word may
+ * follow them too: "40-acre", "$20/hour". `reads_as_number` tells which.
+ */
+static int
+joint_length(const widechar *cells, int i, int end) {
+	if (i < end && cells[i] == CELL_36) return 1;
+	return i + 1 < end && cells[i] == CELL_456 && cells[i + 1] == CELL_34 ? 2 : 0;
 }
 
 /*
@@ -1558,15 +1563,15 @@ ends_ordinal(const widechar *cells, int first, int i, int stop) {
 
 /*
  * Whether `cells[i..end)` are a number and not a word, where no number sign
- * says so: after a number's hyphen, "1960-62" (⠼⠁⠊⠋⠚⠤⠋⠃) and not "40-acre"
- * (⠼⠙⠚⠤⠁⠉⠗⠑), and after a ⠼ that may be "ble" (`is_number_after_letters`).
- * A word whose letters could all be read as digits has a letter sign before
- * it (Rule II.12.a(1); the manual, 12.3c), so they are a number when only
- * digits stand before a mark, a letter sign ("1960-70s"), an ordinal's
- * ending, or the word's end. liblouis writes no letter sign there, and two
- * kinds of word are still told apart without it: "a" between two hyphens
- * ("5-a-day"), and contracted EBAE's "ea", the comma's cell ("40-head" is
- * ⠼⠙⠚⠤⠓⠂⠙), so that a comma there needs exactly three digits after it.
+ * says so: after a number's hyphen or slash (`joint_length`), "1960-62"
+ * (⠼⠁⠊⠋⠚⠤⠋⠃) and not "40-acre" (⠼⠙⠚⠤⠁⠉⠗⠑), and after a ⠼ that may be "ble"
+ * (`is_number_after_letters`). A word whose letters could all be read as
+ * digits has a letter sign before it (Rule II.12.a(1); the manual, 12.3c), so
+ * they are a number when only digits stand before a mark, a letter sign
+ * ("1960-70s"), an ordinal's ending, or the word's end. liblouis writes no letter sign there, and two kinds of word
+ * are still told apart without it: "a" between two hyphens ("5-a-day"), and
+ * contracted EBAE's "ea", the comma's cell ("40-head" is ⠼⠙⠚⠤⠓⠂⠙), so that a
+ * comma there needs exactly three digits after it.
  */
 static int
 reads_as_number(const widechar *cells, int i, int end, int contracted) {
@@ -1575,8 +1580,9 @@ reads_as_number(const widechar *cells, int i, int end, int contracted) {
 	while (is_digit_at(cells, i, end)) i++;
 	if (i == first) return 0;
 	stop = i;
-	while (stop < end && cells[stop] != CELL_36) stop++;
-	if (i == stop && i - first == 1 && cells[first] == CELL_A && cells[first - 1] == CELL_36 && stop + 1 < end)
+	while (stop < end && joint_length(cells, stop, end) == 0) stop++;
+	if (i - first == 1 && cells[first] == CELL_A && cells[first - 1] == CELL_36 &&
+			stop + 1 < end && cells[i] == CELL_36)
 		return cells[stop + 1] == CELL_36 || cells[stop + 1] == CELL_3456 || is_digit_at(cells, stop + 1, end);
 	if (only_trailing_marks(cells, i, stop) || cells[i] == CELL_56 || cells[i] == CELL_3) return 1;
 	if (contracted && cells[i] == CELL_2) {
@@ -1584,7 +1590,7 @@ reads_as_number(const widechar *cells, int i, int end, int contracted) {
 		while (is_digit_at(cells, group, end)) group++;
 		return group - i - 1 == 3;
 	}
-	return number_mark(cells, i, end) > 0 || ends_ordinal(cells, first, i, stop);
+	return is_number_mark(cells, i, end) || ends_ordinal(cells, first, i, stop);
 }
 
 /*
@@ -1598,19 +1604,19 @@ put_number(const widechar *cells, int i, int end, int contracted, cell_list *out
 	put_cell(out, cells[i++]);
 	if (cells[i] == CELL_46) put_cell(out, cells[i++]);
 	for (;;) {
-		int length;
+		int joint;
 		while (is_digit_at(cells, i, end)) put_cell(out, cells[i++]);
-		length = number_mark(cells, i, end);
-		if (length == 0 && i < end && cells[i] == CELL_36 && reads_as_number(cells, i + 1, end, contracted))
-			length = 1;
-		if (length == 0) break;
-		/* liblouis reads a hyphen and the slash ⠸⠌ right before a sign. */
-		if (cells[i] == CELL_36 || length == 2)
-			put_cells(out, cells, i, i + length);
-		else
-			put_cell(out, cells[i] | OWN_DOTS);
+		joint = joint_length(cells, i, end);
+		if (joint > 0 && reads_as_number(cells, i + joint, end, contracted)) {
+			/* liblouis reads a hyphen and a slash right before a sign. */
+			put_cells(out, cells, i, i + joint);
+			i += joint;
+		} else if (is_number_mark(cells, i, end)) {
+			put_cell(out, cells[i++] | OWN_DOTS);
+		} else {
+			break;
+		}
 		put_cell(out, CELL_3456);
-		i += length;
 	}
 	/* The point before a letter, "5.b" ⠼⠑⠨⠰⠃ (the manual, 17.5a), and the
 	   one-cell stroke before another number sign, "09/52" ⠼⠚⠊⠌⠼⠑⠃ (Rule
@@ -1671,7 +1677,9 @@ is_number_after_letters(const word_part *part, const widechar *cells, int i, int
 		return 1;
 	if (stop > first && !reads_as_number(cells, first, end, 1)) return 0;
 	if (part->letters == 1 && part->capital) return 1;
-	return number_mark(cells, stop, end) > 0 || !(spells(cells, first, stop, "d") || spells(cells, first, stop, "bee"));
+	/* "able4/5" is a number, and "enabled/easy" is not. */
+	if (joint_length(cells, stop, end) == 2 && reads_as_number(cells, stop + 2, end, 1)) return 1;
+	return is_number_mark(cells, stop, end) || !(spells(cells, first, stop, "d") || spells(cells, first, stop, "bee"));
 }
 
 /*
