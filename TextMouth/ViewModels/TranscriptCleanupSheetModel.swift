@@ -445,16 +445,20 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
     }
 
     /// Puts back the transcript from before the last cleanup, off the main
-    /// thread, as `apply()` makes a cleanup.
+    /// thread, as `apply()` makes a cleanup, and in place of the transcript
+    /// shown only: an edit taken since would go without a word.
     func undo() async {
-        guard canPressUndo, let library else { return }
+        guard canPressUndo, let preview, let library else { return }
         guard !isRefusedWhileTranscribing(TranscriptCleanupWording.undoFailed) else { return }
         phase = .working(TranscriptCleanupWording.undoingLine)
         let book = library.bookByID(self.book.id) ?? self.book
         // The session is paused, and begins again on failure, as in `apply()`.
         let wasEditing = await services.pauseTextEdit(book)
+        let expected = preview.original
         do {
-            let installation = try await OffMainWork.runThrowing { try TranscriptStore.undoCleanup(of: book) }
+            let installation = try await OffMainWork.runThrowing {
+                try TranscriptStore.undoCleanup(of: book, expecting: expected)
+            }
             library.bookUpdates.transcriptReplaced(bookID: book.id, with: installation.text)
             finish(saying: TranscriptCleanupWording.undone(bookTitle: book.title))
         } catch {

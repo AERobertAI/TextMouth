@@ -171,3 +171,67 @@ extension NSAlert {
         }
     }
 }
+
+// MARK: - A Question Whose Cancel Has Both Keys
+
+extension View {
+    /// Asks `question` in an alert over this view's window. Cancel comes
+    /// first, and Return and Escape both press it; `answer` has no key, runs
+    /// `action`, and shows that it gives something up unless `isDestructive`
+    /// is false. SwiftUI's own alert gives a button one key, so there a
+    /// Cancel with Return leaves Escape nothing to press.
+    func alertWithSafeKeys(
+        _ question: String,
+        isPresented: Binding<Bool>,
+        cancel: String,
+        answer: String,
+        isDestructive: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        modifier(SafeKeysAlert(
+            question: question, isPresented: isPresented, cancel: cancel, answer: answer, isDestructive: isDestructive, action: action
+        ))
+    }
+}
+
+/// `alertWithSafeKeys`'s alert: AppKit's, a sheet on the window its view is in.
+private struct SafeKeysAlert: ViewModifier {
+    /// What the alert asks.
+    let question: String
+    /// Whether it is to be asked; false again once it is answered.
+    @Binding var isPresented: Bool
+    /// The title of the button both keys press.
+    let cancel: String
+    /// The title of the button no key presses.
+    let answer: String
+    /// Whether `answer` gives something up.
+    let isDestructive: Bool
+    /// What `answer` does.
+    let action: () -> Void
+    /// The window the view is in, once it is known. The window holds the
+    /// view, so the view holds it weakly.
+    @State private var window: () -> NSWindow? = { nil }
+
+    func body(content: Content) -> some View {
+        content
+            .background(WindowAccessor(onWindowFound: { found in window = { [weak found] in found } }))
+            .onChange(of: isPresented) { _, asks in
+                if asks { ask() }
+            }
+    }
+
+    /// Shows the alert, and runs `action` once `answer` has closed it.
+    private func ask() {
+        // A question that can't be asked yet can be asked again.
+        guard let window = window() else { return isPresented = false }
+        let alert = NSAlert()
+        alert.messageText = question
+        let safe = alert.addButton(withTitle: cancel)
+        alert.addButton(withTitle: answer).hasDestructiveAction = isDestructive
+        alert.reserveEscape(for: safe)
+        alert.beginSheetModal(for: window) { response in
+            isPresented = false
+            if response == .alertSecondButtonReturn { action() }
+        }
+    }
+}

@@ -468,11 +468,11 @@ extension LibraryViewModel {
     }
 
     /// Publish the book a package import produced, and with
-    /// `openAfterImport` open it. A book that is incomplete is
-    /// announced through the library's alert instead of opened, so its
-    /// reader window does not take focus from the warning. The package the
-    /// user chose is never deleted. VoiceOver hears the end of the import as
-    /// for a file imported (FR10).
+    /// `openAfterImport` open it. A book whose import has something to tell
+    /// (`ImportedBook.announcement`) is announced through the library's
+    /// alert instead of opened, so its reader window does not take focus
+    /// from the words. The package the user chose is never deleted.
+    /// VoiceOver hears the end of the import as for a file imported (FR10).
     ///
     /// A package imported for a folder (`folderPath`, not the top level) is
     /// moved there first, as the packages move off the main actor, and the
@@ -564,10 +564,11 @@ extension LibraryViewModel {
         tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
     }
 
-    /// The end of a package's import, once the book is where it belongs: a
-    /// warning for an incomplete book, or else the reader, is shown, and
-    /// the book joins the reading list when `request` asks. VoiceOver hears
-    /// `end`, the import's end, and what joined.
+    /// The end of a package's import, once the book is where it belongs:
+    /// what the import has to tell (what is missing from the book, or the
+    /// edited text it replaced), or else the reader, is shown, and the book
+    /// joins the reading list when `request` asks. VoiceOver hears `end`,
+    /// the import's end, and what joined.
     private func finishPackageImport(
         _ imported: ImportedBook,
         endingWith end: ImportEndWords?,
@@ -577,13 +578,13 @@ extension LibraryViewModel {
         // The book as the library holds it now, in its folder.
         let book = bookByID(imported.book.id) ?? imported.book
         var end = end
-        if let warning = imported.warning {
-            presentAlert(warning, title: ImportProgressWording.bookImportedTitle)
+        if let announcement = imported.announcement {
+            presentAlert(ImportedBookNotice(bookID: book.id, name: book.title, title: book.title, text: announcement))
             end?.isToldInLibrary = true
         } else if openAfterImport {
             openReader(afterImportOf: book.id)
         }
-        tell(end, of: [book], opensReader: openAfterImport && imported.warning == nil, request: request)
+        tell(end, of: [book], opensReader: openAfterImport && imported.announcement == nil, request: request)
     }
 
     /// Ends an import made with `request`, once it has raised its alert and
@@ -1067,7 +1068,7 @@ extension LibraryViewModel {
         }
         save()
         if let announcement {
-            presentAlert(announcement, title: ImportProgressWording.bookImportedTitle)
+            presentAlert(ImportedBookNotice(bookID: book.id, name: originalURL.lastPathComponent, title: book.title, text: announcement))
             // How its chapters were named is not in the alert.
             finishedWords?.isToldInLibrary = imported.chapterNaming == nil
         }
@@ -1122,14 +1123,17 @@ extension LibraryViewModel {
             acceptedBooks.append(book)
         }
         save()
+        let acceptedIDs = Set(acceptedBooks.map(\.id))
         // VoiceOver counts only the books that joined. Keep the original
         // result for the file reports and the decision to retain the ZIP.
         let progressResult = ZipImportResult(
-            books: acceptedBooks, failures: result.failures, incompleteBooks: result.incompleteBooks,
-            cancellation: result.cancellation,
+            books: acceptedBooks, failures: result.failures,
+            notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
+            incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
+        progressResult.notices.forEach { $0.log() }
         var end = importProgress.endHoldingAnnouncement(.batch(progressResult))
         // Count only accepted books in the alert too. A matching book
         // can arrive between the archive's snapshot and insertion.
@@ -1161,10 +1165,10 @@ extension LibraryViewModel {
             let question = ImportDecision(kind: .zipFolder(batch), request: request)
             ask(question)
             // An alert still reports a partial import even after withdrawal.
-            if !progressResult.keepsOriginal { end?.folderQuestion = question.id }
+            if !progressResult.hasSummary { end?.folderQuestion = question.id }
         }
         // Cancel may also have arrived between finishing and asking.
-        if acceptedBooks.count > 1, !progressResult.keepsOriginal, request.isCancelled {
+        if acceptedBooks.count > 1, !progressResult.hasSummary, request.isCancelled {
             end?.isToldInLibrary = false
         }
         // Each audiobook the archive held is offered for transcription, one

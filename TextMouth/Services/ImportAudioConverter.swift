@@ -129,9 +129,14 @@ enum ImportAudioConverter {
         /// encoder chose its own.
         let bitRate: Int?
         /// Whether the decoder refused part of the source's sound, which the
-        /// .m4a keeps as silence (FU03): the import tells the listener
-        /// (`FFmpegImportWording.partlyDecodedNotice(_:)`).
+        /// .m4a then lacks: the import tells the listener
+        /// (`FileImportService.partlyDecodedNotice(of:)`), and the source is
+        /// the only copy of that sound (B165).
         var partlyDecoded = false
+        /// Whether the .m4a keeps the place of what was refused as silence
+        /// (FU03), as it does for a whole packet. A frame that failed inside
+        /// a packet the decoder took is left out instead.
+        var keepsSilence = false
         #if os(iOS)
         /// Preserve what the decoder learned before the staged source goes away.
         var missingCorrection = false
@@ -261,7 +266,7 @@ enum ImportAudioConverter {
     /// track the bytes leave open (MPEG-4, unknown content) is not listed: it
     /// needs `afinfo`, which `needsConversion(among:using:)` asks.
     static func filesToConvert(in folder: URL) -> [URL] {
-        tracks(in: folder) { verdict(for: $0) == .convert }
+        tracks(in: folder, scan: .importing) { verdict(for: $0) == .convert }
     }
 
     // MARK: - Which Files, by Content
@@ -377,15 +382,18 @@ enum ImportAudioConverter {
     /// ones the bytes leave open.
     /// - Throws: `CancellationError` only.
     static func tracksNeedingConversion(in folder: URL, using tool: AudioFileInfo.Tool = .afinfo) async throws -> [URL] {
-        try await needsConversion(among: tracks(in: folder) { _ in true }, using: tool)
+        try await needsConversion(among: tracks(in: folder, scan: .importing) { _ in true }, using: tool)
     }
 
-    /// The tracks of `folder` that `accepts`, found by the reader's own
-    /// rules (`AudioBookParser.audioFiles(in:)`: wrapper folders count;
-    /// hidden files, AppleDouble sidecars, and symbolic links do not), in
-    /// Finder's order; none when the folder can't be read.
-    static func tracks(in folder: URL, where accepts: (URL) -> Bool) -> [URL] {
-        ((try? AudioBookParser.audioFiles(in: folder, scan: .importing)) ?? []).filter(accepts)
+    /// The tracks of `folder` that `accepts` takes, in Finder's order, found
+    /// by the reader's own walk (`AudioBookParser.audioFiles(in:scan:)`:
+    /// wrapper folders count; hidden files, AppleDouble sidecars, and
+    /// symbolic links do not); none when the folder can't be read.
+    /// - Parameter scan: `.importing` for a folder being imported, and
+    ///   `.package` for that of a book in the library, where a stray .ac3 is
+    ///   no track and must not become one by its conversion.
+    static func tracks(in folder: URL, scan: AudioBookParser.TrackScan, where accepts: (URL) -> Bool) -> [URL] {
+        ((try? AudioBookParser.audioFiles(in: folder, scan: scan)) ?? []).filter(accepts)
     }
 
     // MARK: - The Settings

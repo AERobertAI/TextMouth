@@ -17,6 +17,8 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
     private static let sound = Data(MPEG4TestFile.box("mdat", [UInt8](repeating: 0, count: 65_536)))
     /// A movie whose one sound track says it holds Opus.
     private static let opus = Data(MPEG4TestFile.header(MPEG4TestFile.opus())) + sound
+    /// An Ogg file that says it holds a second of Opus.
+    private static let ogg = Data(OggStreamBuilder.opusStream(granule: 48_312))
 
     // MARK: - From Play
 
@@ -105,6 +107,36 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         }
     }
 
+    /// A book moved to another folder while it was converted took along the
+    /// file the converter was at. That is no failure: it is converted once
+    /// more, where it is now, and what the first conversion wrote goes.
+    func testABookMovedMeanwhileIsConvertedWhereItIsNow() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Moved")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        try Self.opus.write(to: file)
+        let marks = try makeSandboxDirectory("MPEG-4 Moved Marks")
+        let written = marks.appendingPathComponent("Written")
+        let moved = marks.appendingPathComponent("Moved")
+        // A conversion that has written its file waits for the move, about ten seconds at most.
+        let untilMoved = #"i=0; while [ ! -e '\#(moved.path)' ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i + 1)); done"#
+        afterEachCopy(in: world, run: #": > '\#(written.path)'; \#(untilMoved)"#)
+
+        world.library.requestOggConversion(ofBook: book.id)
+        let isWritten = await eventually(timeout: 30) { FileManager.default.fileExists(atPath: written.path) }
+        XCTAssertTrue(isWritten, "The first conversion wrote nothing")
+        let folder = world.folder.path + "/Harbour"
+        await world.library.moveBook(book, toFolder: folder).value
+        try Data().write(to: moved)
+        await waitForConversion(of: book, in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.folderPath, folder)
+        XCTAssertEqual(try Data(contentsOf: row.bookFileURL), aac)
+        XCTAssertEqual(hiddenFiles(beside: row.bookFileURL), [])
+        XCTAssertNil(world.library.errorMessage)
+        XCTAssertFalse(world.library.oggConversion.hasFailed(book.id))
+    }
+
     /// The pass over the library at launch, which converts Ogg books alone,
     /// leaves the file for its first Play.
     func testTheLaunchLeavesTheFileForItsFirstPlay() async throws {
@@ -164,8 +196,7 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         config.config.keepsOriginalOfConvertedAudio = true
         defer { config.config.keepsOriginalOfConvertedAudio = keepsOriginals }
         let (world, aac) = try makeWorld("MPEG-4 Tracks")
-        let ac3 = Data(repeating: 0x55, count: 65_536)
-        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ac3", holding: ac3, in: world)
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
 
         let result = await convert(book, in: world)
 
@@ -177,8 +208,28 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         XCTAssertTrue(loaded.usedPersistedIndex)
         XCTAssertEqual(loaded.audioFilePaths?.map { URL(fileURLWithPath: $0).lastPathComponent }, ["03.m4a", "02.m4a", "01.wav"])
         let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
-        XCTAssertEqual(kept.map(\.lastPathComponent), ["02.m4a", "03.ac3"])
-        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.opus, ac3])
+        XCTAssertEqual(kept.map(\.lastPathComponent), ["02.m4a", "03.ogg"])
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.opus, Self.ogg])
+    }
+
+    /// A sound file beside the tracks that is none of them, as an older ZIP
+    /// import left an .ac3 there (`TrackScan.package`), stays as it is when
+    /// they are converted: as an .m4a it would be a track, and move every
+    /// chapter after it. Nor does it keep the book from an edit or a
+    /// transcription, as a file that must be converted does.
+    func testAStrayBesideTheTracksIsLeftAsItIs() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Stray")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let stray = tracks.appendingPathComponent("00.ac3")
+        let sound = Data(repeating: 0x55, count: 65_536)
+        try sound.write(to: stray)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 2))
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["00.ac3", "01.wav", "02.m4a", "03.m4a", "manifest.json"])
+        XCTAssertEqual(try Data(contentsOf: stray), sound)
+        try await world.library.requireConvertedAudio(ofBook: book.id)
     }
 
     /// When part of a file's sound can't be decoded, the listener is told so
@@ -243,16 +294,15 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
     /// may write to can't, the book stays as it was.
     func testNothingIsReplacedBeforeTheNewFilesAreOnTheDisk() async throws {
         let (world, _) = try makeWorld("MPEG-4 Disk")
-        let ac3 = Data(repeating: 0x55, count: 65_536)
-        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ac3", holding: ac3, in: world)
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
         afterEachCopy(in: world, run: #"chmod 444 "$2""#)
 
         let result = await convert(book, in: world)
 
         guard case .waiting(.failed) = result else { return XCTFail("The conversion gave \(result)") }
-        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ac3", "manifest.json"])
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"])
         XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("02.m4a")), Self.opus)
-        XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("03.ac3")), ac3)
+        XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("03.ogg")), Self.ogg)
     }
 
     /// A transcript of the book goes on being its transcript, its sentences
@@ -285,15 +335,8 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
     /// AAC.
     private func makeWorld(_ label: String) throws -> (world: IntegrationWorld, aac: Data) {
         let world = try makeIntegrationWorld(label)
-        let folder = try makeSandboxDirectory("\(label) Converter")
-        let aac = folder.appendingPathComponent("silence.m4a")
-        try AudioTestFixtures.writeAACSilence(to: aac)
-        world.library.oggConversion.tool = ImportAudioConverter.Tool(
-            command: { _, output, _, _ in (URL(fileURLWithPath: "/bin/cp"), [aac.path, output.path]) },
-            info: try .standIn(codec: "opus", in: folder),
-            limits: ImportAudioConverter.Tool.afconvert.limits,
-            residentMemory: { _ in nil }
-        )
+        let aac = try makeSandboxDirectory("\(label) Converter").appendingPathComponent("silence.m4a")
+        world.library.oggConversion.tool = try .writingSilence(at: aac)
         return (world, try Data(contentsOf: aac))
     }
 

@@ -326,7 +326,7 @@ extension AudioEditorModel {
                 count += 1
             }
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
         }
         let markersDeleted = markers.count
         if markersDeleted > 0 {
@@ -349,7 +349,7 @@ extension AudioEditorModel {
             while session.list.cursor > saved, try await stepBack() != nil {}
             while session.list.cursor < saved, try await stepForward() != nil {}
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             return false
         }
         return !session.hasUnsavedEdits
@@ -393,7 +393,7 @@ extension AudioEditorModel {
             try await session.setPolicyOverride(policy)
             announce(AudioEditorWording.policyChanged(policy, global: globalPolicy))
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
         }
     }
 

@@ -188,6 +188,16 @@ struct PhoneReaderView: View {
                     }
                 }
             }
+
+            // A book read from its saved text says that its file isn't here
+            // (FR115), after the last button, so no control moves for it.
+            if session.snapshot?.missingFiles != nil, let note = session.reader?.savedTextNote {
+                Text(note)
+                    .font(.footnote)
+                    .phoneSecondaryText()
+                    .phoneWholeWords()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -879,7 +889,8 @@ private struct PhoneUnlockOverlay: View {
                 // This modal panel sits over the reader without a separate
                 // presentation. Its Cancel goes back to the Library.
                 .phoneSheetEscape { dismiss() }
-                .background(Color(.systemBackground))
+                // Behind the keyboard too: it comes a moment after the space made for it, and lets what is behind it through.
+                .background { Color(.systemBackground).ignoresSafeArea() }
                 .accessibilityAddTraits(.isModal)
             }
         }

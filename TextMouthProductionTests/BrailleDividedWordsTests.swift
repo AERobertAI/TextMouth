@@ -183,6 +183,41 @@ final class BrailleDividedWordsTests: XCTestCase {
         }
     }
 
+    /// "ten- or twelve-year-old" is no "tenor", though the book has one: the
+    /// hyphen stands for the end of the compound that comes. A word that is
+    /// divided before its "or" is joined, with no compound after it.
+    func testAHangingHyphenStaysThoughTheHalvesMakeAWord() throws {
+        try assertReads(
+            ["The part was sung by a boy, a ten-", "or twelve-year-old from the harbor."],
+            as: "The part was sung by a boy, a ten- or twelve-year-old from the harbor.",
+            elsewhere: ["No tenor could be found."]
+        )
+        try assertReads(
+            ["The part was sung by a ten-", "or from the harbor."],
+            as: "The part was sung by a tenor from the harbor.",
+            elsewhere: ["No other tenor could be found."]
+        )
+    }
+
+    /// An address keeps the hyphen it is divided at, since an address is
+    /// divided with no hyphen added (Guidelines for Technical Material 2014,
+    /// 17.2). Where the book has the word whole, a program may have added it,
+    /// so the address is left as it is, and never loses a hyphen. Contracted
+    /// Unified English Braille is the one code here that writes an address as
+    /// it does any other word.
+    func testAnAddressLosesNoHyphen() throws {
+        let elsewhere = ["The boathouse was locked, and the harbormaster asleep."]
+        for (lines, expected) in [
+            (["The boats are at www.tide-", "tables.org each morning."], "The boats are at www.tide-tables.org each morning."),
+            (["Ask at kite-", "strings@harbor.org about it."], "Ask at kite-strings@harbor.org about it."),
+            (["It says so at www.boat-", "house.org on the sign."], "It says so at www.boat- house.org on the sign."),
+            // A period that ends a sentence makes no address.
+            (["They were asleep. The harbor-", "master. Nobody else."], "They were asleep. The harbormaster. Nobody else."),
+        ] {
+            XCTAssertEqual(try firstParagraph(try rows(lines, ueb), elsewhere: elsewhere, ueb), expected)
+        }
+    }
+
     // MARK: - Halves That Read as Something Else
 
     /// A half can be a short form when it stands alone: "al-" reads "also-"

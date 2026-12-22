@@ -231,8 +231,8 @@ final class BookExportPictureTests: XCTestCase {
         guard case .allUnreadable? = pictures.missing else { return XCTFail("\(String(describing: pictures.missing))") }
     }
 
-    /// A book's file that is only in the cloud, or goes there as it is read, is never downloaded; one that is no EPUB
-    /// can't be read. Every picture is then missing, for one reason.
+    /// A book's file that is only in the cloud, or goes there as it is read, is never downloaded; one that is no EPUB,
+    /// or that is gone, can't be read, unless Remove Download took it away. Every picture is then missing, for one reason.
     func testABooksFileThatCannotBeReadSaysWhy() throws {
         let source = try makeSource(documents: [("one.xhtml", "")], files: [("tide.png", ExportPictureFixtures.png)])
         let file = source.file
@@ -250,6 +250,19 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertNil(damaged.picture(at: place("tide.png")))
         guard case .allUnreadable(let reason)? = damaged.missing else { return XCTFail("\(String(describing: damaged.missing))") }
         XCTAssertFalse(reason.isEmpty)
+
+        try FileManager.default.removeItem(at: file)
+        let gone = try finder(of: source)
+        XCTAssertNil(gone.picture(at: place("tide.png")))
+        guard case .allUnreadable? = gone.missing else { return XCTFail("\(String(describing: gone.missing))") }
+        // The note the sync leaves in the package of a book whose file it can bring back.
+        try StoreFetch.write(StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: source.bookID, manifest: "manifest",
+            uploaded: nil, files: []
+        ), in: source.package)
+        let freed = try finder(of: source)
+        XCTAssertNil(freed.picture(at: place("tide.png")))
+        XCTAssertEqual(freed.missing, .allInCloud)
     }
 
     /// A picture that was found, and whose book is in the cloud by the time it is written, is not read, let alone
@@ -322,8 +335,8 @@ final class BookExportPictureTests: XCTestCase {
         return try makeBook(.epub, holding: Data(contentsOf: made), named: "Soundings.epub")
     }
 
-    /// A book of `format` in a package of the test library whose own file, `fileName`, holds `bytes`, with the text
-    /// TextMouth reads from it.
+    /// A book of `format`, in English, in a package of the test library whose own file, `fileName`, holds `bytes`, with
+    /// the text TextMouth reads from it.
     private func makeBook(_ format: BookFormat, holding bytes: Data, named fileName: String) throws -> Book {
         try TextMouthPaths.ensureDirectoryStructure()
         let name = "ExportPictures-\(UUID().uuidString).tmb"
@@ -332,7 +345,9 @@ final class BookExportPictureTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: package) }
         let file = package.appendingPathComponent(fileName)
         try bytes.write(to: file)
-        let book = Book(title: "Soundings", format: format, filePath: file.path, md5Hash: "", tmbDirectoryName: name)
+        var book = Book(title: "Soundings", format: format, filePath: file.path, md5Hash: "", tmbDirectoryName: name)
+        // The paragraphs of a book that names no language are written with `dir="auto"`; these are plain ones.
+        book.epubLanguage = "en"
         XCTAssertTrue(MarkdownCacheService.generateCache(for: book), "the book has no text")
         return book
     }

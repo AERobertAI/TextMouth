@@ -17,18 +17,12 @@ struct PhoneLibraryEdit {
         readingList = ReadingListCommand.editBarCommands(for: selected, inList: inList, atReadingList: atReadingList)
     }
 
-    /// Count all checks, including downloaded feed items. The sheet decides
-    /// which kinds each book offers, just as it does for a folder.
-    @MainActor
-    func exportTitle(states: BookCloudStates = .shared) -> String? {
-        guard Self.canExport(selected, states: states) else { return nil }
-        return BookExportWording.commandTitle(count: selected.count)
-    }
-
-    /// A mixed selection can still export its local files.
-    @MainActor
-    static func canExport(_ books: [Book], states: BookCloudStates) -> Bool {
-        books.contains { states.listedState(of: $0.id)?.isInTheCloud != true }
+    /// What Export is called for the checked books, or nil while none is
+    /// checked. Count all checks, including downloaded feed items and books
+    /// in the cloud. The sheet decides which kinds each book offers, and says
+    /// what isn't downloaded, just as it does for one book or a folder (B187).
+    var exportTitle: String? {
+        selected.isEmpty ? nil : BookExportWording.commandTitle(count: selected.count)
     }
 
     /// A replacement import can reuse an ID and a title. A change in
@@ -158,23 +152,20 @@ extension PhoneLibraryEdit {
         )
     }
 
-    /// The open reader follows a move and closes before an ordinary book's
-    /// deletion. A feed download in use keeps the feed's refusal. Leave an
-    /// export or transcription alone even if the book is also open. A cloud
-    /// placeholder moves intact to Recently Deleted. Ordinary folder moves
-    /// still wait for the files. A mixed move leaves feed downloads in place.
+    /// The open reader follows a move and closes before a deletion, a feed
+    /// download's too (B184). Leave an export or transcription alone even if
+    /// the book is also open. A cloud placeholder moves intact to Recently
+    /// Deleted. Ordinary folder moves still wait for the files. A mixed move
+    /// leaves feed downloads in place.
     static func fileRefusal(
         for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
-        open: Set<UUID> = [], cloud: (UUID) -> BookCloudState?
+        cloud: (UUID) -> BookCloudState?
     ) -> String? {
         if moving && books.allSatisfy(\.isFeedItem) {
             return LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title))
         }
         var missing: [String] = []
         for book in books where !moving || !book.isFeedItem {
-            if book.isFeedItem && open.contains(book.id) {
-                return FeedDownloadInUseError(title: book.title, use: .openInReader).sentence
-            }
             if book.id == transcribing { return TranscriptionError.busy(book.title).localizedDescription }
             if exporting.contains(book.id) { return TextEncodingWording.exportingRefusal(bookTitle: book.title) }
             switch cloud(book.id) {
@@ -228,7 +219,7 @@ struct PhoneLibraryRemoval: Equatable {
         var parts: [String] = []
         if !own.isEmpty {
             parts.append(RemovalWording(.deletePermanently, books: own).removalSentence)
-            parts.append(PhoneRowWording.removalMessage(syncIsOn: syncIsOn))
+            parts.append(PhoneRowWording.removalMessage(syncIsOn: syncIsOn, besideDownloads: !downloads.isEmpty))
         }
         if !downloads.isEmpty {
             parts.append(FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationMessage)
@@ -249,23 +240,14 @@ extension PhoneLibraryRows {
         return current
     }
 
-    /// Every file command needs the same books in the same order. Read-only
-    /// exports and sync commands have their own rules for partial downloads.
+    /// Every file command needs the same books in the same order: Export on
+    /// opening its sheet, and again when Export or Share is pressed. The
+    /// sheet and the sync commands have their own rules for books in the cloud.
     func checkedFiles(_ expected: [Book]) -> Result<[Book], LibraryEditFailure> {
         guard let books = currentSelection(matching: expected) else {
             return .failure(LibraryEditFailure(message: PhoneLibraryEditWording.changed))
         }
         return .success(books)
-    }
-
-    /// Check on opening Export and again when Export or Share is pressed.
-    func checkedExport(_ expected: [Book]) -> Result<[Book], LibraryEditFailure> {
-        checkedFiles(expected).flatMap { books in
-            guard PhoneLibraryEdit.canExport(books, states: .shared) else {
-                return .failure(LibraryEditFailure(message: LibraryCloudWording.notDownloaded(titles: books.map(\.title))))
-            }
-            return .success(books)
-        }
     }
 
     /// The checks can stay the same while a download finishes or a keep
@@ -312,6 +294,8 @@ extension LibraryViewModel {
             exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }
         ) { return reason }
         if let reason = textEncodingChangeRefusal(of: book) { return reason }
+        // TextMouth is at work on the book here, not the listener, so its own reason is given.
+        if oggConversion.isConverting(book.id) { return "\(book.title): \(ReaderOggWording.beingConverted)" }
         if audioEditActivity.isBeingEdited(book.id) || textEditSessions.isEditing(book.id)
             || BookManifestEditSessions.shared.isEditing(book.id) || booksBeingFreed.contains(book.id) {
             return "\(book.title): \(RecentlyDeletedWording.busy)"
@@ -372,9 +356,8 @@ extension PhoneLibraryRows {
         return question
     }
 
-    /// Answer a removal question once. Keep the feed service's
-    /// protection for an open episode before the library closes readers
-    /// through readerCloser, as for a single book. Let the shared
+    /// Answer a removal question once. The removal closes the readers of
+    /// what goes through readerCloser, as for a single book. Let the shared
     /// removal report name successes and failures together, then rebuild to
     /// keep only the failed, still-visible rows checked.
     func removeConfirmed(

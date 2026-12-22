@@ -205,9 +205,12 @@ final class BookExportPictures {
 
     // MARK: The Book's File
 
-    /// Opens the book's own file; nil, with `bookLoss` saying why, when it is in the cloud or cannot be read.
+    /// Opens the book's own file; nil, with `bookLoss` saying why, when it is in the cloud or cannot be read. Remove
+    /// Download leaves nothing in a file's place but the sync's note that it is in the cloud
+    /// (`SyncPlaceholder.isPlaceholder`).
     private func openBook() -> OpenBook? {
-        guard access.itemInCloud(source.file) == nil else {
+        guard access.itemInCloud(source.file) == nil,
+              !SyncPlaceholder.isPlaceholder(package: source.package, contentFile: source.file) else {
             bookLoss = .allInCloud
             return nil
         }

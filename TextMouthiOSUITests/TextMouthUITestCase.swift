@@ -569,8 +569,30 @@ class TextMouthUITestCase: XCTestCase {
     /// unless a container orders its own. Read from one snapshot, so the
     /// screen can't change halfway through. Walked with a stack of its own.
     func elementsInOrder(of app: XCUIApplication) throws -> [Element] {
+        Self.elements(in: try app.snapshot())
+    }
+
+    /// The same, read again until an element named `label` is among them, for at most `Self.patience`. A reading without it
+    /// goes to the log, the first one whole. One read as the keyboard came up over a locked book's question held neither the
+    /// question nor the reader behind it, though the question was drawn all along (B145).
+    func elementsInOrder(of app: XCUIApplication, holding label: String) throws -> [Element] {
+        let start = Date()
+        var isFirst = true
+        while true {
+            let tree = try app.snapshot()
+            let elements = Self.elements(in: tree)
+            let seconds = Date().timeIntervalSince(start)
+            if elements.contains(where: { $0.label == label }) || seconds > Self.patience { return elements }
+            print("TREE without \"\(label)\" after \(seconds) s")
+            if isFirst { print(tree.dictionaryRepresentation) }
+            isFirst = false
+        }
+    }
+
+    /// The elements with a label of the screen that `snapshot` holds, in order.
+    private static func elements(in snapshot: any XCUIElementSnapshot) -> [Element] {
         var found: [Element] = []
-        var stack: [any XCUIElementSnapshot] = [try app.snapshot()]
+        var stack = [snapshot]
         while let snapshot = stack.popLast() {
             if !snapshot.label.isEmpty {
                 let value = snapshot.value.map { "\($0)" }
@@ -763,14 +785,23 @@ class TextMouthUITestCase: XCTestCase {
         var labelIsPrefix = false
         /// Apple's `compactDescription` the finding must have, or none.
         var description: String?
+        /// The class Apple's `detailedDescription` must name, or none.
+        var className: String?
 
-        /// Whether the finding of `type`, on an element labeled `elementLabel`
-        /// (empty when it names none), described as `compact`, is this one.
-        func matches(type findingType: XCUIAccessibilityAuditType, label elementLabel: String, description compact: String) -> Bool {
-            guard findingType.contains(type) else { return false }
+        /// Whether `issue`, on an element labeled `elementLabel` (empty when it names none), is this finding.
+        func matches(_ issue: XCUIAccessibilityAuditIssue, label elementLabel: String) -> Bool {
+            guard issue.auditType.contains(type) else { return false }
             guard labelIsPrefix ? elementLabel.hasPrefix(label) : elementLabel == label else { return false }
-            return description.map { $0 == compact } ?? true
+            if let className, !issue.detailedDescription.contains(className) { return false }
+            return description.map { $0 == issue.compactDescription } ?? true
         }
+
+        /// A place of the suggestion bar over iOS's keyboard that holds no word, which iOS gives no description. `audit`
+        /// accepts it on every screen: a sheet that opens in its field has the keyboard up, and this class is never the app's.
+        static let emptySuggestion = Accepted(
+            type: .sufficientElementDescription, label: "", why: "an empty place of the suggestion bar over iOS's keyboard",
+            className: "TUIPredictionViewCell"
+        )
 
         /// The Library's summary row, "1 book. 2 hours, ... remaining at
         /// current speed", whose Dynamic Type finding ("partially unsupported")
@@ -1082,7 +1113,7 @@ class TextMouthUITestCase: XCTestCase {
                     let label = snapshot?.label ?? ""
                     let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                     let key = Self.findingKey(of: issue, snapshot: snapshot)
-                    if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
+                    if let match = (accepted + [.emptySuggestion]).first(where: { $0.matches(issue, label: label) }) {
                         acceptedFindings.append("\(said) Accepted: \(match.why).")
                     } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
                               let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {

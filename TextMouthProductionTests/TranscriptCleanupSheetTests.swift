@@ -520,13 +520,7 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertTrue(editing.sessions.isEditing(book.id))
         let model = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices(editor: editing.editor))
         await model.load()
-        // Saved in the user's editor, and no check has run since.
-        let cache = MarkdownCacheService.cacheURL(for: book)
-        let saved = try String(contentsOf: cache, encoding: .utf8).replacingOccurrences(
-            of: MarkdownLiteral.minimallyEscaped("on the pier.", smartPunctuation: true),
-            with: MarkdownLiteral.minimallyEscaped("on the quay.", smartPunctuation: true)
-        )
-        try saved.write(to: cache, atomically: true, encoding: .utf8)
+        try saveEdit(of: book, replacing: "on the pier.", with: "on the quay.")
 
         await model.apply()
 
@@ -563,6 +557,42 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         }
         XCTAssertEqual(saved.cleanedUp?.corrections, 2)
         XCTAssertFalse(editing.sessions.isEditing(book.id), "the session outlived the text it watched")
+    }
+
+    /// Undo Cleanup undoes only what the sheet told of: an edit saved in the
+    /// user's editor since is taken first, and the undo is then refused, so
+    /// the edit stays, and the sheet tells of it when it is opened again.
+    func testUndoKeepsAnEditTheSheetDidNotTellOf() async throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Undo Pending Edit")
+        let book = try transcribedBook(in: world)
+        guard case .found(let original) = TranscriptStore.read(from: book.tmbDirectory) else {
+            return XCTFail("the transcript could not be read")
+        }
+        try TranscriptStore.cleanUp(book, expecting: original, with: Self.rules, from: .builtIn, now: TranscriptFixtures.date)
+        let editing = makeEditor()
+        defer { editing.editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        await editing.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let model = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices(editor: editing.editor))
+        await model.load()
+        XCTAssertTrue(model.canPressUndo)
+        try saveEdit(of: book, replacing: "on the jetty.", with: "on the quay.")
+
+        await model.undo()
+
+        XCTAssertEqual(model.phase, .failed(TranscriptCleanupWording.undoFailed(
+            bookTitle: book.title, reason: TranscriptCleanupError.transcriptChanged.localizedDescription
+        )))
+        guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else {
+            return XCTFail("the transcript could not be read")
+        }
+        XCTAssertEqual(transcript.files.first?.sentences.last?.text, "Rope coils dry on the quay.", "the edit was undone unsaid")
+        XCTAssertNotNil(transcript.cleanedUp)
+        XCTAssertTrue(editing.sessions.isEditing(book.id), "the user's later saves are no longer taken")
+        // The taken edit is announced from the main actor, soon after.
+        let heard = await eventuallyHolds(timeout: 2) { announcements.messages == [BookTextEditWording.updated] }
+        XCTAssertTrue(heard, "VoiceOver heard \(announcements.messages)")
     }
 
     /// Undo Cleanup that fails begins the session again too.
@@ -768,6 +798,17 @@ final class TranscriptCleanupSheetTests: XCTestCase {
     /// transcribed with the scripted narration and installed as its text.
     private func transcribedBook(in world: IntegrationWorld, title: String = "Breakwater Notes") throws -> Book {
         try TranscriptCleanupFixtures.transcribedBook(in: world, title: title).book
+    }
+
+    /// Saves `book`'s text with `old` changed to `new`, as the user's editor
+    /// does: no check of the file has run since.
+    private func saveEdit(of book: Book, replacing old: String, with new: String) throws {
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = try String(contentsOf: cache, encoding: .utf8).replacingOccurrences(
+            of: MarkdownLiteral.minimallyEscaped(old, smartPunctuation: true),
+            with: MarkdownLiteral.minimallyEscaped(new, smartPunctuation: true)
+        )
+        try saved.write(to: cache, atomically: true, encoding: .utf8)
     }
 
     /// What `book`'s transcript records of its last cleanup; nil for none.

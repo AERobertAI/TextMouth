@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -200,6 +201,37 @@ final class SyncCenterTests: XCTestCase {
             XCTFail("refused")
         } catch { XCTAssertEqual(error as? SyncProblem, .exists) }
     }
+
+    #if os(macOS)
+    /// Storage settings' Stop Syncing… asks in an alert first. There Escape and Return both leave sync on, and only Stop
+    /// Syncing turns it off (B183). The test doesn't suspend: the window is looked at between turns of the run loop.
+    func testOnlyStopSyncingStopsTheSyncFromItsQuestion() throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        Task {
+            do { try await world.center.setUp(in: world.parent) } catch { XCTFail("Sync wasn't set up: \(error)") }
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { world.center.status.isOn && !world.center.status.isSyncing }, "Sync never came on")
+        let size = NSSize(width: 600, height: 500)
+        let settings = Form {
+            SyncSettingsSection(center: world.center, model: SyncSettingsModel(stop: { world.center.stop() }))
+        }
+        /// The section's button, as VoiceOver finds it.
+        @MainActor func stopButton(in hostingView: NSView) -> AccessibleControl? {
+            accessibleControls(in: hostingView).first { $0.label == SyncWording.stopTitle }
+        }
+
+        try withHostedView(
+            settings.frame(width: size.width, height: size.height), size: size, until: { stopButton(in: $0) != nil }
+        ) { hostingView in
+            try assertOnlyTheAnswerActs(
+                "Stop Syncing", to: SyncWording.stopQuestion(isPhone: false), over: hostingView, isDone: { !world.center.status.isOn }
+            ) {
+                XCTAssertTrue(try XCTUnwrap(stopButton(in: hostingView)).element.accessibilityPerformPress())
+            }
+        }
+    }
+    #endif
 
     /// Joining a folder another device made uses its store; one with no store.json is not a sync folder.
     func testJoinNeedsAStore() async throws {

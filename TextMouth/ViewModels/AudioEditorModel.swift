@@ -357,7 +357,7 @@ final class AudioEditorModel: ObservableObject {
             hasPreview = true
         } catch {
             hasPreview = false
-            announce(error.localizedDescription)
+            announceFailure(error)
         }
         if measuring {
             measureLevels()
@@ -370,6 +370,14 @@ final class AudioEditorModel: ObservableObject {
     func announce(_ sentence: String) {
         lastMessage = sentence
         announcer(sentence)
+    }
+
+    /// Says why a command couldn't be carried out, and notes it in the debug
+    /// log, which also gets what the sentence leaves out, such as why an
+    /// edit doesn't fit the audio (`AudioEditorLauncher.describe`).
+    func announceFailure(_ error: Error) {
+        DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): a command couldn't be carried out (\(AudioEditorLauncher.describe(error)))")
+        announce(error.localizedDescription)
     }
 
     // MARK: Closing

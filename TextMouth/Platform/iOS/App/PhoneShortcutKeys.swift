@@ -3,11 +3,12 @@ import GameController
 import SwiftUI
 import TextMouthBase
 
-// The keys the iPhone's menus and VoiceOver actions name with their commands
-// (FR22), as the Mac's do (`ShortcutKeys`), in the words of the phone's own
-// list of shortcuts. They are named only while a hardware keyboard is
-// connected: an iPhone has none of its own, and VoiceOver would otherwise say
-// after the names on the Actions rotor a key there is nothing to press.
+// The keys the iPhone's menus, VoiceOver actions, and hints name with their
+// commands (FR22, FR111), as the Mac's do (`ShortcutKeys`), in the words of
+// the phone's own list of shortcuts. They are named only while a hardware
+// keyboard is connected: an iPhone has none of its own, and VoiceOver would
+// otherwise say after the names on the Actions rotor a key there is nothing
+// to press.
 
 // MARK: - Whether a Keyboard Is Connected
 
@@ -62,14 +63,16 @@ extension PhoneShortcuts {
     /// `id`, or nil when none does: the command's own, or Book Info's, which
     /// opens Feed Info on a feed and speaks another folder's information in
     /// full. It reads the tables the keys themselves act by (`rowActions`,
-    /// `rowChoice`), so no name promises a key that does something else.
+    /// `rowChoice`, `keyed`), so no name promises a key that does something
+    /// else.
     /// `feedInFolder` gives the feed a folder is the folder of.
     static func shortcut(
         for command: PhoneLibraryOffer.Action, on id: PhoneRowID, in keys: ShortcutKeys, feedInFolder: (UUID) -> UUID?
     ) -> ShortcutAction? {
         // Return opens the row, which an item's row offers as a command too.
         if command == .feedItem(.open) { return .openSelectedBook }
-        if let own = rowActions.first(where: { $0.value == command })?.key, keys.words(for: own) != nil { return own }
+        let run = keyed(command, on: id)
+        if let own = rowActions.first(where: { $0.value == run })?.key, keys.words(for: own) != nil { return own }
         return rowChoice(.showBookInfo, on: id, feedInFolder: feedInFolder) == command ? .showBookInfo : nil
     }
 
@@ -101,9 +104,9 @@ private struct PhoneScreenShortcutKeys: ViewModifier {
 }
 
 extension View {
-    /// Lets the menus and VoiceOver actions of the screen that `shortcuts`
-    /// are the commands of name their keys (FR22), as `View.phoneShortcuts(_:)`
-    /// does for each screen that has some.
+    /// Lets the menus, VoiceOver actions, and hints of the screen that
+    /// `shortcuts` are the commands of name their keys (FR22, FR111), as
+    /// `View.phoneShortcuts(_:)` does for each screen that has some.
     func namesShortcutKeys(
         of shortcuts: PhoneShortcuts, from manager: KeyboardShortcutManager = PhoneShortcutHost.manager,
         on keyboard: PhoneHardwareKeyboard = .shared

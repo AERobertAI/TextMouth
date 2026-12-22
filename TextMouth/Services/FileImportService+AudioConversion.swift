@@ -36,7 +36,9 @@ extension FileImportService {
     ///
     /// A folder of tracks leaves out the files only ffmpeg reads that can't
     /// be converted here (`leavingOutWhatOnlyFFmpegReads(_:from:located:)`)
-    /// when it has other tracks, and the notice returned names them.
+    /// when it has other tracks, and the notice returned names them. Sound
+    /// the book lacks so, or because a decoder refused it, is noted in `run`
+    /// (`ImportRun.lacksSound`, B165), unless the package keeps the file.
     /// - Returns: that notice, or nil when nothing was left out.
     /// - Throws: the conversion's errors (`ImportAudioConverter.Failure`), or
     ///   the manifest's or the file system's; the import then fails at
@@ -57,6 +59,7 @@ extension FileImportService {
             let found = try conversionSources(at: bookURL, folder: true)
             guard !found.isEmpty else { return nil }
             let (sources, notice) = try leavingOutWhatOnlyFFmpegReads(found, from: bookURL) { FFmpegAudioConverter.tool.locate() }
+            if sources.count < found.count { run.lacksSound = true }
             #if os(iOS)
             // The iPhone converts every such file in the app itself: what
             // only FFmpeg reads (FMT54) and what the Mac hands to Apple's
@@ -72,7 +75,7 @@ extension FileImportService {
             let unnamed = try convertTracks(sources, inPackage: staging.directory, run: &run)
             // The sources' paths are read now, while they exist to be resolved.
             let sourceNames = unnamed.map { AudioBookParser.relativeName(of: $0.source, in: bookURL) }
-            try disposeOfSources(of: unnamed, from: bookURL, inPackage: staging.directory, keepingOriginals: keepingOriginals())
+            try disposeOfSources(of: unnamed, from: bookURL, in: staging, keepingOriginals: keepingOriginals(), run: &run)
             let conversions = try givingFinalNames(to: unnamed)
             try ImportAudioConverter.renameTracks(of: conversions, inManifestOf: bookURL, bookID: nil, sourceNames: sourceNames)
             return joinedNotices(notice, conversionNotice(of: conversions))
@@ -88,10 +91,7 @@ extension FileImportService {
             #endif
             let unnamed = try convertTracks([bookURL], inPackage: staging.directory, run: &run)
             try disposeOfSources(
-                of: unnamed,
-                from: bookURL.deletingLastPathComponent(),
-                inPackage: staging.directory,
-                keepingOriginals: keepingOriginals()
+                of: unnamed, from: bookURL.deletingLastPathComponent(), in: staging, keepingOriginals: keepingOriginals(), run: &run
             )
             let conversions = try givingFinalNames(to: unnamed)
             guard let converted = conversions.first?.converted else { return nil }
@@ -127,10 +127,17 @@ extension FileImportService {
     }
 
     /// What the import tells of the converted tracks whose sound the decoder
-    /// refused in part (`FFmpegImportWording.partlyDecodedNotice(_:)`), named
-    /// by their sources; nil when none was.
+    /// refused in part (`FFmpegImportWording.partlyDecodedNotice`), named by
+    /// their sources, those that keep silence in its place first; nil when
+    /// none was.
     static func partlyDecodedNotice(of conversions: [ImportAudioConverter.Conversion]) -> String? {
-        FFmpegImportWording.partlyDecodedNotice(conversions.filter(\.partlyDecoded).map { $0.source.lastPathComponent })
+        /// The sentence about the tracks that keep silence in the refused
+        /// sound's place, or about those that do not.
+        func sentence(keptAsSilence: Bool) -> String? {
+            let tracks = conversions.filter { $0.partlyDecoded && $0.keepsSilence == keptAsSilence }
+            return FFmpegImportWording.partlyDecodedNotice(tracks.map { $0.source.lastPathComponent }, keptAsSilence: keptAsSilence)
+        }
+        return joinedNotices(sentence(keptAsSilence: true), sentence(keptAsSilence: false))
     }
 
     /// Leaves out of the book whose staged folder of tracks is `folder` the
@@ -212,6 +219,21 @@ extension FileImportService {
     /// is already on the main thread.
     private static func settingOnMainThread() -> Bool {
         MainActor.assumeIsolated { ConfigService.shared.config.keepsOriginalOfConvertedAudio }
+    }
+
+    /// Takes the sources of `conversions` out of the way in an import's
+    /// staged package, as the function below does, and notes in `run` when
+    /// that leaves the file imported from as the only copy of some sound: a
+    /// source decoded only in part that the package does not keep (B165).
+    private static func disposeOfSources(
+        of conversions: [ImportAudioConverter.Conversion],
+        from base: URL,
+        in staging: ImportStaging,
+        keepingOriginals: Bool,
+        run: inout ImportRun
+    ) throws {
+        try disposeOfSources(of: conversions, from: base, inPackage: staging.directory, keepingOriginals: keepingOriginals)
+        if !keepingOriginals, conversions.contains(where: \.partlyDecoded) { run.lacksSound = true }
     }
 
     /// Takes the sources of `conversions`, files in `package` (an import's

@@ -265,6 +265,38 @@ final class ComicPageTests: XCTestCase {
         )
     }
 
+    // MARK: - Every Line Once
+
+    /// However a page is drawn, every line read of it comes out once: panels
+    /// over one another and past the page's edge, balloons that overlap, lines
+    /// where nothing is drawn, off the page, or of no size, and no lines.
+    func testEveryLineComesOutOnceWhateverThePage() throws {
+        var state: UInt64 = 14
+        /// The next of a run of numbers from 0 to `limit`, the same each time.
+        func next(_ limit: CGFloat) -> CGFloat {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return limit * CGFloat(state >> 32) / CGFloat(UInt32.max)
+        }
+        var stories = 0
+        for number in 0..<40 {
+            let width = 60 + next(200), height = 60 + next(200)
+            let page = try DrawnPage(width: Int(width), height: Int(height), paper: 0.6)
+            for _ in 0..<Int(next(4)) {
+                page.panel(CGRect(x: next(width) - 20, y: next(height) - 20, width: next(width), height: next(height)), ground: next(1))
+            }
+            var lines = (0..<Int(next(9))).flatMap { page.balloon(["NO,", "\($0)!"], x: next(width), y: next(height), size: 8 + next(4)) }
+            for size in 0..<Int(next(4)) {
+                let box = CGRect(x: next(1.4) - 0.2, y: next(1.4) - 0.2, width: 0.2 * CGFloat(size), height: 0.03 * CGFloat(size))
+                lines.append(RecognizedTextLine(text: "LOOSE", normalizedBounds: box))
+            }
+            let read = RecognizedTextLine.inReadingOrder(lines), direction: ComicPage.Direction = number % 2 == 0 ? .leftToRight : .rightToLeft
+            let story = ComicPage.paragraphs(of: read, on: try page.picture(), reading: direction)
+            if story != nil { stories += 1 }
+            XCTAssertEqual((story ?? PageImageText.paragraphs(of: read)).flatMap { $0 }.sorted(), lines.map(\.text).sorted(), "page \(number)")
+        }
+        XCTAssertGreaterThan(stories, 10, "\(stories) of the pages were taken for a comic's")
+    }
+
     // MARK: - Pages That Are No Comic's
 
     /// Prose is no comic's page, in one column or two, with a frame around it

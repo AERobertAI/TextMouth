@@ -616,6 +616,12 @@ enum AudioEditorWording {
         ])
     }
 
+    /// Said by Cut when the selection is all of the audio.
+    static var cutIsEverything: String {
+        // Translators: Said by the audio editor's Cut when the selection is all of the audio, so that nothing would be left.
+        InterfaceText.line("audioEditor.cutIsEverything", "A cut can't remove all of the audio.")
+    }
+
     /// Said as Copy copies.
     static func copied(_ length: TimeInterval) -> String {
         // Translators: Said as the audio editor's Copy copies the selection. %@ is its length in words.
@@ -797,7 +803,7 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.insertButton", "Insert")
     }
 
-    /// Why a silence of no length can't be inserted.
+    /// Why a silence of no length, less than one sample, can't be inserted.
     static var silenceTooShort: String {
         // Translators: Problem shown when the silence to insert in the audio editor has no length.
         InterfaceText.line("audioEditor.silenceTooShort", "Silence must be longer than zero.")
@@ -813,6 +819,12 @@ enum AudioEditorWording {
     static var chapterNeedsTitle: String {
         // Translators: Problem shown when the title of a chapter marker to insert in the audio editor is blank.
         InterfaceText.line("audioEditor.chapterNeedsTitle", "A chapter marker needs a title.")
+    }
+
+    /// Why a chapter marker can't be set where the audio ends.
+    static var chapterAtTheEnd: String {
+        // Translators: Said by the audio editor's Insert Chapter Marker when the cursor is at the very end of the audio, where no sound is left for a chapter; also the problem shown in its sheet.
+        InterfaceText.line("audioEditor.chapterAtTheEnd", "A chapter marker can't be at the very end of the audio.")
     }
 
     /// The title Insert Chapter Marker offers: "Chapter 4".

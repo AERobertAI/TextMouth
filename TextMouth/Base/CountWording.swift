@@ -51,15 +51,16 @@ package enum CountWording {
         InterfaceText.line("count.bookmarks", "\(number: count) bookmarks")
     }
 
-    /// `count` hours: "1 hour", "2 hours", as the audio editor's lengths
-    /// count them.
+    /// `count` hours: "1 hour", "2 hours", as the settings that say how often
+    /// feeds and web books are looked at count them. A length of time is
+    /// said by `Duration.interfaceWords(fractionDigits:)`.
     package static func hours(_ count: Int) -> String {
-        // Translators: A count of hours inside a duration, such as "2 hours, 3 minutes". %lld is the number of hours.
+        // Translators: A number of hours in a setting that says how often something happens, such as "Refresh feeds every 2 hours" or "Every 6 hours". %lld is the number of hours.
         InterfaceText.line("count.hours", "\(number: count) hours")
     }
 
-    /// `count` minutes: "1 minute", "30 minutes", as the sleep timer and
-    /// the audio editor's lengths count them.
+    /// `count` minutes: "1 minute", "30 minutes", as the sleep timer counts
+    /// them.
     package static func minutes(_ count: Int) -> String {
         // Translators: A sleep timer's length, as its preset button and the custom minutes' value say it, such as "10 minutes". %lld is the number of minutes.
         InterfaceText.line("common.countMinutes", "\(number: count) minutes")
@@ -67,7 +68,7 @@ package enum CountWording {
 
     /// `count` seconds: "1 second", "5 seconds".
     package static func seconds(_ count: Int) -> String {
-        // Translators: A count of whole seconds inside a duration or a setting's length. %lld is the number of seconds.
+        // Translators: A count of whole seconds, such as a setting's length: "10 seconds". %lld is the number of seconds.
         InterfaceText.line("count.seconds", "\(number: count) seconds")
     }
 
@@ -173,5 +174,19 @@ package enum CountWording {
     /// style is used, the user's own unless a test names another.
     package static func list(_ items: [String], locale: Locale = InterfaceLanguage.current.locale) -> String {
         items.formatted(.list(type: .and).locale(locale))
+    }
+
+    /// The most names `quotedNames(_:)` gives before it counts the rest.
+    package static let namesGivenAtMost = 5
+
+    /// `names`, of files, in curly quotes, listed as a sentence lists them:
+    /// "“a.avi” and “b.wmv”". A long list stays short to hear: after
+    /// `namesGivenAtMost` names it ends with the count of the others, "and
+    /// 2 more".
+    package static func quotedNames(_ names: [String]) -> String {
+        let given = names.prefix(namesGivenAtMost).map { "“\($0)”" }
+        guard names.count > given.count else { return list(given) }
+        // Translators: Last item of a list of file names, counting the files not named. %lld is how many more there are.
+        return list(given + [InterfaceText.line("common.countMore", "\(number: names.count - given.count) more")])
     }
 }

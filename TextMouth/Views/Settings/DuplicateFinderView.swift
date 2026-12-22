@@ -132,6 +132,17 @@ enum DuplicateFinderEngine {
             return book.md5Hash.isEmpty ? nil : book.md5Hash
         case .isbn:
             guard let isbn = book.epubISBN ?? isbnCache[book.id] else { return nil }
+            // Valid ISBNs compare by their canonical ISBN-13 so hyphenation,
+            // prefixes, and ISBN-10/ISBN-13 forms of the same book match (B179).
+            if let canonical = ISBN.canonical(isbn) {
+                return canonical
+            }
+            // Zero-only or repeated-digit placeholders name no book and must
+            // never cause unrelated books to match.
+            if ISBN.isPlaceholder(isbn) {
+                return nil
+            }
+            // Non-ISBN text compares as written so existing matches stay.
             let normalized = normalize(isbn)
             return normalized.isEmpty ? nil : normalized
         case .title:
@@ -286,14 +297,16 @@ struct DuplicateISBNCache {
     }
 
     /// Keeps what `read` found (`isbns`, by book; a book read without one
-    /// is remembered as having none) and drops every book no longer among
-    /// `books`, the library the reads were chosen from.
-    mutating func update(keeping books: [Book], read: [Book], isbns: [UUID: String]) {
-        let present = Set(books.map(\.id))
-        entries = entries.filter { present.contains($0.key) }
+    /// is remembered as having none). Drops every book no longer among
+    /// `books`, the library as it is, and every one whose file a sync has
+    /// replaced since its read: the old file's ISBN would make the new
+    /// edition a copy of a book it isn't.
+    mutating func update(keeping books: [Book], read: [Book] = [], isbns: [UUID: String] = [:]) {
         for book in read {
             entries[book.id] = Entry(book: book, isbn: isbns[book.id])
         }
+        let files = Dictionary(books.map { ($0.id, $0.md5Hash) }, uniquingKeysWith: { first, _ in first })
+        entries = entries.filter { files[$0.key] == $0.value.book.md5Hash }
     }
 }
 
@@ -647,6 +660,8 @@ struct DuplicateFinderView: View {
                     .checkboxToggleStyle()
                     .accessibilityLabel(filter.title)
                     .accessibilityHint(filter.hint)
+                    // A scan ends by the criteria it began with, as on the iPhone.
+                    .disabled(finder.isLoadingISBNs)
                 }
 
                 HStack {
@@ -656,12 +671,16 @@ struct DuplicateFinderView: View {
                     .disabled(!finder.canScan)
                     .accessibilityHint(DuplicateFinderWording.scanHint)
 
-                    if finder.hasScanned && !finder.selectedBooks.isEmpty {
+                    if finder.hasScanned {
                         Spacer()
+                        let selected = finder.selectedBooks
                         DuplicateRemovalButton(
-                            wording: RemovalWording(removalPreferences.deletionMode, books: finder.selectedBooks),
+                            wording: RemovalWording(removalPreferences.deletionMode, books: selected),
                             action: requestRemoval
                         )
+                        // Dimmed and not gone while nothing is selected, as on the iPhone. VoiceOver is on it when a
+                        // removal ends, which leaves nothing selected.
+                        .disabled(selected.isEmpty)
                     }
                 }
                 .padding(.top, 4)
@@ -729,9 +748,7 @@ struct DuplicateFinderView: View {
             }
             Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
         } message: { removal in
-            Text(DuplicateRemoval.question(
-                for: removal.wording, emptying: removal.emptied, syncIsOn: SyncCenter.shared.status.isOn
-            ))
+            Text(removal.question)
         }
     }
 

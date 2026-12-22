@@ -199,6 +199,8 @@ final class PhoneSession: ObservableObject {
         library.readerCloser = { [weak self] bookID in
             self?.closeBook(id: bookID)
         }
+        // The question before that deletion says that the book stops playing.
+        library.playingBookID = { [weak self] in self?.playingBookID }
         booksAskedForSubscription = Self.booksAskedFor(on: notificationCenter)
             .sink { [weak self] asked in
                 // Delivered on the main queue, as `booksAskedFor(on:)` asks.
@@ -827,12 +829,16 @@ final class PhoneSession: ObservableObject {
         })
     }
 
-    /// Whether any open book plays, the one on screen or the one behind it, or
-    /// will as Where Am I? ends. Both snapshots are read: with one book playing
-    /// behind an unplayed one, the screen's snapshot alone says nothing plays.
-    var isAnyBookPlaying: Bool {
-        snapshot?.isHeard == true || listeningSnapshot?.isHeard == true
+    /// The open book that plays, the one on screen or the one behind it, or
+    /// that will as Where Am I? ends; nil when none does. Both snapshots are
+    /// read: with one book playing behind an unplayed one, the screen's
+    /// snapshot alone says nothing plays.
+    var playingBookID: UUID? {
+        [snapshot, listeningSnapshot].compactMap { $0 }.first(where: \.isHeard)?.bookID
     }
+
+    /// Whether any open book plays (`playingBookID`).
+    var isAnyBookPlaying: Bool { playingBookID != nil }
 
     /// The book a press reaches with no reader to press: the open reader's
     /// book, else the book last opened, else the row opened most recently, else

@@ -15,6 +15,22 @@ import Foundation
 /// `StoredKeyScan` steps over JSON too, but for speed, over files TextMouth
 /// wrote, and gives up on any other text. This reads the texts it gives up on.
 package struct JSONLines {
+    /// Where a text stops being JSON, as the walker finds it.
+    enum Mistake: Error, SelfDescribingCase {
+        /// At this byte of the text.
+        case at(Int)
+        /// The text is nested too deep to say.
+        case nestedTooDeep
+
+        /// The case as reflection would print it.
+        var description: String {
+            switch self {
+            case .at(let place): "at(\(place))"  // l10n: no (log text)
+            case .nestedTooDeep: "nestedTooDeep"  // l10n: no (log text)
+            }
+        }
+    }
+
     /// The text's bytes, without a byte order mark, which Foundation leaves out
     /// of its count as well.
     private let bytes: [UInt8]
@@ -73,7 +89,8 @@ package struct JSONLines {
             walker.skipSpace()
             return walker.next == nil ? nil : walker.place
         } catch {
-            return error.place
+            guard case .at(let mistake) = error else { return nil }
+            return mistake
         }
     }
 
@@ -94,11 +111,6 @@ package struct JSONLines {
 /// after the last entry included, and leaves two things to it: how a number is
 /// written, and which escapes a string may hold.
 private struct Walker {
-    /// Where a text stops being JSON; nil for one nested too deep to say.
-    struct Mistake: Error {
-        let place: Int?
-    }
-
     /// How deep a text may nest before the walker gives up on it, so that none
     /// can run the stack out: as deep as `StoredKeyScan` goes.
     private static let maximumDepth = 128
@@ -134,7 +146,7 @@ private struct Walker {
     ///     neither is it nor holds it.
     ///   - depth: How many objects and lists this value is inside.
     /// - Returns: Where the value looked for begins, once it was met.
-    mutating func value(toward path: ArraySlice<any CodingKey>? = nil, depth: Int = 0) throws(Mistake) -> Int? {
+    mutating func value(toward path: ArraySlice<any CodingKey>? = nil, depth: Int = 0) throws(JSONLines.Mistake) -> Int? {
         skipSpace()
         let start = place
         var found: Int?
@@ -152,8 +164,8 @@ private struct Walker {
     /// Steps over an object or a list, at its opening bracket, looking for a
     /// value as `value(toward:depth:)` does. Of two members with one name the
     /// first counts, as it does for the decoder.
-    private mutating func entries(toward path: ArraySlice<any CodingKey>?, depth: Int) throws(Mistake) -> Int? {
-        guard depth < Self.maximumDepth else { throw Mistake(place: nil) }
+    private mutating func entries(toward path: ArraySlice<any CodingKey>?, depth: Int) throws(JSONLines.Mistake) -> Int? {
+        guard depth < Self.maximumDepth else { throw .nestedTooDeep }
         let isObject = next == UInt8(ascii: "{")
         let closing = UInt8(ascii: isObject ? "}" : "]")
         var found: Int?
@@ -166,7 +178,7 @@ private struct Walker {
                 let name = try string()
                 isOnTheWay = path?.first.map { bytes[name].elementsEqual($0.stringValue.utf8) } ?? false
                 skipSpace()
-                guard next == UInt8(ascii: ":") else { throw Mistake(place: place) }
+                guard next == UInt8(ascii: ":") else { throw .at(place) }
                 place += 1
             }
             let inside = try value(toward: isOnTheWay ? path?.dropFirst() : nil, depth: depth + 1)
@@ -182,7 +194,7 @@ private struct Walker {
     /// ends the entries. When the next entry follows with no comma, the mistake
     /// is where the comma belongs, at the end of the entry before; anything else
     /// is itself the mistake.
-    private mutating func endOfEntry(before closing: UInt8) throws(Mistake) {
+    private mutating func endOfEntry(before closing: UInt8) throws(JSONLines.Mistake) {
         let last = place - 1
         skipSpace()
         if next == UInt8(ascii: ",") {
@@ -192,16 +204,16 @@ private struct Walker {
             // An object's entry begins with its name in quotation marks, and
             // the lists of a hand-written file hold objects or texts.
             let beginsEntry = next == UInt8(ascii: "\"") || (closing == UInt8(ascii: "]") && next == UInt8(ascii: "{"))
-            throw Mistake(place: beginsEntry ? last : place)
+            throw .at(beginsEntry ? last : place)
         }
     }
 
     /// Steps over a string, and gives what is between its quotation marks. A
     /// string left open at the end of its line is the mistake, since JSON has no
     /// string of several lines.
-    private mutating func string() throws(Mistake) -> Range<Int> {
+    private mutating func string() throws(JSONLines.Mistake) -> Range<Int> {
         let start = place
-        guard next == UInt8(ascii: "\"") else { throw Mistake(place: start) }
+        guard next == UInt8(ascii: "\"") else { throw .at(start) }
         place += 1
         while let byte = next, byte != UInt8(ascii: "\n") {
             place += 1
@@ -209,17 +221,17 @@ private struct Walker {
             // The character after a backslash is part of the string.
             if byte == UInt8(ascii: "\\") { place += 1 }
         }
-        throw Mistake(place: start)
+        throw .at(start)
     }
 
     /// Steps over a number, `true`, `false`, or `null`. Anything else there,
     /// such as a text in curly quotation marks, and nothing at all, is a mistake.
-    private mutating func word() throws(Mistake) {
+    private mutating func word() throws(JSONLines.Mistake) {
         let start = place
         while let byte = next, !Self.isSpace(byte), !",:{}[]\"".utf8.contains(byte) { place += 1 }
         let word = String(decoding: bytes[start..<place], as: UTF8.self)
         guard ["true", "false", "null"].contains(word) || word.first.map({ "-0123456789".contains($0) }) == true else {
-            throw Mistake(place: start)
+            throw .at(start)
         }
     }
 }

@@ -178,7 +178,8 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(feed.question.title, "Delete Download?")
         XCTAssertEqual(feed.buttonTitle, "Delete Download")
         XCTAssertEqual(PhoneRowWording.removalButton(for: episode), feed.buttonTitle)
-        XCTAssertEqual(PhoneLibraryAlert.removal(episode).message(syncIsOn: true), feed.message)
+        let library = PhoneLibraryFixture.model(books: [])
+        XCTAssertEqual(PhoneLibraryAlert.removal(episode).message(syncIsOn: true, in: library), feed.message)
         XCTAssertEqual(feed.message, FeedDownloadRemovalWording(.deletePermanently, items: [episode]).confirmationMessage)
         let own = PhoneLibraryRemoval(books: [book, other], syncIsOn: false)
         XCTAssertEqual(own.question.title, "Remove 2 Books?")
@@ -190,7 +191,13 @@ extension PhoneLibraryEditTests {
         var another = PhoneLibraryFixture.audiobook("Debate")
         another.feedLink = FeedBookLink(feedID: UUID(), itemID: "debate")
         XCTAssertEqual(PhoneLibraryRemoval.mixedTitle(for: [episode, book, another]), "Remove Book? Delete 2 Downloads?")
-        XCTAssertTrue(mixed.message.contains(PhoneRowWording.removalReach(syncIsOn: true)), mixed.message)
+        // The download on another device stays, so only the books are said to go there.
+        let reach = "Sync is on, so books you remove here are also deleted on your other devices."
+        XCTAssertTrue(mixed.message.contains(reach), mixed.message)
+        XCTAssertFalse(mixed.message.contains(PhoneRowWording.removalReach(syncIsOn: true)), mixed.message)
+        let unsynced = PhoneLibraryRemoval(books: mixed.books, syncIsOn: false)
+        XCTAssertTrue(unsynced.message.contains(PhoneRowWording.removalReach(syncIsOn: false)), unsynced.message)
+        XCTAssertFalse(unsynced.message.contains("Sync is on"), unsynced.message)
         XCTAssertTrue(mixed.message.contains(feed.message), mixed.message)
         XCTAssertTrue(mixed.message.contains("2 books"), mixed.message)
         let bar = PhoneLibraryEdit(books: [episode], checked: [episode.id], inList: [], atReadingList: false)
@@ -395,7 +402,7 @@ extension PhoneLibraryEditTests {
         let request = PhoneLibraryRemoval(books: bar.selected, syncIsOn: true)
         let alert = PhoneLibraryAlert.selection(request)
         XCTAssertEqual(alert.title, "Remove Book?")
-        XCTAssertEqual(alert.message(syncIsOn: false), request.message)
+        XCTAssertEqual(alert.message(syncIsOn: false, in: PhoneLibraryFixture.model(books: [book])), request.message)
         XCTAssertTrue(request.message.contains("Census"))
     }
 }
@@ -447,8 +454,8 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// An open episode keeps its protection even when a removal path closes
-    /// readers automatically. Moving ordinary books leaves the download
+    /// An open episode goes with the books checked beside it, since its
+    /// reader closes first (B184). Moving ordinary books leaves the download
     /// selected and reports it. A later conversion needs a fresh question.
     func testMixedMoveAndDownloadInUse() async throws {
         var episode = PhoneLibraryFixture.audiobook("Discussion")
@@ -468,11 +475,13 @@ extension PhoneLibraryEditTests {
         library.openBookIDs = [episode.id, own.id]
         defer { library.openBookIDs = [] }
         let request = rows.removalQuestion(for: books, syncIsOn: false)
-        let outcome = rows.removeConfirmed(request, syncIsOn: false) { _ in
-            XCTFail("Deleted an open episode")
-            return .success(nil)
+        var removed: [UUID] = []
+        // A failure leaves the checks for the move below.
+        let outcome = rows.removeConfirmed(request, syncIsOn: false) { chosen in
+            removed = chosen.map(\.id)
+            return .failure("stayed")
         }
-        XCTAssertEqual(outcome.failureMessage, FeedDownloadInUseError(title: episode.title, use: .openInReader).sentence)
+        XCTAssertEqual(removed, books.map(\.id), outcome.failureMessage ?? "")
         jobs.setTranscribing(own.id)
         XCTAssertNotNil(rows.fileRefusal(for: books, moving: true))
         jobs.setTranscribing(nil)
@@ -573,8 +582,8 @@ extension PhoneLibraryEditTests {
 // MARK: - Recently Deleted on disk (FR103)
 
 extension PhoneLibraryEditTests {
-    /// A real package with a nested file and a complete library row.
-    private func removalFixture(current: Bool = false) throws -> (RecentlyDeleted, Book, BookFolder) {
+    /// A real package holding the book's text at `file`, nested unless a test asks otherwise, and a complete library row.
+    private func removalFixture(current: Bool = false, file: String = "Text/book.txt") throws -> (RecentlyDeleted, Book, BookFolder) {
         let root = try current ? makeCurrentDataDirectory("phone-removal") : makeSandboxDirectory("recently-deleted")
         let store = RecentlyDeleted(root: root)
         let folder = BookFolder(name: "Travel")
@@ -583,7 +592,7 @@ extension PhoneLibraryEditTests {
         book.localWPM = 275
         book.tmbDirectoryName = "Venice.tmb"
         let package = book.packageDirectory(inDataDirectory: store.root)
-        let source = package.appendingPathComponent("Text/book.txt")
+        let source = package.appendingPathComponent(file)
         try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         book.filePath = source.path
         try Data("Edited text".utf8).write(to: source)
@@ -788,7 +797,8 @@ extension PhoneLibraryEditTests {
     /// its removal first, a later recovery must reach the Mac with its ID.
     func testRecoverAfterTwoRemovalsInEitherOrder() async throws {
         for phoneFirst in [false, true] {
-            let (store, book, _) = try removalFixture()
+            // At the top of its package, as every book of one file is: a download names the row by what is there.
+            let (store, book, _) = try removalFixture(file: "book.txt")
             let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("sync-recovery"))
             // Use real blobs, then remove every local content file. A
             // successful row merge alone cannot prove the book survived.
@@ -822,8 +832,8 @@ extension PhoneLibraryEditTests {
             let target = row.packageDirectory(inDataDirectory: store.root)
             let fetch = StoreFetch(folder: world.folder, storeID: storeID, staging: world.phone.files.stagingFolder)
             let contentPath = try await fetch.fetch(package: target)
-            XCTAssertEqual(contentPath, "Text/book.txt")
-            XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("Text/book.txt")), Data("Edited text".utf8))
+            XCTAssertEqual(contentPath, "book.txt")
+            XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("book.txt")), Data("Edited text".utf8))
             XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("transcript.txt")), Data("Transcript".utf8))
             _ = try await world.sync(world.phone.engine, holding: restored)
             let returned = try await world.sync(world.mac.engine, holding: Library()).library
@@ -986,6 +996,28 @@ extension PhoneLibraryEditTests {
         let recovered = try XCTUnwrap(store.recover(entry.id, into: &index))
         XCTAssertEqual(recovered.folderPath, "Trips")
         XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.filePath))
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// A book whose audio is being converted stays until that has ended, as
+    /// the refusal says (B88). Its reader isn't closed for nothing.
+    func testABookBeingConvertedIsNotRemoved() throws {
+        let (_, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        var closed: [UUID] = []
+        host.readerCloser = { closed.append($0) }
+        host.oggConversion.begin(bookID: book.id, title: book.title, tracks: 1)
+        host.removeBooksAndDelete([book])
+        XCTAssertEqual(host.library.books, [book])
+        XCTAssertEqual(closed, [])
+        XCTAssertTrue(host.errorMessage?.contains(ReaderOggWording.beingConverted) == true, host.errorMessage ?? "no refusal")
+
+        host.oggConversion.end(bookID: book.id)
+        host.removeBooksAndDelete([book])
+        XCTAssertEqual(host.library.books, [])
+        XCTAssertEqual(closed, [book.id])
     }
 }
 
@@ -1344,8 +1376,9 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// Keep a feed item in the count, even when its neighbor is in the
-    /// cloud. An empty or entirely unavailable selection has no Export.
+    /// Count every checked book, a feed item and one in the cloud among
+    /// them: the sheet says what isn't downloaded (B187). Only an empty
+    /// selection has no Export.
     func testExportCountsFeedItemsAndKeepsListOrder() throws {
         var item = PhoneLibraryFixture.book("Dispatch")
         item.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
@@ -1353,19 +1386,24 @@ extension PhoneLibraryEditTests {
         let library = PhoneLibraryFixture.model(books: [own, item], readingList: [item.id, own.id])
         let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .readingList, folderPath: ""))
         rows.toggleEditing()
-        let states = BookCloudStates()
+        let states = BookCloudStates.shared
+        let syncWasOn = states.syncIsOn
         states.setSyncIsOn(true)
-        XCTAssertNil(rows.editBar?.exportTitle(states: states))
-        XCTAssertTrue(rows.toggleCheck(own.id))
-        XCTAssertEqual(rows.editBar?.exportTitle(states: states), "Export…")
         states.record(.inCloud, for: own.id)
-        XCTAssertNil(rows.editBar?.exportTitle(states: states))
+        addTeardownBlock { @MainActor in
+            states.setSyncIsOn(syncWasOn)
+            states.reset()
+        }
+        XCTAssertNotNil(rows.editBar)
+        XCTAssertNil(rows.editBar?.exportTitle)
+        XCTAssertTrue(rows.toggleCheck(own.id))
+        XCTAssertEqual(rows.editBar?.exportTitle, "Export…")
         XCTAssertTrue(rows.toggleCheck(item.id))
         let bar = try XCTUnwrap(rows.editBar)
-        XCTAssertEqual(bar.exportTitle(states: states), "Export 2 Books…")
-        XCTAssertEqual(try rows.checkedExport(bar.selected).get().map(\.id), [item.id, own.id])
+        XCTAssertEqual(bar.exportTitle, "Export 2 Books…")
+        XCTAssertEqual(try rows.checkedFiles(bar.selected).get().map(\.id), [item.id, own.id])
         library.library.books = [item]
-        XCTAssertThrowsError(try rows.checkedExport(bar.selected).get())
+        XCTAssertThrowsError(try rows.checkedFiles(bar.selected).get())
         XCTAssertEqual(rows.editSelection, [item.id])
     }
 
@@ -1384,10 +1422,10 @@ extension PhoneLibraryEditTests {
         let rows = PhoneLibraryFixture.rows(of: library)
         rows.toggleEditing()
         rows.selectAll(try XCTUnwrap(rows.editBar))
-        let named = try rows.checkedExport(books).get()
+        let named = try rows.checkedFiles(books).get()
         let model = BookExportModel(
             books: named, library: library, destination: folder, offering: PhoneExportOffer.kinds,
-            checkSelection: rows.checkedExport
+            checkSelection: rows.checkedFiles(_:)
         )
         XCTAssertEqual(model.title, "Export 2 Books")
         await model.load()

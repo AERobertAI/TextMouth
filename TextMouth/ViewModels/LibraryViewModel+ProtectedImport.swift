@@ -341,9 +341,10 @@ extension LibraryViewModel {
 
 extension View {
     /// Shows the question about protected books being added, and the
-    /// questions of an archive being imported, as a sheet.
-    func importPasswordSheet(for libraryViewModel: LibraryViewModel) -> some View {
-        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel))
+    /// questions of an archive being imported, as a sheet. On the Mac it
+    /// `waits` while another sheet goes first (`LibraryWindowSheets`).
+    func importPasswordSheet(for libraryViewModel: LibraryViewModel, waits: Bool = false) -> some View {
+        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, waits: waits))
     }
 }
 
@@ -355,13 +356,20 @@ extension View {
 /// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
+    /// Whether another sheet of the window goes first.
+    let waits: Bool
+    /// Whether the sheet is up, which then waits for none.
+    @State private var isUp = false
+
+    /// Whether a password question is to be asked now.
+    private var isAsking: Bool {
+        (isUp || !waits) && libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
+    }
 
     /// Bind both kinds of password question to one presentation.
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(
-            get: {
-                libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
-            },
+            get: { isAsking },
             // Only an answer settles it, as with the import questions.
             set: { _ in }
         )) {
@@ -392,5 +400,6 @@ private struct ImportPasswordPresenter: ViewModifier {
             .accessibilityAction(.escape) { libraryViewModel.cancelImportSheet() }
             #endif
         }
+        .onChange(of: isAsking, initial: true) { isUp = $1 }
     }
 }

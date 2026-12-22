@@ -230,10 +230,8 @@ final class PhoneNewFromTextTests: XCTestCase {
     #if os(macOS)
     /// The Mac's question comes up in an alert when Escape presses Cancel
     /// over typed text. There Escape and Return both keep the text, and only
-    /// Discard closes the screen (Q30). On GitHub only, since the alert opens
-    /// on screen.
+    /// Discard closes the screen (Q30).
     func testOnlyDiscardGivesUpTheMacsText() throws {
-        try TestMachine.skipUnlessGitHubRunner("Its alert opens on screen")
         let screen = NewFromTextModel(folderPath: "")
         screen.text = "A line to keep."
         var closings = 0
@@ -242,28 +240,11 @@ final class PhoneNewFromTextTests: XCTestCase {
         try withHostedView(
             view, size: NSSize(width: 600, height: 500), until: { !descendants(of: $0, as: NSTextView.self).isEmpty }
         ) { hostingView in
-            let window = try XCTUnwrap(hostingView.window)
-            window.orderFrontRegardless()
-            /// Presses Cancel, once the view has taken the last answer, and
-            /// returns what the question's alert shows.
-            @MainActor func ask() throws -> NSView {
-                settleHostedView(hostingView)
+            try assertOnlyTheAnswerActs(
+                AudioEditorWording.discardButton, to: PhoneFileEditorWording.discardTitle, over: hostingView, isDone: { closings == 1 }
+            ) {
                 XCTAssertTrue(pressKeyEquivalent(.escape, in: hostingView), "Escape did not press the screen's Cancel")
-                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Cancel asked nothing")
-                return try XCTUnwrap(window.attachedSheet?.contentView)
             }
-
-            for (name, key) in [("Escape", KeyEquivalent.escape), ("Return", KeyEquivalent.return)] {
-                let question = try ask()
-                let keys = descendants(of: question, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
-                _ = pressKey(key, in: question)
-                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "\(name) left the question up: \(keys)")
-                XCTAssertEqual(closings, 0, "\(name) gave the text up")
-            }
-            let question = try ask()
-            let discard = descendants(of: question, as: NSButton.self).first { $0.title == AudioEditorWording.discardButton }
-            try XCTUnwrap(discard, "The question has no Discard").performClick(nil)
-            XCTAssertTrue(waitUntil(timeout: 10) { closings == 1 }, "Discard did not close the screen")
         }
         XCTAssertEqual(screen.text, "A line to keep.")
     }

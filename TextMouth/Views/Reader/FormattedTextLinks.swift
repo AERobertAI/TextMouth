@@ -43,28 +43,43 @@ enum WebLinkOpener {
 /// not leave the book for the browser. Open is never pressed by a key of
 /// its own.
 ///
-/// Open is handed the link the alert was shown for (`presenting`), as Feed
-/// Info's confirmation is: SwiftUI sets `isPresented` to false as a button
-/// is pressed, which ends the question, and says nothing of whether that
-/// comes before or after the button's action.
+/// Open is handed the link the alert was shown for. The Mac's alert ends the
+/// question before Open's action runs, so the action holds the link itself.
+/// On the iPhone SwiftUI hands it over (`presenting`), as Feed Info's
+/// confirmation has it: SwiftUI sets `isPresented` to false as a button is
+/// pressed, and says nothing of whether that comes before or after the
+/// button's action.
 private struct FormattedTextLinkQuestion: ViewModifier {
     /// The coordinator whose page holds the link.
     @ObservedObject var coordinator: FormattedTextCoordinator
 
     func body(content: Content) -> some View {
-        content.alert(
-            coordinator.linkQuestion?.question ?? "",
-            isPresented: Binding(
-                get: { coordinator.linkQuestion != nil },
-                // Cancel, Open, Escape, or the alert going away by itself.
-                set: { isAsking in if !isAsking { coordinator.endLinkQuestion() } }
-            ),
-            presenting: coordinator.linkQuestion
-        ) { link in
+        #if os(macOS)
+        content.alertWithSafeKeys(
+            question, isPresented: isAsking,
+            cancel: BookContentWording.cancelLinkTitle, answer: BookContentWording.openLinkTitle, isDestructive: false
+        ) { [link = coordinator.linkQuestion] in
+            if let link { coordinator.openAskedLink(link) }
+        }
+        #else
+        content.alert(question, isPresented: isAsking, presenting: coordinator.linkQuestion) { link in
             Button(BookContentWording.cancelLinkTitle, role: .cancel) { coordinator.endLinkQuestion() }
                 .keyboardShortcut(.defaultAction)
             Button(BookContentWording.openLinkTitle) { coordinator.openAskedLink(link) }
         }
+        #endif
+    }
+
+    /// What the alert asks.
+    private var question: String { coordinator.linkQuestion?.question ?? "" }
+
+    /// Whether the alert is up. Cancel, Open, Escape, or the alert going away
+    /// by itself makes it false, which ends the question.
+    private var isAsking: Binding<Bool> {
+        Binding(
+            get: { coordinator.linkQuestion != nil },
+            set: { isAsking in if !isAsking { coordinator.endLinkQuestion() } }
+        )
     }
 }
 

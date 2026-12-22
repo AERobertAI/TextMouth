@@ -203,25 +203,23 @@ enum PhoneReaderWording {
     static let movedSentenceCharacterLimit = 300
 
     /// The words at a text book's new place after a paused move by sentence,
-    /// paragraph, or seconds: the text from the place to the end of its
-    /// sentence, as Play will speak it first, its whitespace closed up, and
-    /// cut at a word with "…" past `movedSentenceCharacterLimit`. Nil when
-    /// nothing but whitespace follows the place.
+    /// paragraph, or seconds: the text from the first word at or after the
+    /// place to the end of its sentence, as Play will speak it first, its
+    /// whitespace closed up, and cut at a word with "…" past
+    /// `movedSentenceCharacterLimit`. Nil when nothing but whitespace
+    /// follows the place.
     ///
     /// - Parameters:
     ///   - text: The chapter's text.
     ///   - offset: The new place, a UTF-16 offset into `text`.
     static func sentence(in text: String, from offset: Int) -> String? {
-        let length = text.utf16Length
-        guard offset >= 0, offset < length else { return nil }
+        guard offset >= 0, offset < text.utf16Length,
+              let start = text[text.index(atUTF16Offset: offset)...].firstIndex(where: { !$0.isWhitespace }) else { return nil }
         // The sentence ends where the next begins, by the reader's own scan,
         // or with the chapter.
-        let end = ReaderViewModel.nextSentenceStart(in: text, after: offset) ?? length
-        let start = text.index(atUTF16Offset: offset)
-        let stop = text.index(atUTF16Offset: max(offset, end))
-        let words = text[start..<stop].split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return nil }
-        return capped(words.joined(separator: " "))
+        let next = ReaderViewModel.nextSentenceStart(in: text, after: text.utf16Offset(of: start))
+        let end = next.map { text.index(atUTF16Offset: $0) } ?? text.endIndex
+        return capped(text[start..<end].split(whereSeparator: \.isWhitespace).joined(separator: " "))
     }
 
     /// `sentence` within `movedSentenceCharacterLimit`: as it is when short

@@ -168,6 +168,55 @@ final class ReaderUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Play"].exists)
     }
 
+    // MARK: - A Book Whose File Is Gone (FR115)
+
+    /// A text book whose file was deleted opens from the text TextMouth
+    /// saved, and says so after its last control: no control goes, or moves,
+    /// for the line.
+    func testABookWhoseFileIsGoneSaysSoAfterItsControls() throws {
+        let title = "Harbor List \(UUID().uuidString.prefix(8))"
+        let book = try writeFileToSend(named: "\(title).txt", data: Data(Self.sampleText.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
+        try Self.deleteImportedFile(named: "\(title).txt")
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        tap(row, until: app.buttons["Play"], in: app, what: "the book's row")
+
+        let note = "This book's file isn't on this iPhone. TextMouth is reading the text it saved."
+        XCTAssertTrue(app.staticTexts[note].appears(within: Self.patience), "The reader doesn't say the file is gone:\n\(app.debugDescription)")
+        assertOrder(["Library", title] + Self.controls + [note], in: try elementsInOrder(of: app))
+        keepScreenshot(of: app, named: "Reader without the book's file")
+    }
+
+    /// Deletes the file named `name` from the package the app imported it
+    /// into. On a simulator the app's container lies beside this runner's,
+    /// and a test's launch keeps its library in a folder of its own in there,
+    /// "TextMouthTests-" and the process's number (`TextMouthRuntime`).
+    private static func deleteImportedFile(named name: String) throws {
+        #if targetEnvironment(simulator)
+        let files = FileManager.default
+        /// What `folder` holds, or nothing when it can't be read.
+        func contents(of folder: URL) -> [URL] {
+            (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        }
+        let launches = contents(of: URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent())
+            .flatMap { contents(of: $0.appendingPathComponent("tmp")) }
+            .filter { $0.lastPathComponent.hasPrefix("TextMouthTests-") }
+        var imported: [URL] = []
+        for launch in launches {
+            for case let file as URL in files.enumerator(at: launch, includingPropertiesForKeys: nil) ?? FileManager.DirectoryEnumerator()
+            where file.lastPathComponent == name && file.deletingLastPathComponent().pathExtension == "tmb" {
+                imported.append(file)
+            }
+        }
+        XCTAssertEqual(imported.count, 1, "The book's file in the app's library: \(imported.map(\.path))")
+        for file in imported { try files.removeItem(at: file) }
+        #else
+        throw XCTSkip("Only on a simulator can a test reach the app's files")
+        #endif
+    }
+
     /// `text` with each run of white space made one space, and none at its
     /// ends: a paragraph's words whatever its line breaks.
     private static func squeezed(_ text: String) -> String {

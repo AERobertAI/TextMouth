@@ -278,10 +278,9 @@ struct LibraryWindowView: View {
         // Import questions: replace or keep a duplicate, delete an original
         // file, put a ZIP archive's books in a folder. They wait in one queue
         // and are asked one at a time, each in the window its import started
-        // in (TODO I01).
-        .importDecisionSheet(for: libraryViewModel, in: hostWindow, router: libraryWindowRouter)
-        .importPasswordSheet(for: libraryViewModel)
-        .modifier(TextDraftPresentation(library: libraryViewModel, hub: textHub, window: hostWindow))
+        // in (TODO I01). With them the passwords of protected books, and New
+        // from Text.
+        .modifier(LibraryWindowSheets(library: libraryViewModel, texts: textHub, window: hostWindow, router: libraryWindowRouter))
         // While the library moves, its progress and Cancel, in a sheet that
         // keeps this window's library from changing until the move ends
         // (FR02). It closes by itself when the move does.
@@ -356,8 +355,13 @@ struct LibraryWindowView: View {
     /// it is deleted, so the list notices, moves to the first view offered,
     /// and says so (`LibraryView.followDeletedView`); before the window first
     /// appears, the first view offered.
+    ///
+    /// It is the state's own binding, never one made of closures. SwiftUI
+    /// takes a binding made of closures for changed whenever anything around
+    /// its view changes, so the whole list was drawn again each time the
+    /// window gained or lost the front or a shortcut changed (FR22).
     private var shownViewID: Binding<LibraryViewID> {
-        Binding(get: { viewID ?? shownView.id }, set: { viewID = $0 })
+        $viewID[or: shownView.id]
     }
 
     /// Announce the new folder name and book count to VoiceOver when
@@ -559,6 +563,15 @@ struct LibraryWindowView: View {
         // panel here, so the command does nothing.
         return
         #endif
+    }
+}
+
+private extension Optional where Wrapped == LibraryViewID {
+    /// The view a window keeps, or `first` while it keeps none, for a binding
+    /// to the kept view (`LibraryWindowView.shownViewID`).
+    subscript(or first: LibraryViewID) -> LibraryViewID {
+        get { self ?? first }
+        set { self = newValue }
     }
 }
 

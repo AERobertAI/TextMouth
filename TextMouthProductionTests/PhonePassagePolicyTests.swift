@@ -76,6 +76,15 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(PhonePassagePolicy.passage(in: "一つ目。二つ目。三つ目。", at: 5, maximumLength: 100), 4..<12)
     }
 
+    /// A heading is a sentence of its own (B158). The passage starts with it
+    /// while the place is in it, not with another heading right above, and
+    /// once the first sentence after it is spoken, with that sentence.
+    func testThePassageStartsWithAHeadingOnlyWhileThePlaceIsInIt() {
+        let text = "Part One\n\nChapter 1\n\nIt rained. He left."
+        let starts = [0, 5, 10, 18, 21, 25, 32].map { PhonePassagePolicy.passage(in: text, at: $0, maximumLength: 100).lowerBound }
+        XCTAssertEqual(starts, [0, 0, 10, 10, 21, 21, 32])
+    }
+
     /// A place out of the text's bounds is held to them.
     func testAPlaceOutOfBoundsIsHeldToTheText() {
         let text = "One two. Three."
@@ -195,6 +204,18 @@ final class PhonePassagePolicyTests: XCTestCase {
         let passage = "One. Two.\n\nThree. Four."
         let back = [20, 18, 11, 5, 0].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: false) }
         XCTAssertEqual(back, [18..<23, 11..<18, 5..<11, 0..<5, nil])
+    }
+
+    /// A heading without a full stop is a step of its own both ways, and is
+    /// highlighted alone (B158).
+    func testTheRotorAndTheHighlightKeepAHeadingApart() {
+        let passage = "Chapter One\n\nIt rained. He left."
+        XCTAssertEqual([0, 13, 24].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: true) }, [13..<24, 24..<32, nil])
+        XCTAssertEqual([24, 13, 0].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: false) }, [13..<24, 0..<13, nil])
+        XCTAssertEqual(
+            [4, 16].map { SpokenSentencePolicy.spokenSentence(inPassage: passage, passageStart: 0, place: $0) },
+            [0..<13, 13..<24]
+        )
     }
 
     /// The rotor steps both ways through sentences with no space between
