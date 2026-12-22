@@ -120,10 +120,11 @@ For what is heard after each change, see [VoiceOver tests](testing-voiceover.md#
 
 Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-phone-feeds.md)):
 - `PhoneFeedRowsTests` (the Mac's host): the rows, the commands offered, the Mac's words reused, "this iPhone" in every sentence that names the device, and Delete Feed…'s question naming Move to Library….
-- `PhoneFeedFocusTests` (shared with the iPhone's unit bundle): the focus request of a command that takes its row away, Move to Library…'s wait for its sheet to close, and a cancelled sheet forgetting the request.
+- `PhoneFeedFocusTests` (shared with the iPhone's unit bundle): the focus request of a command that takes its row away, Move to Library…'s wait for its sheet to close, a cancelled sheet forgetting the request, and VoiceOver staying with an episode whose download goes just after the return (B206).
 - `PhoneFeedCommandsTests` (11 tests, the Mac's host): the OPML seam, a refresh asked for said twice and one nobody asked for never, and Move to Library… through the phone's folder sheet model.
   The seam's cases are a chosen file, a damaged one, one that is no list, an empty one, one too large (sparse, 64 MB, never read whole), a cancelled picker, a file of feeds subscribed to already, and what an export holds and says.
-- `PhoneFeedDeletionTests` (the Mac's host, B162, B184): each way of deleting an episode that a reader has open closes the reader, and each question says that the playing episode stops; one being transcribed or exported is refused.
+- `PhoneFeedDeletionTests` (the Mac's host, B162, B184, B206): each way of deleting an episode that a reader has open closes the reader, and each question says that the playing episode stops; one being transcribed or exported is refused.
+  It also checks when an ended episode's reader closes by itself, and that a launch doesn't open an episode whose download is due.
 - `PhoneFeedInfoTests` (3 tests, the Mac's host): the folder row, and what each control does to `FeedInfoModel`.
   `PhoneFeedInfoWordingTests` (7 tests, shared with the iPhone's unit bundle) checks the global switches, a feed's choices, the wording for its items, the folder row and punctuation after Unsubscribe.
   `PhoneFolderSheetModelTests` has Move to Library…'s words and its move.

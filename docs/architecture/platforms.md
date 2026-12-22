@@ -317,6 +317,8 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
     If that save lands before a crash while opening a book, a lock-screen Play can open it, and the first activation then says it closed while opening that book while it plays.
 - When the guard finds a crash, the book is not reopened, and the listener hears "TextMouth closed while opening TITLE, so it wasn't reopened."
   (`PhoneAppWording.closedWhileOpening`).
+- An ended episode whose download is due isn't opened again (`PHONE_REOPEN_PLAYED`, B206).
+  Only the feeds' records say so, so for an ended episode the launch waits until they are read (`PhoneSession.whenReopeningIsKnown(_:)`).
 - A file opened at launch wins over reopening.
   A book that crashes on loading therefore cannot do so at every launch.
 - A lock-screen Play that opens a book takes a hold on the app for the load ("Playing from the lock screen", through `PhoneSession.beginHold`), as going on to the next book does.

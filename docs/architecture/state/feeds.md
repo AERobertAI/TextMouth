@@ -264,9 +264,7 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   The library model answers with FeedDownloadManager.spokenProgress(), which counts the waits anew first, since a wait for room lives only in its item's state.
 
 ## Played downloads and their deletion
-<!-- id: played-downloads-their-deletion; keys: playedDate, downloadDeletedDate, Delete Download, delete after, bookDidFinish, Trash; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouthProductionTests/FeedItemRecordTests.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/TranscribedBooks.swift -->
-
-Played downloads, and their deletion.
+<!-- id: played-downloads-their-deletion; keys: playedDate, downloadDeletedDate, Delete Download, delete after, bookDidFinish, Trash; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouthProductionTests/FeedItemRecordTests.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Phone/PhoneSession.swift -->
 
 - Owner: each item's playedDate and downloadDeletedDate, in its feed's record.
 - Who may write it: ReadingStatsService.markBookFinished posts bookDidFinish, and FeedCenter marks the item whose download finished played (FEED_ITEM_PLAYED), so a finished episode or article counts among Books Finished too.
@@ -277,22 +275,23 @@ Played downloads, and their deletion.
   It deletes under these limits:
   - never a book in use, which the sweep leaves for its next pass (FeedLibraryHost.feedBooksInUse:
     - one open in a reader, one an export is reading, BookExportModel.booksBeingExported, the one being transcribed, TranscribedBooks.shared.transcribingBookID,
-    - and a book whose text is being edited with Edit Text, LibraryViewModel.textEditSessions.bookIDs, which the rules wait for but the listener's own deletions do not, since an editing session ends only when TextMouth quits and a refusal would stand until then;
-    - FeedDueRemovalOutcome.inUse and the reports' inUseBookIDs; REV11 F1),
+    - and a book whose text is being edited with Edit Text, LibraryViewModel.textEditSessions.bookIDs, which only the rules wait for: an editing session ends when TextMouth quits, and a refusal would stand until then;
+    - but on the iPhone, where an ended episode's reader stays open, the sweep closes it itself from a day after the episode was played (closeFinishedReader(of:), B206), unless something is left to hear (ReaderViewModel.hasNothingLeftToHear);
+    - FeedDueRemovalOutcome.inUse and the reports' inUseBookIDs),
   - never while the library's index is being recovered, never a download made before FR11 that has not moved into its feed's folder,
   - and, in a library in the cloud, only a package this Mac holds whole, as the packages' cloud states, read off the main thread first, say (packagesHeldWhole, FEED_SWEEP_LEFT_IN_CLOUD).
   The removal goes through removeDue(_:from:by:at:putOffEvent:), which the newest-N rule shares ([List and download choice, newest-N rule](feeds-interface.md)):
   - the records and the feeds' indexes are written and waited for on the main actor (LibraryViewModel.readyFeedFilesForRemoval(of:keepingPackages:)),
   - the files are removed off the main thread, on the download manager's import queue (FeedDownloadManager.runBesideImports(_:)), inside StorageBoundary.perform as StorageWork.removingFeedDownloads,
-  - so a data-directory move waits for a removal under way and a removal waits while a move holds the work (it logs FEED_DOWNLOAD_DELETE_WAITING while held),
+  - so a data-directory move and a removal wait for each other (a removal held logs FEED_DOWNLOAD_DELETE_WAITING),
   - reading TextMouthPaths.root only after any wait so it removes from the data directory as the move left it,
   - and the outcome is settled on the main actor (settleFeedFileRemovals(_:failures:)).
-  No removal races a download restoring an item into its kept package, though not for the thread it runs on: a due download's row is among the books, while a restore is asked for only once its row is on the feed's shelf, and the restore's import then waits on that queue behind the removal.
+  No removal races a download that restores an item into its kept package: a restore is asked for only once the item's row is on the feed's shelf, and its import then waits on that queue behind the removal.
   Each removal writes FEED_DOWNLOAD_DELETED, saying whether the package was kept and which rule removed it.
   A failed index write puts the sweep off (FEED_SWEEP_PUT_OFF), and the newest-N rule's removals (FEED_RULE_PUT_OFF), whose passes log what they asked for (FEED_RULE_DOWNLOADS) and the downloads they left in the cloud (FEED_RULE_LEFT_IN_CLOUD).
-  And an item whose book the library no longer lists is noted not downloaded (FEED_DOWNLOAD_FORGOTTEN).
-  A rule's removal notes its item not downloaded only while the item still names the book it removed (FeedCenter.noteDownloadGone(_:of:at:byListener:removing:), REV11 F5).
-  So an item asked for again meanwhile, as Open asks for one, says so for its whole transfer, as is an item In Library whose book has left the library (FEED_LIBRARY_BOOK_GONE, FR11's branch D).
+  An item whose book the library no longer lists is noted not downloaded (FEED_DOWNLOAD_FORGOTTEN), as is one In Library whose book has left the library (FEED_LIBRARY_BOOK_GONE).
+  A rule's removal notes its item not downloaded only while the item still names the book it removed (FeedCenter.noteDownloadGone(_:of:at:byListener:removing:)).
+  So an item asked for again meanwhile, as Open asks for one, says so for its whole transfer.
   A book In Library is the library's own, which no rule of its feed removes.
 
 ### The listener's deletions
@@ -308,6 +307,6 @@ Played downloads, and their deletion.
 - How others observe it: the item stays in its feed's record, not downloaded, and a kept package's row on its feed's shelf; and an item deleted (deleteItem(_:of:)) stays in the record too, out of every list, so no refresh brings it back.
   The record of a deleted item the feed no longer lists is kept, deleted, for FeedReconciler.deletedItemRetention, 90 days from its deletion, decided by keepsUnlisted(_:at:keepingEveryDeletion:).
   When a read lists none of the record's items, every deleted record is kept whatever its age, so one empty or cut-short channel forgets no deletion.
-  The retention counts from the deletion, not from when the feed last listed the item, which would need a date in the feed index.
+  It counts from the deletion, since the feed index has no date for when the feed last listed an item.
   FeedDownloadManager.cancel(_:of:) returns whether the download stopped or finishes, .finishing for the one whose book is already being added (isAddingToLibrary), and FeedCenter.cancelDownload(_:of:) makes the item the listener's only when it stopped.
   Only while its task is not cancelled does download(_:of:origin:opening:startingNext:) merge a new ask into the download under way; otherwise it queues a fresh request, which run's catch leaves alone.

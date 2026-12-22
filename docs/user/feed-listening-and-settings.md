@@ -74,7 +74,7 @@ Each checks only the feeds you subscribe to; with every feed unsubscribed from, 
 Choose Resubscribe on a feed's row, or in its Feed Info, to check it again."
 
 ### Episodes and Articles
-<!-- id: feeds-settings-episodes-articles; keys: feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, number field, stepper, ten seconds; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Models/FeedSettings.swift -->
+<!-- id: feeds-settings-episodes-articles; keys: feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, number field, stepper, ten seconds; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Phone/PhoneSession.swift -->
 
 Episodes and Articles: List and download, a pop-up menu, decides what every feed lists and what downloads by itself (see [Listing and downloading](feed-downloads.md)): Every item listed, newest 5 downloaded, the default; Every item listed, downloads by hand; or Only the newest 5 listed.
 The first and third titles say the number in force.
@@ -86,6 +86,10 @@ A line under them, which VoiceOver reads, says "The list follows a change of Lis
 A feed's list follows a change at once, and TextMouth downloads and removes by it once it has stayed unchanged for ten seconds, so typing 15 never passes through 1.
 VoiceOver then says, as in "List and download is now in effect: Only the newest 3 listed.", after a change made in config.json too, and then says the same of each feed whose own choice you changed within those ten seconds.
 Then Delete downloads after playing, from 0, at once, to 365 days, 1 by default, or Never delete played downloads.
+On the iPhone an ended episode stays open, so that you can go back over its last minute.
+Its download goes once its days are over and you have left its reader; with 0 days, as you press Back.
+If it ends after you have left its reader, 0 days counts as 1, unless another book plays first.
+At launch TextMouth opens your last book again, but not an ended episode whose days are over.
 A feed can have its own List and download choice and its own days, in its Feed Info.
 
 ### When new episodes arrive

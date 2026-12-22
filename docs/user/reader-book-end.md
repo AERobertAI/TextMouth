@@ -174,6 +174,7 @@ On the iPhone, a book opened by its row at the Reading List is read from the lis
 Its screen is titled "Reading List: Moby-Dick", and has Previous in Reading List and Next in Reading List (see [The reader on the iPhone](reader-on-iphone.md#moving-to-another-book)).
 The book that follows always shows in place of the book that ended, since an iPhone has one reader's screen.
 A book's reader stays open there after Back, until another book plays, so with Remove books when finished a book that ended at Stop leaves the list when another book plays.
+An ended episode's reader closes sooner, once [its download is due to go](feed-listening-and-settings.md#episodes-and-articles), and the episode leaves the list then.
 
 ## Next in Folder and Previous in Folder
 <!-- id: reader-next-folder-previous-folder; keys: Next in Folder, Previous in Folder, folder navigation, Navigation shortcuts, next item of a feed; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/Models/FolderNavigationHistory.swift -->

@@ -124,6 +124,7 @@ In Settings after Transcription, the Feeds section begins with these controls.
 - The two switches for [new episodes and articles](#new-episodes-and-articles).
 
 A change of List and download is announced once it takes effect, ten seconds after the last change, as on the Mac.
+An ended episode's download goes once its days are over and you have [left its reader](feed-listening-and-settings.md#episodes-and-articles).
 These settings are this iPhone's own: sync does not carry them, so the Mac's stay as they are.
 A feed's own choices do sync and apply in place of these, and are changed in the feed's Feed Info on either device.
 
