@@ -178,19 +178,24 @@ final class PhoneAudioEditorHubTests: XCTestCase {
     }
 
     /// A book whose audio is Ogg is refused before a session opens, in an
-    /// alert with the engine's sentence: Apple's decoder never sees the
-    /// file, which here is not audio at all, and no player is made.
-    func testOggAudioIsRefusedBeforeASessionOpens() async throws {
+    /// alert that says why: Apple's decoder never sees the file, which here
+    /// holds no sound, and no player is made. As the alert says, the library
+    /// converts the book then, and Edit Audio… opens it once that has ended
+    /// (B88).
+    func testOggAudioIsConvertedBeforeASessionOpens() async throws {
         let fixture = try AudioEditorTestBook.make(named: "Harbour Survey.ogg", for: self) { url in
-            try Data("not audio, and never read as audio".utf8).write(to: url)
+            try Data(OggStreamBuilder.opusStream(granule: 48_312)).write(to: url)
         }
+        let library = fixture.library
+        library.oggConversion.tool = try .writingSilence(
+            at: makeSandboxDirectory("Harbour Survey Converter").appendingPathComponent("silence.m4a")
+        )
         XCTAssertTrue(ImportAudioConverter.isNeverDecodedInApp(fixture.book.bookFileURL))
         let world = try World(for: self)
 
-        let outcome = await world.edit(fixture.book, in: fixture.library)
+        let outcome = await world.edit(fixture.book, in: library)
 
-        let reason = try XCTUnwrap(AudioEditError.unreadableAudio.errorDescription)
-        let sentence = AudioEditorWording.openFailed(book: "Harbour Survey", reason: reason)
+        let sentence = AudioEditorWording.openFailed(book: "Harbour Survey", reason: ReaderOggWording.needsConverting)
         XCTAssertEqual(outcome, .refused(sentence))
         XCTAssertEqual(world.hub.alert, .failure(sentence))
         XCTAssertEqual(world.hub.alert?.title, AudioEditorWording.openFailedTitle)
@@ -199,6 +204,12 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertFalse(world.hub.isOpen(fixture.book.id))
         XCTAssertTrue(world.hub.beginOpening(fixture.book.id), "the book stayed marked as opening")
         world.hub.endOpening(fixture.book.id)
+
+        let ended = await eventually(timeout: 30) { !library.oggConversion.isConverting(fixture.book.id) }
+        XCTAssertTrue(ended, "the conversion never ended")
+        let converted = try XCTUnwrap(library.bookByID(fixture.book.id))
+        let afterwards = await world.edit(converted, in: library)
+        XCTAssertEqual(afterwards, .opened(track: nil))
     }
 
     /// A book open in a reader has that reader closed first, by the
