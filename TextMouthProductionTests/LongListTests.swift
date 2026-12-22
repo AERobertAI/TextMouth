@@ -243,6 +243,7 @@ final class LongListTests: XCTestCase {
             }
             try choose(from: 2_999, expecting: 1_720)
             try choose(from: 0, expecting: 1_720)
+            try expectTheNameAgain(from: currentHeadingButton(in: hostingView), asked)
             let title = HeadingNavigatorView.filterChoiceTitle(maximumLevel: 1)
             try XCTUnwrap(clientRadioButtons(in: hostingView).first { $0.label == title }, title).performClick(nil)
             XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == 30 })
@@ -259,9 +260,12 @@ final class LongListTests: XCTestCase {
         try withSheet(HeadingNavigatorView(viewModel: reader)) { hostingView in
             let window = try XCTUnwrap(hostingView.window)
             XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hostingView).isEmpty && VoiceOverLanding.markedElement(in: window) != nil })
-            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(VoiceOverLanding.markedElement(in: window) as? NSObject))
+            let openingRow = try XCTUnwrap(VoiceOverLanding.markedElement(in: window) as? NSObject)
+            VoiceOverLanding.shared.voiceOverLanded(on: openingRow)
             reader.navigateToHeading(reader.headings[150])
             XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 1 })
+            // The sheet hears of the book's place a turn later.
+            settle(hostingView, seconds: 0.3)
             for time in 1...2 {
                 let button = try currentHeadingButton(in: hostingView)
                 asked.elements = []
@@ -274,6 +278,9 @@ final class LongListTests: XCTestCase {
                 let shown = clientElements(in: hostingView).first { $0.accessibilityLabel() == label }
                 XCTAssertTrue(waitUntil(timeout: 10) { list.frame.contains(shown?.frame ?? .null) }, "The row isn't in view, time \(time)")
             }
+            XCTAssertTrue(VoiceOverLanding.window(of: openingRow) === window, "The row VoiceOver was on was made anew under it")
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(asked.elements.first))
+            try expectTheNameAgain(from: currentHeadingButton(in: hostingView), asked)
         }
     }
 
@@ -822,6 +829,18 @@ final class LongListTests: XCTestCase {
     /// Notes which elements VoiceOver is asked to go to from now on, as if it ran and each window were in front, until its
     /// `end()`.
     private func askedElements() -> AskedElements { AskedElements() }
+
+    /// Presses `button`, Current Heading, while VoiceOver is on the heading being read, and checks that its name is said once
+    /// more: VoiceOver itself says nothing of a move to where it is.
+    private func expectTheNameAgain(from button: ClientControl, _ asked: AskedElements, _ line: UInt = #line) throws {
+        let name = try XCTUnwrap(VoiceOverLanding.shared.voiceOverElement?.accessibilityLabel?(), line: line)
+        let count = VoiceOverAnnouncer.recordedAnnouncements.count
+        asked.elements = []
+        button.perform(kAXPressAction)
+        XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverAnnouncer.recordedAnnouncements.count > count }, "Nothing was said", line: line)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(count).map(\.message), [name], line: line)
+        XCTAssertEqual(asked.elements, [], line: line)
+    }
 
     /// The Current Heading button of the Headings sheet in `hostingView`.
     private func currentHeadingButton(in hostingView: NSView) throws -> ClientControl {

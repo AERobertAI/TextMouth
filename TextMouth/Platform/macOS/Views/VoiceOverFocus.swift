@@ -137,13 +137,15 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
                 .accessibilityFocused($isFocused)
                 .accessibilityIdentifier(voiceOverFocusID)
                 .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose, ask: askThroughFocusState))
-        } else if isTarget {
-            // The mark `VoiceOverLanding` finds the element by, and the hidden view that tells it the element has come.
-            content
-                .accessibilityIdentifier(voiceOverFocusID)
-                .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose, takesKeyboard: takesKeyboard).id(request))
         } else {
+            // The mark `VoiceOverLanding` finds the element by, and the hidden view that tells it the element has come. An
+            // element that isn't the one has the same shape: a row that becomes it, or was it, stays the element it is, and
+            // VoiceOver, if it is there, keeps its place.
             content
+                .accessibilityIdentifier(isTarget ? voiceOverFocusID : "")
+                .background {
+                    if isTarget { VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose, takesKeyboard: takesKeyboard).id(request) }
+                }
         }
     }
 
@@ -405,7 +407,19 @@ final class VoiceOverLanding: NSObject {
         // “Play button” either way.
         begin(in: window) { Self.markedElement(in: $0) }
         // Without VoiceOver, or with VoiceOver on the control, as it always did.
-        if courses[key] == nil { keyboardComes(to: window, after: 0.15) }
+        if courses[key] == nil {
+            keyboardComes(to: window, after: 0.15)
+            if ask == nil, arrivalCount(of: window) > 1 { sayMarkedElementAgain(in: window) }
+        }
+    }
+
+    /// Says the name of the marked control of `window` if VoiceOver is on it already as it is asked for once more, as by
+    /// Current Heading on the heading being read: VoiceOver says nothing of a move to where it is, and the listener would
+    /// take the key for a dead one (FR119).
+    private func sayMarkedElementAgain(in window: NSWindow) {
+        guard let element = element(in: window), let marked = Self.markedElement(in: window), Self.isSame(element, marked),
+              let name = element.accessibilityLabel?() else { return }
+        VoiceOverAnnouncer.announce(name, from: window)
     }
 
     /// How a marked control that is a view, such as a text field, takes the keyboard when its view gives no other way:

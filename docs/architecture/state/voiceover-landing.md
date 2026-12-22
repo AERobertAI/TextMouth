@@ -88,7 +88,7 @@ On its way there it has ten rows to each side, and the others a second after its
 VoiceOver asks about every row it has before it lands and again as it begins to speak: with 3,000 rows it landed after 6.5 seconds, and with 203 the second round broke off what it said.
 The keyboard has the list as one stop, the view behind the rows takes its keys, and it comes in at the row VoiceOver is on.
 VoiceOver sets the keyboard to each row on its way there (AXFocused), though not as the sheet opens, and the list takes it, as SwiftUI's own buttons do.
-So Return, Space and the arrows act on VoiceOver's row.
+So Return, Space and the arrows act on VoiceOver's row, and a press on a bookmark's group does what its row's button does.
 Return and Space press that row, or the button beside it that VoiceOver is on, and Control-Return opens its menu from macOS 15 on, the keyboard's own way to those buttons.
 Where the level filter takes the row the list was at, its place is the row before it, the heading that one was under.
 The run loop opens the menu VoiceOver asks for: a menu opened in a block of the main queue holds up all other blocks, speech among them, until a choice is made.
@@ -100,10 +100,17 @@ VoiceOver names the Heading Levels rotor after 0.4 seconds, and has read all 3,0
 AppKit's own scrolling to an element (AXScrollToShowDescendant) goes the wrong way for an NSAccessibilityElement on macOS 27.2: it takes the element's place on the screen for one in the scroll view.
 AXScrollToVisible on a row answers that it worked and does nothing (FU101).
 VoiceOver never asked for either in the focus bench.
-Current Heading (FR119) is a landing asked for again: the button counts up `LongListLanding.request`, the list brings the row to its middle and VoiceOver to it, and the keyboard follows.
-A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
 On the iPhone both sheets are Lists.
 A List makes only the rows near the screen as long as every row is one kind of view, known by its ForEach.
 An `if` around the landing row, or an .id on each row, had it make all 3,000 rows twice as the sheet opened.
 So voiceOverLandingRow gives every row the same modifiers, and the ForEach names the row that scrollTo looks for.
 With the same book, 7 of 7 openings were right and said whole, after 1.6 seconds in Headings and 1.4 in Bookmarks on GitHub's simulator (run 51144044294), and before after 3.0 and 3.2.
+
+## Current Heading, a landing asked for again
+<!-- id: current-heading-landing; keys: FR119, Current Heading, LongListLanding.request, scrollsEachTime, C in Headings, sayMarkedElementAgain; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Platform/macOS/Views/LongList.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouthProductionTests/LongListTests.swift -->
+
+The button (FR119) counts up `LongListLanding.request`, the list brings the row to its middle and VoiceOver to it, and the keyboard follows.
+VoiceOver says nothing of a move to the row it is on, so markedElementAppeared then has the row's name announced.
+In a short list the marked row and the others have one shape (InitialVoiceOverFocusModifier): a row that is marked, or no longer is, stays the element VoiceOver may be on.
+A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
+On the iPhone PhoneListFocus asks for the row anew each time.
