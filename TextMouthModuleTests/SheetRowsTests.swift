@@ -299,6 +299,27 @@ final class SheetRowsTests: XCTestCase {
         XCTAssertEqual(try workbook.places(to: .columnNames).last, try workbook.text(.columnNames).utf16.count)
     }
 
+    /// A row of zero-width spaces alone is lost where a text begins or ends,
+    /// and is a line of its own anywhere else, never the empty line before a
+    /// row. It keeps no map from being made, and moves no other row's places.
+    func testRowsOfInvisibleSpacesAlone() throws {
+        let unseen = ["\u{200b}"]
+        let workbook = try Workbook { writer in
+            writer.beginSheet(named: nil)
+            for row in [unseen, unseen, ["Item", "Count"], unseen, ["Pens", "12"], unseen, unseen, ["Ink", "3"], unseen, unseen] {
+                try writer.addRow(row)
+            }
+        }
+        for (reading, other) in [(TableReading.commas, TableReading.columnNames), (.columnNames, .commas)] {
+            let from = try workbook.text(other) as NSString, to = try workbook.text(reading) as NSString
+            let places = try workbook.places(to: reading)
+            for word in ["Count", "Pens", "12", "Ink", "3"] {
+                XCTAssertEqual(places[from.range(of: word).location + 1], to.range(of: word).location + 1, "\(word), to \(reading)")
+            }
+        }
+        XCTAssertEqual(try workbook.former(of: .columnNames).chapters.map(\.text), [try workbook.text(.commas)])
+    }
+
     /// Text that doesn't hold a row its reading kept gives no map, rather
     /// than one that is a row out from there on.
     func testATextWithoutOneOfItsRowsHasNoMap() throws {
