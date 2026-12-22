@@ -157,7 +157,7 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
     The PEF escapes its head's text with an escaped(_:) of its own (see [Known duplication](../known-duplication.md)).
 
 ### American and British braille, mended
-<!-- id: braille-mended-cells; keys: mend_cells, print_rules, letter sign, pound sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c -->
+<!-- id: braille-mended-cells; keys: mend_cells, print_rules, letter sign, pound sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleExportSignsTests.swift -->
 
 liblouis breaks some rules of American (EBAE) and British braille, so the helper puts its cells right after it has written them (`mend_cells`, B169).
 `print_rules` tells the two codes' tables by what they write for a short text; every other table, UEB's too, stays as liblouis writes it.
