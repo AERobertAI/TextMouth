@@ -47,12 +47,13 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// that only some checkouts hold, at 6cef1d0 with them present. The
     /// books that gained pages (PG05 to PG08) were recorded again with their
     /// pages; the two audio books last, in a checkout that holds them.
+    /// alice.docx was recorded again with B159, which keeps the line breaks
+    /// of a Word document.
     ///
     /// test_book.docx was recorded again when the DOCX reader's emphasis went
     /// through MarkdownEmphasis (its struck sentence is plain text now, and the
     /// quotation marks around two italic phrases stand outside the marks:
-    /// the reading text did not change). alice.docx was with B159, which keeps
-    /// the line breaks of a Word document.
+    /// the reading text did not change).
     private static let recordedCaches: [String: String] = [
         "alice.docx": "cd992e3bc284fb3a",
         "alice.epub": "7693c954870e8e27",
