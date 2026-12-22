@@ -24,10 +24,10 @@ enum StandInFeed {
 /// (`PhoneUITestFeedStub`, debug builds, a sandboxed launch only).
 extension TextMouthUITestCase {
     /// Launches with an empty library and the stand-in feed's episode file: a silent WAV, long enough that Play finds
-    /// it still playing.
-    func launchWithTheStandInFeed() throws -> XCUIApplication {
+    /// it still playing. `environment` is added to the launch's.
+    func launchWithTheStandInFeed(environment: [String: String] = [:]) throws -> XCUIApplication {
         let episode = try writeSilentWAV(named: "feed-episode-\(UUID().uuidString).wav", seconds: 30)
-        return try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_FEED_EPISODE": episode])
+        return try launch(sendingBookAt: nil, environment: environment.merging(["TEXTMOUTH_UI_FEED_EPISODE": episode]) { _, new in new })
     }
 
     /// Opens Add to Library, then Add Feed…, and waits for the sheet.
@@ -70,5 +70,16 @@ extension TextMouthUITestCase {
         notDownloaded.tap()
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
         return notDownloaded
+    }
+
+    /// Downloads the stand-in feed's newest episode by opening it, goes back to the feed's folder, and returns the
+    /// episode's row there, which is a downloaded book's now.
+    func downloadTheNewestEpisode(in app: XCUIApplication) throws -> XCUIElement {
+        let notDownloaded = try openTheNewestEpisode(in: app)
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars[StandInFeed.title], in: app, what: "Back")
+        XCTAssertTrue(notDownloaded.waitForNonExistence(timeout: Self.patience), "The episode's row still says Not Downloaded:\n\(app.debugDescription)")
+        let episode = button(beginning: StandInFeed.newestEpisode, in: app)
+        XCTAssertTrue(episode.waitForExistence(timeout: Self.patience), "No row for the downloaded episode:\n\(app.debugDescription)")
+        return episode
     }
 }

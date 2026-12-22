@@ -9,7 +9,9 @@ import XCTest
 /// An item shows its keys as its second line, and iOS makes the one label
 /// VoiceOver reads from the two. No interface test can list VoiceOver actions,
 /// which name the same keys: `PhoneShortcutKeysTests` reads a control's.
-/// Nothing here presses a key or chooses a command that speaks.
+/// Nothing here presses a shortcut or chooses a command that speaks. The test
+/// of an episode's row types its feed's address, so it runs only where nobody
+/// is listening (`requireSound`).
 ///
 /// **One test turns VoiceOver on**, to hear what it says for an item. It
 /// follows the VoiceOver probe's rule to the letter (`VoiceOverProbeUITests`):
@@ -75,6 +77,19 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         tap(actions, until: remove, in: app, what: "Book Actions with nothing checked")
         XCTAssertFalse(remove.isEnabled, "Remove is not dimmed with nothing checked:\n\(app.debugDescription)")
         assertItems([(nothingChecked, nil)], in: app)
+    }
+
+    /// A downloaded episode's row offers Delete Download in place of the
+    /// library's removal, and names that command's key with it, which acts
+    /// there too (B162).
+    func testADownloadedEpisodesRowNamesTheRemovalsKey() throws {
+        try requireSound("Typing the feed's address")
+        let app = try launchWithTheStandInFeed(environment: Self.keyboard)
+
+        try downloadTheNewestEpisode(in: app).press(forDuration: 1.5)
+
+        assertItems([("Delete Download", "Command + Delete")], in: app)
+        keepScreenshot(of: app, named: "Downloaded episode's row with its keys")
     }
 
     /// What VoiceOver says for the items of the reader's Book Actions: each
