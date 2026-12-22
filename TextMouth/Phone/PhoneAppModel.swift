@@ -101,6 +101,14 @@ final class PhoneAppModel: ObservableObject {
         folderHistory.observeFolders(in: library)
         PhoneDefaults.apply(to: settings, config: config)
 
+        // A deletion closes the reader of a book it takes, which the session
+        // does, and leaves that reader's screen if it shows, as when a book
+        // went on to an episode while the question about its feed was up, or
+        // one was opened while the feed's deletion waited for an import.
+        library.readerCloser = { [weak self] bookID in
+            self?.closeReader(ofBook: bookID)
+        }
+
         // Work that should finish when TextMouth leaves the screen is held
         // through the life cycle's hold, a background task on iOS.
         let hold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { [weak lifeCycle] name in
@@ -190,8 +198,9 @@ final class PhoneAppModel: ObservableObject {
 
     /// Closes the reader of the book `bookID`, as the audio editor asks
     /// before it opens on that book, since a save replaces the file the
-    /// reader plays (`AudioEditorLauncher.open`). Another open book is left
-    /// as it was.
+    /// reader plays (`AudioEditorLauncher.open`), and as a deletion asks
+    /// before the book's files go (`LibraryViewModel.readerCloser`). Another
+    /// open book is left as it was.
     ///
     /// When that book's reader was the one the reader's screen shows, as when
     /// Edit Audio… was chosen in its Book Actions (FR61), the screen is left
