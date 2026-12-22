@@ -754,12 +754,14 @@ final class SyncCenterTests: XCTestCase {
         }
     }
 
-    /// Between two syncs the host looks when a person comes back to TextMouth on a Mac. That is no sync: it works with
-    /// the sync folder gone, and applies nothing. With sync off there is no look.
+    /// Between two syncs the host looks when a person comes back to TextMouth on a Mac, and before Stop Syncing's question
+    /// counts the books only in iCloud Drive. That is no sync: it works with the sync folder gone, and applies nothing.
+    /// With sync off there is no look.
     func testTheHostLooksForLostPackagesBetweenTwoSyncs() async throws {
         let world = try makeWorld()
         world.center.install(host: world.host, dataDirectory: world.dataDirectory)
         await world.center.returnLostPackages()
+        _ = await world.center.countBooksOnlyInTheSyncFolder()
         XCTAssertEqual(world.host.lostPackageLooks.count, 0, "sync is off")
         try await world.center.setUp(in: world.parent)
         await world.center.waitUntilIdle()
@@ -768,8 +770,10 @@ final class SyncCenterTests: XCTestCase {
         world.host.lostPackageLooks = []
 
         await world.center.returnLostPackages()
-
         XCTAssertEqual(world.host.lostPackageLooks.map(\.deletedInFinder), [true])
+        _ = await world.center.countBooksOnlyInTheSyncFolder()
+
+        XCTAssertEqual(world.host.lostPackageLooks.map(\.deletedInFinder), [true, true])
         XCTAssertNil(world.center.status.problem, "the look read the sync folder")
         XCTAssertEqual(world.host.appliedCount, merges)
     }

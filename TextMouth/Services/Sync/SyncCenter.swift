@@ -482,9 +482,11 @@ struct SyncCenterEnvironment {
     /// How many of the library's books have files only in the sync folder now (FR46), which Stop Syncing's question
     /// counts: each package whose pointer says a file is away, looked at off the main actor without downloading
     /// anything. Counted from the packages, never from the rows' recorded states, which a launch (an offline one above
-    /// all) has not filled yet, and which keep books removed since. 0 while sync is off.
+    /// all) has not filled yet, and which keep books removed since. A book whose whole package is gone gets its pointer
+    /// first (B173), unless a sync is going, which sees to it: the question doesn't wait for one. 0 while sync is off.
     func countBooksOnlyInTheSyncFolder() async -> Int {
         guard status.isOn, let host else { return 0 }
+        if !isRunning { await returnLostPackages() }
         let packages = host.library.libraryBooks.filter { !$0.tmbDirectoryName.isEmpty }.map(\.tmbDirectory)
         return await OffMainWork.run { StoreFetch.countMissingFiles(in: packages) }
     }
