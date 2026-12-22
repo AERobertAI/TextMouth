@@ -815,11 +815,11 @@ final class ReaderViewModel: ObservableObject {
     /// Debounce skip calls — ignore rapid-fire duplicates.
     /// Accessed from Navigation extension.
     var lastSkipTime: Date = .distantPast
-    /// Where the last move back by sentence or paragraph landed, and when:
-    /// another soon after goes on back from there (`moveBack(by:saying:)`).
-    /// Nil once any other move is made.
+    /// Where the last jump (`navigateTo`) landed, and when: a move back soon
+    /// after counts from there (`targetOfMoveBack(within:before:)`). Nil once
+    /// a skip by time is made.
     /// Accessed from the Navigation extension.
-    var lastMoveBack: (place: TextPlace, time: Date)?
+    var lastJump: (place: TextPlace, time: Date)?
     /// The next speakable chapter, rendered ahead so it can start the moment
     /// the current chapter ends; nil when nothing is looked ahead to.
     /// Accessed from Navigation and Playback extensions.
@@ -879,10 +879,20 @@ final class ReaderViewModel: ObservableObject {
     /// to defend against media-key + keyboard double-fire that the
     /// older window left vulnerable to a brief macOS scheduling hiccup.
     nonisolated static let skipDebounceWindow: TimeInterval = 0.4
-    /// How soon after a move back by sentence or paragraph the next one goes
-    /// on from where it landed (`moveBack(by:saying:)`). A guess, not a
-    /// measurement: time enough to hear a few words and press again.
-    nonisolated static let repeatedMoveBackWindow: TimeInterval = 2
+    /// How soon after a jump a move back by sentence or paragraph counts
+    /// from where that jump landed (`targetOfMoveBack(within:before:)`). A
+    /// guess, not a measurement: time enough to hear a few words and press
+    /// again.
+    nonisolated static let sentenceMoveBackWindow: TimeInterval = 2
+    /// The same for a move back by heading, subheading, page, or bookmark,
+    /// longer because the listener first hears where they are. A guess too:
+    /// about the three seconds of an audio player's Previous button, and time
+    /// for a name.
+    nonisolated static let headingMoveBackWindow: TimeInterval = 5
+    /// How far past a heading's or a page's start, in UTF-16 units, the place
+    /// being read still counts as at it, so that a move back goes to the one
+    /// before: half a second of speech, or a second of an audiobook.
+    nonisolated static let moveBackGraceZone = 10
 
     /// Open a reader for `book` and start loading its content.
     ///

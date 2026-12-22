@@ -87,6 +87,10 @@ final class PhoneReaderWordingTests: XCTestCase {
         XCTAssertEqual(PhoneReaderWording.sentence(in: text, from: 54), "Precisely")
         // A place in the middle of a sentence gives the rest of it.
         XCTAssertEqual(PhoneReaderWording.sentence(in: text, from: 8), "Ishmael.")
+        // One on the space after a sentence gives the next, which Play speaks first.
+        XCTAssertEqual(PhoneReaderWording.sentence(in: text, from: 16), "Some years ago, never mind how long.")
+        // A heading without a full stop is a sentence of its own (B158).
+        XCTAssertEqual(PhoneReaderWording.sentence(in: "Loomings\n\nCall me Ishmael.", from: 0), "Loomings")
     }
 
     /// Nothing at or past the end, nor only whitespace, gives a sentence.
