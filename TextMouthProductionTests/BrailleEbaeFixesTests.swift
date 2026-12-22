@@ -133,17 +133,60 @@ final class BrailleEbaeFixesTests: XCTestCase {
         try assertUnchanged([("MOV+", "moving"), ("MOV+ IN", "moving in")])
     }
 
-    // MARK: - Initials
+    // MARK: - Marks between letters
 
-    /// A period (⠲) between single letters read "dd"; initials read with
-    /// their periods, each letter a word of its own so that "p" is no "people".
-    func testPeriodsBetweenInitialsAreNotDD() throws {
-        try assertFixed([("P4B4U4H4", "p. b. u. h."), (",L4,A4", "L. A."), ("E4G4", "e. g.")])
+    /// A full stop (⠲) between letters read "dd" in contracted EBAE. It is one in
+    /// initials, before a capital sign or an apostrophe, which "dd" is never beside
+    /// (Instruction Manual for Braille Transcribing, 2009, 8.2a), after a letter
+    /// sign, and after consonants alone.
+    func testAFullStopBetweenLettersIsNotDD() throws {
+        try assertFixed([
+            ("P4B4U4H4", "p.b.u.h."), (",L4,A4", "L.A."), ("E4G41", "e.g.,"), ("#AJ3CJ A4M4", "10:30 a.m."), (",E4G41 NO", "E.g., no"),
+            ("A4S4A4P4", "a.s.a.p."), ("P4O4S4", "p.o.s."), (",PH4,D4", "Ph.D."), (",B4,SC4", "B.Sc."), (",J4,P4,MORGAN", "J.P.Morgan"),
+            (",M4,P4'S", "M.P.'s"), ("#BG SQ4FT4", "27 sq.ft."), ("#G;A4M4", "7a.m."), ("A4M4-P4M4", "a.m.-p.m."), ("7,U4,S4,A47", "(U.S.A.)"),
+        ])
+        // liblouis reads it right between a contraction and a capital "com" or "con".
+        try assertUnchanged([(",(F]4,-M&", "Offer.Command"), (",LI/4,3T5TS", "List.Contents")])
     }
 
-    /// Words that hold "dd" between letters are not initials.
+    /// Words with "dd" between letters are not initials, also when one letter
+    /// and a full stop follow it: "against all odds." had read "o. s.".
     func testDDInsideWordsStays() throws {
-        try assertUnchanged([("A4RESS", "address"), (",A4Y", "Addy"), ("LA4ER", "ladder")])
+        try assertUnchanged([
+            ("A4RESS", "address"), (",A4Y", "Addy"), ("LA4ER", "ladder"), ("AG/ ALL O4S4", "against all odds."), (",HE A4S4", "He adds."),
+            ("AN E4Y4", "an eddy."), ("8,E4Y40", "\"Eddy.\""), (",E4A4", "Edda."), (",I4O4", "Iddo."), ("KI4O4", "kiddo."), ("O4;S4", "oddness."),
+            ("W94OG", "winddog"),
+        ])
+    }
+
+    /// The other marks between letters are the signs for "ea", "bb", "cc",
+    /// and "ff" in contracted EBAE, but for a word with a letter sign, where
+    /// nothing is contracted: "x,y" had read "xeaity".
+    func testMarksAfterALetterSignAreMarks() throws {
+        try assertFixed([(";X1;Y", "x,y"), (";X3;Y", "x:y"), (";A6;B", "a!b")])
+        try assertUnchanged([("T1SE", "tease"), ("RU2+", "rubbing"), ("O3UPY", "occupy"), ("PU6Y", "puffy"), ("/I6;S", "stiffness")])
+        // The "st" of an ordinal and liblouis's "ff" are contractions after one.
+        try assertUnchanged([("#BA;/4--! S", "21st. -- the so"), (";,U@+,,F6D1", "U+FFFD,")])
+    }
+
+    /// Uncontracted EBAE has no "ea" or "gg", and every number has its sign, so
+    /// a mark between letters is always the mark (EBAE, Rule I). liblouis read
+    /// the lowered digit there: "a4m.", "word7s)", "yes1no".
+    func testMarksBetweenLettersInUncontractedBraille() throws {
+        let samples = [
+            ("A4M4", "a.m."), (",U4,S4", "U.S."), (",J4,K4 ,ROWLING", "J.K. Rowling"), (",PH4,D4'S", "Ph.D.'s"), ("#E;A4M4", "5a.m."),
+            ("YES1NO", "yes,no"), (";X2;Y", "x;y"), ("X3Y", "x:y"), ("NO6YES", "no!yes"), ("WHAT8HE", "what?he"), ("WHAT68NO", "what!?no"),
+            ("WORD7S7", "word(s)"), ("U7NI7FORM", "u(ni)form"), ("7UN7HAPPY", "(un)happy"), ("7OLD WORD7S77", "(old word(s))"),
+            ("7OLD WORD7--OLD", "(old word) -- old"), ("7OLD WORD7_/OLD", "(old word)/old"), ("WORD7S7-OLD", "word(s)-old"),
+        ]
+        XCTAssertEqual(try readings(samples.map(\.0), uncontracted).map(\.text), samples.map(\.1))
+        for (braille, print) in samples where !braille.contains(" ") {
+            XCTAssertNotEqual(try read(braille, uncontracted, liblouisAlone: true).text, print, "liblouis alone: \(braille)")
+        }
+        // Computer braille, between ⠸⠬ and ⠸⠱, stays as liblouis reads it, and so
+        // does its "½", whose cells look like marks after the "th" ⠹.
+        let others = ["_+www4old4org_:", "?1/2#1--THE", "7?1/2#7@1", "87?1/2#7--THE"]
+        XCTAssertEqual(try readings(others, uncontracted).map(\.text), try readings(others, uncontracted, liblouisAlone: true).map(\.text))
     }
 
     // MARK: - Still and St.
