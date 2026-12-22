@@ -1638,12 +1638,11 @@ enum FileImportService {
         return try DAISYPackageInventory.ofSource(source)
     }
 
-    /// The name the book's own file `source` is copied into its package
-    /// under: its own name, unless that is the name of the package's text
-    /// cache (`TextMouthPaths.contentMarkdownFileName`), compared without
-    /// regard to case as the Mac's volumes compare names, when it is
-    /// "content (book)" with the source's own extension, spelled as the
-    /// source spells it. Otherwise the cache, written beside the book's
+    /// Most sources keep their names. A name sync takes for a kept copy
+    /// or a variant of the text cache becomes "book" with its extension.
+    /// The cache's exact name, compared without regard to case as the
+    /// Mac's volumes compare names, becomes "content (book)" with the
+    /// source's own extension. Otherwise the cache, written beside the book's
     /// file, would replace it, and with it the exact bytes (line endings,
     /// encoding, anything the reading drops) that Redo Text Extraction or a
     /// re-read in another encoding reads again. The book's record names the
@@ -1654,12 +1653,13 @@ enum FileImportService {
     /// `.ebrl`, so the one extension tells every eBraille book's file
     /// (`BrailleBookReader.isEBraille(_:)`).
     static func stagedFileName(for source: URL, format: BookFormat? = nil) -> String {
-        // Rename only the staged copy. Even a device predating the
-        // source exception must see ordinary content on its next backup.
+        // Rename only the staged copy. Even 0.6.9 and 0.6.10 must see
+        // ordinary content when taking a replacement. Both skip changes
+        // to every content.md.* path, including content.md.edited.txt.
         let staged = format == .braille && BrailleBookReader.isNamedLikeAnEPUB(source)
             ? source.deletingPathExtension().appendingPathExtension(EBraillePackage.fileExtension) : source
         let name = staged.lastPathComponent
-        if PackageFileNames.isKeptCopy(name) {
+        if PackageFileNames.isKeptCopy(name) || PackageFileNames.hasTextCachePrefix(name) {
             return PackageFileNames.isKeptDownload(name) || staged.pathExtension.isEmpty
                 ? "book" : "book." + staged.pathExtension // l10n: no (package file name)
         }

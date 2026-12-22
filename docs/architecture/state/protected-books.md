@@ -84,7 +84,10 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - No content.md, no reading text, no content index in the record, no words around a saved place, no skipped section (its label and ID hold the heading's words), no Edit Text copy, and no write of the book's metadata into its file.
 - Every pass that rebuilds text skips the book silently: the launch re-reads, cache rebuilds, Redo Text Extraction, the metadata refresh, the anchor backfill, and the statistics pass.
   The backstops are `generateReportedCacheContent`, `saveContentAnalysis`, `saveBookInfo(for:contentIndex:)`, and `updateContentIndex`.
-- The sync backup leaves out a protected book's content.md and content index.
+- The sync backup leaves out a protected book's `content.md`, content index and `.editedText.json`.
+  Of the files whose names start with `content.md.`, only [the book's own file](library-sync-store.md#a-book-whose-own-file-has-such-a-name) can go into the backup.
+  If an older backup left that file out, the upgraded device can still send its protected copy after another one removed the password.
+  A device with the plain file keeps it and saves the protected one as a [kept download](library-sync-store.md#a-local-edit-during-a-download).
 - A duplicate is judged by the checksum of the file as it is, so the same book without its password is not a duplicate of it.
 
 ## Removing a password

@@ -32,9 +32,9 @@ After each sync the host records its placeholders as In Cloud (`LibraryViewModel
 `StoreFetch` filters both pointers and manifests so a full download from an older backup cannot install another device's kept files.
 
 ### A book whose own file has such a name
-<!-- id: sync-reserved-content; keys: B135, reservedContent, content.md.edited, isKeptCopy, entriesToKeep, isNamedAsKeptHere; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift -->
+<!-- id: sync-reserved-content; keys: B135, reservedContent, content.md.edited, isKeptCopy, entriesToKeep, isNamedAsKeptHere, B141, cacheNamedSource; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
-Somebody can import a file named like a kept copy, such as `content.md.edited-notes.txt`.
+In an older package the book's own file can have a name like `content.md.edited-notes.txt` that matches the rule for kept copies.
 It is the book, so it travels:
 - a backup gives it the role `content` only when the library's row or the package's record names it (`StoreFetch.sourceName(in:recorded:)`), and throws `FilesAreAway` when the named file isn't in the listing;
 - the manifest's role tells other devices, and the pointer's `reservedContent` keeps that through a file marked away (0.6.9 ignores the key);
@@ -43,6 +43,29 @@ It is the book, so it travels:
 0.6.9 downloads such a file without naming it in its record, and can leave it out of its own manifests.
 An update never reads that as a deletion, and `StorePointer.entriesToKeep(besides:)` keeps the file's digest in every pointer written anew.
 Without the digest an older file would pass for a change made here and go out over a newer one.
+
+TextMouth 0.6.9 and 0.6.10 can take a new manifest without taking a change to `content.md.edited.txt`.
+They can send either a revision or the earlier download as `content` along with an unrelated change.
+When the row or record names such a file as the book's own, a new backup marks it with `cacheNamedSource`.
+If an older writer sends different bytes and this device has checked its copy, `StoreFetch` saves the incoming file as a [kept download](#a-local-edit-during-a-download).
+The next backup restores the checked copy once it is here.
+If the writer leaves the file out, a device that removed its checked copy keeps the digest it needs to fetch the book again.
+Remove Download keeps a checked copy's mark even where the store's manifest came from an older writer and lacks it.
+The only book file a version lists is the book, unless this device knows its replacement.
+A device that never had the file takes it too: an older backup may have left it out while it had a password.
+An older TextMouth leaves a former file beside its replacement and lists both: `readManifest` takes the replacement alone, and later backups leave the former file out.
+A book of several files, such as a DAISY book, keeps a file with such a name.
+
+On upgrade the pointer can name the new manifest but still give the old digest, give the new digest with a zero time for a file missing from an earlier protected backup, or list no book file at all.
+Before uploading, `needsSourceCheck(in:source:)` sends that book through the usual update even when the manifest names agree.
+If the two versions disagree, `StoreUpdatePlan.make` asks whether the local bytes can be an older download (`mayBeOlder`):
+- bytes the store doesn't hold were made here, since no blob is ever deleted, so they stay the book and the manifest's file becomes a kept download;
+- bytes it holds, and any protected file, give way to the manifest's file and become the kept download.
+
+An older backup can also leave a protected source out of its pointer entirely.
+That device can't tell whether another one has removed the password since, so `back(up:)` sends the file without the mark.
+A device with another edition keeps its own, saves the protected file as a kept download and sends its edition back.
+Before installing a change under the same name, both an update and a full fetch save the differing local file as a kept download.
 
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
@@ -74,9 +97,10 @@ Which books go when, in `SyncCenter.backUpBooks`:
 ### A local edit during a download
 <!-- id: store-interrupted-download; keys: kept download, pointer, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreBookStorage.swift -->
 
-`StoreFetch` retains the previous digest until installation.
+`StoreFetch` retains the previous digest until installation except for a [checked source](#a-book-whose-own-file-has-such-a-name), whose new digest lets a retry fetch the right file.
 Matching an older blob in the store alone cannot prove that a file is safe to overwrite.
 An ambiguous match is copied and both digests checked before replacement.
+The digest in the kept download's name lets another update reuse the same copy.
 A local change can remain in place for backup.
 Installation checks ownership again and cannot recreate a package removed during the fetch.
 
@@ -84,8 +108,10 @@ Installation checks ownership again and cannot recreate a package removed during
 <!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
 After a book's first copy its package can change, and the change travels as the book's next version.
-`StoreBackup.travels(_:)` excludes kept copies as well as `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
-So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
+`StoreBackup.travels(_:)` excludes kept copies, `bookInfo.json` (the device's own record), `content.md`, the content index and names beginning with `content.md.`.
+For [the book's own file under such a name](#a-book-whose-own-file-has-such-a-name), the scan checks an older pointer entry against its manifest when the entry exists.
+The book's own files, `descriptions.json` and a transcript travel.
+A change to the text cache or record alone makes no version, so Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
 A book reloaded from the web on a schedule backs up and takes no files (`Book.staysOffSyncBackup`, FR69).
 
@@ -95,6 +121,14 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - `back(up:)` hashes only a file the pointer doesn't vouch for, and when no traveling file differs it names the pointer's manifest and uploads nothing;
 - the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit made during the upload is found next time;
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
+  It drops the entry for a former `content.md.` file missing from that package.
+  The row or record identifies the replacement even when its name and format both change.
+  If a different revision arrives under the old name before the replacement is sent, or without the mark after that, it becomes a kept download and the row keeps naming the replacement.
+  A marked file is the book its writer holds, so it takes an ordinary file's place, which becomes a kept download: the two can have been recorded at the same moment.
+  After the first upload, the pointer can recover the replacement even if an older backup names only the previous file or omits a protected file altogether.
+  When an older backup left a protected file out of the pointer, the file on disk tells the device to download the replacement.
+  A device taking the replacement checks the new file before retiring the old one.
+  It keeps the old file as a download only if its bytes match neither the checked earlier edition nor the replacement.
 
 The baseline and the registers part ways here.
 `SyncEngine.heldContents()` is the content from the baseline: the version this device uploaded or took.
@@ -109,7 +143,7 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 - `syncDidUpdateContent` then sets the row from the content (format, checksum if free, counts, the file's path) and marks a text book's cache outdated when its file or descriptions changed.
 
 When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`); the earlier one's blobs stay in the folder, named by no register.
-`.holdsAnotherVersion` is a package an older TextMouth left: it merged another device's record without the files, so the package holds an older version than the one recorded, which is taken first and never uploaded.
+`.holdsAnotherVersion` asks for an update before backup when an older TextMouth may have taken another device's record without its files.
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->

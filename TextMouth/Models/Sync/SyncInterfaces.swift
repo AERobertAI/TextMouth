@@ -507,6 +507,9 @@ struct StoreManifest: Codable, Equatable, Sendable {
         /// `role` is content, record, or other.
         var path, sha256, blob, role: String
         var size: Int64
+        /// True only for a source named like a text cache (B141). An
+        /// older writer also says "content" but can send stale bytes.
+        var cacheNamedSource: Bool?
     }
     var formatVersion: Int
     var bookID: UUID
@@ -518,10 +521,16 @@ struct StorePointer: Codable, Equatable, Sendable {
     struct File: Codable, Equatable, Sendable {
         var path, sha256: String
         var size, modified: Int64
+        /// False for a file that is away: only the sync folder has it, and a download brings it. True for a file that
+        /// is gone from the package is a deletion made here, which the book's next version uploads (B38).
         var onThisDevice: Bool
         /// Only for a content file with a reserved spelling. The local
         /// record can still name a placeholder during a stopped fetch.
         var reservedContent: Bool?
+        /// True for a confirmed content.md.* source. Nil on old pointers.
+        /// False keeps the digest of a source a peer failed to list, so
+        /// the next backup can restore it without losing the common copy.
+        var cacheNamedSource: Bool?
     }
     var formatVersion: Int
     var storeID, bookID: UUID
