@@ -1641,7 +1641,7 @@ put_number(const widechar *cells, int i, int end, int contracted, cell_list *out
 }
 
 /* What `sign_numbers` has seen of a word since it began, or since its last
-   hyphen, slash, or number. */
+   hyphen, slash, "[", or number. */
 typedef struct {
 	int letters;     /* letters and contractions */
 	int consonants;  /* those of them that are single consonants */
@@ -1653,7 +1653,8 @@ typedef struct {
 static void
 add_to_part(word_part *part, const widechar *cells, int start, int i) {
 	widechar before = i > start ? cells[i - 1] : CELL_BLANK;
-	if (cells[i] == CELL_36 || (cells[i] == CELL_34 && before == CELL_456)) {
+	if (cells[i] == CELL_36 || (cells[i] == CELL_34 && before == CELL_456) ||
+			(cells[i] == CELL_2356 && before == CELL_6)) {
 		memset(part, 0, sizeof *part);
 	} else if (cells[i] == CELL_56 && part->letters == 0) {
 		part->letter_sign = 1;
@@ -1720,26 +1721,68 @@ symbol_beside_number(const widechar *cells, int i, int end, int after_number, in
 }
 
 /* What `sign_numbers` has seen of the numbers in a word: where the last one
-   ended, or -1, and the marks after it, and whether a bracket is open, 2 for
-   one beside a number. */
+   ended, or -1, and the marks after it, and whether a round bracket is open,
+   2 for one beside a number, and a square one. */
 typedef struct {
 	int number_end;
 	int marks_end;
 	int bracket;
+	int square;
 } word_numbers;
+
+/*
+ * Whether the bracket ⠶ at `cells[i]`, after the cell `before`, is a square
+ * one, ⠠⠶ or ⠶⠄ as in "[12]" ⠠⠶⠼⠁⠃⠶⠄, or liblouis's own "{" ⠰⠶, which
+ * liblouis reads right beside a number too; `numbers` keeps whether one is
+ * open. ⠶ is a round bracket before the three dots of an ellipsis, before an
+ * apostrophe where only a round one is open in the word, and before an
+ * apostrophe and a number, "('60s)".
+ */
+static int
+is_square_bracket(const widechar *cells, int i, int end, widechar before, word_numbers *numbers) {
+	int dots = i + 1;
+	if (before == CELL_6) numbers->square = 1;
+	if (before == CELL_6 || before == CELL_56) return 1;
+	while (dots < end && cells[dots] == CELL_3) dots++;
+	if (dots == i + 1 || dots == i + 4 || is_number_at(cells, dots, end)) return 0;
+	if (numbers->bracket && !numbers->square) return 0;
+	numbers->square = 0;
+	return 1;
+}
+
+/*
+ * Whether the bracket ⠶ at `cells[i]`, after a number and with none open in
+ * its word, closes one that an earlier word opened, as in "(in 1847)--the"
+ * ⠶⠔ ⠼⠁⠓⠙⠛⠶⠤⠤⠮. A mark, a slash ⠸⠌, or an asterisk ⠔⠔ follows such a bracket;
+ * a letter, a number, or a sign before them follows one that opens, "3(b)".
+ * "5(before)" ⠼⠑⠶⠆⠋⠶ opens too, though "be" is a semicolon's cell, and so does
+ * "5("a")": letters follow that cell, and then the bracket's pair, or ⠦ is an
+ * opening quotation mark.
+ */
+static int
+closes_earlier_bracket(const widechar *cells, int i, int end) {
+	int k = i + 2;
+	if (k >= end) return 1;
+	if (cells[i + 1] == CELL_35) return cells[k] == CELL_35;
+	if (cells[i + 1] == CELL_456) return cells[k] == CELL_34;
+	if (!is_trailing_mark(cells[i + 1])) return 0;
+	if (cells[i + 1] == CELL_236) return is_trailing_mark(cells[k]);
+	while (k < end && is_upper_sign(cells[k])) k++;
+	return k == i + 2 || k == end || cells[k] != CELL_2356;
+}
 
 /*
  * The mark at `cells[i]`, in the word `cells[start..end)` and beside a number,
  * as a cell of TextMouth's own, where liblouis would read the digit or the
  * letters that the mark's cell also is; 0 for any other cell. `letters` says
  * that letters stand before it.
- * - A bracket ⠶, a 7 or "gg", as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and "H(2)O" (the manual,
- *   14.6 and 17.5a), but for the one that begins a word.
+ * - A round bracket ⠶, a 7 or "gg", as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and "H(2)O" (the
+ *   manual, 14.6 and 17.5a), but for the one that begins a word.
  * - A mark after a number with more of the word after it, a lowered digit, as
  *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right.
  * - A full stop ⠲ between letters and a number, "dd" or a 4: "p.12" (17.5a).
  * - A hyphen ⠤ that begins a number, "com" before "ble": "-5", and the
- *   dollar sign ⠲ after it, a 4: "-$5".
+ *   dollar sign ⠲ after it or after such a bracket, a 4: "-$5", "fee($5)".
  */
 static widechar
 mark_beside_number(const widechar *cells, int start, int i, int end, int letters, word_numbers *numbers) {
@@ -1747,25 +1790,35 @@ mark_beside_number(const widechar *cells, int start, int i, int end, int letters
 	widechar before = i > start ? cells[i - 1] : CELL_BLANK;
 	widechar next = i + 1 < end ? cells[i + 1] : CELL_BLANK;
 	int is_after = i == numbers->marks_end;
-	/* A dollar or pound sign may stand between the mark and the number. */
-	int is_before = is_number_at(cells, next == CELL_256 || next == letter_cell('l') ? i + 2 : i + 1, end);
+	/* A dollar or pound sign or an apostrophe may stand between the mark and the number. */
+	int has_sign = next == CELL_256 || next == letter_cell('l') || next == CELL_3;
+	int is_before = is_number_at(cells, has_sign ? i + 2 : i + 1, end);
 	int is_last = only_trailing_marks(cells, i + 1, end);
 	if (mark == CELL_2356) {
 		int open = numbers->bracket;
-		int closes = open && (is_last || next == CELL_36);
-		int is_beside = is_before || is_after || (open && next == mark) || (closes && open == 2) ||
+		int closes, is_beside;
+		if (is_square_bracket(cells, i, end, before, numbers)) return 0;
+		/* Before the word's first letter or number a second one opens too. */
+		if (open && !letters && numbers->marks_end < 0) return 0;
+		if (!open && is_after) open = closes_earlier_bracket(cells, i, end);
+		closes = open && (is_last || next == CELL_36);
+		is_beside = is_before || is_after || (open && next == mark) || (closes && open == 2) ||
 				(before == CELL_36 && numbers->number_end >= 0);
 		/* Any other among letters is "gg". */
 		if (letters && !is_beside && !closes) return 0;
-		is_beside = is_beside && i > start && !is_last;
+		/* liblouis reads the word's first bracket right, but for ⠶⠄, its "]". */
+		is_beside = is_beside && (i > start || next == CELL_3) && !is_last;
 		numbers->bracket = open ? 0 : is_beside ? 2 : 1;
 		return is_beside ? (open ? CELL_WITH : CELL_OF) | OWN_DOTS : 0;
 	}
 	if (mark == CELL_36) return is_before && !is_after && !letters && before != mark ? mark | OWN_DOTS : 0;
-	if (mark == CELL_256 && before == CELL_36 && is_before) return CELL(D1 | D2 | D4 | D6) | OWN_DOTS;
+	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))
+		return CELL(D1 | D2 | D4 | D6) | OWN_DOTS;
 	if (!is_trailing_mark(mark) || mark == CELL_3 || is_last) return 0;
-	/* After letters the dollar sign is ⠈⠲ ("US$5", 13.1e). */
-	return is_after || (mark == CELL_256 && is_before && letters && before != CELL_4) ? mark | OWN_DOTS : 0;
+	/* Right after letters ⠲ is a full stop: the dollar sign there is ⠈⠲
+	   ("US$5", 13.1e), and after another mark it is ⠲ ("fee[$5]"). */
+	if (mark == CELL_256 && is_before && letters && before != CELL_4 && !is_trailing_mark(before)) is_after = 1;
+	return is_after ? mark | OWN_DOTS : 0;
 }
 
 /*
@@ -1793,7 +1846,7 @@ spells_capitals(const widechar *cells, int i, int end) {
 static void
 sign_numbers(const widechar *cells, int start, int end, int n, int contracted, cell_list *out) {
 	word_part part = {0, 0, 0, 0};
-	word_numbers numbers = {-1, -1, 0};
+	word_numbers numbers = {-1, -1, 0, 0};
 	int i = start;
 	(void)n;
 	while (i < end) {

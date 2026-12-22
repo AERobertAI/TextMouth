@@ -363,6 +363,36 @@ final class BrailleEbaeFixesTests: XCTestCase {
         )
     }
 
+    /// A bracket after a number closes the one an earlier word opened,
+    /// whatever follows it: "(old 1847) -- old" had read "1847( -- old". One
+    /// that opens before the word's first number or letter doesn't close
+    /// another, and ⠶⠄ is no "]" before a decade.
+    func testABracketAfterANumberClosesAnEarlierWords() throws {
+        let samples = [
+            ("7OLD #AHDG7--OLD", "(old 1847) -- old"), ("7OLD #AHDG7-OLD", "(old 1847)-old"), ("7OLD #AHDG71--OLD", "(old 1847), -- old"),
+            ("7OLD #AHDG78--OLD", "(old 1847)? -- old"), ("7OLD #AHDG7'''OLD", "(old 1847). . .old"), ("7OLD #AHDG7_/OLD", "(old 1847)/old"),
+            ("7OLD #E799", "(old 5)*"), ("7OLD #DG7#A77--OLD", "(old 47(1)) -- old"), ("77#E7-OLD", "((5)-old"), ("787#JBJ7", "(\"(020)"),
+            ("7'#FJ;S OLD7", "('60s old)"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// Square brackets beside a number, a note's mark or a year, are read as
+    /// liblouis reads them, "[12]" and not "(12]", with round ones inside and
+    /// around them; and the dollar sign after a bracket is no full stop.
+    func testSquareBracketsAndDollarsBesideANumber() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["[12]", "old[4]", "[1960] old", "[6]old", "old[6]old", "(old[6])", "old[$5]", "\"($5)\""], table, alone: true)
+            let samples = [
+                (",7OLD #F7'--OLD", "[old 6] -- old"), (",7#DG7#A77'", "[47(1)]"), (",77#E77'--OLD", "[(5)] -- old"), ("OLD74#E7", "old($5)"),
+                ("7#A7,7#B7'", "(1)[2]"),
+            ]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
     /// A word may follow a number and a slash, as it may follow a hyphen: only
     /// what `reads_as_number` takes for one is a number there.
     func testAWordAfterANumbersSlashStaysAWord() throws {
