@@ -91,7 +91,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
 In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule VII.28.a), and liblouis writes numbers so but reads the digits after a mark as letters: 4,500.25 came back "4,ejj.be" (B147).
 
 - `sign_numbers` rewrites each word's cells before liblouis reads them, in contracted and uncontracted EBAE: the number sign again after each mark, and the mark itself as a cell of TextMouth's own, its dots with dots 7 and 8 (`OWN_CELLS`).
-  liblouis gives such a cell back as its dots ("\278/"), and `place_own_cells` puts the mark in that notation's place.
+  Such a cell comes back from liblouis as its dots ("\278/"), and `place_own_cells` puts the mark in that notation's place.
 - After a hyphen or a slash a word is told from a number by the letter sign the rules ask for, and by its cells: "40-acre", "$20/hour".
 - In contracted EBAE ⠼ is "ble" too: `is_number_after_letters` takes it for a number sign after a letter sign, after consonants alone ("MP3"), and where nothing but a number follows, unless the word ends in "bled", "bledness", or "blebee".
 - `symbol_beside_number` reads the signs of money and of inches, which are letters in braille; `mark_beside_number` reads the brackets and marks beside a number, which are digits or contractions too ("47(1)", "-5"); and two numbers with nothing between them are a chapter and its verse ("6:9").
