@@ -1038,7 +1038,7 @@ extension LibraryViewModel {
     /// DAISY book's audio was taken from, the only copy of the book's text;
     /// when the preference would have deleted either or asked, the reader
     /// is told once that it was kept and why (`originalKeptNotice`), as a
-    /// book with parts left out is told.
+    /// book with chapters left out is told.
     func completeSingleImportedBook(
         _ imported: ImportedBook,
         originalURL: URL,
@@ -1079,7 +1079,7 @@ extension LibraryViewModel {
     }
 
     /// What an import of `imported` tells the reader once: its warning when
-    /// it left part of the book out, or, when the "After Importing a Book"
+    /// it left chapters or pages out, or, when the "After Importing a Book"
     /// preference applies to `request` and would have deleted or asked about
     /// an original that may not be deleted (an RTFD's, or the archive a
     /// DAISY book's audio was taken from), that the original was kept and
@@ -1093,8 +1093,8 @@ extension LibraryViewModel {
     }
 
     /// Publish a batch result while retaining an archive that still contains
-    /// failed or unimported content, a book imported without all it
-    /// holds, or books a cancel left unimported (`ZipImportResult
+    /// failed or unimported content, a book imported without some of its
+    /// chapters, or books a cancel left unimported (`ZipImportResult
     /// .keepsOriginal`). This also covers empty/duplicate-only ZIPs.
     ///
     /// The batch's questions, whether to delete the archive and whether to
