@@ -90,6 +90,7 @@ The reading list's books are kept too, while Keep the reading list's books on th
 <!-- id: iphone-books-downloads; keys: In Cloud, download on open, Wi-Fi, cellular, Low Data Mode, iCloud Backup; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 The Mac's books arrive as rows saying In Cloud, as soon as their copies have uploaded; opening one fetches its files, and shows the download view with Cancel and Try Again.
+A text book that was on this iPhone before opens without a connection too, from the text TextMouth saved (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
 After each sync, kept books download by themselves, one at a time, only on Wi-Fi with Low Data Mode off, and only as far as the free space less 1 GB allows.
 On cellular data nothing downloads unasked; a book you open downloads, and a download that stalls for 60 seconds says "iCloud Drive stopped sending this book's files.
 If iCloud Drive can't use cellular data, connect to Wi-Fi."
