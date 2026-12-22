@@ -92,13 +92,14 @@ Its location, and moving it.
   - and otherwise removes the folder and logs MIGRATION_STAGING_REMOVED, or keeps the entry and logs MIGRATION_STAGING_LEFT when the removal fails.
 
 ### Use This Library
-<!-- id: use-this-library; keys: switch library, Choose Another Library, relaunch, open existing library; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/TextMouthPaths.swift -->
+<!-- id: use-this-library; keys: switch library, Choose Another Library, relaunch, open existing library; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Models/LibraryComparison.swift -->
 
 - Use This Library (useLibraryReturningOutcome(at:relaunching:)) moves nothing but holds the storage work itself (StorageHoldReason.switchingLibraries, "TextMouth is switching to another library and opening again on it.").
   So a move, a rebuild, or a folder edit under way refuses it with the StorageBusyError naming that operation, and nothing starts one while the switch runs.
   It writes pending saves, refuses while changes can't be saved unless the library is unavailable, records the folder for the next launch with TextMouthPaths.setCustomRoot (nil for the default location), and has TextMouthRelauncher open a new instance of TextMouth and quit this one.
   A process hosting tests never opens again.
   Before the confirmation, Storage settings runs the comparison of Compare Libraries for at most 60 seconds, which Stop Comparing (a cancel flag) ends, and the confirmation says which copy is newer (StorageWording.copyOfCurrentLibrarySentence(_:), LibraryComparisonWording.newerCopySentence).
+  The comparison (`LibraryComparison`) takes two places saved at the same time for one reading when both have [their words](package-records-places-and-files.md#saved-places-text-anchors), as the sync does, and a bookmark's numbers count only without its words (B197).
 
 ### How a move is observed
 <!-- id: how-move-observed; keys: progress sheet, move progress, Move cancelled, quit during move, status line; src: TextMouth/ViewModels/DataDirectoryMoveProgress.swift, TextMouth/Views/Library/DataDirectoryMoveSheet.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/InterfaceTextOverrides.swift -->
@@ -130,7 +131,7 @@ Its location, and moving it.
   `openLibraryIfItIsBack` checks again on activation to avoid treating protected files as missing.
   A custom one must be a readable folder holding this library: an identity marker naming the identity this Mac expects or, for a library given none yet, a library index.
   When its path is missing, its bookmark may find the library under another path, never in a Trash, which then becomes the data directory.
-  The library index, the identity marker, the Feeds folder, and each feed's folder and index (DataDirectoryCheck.assessLibrary(in:itemStatus:), through feedIndexFiles(in:), FR11), when only in the cloud, are asked of the sync service.
+  The library index, the identity marker, the Feeds folder, and each feed's folder and index (DataDirectoryCheck.assessLibrary(in:itemStatus:pending:), through feedIndexFiles(in:), FR11), when only in the cloud, are asked of the sync service.
   And the library stays unavailable (notDownloaded, whose explanation names the library index whichever it was) until a later check finds them on this Mac.
 - The fetch from the cloud: when the check, through runNamingPending, names files only in the cloud, LibraryViewModel+LibraryFetch reads them off the main thread with downloads allowed (LibraryFileFetcher, to each file's end, at most eight at once, a folder listed one level).
   It then checks again, up to six passes.
