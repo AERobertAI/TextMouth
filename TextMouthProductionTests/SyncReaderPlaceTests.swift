@@ -128,6 +128,35 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(reader.currentCharacterOffset, 500)
     }
 
+    /// Offsets count UTF-16 units. A place near the end of a Hindi chapter,
+    /// where a consonant and its vowel sign are two units and one character,
+    /// is within the text and stays as saved.
+    func testAPlaceNearTheEndOfAHindiChapterIsKept() {
+        let chapter = String(repeating: "कि ", count: 200)
+        let (reader, library, book) = makeReader(showing: [chapter, chapter])
+        library.syncedReadingStates.send(
+            SyncedReadingState(bookID: book.id, state: state(of: book, offset: 510, savedAfter: 60), device: "iPhone")
+        )
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.currentCharacterOffset, 510)
+    }
+
+    /// A book finished here and begun again on another device rests finished
+    /// no longer: a skip back from the synced place would else start to play.
+    /// One finished there rests finished here.
+    func testABookRestsFinishedOnlyWhereTheSyncedPlaceIsItsEnd() {
+        let (reader, library, book) = makeReader()
+        reader.hasFinishedBook = true
+        library.syncedReadingStates.send(
+            SyncedReadingState(bookID: book.id, state: state(of: book, offset: 200, savedAfter: 60), device: "iPhone")
+        )
+        XCTAssertFalse(reader.hasFinishedBook)
+        library.syncedReadingStates.send(
+            SyncedReadingState(bookID: book.id, state: state(of: book, offset: 500, savedAfter: 120), device: "iPhone")
+        )
+        XCTAssertTrue(reader.hasFinishedBook)
+    }
+
     /// A paused reader is never moved either: a pause leaves the speech where
     /// it is, and a place saved elsewhere does not pull it away.
     func testAPausedReaderIsNeverMoved() {

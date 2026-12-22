@@ -1893,12 +1893,7 @@ final class ReaderViewModel: ObservableObject {
         // `openingPlace(of:savedGlobalOffset:in:)`). A place saved with its
         // words was found by them first (above); this clamp takes the places
         // saved without words, which nothing can find without the old text.
-        let saved = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        let opening = Self.openingPlace(of: saved, savedGlobalOffset: savedGlobalOffset(of: saved), in: parsed)
-        if opening != saved {
-            currentChapterIndex = opening.chapter
-            currentCharacterOffset = opening.offset
-        }
+        holdOpenedPlace(within: parsed)
         // The place the book opened at keeps its date until the cursor
         // moves, the load's own save below included (risk 2). A later load
         // keeps the place and date of this reader's last save.

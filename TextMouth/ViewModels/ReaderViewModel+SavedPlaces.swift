@@ -164,11 +164,11 @@ extension ReaderViewModel {
         let before = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
         takeNewerRecordedState(synced.state)
         takeMovedPlaces(MovedPlaces(bookID: book.id, original: saved, moved: here, snapshot: nil))
-        // The place is within the text this reader shows, as a move of the
-        // cursor keeps it.
-        if let chapters = content?.chapters, !chapters.isEmpty {
-            currentChapterIndex = min(max(currentChapterIndex, 0), chapters.count - 1)
-            currentCharacterOffset = min(max(currentCharacterOffset, 0), chapters[currentChapterIndex].text.count)
+        // As at a load, the place is held within the text, and the book rests
+        // finished only at its end.
+        if let content {
+            holdOpenedPlace(within: content)
+            hasFinishedBook = cursorRestsAtEnd
         }
         // The place was saved elsewhere, at its own date: closing the book or
         // quitting finds the cursor where it was saved and keeps that date,
@@ -313,6 +313,16 @@ extension ReaderViewModel {
             chapterCount: chapters.count,
             bookLength: content.totalCharacterCount
         ) { chapters[$0].text.utf16Length }
+    }
+
+    /// Holds the cursor, at a place just taken from the book's saved state,
+    /// within `content` (`openingPlace(of:savedGlobalOffset:in:)`).
+    func holdOpenedPlace(within content: DocumentContent) {
+        let saved = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        let opening = Self.openingPlace(of: saved, savedGlobalOffset: savedGlobalOffset(of: saved), in: content)
+        guard opening != saved else { return }
+        currentChapterIndex = opening.chapter
+        currentCharacterOffset = opening.offset
     }
 
     /// The offset in the whole book of the place this reader opened its
