@@ -178,6 +178,20 @@ enum VoiceOverAnnouncer {
         }
     }
 
+    /// Says `message` from `window`, what a command came to that closed a
+    /// book's reader, as the iPhone's do (B192). The reader's screen may be
+    /// leaving, and VoiceOver's landing on the one under it would cut off
+    /// words said at once, so they wait as after a sheet. Over another book
+    /// that plays, where a result that waits says nothing, they are said at
+    /// once.
+    static func announceAfterReaderCloses(_ message: String, from window: PlatformWindow?) {
+        if audioIsBusy {
+            announce(message, from: window)
+        } else {
+            announceAfterSheetCloses(message, from: window)
+        }
+    }
+
     /// The app's poster. It requests the announcement from `window`, falling
     /// back to the key window and then the main window, and does nothing when
     /// the app has no window to post from.

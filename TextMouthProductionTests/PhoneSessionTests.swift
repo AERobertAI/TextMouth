@@ -310,6 +310,32 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertNil(pair.session.listeningReader)
     }
 
+    /// Remove Download of the book that plays proves its copy while it plays on, then closes its reader and takes its files
+    /// (B192). The removal is the app's own, which asks the library from inside its storage work. The other open book stays
+    /// open.
+    func testRemoveDownloadClosesTheReaderOfThePlayingBook() throws {
+        let pair = try makePlayingPair("PhoneRemoveDownload")
+        let library = pair.world.library
+        let backedUp = try BackedUpBooks(self, label: "Phone", packages: [pair.firstBook.id: pair.firstBook.tmbDirectory])
+        library.cloudCommands = backedUp.commands
+        let saidBefore = VoiceOverAnnouncer.recordedAnnouncements.count
+        let result = LibraryCloudWording.removalFinished(removed: [pair.firstBook.title], refused: [], provider: .iCloudDrive)
+        var refusal: LibraryCloudRefusal?
+        Task { refusal = await library.cloudCommands.removeDownloads(of: [pair.firstBook], in: library, from: nil) }
+
+        XCTAssertTrue(
+            eventually(within: 30) {
+                refusal != nil || VoiceOverAnnouncer.recordedAnnouncements.dropFirst(saidBefore).contains { $0.message == result }
+            },
+            "Remove Download never said what came of it"
+        )
+        XCTAssertNil(refusal, refusal?.message ?? "")
+        XCTAssertTrue(pair.first.hasClosed, "The book whose files went plays on")
+        XCTAssertEqual(backedUp.states.state(of: pair.firstBook.id), .inCloud)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pair.firstBook.filePath))
+        XCTAssertFalse(pair.second.hasClosed, "The other open book closed with it")
+    }
+
     // MARK: - Engaging
 
     /// A mistaken double-tap on a row leaves the book as it was: still "New",

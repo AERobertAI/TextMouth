@@ -1489,9 +1489,12 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(offered.map { $0.books.map(\.id) }, [
             [away.id, failed.id], [whole.id], [away.id, whole.id, waiting.id, episode.id], [busy.id, failed.id],
         ])
+        // An open book has it only where the command closes the reader itself, as on the iPhone (B192).
         library.audioEditActivity.setOpenInReader(whole.id, true)
         defer { library.audioEditActivity.setOpenInReader(whole.id, false) }
         XCTAssertFalse(commands.syncedSelectionCommands(for: books, in: library).contains { $0.kind == .removeDownload })
+        library.closesReaders = true
+        XCTAssertTrue(commands.syncedSelectionCommands(for: books, in: library).contains { $0.kind == .removeDownload })
     }
 
     /// A menu cannot follow a moving target. Swap both the keep and
@@ -1544,24 +1547,11 @@ extension PhoneLibraryEditTests {
         onlyHere.filePath = local.appendingPathComponent("book.txt").path
         let original = Data("Only copy".utf8)
         try original.write(to: onlyHere.bookFileURL)
-        let drive = SyncTestDrive(root: try makeSandboxDirectory("Edit sync folder"))
-        let sync = SyncFolder(root: drive.root, access: drive)
-        let staging = try makeSandboxDirectory("Edit sync staging")
-        let storeID = UUID()
-        let backup = StoreBackup(folder: sync, storeID: storeID, staging: staging)
-        _ = try backup.back(up: backed.packageDirectory(inDataDirectory: store.root), bookID: backed.id)
-        let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }, remover: { package, allowed in
-            let removal = StoreRemoval(folder: sync, storeID: storeID, staging: staging, finalCheck: FreeingCheck.current)
-            _ = try await removal.removeDownload(of: package.url, bookID: package.bookID, mayDownload: allowed)
-        })
-        let states = BookCloudStates()
-        states.setSyncIsOn(true)
-        let freed = BooksFreedOnPurpose(store: makeSandboxedPreferences("Edit sync removals"))
-        let library = PhoneLibraryFixture.model(books: [onlyHere, backed], folders: [folder])
-        library.cloudCommands = LibraryCloudCommands(
-            states: states, kept: KeptBooks(file: nil), storage: { storage }, refreshAfterRemoval: {},
-            booksChoice: { .openedOrKept }, pathIsCostly: { false }, freedOnPurpose: { freed }
+        let backedUp = try BackedUpBooks(
+            self, label: "Edit", packages: [backed.id: backed.packageDirectory(inDataDirectory: store.root)]
         )
+        let library = PhoneLibraryFixture.model(books: [onlyHere, backed], folders: [folder])
+        library.cloudCommands = backedUp.commands
         let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .folders, folderPath: folder.fullPath))
         rows.toggleEditing()
         rows.selectAll(try XCTUnwrap(rows.editBar))
@@ -1577,10 +1567,10 @@ extension PhoneLibraryEditTests {
         let refused = await library.cloudCommands.perform(command, in: library, from: nil)
         rows.rebuild()
         XCTAssertEqual(try Data(contentsOf: onlyHere.bookFileURL), original)
-        XCTAssertFalse(freed.isHeld(onlyHere))
-        XCTAssertTrue(freed.isHeld(backed))
+        XCTAssertFalse(backedUp.freed.isHeld(onlyHere))
+        XCTAssertTrue(backedUp.freed.isHeld(backed))
         XCTAssertFalse(FileManager.default.fileExists(atPath: backed.filePath))
-        XCTAssertEqual(states.state(of: backed.id), .inCloud)
+        XCTAssertEqual(backedUp.states.state(of: backed.id), .inCloud)
         XCTAssertEqual(rows.editSelection, [onlyHere.id, backed.id])
         XCTAssertEqual(refused?.message, LibraryCloudWording.removalFinished(
             removed: [backed.title], refused: [(onlyHere.title, BookCloudError.syncRemoval(.notBackedUp).explanation(in: .iCloudDrive))],

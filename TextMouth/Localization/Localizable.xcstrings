@@ -283934,7 +283934,7 @@
       }
     },
     "feedBookUse.replacingIt" : {
-      "comment" : "What the listener tried, inside the sentence that says why Replace Existing waits: \"is being transcribed, and replacing it now would lose the transcript\". \"It\" is the book, the library's copy. Written as a phrase that can follow \"and\" and start a clause.",
+      "comment" : "What the listener tried, inside the sentence that says why Replace Existing or Reload from Web waits: \"is being transcribed, and replacing it now would lose the transcript\". \"It\" is the book, the library's copy. Written as a phrase that can follow \"and\" and start a clause.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -683198,7 +683198,7 @@
       }
     },
     "removal.playbackStops" : {
-      "comment" : "Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. %@ is the title of the one that is playing.",
+      "comment" : "Last sentence of the iPhone's question before books, podcast episodes, or a whole podcast feed are deleted, while one of them is playing: deleting it stops the playback. Also the last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

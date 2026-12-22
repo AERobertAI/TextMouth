@@ -597,10 +597,13 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     }
 
     /// An audiobook open in a reader still waits: its reader plays the file
-    /// a reload would replace.
+    /// a reload would replace. On the iPhone, which closes the reader itself
+    /// (B192), only a scheduled reload waits for it, and the listener's for
+    /// an export.
     func testAnOpenAudiobookStillWaits() throws {
         var source = WebSource(address: WebTestPages.address)
         source.digest = "abc"
+        source.reloadHours = 6
         let audio = Book(
             title: "Harbour Sounds", format: .audio, filePath: "/Users/reader/Harbour Sounds.mp3", md5Hash: "audio-fixture",
             tmbDirectoryName: "Harbour Sounds.tmb", webSource: source
@@ -608,9 +611,22 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         let model = makeModel(with: [audio])
         XCTAssertFalse(audio.reloadsInPlace)
         XCTAssertNil(model.webReloadRefusal(of: audio))
+        let scheduler = makeScheduler()
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [audio.id])
         model.registerOpenBook(audio.id)
         defer { model.unregisterOpenBook(audio.id) }
         XCTAssertNotNil(model.webReloadRefusal(of: audio), "an audiobook open in a reader was let through")
+
+        model.closesReaders = true
+        XCTAssertNil(model.webReloadRefusal(of: audio))
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value), [], "a scheduled reload would close the reader")
+        BookExportModel.noteExportStarted([audio.id])
+        defer { BookExportModel.noteExportEnded([audio.id]) }
+        XCTAssertEqual(
+            model.webReloadRefusal(of: audio),
+            "“Harbour Sounds” is being exported, and replacing it now would stop the export. "
+                + "Wait until the export ends, then try again."
+        )
     }
 
     // MARK: - A Book Another Device Schedules

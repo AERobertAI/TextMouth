@@ -641,7 +641,8 @@ final class LibraryCloudCommands {
 
     /// Edit Mode on a synced phone uses the Mac's subsets and order. Keep
     /// the full count for a mixed removal so its single report can explain
-    /// what stayed. Omit it if every candidate is already known to be held.
+    /// what stayed. Omit it if every candidate is already known to be held,
+    /// as an open book is only where nothing closes its reader (B192).
     func syncedSelectionCommands(for books: [Book], in library: LibraryViewModel) -> [LibraryCloudCommand] {
         guard states.syncIsOn, !books.isEmpty else { return [] }
         let offered = LibraryCloudCommand.commands(
@@ -658,6 +659,7 @@ final class LibraryCloudCommands {
                 let listed = Set(library.readingList.bookIDs)
                 return command.books.contains {
                     !booksBeingRemoved.contains($0.id) && !isHeldByTheLibrary($0, in: library, listed: listed)
+                        && (library.closesReaders || !library.isBookOpenNow($0.id))
                 }
             case .keepOnThisMac, .stopKeepingOnThisMac, .showInFinder:
                 return false
@@ -992,23 +994,28 @@ final class LibraryCloudCommands {
     /// The library's last word before a removal writes its pointer (`FreeingCheck`), asked on the main actor inside
     /// the removal's storage work, with the package about to change: the book is still in the library, and that
     /// package is still its own (a book moved to another folder meanwhile is not freed from its old place); nothing
-    /// protects it now; sync is on and the library may change; no reader has it open; and, for a sweep, the book is
-    /// still due (`stillDue`).
+    /// protects it now; sync is on and the library may change; for a sweep, the book is still due (`stillDue`); and no
+    /// reader has it open.
+    ///
+    /// With `closingReader`, for a person's command on the iPhone, the book's reader is closed here, its place saved
+    /// (B192): once nothing else says no, so that a book that stays plays on. A sweep never closes one.
     ///
     /// A yes holds the book busy at once, in the same step, until its row says what came of the removal
     /// (`beginFreeing`, `endFreeing`): nothing the look asked about can begin between its answer and the files' going.
     private func finalCheck(
         for bookID: UUID,
         in library: LibraryViewModel,
+        closingReader: Bool = false,
         protecting isProtected: @escaping @MainActor @Sendable (Book) -> Bool,
         stillDue: (@MainActor @Sendable (Book) -> Bool)? = nil
     ) -> @MainActor @Sendable (URL) -> Bool {
         { [weak self, weak library] package in
             guard let self, let library, let book = library.bookByID(bookID) else { return false }
             guard BookPackage(book).url.standardizedFileURL.path == package.standardizedFileURL.path else { return false }
-            guard self.states.syncIsOn, library.maySyncNow, !library.isBookOpenNow(bookID) else { return false }
-            guard !isProtected(book) else { return false }
+            guard self.states.syncIsOn, library.maySyncNow, !isProtected(book) else { return false }
             if let stillDue, !stillDue(book) { return false }
+            if closingReader { library.readerCloser(bookID) }
+            guard !library.isBookOpenNow(bookID) else { return false }
             self.beginFreeing(bookID, in: library)
             return true
         }
@@ -1502,6 +1509,12 @@ final class LibraryCloudCommands {
     /// so nothing asks first. The removals read and change files, so they
     /// run off the main thread.
     ///
+    /// On the iPhone, where a played book stays open behind the Library, a
+    /// book open as the command is given is not refused for it: its reader
+    /// closes right before its files go, its place saved (`finalCheck`,
+    /// B192). One at work is refused at once, and so is every book whose
+    /// copy isn't proven, their readers left as they are.
+    ///
     /// A refusal is said once, by its alert, with nothing announced besides:
     /// VoiceOver reads an alert as it appears, so the same words announced
     /// too would be heard twice, or cut off as the alert takes its focus
@@ -1523,14 +1536,18 @@ final class LibraryCloudCommands {
         let provider = states.libraryLocation.provider ?? (states.syncIsOn ? .iCloudDrive : nil)
         let storage = storage()
         let syncIsOn = states.syncIsOn
+        // The books whose readers the last look closes: those open now. One
+        // the listener opens while its copy is checked stays, with its files.
+        // Only a synced library's storage asks for the last look.
+        let closing = syncIsOn && library.closesReaders ? library.openBookIDsNow.intersection(targetIDs) : []
         // Each book's package, or why its download stays without asking the
         // storage: the book is open in a reader, in use, or kept.
         let requests = targets.map { book -> Result<BookPackage, BookCloudError> in
-            if library.isBookOpenNow(book.id) { return .failure(.bookIsOpen) }
+            if library.isBookOpenNow(book.id), !closing.contains(book.id) { return .failure(.bookIsOpen) }
             // In a synced library a book being exported, transcribed, edited,
             // or fetched keeps its files too, and a book kept on all devices.
             if syncIsOn {
-                if library.isBookBusyForSync(book.id) { return .failure(.bookInUse) }
+                if library.isBookAtWork(book.id) { return .failure(.bookInUse) }
                 if kept.isKeptOnAllDevices(book.id) { return .failure(.keptOnAllDevices) }
             }
             // Both reasons are named at once, so the advice never leads to a
@@ -1552,7 +1569,11 @@ final class LibraryCloudCommands {
         // then it says the book waits for Wi-Fi. Each book is looked at again, with its protections, right before its
         // files go (`FreeingCheck`).
         let mayDownload = !pathIsCostly()
-        let lastLooks = targets.map { finalCheck(for: $0.id, in: library, protecting: { [weak self] book in self?.isHeldByTheLibrary(book, in: library) ?? true }) }
+        let lastLooks = targets.map {
+            finalCheck(for: $0.id, in: library, closingReader: closing.contains($0.id), protecting: { [weak self] book in
+                self?.isHeldByTheLibrary(book, in: library) ?? true
+            })
+        }
         // A proof that takes a while says it is working, once.
         let working = syncIsOn ? Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
@@ -1611,7 +1632,12 @@ final class LibraryCloudCommands {
         }
         // Under "All books" the result says the book is not downloaded again until it is opened.
         let keepsEveryBook = syncIsOn && booksChoice() == .allBooks
-        VoiceOverAnnouncer.announce(keepsEveryBook ? SentenceWording.joined([message, SyncWording.removedDownloadsAgainOnOpening]) : message, from: window)
+        let result = keepsEveryBook ? SentenceWording.joined([message, SyncWording.removedDownloadsAgainOnOpening]) : message
+        if closing.isEmpty {
+            VoiceOverAnnouncer.announce(result, from: window)
+        } else {
+            VoiceOverAnnouncer.announceAfterReaderCloses(result, from: window)
+        }
         return nil
     }
 
@@ -1640,9 +1666,10 @@ final class LibraryCloudCommands {
     }
 
     /// Whether the library holds `book` now, so that its download is not removed: it is kept (by the listener, the
-    /// reading list, or on all devices), on the reading list, open, in use, or downloading.
+    /// reading list, or on all devices), on the reading list, at work, or downloading. A reader that has it open is
+    /// asked about apart, since the iPhone closes it (`finalCheck`).
     private func isHeldByTheLibrary(_ book: Book, in library: LibraryViewModel, listed: Set<UUID>? = nil) -> Bool {
-        library.isBookBusyForSync(book.id)
+        library.isBookAtWork(book.id)
             || kept.isKept(book.id)
             || (listed?.contains(book.id) ?? library.library.readingList.contains(book.id))
             || booksDownloading.contains(book.id)

@@ -195,10 +195,12 @@ final class PhoneSession: ObservableObject {
         }
         // A book about to be deleted closes first, whichever screen it is
         // deleted from: its row in the Library, its folder's Delete
-        // Everything, or Settings' Find Duplicate Books.
+        // Everything, or Settings' Find Duplicate Books. So does one whose
+        // download is removed, or that another copy replaces (B192).
         library.readerCloser = { [weak self] bookID in
             self?.closeBook(id: bookID)
         }
+        library.closesReaders = true
         // The question before that deletion says that the book stops playing.
         library.playingBookID = { [weak self] in self?.playingBookID }
         booksAskedForSubscription = Self.booksAskedFor(on: notificationCenter)

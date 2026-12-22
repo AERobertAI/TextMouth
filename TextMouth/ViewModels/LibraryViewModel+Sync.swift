@@ -299,6 +299,14 @@ extension LibraryViewModel: SyncLibraryHost {
         VoiceCatalog.shared.isLoaded ? Set(VoiceCatalog.shared.voices.map(\.identifier)) : nil
     }
 
+    /// Whether work holds the book `id` now, an open reader aside: a
+    /// transcription or an export of it, an Edit Text session, or whatever
+    /// writes its package. The listener's Remove Download, which closes the
+    /// reader itself on the iPhone, asks this before it does (B192).
+    func isBookAtWork(_ id: UUID) -> Bool {
+        feedBookWork(on: id) != nil || textEditSessions.isEditing(id) || isPackageBeingWritten(id)
+    }
+
     /// Whether the book `id` is busy now, so a removal waits: open in a
     /// reader (the synchronous truth, not the published set that follows a
     /// turn later), its audio being edited, being edited with Edit Text, in
@@ -306,10 +314,15 @@ extension LibraryViewModel: SyncLibraryHost {
     /// having its download taken off this device (`booksBeingFreed`), or
     /// having its audio converted (`oggConversion`).
     func isBookBusyForSync(_ id: UUID) -> Bool {
-        if isBookOpenNow(id) || audioEditActivity.isInUse(id) || feedBooksInUse.contains(id) { return true }
-        if booksBeingFreed.contains(id) || oggConversion.isConverting(id) { return true }
-        if case .downloading? = BookCloudStates.shared.state(of: id) { return true }
-        return false
+        isBookOpenNow(id) || feedBooksInUse.contains(id) || isPackageBeingWritten(id)
+    }
+
+    /// Whether something is writing the package of the book `id`, so that it must not be taken away or put back
+    /// meanwhile: an edit of its audio, a conversion of it, a transcription, a download, or the removal of one.
+    func isPackageBeingWritten(_ id: UUID) -> Bool {
+        audioEditActivity.isBeingEdited(id) || TranscribedBooks.shared.transcribingBookID == id
+            || booksBeingFreed.contains(id) || oggConversion.isConverting(id)
+            || BookCloudStates.shared.state(of: id)?.isDownloading == true
     }
 
     /// Applies a merge to the library, on the main actor (plan, section 6),
