@@ -307,6 +307,21 @@ class TextMouthUITestCase: XCTestCase {
         try type(text, into: field, named: "field labeled \"\(label)\"", in: app)
     }
 
+    /// Types `text` in the place of everything `field` holds, `name` being what a failure calls it: a tap gives the field
+    /// the keyboard, Command-A selects its text, and the typing replaces what is selected. `type(_:into:named:in:)` is no
+    /// use after Command-A: it taps the field again when a hardware key has put the keyboard on the screen away, and a tap
+    /// lets the selection go. Skips the test where sound isn't allowed.
+    func replaceText(of field: XCUIElement, named name: String, with text: String, in app: XCUIApplication) throws {
+        try requireSound("Typing")
+        XCTAssertTrue(field.appears(within: Self.patience), "No \(name):\n\(app.debugDescription)")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The tap raised no keyboard")
+        dismissKeyboardIntroduction(in: app)
+        app.typeKey("a", modifierFlags: .command)
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text, "The \(name) does not hold what was typed, and that alone")
+    }
+
     /// Makes an empty folder named `name` through the New Folder sheet, and
     /// returns its row once the sheet has closed. It types the name, so the
     /// caller first asks whether sound is allowed (`requireSound`).
