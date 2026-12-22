@@ -812,7 +812,8 @@ final class LibraryViewModel: ObservableObject {
 
     @Published private(set) var phoneImportSheet: ImportSheet?
 
-    /// On Mac each presenter manages its own window.
+    /// On the Mac the sheets of each Library window take turns by themselves
+    /// (`LibraryWindowSheets`).
     func mayPresentImportSheet(_ sheet: ImportSheet) -> Bool {
         !Self.alertAndQuestionsTakeTurns || phoneImportSheet == sheet
     }
