@@ -268,7 +268,7 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     private var describedRows: [Int: LongListRow] = [:]
     /// The row the keyboard is on, or was on last.
     private(set) var keyboardIndex: Int?
-    /// The request whose row has been brought into view.
+    /// The latest request the rows have had their places for.
     private var shownRequest: Int?
 
     override var isFlipped: Bool { true }
@@ -362,13 +362,17 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     /// Other rows are in view.
     @objc private func scrolled(_ notification: Notification) { giveRows() }
 
-    /// Once the rows have their places, brings the row VoiceOver lands on into view, once for each request, and gives the rows
-    /// in view.
+    /// Once the rows of a list that comes have their places, brings the one VoiceOver lands on to the middle of the view.
+    ///
+    /// For a later request the list stays where it is until VoiceOver or the keyboard comes to the row (`bringRow`). Such a
+    /// request follows a Delete: the next bookmark takes the place of the deleted one, under the pointer, as in a short list,
+    /// and a second click on Delete deletes that one, not one that was scrolled there.
     override func layout() {
         super.layout()
         guard let contents, shownRequest != contents.landingRequest, window != nil, bounds.height > 0 else { return }
+        let hasJustCome = shownRequest == nil
         shownRequest = contents.landingRequest
-        scrollToRow(contents.landingIndex, centered: true)
+        if hasJustCome { scrollToRow(contents.landingIndex, centered: true) }
         giveRows()
     }
 

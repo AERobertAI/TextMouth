@@ -489,6 +489,23 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// A click on Delete leaves the list where it is. The next bookmark comes under the pointer, as in a short list, so that a
+    /// second click there deletes that one, and no other that was scrolled there.
+    func testASecondClickOnDeleteDeletesTheNextBookmark() throws {
+        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        defer { reader.close() }
+        try withOpenWindow(BookmarkPanelView(viewModel: reader)) { view in
+            let (place, deleted) = (view.screenFrame(ofRow: 501), reader.bookmarks[501...502].map(\.id))
+            for count in [999, 998] {
+                try click(at: -LongListElement.sideButtonWidth / 2, inRow: 501, of: view)
+                XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == count }, "\(view.elements.count) rows")
+                settle(view.window?.contentView, seconds: 0.3)
+                XCTAssertEqual(view.screenFrame(ofRow: 501), place, "Another row is under the pointer")
+            }
+            XCTAssertTrue(reader.bookmarks.allSatisfy { !deleted.contains($0.id) })
+        }
+    }
+
     /// A right click on a row offers the row's commands.
     func testARightClickOffersTheRowsCommands() throws {
         let reader = makeReader(openAt: 1_550, bookmarks: 1_000)
