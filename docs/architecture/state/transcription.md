@@ -161,7 +161,7 @@ Which audiobooks are transcribed.
 ## A transcript that comes from a file
 <!-- id: transcript-that-comes-from-file; keys: subtitles, captions, .vtt, .srt, timed text, Podcasting 2.0; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift -->
 
-A transcript that comes from a file (FMT23, FMT25; 0.4.2): a WebVTT or SubRip file, or a podcast's own transcript, instead of recognition.
+A transcript that comes from a file (FMT23, FMT25, FMT37): a WebVTT, SubRip, TTML, or LRC file (`TimedTextFormat.cueFileFormats`), or a podcast's own transcript, instead of recognition.
 
 ### Where a file transcript is kept
 <!-- id: where-file-transcript-kept; keys: cue limits, transcript.json, TranscriptSource, speaker voice, size caps; src: TextMouth/Parsers/TimedText.swift, TextMouth/Services/OutsideTranscript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Parsers/Transcript.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
@@ -173,10 +173,10 @@ Otherwise it is nil, as in every transcript an earlier TextMouth wrote, which ca
 The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files when the book was imported, on …".
 For imported files of several formats it says "Attached from WebVTT and SubRip files when the book was imported, on …".
 An origin or a format a later TextMouth wrote, which this one can't name, is read as unknown and worded "Attached on …".
-The files are read by TimedTextReader (WebVTT, SubRip) and PodcastTranscriptReader (Podcasting 2.0 JSON, whose one-word segments of one speaker gather into sentences of at most 60 words, split by a gap of a second), through TimedTextMarkup.
+The files are read by TimedTextReader (one reader for each kind) and PodcastTranscriptReader (Podcasting 2.0 JSON, whose one-word segments of one speaker gather into sentences of at most 60 words, split by a gap of a second), through TimedTextMarkup.
 TimedTextLimits: 20 MB for a file from this Mac, 5 MB for a podcast transcript, 1 MB for chapters, 250,000 cues, and 5 seconds past the audio's end for a last cue.
 Since 0.4.3 it also holds the limits on a cue:
-- maximumCueMilliseconds, 1,000 hours (3,600,000,000 ms): the latest a WebVTT or SubRip cue may end.
+- maximumCueMilliseconds, 1,000 hours (3,600,000,000 ms): the latest a cue may end.
   A book's whole transcript is one file timed on the book's timeline, so its times run past the 100 hours a single audio file may last (Transcript.maximumMilliseconds).
   OutsideTranscript cuts them into the book's files afterwards, each time counted from its file's start.
 - maximumCueCharacters, 10,000: the most a cue's text keeps, and maximumVoiceNameCharacters, 100, for a speaker's name.
@@ -189,10 +189,28 @@ Since 0.4.3 it also holds the limits on a cue:
   At import the cues left out are not counted or logged.
   OutsideTranscript turns the cues into a Transcript.
 
+### The LRC and TTML readers
+<!-- id: lrc-ttml-readers; keys: FMT37, LRC, TTML, IMSC, DFXP, SMPTE, lyrics, ruby; src: TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift, TextMouth/Parsers/TimedTextMarkup.swift, TextMouth/Parsers/OfficeXMLReader.swift, TextMouthModuleTests/LRCReaderTests.swift, TextMouthModuleTests/TTMLReaderTests.swift -->
+
+- `LRCReader`: LRC has no standard, so it takes the forms players write.
+  - A line is heard at each time before it, moved by the file's offset, and one with no tag goes on from the line before.
+  - A line lasts until one that begins later (a blank one too), and the last one 5 seconds (`TimedTextCueList`).
+  - A time before a word, in either kind of bracket, isn't read aloud.
+    The transcript keeps the words' times, which nothing uses yet.
+  - A colon may stand before the hundredths, when one time of the file can be read no other way.
+- `TTMLReader` is an `OfficeXMLReader`, so damage, a document type declaration, or deep nesting refuses the file.
+  - A paragraph is a cue, from the first moment a word of it shows to the last.
+  - Times are clock times, offsets, frames, and ticks, and SMPTE labels with dropped frames, within elements that play together or one after another.
+  - The first time written without hours says that the file is lyrics in Apple's form, whose times all count from the audio's start.
+  - Apple Podcasts marks words, with no space between them, and sentences: a marked sentence is a cue of its own.
+  - An agent named in the head is the cue's voice.
+    A name of over 2,000 bytes is nobody's, since a file could repeat one before every cue.
+  - Ruby is left out, and a cue whose times can't be read is passed over and counted.
+
 ### Who writes a file transcript
 <!-- id: who-writes-file-transcript; keys: import, Attach Transcript, podcast episode, named pipe; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/TranscriptAttachments.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Services/Feeds/FeedEpisodeExtras.swift -->
 
-Who may write it: TranscriptPairing at import, which finds a .vtt, else .srt, named as a track is (besideFile for a single file, inFolder for tracks, a ZIP, or a playlist), tried in lower and upper case.
+Who may write it: TranscriptPairing at import, which finds the first of cueFileFormats named as a track is (besideFile for a single file, inFolder for tracks, a ZIP, or a playlist), tried in lower and upper case.
 It never fails an import: a file that can't be used becomes ImportedBook.notice (TranscriptionWording.transcriptNotAttached, transcriptsNotAttached).
 Attach Transcript…, in ReaderBookCommands, through TranscriptAttachments (ViewModels/TranscriptAttachments.swift), a main-actor record of the books being attached to, with a deinit safety net, that both Attach and Transcribe Audio… ask (canAttach, canTranscribe).
 It reads only a plain file, so a named pipe can't hang it.
@@ -207,12 +225,15 @@ With selected audio it removes matching companions from the queue and reports un
 A folder of captions alone supplies books in Finder order, but a track at any depth sends the folder to audiobook import.
 
 ### Standalone caption text
-<!-- id: standalone-caption-text; keys: webVTT, subRip, rolling captions, cue; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: standalone-caption-text; keys: webVTT, subRip, rolling captions, cue; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
 `readCaptionHeader` scans up to 4096 bytes before a blank line or timing line for Title (1 to 256 characters) and Language (`ExportBookDetails.languageTag`).
 A language suffix supplies the fallback language and drops out of the title.
+`LRCReader.header(of:)` gives an LRC file's title and artist tags, and `TTMLReader.header(of:)` a TTML file's title and language.
 `TimedTextReader.bookMarkdown` escapes Markdown and checks up to three repeated lines, keeping speaker changes.
 Long paragraphs split at a sentence boundary, a space or finally a character boundary.
+Each line of an LRC file is a paragraph, since few lyrics end a sentence.
+A TTML file isn't decoded as text: its XML names its encoding (`usesTextFileDecoder` is false).
 Attached transcripts retain repetitions and times.
 
 ### Transcribe Audio waits while attaching

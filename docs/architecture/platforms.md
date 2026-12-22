@@ -57,7 +57,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
     The script stops if the Mac's plist already holds any of those keys.
-  - It adds the WebVTT and SubRip types Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27; the script says why).
+  - It adds the WebVTT type that Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27), which macOS declares itself; the Mac's plist declares SubRip, TTML, and LRC.
   - project.yml leaves out `INFOPLIST_KEY_UIApplicationSceneManifest_Generation`, because Xcode's generated manifest would allow several scenes.
     The iOS plist holds no key that an `INFOPLIST_KEY_` setting in project.yml also sets (`INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace` and `INFOPLIST_KEY_UILaunchScreen_Generation`), since Apple does not say which would win.
     The app's display name, "TextMouth", comes from this plist, which takes it from the Mac's.

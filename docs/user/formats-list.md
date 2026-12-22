@@ -168,14 +168,16 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
-<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Services/TranscriptPairing.swift -->
+<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, LRC, TTML, DFXP, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
 A caption file named after a track can attach at import, or you can choose Attach Transcript… from the Book menu (Book Actions on the iPhone).
 See [Transcribing an audiobook](transcribing.md).
 A caption file chosen alone is a book of its own: its words, without the times (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
 
-- WebVTT (.vtt): timed text, with its speakers, and the first choice when a .srt sits beside it; as a book, its words; iPhone: yes; Tested with made samples.
+- WebVTT (.vtt): timed text, with its speakers; as a book, its words; iPhone: yes; Tested with made samples.
 - SubRip (.srt): timed text; as a book, its words; iPhone: yes; Tested with made samples.
+- LRC (.lrc): timed lines; as a book, its words; iPhone: yes; Tested with made samples.
+- TTML (.ttml, .dfxp, .itt), with IMSC's text profile: timed text, with its speakers; as a book, its words; iPhone: yes; Tested with made samples.
 - Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: not checked; Tested with made samples.
 - TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later and on the iPhone, by the same code; Tested with made samples.

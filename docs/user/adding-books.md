@@ -51,6 +51,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - eBraille books (.ebrl),
   - BARD braille packages (.bopf),
   - M3U, M3U8, PLS, and XSPF playlists,
+  - transcript files (.vtt, .srt, .ttml, .dfxp, .itt, and .lrc),
   - pictures of pages (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) and comic book archives (.cbz), whose words are found by text recognition,
   - MPEG-4, M4V, and QuickTime video files (.mp4, .m4v, and .mov, whose sound alone it plays),
   - the audio formats it converts,
@@ -182,13 +183,13 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
 
 ## A transcript chosen with its audio
-<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: transcript-chosen-audio; keys: WebVTT, SubRip, TTML, LRC, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
 
-- A WebVTT (.vtt) or SubRip (.srt) file chosen or opened together with its audio is attached to that audio's book as the audio is imported.
+- A transcript file (.vtt, .srt, .ttml, .dfxp, .itt, or .lrc) chosen or opened together with its audio is attached to that audio's book as the audio is imported.
 - It works with Open Book… and when you open the files from Finder or drop them on the Dock icon.
-- The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, when both are beside the audio, the .vtt (see [Transcribing an audiobook](transcribing.md)).
+- The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, of several, the one TextMouth prefers (see [A transcript beside the audio at import](transcribing.md#a-transcript-beside-the-audio-at-import)).
   A .srt chosen beside an audio file that has a .vtt of its own is not that audio's transcript.
-- A .vtt or .srt file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
+- A transcript file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
   With tracks from the same folder, a different name brings a notice instead.
   Choose the caption alone to read it, or use Attach Transcript… to attach it.
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
@@ -221,7 +222,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Library menu, Add Feed… (Shift-Command-F, in a Library window), or the Add Feed… button of the Add to Library sheet (above), subscribes to a podcast or article feed (see [Podcasts and article feeds](feeds.md)).
 
 ## Add from URL…
-<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73 -->
+<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73, B156 -->
 
 - Choose Add from URL… in the Mac's Library menu or in Add to Library on either device.
   You can assign a key in Shortcuts on the Mac.
@@ -252,6 +253,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
 - A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
 - Reader mode looks for the article in a page of up to about 2,000,000 characters of text, and in up to about 5,000,000 for a file of your own whose Reading is set to Article only; a longer page is read whole.
+- Known wrong (B156): an SSML, TTML, FictionBook, or .fodt file that a site sends as plain XML is refused, whatever its address ends in.
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives

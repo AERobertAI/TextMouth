@@ -256,18 +256,24 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   Choose another in Book Information."
 
 ## Caption files as books
-<!-- id: caption-files-as-books; keys: WebVTT, SubRip, .vtt, .srt, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: caption-files-as-books; keys: WebVTT, SubRip, LRC, TTML, lyrics, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
-- A WebVTT (.vtt) or SubRip (.srt) file added on its own is a book, on the Mac and the iPhone.
+- A WebVTT (.vtt), SubRip (.srt), LRC (.lrc), or TTML (.ttml, .dfxp, .itt) file added on its own is a book, on the Mac and the iPhone.
   It is read as text: the words of its cues, without the times, in paragraphs.
+  Each line of an LRC file is a paragraph, and one with several times, as a chorus has, stands at each of them.
   A file chosen with the audio it belongs to is that audio's transcript instead (see [A transcript chosen with its audio](adding-books.md#a-transcript-chosen-with-its-audio)).
 - For rolling captions, TextMouth skips lines repeated from the previous display when it can tell they overlap.
   It splits long passages at sentence ends where possible.
   Japanese and Chinese words are not split by added spaces.
-- TextMouth looks for Title and Language in the header before the captions.
+- In a .vtt or .srt file, TextMouth looks for Title and Language in the header before the captions.
   A title of up to 256 characters replaces the title taken from the file name.
   For example, talk.fr.vtt gives a book called talk in French unless the header supplies a different title or language.
-  The Text Encoding pop-up in Book Information works as for other text files.
+- An LRC file's title and artist tags, and a TTML file's title and language, describe the book in the same way.
+- The Text Encoding pop-up in Book Information works as for other text files.
+  A TTML book has none, since the file names its own encoding.
+- A file without a single time is refused, as in "The LRC file holds no timed text TextMouth can use."
+  A damaged TTML file is refused with "The file isn't a TTML transcript TextMouth can read."
+- Not read: ruby (small print that repeats a word) in a TTML file, one made of pictures, and one named .xml.
 - It can be searched and edited like any text book.
 - Update TextMouth on every device first: an older version hides a caption book, and after going back to an older version, sync can drop it from the Reading List.
   See [Syncing your library](syncing-your-library.md).

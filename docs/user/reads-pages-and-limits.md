@@ -204,6 +204,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   - "Kindle Book (MOBI)" for a .mobi, .prc, .azw, or .azw3.
   - "Kindle Book (KFX)" for a .kfx, .kfx-zip, or .azw8.
   - "Braille" for a BRF, BRL, or PEF.
+  - "WebVTT", "SubRip", "LRC", and "TTML" for a caption file.
   - "Presentation" for a PowerPoint or OpenDocument deck, "Spreadsheet" for an Excel or OpenDocument workbook, and "CSV" for a .csv or .tsv.
   - "Pages Document", "Keynote Presentation", and "Numbers Spreadsheet" for those files.
 - A Word template or macro document says "Word Document", and a DTBook says "DAISY".
