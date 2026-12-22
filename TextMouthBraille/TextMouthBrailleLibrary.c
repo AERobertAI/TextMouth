@@ -2997,10 +2997,22 @@ mark_cell(widechar mark) {
 }
 
 /*
+ * Whether a word begins after `c` of print: a blank, a hyphen, a dash, a slash,
+ * or an opening bracket or quotation mark. The cells don't tell, for liblouis
+ * writes no blank beside a dash: "on -- .cat" is ⠕⠝⠤⠤⠨⠉⠁⠞.
+ */
+static int
+begins_word(widechar c) {
+	int is_blank = c <= ' ' || c == 0xA0 || (c >= 0x2000 && c <= 0x200A);
+	int is_dash = c == '-' || (c >= 0x2010 && c <= 0x2015);
+	return is_blank || is_dash || c == '/' || c == '(' || c == '[' || c == '{' || c == 0x2018 || c == 0x201C;
+}
+
+/*
  * Writes the cells of `mark`, a character that is no letter, to `out`: where
  * it is inside a word (`is_inside`) and one of the marks . , ; : ! ?, its own
- * cell. A mark that begins a word stays as liblouis wrote it, ".NET", for its
- * own cell would read as "dis" there, and ⠆ as "be".
+ * cell. A mark that begins a word stays as liblouis wrote it, ".NET" and
+ * "C/.NET", for its own cell would read as "dis" there, and ⠆ as "be".
  */
 static void
 put_mark(const widechar *print, int count, int contracted, int is_inside, const translation *t, print_piece mark, cell_list *out) {
@@ -3032,8 +3044,8 @@ put_mark(const widechar *print, int count, int contracted, int is_inside, const 
 static int
 mend_cells(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
 	int is_american = emphasis->rules == RULES_AMERICAN;
-	/* Whether a letter or a digit of the present word is written, and whether the cells are in EBAE's computer
-	   braille, where nothing is mended. */
+	/* Whether a letter or a digit of the present word (`begins_word`) is written, and whether the cells are in
+	   EBAE's computer braille, where nothing is mended. */
 	int is_inside = 0;
 	int in_computer = 0;
 	/* Room for two cells in place of each of liblouis's, as `put_pound` may
@@ -3060,8 +3072,7 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 			put_mark(print, count, emphasis->contracted, is_inside, t, piece, &out);
 		/* A sign of computer braille has two cells, which two characters may have brought. */
 		touches_computer_braille(out.cells, written > 0 ? written - 1 : 0, out.count, &in_computer);
-		is_inside = out.count > 0 && out.cells[out.count - 1] != CELL_BLANK &&
-				(is_inside || is_word || is_print_digit(print[piece.i]));
+		is_inside = !begins_word(print[piece.i]) && (is_inside || is_word || is_print_digit(print[piece.i]));
 	}
 	put_cells(&out, t->chars, piece.start, t->length);
 	free(t->chars);
