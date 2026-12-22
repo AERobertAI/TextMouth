@@ -480,6 +480,25 @@ final class LongListTests: XCTestCase {
         XCTAssertTrue(waitUntil { drawn == "Row 2" }, "\(drawn ?? "No row") is drawn as having the keyboard")
     }
 
+    /// Where every row is a new one, as after another search, the keyboard is on none, and Return presses none. The next arrow
+    /// key begins at the first row in view, and the keys go on from there.
+    func testTheKeysGoOnWhereEveryRowIsNew() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        var (pressed, drawn) = ([String](), String?.none)
+        for name in ["First", "Second"] {
+            view.show(bareContents((0..<300).map { "\(name) \($0)" }, pressed: { pressed.append($0) }, drawn: { drawn = $0 }))
+            if view.keyboardIndex == nil, name == "First" { XCTAssertTrue(window.makeFirstResponder(view)) }
+        }
+        XCTAssertNil(view.keyboardIndex)
+        for key in [KeyEquivalent.return, .downArrow, .downArrow, .return] {
+            window.sendEvent(try XCTUnwrap(keyDown(key, in: window)))
+        }
+        XCTAssertEqual(pressed, ["Second 1"])
+        XCTAssertEqual(drawn, "Second 1")
+        XCTAssertEqual(window.keysNoViewTook, 0)
+    }
+
     // MARK: - The Pointer
 
     /// A click on a row presses it, and a click on a picture beside it presses that button.

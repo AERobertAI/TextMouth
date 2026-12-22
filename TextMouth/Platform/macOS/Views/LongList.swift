@@ -467,16 +467,25 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         if window?.firstResponder === self { moveKeyboard(to: place ?? 0) } else { window?.makeFirstResponder(self) }
     }
 
-    /// Begins at the row that VoiceOver or the keyboard was on last, or that VoiceOver lands on, else at the first in view.
     override func becomeFirstResponder() -> Bool {
-        let firstInView = contents.map { Int((visibleRect.minY / max($0.rowHeight, 1)).rounded(.up)) }
-        moveKeyboard(to: place ?? firstInView ?? 0)
+        moveKeyboard(to: keyboardStart)
         return true
+    }
+
+    /// Where the keyboard begins: at the row that VoiceOver or the keyboard was on last, or that VoiceOver lands on, else at the
+    /// first in view.
+    private var keyboardStart: Int {
+        place ?? contents.map { Int((visibleRect.minY / max($0.rowHeight, 1)).rounded(.up)) } ?? 0
     }
 
     override func resignFirstResponder() -> Bool {
         contents?.keyboardMoved(nil)
         return true
+    }
+
+    /// Moves the keyboard `rows` rows on. Where it is on none, as when another search has brought all other rows, it begins.
+    private func moveKeyboard(by rows: Int) {
+        moveKeyboard(to: keyboardIndex.map { $0 + rows } ?? keyboardStart)
     }
 
     /// Moves the keyboard to the row at `index`, or as far as the list goes. VoiceOver's cursor follows the keyboard.
@@ -496,14 +505,15 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     }
 
     override func keyDown(with event: NSEvent) {
-        guard let contents, let index = keyboardIndex,
-              event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return super.keyDown(with: event) }
+        guard let contents, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else {
+            return super.keyDown(with: event)
+        }
         let page = max(1, Int(visibleRect.height / max(contents.rowHeight, 1)) - 1)
         switch event.specialKey {
-        case .upArrow?: moveKeyboard(to: index - 1)
-        case .downArrow?: moveKeyboard(to: index + 1)
-        case .pageUp?: moveKeyboard(to: index - page)
-        case .pageDown?: moveKeyboard(to: index + page)
+        case .upArrow?: moveKeyboard(by: -1)
+        case .downArrow?: moveKeyboard(by: 1)
+        case .pageUp?: moveKeyboard(by: -page)
+        case .pageDown?: moveKeyboard(by: page)
         case .home?: moveKeyboard(to: 0)
         case .end?: moveKeyboard(to: elements.count - 1)
         case .carriageReturn?, .enter?: pressRow(with: event)
