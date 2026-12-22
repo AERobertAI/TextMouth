@@ -614,7 +614,10 @@ package enum EPUBParser {
             guard values?.isRegularFile == true, let changed = values?.attributeModificationDate else { return false }
             return changed < limit
         }
-        let old = names.filter { (isWorkingCopy($0) || PackageFileNames.isStrayEPUB($0, among: [bookName])) && isOld($0) }
+        // A book can have such a name itself, imported from what a stop left.
+        let old = names.filter { name in
+            name != bookName && (isWorkingCopy(name) || PackageFileNames.isStrayEPUB(name, among: [bookName])) && isOld(name)
+        }
         guard !old.isEmpty, let archive = try? openArchive(at: book, wholeArchive: true) else { return 0 }
         let own = IndexedArchive(archive)
         let leftovers = old.filter { isWorkingCopy($0) || holdsAll(ofFileAt: folder.appendingPathComponent($0), own) }

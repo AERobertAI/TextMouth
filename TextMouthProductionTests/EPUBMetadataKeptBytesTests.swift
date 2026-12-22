@@ -645,12 +645,18 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
     }
 
-    /// Of two books named so, neither can be told for the copy.
+    /// Of two books named so, neither can be told for the copy, and a book with such a name itself stays.
     func testABookNamedLikeACopyStays() throws {
         let file = try makeEPUB(package: EPUBPackageEditorTests.epub3), folder = file.deletingLastPathComponent()
         let named = folder.appendingPathComponent("7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.epub")
         try FileManager.default.moveItem(at: file, to: named)
         XCTAssertFalse(try removes(Self.olderName, besideBookAt: named))
+
+        // Imported by hand, to rescue what a stopped save left.
+        let rescued = folder.appendingPathComponent(".7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.saving.epub")
+        try FileManager.default.moveItem(at: named, to: rescued)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: rescued), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: rescued.path))
     }
 
     /// Beside a damaged book its copy may be the only good one, under whichever name. Most damage leaves the archive's
