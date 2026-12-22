@@ -21,7 +21,8 @@ Part of [TextMouth's documentation](../../README.md).
 - The two apps read each other's files alike: the same title, author, publisher, and date go into the same places.
   One case differs in what is written, never in what is read: a book that names its author only outside its creator elements, or names none.
   There the Mac writes the author into a creator on every save, and the iPhone only when you change the author.
-- A book whose file is only in the cloud is not written, as on the Mac: the sheet stays open and VoiceOver says "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded.
+- A book whose file is only in the cloud shows the details the library keeps, under "Some details appear once the book is downloaded.", as on the Mac.
+  The file isn't written then: the sheet stays open and VoiceOver says "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded.
   Turn off writing to the file, or download the book first."
 - With sync on, the changed file travels to your other devices as any changed book file does (see [Syncing your library](syncing-your-library.md)).
   The details in the library travel apart from the file, each by its own latest change.

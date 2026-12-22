@@ -88,7 +88,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
   A link to a web or mail address is a link (see [Web links in formatted text](#web-links-in-formatted-text)); any other link is shown as its words, and only its words.
-- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
+- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then, as while it is only in the cloud, show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
 - VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
@@ -205,13 +205,15 @@ Full Summary, then, while the window's book holds the media controls (see [Relea
 <!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; status: incomplete; issues: B160; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
 
 With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
-Skip Backward pressed again within two seconds goes one further back, although the book has read on a few words by then.
+A playing book reads on from where a move lands, so for two seconds Skip Backward counts from there: pressed again it goes one further back, and right after Skip Forward it goes to the one before.
+By heading, page, or bookmark the same holds for five seconds, time enough to hear a name.
 A skip out of the section says the heading there, or "Next section" or "Previous section" when no heading comes before the new place.
 
 - A sentence ends at a full stop, question mark, or exclamation mark of any script, such as "。" or "؟", with the quotation mark or bracket that closes it.
 - A period inside a number, a web address, or "U.S." ends none, and neither does the one-character ellipsis "…".
   A period before a space does, even after "Mr.".
-- Thai marks no sentence's end, so a whole section counts as one sentence there: go by paragraph instead.
+- A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
+- Thai marks no sentence's end, so each paragraph counts as one sentence there.
 - Known wrong (B160): the Mac offers both units for an audiobook too, which has no words to go by.
   Skip Forward then does nothing and says nothing, and Skip Backward goes to the chapter's start, or to the chapter before.
 - A number of seconds passes about the words the voice reads in that time, at the book's speed.

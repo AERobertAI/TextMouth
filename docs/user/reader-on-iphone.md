@@ -21,7 +21,8 @@ If you start at Back and swipe past the title, VoiceOver passes these, one swipe
 - Go To, Return, and Book Actions.
 - Previous in Folder and Next in Folder.
 - Previous in Reading List and Next in Reading List, only for a book opened from the Reading List.
-- Show text as, last.
+- Show text as, the last button.
+- Only while the file of the book isn't on this iPhone: "This book's file isn't on this iPhone" and what follows from it (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
 
 Swipe up on Play for Skip forward or down for Skip backward.
 Each has its own unit, so you can go forward 30 seconds and back 10, or move by heading in either direction.
@@ -202,7 +203,7 @@ The words are the same as in Plain text, and so are the speech and the highlight
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
   A link to a web or mail address is a link (see the next section); any other link is shown as its words, and only its words.
-- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
+- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
 

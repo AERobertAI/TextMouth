@@ -40,6 +40,7 @@ The four skip unit pickers in the Playback tab of Settings (see [Settings](setti
 <!-- id: reader-skip-page; keys: nextPage, previousPage, Return button, previous reading position; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Parsers/BookPages.swift, TextMouth/Models/ReaderPageWording.swift -->
 
 With Page chosen, Skip Forward moves to the start of the next page and says its label, as in "Page 13", and Skip Backward moves to the start of the page being read, or to the start of the one before it when the reading position is within 10 characters of that start, and says its label.
+Within five seconds of a move, Skip Backward goes to the page before the one that move landed on, although a playing book has read on.
 On the last page Skip Forward does nothing, and at the start of the first page, or before it, Skip Backward does nothing.
 Pages that begin at one place are one stop, and the label said is the last of them.
 A page that begins in a section you skip, or after the book's last word, is passed over.

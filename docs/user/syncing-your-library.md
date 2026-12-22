@@ -196,7 +196,7 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   All stay in iCloud Drive."
 
 Remove Download frees one book or a selection, from a book's context menu and VoiceOver actions, the Library menu, and Book Information.
-The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again.
+The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again, or, for a text book, opens its saved text when that fails (see the next section).
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
 
 With sync on, even Remove from Library Only keeps the files on this Mac alone.
@@ -210,6 +210,30 @@ A book kept on all devices or on the reading list, one that is open, playing, ex
 When the proof falls short the book stays whole and the alert says why, in words such as "TextMouth hasn't confirmed that iCloud Drive holds every file of this book, so its download stays."
 The check downloads the book again if this Mac gave its copy in the folder up, so it needs room for one more copy and, on cellular data, Wi-Fi.
 The status line counts books kept for want of a proven copy, and books not downloaded for want of room.
+
+## A text book without its file
+<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
+
+TextMouth saves the text of each text book beside its file, and Remove Download leaves that text on the device.
+So a text book still opens when its file can't be downloaded, as while you are offline: TextMouth tries the download first, then opens the book from the saved text.
+Once the book is open, VoiceOver hears "This book's file isn't on this Mac and couldn't be downloaded.
+TextMouth is reading the text it saved."
+The reader shows the same words until the file is here: on the Mac under the title and author, on the iPhone after the last button.
+For an EPUB, a web page, a web archive, or a DAISY book they go on with "Pictures show only when the file is here.", since each chapter shows as TextMouth writes it, without the book's own pages and style.
+When only some of a book's files are missing, they begin "Part of Moby-Dick isn't on this Mac."
+With sync off, a text book whose file was deleted opens in the same way, with "This book's file isn't on this Mac."
+
+A file that arrives while the book is open takes the words away and leaves your place where it is; the book's own pages show from the next chapter that opens.
+
+The book stays closed when you press Cancel while it downloads.
+It also stays closed, and one more sentence follows the reason why the download failed, when
+- its text isn't saved on this device, as for a book never downloaded here, or one with a password: "TextMouth can't open the book without its file, because its text isn't saved here."
+- the words at your place aren't in the saved text, as when another device read on in a newer version of the book: "TextMouth can't open the book without its file, because your place isn't in the text saved here."
+
+An audiobook plays from its file, so it opens only once that is downloaded.
+
+What needs the file says so while it isn't here, and changes nothing: [Describe Pictures](describing-pictures.md), the Original file in [Export](exporting-books.md#books-in-the-cloud), and what [Book Information](book-information.md) reads the file for, such as another text encoding.
+Edit Text needs no file: it changes the saved text, and your edit stays when the file comes back.
 
 ## Keep on All Devices
 <!-- id: sync-keep-all-devices; keys: Kept on all devices, Stop Keeping on All Devices, Book Information checkbox, reading list keeps; src: TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Services/KeptBooks.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/App/MenuCommands.swift -->
@@ -242,6 +266,8 @@ Kept books download quietly, their rows saying "Downloading 40%"; the reading li
 <!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
+The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
+When those words aren't in the text shown here, it stays where it is and says nothing, and the next opening of the book looks for them.
 A book that is playing, or paused in the middle of its speech, is never moved: it plays on, and its next saved place wins.
 
 ## A large removal is held

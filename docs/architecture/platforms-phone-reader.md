@@ -224,11 +224,12 @@ The listener sets a timer for their listening, not for one book, so the phone's 
     The phone cannot hold an edit, so this is a follow-up only.
 
 ### Closing one reader, and where tests are
-<!-- id: closing-one-reader-where-tests; keys: closeBook, Remove from Library, Now Playing, leaveReader, testing; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouthProductionTests/PhoneSessionTests.swift -->
+<!-- id: closing-one-reader-where-tests; keys: closeBook, Remove from Library, Now Playing, leaveReader, testing; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouthProductionTests/PhoneSessionTests.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
 
 - `PhoneSession.closeBook(id:)` closes only that book's reader.
   A book on screen with another behind it hands the screen to the one behind, as Back does (`leaveReader`), and a book that is not open does nothing.
-  The Library's Remove calls it (`PhoneLibraryView`), so removing the book that plays behind the screen no longer stops the other.
+  The Library's Remove and the feeds' deletions ask for it through `LibraryViewModel.readerCloser`, so another open book plays on.
+  `PhoneAppModel` sets that closer over the session's, since the reader's screen must go with its reader.
   - `PhoneSessionTests` pin four cases: the book behind, the book on screen, the only book, and a book not open.
   - The on-screen case also checks which reader Now Playing follows, but with only two readers it passes with or without the hand-over, so it does not prove it.
     A third reader would.

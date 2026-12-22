@@ -181,6 +181,16 @@ A closed reader: what a reader keeps after its window closes.
   What is left is the reader and its services, whose size does not depend on the book.
 - How others observe it: nothing reads a closed reader; ViewsAndWindowsClosedWindowTests checks that it keeps nothing that grows with its book.
 
+## Moving back while the book plays
+<!-- id: reader-move-back; keys: lastJump, targetOfMoveBack, sentenceMoveBackWindow, headingMoveBackWindow, moveBackGraceZone, jump(to:), B157, B193; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+
+- Owner: `ReaderViewModel.lastJump`, where the last jump landed and when.
+- Who may write it: `navigateTo(chapterIndex:characterOffset:)`, as the jump ends, and a skip by time, which clears it.
+- How others observe it: `targetOfMoveBack(within:before:)` looks before that landing while the jump is younger than the window or the place still stands there, and otherwise before the place being read.
+  The window is 2 seconds by sentence and paragraph (`sentenceMoveBackWindow`) and 5 by heading, subheading, page, and bookmark (`headingMoveBackWindow`); both are guesses.
+  From a landing there is no grace zone (`moveBackGraceZone`), so a heading or a page of a word or two isn't passed over.
+- The moves by heading and by subheading all go through `jump(to:)`, which keeps the place they leave for Go Back.
+
 ## Getting a book from the cloud
 <!-- id: getting-book-from-cloud; keys: iCloud, dataless file, download progress, ReaderCloudPhase, sync wait, BookCloudStates; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Models/CloudStorageContract.swift -->
 
@@ -201,6 +211,24 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
   A part of the one file left that the sync service publishes gives the bar its percentage, and with it the milestones: VoiceOver hears the download start, 25, 50, and 75 percent, or the time waited every 30 seconds while there is no percentage, and the end.
   ReaderCloudWording words everything the view shows and speaks.
 - A placeholder of library sync opens through the same download view: StoreBookStorage answers its state and fetches its files from the sync folder ([Library sync: books and rules](library-sync-store.md)).
+
+## Reading the saved text without the book's file
+<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
+
+A text book whose file isn't on this device can be read from its content.md (FR115); an audiobook can't.
+What the person hears is in [A text book without its file](../../user/syncing-your-library.md#a-text-book-without-its-file).
+
+- Owner: `ReaderViewModel.missingFiles`, a `MissingBookFiles`: what the text shown was read without, nil while the book's files are here.
+- Who may write it: `noteMissingFiles(_:)`, after every load and when the files arrive.
+  When an opening's download fails, `openSavedText(insteadOf:)` reads content.md through `readContent` with `fromSavedText` and `BookContentAnalysisService.loadSavedText(of:)`.
+  That load rebuilds nothing, whatever the text's version and fingerprints say, since the files that are here could write a text with holes over the whole one, and it saves no index.
+  Where nothing downloads, as with sync off, the usual load reads the text and notes `.file`.
+- Places move only where their words are found for certain (`PlaceRelocator.relocateForCertain(_:within:)`).
+  A bookmark that only a guess would place stays as saved, since a guess would be saved and synced in its stead.
+  A reading position that only a guess would place throws `SavedTextRefusal.placeNotFound`, and the book stays closed.
+- How others observe it: `savedTextNote` is the reader's line on the Mac and, through `PhoneReaderSnapshot`, on the iPhone, and is spoken once after the book has opened.
+  A watch of `BookCloudStates` takes it away when the files are here, and the reader keeps the text it holds, so no place moves.
+- A command that reads the file asks `MaintenanceFileAccess.missingFileRefusal(of:)`, which words why it can't go on: Download Now can bring the file, or nothing here can.
 
 ## The cloud working copy
 <!-- id: cloud-working-copy; keys: iCloud audiobook, APFS clone, local copy, playbackURL, package copy, MachineLocalPaths; src: TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Models/CloudStorageContract.swift -->
