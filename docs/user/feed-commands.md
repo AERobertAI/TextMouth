@@ -68,9 +68,10 @@ In the Library, find Storage problems and choose Retry to try deleting the recor
 VoiceOver calls the button "Retry saving feed subscriptions".
 
 Stats keep their history, and an episode or article you moved into the library stays a book of yours.
-While one of the feed's downloads is open in a reader, being transcribed, or being exported, Delete Feed… deletes nothing and says why in an alert, which VoiceOver reads; it is not announced besides, as in "“Ep.
+While one of the feed's downloads is being transcribed or exported, or on the Mac is open in a reader, Delete Feed… deletes nothing and says why in an alert, which VoiceOver reads; it is not announced besides, as in "“Ep.
 368” is open in a reader.
 Close it, then choose Delete Feed… again."; a download that can't be deleted keeps the feed, with whatever wasn't deleted, the alert naming each and why.
+On the iPhone an open download closes first (see [An episode's or article's commands](#an-episodes-or-articles-commands)).
 
 ### An episode's or article's commands
 <!-- id: feeds-episode-commands; keys: Open, Download, Mark Played, Show Description, Show in Finder, Delete Article, Edit Audio, Edit Text; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedLifecycle.swift -->
@@ -90,9 +91,13 @@ For an episode or article:
   And once the question has closed VoiceOver says, as in "Deleted “Ep.
   368”."
 
-Delete Download, the library's Remove of episodes and articles, Delete Episode…, and Delete Feed… refuse a download that is open in a reader, being transcribed, or being exported, so no transcript or export under way is lost, and say why and what to do, as in "“Ep.
+Delete Download, the library's Remove of episodes and articles, Delete Episode…, and Delete Feed… refuse a download that is being transcribed or exported, so no transcript or export under way is lost, and say why and what to do, as in "“Ep.
 368” is being transcribed, and deleting its download now would lose the transcript.
 Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules wait for such a download instead, and for an episode whose text is open in an editor with Edit Text, which your own deletions don't wait for.
+On the Mac they also refuse a download that is open in a reader, until you close its window.
+The iPhone has no command that closes a book, so there they close the reader and go on; Delete Download and Remove keep your place.
+While that episode plays, a question that comes first ends with "“Ep.
+368” stops playing."; the row's own Delete Download asks nothing.
 A downloaded episode's book row offers these beside the book's own commands, less Move to Folder… and Edit Audio…, which an episode or article never offers while it belongs to its feed.
 Edit Text in Default Editor and Edit Text With… are left out too: an article never offers them, and an episode offers them once it is transcribed (see [Transcribing an audiobook](transcribing.md)).
 
