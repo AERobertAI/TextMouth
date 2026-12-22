@@ -51,9 +51,10 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// test_book.docx was recorded again when the DOCX reader's emphasis went
     /// through MarkdownEmphasis (its struck sentence is plain text now, and the
     /// quotation marks around two italic phrases stand outside the marks:
-    /// the reading text did not change).
+    /// the reading text did not change). alice.docx was with B159, which keeps
+    /// the line breaks of a Word document.
     private static let recordedCaches: [String: String] = [
-        "alice.docx": "1a06c9f538a8d627",
+        "alice.docx": "cd992e3bc284fb3a",
         "alice.epub": "7693c954870e8e27",
         "are-you-ready-d3-audio.zip": "46771522d7cf9c19",
         "converted-12.epub": "65ea3c4fb57ed662",
@@ -78,9 +79,10 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// of the chapters and index `BookContentAnalysisService.load` returns),
     /// recorded on main before PERF18, as `recordedCaches` was.
     /// navigation.epub was recorded again with B95, which counts its
-    /// "日本語です." as three words, not one, and changes nothing else of it.
+    /// "日本語です." as three words, not one, and changes nothing else of it,
+    /// and alice.docx with B159: 153 of its spaces are the ends of lines.
     private static let recordedReadings: [String: String] = [
-        "alice.docx": "6a2383388d488ef7",
+        "alice.docx": "62362ecdf4403677",
         "alice.epub": "98ad24b7bb26f619",
         "are-you-ready-d3-audio.zip": "225dce740444f269",
         "converted-12.epub": "a9fe607222334425",

@@ -1628,6 +1628,7 @@ targets:
       - TextMouthProductionTests/DAISYPackageFixtures.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
+      - TextMouthModuleTests/DOCXLineBreakTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
       - TextMouthModuleTests/DOCXNotesTests.swift
       - TextMouthModuleTests/DOCXPictureAttributeTests.swift

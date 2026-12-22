@@ -242,6 +242,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// `mc:Fallback` for older readers, and a listener must hear it once.
     private var alternateContentChoiceTaken: [Bool] = []
 
+    /// Whether a line break (`w:br`, `w:cr`) stays one. As a plain line feed
+    /// it reads as the end of a wrapped line: a space, and nothing at all
+    /// between Chinese or Japanese words (B159).
+    private let keepsLineBreaks: Bool
+
     /// Whether this converter reads the notes part (`word/footnotes.xml` or
     /// `word/endnotes.xml`): its text is never a heading, the notes that only
     /// separate the others are skipped, and so are the notes `noteIDs` (when
@@ -279,6 +284,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// pages. The sections, which tell where pages begin and how they are
     /// numbered, are read from `data` in a first pass.
     ///
+    /// With `keepsLineBreaks` a line break inside a paragraph is written as
+    /// Markdown's own, so that it stays one; without it, as the plain line
+    /// feed it was before pages.
+    ///
     /// With `readsNotes` the part is a notes part, read for its notes: no
     /// paragraph of it is a heading, and only the notes `noteIDs` lists are
     /// read. `referenceStyles` are the character styles the body's references
@@ -292,10 +301,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         numbering: DOCXNumbering,
         relationships: [String: String],
         includesPages: Bool = false,
+        keepsLineBreaks: Bool = false,
         readsNotes: Bool = false,
         noteIDs: Set<String>? = nil,
         referenceStyles: Set<String> = []
     ) throws {
+        self.keepsLineBreaks = keepsLineBreaks
         self.readsNotes = readsNotes
         self.noteIDs = noteIDs
         self.referenceStyles = referenceStyles
@@ -465,15 +476,22 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // Keep breaks in their run; the paragraph has not received the
             // preceding run text yet, so appending there reverses their order.
             // (`w:cr` is a carriage return: a line break, as `w:br` is.)
-            if pageTracker != nil && name == "br" && attributes["w:type"] == "page" {
+            let type = name == "br" ? attributes["w:type"] : nil
+            if pageTracker != nil && type == "page" {
                 // A page break starts a page where it stands (PG07). The
                 // words around it are kept apart by the marker, not a newline.
                 cutRun(joinsWords: true)
-            } else if name == "br" && attributes["w:type"] == "page" && lineEndsWithBreak {
+            } else if type == "page" && lineEndsWithBreak {
                 // Where there are no pages a page break is a line break, but not a
                 // blank line after the line break that is already there (it would
                 // split the paragraph; with pages the same two breaks are one)
+            } else if keepsLineBreaks && type != "page" && type != "column" {
+                // A line of a verse or an address ends: Markdown's own line
+                // break, the two spaces the HTML converter writes for `<br>`
+                paragraph.runText += "  \n"
             } else {
+                // The end of a column, or of a page where there are none, only
+                // keeps its two words apart
                 paragraph.runText += "\n"
             }
         case "lastRenderedPageBreak" where paragraph.isInRun && !runIsUnread && pageTracker != nil:
@@ -1400,9 +1418,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     // MARK: - Whitespace Normalization
 
     /// Clean up the generated Markdown: collapse excessive blank lines,
-    /// trim trailing whitespace from lines
+    /// trim trailing whitespace from lines, but for a line break that is kept
     private func normalizeWhitespace(_ text: String) -> String {
-        ParserUtilities.normalizeMarkdownWhitespace(text)
+        ParserUtilities.normalizeMarkdownWhitespace(text, keepingBreaks: keepsLineBreaks)
     }
 }
 
