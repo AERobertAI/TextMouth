@@ -24,10 +24,13 @@ enum StandInFeed {
 /// (`PhoneUITestFeedStub`, debug builds, a sandboxed launch only).
 extension TextMouthUITestCase {
     /// Launches with an empty library and the stand-in feed's episode file: a silent WAV, long enough that Play finds
-    /// it still playing. `environment` is added to the launch's.
-    func launchWithTheStandInFeed(environment: [String: String] = [:]) throws -> XCUIApplication {
+    /// it still playing. `arguments` and `environment` are added to the launch's.
+    func launchWithTheStandInFeed(arguments: [String] = [], environment: [String: String] = [:]) throws -> XCUIApplication {
         let episode = try writeSilentWAV(named: "feed-episode-\(UUID().uuidString).wav", seconds: 30)
-        return try launch(sendingBookAt: nil, environment: environment.merging(["TEXTMOUTH_UI_FEED_EPISODE": episode]) { _, new in new })
+        return try launch(
+            sendingBookAt: nil, arguments: arguments,
+            environment: environment.merging(["TEXTMOUTH_UI_FEED_EPISODE": episode]) { _, new in new }
+        )
     }
 
     /// Opens Add to Library, then Add Feed…, and waits for the sheet.
