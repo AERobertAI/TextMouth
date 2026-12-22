@@ -48,11 +48,20 @@ final class LostRowsTests: XCTestCase {
     /// the first reading merges, when the second reads `second` of them, as
     /// surely as `confidence` says.
     private func noticeRead(again second: [String], confidence: Float = 1) throws -> [String] {
+        try read(DrawnPage.ofNotice(), as: notice, merged: "Ask at the desk beside the clotk, days.", again: second, confidence: confidence)
+    }
+
+    /// What is read in the end of `page`, whose lines are `texts`, when the
+    /// first reading takes the first two for one, `merged`, and the second
+    /// reads `second` of them.
+    private func read(
+        _ page: CGImage, as texts: [String], merged: String, again second: [String], confidence: Float = 1
+    ) throws -> [String] {
         var readings = 0
-        let lines = try LostRows.lines(in: DrawnPage.ofNotice()) { picture in
+        let lines = try LostRows.lines(in: page) { picture in
             readings += 1
             return readings == 1
-                ? merging(try reading(of: picture, as: notice), into: "Ask at the desk beside the clotk, days.")
+                ? merging(try reading(of: picture, as: texts), into: merged)
                 : try reading(of: picture, as: second, confidence: confidence)
         }
         return RecognizedTextLine.inReadingOrder(lines).map(\.text)
@@ -145,6 +154,20 @@ final class LostRowsTests: XCTestCase {
         XCTAssertEqual(try noticeRead(again: Array(notice.prefix(2)), confidence: 0.5), first)
         XCTAssertEqual(try noticeRead(again: Array(repeating: String(repeating: "0", count: 40), count: 2)), first)
         XCTAssertEqual(try noticeRead(again: ["Lost", "Ask"]), first)
+    }
+
+    /// Figures are believed only of ink that could be figures, all of one
+    /// height on one line: a table's are, and the letters of the notice, as
+    /// uneven as the leaves and the heads that are read as noughts, are not.
+    func testFiguresAreBelievedOnlyOfInkThatCouldBeFigures() throws {
+        XCTAssertEqual(
+            try noticeRead(again: ["0880 80 0080 880 008 0800 8080", "OO8 0880 8 0080 8800 08O8 80"]),
+            ["Ask at the desk beside the clotk, days."] + notice.dropFirst(2)
+        )
+        let hours = ["0615 0745 0830 1015 1845", "0700 0820 0905 1130 1950", "0725 0855 0940 1205 2010"]
+        let page = try DrawnPage(width: 900, height: 300)
+        page.write(hours, x: 60, baseline: 100, size: 40, pitch: 0.85)
+        XCTAssertEqual(try read(page.picture(), as: hours, merged: "0615 0820", again: Array(hours.prefix(2))), hours)
     }
 
     /// A scrap of a few letters read where a line was passed over is not that

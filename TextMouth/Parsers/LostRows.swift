@@ -182,12 +182,16 @@ package struct LostRows {
 
     /// Those of `lines`, a second reading of `row`, that can be trusted to be
     /// print: none, when the recognizer is not sure, when they have less than
-    /// half as many letters as the row has pieces of ink, or when they are one
-    /// letter over and over, as a wall's bricks are read.
+    /// half as many letters as the row has pieces of ink, when they are one
+    /// letter over and over, as a wall's bricks are read, or when they are
+    /// figures and the row's ink is too uneven for them: leaves, beads, and
+    /// the heads of a crowd are read as noughts and eights.
     private static func trusted(_ lines: [RecognizedTextLine], of row: LetterRow) -> [RecognizedTextLine] {
         let sure = lines.filter { $0.confidence >= leastConfidence }
         let letters = letters(of: sure)
-        return 2 * letters.count >= row.letters.count && Set(letters).count > 1 ? sure : []
+        guard 2 * letters.count >= row.letters.count, Set(letters).count > 1 else { return [] }
+        let figures = letters.filter { $0.isNumber || $0 == "o" }
+        return 5 * figures.count < 4 * letters.count || row.couldBeFigures ? sure : []
     }
 
     /// The letters and digits of `lines`.
