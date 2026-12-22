@@ -197,7 +197,7 @@ package struct EPUBNarration {
                     audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime
                 )
                 let text = try file(clip.textSource, in: overlay.path)
-                guard stretch.playsSomething else { continue }
+                guard stretch.playsSomething, !clip.hasNoLength else { continue }
                 readings.append(Reading(
                     clip: stretch, document: text?.path,
                     element: ParserUtilities.splitFragment(clip.textSource).fragment

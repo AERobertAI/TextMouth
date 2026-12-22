@@ -284,17 +284,18 @@ final class EPUBMediaOverlayTests: XCTestCase {
     }
 
     /// A clip that plays nothing, or audio the book doesn't hold, is passed
-    /// over, and the words it reads count as left out.
+    /// over, and the words it reads count as left out. A clip of no length at
+    /// its file's start isn't taken for one that plays the whole file.
     func testAudioTheBookLacksIsPassedOver() throws {
         let narration = try narration(
-            "<p id=\"a\">Gone</p><p id=\"b\">Web</p><p id=\"c\">Still</p><p id=\"d\">Read</p>", [
+            "<p id=\"a\">Gone</p><p id=\"b\">Web</p><p id=\"c\">Still</p><p id=\"e\">Skipped</p><p id=\"d\">Read</p>", [
                 Par("one.xhtml#a", 0, 1, audio: "audio/gone.wav"), Par("one.xhtml#b", 0, 1, audio: "https://example.org/a.wav"),
-                Par("one.xhtml#c", 2, 2), Par("one.xhtml#d", 0, 1, audio: "Audio/VOICE.wav"),
+                Par("one.xhtml#c", 2, 2), Par("one.xhtml#e", 0, 0), Par("one.xhtml#d", 0, 1, audio: "Audio/VOICE.wav"),
             ]
         )
         XCTAssertEqual(lines(of: narration), ["0.0-1.0: Read"])
         XCTAssertEqual(narration.phrases.map(\.clip.audioPath), ["OEBPS/audio/voice.wav"], "the archive's own spelling")
-        XCTAssertEqual(narration.unnarratedLetters, "GoneWebStill".count)
+        XCTAssertEqual(narration.unnarratedLetters, "GoneWebStillSkipped".count)
     }
 
     // MARK: Books That Are Refused
