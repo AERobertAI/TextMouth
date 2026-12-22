@@ -3,12 +3,13 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 
-/// The keys a menu bar item, a context menu item, and a VoiceOver action name
-/// with their command (FR22): which keys a menu shows the Mac's way and which
-/// it says in the Shortcuts tab's words, the keys each kind of window has, and
-/// the menus and rows that name them, each following a changed or removed
-/// shortcut at once. `MenuKeyShortcutTests` reads the running app's menu bar,
-/// and `VoiceOverActionsTests` a view's actions. Every store is the test's own,
+/// The keys a menu bar item, a context menu item, a VoiceOver action, and a
+/// button's hint name with their command (FR22, FR111): which keys a menu
+/// shows the Mac's way and which it says in the Shortcuts tab's words, the
+/// keys each kind of window has, and the menus, rows and buttons that name
+/// them, each following a changed or removed shortcut at once.
+/// `MenuKeyShortcutTests` reads the running app's menu bar, and
+/// `VoiceOverActionsTests` a view's actions. Every store is the test's own,
 /// and no menu opens.
 @MainActor
 final class ShortcutKeysTests: XCTestCase {
@@ -62,15 +63,17 @@ final class ShortcutKeysTests: XCTestCase {
         XCTAssertEqual(keys.words(for: .newRecording), "Option + Command + N")
     }
 
-    /// A command with a name alone says its keys after it, and one that no key
-    /// runs, or that is no action, stays as it is. An action left without
-    /// keys is as one never given any.
-    func testANameSaysItsKeysOrStaysAsItIs() {
+    /// A command with a name alone says its keys after it, and a hint in a
+    /// sentence at its end; one that no key runs, or that is no action, stays
+    /// as it is. An action left without keys is as one never given any.
+    func testANameOrAHintSaysItsKeysOrStaysAsItIs() {
         let keys = ShortcutKeys([.moveBookUp: [shiftCommandUp], .toggleEditMode: []])
 
         XCTAssertEqual(keys.title("Move Up", naming: .moveBookUp), "Move Up, Shift + Command + Up Arrow")
+        XCTAssertEqual(keys.hint("Moves it up.", naming: .moveBookUp), "Moves it up. Shortcut: Shift + Command + Up Arrow.")
         for action in [nil, .toggleEditMode, .newFolder] as [ShortcutAction?] {
             XCTAssertEqual(keys.title("Rename", naming: action), "Rename")
+            XCTAssertEqual(keys.hint("Renames it.", naming: action), "Renames it.")
             XCTAssertNil(keys.words(for: action))
             XCTAssertNil(keys.keyEquivalent(for: action))
         }
@@ -297,6 +300,49 @@ final class ShortcutKeysTests: XCTestCase {
         }
     }
 
+    // MARK: - A Button's Hint
+
+    /// A button's hint ends with the keys that run it, once, and VoiceOver,
+    /// which reads a hint last, finds none of them in its name or its value
+    /// (FR111). The hint follows a changed key, a second one and a removed one.
+    /// It names none while the button is dimmed, and none for a command that no
+    /// key runs.
+    func testAButtonsHintEndsWithItsKeysAndFollowsEachChange() {
+        let manager = makeManager("button-hint")
+        let menu = DimmedMenu()
+        menu.dims = .nothing
+        let size = NSSize(width: 200, height: 80)
+        let buttons = HintedButtons(menu: menu)
+            .frame(width: size.width, height: size.height)
+            .namesShortcutKeys(of: manager, in: .library)
+        withHostedView(buttons, size: size, until: { !self.accessibilityElements(labelled: "Up", in: $0).isEmpty }) { hosting in
+            /// What VoiceOver is given of each button now: name, value, hint.
+            @MainActor func given() -> [[String]] {
+                accessibleControls(in: hosting).filter { $0.role == .button }.map { [$0.label, $0.element.value, $0.hint] }
+            }
+            /// Fails unless Up comes to be hinted `hint`, and Select as ever.
+            @MainActor func assertUp(_ hint: String, line: UInt = #line) {
+                let expected = [["Up", "", hint], ["Select", "", "Selects it."]]
+                XCTAssertTrue(waitUntil(timeout: 5) { given() == expected }, "VoiceOver is given \(given())", line: line)
+            }
+            assertUp("Moves it up. Shortcut: Shift + Command + Up Arrow.")
+            let changes: [(keys: [KeyBinding], hint: String)] = [
+                ([controlCommandR.asDoublePress(true)], "Moves it up. Shortcut: Control + Command + R twice."),
+                ([shiftCommandUp, controlCommandR], "Moves it up. Shortcuts: Shift + Command + Up Arrow or Control + Command + R."),
+                ([], "Moves it up."),
+                ([controlCommandR], "Moves it up. Shortcut: Control + Command + R."),
+            ]
+            for (keys, hint) in changes {
+                XCTAssertNil(manager.updateBindings(for: .moveBookUp, to: keys))
+                assertUp(hint)
+            }
+            menu.dims = .items
+            assertUp("Moves it up.")
+            menu.dims = .nothing
+            assertUp("Moves it up. Shortcut: Control + Command + R.")
+        }
+    }
+
     // MARK: - Which Key Runs a Row's Command
 
     /// Each of a row's commands is told the action whose keys run it on the
@@ -363,9 +409,10 @@ final class ShortcutKeysTests: XCTestCase {
     }
 }
 
-// MARK: - A Menu Whose Items Can Be Dimmed
+// MARK: - Commands That Can Be Dimmed
 
-/// Which items of `DimmedMenuRow`'s menu are dimmed now.
+/// Which items of `DimmedMenuRow`'s menu are dimmed now, or which of
+/// `HintedButtons`.
 private final class DimmedMenu: ObservableObject {
     /// What is dimmed: nothing, three items one by one, or the whole menu.
     enum Part {
@@ -392,6 +439,20 @@ private struct DimmedMenuRow: View {
                 Button("Info") {}.menuKey(.showBookInfo)
             }
             .disabled(menu.dims == .everything)
+        }
+    }
+}
+
+/// Two buttons whose hints name their keys (`View.accessibilityHint(_:naming:)`):
+/// Up, which `menu` dims with the items of its menu, and Select, which no key
+/// runs.
+private struct HintedButtons: View {
+    @ObservedObject var menu: DimmedMenu
+
+    var body: some View {
+        VStack {
+            Button("Up") {}.accessibilityHint("Moves it up.", naming: .moveBookUp).disabled(menu.dims == .items)
+            Button("Select") {}.accessibilityHint("Selects it.", naming: nil)
         }
     }
 }
