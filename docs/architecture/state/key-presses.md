@@ -85,6 +85,8 @@ The import overlay is unmarked too, so Escape never cancels an import.
   It gives none unless that window is in front and has the keyboard (`FrontWindowKind.kindWithKeyboard`), so none while an alert or an Open panel has it.
 - Context menus and VoiceOver actions read their window's keys from the environment, as `shortcutKeys`, which `View.namesShortcutKeys(of:in:)` puts on the window's root.
   `VoiceOverAction` says them after the action's name.
+- `View.accessibilityHint(_:naming:)` ends a button's hint with its keys, as the iPhone's audio editor does (FR111).
+  Put `disabled(_:)` after it, or a dimmed button names its keys.
 
 On the iPhone the keys come from `PhoneShortcuts.namedKeys(of:on:)` ([A hardware keyboard on iPhone](preferences-shortcuts.md#a-hardware-keyboard-on-iphone)).
 
