@@ -184,6 +184,5 @@ Try again when that finishes."
   To try again, quit and reopen TextMouth, then play the book."
   Until then Play says the same.
 - Edit Audio… and Transcribe Audio… begin the conversion too, and give the same reasons.
-- On the iPhone, a book can't be removed from the library while it converts, and an alert says why.
 - A book that could not open for this reason opens once you close it and, after the conversion, open it again.
-- On the iPhone, a book can't be removed while it is converted, and the refusal gives the same reason.
+- On the iPhone, a book can't be removed from the library while it converts, and an alert gives the same reason.
