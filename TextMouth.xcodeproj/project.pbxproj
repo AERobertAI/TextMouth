@@ -575,6 +575,7 @@
 		1D11B564D0C9CEEA34A0B922 /* OwnAudioTagTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67619C45F7C88356A8B40923 /* OwnAudioTagTests.swift */; };
 		1D12DB0E693C0C4D687007FD /* ReadingListViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 259A632136AC5338B5E5FF0D /* ReadingListViewTests.swift */; };
 		1D16024C9FD3D99221839F6F /* FolderNavigationHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62ED866F0874D09898F6616D /* FolderNavigationHistory.swift */; };
+		1D282571669F04356271D4FD /* BrailleReadingTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AA59F7278A83177673F465 /* BrailleReadingTestCase.swift */; };
 		1D3A290E7F367DE4412CA760 /* RARError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272AAB6C175E54EC64269AA1 /* RARError.swift */; };
 		1D5E78D1E258F995BB599EBA /* IntegrationImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F73377ACB34718AB2D448190 /* IntegrationImportTests.swift */; };
 		1D925E7B343B34BEBBE7B1FE /* PortableXMLCorpus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61AF6FA6C53CEE1429E75880 /* PortableXMLCorpus.swift */; };
@@ -1538,6 +1539,7 @@
 		52FFCCC8B85E716B7E2FEE33 /* PhoneFeedAnnouncements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E394BA14268873556A496D4 /* PhoneFeedAnnouncements.swift */; };
 		53022732408B9695963F8637 /* WebSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20A16008FA3A3DF57040AECD /* WebSource.swift */; };
 		530526D01F4EF3BE23F2E0B6 /* LibraryComparisonModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFBEB5DD35EA3DEBB13446D2 /* LibraryComparisonModel.swift */; };
+		530E76B6D919532EF66B669E /* BrailleReadingTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AA59F7278A83177673F465 /* BrailleReadingTestCase.swift */; };
 		5313BA8B5DD3EE9051DE213E /* OfficeXMLReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24F53FA946A976F9235F886 /* OfficeXMLReader.swift */; };
 		5315882D07E009F078D157FF /* KFXWalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91885658C050163118D8EB64 /* KFXWalk.swift */; };
 		53282511E5137925139B6A3A /* FeedUITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E001D0BD44B872AAD53A503E /* FeedUITestSupport.swift */; };
@@ -5703,6 +5705,7 @@
 		07777941A1A289FC4007D0CA /* TextutilConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextutilConverter.swift; sourceTree = "<group>"; };
 		077A4748D83BAC27492B4453 /* PhoneExportTaskMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneExportTaskMirror.swift; sourceTree = "<group>"; };
 		07A15EA633BE2F27B539C3AA /* SyncTwoDeviceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncTwoDeviceTests.swift; sourceTree = "<group>"; };
+		07AA59F7278A83177673F465 /* BrailleReadingTestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrailleReadingTestCase.swift; sourceTree = "<group>"; };
 		07CF1F34DDE2AB0238A79F76 /* ImportStaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportStaging.swift; sourceTree = "<group>"; };
 		07E594D8233D422D4C8B9F15 /* CloudMaintenanceStatisticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudMaintenanceStatisticsTests.swift; sourceTree = "<group>"; };
 		0821E0C497A0B11C11096320 /* EBrailleTableChoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EBrailleTableChoice.swift; sourceTree = "<group>"; };
@@ -11061,6 +11064,7 @@
 				0B570C71A0B6F7289B63C3D2 /* BrailleImportTests.swift */,
 				D6CF814833EA245F32E97171 /* BrailleLayoutTests.swift */,
 				A985391BC67E6497E264978C /* BraillePageAnalyzerTests.swift */,
+				07AA59F7278A83177673F465 /* BrailleReadingTestCase.swift */,
 				8FA70E787F5A70747B14C47C /* BrailleSampleGoldenTests.swift */,
 				6668AA81B51BBC745558B46C /* BrailleSampleInAnotherCode.swift */,
 				D74ECF5C1E9782911D9CB5D5 /* BrailleSettingsViewTests.swift */,
@@ -13949,6 +13953,7 @@
 				410530AF3CAE3616F9A5CBFE /* BrailleLayoutTests.swift in Sources */,
 				648DD12990BA3CCEC0E4FC44 /* BrailleLibraryTests.swift in Sources */,
 				5C414DDE898363AE3B14B86E /* BraillePageAnalyzerTests.swift in Sources */,
+				530E76B6D919532EF66B669E /* BrailleReadingTestCase.swift in Sources */,
 				DBD66A6D0B6FA1A1C019DB59 /* BrailleSampleInAnotherCode.swift in Sources */,
 				7C85AFA300A07742023662B1 /* BrailleTablePackTests.swift in Sources */,
 				A3C823291E37E7243922489C /* BrailleTablePrintOnlyTests.swift in Sources */,
@@ -14462,6 +14467,7 @@
 				B88DF3448DCC3856CA6AD74C /* BrailleImportTests.swift in Sources */,
 				BF813BAFB01C549F53A8E674 /* BrailleLayoutTests.swift in Sources */,
 				0E17B62C11F17D7F43D5122F /* BraillePageAnalyzerTests.swift in Sources */,
+				1D282571669F04356271D4FD /* BrailleReadingTestCase.swift in Sources */,
 				6DE981787FC40A1F4B3BBC71 /* BrailleSampleGoldenTests.swift in Sources */,
 				3F785981C2597DC3BA05EC96 /* BrailleSampleInAnotherCode.swift in Sources */,
 				65B9C9DF4B771B62D4B00DE8 /* BrailleSettingsViewTests.swift in Sources */,

@@ -6,80 +6,13 @@ import XCTest
 /// `TextMouthBraille/TextMouthBrailleLibrary.c`): the words of contracted EBAE
 /// (November 13, 2026), found reading a 2003 transcription of a novel in the old
 /// code with liblouis's tables, and the numbers of both (B147, December 21, 2026). Every
-/// sample is braille ASCII invented for the test, not a line of any book. Each
-/// test also reads the same cells by liblouis alone (the helper's
-/// `back-liblouis`), where the sample reads wrong, so that a test that passes
-/// with the fix removed would be caught.
-final class BrailleEbaeFixesTests: XCTestCase {
-    /// The folder the helper's hidden files are made in.
-    private var work = URL(fileURLWithPath: "/var/empty", isDirectory: true)  // replaced in setUp
-
+/// sample is braille ASCII invented for the test, not a line of any book.
+final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// Contracted EBAE, the table the fixes are for, and uncontracted EBAE
     /// and UEB, which they leave as liblouis reads them.
-    private let contracted = "en_US.tbl"
+    private var contracted: String { curedTable }
     private let uncontracted = "en-us-g1.ctb"
     private let ueb = "en-ueb-g2.ctb"
-
-    override func setUpWithError() throws {
-        work = try makeSandboxDirectory("BrailleEbaeFixes")
-    }
-
-    // MARK: - Helpers
-
-    /// The braille `ascii` (braille ASCII, a space for the blank cell) read
-    /// back to print with `table`, by the helper, as a braille book's paragraph.
-    private func read(_ ascii: String, _ table: String, liblouisAlone: Bool = false) throws -> EmphasizedText {
-        try XCTUnwrap(readings([ascii], table, liblouisAlone: liblouisAlone).first, "\(table): \(ascii)")
-    }
-
-    /// Each of `paragraphs` as `read` reads it, all in one run of the helper.
-    private func readings(_ paragraphs: [String], _ table: String, liblouisAlone: Bool = false) throws -> [EmphasizedText] {
-        let reading = {
-            try BrailleTranslator.translate(
-                paragraphs.map { EmphasizedText(self.brailleCells($0)) }, table: table, direction: .brailleToPrint, workingIn: self.work
-            )
-        }
-        #if os(iOS)
-        // The iPhone's library reads by liblouis alone when a test asks; it
-        // runs no helper for a stand-in tool to change (DR34).
-        return try BrailleTranslator.$readsByLiblouisAlone.withValue(liblouisAlone, operation: reading)
-        #else
-        let helper = BrailleTranslator.Tool.helper
-        var tool = helper
-        tool.command = { mode, table, input, output in
-            try helper.command(liblouisAlone && mode == "back" ? "back-liblouis" : mode, table, input, output)
-        }
-        return try BrailleTranslator.$tool.withValue(tool, operation: reading)
-        #endif
-    }
-
-    /// Asserts that each braille sample reads as its print with contracted
-    /// EBAE, and that liblouis alone reads it as something else.
-    private func assertFixed(
-        _ samples: [(braille: String, print: String)], file: StaticString = #filePath, line: UInt = #line
-    ) throws {
-        for sample in samples {
-            XCTAssertEqual(try read(sample.braille, contracted).text, sample.print, sample.braille, file: file, line: line)
-            XCTAssertNotEqual(
-                try read(sample.braille, contracted, liblouisAlone: true).text, sample.print,
-                "liblouis alone: \(sample.braille)", file: file, line: line
-            )
-        }
-    }
-
-    /// Asserts that each braille sample reads as its print with contracted EBAE
-    /// as liblouis reads it too: the fix leaves it alone.
-    private func assertUnchanged(
-        _ samples: [(braille: String, print: String)], file: StaticString = #filePath, line: UInt = #line
-    ) throws {
-        for sample in samples {
-            XCTAssertEqual(try read(sample.braille, contracted).text, sample.print, sample.braille, file: file, line: line)
-            XCTAssertEqual(
-                try read(sample.braille, contracted, liblouisAlone: true).text, sample.print,
-                "liblouis alone: \(sample.braille)", file: file, line: line
-            )
-        }
-    }
 
     // MARK: - Wordsigns written together
 
@@ -333,28 +266,6 @@ final class BrailleEbaeFixesTests: XCTestCase {
     }
 
     // MARK: - Numbers
-
-    /// The braille ASCII liblouis writes for each of `prints` with `table`,
-    /// which the tests of numbers read back.
-    private func written(_ prints: [String], _ table: String) throws -> [String] {
-        try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work).map(brailleASCII)
-    }
-
-    /// Asserts that each of `prints`, written by liblouis with `table`, reads
-    /// back as itself, and that liblouis alone does (`alone`) or does not read
-    /// it so.
-    private func assertComeBack(
-        _ prints: [String], _ table: String, alone: Bool, file: StaticString = #filePath, line: UInt = #line
-    ) throws {
-        let braille = try written(prints, table)
-        let read = try readings(braille, table).map(\.text)
-        let byLiblouis = try readings(braille, table, liblouisAlone: true).map(\.text)
-        XCTAssertEqual(read, prints, table, file: file, line: line)
-        XCTAssertEqual(byLiblouis.count, prints.count, table, file: file, line: line)
-        for (print, reading) in zip(prints, byLiblouis) {
-            XCTAssertEqual(reading == print, alone, "\(table): liblouis alone reads \(print) as \(reading)", file: file, line: line)
-        }
-    }
 
     /// A number goes on through its marks with one number sign (EBAE, Rule
     /// VII.28.a), and liblouis read the digits after each mark as letters:
