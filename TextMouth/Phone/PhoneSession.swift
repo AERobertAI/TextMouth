@@ -69,6 +69,9 @@ final class PhoneSession: ObservableObject {
     /// itself (`closeFinishedBook(id:)`).
     var readerScreenShows = false
 
+    /// The launch's wait for the feeds' records (`whenReopeningIsKnown(_:)`).
+    private var reopeningWait: AnyCancellable?
+
     /// Tells the navigation to show the reader's screen, with the book's ID:
     /// a book opened by something other than its row, such as an import that
     /// opens what it added. Going on to the next book sends nothing: a
@@ -1009,9 +1012,24 @@ final class PhoneSession: ObservableObject {
         return library.bookByID(bookID)
     }
 
+    /// Calls `decide` once the launch can tell whether to open the kept book
+    /// again: now, or, for an episode that has ended, once the feeds' records
+    /// are read, which say whether its download is due to go (B206).
+    func whenReopeningIsKnown(_ decide: @escaping @MainActor () -> Void) {
+        let store = library.feeds.store
+        guard !store.hasLoaded, let book = bookToReopenAtLaunch, book.isFeedItem, book.restsAtEnd else { return decide() }
+        // Published before it is stored, so it is read on the next turn.
+        reopeningWait = store.$hasLoaded
+            .first(where: { $0 })
+            .receive(on: DispatchQueue.main)
+            .sink { _ in decide() }
+    }
+
     /// What the app does at launch about the book open when it last ended,
     /// once: it clears what should not be tried again. A file opened at launch
-    /// wins over reopening.
+    /// wins over reopening. An episode that has ended and whose download is
+    /// due to go is not opened again, which would keep the download from
+    /// going (B206).
     func takeReopeningAtLaunch(fileOpened: Bool) -> PhoneLaunchReopening {
         if let opening = openingBookAtLastEnd {
             // The reopen keys were cleared when the guard was (in `init`); not
@@ -1023,6 +1041,11 @@ final class PhoneSession: ObservableObject {
         }
         guard !fileOpened, let book = bookToReopenAtLaunch else {
             if !fileOpened { forgetReopening() }
+            return .nothing
+        }
+        if book.restsAtEnd, library.feeds.downloadIsDue(ofBook: book.id) {
+            DiagnosticLog.event(.app, "PHONE_REOPEN_PLAYED: the episode heard last has ended and its download is due to go")
+            forgetReopening()
             return .nothing
         }
         return .reopen(PhoneReopening(

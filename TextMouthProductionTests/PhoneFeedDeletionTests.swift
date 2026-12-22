@@ -233,6 +233,32 @@ final class PhoneFeedDeletionTests: XCTestCase {
         XCTAssertEqual(report.deletedBookIDs, [episode.book.id])
     }
 
+    /// A launch opens the last book again, which would keep a download that is due. For an episode heard to its end it waits
+    /// for the feeds' records, which say whether it is: one with time to go opens as it was, and one that is due stays closed,
+    /// so the launch's own sweep deletes its download.
+    func testALaunchDoesNotOpenAnEpisodeWhoseDownloadIsDue() async throws {
+        let episode = try await HeardEpisode(self, label: "PhoneHeardRelaunch", goesAfterDays: 1)
+        try await episode.hearToItsEnd(self)
+        for isDue in [false, true] {
+            if isDue { episode.feeds.advance(by: 86_400) }
+            await episode.relaunch(self)
+            let model = episode.model
+            var isKnown = false
+            model.session.whenReopeningIsKnown { isKnown = true }
+            XCTAssertFalse(isKnown, "the launch decided before the feeds' records were read")
+            await episode.library.feeds.start(library: episode.library)?.value
+            await waitFor("the launch can decide") { isKnown }
+
+            let reopened = model.lifeCycle.reopenAtLaunch(in: model)
+
+            XCTAssertEqual(reopened, PhoneLifeCycle.LaunchReopened(showsReader: !isDue, lowPriorityWords: nil))
+            XCTAssertEqual(model.session.reader?.book.id, isDue ? nil : episode.book.id)
+            await waitFor("a reopened episode loads") { model.session.reader?.isLoading != true }
+        }
+        let report = await episode.sweep()
+        XCTAssertEqual(report.deletedBookIDs, [episode.book.id])
+    }
+
     // MARK: - Support
 
     /// The refusal of the feeds' own commands, for an episode in use as `use` says.
@@ -433,5 +459,19 @@ private final class HeardEpisode {
     /// Runs the rule once, as the engine does by itself.
     func sweep() async -> FeedSweepReport {
         await library.feeds.sweepPlayedDownloads()
+    }
+
+    /// Ends the app with the reader's screen showing and launches it again: a new model, over what the session kept, and a
+    /// feed engine that has yet to read its records.
+    func relaunch(_ test: XCTestCase) async {
+        model.session.noteAppLeavingForeground(readerScreenShowing: true)
+        let keys = [PhoneSession.reopenBookKey, PhoneSession.reopenShowsReaderKey, PhoneSession.reopenFromReadingListKey]
+        let kept = keys.map { ($0, preferences.object(forKey: $0)) }
+        // An app that ends takes its readers with it. Closing them here forgets the book, which is put back.
+        model.session.closeReader()
+        for (key, value) in kept { preferences.set(value, forKey: key) }
+        await library.feeds.finishForTest()
+        library.feedEngine = feeds.engine(test, on: feeds.environment)
+        model = launch()
     }
 }

@@ -13,6 +13,9 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
         keep(book, showingItsScreen: true, in: parts)
         let model = makeModel(parts)
+        var isKnown = false
+        model.session.whenReopeningIsKnown { isKnown = true }
+        XCTAssertTrue(isKnown, "a book of no feed waited for the feeds' records")
 
         let reopened = model.lifeCycle.reopenAtLaunch(in: model)
 
@@ -143,6 +146,23 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         XCTAssertEqual(reopened, .nothing)
         XCTAssertTrue(model.session.reader === reader)
         XCTAssertEqual(model.path, [])
+    }
+
+    /// A listener who went to another screen while the launch waited for the feeds' records (B206) stays there: the book is
+    /// not opened over it, and is kept for the next launch.
+    func testABookIsNotOpenedOverAnotherScreen() throws {
+        let parts = try makeParts("PhoneReopenElsewhere")
+        let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
+        keep(book, showingItsScreen: true, in: parts)
+        let model = makeModel(parts)
+        model.path = [.folder(path: "Field Notes")]
+
+        let reopened = model.lifeCycle.reopenAtLaunch(in: model)
+
+        XCTAssertEqual(reopened, .nothing)
+        XCTAssertNil(model.session.reader)
+        XCTAssertEqual(model.path, [.folder(path: "Field Notes")])
+        XCTAssertEqual(model.session.bookToReopenAtLaunch?.id, book.id)
     }
 
     /// The reader no longer posts on a pair of fixed deadlines. The crash guard keeps its own wait.
