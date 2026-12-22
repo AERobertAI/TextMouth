@@ -200312,7 +200312,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "依所選條件找不到重複項目。"
+            "value" : "依所選條件找不到重複項目"
           }
         }
       }

@@ -128,7 +128,7 @@ enum DuplicateFinderEngine {
         case .md5Hash:
             return book.md5Hash.isEmpty ? nil : book.md5Hash
         case .isbn:
-            guard let isbn = isbnCache[book.id] else { return nil }
+            guard let isbn = book.epubISBN ?? isbnCache[book.id] else { return nil }
             let normalized = normalize(isbn)
             return normalized.isEmpty ? nil : normalized
         case .title:
@@ -250,12 +250,13 @@ enum DuplicateRemoval {
     }
 }
 
-/// The ISBNs the Duplicate Finder matches by, read from each EPUB's
-/// bookInfo.json and kept while the sheet stays open. Before each scan by
-/// ISBN it is brought up to date (B36): an EPUB added since, or whose row
-/// changed since its read (an edit of its metadata), is read again, and a
-/// book that is gone is dropped, so a scan never matches stale ISBNs and an
-/// unchanged library reads nothing.
+/// The ISBNs the Duplicate Finder matches by for the EPUBs whose rows have
+/// none, such as a synced book never opened on this device, read from their
+/// packages and kept while the sheet stays open. Before each scan by ISBN it
+/// is brought up to date (B36): an EPUB added since, or whose row changed
+/// since its read (an edit of its metadata), is read again, and a book that
+/// is gone is dropped, so a scan never matches stale ISBNs and an unchanged
+/// library reads nothing.
 struct DuplicateISBNCache {
     /// What one read found: the book's row as it was then, by which a
     /// change is told, and its ISBN, nil when it has none.
@@ -272,11 +273,12 @@ struct DuplicateISBNCache {
         entries.compactMapValues(\.isbn)
     }
 
-    /// The EPUBs of `books` whose ISBN must be read: those never read, and
-    /// those whose row changed since. Only an EPUB with a package has one.
+    /// The EPUBs of `books` whose ISBN must be read: of those whose rows have
+    /// none, the ones never read, and the ones whose row changed since. Only
+    /// an EPUB with a package has one.
     func booksToRead(in books: [Book]) -> [Book] {
         books.filter { book in
-            book.format == .epub && !book.tmbDirectoryName.isEmpty && entries[book.id]?.book != book
+            book.format == .epub && book.epubISBN == nil && !book.tmbDirectoryName.isEmpty && entries[book.id]?.book != book
         }
     }
 
@@ -461,22 +463,23 @@ enum DuplicateFinderWording {
 
     /// What a scan found, read from its results and spoken when the scan
     /// ends: "No duplicates found with the selected criteria", "1 duplicate
-    /// group found", "3 duplicate groups found".
-    static func scanResult(groupCount: Int) -> String {
-        guard groupCount > 0 else {
+    /// group found", "3 duplicate groups found". A scan by ISBN that
+    /// `skipped` books in the cloud says how many.
+    static func scanResult(groupCount: Int, skipped: Int = 0) -> String {
+        let found = groupCount > 0
+            // Translators: Spoken and read when a scan of Find Duplicate Books ends. %lld is the number of groups of duplicate books found.
+            ? InterfaceText.line("duplicateFinder.scanResult.groups", "\(number: groupCount) duplicate groups found")
             // Translators: Spoken and read when a scan of Find Duplicate Books ends having found nothing.
-            return InterfaceText.line("duplicateFinder.scanResult.duplicates", "No duplicates found with the selected criteria")
-        }
-        // Translators: Spoken and read when a scan of Find Duplicate Books ends. %lld is the number of groups of duplicate books found.
-        return InterfaceText.line("duplicateFinder.scanResult.groups", "\(number: groupCount) duplicate groups found")
+            : InterfaceText.line("duplicateFinder.scanResult.duplicates", "No duplicates found with the selected criteria")
+        return LibraryCloudWording.result(found, skipping: skipped)
     }
 
     /// Says what a scan the user asked for found, as the removal's outcome
     /// is said, since VoiceOver stays on the Scan button as the results
     /// appear below it.
     @MainActor
-    static func announceScanResult(groupCount: Int) {
-        VoiceOverAnnouncer.announce(scanResult(groupCount: groupCount))
+    static func announceScanResult(groupCount: Int, skipped: Int = 0) {
+        VoiceOverAnnouncer.announce(scanResult(groupCount: groupCount, skipped: skipped))
     }
 
     // MARK: Pages (REV13)
@@ -663,11 +666,11 @@ struct DuplicateFinderView: View {
 
                 // What the last removal did, also announced when it happened.
                 if let outcome = finder.removalOutcome, let message = outcome.message {
-                    Text(message)
-                        .font(.callout)
-                        .foregroundColor(outcome.succeeded ? .secondary : .red)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    note(message, color: outcome.succeeded ? .secondary : .red)
+                }
+                // Also announced, with the scan's result.
+                if finder.skippedInCloud > 0 {
+                    note(LibraryCloudWording.booksSkipped(finder.skippedInCloud))
                 }
             }
             .padding()
@@ -729,6 +732,15 @@ struct DuplicateFinderView: View {
     }
 
     // MARK: - Helpers
+
+    /// A line of `text` under the scan button, wrapped at the sheet's width.
+    private func note(_ text: String, color: Color = .secondary) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundColor(color)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     /// Asks the finder to remove the selected books, as the preferences are
     /// now.

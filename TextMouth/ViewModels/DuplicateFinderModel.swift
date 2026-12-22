@@ -31,6 +31,9 @@ final class DuplicateFinderModel: ObservableObject {
     @Published private(set) var hasScanned = false
     /// Whether the ISBNs are being read, before the scan they're for.
     @Published private(set) var isLoadingISBNs = false
+    /// How many EPUBs the last scan by ISBN skipped: only their files name
+    /// one, and those are in the cloud.
+    @Published private(set) var skippedInCloud = 0
     /// The removal waiting for the listener's answer.
     @Published private(set) var pendingRemoval: PendingRemoval?
     /// What the last removal did.
@@ -40,7 +43,7 @@ final class DuplicateFinderModel: ObservableObject {
     private let library: LibraryViewModel
     /// Says what a removal did.
     private let sayOutcome: (String) -> Void
-    /// The ISBNs read so far, from the books' bookInfo.json.
+    /// The ISBNs read so far, of the books whose rows have none.
     private var isbnCache = DuplicateISBNCache()
 
     /// A finder over `library`.
@@ -65,6 +68,7 @@ final class DuplicateFinderModel: ObservableObject {
         }
         hasScanned = false
         scanResults = []
+        skippedInCloud = 0
         pageIndex = 0
         selectedForRemoval = []
     }
@@ -79,14 +83,11 @@ final class DuplicateFinderModel: ObservableObject {
     /// ISBN cache up to date with the library: it reads the EPUBs added or
     /// changed since the last scan, and only those (B36).
     func performScan() {
-        guard activeFilters.contains(.isbn) else {
-            runScan()
-            return
-        }
         let books = library.booksForDuplicateScan
-        let toRead = isbnCache.booksToRead(in: books)
+        let toRead = activeFilters.contains(.isbn) ? isbnCache.booksToRead(in: books) : []
         guard !toRead.isEmpty else {
             isbnCache.update(keeping: books, read: [], isbns: [:])
+            skippedInCloud = 0
             runScan()
             return
         }
@@ -95,7 +96,10 @@ final class DuplicateFinderModel: ObservableObject {
             let isbns = await Self.loadISBNs(from: toRead)
             // The finder goes with its sheet. What was found for one closed meanwhile isn't said over the next screen.
             guard let self else { return }
-            isbnCache.update(keeping: books, read: toRead, isbns: isbns)
+            // No answer means that the file is in the cloud. The next scan asks again.
+            let read = toRead.filter { isbns[$0.id] != nil }
+            isbnCache.update(keeping: books, read: read, isbns: isbns)
+            skippedInCloud = toRead.count - read.count
             isLoadingISBNs = false
             runScan()
         }
@@ -117,31 +121,40 @@ final class DuplicateFinderModel: ObservableObject {
         pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
         hasScanned = true
         if !afterRemoval {
-            DuplicateFinderWording.announceScanResult(groupCount: scanResults.count)
+            DuplicateFinderWording.announceScanResult(groupCount: scanResults.count, skipped: skippedInCloud)
         }
     }
 
-    /// Load the ISBN values of `books`, EPUBs with a package
-    /// (`DuplicateISBNCache.booksToRead`), from their bookInfo.json.
+    /// The ISBNs of `books` (`DuplicateISBNCache.booksToRead`), as
+    /// `readISBN(of:)` gives them. A book whose file is in the cloud is left
+    /// out.
     private static func loadISBNs(from books: [Book]) async -> [UUID: String] {
-        await withTaskGroup(of: (UUID, String)?.self) { group in
+        await withTaskGroup(of: (UUID, String?).self) { group in
             for book in books {
-                group.addTask {
-                    let tmbDir = book.tmbDirectory
-                    guard let info = try? BookInfo.load(from: tmbDir),
-                          let isbn = info.metadata.isbn, !isbn.isEmpty else {
-                        return nil
-                    }
-                    return (book.id, isbn)
-                }
+                group.addTask { (book.id, readISBN(of: book)) }
             }
             var result: [UUID: String] = [:]
-            for await pair in group {
-                if let (id, isbn) = pair {
-                    result[id] = isbn
-                }
+            for await (id, isbn) in group {
+                result[id] = isbn
             }
             return result
+        }
+    }
+
+    /// The ISBN of `book`, an EPUB whose row has none: the one in its record,
+    /// or else in its file, the only place that names it for a synced book
+    /// this device never opened (FR91). It is "" when there is none or the
+    /// file can't be read, and nil when the file is in the cloud, since
+    /// nothing is downloaded for a scan.
+    nonisolated private static func readISBN(of book: Book) -> String? {
+        DatalessFiles.withoutDownloading {
+            let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+            if let isbn = try? BookInfo.decodeRecordFile(Data(contentsOf: record)).metadata.isbn { return isbn }
+            do {
+                return try LibraryBookInfoReader.system.readEPUBMetadata(book.bookFileURL).isbn
+            } catch {
+                return RereadFailure(error, reading: book, stampedBefore: nil, access: .live) == .inCloud ? nil : ""
+            }
         }
     }
 

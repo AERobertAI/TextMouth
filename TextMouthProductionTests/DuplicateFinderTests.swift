@@ -142,10 +142,14 @@ final class DuplicateFinderTests: XCTestCase {
         let heard = recordingAnnouncements {
             DuplicateFinderWording.announceScanResult(groupCount: 0)
             DuplicateFinderWording.announceScanResult(groupCount: 2)
+            DuplicateFinderWording.announceScanResult(groupCount: 0, skipped: 12)
         }
         XCTAssertEqual(
             heard.announcements.map(\.message),
-            ["No duplicates found with the selected criteria", "2 duplicate groups found"]
+            [
+                "No duplicates found with the selected criteria", "2 duplicate groups found",
+                "No duplicates found with the selected criteria. 12 books in the cloud were skipped.",
+            ]
         )
     }
 
@@ -348,6 +352,62 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(cache.booksToRead(in: [first, second]).map(\.id), [second.id])
         cache.update(keeping: [second], read: [second], isbns: [second.id: "978-1"])
         XCTAssertEqual(cache.isbns, [second.id: "978-1"])
+
+        // A row that has its ISBN, or says that the book has none, needs no read.
+        first.epubISBN = "978-0"
+        second.epubISBN = ""
+        XCTAssertEqual(cache.booksToRead(in: [first, second]), [])
+    }
+
+    /// An ISBN doesn't travel with a synced book, so on a device that never
+    /// opened it only its file names one. A scan reads the files that are
+    /// here, and says how many books it skipped since theirs are in the
+    /// cloud. Until December 21, 2026 it read the packages' records alone,
+    /// found none of these books, and said nothing of it (FR91).
+    @MainActor
+    func testAScanByISBNReadsTheFilesOfSyncedBooks() throws {
+        let isbn = "9780000000002"
+        let document = TextPipelineFixtures.packageDocument(
+            metadata: #"<dc:title>Atlas</dc:title><dc:identifier opf:scheme="ISBN">\#(isbn)</dc:identifier>"#
+        )
+        let file = try TextPipelineFixtures.writeEPUB(
+            TextPipelineFixtures.minimalEPUB(packageDocument: document), named: "atlas.epub", for: self
+        )
+        // One book was opened here, so its row has the ISBN. The files of two more have arrived, and one is away.
+        var opened = makeBook(title: "Atlas", author: "One")
+        opened.epubISBN = isbn
+        let arrived = try [makeSyncedEPUB("World Atlas"), makeSyncedEPUB("Atlas, Revised")]
+        for book in arrived { try FileManager.default.copyItem(at: file, to: book.bookFileURL) }
+        let away = try makeSyncedEPUB("Pocket Atlas")
+        // A damaged file has no ISBN to read, but it isn't in the cloud.
+        let damaged = try makeSyncedEPUB("Torn Atlas")
+        try FileManager.default.removeItem(at: damaged.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        try Data("Not an EPUB".utf8).write(to: damaged.bookFileURL)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [opened, away, damaged] + arrived)
+        let finder = DuplicateFinderModel(library: library)
+        finder.setFilter(.md5Hash, isOn: false)
+        finder.setFilter(.isbn, isOn: true)
+
+        /// Scans, and returns what was said and the titles of each group.
+        func scan() -> (said: [String], found: [Set<String>]) {
+            let heard = recordingAnnouncements {
+                finder.performScan()
+                XCTAssertTrue(waitUntil(timeout: 10) { !finder.isLoadingISBNs }, "the ISBNs were never read")
+            }
+            return (heard.announcements.map(\.message), finder.scanResults.map { Set($0.books.map(\.title)) })
+        }
+
+        let first = scan()
+        XCTAssertEqual(first.said, ["1 duplicate group found. 1 book in the cloud was skipped."])
+        XCTAssertEqual(first.found, [["Atlas", "World Atlas", "Atlas, Revised"]])
+        XCTAssertEqual(finder.skippedInCloud, 1)
+
+        // Once its file is here, the next scan reads it.
+        try FileManager.default.copyItem(at: file, to: away.bookFileURL)
+        let second = scan()
+        XCTAssertEqual(second.said, ["1 duplicate group found"])
+        XCTAssertEqual(second.found, [["Atlas", "World Atlas", "Atlas, Revised", "Pocket Atlas"]])
     }
 
     // MARK: - The Question Before a Removal (FR91)
@@ -441,6 +501,21 @@ final class DuplicateFinderTests: XCTestCase {
             DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: false, isPhone: true),
             start + "Your Mac's library isn't touched."
         )
+    }
+
+    /// An EPUB named `title` that came by sync and was never opened here, its
+    /// package a placeholder in the test's library with no file yet. The
+    /// package goes when the test ends.
+    private func makeSyncedEPUB(_ title: String) throws -> Book {
+        let row = makeBook(title: title, author: "One")
+        let content = SyncContent(
+            manifest: "m.manifest.json", format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
+            totalWordCount: nil, audioDuration: nil
+        )
+        let book = try SyncPlaceholder.makePackage(for: SyncNewBook(book: row, content: content), storeID: UUID())
+        let package = book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        return book
     }
 
     private func makeBook(

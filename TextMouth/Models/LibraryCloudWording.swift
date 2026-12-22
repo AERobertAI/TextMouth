@@ -421,6 +421,13 @@ enum LibraryCloudWording {
         InterfaceText.line("libraryViewModel.textReextractionOutcome.cloud", "\(number: count) books in the cloud were skipped.")
     }
 
+    /// `result`, which ends with no full stop, followed by how many books
+    /// were skipped, when any were: "1 duplicate group found. 12 books in
+    /// the cloud were skipped."
+    static func result(_ result: String, skipping count: Int) -> String {
+        count > 0 ? SentenceWording.joined([fullStopped(result), booksSkipped(count)]) : result
+    }
+
     // MARK: - Helpers
 
     /// `sentences` joined into one announcement, followed by each distinct
