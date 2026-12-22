@@ -676,6 +676,23 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(package))
     }
 
+    /// A file that was only zeros when it went up, as raw silence is, is no emptied one. With another date alone it is the
+    /// same file: it stays here, and nothing goes up.
+    func testAFileOfOnlyZerosWithAnotherDateIsAsItWas() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-zeros-by-right")
+        let package = try makePackage(in: sandbox), silence = package.appendingPathComponent("audio/silence.pcm")
+        try FileManager.default.createDirectory(at: silence.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PowerCut.zeros.left.write(to: silence)
+        let (backup, drive) = makeBackup(sandbox)
+        let sent = try backUp(package, with: backup), copied = drive.copiedNames
+
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: silence.path)
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
+        XCTAssertEqual(try backUp(package, with: backup).manifestName, sent.manifestName)
+        XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+    }
+
     /// The text that a device reads out of the book for itself is only left out where a power cut emptied it: the
     /// book is all here, and the device reads it again.
     func testAnEmptiedTextOfTheDeviceItselfIsLeftOut() throws {

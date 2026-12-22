@@ -381,13 +381,13 @@ struct StoreBackup: Sendable {
                 guard FileManager.default.fileExists(atPath: file.url.path) else { throw FilesAreAway() }
                 throw error
             }
+            let digest = try FileDigest.sha256(of: copy)
             // One that a power cut emptied never goes up over the good copies (B174). The text a device reads for itself
-            // is only left out.
-            if let known = recorded[file.path], Self.isEmptied(copy, size: known.size) {
+            // is only left out. One that always was only zeros is as it was.
+            if let known = recorded[file.path], digest != known.sha256, Self.isEmptied(copy, size: known.size) {
                 if file.travels { emptied.insert(file.path) }
                 continue
             }
-            let digest = try FileDigest.sha256(of: copy)
             let size = (try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let blob = SyncNames.blobName(sha256: digest, pathExtension: pathExtension)
             entries.append(file.entry(digest: digest, blob: blob, size: size))
