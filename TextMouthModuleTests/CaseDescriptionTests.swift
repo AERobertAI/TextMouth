@@ -481,6 +481,13 @@ final class CaseDescriptionTests: XCTestCase {
         )
     }
 
+    /// Every case of `JSONLines.Mistake`, with the byte a hand-written file goes wrong at.
+    func testCasesOfJSONLinesMistake() {
+        let qualified = "TextMouthBase.JSONLines.Mistake"
+        assertText(JSONLines.Mistake.at(12), "at(12)", qualified)
+        assertText(JSONLines.Mistake.nestedTooDeep, "nestedTooDeep", qualified)
+    }
+
     /// An error held as `any Error`, as XCTest holds the one a test throws, prints its own text: the failure Q63
     /// reported, for an enum with a value and for one of plain cases.
     func testAnErrorATestThrowsPrintsItsCase() {
