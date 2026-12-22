@@ -220,6 +220,9 @@ final class VoiceOverLanding: NSObject {
     /// The app's one instance.
     static let shared = VoiceOverLanding()
 
+    /// Whether this system tells the app where VoiceOver lands.
+    static var hearsLandings: Bool { SystemLanding.name != nil && SystemLanding.elementKey != nil }
+
     /// Moves VoiceOver, and the keyboard where the target is a view, to `target` in `window`.
     typealias Mover = @MainActor (_ target: Any, _ window: NSWindow) -> Void
 
@@ -480,6 +483,7 @@ final class VoiceOverLanding: NSObject {
         let element = Self.control(of: element) as? NSObject ?? element
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
+        (element as? LongListElement)?.voiceOverLanded()
         guard let window else { return }
         if let sheet = window.attachedSheet { reachedFromBeneath.add(sheet) }
         let key = ObjectIdentifier(window)
