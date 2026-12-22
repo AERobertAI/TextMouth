@@ -401,6 +401,8 @@ final class ReaderRefreshTests: XCTestCase {
                 log?.playerFileWhenUpdated = reader?.audioPlaybackService.loadedURL
             case .packageMoveEnded:
                 log?.entries.append("move ended")
+            case .packageCameBack:
+                log?.entries.append("came back")
             case .textReplaced:
                 log?.entries.append("text replaced")
             case .transcriptReplaced:
