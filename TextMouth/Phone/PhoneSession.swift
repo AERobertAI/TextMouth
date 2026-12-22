@@ -687,10 +687,13 @@ final class PhoneSession: ObservableObject {
         let reader = current.reader
         if !reader.isYetToLoad {
             reader.playOrResume()
-        } else if !playWhenLoaded || waitingPlay?.goesWithTimer == true {
+        } else {
             // The listener's own press, which may wait already, is not the
-            // timer's to take back. An earlier timer's is made anew.
-            playOnceLoaded(goingWithTimer: reader.sleepTimerService.isActive)
+            // timer's to take back. It is made anew all the same: one made as
+            // an earlier timer faded out would play the book though this one
+            // had run out, and one made long ago would lapse before its time.
+            let isListenersOwn = playWhenLoaded && waitingPlay?.goesWithTimer == false
+            playOnceLoaded(goingWithTimer: reader.sleepTimerService.isActive && !isListenersOwn)
         }
         settleSleepTimer(of: current)
     }

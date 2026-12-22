@@ -1609,6 +1609,47 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// A sleep timer set after a press of Play that still waits for its book
+    /// makes the press anew, and leaves it the listener's own. Made as an
+    /// earlier timer faded out, by a listener awake, the press once played the
+    /// book though the new timer had run out since; made long ago, it lapsed
+    /// before its time.
+    func testATimerSetAfterAPressThatWaitsMakesThePressAnew() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerAfterPress")
+        let timer = startTimer(in: pair.first)
+        // Longer than any test runs.
+        timer.fadeOutDuration = 600
+        var loads = holdLoads()
+        loadQueue = loads.queue
+        let loading = try XCTUnwrap(pair.session.open(try makeThirdBook(in: pair)))
+        timer._expireForTesting()
+        XCTAssertTrue(timer.isFadingOut, "No fade began")
+        pair.session.togglePlayPause()
+        _ = startTimer(in: loading)
+        PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: loading)
+        XCTAssertTrue(pair.session.playWhenLoaded, "The press was lost")
+        timer._expireForTesting()
+        XCTAssertFalse(pair.session.playWhenLoaded, "The press outlived the timer set after it")
+        loads.letRead()
+        waitForReaderToLoad(loading)
+        XCTAssertFalse(eventually(within: 0.2) { loading.isPlaybackUnderWay }, "The book plays with no timer")
+
+        var now = Date()
+        loads = holdLoads()
+        loadQueue = loads.queue
+        let session = makeSession(in: pair.world, requests: ReaderAutoplayRequests(now: { now }))
+        let slow = try XCTUnwrap(session.open(try makeThirdBook(in: pair)))
+        session.togglePlayPause()
+        now += 1200
+        _ = startTimer(in: slow)
+        PhoneReaderModel(session: session).playScreenBookUnlessUnderWay(ifItIs: slow)
+        now += 1200
+        XCTAssertTrue(session.playWhenLoaded, "The press lapsed 20 minutes after it, not after the timer")
+        slow.cancelSleepTimer()
+        XCTAssertTrue(session.playWhenLoaded, "The press went with the timer")
+    }
+
     /// A timer that runs out, or begins to fade out, while the book pressed to
     /// play still loads has ended listening, as before the next book of a move
     /// starts: once loaded, the book doesn't play to a listener asleep. A
