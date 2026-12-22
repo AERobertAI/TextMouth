@@ -3,8 +3,9 @@ import XCTest
 @testable import TextMouthFeeds
 
 /// A library host whose packages are in a folder of the test's own: it makes a
-/// placeholder for each book another device added, as `LibraryViewModel` does,
-/// and notes what the sync tells it of a book's changed files.
+/// placeholder for each book another device added and names each book's file in
+/// its row, as `LibraryViewModel` does, and notes what the sync tells it of a
+/// book's changed files.
 @MainActor private final class PackageHost: SyncLibraryHost {
     var library = Library()
     var maySyncNow = true
@@ -51,8 +52,20 @@ import XCTest
         return false
     }
 
+    func syncDidFetch(bookID: UUID, contentPath: String?) {
+        nameFile(of: bookID, contentPath)
+    }
+
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
         updates.append(outcome)
+        if outcome.changedContent { nameFile(of: bookID, outcome.contentPath) }
+    }
+
+    /// Has the row of the book `id` name `path` in its package. The sync reports a row that names none of the book's
+    /// files as an update, and uploads no change of the book before it is right (`StorePointer.nameMissed`).
+    private func nameFile(of id: UUID, _ path: String?) {
+        guard let path, let index = library.books.firstIndex(where: { $0.id == id }) else { return }
+        library.books[index].filePath = syncPackage(of: library.books[index]).url.appendingPathComponent(path).path
     }
 }
 
@@ -206,7 +219,8 @@ final class SyncChangedContentTests: XCTestCase {
             folder: SyncFolder(root: folder, access: PlainSyncFolderAccess(bookmark: bookmark)), storeID: storeID,
             staging: sandbox.appendingPathComponent("FetchStaging", isDirectory: true)
         )
-        try await fetch.fetch(package: phonePackage)
+        // The host hears of it as it does of the sync's own downloads, which end in `SyncCenter.fetchBook`.
+        phone.host.syncDidFetch(bookID: bookID, contentPath: try await fetch.fetch(package: phonePackage))
         XCTAssertEqual(text(of: Name.descriptions, in: phonePackage), "{\"pictures\":1}")
         // The iPhone reads its own text from the book, as each device does.
         try write("The iPhone's own, longer reading of the same book.", as: Name.text, in: phonePackage)
@@ -252,6 +266,22 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.map(\.changedContent), [true])
         XCTAssertEqual(world.phone.host.updates.first?.contentPath, Name.book)
         XCTAssertEqual(text(of: Name.text, in: world.phonePackage), "The iPhone's own, longer reading of the same book.", "the old text stays, to move the places from")
+    }
+
+    /// TextMouth was stopped after a download ended and before the library saved the row, which still has the
+    /// placeholder's name. The next sync names the book's file in it, once, and what changed here meanwhile goes up.
+    func testARowADownloadNeverNamedIsMendedAndItsBooksChangeGoesUp() async throws {
+        let world = try await makeWorld()
+        let row = try XCTUnwrap(world.phone.host.library.books.firstIndex { $0.id == world.bookID })
+        world.phone.host.library.books[row].filePath = world.phonePackage.appendingPathComponent(SyncPlaceholder.defaultContentName).path
+        try write("{\"segments\":[\"written on the iPhone\"]}", as: Name.transcript, in: world.phonePackage)
+        // The first mends the row and uploads the change; the second sends what it recorded.
+        for _ in 0..<2 { await sync(world.phone) }
+        XCTAssertEqual(world.phone.host.updates.map(\.contentPath), [Name.book])
+        XCTAssertEqual(world.phone.host.library.books[row].bookFileURL.lastPathComponent, Name.book)
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.transcript, in: world.macPackage), "{\"segments\":[\"written on the iPhone\"]}")
+        XCTAssertEqual(manifests(world).count, 2)
     }
 
     /// Redo Text Extraction, a re-read in another encoding, and a saved place change only the text and the
@@ -516,10 +546,8 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(text(of: name, in: package), revised)
 
         // Leave the real registers and baseline in place. Recreate only
-        // the row and the files 0.6.10 would have left in the package.
-        let row = try XCTUnwrap(world.phone.host.library.books.firstIndex { $0.id == world.bookID })
+        // the files 0.6.10 would have left in the package.
         let file = package.appendingPathComponent(name)
-        world.phone.host.library.books[row].filePath = file.path
         try write(original, as: name, in: package)
         var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
         let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == name })
