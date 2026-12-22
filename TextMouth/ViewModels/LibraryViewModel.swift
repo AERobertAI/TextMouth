@@ -394,6 +394,13 @@ final class LibraryViewModel: ObservableObject {
     /// left to stop it from. The Mac's readers are windows, which stay until
     /// they are closed, so there it does nothing.
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
+    /// Closes the reader that has a book open only if nothing is left to hear
+    /// or to see in it, for the rule that deletes played episodes' downloads
+    /// and the reading list that drops its finished books
+    /// (`closeFinishedReader(of:)`, B206, B216). The iPhone's session sets it;
+    /// the Mac's reader windows are the listener's to close, so there it does
+    /// nothing.
+    var finishedReaderCloser: @MainActor (UUID) -> Void = { _ in }
     /// Whether `readerCloser` closes readers, as the iPhone's session has it.
     /// A command that works for a while before it needs a book closed asks
     /// this first: where nothing would close the reader, on the Mac, an open
@@ -598,7 +605,15 @@ final class LibraryViewModel: ObservableObject {
     /// Finished books the reading list is to drop (`ReadingList.removesFinished`)
     /// that a reader holds, which leave the list when the last hold is
     /// released (`releaseFinishedBookFromReadingList(_:)`).
-    var finishedBooksAwaitingRelease: Set<UUID> = []
+    var finishedBooksAwaitingRelease: Set<UUID> = [] {
+        didSet {
+            if finishedBooksAwaitingRelease != oldValue { keepFinishedBooksAwaitingRelease(finishedBooksAwaitingRelease) }
+        }
+    }
+    /// Keeps `finishedBooksAwaitingRelease` for the next launch, at each
+    /// change. The iPhone's session sets it, since iOS ends the app with its
+    /// readers open (B216); on the Mac it does nothing.
+    var keepFinishedBooksAwaitingRelease: @MainActor (Set<UUID>) -> Void = { _ in }
     /// Tells the readers that the book it carries was just marked played by
     /// hand (a feed item's Mark Played or Mark All Played) while the list
     /// drops finished books: a reader that reads it from the list then rests

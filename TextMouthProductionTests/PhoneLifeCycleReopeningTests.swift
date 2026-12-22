@@ -13,6 +13,9 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
         keep(book, showingItsScreen: true, in: parts)
         let model = makeModel(parts)
+        var isKnown = false
+        model.session.whenReopeningIsKnown { isKnown = true }
+        XCTAssertTrue(isKnown, "a book of no feed waited for the feeds' records")
 
         let reopened = model.lifeCycle.reopenAtLaunch(in: model)
 
@@ -84,6 +87,48 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         XCTAssertEqual(model.path, [])
     }
 
+    /// A book that was to leave the Reading List once its reader closed, when
+    /// iOS ended the app instead, still leaves it (B216): at the launch when
+    /// the Library was showing, and otherwise as the reader opened again is
+    /// left. Play then goes on with the list's next book. One the listener had
+    /// gone back over stays on the list.
+    func testABookThatEndedBeforeTheLaunchLeavesTheReadingList() throws {
+        for (showsItsScreen, restsAtItsEnd) in [(false, true), (true, true), (false, false), (true, false)] {
+            let why = "its screen showing: \(showsItsScreen), at its end: \(restsAtItsEnd)"
+            var made: [Book] = []
+            let parts = try makeParts("PhoneReopenEnded\(showsItsScreen)\(restsAtItsEnd)") { world, preferences in
+                made = try ["Tide Tables", "Harbor Lights"].map { try world.makeSilentAudioBook(title: $0, trackDurations: [5]) }
+                let ended = try XCTUnwrap(made.first)
+                let length = try BookContentAnalysisService.load(book: ended).index.totalCharacterCount
+                world.library.updateBook(id: ended.id) {
+                    $0.totalCharacterCount = length
+                    $0.readingPosition = ReadingPosition(characterOffset: restsAtItsEnd ? length : 0)
+                }
+                world.library.library.readingList = ReadingList(bookIDs: made.map(\.id), removesFinished: true)
+                Self.keep(ended, showingItsScreen: showsItsScreen, in: preferences)
+                preferences.set(true, forKey: PhoneSession.reopenFromReadingListKey)
+                preferences.set([ended.id.uuidString], forKey: PhoneSession.finishedInReadingListKey)
+            }
+            let (ended, next) = (try XCTUnwrap(made.first), try XCTUnwrap(made.last))
+            let list = { parts.world.library.readingList }
+            let model = makeModel(parts)
+
+            XCTAssertEqual(model.lifeCycle.reopenAtLaunch(in: model).showsReader, showsItsScreen, why)
+
+            if showsItsScreen {
+                XCTAssertTrue(list().contains(ended.id), "the book left the list under its reader; \(why)")
+                waitForReaderToLoad(try XCTUnwrap(model.session.reader))
+                model.path = []
+            }
+            XCTAssertNil(model.session.reader, why)
+            XCTAssertEqual(list().contains(ended.id), !restsAtItsEnd, why)
+            guard restsAtItsEnd else { continue }
+            XCTAssertTrue(model.session.togglePlayPauseFromAnywhere(), why)
+            XCTAssertEqual(model.session.reader?.book.id, next.id, why)
+            XCTAssertEqual(model.session.reader?.isOpenedFromReadingList, true, why)
+        }
+    }
+
     /// After the app ended while opening a book, the book is not opened, and
     /// the crash guard's sentence is what is said.
     func testABookThatClosedTheAppWhileOpeningIsNotOpenedAndIsNamed() throws {
@@ -143,6 +188,23 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         XCTAssertEqual(reopened, .nothing)
         XCTAssertTrue(model.session.reader === reader)
         XCTAssertEqual(model.path, [])
+    }
+
+    /// A listener who went to another screen while the launch waited for the feeds' records (B206) stays there: the book is
+    /// not opened over it, and is kept for the next launch.
+    func testABookIsNotOpenedOverAnotherScreen() throws {
+        let parts = try makeParts("PhoneReopenElsewhere")
+        let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
+        keep(book, showingItsScreen: true, in: parts)
+        let model = makeModel(parts)
+        model.path = [.folder(path: "Field Notes")]
+
+        let reopened = model.lifeCycle.reopenAtLaunch(in: model)
+
+        XCTAssertEqual(reopened, .nothing)
+        XCTAssertNil(model.session.reader)
+        XCTAssertEqual(model.path, [.folder(path: "Field Notes")])
+        XCTAssertEqual(model.session.bookToReopenAtLaunch?.id, book.id)
     }
 
     /// The reader no longer posts on a pair of fixed deadlines. The crash guard keeps its own wait.

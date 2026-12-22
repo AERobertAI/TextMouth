@@ -29,9 +29,16 @@ extension ReaderViewModel {
     /// in the list by then is not read from it; its request is used up all
     /// the same. A closed reader claims nothing, so the request waits for
     /// the reader of the window the open makes.
+    ///
+    /// A book at its end that is still to leave the list, as when iOS ended
+    /// the app with the book's reader open, rests in this reader as it did in
+    /// that one (`holdFinishedBookOnReadingList()`, B216).
     func claimReadingListRequest() {
         guard !hasClosed, readingListRequests.consume(for: book.id) != nil else { return }
         readingListPlace = ReadingListPlace(of: book.id, in: libraryViewModel.library)
+        if libraryViewModel.finishedBooksAwaitingRelease.contains(book.id), book.restsAtEnd {
+            holdFinishedBookOnReadingList()
+        }
         DiagnosticLog.trace(
             .playback,
             readingListPlace == nil

@@ -50,6 +50,24 @@ final class FeedNewestRuleTests: XCTestCase {
         XCTAssertEqual(origin(of: "guid:ep-3", in: feed, world), .listener)
     }
 
+    /// A download the rule made goes by the day its episode was played, even
+    /// when that was while the download was still under way: only one the
+    /// listener asked for after the playing waits to be played again (B215).
+    func testTheRulesDownloadOfAPlayedEpisodeGoesByTheDayItWasPlayed() async throws {
+        let world = try FeedTestWorld(self, label: "FeedRulePlayedMeanwhile")
+        let feed = try await subscribeServed(world, episodes: 1)
+        world.center.markPlayed("guid:ep-1", of: feed.id)
+        world.advance(by: 60)
+        world.center.downloads.download("guid:ep-1", of: feed.id, origin: .window)
+        let book = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        XCTAssertEqual(origin(of: "guid:ep-1", in: feed, world), .window)
+
+        world.advance(by: 86_400)
+        let report = await world.center.sweepPlayedDownloads()
+
+        XCTAssertEqual(report.deletedBookIDs, [book.id])
+    }
+
     /// Deleting a download, or stopping one, leaves the item to the
     /// listener, so the rule never asks for it again by itself: Delete
     /// Download of a download the rule made, Cancel Download of one the rule

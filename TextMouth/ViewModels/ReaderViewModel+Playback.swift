@@ -3246,6 +3246,18 @@ extension ReaderViewModel {
         return currentGlobalOffset >= content.totalCharacterCount
     }
 
+    /// Whether nothing more comes of this reader by itself: its book rests at
+    /// its end and hands over to no next one, nothing plays or waits to, Where
+    /// Am I? is silent, no next episode is awaited, and no sleep timer is this
+    /// reader's, which its closing would end without a word. The iPhone may
+    /// then close it for the rule that deletes played episodes' downloads
+    /// (`PhoneSession`, B206).
+    var hasNothingLeftToHear: Bool {
+        cursorRestsAtEnd && nextBookHandOver?.isUnderWay != true && !playsOrWillPlayOn
+            && !isWhereAmISpeakingOrSoundingItsEnd && nextEpisodeWait == nil
+            && !carriesSleepTimerOnAMove && !sleepTimerIsFadingOutHere
+    }
+
     /// The rule in force at this book's end: its own end behavior, else the
     /// options of its feed or plain folder, else the global setting
     /// (`EndOfBookRule.resolve`). The reading list, for a book opened from

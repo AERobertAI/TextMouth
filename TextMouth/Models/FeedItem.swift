@@ -10,9 +10,9 @@ import TextMouthParsers
 ///
 /// The feed's fields (title, texts, dates, enclosure, and the rest) follow
 /// the feed at each refresh. The listener's fields (`state`,
-/// `downloadOrigin`, `playedDate`, `downloadDeletedDate`, and `deletedDate`)
-/// change only through what the listener and TextMouth do with the item,
-/// never through a refresh.
+/// `downloadOrigin`, `downloadedDate`, `playedDate`, `downloadDeletedDate`,
+/// and `deletedDate`) change only through what the listener and TextMouth do
+/// with the item, never through a refresh.
 struct FeedItem: Codable, Equatable, Identifiable, Sendable {
     /// The item's identity (`FeedItemIdentity`): its guid, else its
     /// enclosure's address, else its link and title. Fixed when the item is
@@ -61,6 +61,10 @@ struct FeedItem: Codable, Equatable, Identifiable, Sendable {
     /// counts as the listener's. Read through `decodeIfPresent`, and written
     /// only when set.
     var downloadOrigin: FeedDownloadOrigin?
+    /// When the item's last download arrived, by which the
+    /// delete-after-played rule knows one the listener asked for after the
+    /// item had played (B215); nil for a download made before that was noted.
+    var downloadedDate: Date?
     /// When the item played to the end (an article: was read to the end), or
     /// was marked played; nil while unplayed.
     var playedDate: Date?

@@ -429,7 +429,10 @@ extension FeedCenter {
     /// A book in use waits for a later sweep (`FeedLibraryHost.feedBooksInUse`,
     /// REV11 F1): one open in a reader, until its reader closes, which asks
     /// for a sweep; one being transcribed, whose transcript would otherwise
-    /// be thrown away with its file; and one being exported. In a cloud
+    /// be thrown away with its file; and one being exported. On the iPhone
+    /// nobody closes the reader of the episode heard last, so a day after it
+    /// was played the sweep closes one with nothing left to hear itself
+    /// (`FeedLibraryHost.closeFinishedReader(of:)`, B206). In a cloud
     /// library, a download is deleted only when this Mac holds its package
     /// whole, as its cloud state says, read off the main thread without
     /// downloading anything (`BookCloudStorage.state(of:in:)`): one only in
@@ -466,15 +469,17 @@ extension FeedCenter {
                     DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FORGOTTEN: \(item.title): the library no longer lists its book")
                     continue
                 }
-                guard days >= 0, let played = item.playedDate,
-                      now >= played.addingTimeInterval(TimeInterval(days) * 86_400) else { continue }
-                guard !inUse.contains(book.id) else {
+                // A download made before FR11 waits until it moves into its
+                // feed's folder, where a package can be kept.
+                guard wasPlayed(item, daysAgo: days, at: now), book.isFeedItem else { continue }
+                // With 0 days an episode is due as it ends, when the listener
+                // may still go back over its last minute from the AirPods: its
+                // reader has a day, unless the listener leaves it first.
+                guard !inUse.contains(book.id)
+                    || wasPlayed(item, daysAgo: 1, at: now) && library.closeFinishedReader(of: book.id) else {
                     report.inUseBookIDs.append(book.id)
                     continue
                 }
-                // A download made before FR11 waits until it moves into its
-                // feed's folder, where a package can be kept.
-                guard book.isFeedItem else { continue }
                 due.append(FeedDueRemoval(feedID: record.feed.id, itemID: item.id, book: book, reason: "played"))
             }
         }
@@ -493,6 +498,27 @@ extension FeedCenter {
             )
         }
         return report
+    }
+
+    /// Whether the sweep would delete the download `bookID` now, were it not
+    /// in use. The iPhone asks as the listener leaves a reader, and before a
+    /// launch opens the last book again: neither may keep a download that is
+    /// due to go (B206).
+    func downloadIsDue(ofBook bookID: UUID) -> Bool {
+        guard let library, library.feedLibraryIsComplete, library.feedBook(withID: bookID)?.isFeedItem == true,
+              let (feed, item) = store.item(downloadedAs: bookID), !downloads.isClosed(feed.id) else { return false }
+        return wasPlayed(item, daysAgo: feed.deleteDownloadsDaysAfterPlayed(under: settings), at: environment.now())
+    }
+
+    /// Whether `item` was played at least `days` days before `now`; never for
+    /// a number below 0, which keeps every download. A download the listener
+    /// asked for after the item had played is there to be heard again, so
+    /// that playing doesn't count for it: it stays until it has played too
+    /// (B215). The newest-N rule's own download is no such wish.
+    private func wasPlayed(_ item: FeedItem, daysAgo days: Int, at now: Date) -> Bool {
+        guard days >= 0, let played = item.playedDate else { return false }
+        if item.downloadOrigin == .listener, let downloaded = item.downloadedDate, downloaded > played { return false }
+        return now >= played.addingTimeInterval(TimeInterval(days) * 86_400)
     }
 
     // MARK: Removing What a Rule Found Due

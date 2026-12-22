@@ -156,6 +156,13 @@ protocol FeedLibraryHost: AnyObject {
     ///   every such book is in `feedBooksInUse`, which the rules wait for,
     ///   but not the reverse (one whose text is being edited goes ahead).
     func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError?
+    /// Closes the reader that has the played download `bookID` open, its
+    /// place saved, where TextMouth closes readers itself (the iPhone) and
+    /// nothing is left to hear or to see in it (B206).
+    /// - Returns: Whether nothing holds the download any more: false while
+    ///   its reader stays, and while other work of `feedBooksInUse` has it.
+    @discardableResult
+    func closeFinishedReader(of bookID: UUID) -> Bool
     /// Whether the book `bookID` is on the reading list, whose downloads the
     /// newest-N rule never removes (FR11).
     func feedBookIsOnReadingList(_ bookID: UUID) -> Bool

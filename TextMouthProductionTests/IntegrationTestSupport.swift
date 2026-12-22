@@ -104,6 +104,9 @@ final class IntegrationWorld {
     /// as a reader window's model does.
     ///
     /// - Parameters:
+    ///   - library: The library that lists the book and saves its place, as
+    ///     a feed's world has for its episodes (`FeedTestWorld`); nil uses
+    ///     this world's.
     ///   - renderScheduler: Renders the reader's look-ahead; nil uses the
     ///     app's shared render queue.
     ///   - nowPlaying: The Now Playing coordinator the reader joins, which a
@@ -122,6 +125,7 @@ final class IntegrationWorld {
     ///     from the Reading List; nil uses the app's shared store.
     func openReader(
         for book: Book,
+        in library: LibraryViewModel? = nil,
         renderScheduler: (any SpeechRenderScheduling)? = nil,
         nowPlaying: NowPlayingService? = nil,
         loadQueue: DispatchQueue? = nil,
@@ -131,7 +135,7 @@ final class IntegrationWorld {
     ) -> ReaderViewModel {
         let reader = ReaderViewModel(
             book: book,
-            libraryViewModel: library,
+            libraryViewModel: library ?? self.library,
             settingsViewModel: settings,
             substitutionService: TextSubstitutionService(rules: []),
             autoplayRequests: autoplayRequests,

@@ -813,6 +813,25 @@ final class ReadingListReaderTests: XCTestCase {
         XCTAssertFalse(world.library.readingList.contains(first.id), "stayed after the last hold was released")
     }
 
+    /// A finished book taken off the list while a reader still holds it, and
+    /// put back by the listener, stays as that reader lets go of it (B216).
+    func testAFinishedBookPutBackOnTheListStaysOnIt() throws {
+        let world = try makeIntegrationWorld("ReadingListPutBack")
+        let first = try makeAudioBook("First Crossing", in: world)
+        list([first], in: world, removesFinished: true)
+        world.library.observeFinishedBooks()
+        world.library.holdFinishedBookOnReadingList(first.id)
+        ReadingStatsService.shared.markBookFinished(bookID: first.id, title: first.title)
+        spinMainRunLoop(for: 0.3)
+        XCTAssertTrue(world.library.finishedBooksAwaitingRelease.contains(first.id), "the list never heard of the end")
+
+        world.library.removeFromReadingList([first.id])
+        world.library.addToReadingList([first.id])
+        world.library.releaseFinishedBookFromReadingList(first.id)
+
+        XCTAssertTrue(world.library.readingList.contains(first.id), "the book the listener put back left the list")
+    }
+
     /// The library started as the app starts it (`startLibrary()`) hears of
     /// finished books and of changes to the list by itself: a listed book
     /// leaves the list when Books Finished counts it, and the kept books
