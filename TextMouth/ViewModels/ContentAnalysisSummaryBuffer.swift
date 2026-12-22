@@ -153,7 +153,8 @@ struct ContentAnalysisSummary: Sendable {
     /// the second, `Book.isAsStored`).
     ///
     /// - The reading position moves when the record's is at least as new as
-    ///   the row's: a move is dated at the move, so an older position in the
+    ///   the row's: a moved place keeps the date of its reading
+    ///   (`ReadingPosition.dateOnceMoved`), and an older position in the
     ///   record never replaces a newer one of the row's.
     /// - A bookmark moves when the record's bookmark of its ID differs from
     ///   the row's only in where it is and its saved words; one that differs

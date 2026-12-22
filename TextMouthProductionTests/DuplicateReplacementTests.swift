@@ -143,8 +143,7 @@ final class DuplicateReplacementTests: XCTestCase {
             of: existing,
             copy: Self.newTextCopy(),
             oldText: { old },
-            newText: { new },
-            movedAt: Self.date
+            newText: { new }
         )
 
         try assertPlacesStand(places, in: new, keeping: existing)
@@ -161,8 +160,7 @@ final class DuplicateReplacementTests: XCTestCase {
             of: existing,
             copy: Self.newTextCopy(),
             oldText: { throw CocoaError(.fileReadNoSuchFile) },
-            newText: { new },
-            movedAt: Self.date
+            newText: { new }
         )
 
         try assertPlacesStand(places, in: new, keeping: existing)
@@ -187,8 +185,7 @@ final class DuplicateReplacementTests: XCTestCase {
             newText: {
                 textsRead += 1
                 return nil
-            },
-            movedAt: Self.date
+            }
         )
 
         XCTAssertEqual(places, existing.relocatablePlaces)
@@ -220,7 +217,9 @@ final class DuplicateReplacementTests: XCTestCase {
     /// read with its chapter marks: each place goes through its time on the
     /// recording to the chapter that holds it, never held at the end of the
     /// first, the end of the book stays the end, and a skip waits, naming no
-    /// heading (ST04 review, finding 2).
+    /// heading (ST04 review, finding 2). The position is dated just after its
+    /// listening, not at the replacement, which once won over later listening
+    /// on another device (B197).
     func testAudiobookPlacesGoThroughTheirTimeToANewChapterList() {
         let old = Self.audioIndex([(nil, 100)])
         let new = Self.audioIndex([(nil, 40), (nil, 60)])
@@ -234,12 +233,12 @@ final class DuplicateReplacementTests: XCTestCase {
             skippedHeadings: [skip]
         )
 
-        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new, at: Self.date)
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
 
         XCTAssertEqual(moved.position?.chapterIndex, 1)
         XCTAssertEqual(moved.position?.characterOffset, 200)
         XCTAssertEqual(moved.position?.globalCharacterOffset, 600)
-        XCTAssertEqual(moved.position?.lastUpdated, Self.date)
+        XCTAssertEqual(moved.position?.lastUpdated, places.position.map { ReadingPosition.nextDate(after: $0.lastUpdated) })
         XCTAssertEqual(moved.bookmarks.map(\.chapterIndex), [1, 1])
         XCTAssertEqual(moved.bookmarks.map(\.characterOffset), [550, 600])
         XCTAssertEqual(moved.bookmarks.map(\.label), ["Toll", "End"])
@@ -258,8 +257,8 @@ final class DuplicateReplacementTests: XCTestCase {
             bookmarks: [Bookmark(number: 1, chapterIndex: 2, characterOffset: 30, label: "Weir", dateCreated: Self.date)]
         )
 
-        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new, at: Self.date)
-        let unmoved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: old, at: Self.date)
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
+        let unmoved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: old)
 
         XCTAssertEqual(moved.position?.chapterIndex, 2)
         XCTAssertEqual(moved.position?.characterOffset, 50)
@@ -287,8 +286,7 @@ final class DuplicateReplacementTests: XCTestCase {
             newText: {
                 textsRead += 1
                 return nil
-            },
-            movedAt: Self.date
+            }
         )
 
         XCTAssertEqual(places, existing.relocatablePlaces)
@@ -1174,6 +1172,7 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(bookmark.id, existing.bookmarks.first?.id, file: file, line: line)
         XCTAssertEqual(bookmark.label, "Pilot", file: file, line: line)
         XCTAssertEqual(places.position?.characterOffset, text.range(of: Self.positionWords).location, file: file, line: line)
+        XCTAssertEqual(places.position?.lastUpdated, existing.readingPosition?.lastUpdated, "nobody read on (B197)", file: file, line: line)
     }
 
     // MARK: - Fixtures

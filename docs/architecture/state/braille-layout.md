@@ -53,6 +53,8 @@ The cells don't say whether a hyphen is the line's or the print's, so `BrailleDi
 - with neither, the word's nearest relative in the book is asked the same (`Vocabulary.holdsRelative(of:)`: the longest shared beginning, six letters or more).
 
 Anything else is left as it is read, a hyphen and a space, and so are one-letter halves and a hanging hyphen ("five- or six-pointed").
+That one is told by an "or" or an "and" on the next row with a hyphenated word after it.
+A web or mail address keeps its hyphen and loses only the space, since nobody adds a hyphen to divide one, unless the book has the word whole.
 In three novels laid out in lines of 40 cells, 87 to 95 in 100 of each one's divided words were joined, and none wrongly.
 
 - Each divided word is also translated whole, after the blocks and the pieces, since a half may read as something else alone ("ac-" is "according").

@@ -16,7 +16,7 @@ The reader (E1) and the import that calls it (E2) are built on the Mac and the i
   It gives the metadata, the `a11y:brailleSystem` values, and the content documents in reading order, without the navigation document (only `index.html` beside the package file, or the item with the `nav` property, counts as it).
   Checking a folder lists its whole tree first.
   Its files are found by path through `EBraillePackage.FileIndex`, built once, in constant time, as spelled or in any letter case (the first file listed at a spelling wins), where each lookup was a scan of the list.
-  `openPackageDocument(at:between:)` is the one way every read of a package begins, so each opens the archive once and lists it once.
+  `openPackageDocument(at:forImport:)` is the one way every read of a package begins, so each opens the archive once and lists it once.
 - `EBrailleReader.read(at:)` walks the content documents into the blocks of a braille book (`BrailleBlock`: headings by `h1` to `h6`, paragraphs, list items) and its pages: print pages where `doc-pagebreak` elements mark them, else the braille pages of `<?braille-page ?>` instructions.
   A picture reads as its `alt`, running heads are read as paragraphs, and a cell of eight dots refuses the book.
   `markdown(of:table:)` then back-translates the blocks as a BRF's are (`BrailleTranslation`), each list's item at its depth; the Markdown cache and the direct parse both use it (`BrailleBookReader.markdown` hands a `.ebrl` to it).

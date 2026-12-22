@@ -140,11 +140,12 @@ A change of either in the store reaches the manager through its PreferenceObserv
 
 `PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
 The shared `ShortcutPressDispatcher` handles double presses.
-While a keyboard is connected (`PhoneHardwareKeyboard`), menus and VoiceOver actions name the keys their screen takes (`PhoneShortcuts.namedKeys(of:on:)`).
+While a keyboard is connected (`PhoneHardwareKeyboard`), menus, VoiceOver actions, and the audio editor's hints name the keys their screen takes (`PhoneShortcuts.namedKeys(of:on:)`).
 A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
 A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
+Its `row(focus:voiceOverOn:)` gives a row's key no row while VoiceOver is in the navigation bar or on a heading, though the focus state can still name the row left last.
 Command-Slash ends title typing before showing help.
 
 `PhoneApplication.sendEvent` lets `MagicTapWindow` observe presses and releases even when a field or a list keeps the key.
@@ -152,6 +153,7 @@ For bare Escape it remembers the [front sheet](../platforms-phone-interface.md#p
 If the recorder or the window took the key, that ends the press.
 Otherwise the window can still give Escape to the same sheet if it is still in front.
 `PhoneKeyPresses` permits each down once until release, and refuses keys during a VoiceOver chord and for 150 milliseconds afterwards.
+The keys held are forgotten when the last keyboard goes (`forgetKeysWithTheKeyboard(center:)`), since it may never send their release.
 The scrub goes straight to the sheet's action.
 
 In run 50818926545 iOS recorded both modifier releases after Command-Shift-T, yet UIKit still reported Command and Shift on Escape.

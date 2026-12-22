@@ -38,7 +38,7 @@ A new arrival replaces the preceding one in that place.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
 ## What each app adds as VoiceOver lands
-<!-- id: voiceover-arrival-by-app; keys: B104, VoiceOverLanding, text field, keyboard, window beneath, 1 updated item, Play, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
+<!-- id: voiceover-arrival-by-app; keys: B104, VoiceOverLanding, text field, keyboard, window beneath, 1 updated item, FR109, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
 On the Mac, a marked control that takes the keyboard gets it 0.5 seconds after VoiceOver has landed on it.
 VoiceOver drops what it was about to say when the keyboard moves while it is still arriving.
@@ -61,5 +61,8 @@ In the focus bench on GitHub's Macs, VoiceOver followed all 305 requests made af
 The request goes through SwiftUI's focus state, so that the window remembers Play when a sheet closes.
 VoiceOver then says "Play button 1 updated item", and keyboard focus stays where it is.
 When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
-On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS.
+On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
+A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.
+Closing Add to Library asks for its button only if that button opened the sheet, nothing was chosen in it, the Library still shows, and no alert or question waits (FR109).
+Another sheet that a shortcut opened while VoiceOver was on that button returns it nowhere (`PhoneLibraryFocus.sheetReturn`).
 The audio editor's Filter sheet has a target only on the Mac, so iOS chooses where to start on the iPhone.

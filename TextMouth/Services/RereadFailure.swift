@@ -42,7 +42,7 @@ enum RereadFailure: Equatable {
             let folder = source.deletingLastPathComponent()
             let standIn = folder.appendingPathComponent(FeedRecordAbsence.placeholderName(of: source.lastPathComponent))
             if DatalessFiles.isDownloadRefusal(error) || access.fileInCloud(of: book, reading: .content) != nil
-                || SyncPlaceholder.filesAreAway(package) || SyncPlaceholder.isPlaceholder(package: package, contentFile: source)
+                || SyncPlaceholder.filesAreAway(package)
                 || (stamp == nil && MaintenanceFileAccess.hasItem(at: standIn)) {
                 return .inCloud
             }

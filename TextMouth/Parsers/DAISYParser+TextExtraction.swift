@@ -84,6 +84,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// Whether a `pagenum` becomes a page marker (`<!-- page: N -->`, never
     /// read) instead of the "[Page N]" line that cache format 3.0.7 wrote.
+    /// Without pages the Markdown is what that format wrote, byte for byte, so
+    /// what has been put right since is written only with them (B194).
     private let includesPages: Bool
 
     /// How deep inside a `pagenum` the reading is: 0 outside one, 1 inside
@@ -143,11 +145,20 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     package func convert() throws -> DTBookConversion {
         do {
             try parseDocument()
-            return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: nil, pagesRead: pagesRead)
+            return conversion(diagnostic: nil)
         } catch let damage as DAISYParserError where producedText {
             closeOpenElements()
-            return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: damage, pagesRead: pagesRead)
+            return conversion(diagnostic: damage)
         }
+    }
+
+    /// What was read, its Markdown finished, beside the damage that ended it.
+    private func conversion(diagnostic: DAISYParserError?) -> DTBookConversion {
+        let text = normalizeWhitespace(markdown)
+        return DTBookConversion(
+            markdown: includesPages ? Self.movingPicturesAndLinksOutOfCode(text) : text,
+            diagnostic: diagnostic, pagesRead: pagesRead
+        )
     }
 
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
@@ -237,13 +248,22 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         // Links
         case "a":
             currentLinkHref = attributes["href"] ?? ""
-            markdown += "["
+            // One with no address is no link, and its bracket would be read (B194).
+            if !currentLinkHref.isEmpty || !includesPages {
+                markdown += "["
+            }
 
         // Images
         case "img":
             let alt = attributes["alt"] ?? ""
             let src = attributes["src"] ?? ""
-            markdown += "![" + alt + "](" + src + ")"
+            // The form the HTML converter writes, by which a table's row knows
+            // a picture (`TableRowMarkdown`). A description that holds a
+            // bracket or an address that holds a space ends the plain form
+            // early, and all of it was read (B194).
+            markdown += includesPages
+                ? PictureMarkdown.image(HTMLReadingText.collapsingWhitespace(alt), source: src)
+                : "![" + alt + "](" + src + ")"
             // A picture's description is words of its cell; a picture with
             // none reads as nothing.
             if !openCells.isEmpty, alt.unicodeScalars.contains(where: { !$0.properties.isWhitespace }) {
@@ -297,6 +317,12 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             } else {
                 separateWords()
             }
+
+        // A caption is a paragraph of its own, so its words never run into its
+        // picture's description (B194). A table's stands apart from the rows
+        // already, and a picture's in a cell stays in the cell's row.
+        case "caption":
+            separateCaption()
 
         // Structural containers — just pass through
         case "dtbook", "book", "frontmatter", "bodymatter", "rearmatter",
@@ -430,10 +456,12 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             lastOutputWasBlock = true
 
         case "a":
-            // Close link with href if available
+            // Its address as the HTML converter writes one, so it may hold
+            // spaces (B194).
             if !currentLinkHref.isEmpty {
-                markdown += "](\(currentLinkHref))"
-            } else {
+                let address = includesPages ? MarkdownLiteral.destination(currentLinkHref) : currentLinkHref
+                markdown += "](\(address))"
+            } else if !includesPages {
                 markdown += "]"
             }
             currentLinkHref = ""
@@ -445,8 +473,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             ensureBlankLine()
 
         case "tr":
-            // A row read with commas writes the markers of its last cells
-            // that held nothing else at its end (`TableRowMarkdown`).
+            // A row read with commas writes at its end what its cells held
+            // that reads as no words (`TableRowMarkdown`).
             if var row = openRows.popLast() {
                 row.finish(&markdown)
             }
@@ -456,7 +484,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             if let cell = openCells.popLast() {
                 // The cell's own Markdown joins its row (`TableRowMarkdown`):
                 // after the separator, apart from the row's other words when
-                // it holds a block of lines of its own, or not at all when it
+                // it holds a block of lines of its own, or without one when it
                 // holds no words. The indentation between cells and the
                 // paragraph wrappers of a cell add nothing.
                 let written = markdown
@@ -479,6 +507,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             } else {
                 separateWords()
             }
+
+        case "caption":
+            separateCaption()
 
         case "line":
             markdown += "\n"
@@ -522,6 +553,48 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         dropsLeadingSpace = !atBlockBoundary
     }
 
+    // MARK: - Pictures and Links in Lines of Code (B194)
+
+    /// What stands between the words of every picture and link this converter
+    /// writes with pages and its address.
+    private static let addressOpening = "](<"
+
+    /// `text`, the finished Markdown, with each block of code that holds a
+    /// picture or a link moved to the margin.
+    ///
+    /// The Markdown keeps the file's own line breaks and indentation, and lines
+    /// indented by four columns or more are code wherever no paragraph goes
+    /// on, every character of which is read: a picture on such a line was read
+    /// as "![Twitter](images/twitter.png)", and so was a link in an indented
+    /// list. cmark says which lines are code, as it does when the book is
+    /// opened. At the margin a line still reads the number or hyphen it begins
+    /// with (`guardingLineStart(_:)`). Code that holds neither picture nor link
+    /// stays code: it reads as its own words, a list item's number among them,
+    /// which no list reads aloud.
+    ///
+    /// A block moved out of a list ends the list, which can make code of what
+    /// stood in it further on, so cmark is asked again while a line that may
+    /// be such code is left. Every round moves at least one line for good.
+    private static func movingPicturesAndLinksOutOfCode(_ text: String) -> String {
+        guard text.contains(addressOpening) else { return text }
+        // The lines as cmark counts them: a carriage return ends one too.
+        var lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }.map(String.init)
+        var hasMoved = false
+        // A text nested too deeply to be read is left as it is, since the reader refuses it.
+        while lines.contains(where: { $0.contains(addressOpening) && ($0.contains("    ") || $0.contains("\t")) }),
+              let code = try? MarkdownTree.read(lines.joined(separator: "\n"), within: MarkupGuard.limits, { $0.indentedCodeLines }) {
+            let blocks = code.map { $0.clamped(to: lines.indices) }.filter { block in
+                lines[block].contains { $0.contains(addressOpening) }
+            }
+            guard !blocks.isEmpty else { break }
+            for number in blocks.joined() {
+                lines[number] = MarkdownLiteral.guardingLineStart(String(lines[number].drop { $0 == " " || $0 == "\t" }))
+            }
+            hasMoved = true
+        }
+        return hasMoved ? lines.joined(separator: "\n") : text
+    }
+
     // MARK: - Helpers
 
     /// Ensure the output ends with at least one blank line (two newlines)
@@ -535,6 +608,13 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             }
         }
         lastOutputWasBlock = true
+    }
+
+    /// Begin or end a caption's paragraph, outside a table.
+    private func separateCaption() {
+        if includesPages, tableDepth == 0 {
+            ensureBlankLine()
+        }
     }
 
     /// Ensure the output ends with at least one newline

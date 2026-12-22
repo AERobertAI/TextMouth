@@ -246,20 +246,20 @@ struct PhoneRecordSheet: View {
             PhoneActionButton(title: primary.title) {
                 Task { await model.recordOrTogglePause() }
             }
+            .accessibilityHint(primary.hint, naming: primary.action)
             .disabled(!primary.isEnabled)
-            .accessibilityHint(primary.hint)
 
             PhoneActionButton(title: RecordingWording.stopTitle) {
                 Task { await model.stop() }
             }
+            .accessibilityHint(RecordingWording.stopHint(key: nil), naming: .recordingStop)
             .disabled(!model.canStop)
-            .accessibilityHint(RecordingWording.stopHint(key: nil))
 
             PhoneActionButton(title: RecordingWording.addMarkerTitle) {
                 Task { await model.addMarker() }
             }
+            .accessibilityHint(RecordingWording.addMarkerHint, naming: .recordingAddMarker)
             .disabled(!model.canAddMarker)
-            .accessibilityHint(RecordingWording.addMarkerHint)
 
             // Read when the listener moves to it; never spoken by itself.
             Text(RecordingWording.elapsedText(model.elapsed))
@@ -354,21 +354,26 @@ struct PhoneRecordSheet: View {
         }
     }
 
-    /// The first button as it stands: Record while nothing records, Pause
-    /// while recording, and Resume while paused, each with the Mac's hint,
-    /// less the Mac's key.
-    private var primary: (title: String, hint: String, isEnabled: Bool) {
-        switch recorderState {
+    /// The first button as it stands.
+    private var primary: PrimaryButton {
+        Self.primary(in: recorderState, device: model.selectedDevice?.name, canRecord: model.canRecord)
+    }
+
+    /// The first button's title, its hint, the action whose keys do the same
+    /// now, which end the hint (B200), and whether it can be pressed.
+    typealias PrimaryButton = (title: String, hint: String, action: ShortcutAction, isEnabled: Bool)
+
+    /// The first button in the recorder's `state`: Record while nothing
+    /// records, Pause while recording, and Resume while paused, each with the
+    /// Mac's hint. `device` is the microphone's name.
+    static func primary(in state: RecordingService.State, device: String?, canRecord: Bool) -> PrimaryButton {
+        switch state {
         case .recording:
-            return (RecordingWording.pauseTitle, RecordingWording.pauseHint(key: nil), true)
+            return (RecordingWording.pauseTitle, RecordingWording.pauseHint(key: nil), .recordingPauseOrResume, true)
         case .paused:
-            return (RecordingWording.resumeTitle, RecordingWording.resumeHint(key: nil), true)
+            return (RecordingWording.resumeTitle, RecordingWording.resumeHint(key: nil), .recordingPauseOrResume, true)
         default:
-            return (
-                RecordingWording.recordTitle,
-                RecordingWording.recordHint(device: model.selectedDevice?.name, key: nil),
-                model.canRecord
-            )
+            return (RecordingWording.recordTitle, RecordingWording.recordHint(device: device, key: nil), .recordingRecord, canRecord)
         }
     }
 

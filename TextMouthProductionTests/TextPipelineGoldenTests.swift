@@ -55,13 +55,13 @@ final class TextPipelineGoldenTests: XCTestCase {
     private static let recordedCaches: [String: String] = [
         "alice.docx": "1a06c9f538a8d627",
         "alice.epub": "7693c954870e8e27",
-        "are-you-ready-d3-audio.zip": "465cacd1e1c6c93f",
+        "are-you-ready-d3-audio.zip": "46771522d7cf9c19",
         "converted-12.epub": "65ea3c4fb57ed662",
         "daisy202_test.zip": "73cbd773fe100236",
         "fire-safety-d202-audio.zip": "22a292ece75845b7",
         "frankenstein.html": "ca20689835e6a4af",
         "hyperion_daisy.zip": "538946f073739b22",
-        "lathe_of_heaven_daisy.zip": "01eb5d0b116fe9b4",
+        "lathe_of_heaven_daisy.zip": "45e42548d77dc262",
         "navigation.epub": "81a7213b61c9db3a",
         "ncx.epub": "f7ee1d34be3f7637",
         "pride.txt": "b66f077f6e38e5db",
@@ -88,7 +88,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "fire-safety-d202-audio.zip": "223ac40dd3f7dcba",
         "frankenstein.html": "33e7c31909a348d3",
         "hyperion_daisy.zip": "eaa1858c33d55019",
-        "lathe_of_heaven_daisy.zip": "4a55f5aedf83c3b3",
+        "lathe_of_heaven_daisy.zip": "dc67c311ce8c03dc",
         "navigation.epub": "d53e52873599ef05",
         "ncx.epub": "e30260221f303883",
         "pride.txt": "13cc79a1071a228a",
@@ -413,15 +413,15 @@ final class TextPipelineGoldenTests: XCTestCase {
         for url in urls {
             let archive = try Archive(url: url, accessMode: .read)
             let index = IndexedArchive(archive)
-            XCTAssertEqual(index.entries, Array(archive), url.lastPathComponent)
+            XCTAssertEqual(index.entries.map(\.entry), Array(archive), url.lastPathComponent)
             let paths = index.entries.map(\.path)
             var probes = paths + ["", "missing", "/"]
             probes += paths.map { $0.uppercased() }
             probes += paths.map { $0.lowercased() }
             for path in probes {
-                XCTAssertEqual(index[path], archive[path], "\(url.lastPathComponent): \(path)")
+                XCTAssertEqual(index[path]?.entry, archive[path], "\(url.lastPathComponent): \(path)")
                 let firstFile = archive.first { $0.type == .file && $0.path.lowercased() == path.lowercased() }
-                XCTAssertEqual(index.file(matchingCaseInsensitively: path), firstFile, "\(url.lastPathComponent): \(path)")
+                XCTAssertEqual(index.file(matchingCaseInsensitively: path)?.entry, firstFile, "\(url.lastPathComponent): \(path)")
             }
         }
     }
@@ -708,18 +708,15 @@ final class TextPipelineGoldenTests: XCTestCase {
     }
 
     /// An audio file an import refuses, because it holds more than the
-    /// archive records for it, more than the most TextMouth reads from one
-    /// file, or other bytes than the archive was given, ends the conversion
-    /// with the damage it was refused for, and nothing of it is left behind
-    /// (B86).
+    /// archive records for it, or other bytes than the archive was given, ends
+    /// the conversion with the damage it was refused for, and nothing of it is
+    /// left behind (B86).
     func testRefusedDAISYAudioLeavesNothingBehind() throws {
-        let refusals: [(reason: String, limits: ArchiveEntryLimits, spoil: (URL) throws -> Void)] = [
-            (ArchiveEntryOverflow.pastDeclaredSize(path: "track.mp3", declared: 1_000).reason, .standard, {
+        let refusals: [(reason: String, spoil: (URL) throws -> Void)] = [
+            (ArchiveEntryOverflow.pastDeclaredSize(path: "track.mp3", declared: 1_000).reason, {
                 try setRecordedSize(of: "track.mp3", in: $0, to: 1_000)
             }),
-            (ArchiveEntryOverflow.pastLimit(path: "track.mp3", limit: 500).reason,
-             ArchiveEntryLimits(audio: 500, text: ArchiveEntryLimits.standard.text), { _ in }),
-            ("its contents do not match the checksum stored with them", .standard, {
+            ("its contents do not match the checksum stored with them", {
                 try setRecordedChecksum(of: "track.mp3", in: $0, to: 1)
             }),
         ]
@@ -731,10 +728,7 @@ final class TextPipelineGoldenTests: XCTestCase {
             )
             let audio = try TextPipelineFixtures.temporaryFolder(for: self)
             XCTAssertThrowsError(
-                try ArchiveEntryLimits.$current.withValue(refusal.limits) {
-                    try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio)
-                },
-                refusal.reason
+                try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio), refusal.reason
             ) { error in
                 XCTAssertEqual(
                     error.localizedDescription,

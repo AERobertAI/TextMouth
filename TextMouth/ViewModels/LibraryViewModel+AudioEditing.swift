@@ -7,7 +7,8 @@ import TextMouthParsers
 extension LibraryViewModel {
     /// Applies the original policy to every audiobook in the library
     /// (`AudioOriginalSweep`), at `now`, on a background queue as storage
-    /// work, and hands what it did to `completion` there. Does nothing while
+    /// work, and hands what it did to `completion` there. What a stopped edit
+    /// left half-written goes too (B175). Does nothing while
     /// the data directory can't be used. The library runs it at launch,
     /// after each recording is saved, after each edit is rendered, and after
     /// a book's own policy changes; tests call it with a clock of their own.
@@ -202,8 +203,7 @@ extension LibraryViewModel {
             along: timeRoute,
             from: saved.previousLayout,
             to: analysis,
-            track: Self.track(file, savedAs: saved.render.audioFile, in: place),
-            now: now
+            track: Self.track(file, savedAs: saved.render.audioFile, in: place)
         )
         let updated = library.books[row]
         save()
@@ -414,8 +414,7 @@ extension LibraryViewModel {
         along route: AudioEditorTimeMap.Route?,
         from previous: BookContentIndex?,
         to current: BookContentIndex,
-        track: AudioEditPlaces.Track?,
-        now: Date
+        track: AudioEditPlaces.Track?
     ) {
         let book = library.books[row]
         guard !book.bookmarks.isEmpty || book.readingPosition != nil, route?.isEmpty != true else { return }
@@ -433,8 +432,7 @@ extension LibraryViewModel {
             position: book.readingPosition,
             track: track,
             from: previous,
-            to: current,
-            at: now
+            to: current
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position

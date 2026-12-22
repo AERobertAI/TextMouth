@@ -305,7 +305,7 @@ struct TextAnchorFinder: Sendable {
     /// (TEXT-ANCHORS-ADDENDUM-2026-10-10.md, section 5) also scored a heading
     /// by the words before it, added 3 for an unchanged label, and fell back
     /// on the label alone. REV16 found that with no old text to diff (the
-    /// check at load, `PlaceRelocator.relocate(_:within:movedAt:)`, this
+    /// check at load, `PlaceRelocator.relocate(_:within:cells:)`, this
     /// function's one caller), those handed a removed section's skip to the
     /// section after it, whose words before are the removed one's, or to
     /// another chapter's section of the same label. A heading that only moved

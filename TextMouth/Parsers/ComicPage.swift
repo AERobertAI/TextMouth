@@ -111,17 +111,9 @@ struct ComicBalloon {
                 if line.isTogether(with: placed[other]) { labels.join(label[index], label[other]) }
             }
         }
-        var together: [[Line]] = []
-        var numbers: [Int32: Int] = [:]
-        for (index, line) in placed.enumerated() {
-            let root = labels.root(of: label[index])
-            if let number = numbers[root] {
-                together[number].append(line)
-            } else {
-                numbers[root] = together.count
-                together.append([line])
-            }
-        }
+        let numbers = labels.numbered().map(Int.init)
+        var together = [[Line]](repeating: [], count: (numbers.max() ?? -1) + 1)
+        for (number, line) in zip(numbers, placed) { together[number].append(line) }
         return together.map { lines in
             ComicBalloon(
                 lines: RecognizedTextLine.inReadingOrder(lines.map(\.line)),

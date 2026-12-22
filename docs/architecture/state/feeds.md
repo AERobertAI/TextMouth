@@ -38,6 +38,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
   - the newest-N rule and the move to the List and download choice ([List and download choice, newest-N rule](feeds-interface.md)),
   - and Move to Library…, which marks an item In Library ([Feed items](library-index-reading-feeds.md)).
   Each durable change is written atomically on the store's serial queue, as storage work (StorageWork.savingFeeds), so a data-directory move waits for it; a download's progress is never written, an item downloading or waiting to being written as not downloaded (FeedRecord.durable).
+  A change of a feed's own voice, speed, or pitch is written once none has come for half a second (`update(_:onceSettled:_:)`), since a record can be megabytes; `writeWhatSettles()` begins that write at once, for a flush and a quit.
   While the data directory is unavailable, or after a write fails (FEED_RECORD_SAVE_FAILED), the change waits in memory, written with the feed's next change or once the data directory is back.
   A failed write is reported to PersistenceFailureCenter under feed subscriptions (feedRecords, keyed by the feed).
   Retry runs the current change on the serial queue after earlier writes, waiting out held storage work ([saving failures](saving-failures.md)).
@@ -54,7 +55,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
 <!-- id: feed-record-deletion; keys: Delete Feed, recordStayed, removalSaved, unsavedFeedIDs, Retry, unlink; src: TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 `FeedCenter.deleteFeed` works on subscribed and unsubscribed feeds alike.
-It refuses deletion if a download is in use.
+It refuses deletion if a download is in use (`readyFeedBooksForDeletion(_:fromSync:)`).
 Otherwise it closes the feed to downloads and waits for imports and rule removals already queued.
 It checks again for a download in use before removing files.
 
@@ -295,13 +296,14 @@ Played downloads, and their deletion.
   A book In Library is the library's own, which no rule of its feed removes.
 
 ### The listener's deletions
-<!-- id: listener-deletions; keys: deleteDownload, Delete Episode; src: TextMouth/Services/Feeds/FeedCenter.swift -->
+<!-- id: listener-deletions; keys: deleteDownload, Delete Episode; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
 
   The listener's Delete Download (deleteDownload(_:of:)) and the library's Remove of a feed item (deleteDownload(ofBook:in:)) remove the file in the same order, keeping the package, but all on the main actor, through removeFeedFiles(of:keepingPackages:remove:).
   They take an article's content.md with the file.
-  Delete Episode (deleteItem(_:of:)) removes the package whole, kept or not, each following the removal setting's choice of the Trash and refusing a download in use (FeedLibraryHost.feedBookUse(of:), FeedBookUse; the feed follow-ups after FR14, item 1).
-  The removal throws FeedDownloadInUseError, whose sentence names the download and what to do (FEED_DOWNLOAD_DELETE_REFUSED).
-  The listener's deletions refuse a download in use rather than wait for its use to end, as the rules leave it for their next pass, since a deletion carried out minutes later, unannounced, could take a download the listener had since decided to keep.
+  Delete Episode (deleteItem(_:of:)) removes the package whole, kept or not, each following the removal setting's choice of the Trash.
+  `FeedLibraryHost.readyFeedBooksForDeletion(_:fromSync:)` comes first: a transcription or an export refuses, then the iPhone closes an open reader (`readerCloser`), and one still open, as on the Mac or for another device's deletion, refuses too.
+  A refusal throws FeedDownloadInUseError, whose sentence names the download and what to do (FEED_DOWNLOAD_DELETE_REFUSED).
+  It never waits, since a deletion minutes later, unannounced, could take a download the listener had decided to keep.
   Delete Feed… refuses the same way (FeedDeleteError.downloadInUse(title:use:)), and LibraryFeedsPresenter.refusal(for:) words the alert.
 - How others observe it: the item stays in its feed's record, not downloaded, and a kept package's row on its feed's shelf; and an item deleted (deleteItem(_:of:)) stays in the record too, out of every list, so no refresh brings it back.
   The record of a deleted item the feed no longer lists is kept, deleted, for FeedReconciler.deletedItemRetention, 90 days from its deletion, decided by keepsUnlisted(_:at:keepingEveryDeletion:).

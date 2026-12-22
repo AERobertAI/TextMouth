@@ -76,7 +76,7 @@ The preferences store.
   It is not mirrored in config.json.
 
 ### Editor, library, feed, and transcription preferences
-<!-- id: editor-library-feed-transcription; keys: Edit Text, feed settings, library views, leading articles, transcription language, Library tab; src: TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/TranscriptionLanguage.swift, TextMouth/Models/TranscriptionPreferences.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift, TextMouth/Models/LibraryViewDefinitionStore.swift, TextMouth/Models/LibraryViewDefinitionList.swift, TextMouth/Models/LibraryViewDefinition.swift, TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LeadingArticles.swift, TextMouth/Models/LeadingArticleWording.swift, TextMouth/Views/Settings/LeadingArticlesSettingsSection.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift -->
+<!-- id: editor-library-feed-transcription; keys: Edit Text, feed settings, library views, leading articles, transcription language, Library tab; src: TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/TranscriptionLanguage.swift, TextMouth/Models/TranscriptionPreferences.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift, TextMouth/Models/LibraryViewDefinitionStore.swift, TextMouth/Models/LibraryViewDefinitionList.swift, TextMouth/Models/LibraryViewDefinition.swift, TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LeadingArticles.swift, TextMouth/Models/LeadingArticleWording.swift, TextMouth/Views/Settings/LeadingArticlesSettingsSection.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouth/Models/PlaybackPlaces.swift -->
 
 - BookTextEditor: whether Edit Text has explained itself on this Mac, under editTextExplained, which stays out of config.json.
 - The library model: whether this Mac has made the one-time move of finished books to their ends, under library.finishedBooksAtEndVersion (LibraryViewModel.finishedBooksAtEndKey, P07), which stays out of config.json too (ConfigService.AppConfig.Portability.localStoreKeys, since P08).
@@ -87,6 +87,8 @@ The preferences store.
   FeedItemPolicyControls (Views/Feeds/FeedItemPolicyControls.swift) draws the List and download choice here and in Feed Info: a menu-style Picker labelled "List and download", whose titles and hints come from FeedWording.itemPolicyTitle and itemPolicyHint, with the feed's ItemNoun in Feed Info.
   Its number goes through FeedNumberField, the field and stepper every feed number shares, disabled while the choice downloads by hand.
   FeedThresholdControl draws the two that can be off, refreshing only at launch and when asked and never deleting a played download, the second in Feed Info too, each a FeedNumberField with a checkbox for its off value.
+- `PlaybackFeedPlaces`: which feeds have a voice, speed, and pitch of their own, and each feed's folder, under feedPlaybackPlaces (FR23).
+  It is a copy for what plays before the feeds' records are read, kept only while some place has [settings of its own](voices.md#a-places-own-voice-speed-and-pitch), and it stays out of config.json (localStoreKeys).
 - TranscriptionLanguage: the language transcription uses, under transcriptionLocale (TranscriptionLanguage.preference), which reads a value that can't be a language identifier, or none, as this Mac's English.
   Playback settings' Transcription group (TranscriptionSettingsSection) changes it through SettingsViewModel.transcriptionLanguage, and config.json mirrors it.
 - TranscriptionPreferences.offerAfterImport: whether an import offers to transcribe each audiobook it adds, under offerTranscriptionAfterImport, off until chosen, which the same group changes through SettingsViewModel.offerTranscriptionAfterImport; config.json mirrors it.
@@ -120,9 +122,9 @@ The speed and pitch of an audiobook that keeps none of its own (FR71, FR81).
   So 0, a negative number, or a value that is not finite is the default, 1, rather than the lowest value of the range (FU34: `defaultAudioSpeed` used to give 0.25).
   Any other value is clamped, and each setter then snaps it to the speed's grid of 0.05 (`AudioSpeed.normalized(_:)`, `AudioPitch.normalized(_:)`).
 - Who may write it: the Audiobooks group's two sliders on the Mac and the iPhone (`PhoneSettingsSection.audiobooks`), and config.json.
-  Save to Global Settings in an audiobook's sheet does, through `BookGlobalDefaults.audioSpeed` and `audioPitch`, which are nil where the book keeps none and then leave that default as it is.
+  Save to Global Settings in an audiobook's sheet does, through `BookGlobalDefaults.audioSpeed` and `audioPitch`, which are nil where neither the book nor a place around it sets one and then leave that default as it is.
 - How others observe it: a change of either is broadcast as the voice's is (`speechSettingsChanged`).
-  Each open reader applies its own book's settings over it, `applyAudioSettingsOfTheBook()`: an audiobook with no speed or pitch of its own takes the new one at once, and one with its own keeps it.
+  Each open reader applies its own book's settings over it, `applyAudioSettingsOfTheBook()`: an audiobook takes the new one at once unless the book, or [a place around it](voices.md#a-places-own-voice-speed-and-pitch), sets its own.
   An open audiobook's sheets name the global speed and pitch their Reset goes to, which can change while the book's own settings stay as they are, so the reader sends `objectWillChange` for an audiobook, and each sheet redraws only if what it shows changed (`ReaderSnapshot`, FU34).
 - An audiobook's own pitch is `Book.localPitch`, kept apart from the voice by the reader (see [An audiobook's pitch](media-playback-audio-pitch.md)).
 
@@ -136,7 +138,7 @@ The speed and pitch of an audiobook that keeps none of its own (FR71, FR81).
   A change of logLocation, of showExportInReaderToolbar, of a feed setting, or of a transcription setting is also announced, so the controls showing it, and the readers' toolbars, follow it.
   SpeechService reads the speed, pitch, and voice from its store through SettingsPolicy.
   A change of the voice, speed, pitch, or global audio speed or pitch (defaultAudioSpeed and defaultAudioPitch, FR71, FR81) posts speechSettingsChanged.
-  Each open reader applies its book's own settings over it; an audiobook with no speed or pitch of its own takes the new one (ReaderViewModel.applyAudioSettingsOfTheBook).
+  Each open reader applies over it what the book, or a place around it, sets (`applySpeechSettingsOfTheBook()`).
 
 ### How a stored change reaches its observers
 <!-- id: preference-delivery; keys: KVO, activation, same suite, reentrant, duplicate; src: TextMouth/Base/StoredPreference.swift, TextMouth/App/LaunchSeams.swift, TextMouth/Platform/PlatformApplication.swift, TextMouthProductionTests/PreferenceStoreTests.swift -->

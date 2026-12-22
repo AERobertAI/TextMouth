@@ -111,8 +111,7 @@ extension ReaderViewModel {
         // (which may carry the cursor with the saved position), then the
         // cursor goes where its own words are: the reader's own cursor wins.
         takeMovedPlaces(movedPlaces)
-        currentChapterIndex = carried.chapter
-        currentCharacterOffset = carried.offset
+        moveCursorWithItsText(to: carried)
         // The words the place the book opened at took were the old text's:
         // they are let go, or are the moved position's own where the cursor
         // is at it.

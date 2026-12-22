@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import WebKit
 import XCTest
 @testable import TextMouth
@@ -316,6 +317,24 @@ final class FormattedTextLinkTests: XCTestCase {
         host.coordinator.endLinkQuestion()
         host.coordinator.openAskedLink(asked)
         XCTAssertEqual(host.opened, [url], "Open opened nothing once the alert had ended the question")
+        XCTAssertNil(host.coordinator.linkQuestion)
+    }
+
+    /// The Mac's question comes up in an alert over the text's window. There
+    /// Escape and Return both leave the link alone, and only Open opens it,
+    /// though the question has ended by then (B183).
+    func testOnlyOpenOpensTheLinkFromTheMacsAlert() throws {
+        let host = FormattedTextHost(chapters: [])
+        defer { host.takeDown() }
+        let url = try XCTUnwrap(URL(string: "https://example.com/a"))
+
+        try withHostedView(Text("A page").formattedTextLinkQuestion(of: host.coordinator), until: { _ in true }) { hostingView in
+            try assertOnlyTheAnswerActs(
+                "Open", to: "Open example.com in your browser?", over: hostingView, isDone: { host.opened == [url] }
+            ) {
+                host.coordinator.linkPressed(url)
+            }
+        }
         XCTAssertNil(host.coordinator.linkQuestion)
     }
 

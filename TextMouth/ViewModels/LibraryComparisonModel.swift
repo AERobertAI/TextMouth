@@ -124,7 +124,7 @@ final class LibraryComparisonModel: ObservableObject {
         if case .compared(let comparison) = outcome {
             DiagnosticLog.event(
                 .storage,
-                "LIBRARY_COMPARED: \(comparison.differences.count) differences, \(comparison.unread.count) files not read"
+                "LIBRARY_COMPARED: \(comparison.differences.count) differences, \(comparison.unread.count) files and \(comparison.totalUnreadableRowCount) index rows not read"
             )
         }
         announce(shown.heading)
@@ -156,6 +156,8 @@ final class LibraryComparisonModel: ObservableObject {
             let heading = LibraryComparisonWording.countSentence(
                 differences: comparison.differences.count,
                 unread: comparison.unread.count,
+                thisUnreadableRows: comparison.thisUnreadableRowCount,
+                otherUnreadableRows: comparison.otherUnreadableRowCount,
                 folder: folder
             )
             return (heading, comparison.differences.map { LibraryComparisonWording.sentence(for: $0) }, unreadSentences(comparison.unread))

@@ -86,6 +86,13 @@ enum AudioEditWording {
         return InterfaceText.line("audioEdit.signedDecibels", "\(sign)\(size) dB")
     }
 
+    /// Why a filter that leaves nothing, as trimming the silence off a
+    /// stretch of silence does, can't be previewed or applied.
+    static var filterLeftNoSound: String {
+        // Translators: Said by the audio editor when a filter would leave nothing of the audio it runs over, as one that trims silence does over a stretch of silence. The audio stays as it was.
+        InterfaceText.line("audioEdit.filterLeftNoSound", "The filter left no sound at all.")
+    }
+
     /// Why undo can go no further, as a sentence, or nil when it can: what
     /// the editor says when Undo is asked for and can't, and the hint of a
     /// dimmed Undo.

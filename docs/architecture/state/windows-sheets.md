@@ -102,8 +102,7 @@ Book Information's Text Encoding pop-up (encodingchoice): what the Book Info she
   If the book can be, it asks off the main actor whether content.md holds text TextMouth did not write (LibraryViewModel.unwrittenText(of:access:), reading nothing from the cloud), and sets pending, with stopsEditing from library.textEditSessions.isEditing(_:).
   Its confirm(_:) clears pending and the failure, sets isWorking, awaits LibraryViewModel.readTextAgain(bookID:choosing:access:) (in [Text caches](text-caches-rereads-edits.md)), shows its failure the same way, loads the reading again, and ends isWorking.
   The re-read is called through RereadChoiceFlow, which the Braille File Characters and Braille Code pop-ups share.
-  BookRereadPopUp is generic over BookRereadChoosing models (TextEncodingChoiceModel, BrailleFileCodeChoiceModel, and BrailleCodeChoiceModel, in ViewModels/BookRereadChoosing.swift).
-  A TextRereadChoice is .textEncoding, .brailleFileCode, or .brailleTable.
+  BookRereadPopUp is generic over BookRereadChoosing (ViewModels/BookRereadChoosing.swift), which four models are: TextEncodingChoiceModel, BrailleFileCodeChoiceModel, BrailleCodeChoiceModel, and HTMLReadingChoiceModel.
   Each pop-up carries its own alert, and a stored code becomes words in BrailleFileCodeWording.name(ofStored:) only.
   The model's cancel() clears pending.
 - How others observe it: LibraryBookInfoSheet draws the row as a BookRereadPopUp (Views/Library/LibrarySheetViews.swift) over the model, a Picker in the menu style whose label and hint are set for VoiceOver (TextEncodingWording.bookInfoLabel and popUpHint).
@@ -169,18 +168,19 @@ On the Mac, `FeedInfoValue` gives each detail in Folder Settings, Feed Info and 
 Show Description uses it for the web address.
 
 - Owner: the window's views (Views/Library/LibraryView.swift).
-  Its folderSettings, a FolderSettingsModel in @State, names the plain folder whose sheet shows, nil while none does.
-  It keeps only the folder's ID, the library, the feed folders, the reading speed, and the preferences.
+  Its placeSettings, a LibraryPlaceSettings in @State, is the sheet that shows: a plain folder's, with its FolderSettingsModel, or the Reading List's (FR23).
+  The model keeps only the folder's ID, the library, the feed folders, the reading speed, and the preferences.
   It reads the rest from the library each time it is asked, so a rename or a choice made in another window shows.
   It reads the global When book ends and Open the next book in from the preferences (SettingsPolicy.endOfBookBehavior and SettingsPolicy.nextBookWindow, storedValue(in:)).
   Its addToLibrary, an AddToLibraryHost in @StateObject, owns an AddToLibraryModel (isPresented, and the choice made while the sheet closes) and a KeyboardShortcutManager of its own, made with installsEventMonitor false so that it reads the preferences store as the app's does and takes no key press.
   It has a manager of its own because the app's manager, read from the environment, broke existing tests, and the keys the sheet shows may lag a change made in Settings until the next window.
 - Who may write it: the toolbar's Feed Settings or Folder Settings button and the Library menu's Folder or Feed Settings call LibraryView.openFolderSettings(_:).
   That menu command is ShortcutAction.folderOrFeedSettings, with no default key, posting showFolderOrFeedSettings, which LibraryFolderSettingsSupport hears for the window that takes commands.
-  LibraryFolderSettingsTarget.of(category:folderPath:folders:feedID:feedTitle:) gives the folder the window shows:
-  - nil unless the category is Folders and the path names a folder, so the top of the library and every other category have none;
+  LibraryFolderSettingsTarget.of(category:folderPath:folders:feedID:feedTitle:) gives what the window shows:
+  - .readingList at the Reading List, which opens ReadingListSettingsSheet;
+  - nil in every other category but Folders, and at the top of the library;
   - .feed(feedID:title:) for a folder some feed's downloads go to, which opens Feed Info the way Command-I does;
-  - and .folder(folderID:name:) for any other, which sets folderSettings.
+  - and .folder(folderID:name:) for any other.
 
   With no target the window says "Open a folder first to see its settings".
   The Add to Library button calls AddToLibraryHost.present(); a choice's button calls AddToLibraryModel.choose(_:), which closes the sheet and remembers the choice, and Cancel or Escape forgets it.
@@ -190,8 +190,8 @@ Show Description uses it for the web address.
 - How others observe it: FolderSettingsSheet shows:
   - the folder's name as a heading,
   - the facts (FolderSettingsWording.facts(of:parentPath:), made of LibraryInfoWording's phrases, which Speak Info says too) as FeedInfoValue rows, each one element, "Label, value",
-  - the "Listening" heading with the three controls (ListeningOptionsWording, and NextBookWindowPicker, shared with Feed Info, for "Open the next book in", dimmed while the folder's books do not go on to another book),
-  - and Done, on Return and Escape (SilentKeyEquivalent);
+  - the "Listening" heading with the three controls (ListeningOptionsWording, and NextBookWindowPicker for "Open the next book in", dimmed while the folder's books do not go on to another book),
+  - `PlaybackScopeControls` ([a place's own voice](voices.md#a-places-own-voice-speed-and-pitch)), and Done, on Return and Escape (SilentKeyEquivalent);
   - once the folder is gone it says "This folder is no longer in the library."
   The phone shares `PhoneListeningOptions` between folders and feeds.
   It writes each choice immediately and leaves the Mac's reader window preference alone.
@@ -199,6 +199,7 @@ Show Description uses it for the web address.
 
   AddToLibrarySheet draws each choice as one button labelled with its title and its key in words (AddToLibraryWording.label(_:key:)), its summary under it and spoken as its hint, or, dimmed, with "Not available in this window." after the summary; the first takes VoiceOver's initial focus.
   A window with no books and no Continue button starts VoiceOver on the Add to Library button (LibraryFocusTarget.importButton, whose name was kept).
+  On the iPhone the button calls `PhoneImportCopier.showAddToLibrary(at:returning:)`, a choice `choseInAddToLibrary()`, and the sheet's closing `addToLibraryClosed()`, which [returns VoiceOver](voiceover-landing.md#what-each-app-adds-as-voiceover-lands).
 
 ### New from Text on the iPhone
 <!-- id: phone-new-from-text; keys: FR85, PhoneNewFromTextHub, PhoneNewFromTextModel, PhoneNewFromTextSheet, New Book from Text, createBookFromText, clipboardText; src: TextMouth/Models/TextDraft.swift, TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneImportPresentations.swift, TextMouth/Views/Library/TextInputView.swift, TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
@@ -212,13 +213,16 @@ Text, Files and URL imports carry the folder and Reading List choice made when a
   Edits wait half a second, with a flush at backgrounding or quit.
   `TextDraftRecovery` waits for the library before restoring destinations, falling back to the root for a missing folder.
   A failed import reopens the editor.
-- Who may write it: the Add to Library sheet's row calls `request(folderPath:addsToReadingList:)` and closes; that sheet's `onDismiss` calls `showRequested()`, as for Add from URL….
+- Who may write it: the Add to Library sheet's row calls `request(folderPath:addsToReadingList:)` and closes; that sheet's `onDismiss` calls `showRequested(in:from:)`, as for Add from URL….
+  The texts that Not Now left are offered first (`TextDraftRecovery.offerAgain(before:from:in:otherwise:)`), and the empty screen opens after another Not Now, or at once when none is left.
+  On the Mac it opens at once too while a question or a returned text is up in any Library window, since the offer would wait behind it and the command would seem to do nothing.
   Add to Library calls `add(_:)`, which closes the screen and keeps its fields; `PhoneNewFromTextPresentation`'s `onDismiss` calls `screenClosed(in:)`, which hands them to `LibraryViewModel.createBookFromText`.
   The book is made only once the screen has gone, because a text's import ends within a moment and its "Finished importing …" would be said while VoiceOver is still leaving the screen.
 - Both apps read the clipboard through `TextImportPolicy.clipboardContents()`: text, empty, or refused.
   On iOS it asks `hasStrings` first, since reading is what brings iOS's paste question; text it holds and will not give (Don't Allow Paste) is refused, with a sentence of its own, not reported as an empty clipboard.
+- The question before typed text is discarded (`NewFromTextModel.discardTitle`) moves no focus, and on the Mac both Return and Escape press its Cancel.
 - The text area keeps iOS's own value, its text: the Mac's count of characters as the value would stand in place of the text for VoiceOver and braille.
-- Tests: `PhoneNewFromTextTests` (the fields, the refusals, the hub, the row's place; shared with `TextMouthiOSTests`), `PhoneNewFromTextImportTests` (the book, on both hosts), and `NewFromTextUITests` (the order, the audit, and a typed book, on GitHub).
+- Tests: `PhoneNewFromTextTests` (the fields, the refusals, the hub, the row's place; shared with `TextMouthiOSTests`), `PhoneNewFromTextImportTests` (the book, on both hosts), `NewFromTextUITests` (the order, the audit, and a typed book, on GitHub), and `TextDraftUITests` (text that comes back).
 
 ## Speak Info
 <!-- id: speak-info; keys: spoken summary, announce info, read info aloud, double press, say book info, VoiceOver speech; src: TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Views/Library/LibraryInfoRow.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouthProductionTests/LibraryInfoSpeakerTests.swift, TextMouthProductionTests/LibraryInfoWordingTests.swift, TextMouthProductionTests/FullSummaryActionTests.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/SpeechMarkupGuard.swift, TextMouth/Services/SpeechService.swift, TextMouth/Views/Feeds/LibraryFeedFolders.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift -->

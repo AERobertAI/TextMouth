@@ -24,9 +24,9 @@ extension StoreManifest.File {
         // download. Mark it for another backup only once it lands.
         var mark = cacheSourceMark
         if !here, role == "content", mark == false { mark = true }
-        // A replacement recovered under its ordinary name also needs
+        // A file recovered under its ordinary name also needs
         // another backup. It remains identifiable by that name while away.
-        if role == "content", cacheNamedSource == false, StoreBackup.travels(path) { mark = false }
+        if cacheNamedSource == false, StoreBackup.travels(path) { mark = false }
         return StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
                                  onThisDevice: here, reservedContent: reservedContent ? true : nil,
                                  cacheNamedSource: mark)
@@ -321,6 +321,8 @@ struct StoreFetch: Sendable {
         if file.role == "record" { return .present(modified: modified) }
         let digest = try FileDigest.sha256(of: url)
         if digest == file.sha256 { return .present(modified: modified) }
+        // One that a power cut emptied is no change (B174).
+        if StoreBackup.isEmptied(url, size: file.size) { return .install }
         // An older update could keep this device's digest under the
         // incoming manifest's name, even for a revision made here. That
         // digest is no proof we can discard these bytes (B141).
@@ -337,7 +339,9 @@ struct StoreFetch: Sendable {
     /// Keep a possible local edit at the package top, where Replace
     /// Existing carries it and Remove Download leaves it. Never overwrite
     /// a different copy or proceed after a failed copy, even on a retry.
+    /// Of a file that holds nothing there is nothing to keep (B174).
     func keep(_ url: URL, digest: String, in package: URL) throws {
+        guard try !StoreBackup.isRemnant(url) else { return }
         let name = PackageFileNames.keptDownloadPrefix + digest
         let copy = package.appendingPathComponent(name)
         if !FileManager.default.fileExists(atPath: copy.path) {
@@ -361,8 +365,8 @@ struct StoreFetch: Sendable {
     /// `progress` is told, after each file, how many files and bytes are here, and the totals, which the
     /// manifest gives even for a placeholder whose pointer lists no files. Throws a
     /// `SyncProblem`: `.offline`, `.notDownloaded` at the limit, `.folderBusy` for a file held busy past
-    /// it (B54), `.damaged` for a blob that doesn't match its name (it stays in staging, never in the
-    /// package), `.anotherStore` for a pointer of another store. A cancelled task stops between files;
+    /// it (B54), `.damaged` for a blob that doesn't match its name (none of it reaches the package),
+    /// `.anotherStore` for a pointer of another store. A cancelled task stops between files;
     /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
@@ -426,12 +430,18 @@ struct StoreFetch: Sendable {
             let destination = package.appendingPathComponent(file.path)
             let previous = existing.map { pointer.files[$0].sha256 }
             var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
-            if state.needsDownload {
+            /// Whether a file changed here can be what a power cut left of it, which only its copy tells (B174).
+            func isDoubtful() throws -> Bool {
+                try state == .changedHere
+                    && StoreBackup.canBeRemnant(destination, size: file.size, modified: existing.map { pointer.files[$0].modified } ?? 0)
+            }
+            if try state.needsDownload || isDoubtful() {
                 let staged = try await stage(file, from: bookFolder)
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
                 try Self.requirePackage(package, holding: pointer)
                 state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+                if try isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
                 if case .keepBeforeInstalling(let digest) = state {
                     try keep(destination, digest: digest, in: package)
                 }
@@ -472,6 +482,51 @@ struct StoreFetch: Sendable {
     static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
         guard let current = Self.pointer(in: package) else { throw PackageGone() }
         guard current == pointer else { throw UpdateDeferred() }
+    }
+
+    /// Puts back each file of the book at `package` that a power cut cut short, or left zeros in, before it passes for a
+    /// change made here and goes up over the good copies (B174). One that holds nothing at all is told without this
+    /// (`StoreBackup.isEmptied`).
+    ///
+    /// Such a file isn't as the pointer has it, though no newer, and it shows where blocks were lost
+    /// (`StoreBackup.canBeRemnant`). A change can look the same, so the store's own copy decides (`StoreBackup.isRemnant`).
+    /// - Parameters:
+    ///   - mayFetch: asked with a file's bytes before its copy is fetched.
+    ///   - mayReplace: asked once the copy is here, since a person may have opened the book meanwhile.
+    /// - Throws: `UpdateDeferred` while a doubtful file can't be compared, or the book is in use: it must not go up yet.
+    ///   `SyncProblem.damaged` when its copy is no good either, which no later sync changes.
+    func restoreRemnants(
+        in package: URL, mayFetch: @Sendable (_ bytes: Int64) -> Bool, mayReplace: @Sendable () async -> Bool
+    ) async throws {
+        // A book that another sync folder knew has no good copy in this one.
+        guard var pointer = Self.pointer(in: package), pointer.storeID == storeID else { return }
+        // A time of 0 marks a file put here on purpose, as by Replace Existing.
+        for (index, known) in pointer.files.enumerated() where known.onThisDevice && known.travels && known.modified != 0 {
+            let url = package.appendingPathComponent(known.path)
+            /// Asked again once the copy is here: the file may have been saved or deleted meanwhile.
+            func isDoubtful() throws -> Bool {
+                try FileManager.default.fileExists(atPath: url.path)
+                    && StoreBackup.canBeRemnant(url, size: known.size, modified: known.modified)
+            }
+            guard !StoreBackup.isAsRecorded(url, by: known), try isDoubtful(),
+                  !StoreBackup.isEmptied(url, size: known.size), try FileDigest.sha256(of: url) != known.sha256 else { continue }
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            guard mayFetch(known.size) else { throw UpdateDeferred() }
+            let staged: URL
+            do { staged = try await stage(known.manifestEntry, from: folder.bookFolder(pointer.bookID)) } catch {
+                // Each sync would download a damaged copy again. As any other error, it passes the book by for this launch.
+                if case SyncProblem.damaged = error { throw error }
+                throw UpdateDeferred()
+            }
+            defer { try? FileManager.default.removeItem(at: staged) }
+            guard await mayReplace() else { throw UpdateDeferred() }
+            try Self.requirePackage(package, holding: pointer)
+            guard try isDoubtful(), try StoreBackup.isRemnant(url, of: staged) else { continue }
+            try Self.moveIn(staged, to: known.path, in: package)
+            pointer.files[index].modified = Self.modified(url)
+            try Self.write(pointer, in: package)
+            DiagnosticLog.event(.storage, "SYNC_BACKUP: a file of a book was cut short, and is whole again") // l10n: no (debug log text)
+        }
     }
 
     /// Reads the manifest `name` of the book from the folder and checks it. The manifest's name is
@@ -589,6 +644,13 @@ struct StoreFetch: Sendable {
                 manifest.files.append(try Self.recoveredSource(prior))
             }
         }
+        // A TextMouth before 0.6.11 sends a file that a power cut emptied as a change. The one known here stays in its
+        // place, and the next backup sends it again (B174).
+        for (index, file) in manifest.files.enumerated() where file.size == 0 && file.travels {
+            guard let prior = known[file.path], prior.size > 0 else { continue }
+            manifest.files[index] = try Self.recoveredSource(prior)
+            manifest.files[index].role = file.role
+        }
         return (manifest, conflicts)
     }
 
@@ -627,19 +689,22 @@ struct StoreFetch: Sendable {
     }
 
     /// Fetches the blob of `file` from `bookFolder` into `Staging/` and checks it against the manifest's size
-    /// and SHA-256. A blob that doesn't match is `.damaged` and stays in staging, never in a package.
+    /// and SHA-256. A blob that doesn't match is `.damaged`, and what came of it goes at once: every later sync can ask
+    /// for it again, and the copies would fill the disk until the next launch.
     func stage(_ file: StoreManifest.File, from bookFolder: URL) async throws -> URL {
         let staged = staging.appendingPathComponent(UUID().uuidString.lowercased())
         try await folder.access.fetch(bookFolder.appendingPathComponent(file.blob), to: staged, within: perFile)
         let size = (try staged.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? -1
         guard size == file.size, try FileDigest.sha256(of: staged) == file.sha256 else {
+            try? FileManager.default.removeItem(at: staged)
             throw SyncProblem.damaged(file: file.blob)
         }
         return staged
     }
 
     /// Moves the checked file `staged` to `path` in `package`: over the old version in one step, so the book
-    /// never has a half file under its name, or into place where there was none.
+    /// never has a half file under its name, or into place where there was none. It is on the disk first, or a power
+    /// cut could leave the name over no bytes, which the next backup would take for a change made here (B174).
     ///
     /// A package that is gone stays gone (`PackageGone`). Made again, it would hold files no list shows, until the
     /// next launch took them for a book and brought the deleted one back.
@@ -655,6 +720,7 @@ struct StoreFetch: Sendable {
                 try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
             }
         }
+        try SavedFile.flushAllToDisk(at: staged)
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
         } else {

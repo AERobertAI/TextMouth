@@ -6,7 +6,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 ## Text files in other encodings
 <!-- id: text-files-other-encodings; keys: charset, code page, mojibake, garbled text, wrong letters, Text Encoding pop-up; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/Models/Book.swift -->
 
-Text files in other encodings (FMT16): a plain text, Markdown, HTML, WebVTT or SubRip book whose bytes name no encoding is read in the one TextMouth guesses when the file is imported, and in that one ever after, where every such file was read as Windows-1252 before.
+Text files in other encodings (FMT16): a plain text, Markdown, HTML, WebVTT, SubRip, or LRC book whose bytes name no encoding is read in the one TextMouth guesses when the file is imported, and in that one ever after, where every such file was read as Windows-1252 before.
 Book.textEncoding names the guess; a book with none is read as it always was.
 The listener can choose the encoding instead (encodingchoice, [Choosing the encoding](imports-text-encoding-choice.md)): Book.textEncoding then names the choice, and Book.textEncodingSource says it was chosen.
 
@@ -175,7 +175,7 @@ The Text Encoding pop-up offers these entries too, with Windows-1252 among them 
 ### The record
 <!-- id: record; keys: LenientOptional, on-disk format, persistence, StoredBookRecord, Add Back, migration; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/LenientFields.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouthProductionTests/BookTextEncodingTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->
 
-The record: Book.textEncoding holds the identifier of the guess or of the listener's choice, for a plain text, Markdown, or HTML book (BookFormat.usesTextFileDecoder), and Book.textEncodingSource (TextEncodingSource, Models/TextEncodingRecord.swift) who decided it:
+The record: Book.textEncoding holds the identifier of the guess or of the listener's choice, for a book whose format says BookFormat.usesTextFileDecoder, and Book.textEncodingSource (TextEncodingSource, Models/TextEncodingRecord.swift) who decided it:
 - nil for the import, which is every book from before the listener could choose,
 - chosen for an encoding the listener chose, and
 - automatic for a re-read as Automatic, whose textEncoding is that reading's guess, or nil when it made none, a nil that is the listener's and never a row that lost its encoding.

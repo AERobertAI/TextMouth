@@ -376,7 +376,8 @@ extension StoreFetch {
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
     ///     book, which this device reads again from its own old text.
-    ///   - mayFetch: asked once with the bytes to fetch, when there are any; false defers the update.
+    ///   - mayFetch: asked with the bytes to fetch, when there are any, and before with those of each doubtful file
+    ///     (`restoreRemnants`); false defers the update.
     ///   - mayReplace: asked last, once every blob is here and before anything in the package changes, since a
     ///     person may have opened the book, or begun to download it, while the manifest and the files arrived
     ///     (`SyncLibraryHost.isBookBusyForSync`); false leaves the package as it was and defers the update.
@@ -424,6 +425,10 @@ extension StoreFetch {
             return outcome
         }
 
+        // What a power cut left of a file is no change made here (B174).
+        try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
+        pointer = Self.pointer(in: package) ?? pointer
+
         /// Each file's date from before its bytes were read for the plan: a
         /// save made meanwhile leaves a later one for the next backup to find.
         var seen: [String: Int64] = [:]
@@ -441,8 +446,15 @@ extension StoreFetch {
                     return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
                 }
             ) { path in
-                seen[path] = Self.modified(package.appendingPathComponent(path))
-                return try Self.localFile(at: path, in: package)
+                let url = package.appendingPathComponent(path)
+                seen[path] = Self.modified(url)
+                let found = try Self.localFile(at: path, in: package)
+                guard let known = pointer.files.first(where: { $0.path == path }),
+                      StoreBackup.isEmptied(url, size: known.size) else { return found }
+                // One that a power cut emptied stands for the file it was, and goes with it (B174). It gets no date, so
+                // the next backup finds it where it stays.
+                seen[path] = nil
+                return .holding(sha256: known.sha256)
             }
             plan.keepIncoming += incoming.conflicts
             return plan

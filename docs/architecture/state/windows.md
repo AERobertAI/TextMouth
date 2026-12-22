@@ -97,6 +97,7 @@ Each Library window's place.
   - and kept afterwards, even when the view is hidden in Settings or lists nothing, until the listener chooses another, so nothing moves under VoiceOver's cursor.
 
   LibraryView receives it as the binding shownViewID and makes a LibraryLocation of the view it names and the folder path (Models/LibrarySortState.swift), which every list, title, and sort of the window follows.
+  The binding is the state's own (`$viewID[or:]`), never one made of closures: SwiftUI takes that for changed at every change around the list, such as another window coming to the front or a changed shortcut, and draws the whole list again (FR22).
   A view deleted while the window shows it is no longer in the list: shownView falls back to the first view offered, LibraryView.followDeletedView sets shownViewID to it, and the window announces LibraryViewPickerWording.deletedView(nowShowing:), "The view this window showed was deleted.
   It now shows Folders." from itself.
   Unopened (LibraryCategory.unopened) replaced No Folder (noFolder), which listed the root's books, and the type's decoder reads a category saved under No Folder's name as Unopened.

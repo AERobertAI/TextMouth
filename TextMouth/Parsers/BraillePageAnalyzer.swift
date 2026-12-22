@@ -127,11 +127,11 @@ package enum BraillePageAnalyzer {
     /// it runs straight on into an indented row with no blank row between.
     private static let maxRunOnHeadingRows = 3
     /// The fewest cells a rule is drawn with, and the cells it is drawn
-    /// with: dots 5, 2-5, 3-6, 4-5-6, and all six, which a transcriber
+    /// with: dots 2, 5, 2-5, 3-6, 4-5-6, and all six, which a transcriber
     /// repeats across a line to set a chapter off (not letters, so that a row of
-    /// letters is never one).
+    /// letters is never one). British books end a section with a row of ⠂.
     private static let minRuleCells = 4
-    private static let ruleCells: Set<UInt8> = [0x10, 0x12, 0x24, 0x38, 0x3F]
+    private static let ruleCells: Set<UInt8> = [0x02, 0x10, 0x12, 0x24, 0x38, 0x3F]
     /// The fewest pages a head's text must repeat on to be a running head.
     private static let minHeadRepeats = 3
     /// The fewest dots-3-6 cells a print page change line starts with.
@@ -171,8 +171,10 @@ package enum BraillePageAnalyzer {
     /// Braille's ⠐⠣ and ⠐⠜ (Rules of Unified English Braille 2024, §7), and
     /// ⠶ for both in English Braille American Edition and British braille.
     private static let openingParentheses: [[UInt8]] = [[0x10, 0x23], [0x36]]
-    /// What ends an item's number: a period, ⠲, or a closing parenthesis.
-    private static let numberEndings: [[UInt8]] = [[0x32], [0x10, 0x1C], [0x36]]
+    /// The period, ⠲, in every code.
+    private static let period: UInt8 = 0x32
+    /// What ends an item's number: a period, or a closing parenthesis.
+    private static let numberEndings: [[UInt8]] = [[period], [0x10, 0x1C], [0x36]]
     /// The last cells of a row that ends in punctuation, in every English
     /// code: ⠂ ⠄ ⠆ ⠒ ⠖ ⠤ ⠦ ⠲ ⠴ (comma, apostrophe, semicolon, colon,
     /// exclamation mark, hyphen or dash, question mark, period, and closing
@@ -454,6 +456,12 @@ package enum BraillePageAnalyzer {
         let indent: Int
         /// The cells from the first not blank to the last not blank; empty for a blank row.
         let content: Span
+        /// The cells its text had room for, where a page number took the end
+        /// of its line; nil for the whole line.
+        var room: Int?
+        /// Whether a line that marks a new print page stood right above it. The
+        /// row above that line ends where the print page did.
+        var followsChangeLine = false
 
         var isBlank: Bool { content.isEmpty }
     }
@@ -484,11 +492,12 @@ package enum BraillePageAnalyzer {
         }
 
         /// The row `span` as a `Row`: its indent and its cells from the
-        /// first that is not blank (the end is trimmed already).
-        func makeRow(_ span: Span) -> Row {
+        /// first that is not blank (the end is trimmed already), and the
+        /// `room` its text had.
+        func makeRow(_ span: Span, room: Int? = nil) -> Row {
             var lead = span.range.lowerBound
             while lead < span.range.upperBound, cells[lead] == blank { lead += 1 }
-            return Row(indent: lead - span.range.lowerBound, content: Span(lead..<span.range.upperBound))
+            return Row(indent: lead - span.range.lowerBound, content: Span(lead..<span.range.upperBound), room: room)
         }
 
         // MARK: Width
@@ -511,11 +520,10 @@ package enum BraillePageAnalyzer {
         /// 2. else the most common length among the pages' last rows that end
         ///    in a number word after at least 3 blank cells (a braille page
         ///    number, as the layout writes it at the right margin), the longer
-        ///    length on a tie;
-        /// 3. else, when no page has such a row, the longest row (leaving out
-        ///    the strays of a long book, `longestLine(ofPages:)`), or a wider
-        ///    width that the headings set apart in the book imply (see
-        ///    `WidthVotes.bestWidth(atLeast:)`).
+        ///    length on a tie, when one page in ten has it;
+        /// 3. else the longest row (leaving out the strays of a long book,
+        ///    `longestLine(ofPages:)`), or a wider width that the headings set
+        ///    apart in the book imply (see `WidthVotes.bestWidth(atLeast:)`).
         ///
         /// The page-number column is what the width is, so one row that runs a
         /// cell past it (a stray overlong line) cannot shift it and leave the
@@ -556,8 +564,11 @@ package enum BraillePageAnalyzer {
         /// The line width of a book that has been measured (see `measure`).
         private func lineWidth(longest: Int, numberedLengths: [Int: Int], votes: WidthVotes) -> Int {
             if let declared = file.lineWidth, widthRange.contains(declared) { return declared }
-            // The most common length; the longer of two that are as common.
-            if let common = numberedLengths.max(by: { ($0.value, $0.key) < ($1.value, $1.key) })?.key {
+            // The most common length; the longer of two that are as common. A
+            // book numbered on line 1 (NLS manual 2009, 17.7a) has such rows
+            // only by chance, as the centered year that ends its title page.
+            if let (common, pages) = numberedLengths.max(by: { ($0.value, $0.key) < ($1.value, $1.key) }),
+               pages * 10 >= file.pageCount {
                 return min(max(common, widthRange.lowerBound), widthRange.upperBound)
             }
             // Without a page number to measure, a short book's centered
@@ -966,7 +977,7 @@ package enum BraillePageAnalyzer {
             var numbers = BraillePageNumbers(firstBlockIndex: 0)
             // The rows a number was taken from (shortened, or dropped when
             // nothing is left of them), and the change lines (dropped).
-            var shortened: [Int: Span] = [:]
+            var shortened: [Int: Row] = [:]
             var dropped: Set<Int> = []
             var changeWords: [(row: Int, word: Span)] = []
             for (index, row) in rawRows.enumerated() {
@@ -983,7 +994,11 @@ package enum BraillePageAnalyzer {
                     ? pageNumberAtRight(ofFirstRow: rawRows[index], width: width)
                     : numberAtRight(of: rawRows[index], width: width)
                 guard let (word, rest) = found else { return nil }
-                if rest.isEmpty { dropped.insert(index) } else { shortened[index] = rest }
+                if rest.isEmpty {
+                    dropped.insert(index)
+                } else {
+                    shortened[index] = makeRow(rest, room: width - word.count - minGap)
+                }
                 return BrailleFilePages.string(of: cells[word.range])
             }
 
@@ -1043,7 +1058,8 @@ package enum BraillePageAnalyzer {
             let end = !numbersTopLine && numbers.braillePageNumber != nil ? (lastIndex ?? -1) + 1 : rawRows.count
             var kept: [Row] = []
             for index in 0..<end where !dropped.contains(index) {
-                let row = makeRow(shortened[index] ?? rawRows[index])
+                var row = shortened[index] ?? makeRow(rawRows[index])
+                row.followsChangeLine = changeRows.contains(index - 1)
                 if dropsTopBlankRows && kept.isEmpty && row.isBlank { continue }
                 kept.append(row)
             }
@@ -1116,6 +1132,8 @@ package enum BraillePageAnalyzer {
         var runoverIndent: Int?
         /// The mark a paragraph begins with, if its first word is one (DR08).
         var mark: ItemMark?
+        /// The first word of a paragraph, which may number a section.
+        var firstWord: ArraySlice<UInt8> = []
         /// Whether a paragraph's first row is its page's first (DR08).
         var beginsPage = false
         /// Whether a paragraph may be the first after a list as well as the
@@ -1149,11 +1167,13 @@ package enum BraillePageAnalyzer {
     /// the book's start), judged as one list at the next (DR08).
     ///
     /// A list has margins of its own: an item begins in cell 1 and runs over
-    /// in cell 3 (Braille Formats 2016, §8.3.1), and the export begins an
-    /// item of a list inside it two cells further in, running over two
-    /// further still. So every paragraph has to begin where such an item
-    /// does, no deeper than one level under the one before it, and to run
-    /// over there or nowhere.
+    /// in cell 3 (Braille Formats 2016, §8.3.1), and an item of a list inside
+    /// it begins two cells further in. The export runs that one over two
+    /// further still. A transcriber runs every item over in one cell, two
+    /// right of where the deepest begins (§8.5.1b: 1-5 and 3-5 for two
+    /// levels). So every paragraph has to begin where such an item does, no
+    /// deeper than one level under the one before it, and to run over there
+    /// or nowhere.
     ///
     /// Verse has the same margins (§13.3), and so may a play's speeches. No
     /// paragraph may turn into a list item, so the items have to say what they
@@ -1170,13 +1190,23 @@ package enum BraillePageAnalyzer {
         private var hasListMargins = true
         /// Whether one of the paragraphs ran over as a list's item does.
         private(set) var hasRunover = false
+        /// Whether each that ran over did it two cells further in than it begins.
+        private var runsOverUnderEachItem = true
+        /// The indent all that ran over did it at; nil when they differ, or for none.
+        private var sharedRunover: Int?
         private var topItemsHaveMarks = true
         private var noneEndsInPunctuation = true
 
         /// Whether the paragraphs are a list, of two items or more.
         var isList: Bool {
-            hasListMargins && depths.count > 1 && (topItemsHaveMarks || hasRunover && noneEndsInPunctuation)
+            // The deepest item begins two cells short of twice its depth.
+            hasListMargins && (runsOverUnderEachItem || sharedRunover == 2 * (depths.max() ?? 0))
+                && depths.count > 1 && (topItemsHaveMarks || hasRunover && noneEndsInPunctuation)
         }
+
+        /// Where the items of a transcriber's list with lists inside it run
+        /// over, once one has, further in than the export's would; or nil.
+        var nestedRunover: Int? { runsOverUnderEachItem ? nil : sharedRunover }
 
         /// The depth of a list's item that begins where `paragraph` does.
         private static func depth(of paragraph: OpenBlock) -> Int { paragraph.indent / 2 + 1 }
@@ -1191,6 +1221,7 @@ package enum BraillePageAnalyzer {
                 return !paragraph.mayFollowList || paragraph.mark != nil
             }
             return runoverIndent == paragraph.indent + 2
+                || runoverIndent > paragraph.indent && runoverIndent.isMultiple(of: 2) && (!hasRunover || runoverIndent == sharedRunover)
         }
 
         /// Adds `paragraph`, which ends in the cell `lastCell`.
@@ -1206,7 +1237,11 @@ package enum BraillePageAnalyzer {
                 lastTopMark = paragraph.mark
                 topItemsHaveMarks = topItemsHaveMarks && paragraph.mark != nil
             }
-            hasRunover = hasRunover || paragraph.runoverIndent != nil
+            if let runoverIndent = paragraph.runoverIndent {
+                runsOverUnderEachItem = runsOverUnderEachItem && runoverIndent == paragraph.indent + 2
+                sharedRunover = !hasRunover || runoverIndent == sharedRunover ? runoverIndent : nil
+                hasRunover = true
+            }
             noneEndsInPunctuation = noneEndsInPunctuation && !BraillePageAnalyzer.punctuation.contains(lastCell)
         }
     }
@@ -1228,11 +1263,26 @@ package enum BraillePageAnalyzer {
         return cells[row.content.range].allSatisfy { $0 == first }
     }
 
+    /// The cells of the first word of `row`.
+    private static func firstWord(of row: Row, in cells: [UInt8]) -> ArraySlice<UInt8> {
+        cells[row.content.range].prefix { $0 != blank }
+    }
+
+    /// Whether the number `word` is one of the first level under the section
+    /// numbered `section`, as "1.2.1" is under "1.2", and "1.1." under "1.".
+    private static func numbersPart(_ word: ArraySlice<UInt8>, ofSection section: ArraySlice<UInt8>) -> Bool {
+        let endsInPeriod = section.last == period
+        let number = endsInPeriod ? section.dropLast() : section
+        let rest = word.dropFirst(number.count)
+        return number.first == numberSign && word.starts(with: number) && (word.last == period) == endsInPeriod
+            && rest.first == period && rest.dropFirst().first.map(digits.contains(_:)) == true
+    }
+
     /// The mark of a list's item that is the first word of `row`, if it is one
     /// (DR08): a bullet, or a number with a period or a closing parenthesis
     /// after it, as in "1.", "1)", and "(1)".
     private static func itemMark(of row: Row, in cells: [UInt8]) -> ItemMark? {
-        var word = cells[row.content.range].prefix { $0 != blank }
+        var word = firstWord(of: row, in: cells)
         if word.elementsEqual(bullet) { return .bullet }
         if let opening = openingParentheses.first(where: { word.starts(with: $0) }) {
             word = word.dropFirst(opening.count)
@@ -1267,8 +1317,10 @@ package enum BraillePageAnalyzer {
         /// Whether the row before this one belonged to a heading.
         private var previousWasHeading = false
         /// The length of the open paragraph's last row, its indent included,
-        /// and that row's last cell (see `goesOn`).
+        /// the length its line had room for, and the row's last cell (see
+        /// `goesOn`).
         private var lastRowLength = 0
+        private var lastRowRoom = 0
         private var lastCell = BraillePageAnalyzer.blank
         /// The paragraphs since the last break, which may be a list (DR08).
         private var stretch = ListStretch()
@@ -1353,17 +1405,20 @@ package enum BraillePageAnalyzer {
         /// Notes `row` as the last row of the open paragraph.
         private mutating func noteLastRow(_ row: Row) {
             lastRowLength = row.indent + row.content.count
+            lastRowRoom = row.room ?? width
             lastCell = book.cells[row.content.range.upperBound - 1]
         }
 
         /// Whether the first word of `row` could not have fitted on the open
         /// paragraph's last row: the row's length, a blank cell, and the
-        /// word's length come to more than the line. A layout never divides
-        /// a word and fills each line greedily (BANA 1.10.1), so a row that
-        /// goes on a block could not have fitted on the row above it, and a
-        /// row that could have is the start of another block. A row that
-        /// follows a row ending in a hyphen or a dash is taken as going on,
-        /// since a word may be divided there.
+        /// word's length come to more than the line, or than its part before
+        /// a page number and three blank cells (Braille Formats 2016, §1.11.2
+        /// and §1.15.1g). A layout never divides a word and fills each line
+        /// greedily (BANA 1.10.1), so a row that goes on a block could not
+        /// have fitted on the row above it, and a row that could have is the
+        /// start of another block. A row that follows a row ending in a
+        /// hyphen or a dash is taken as going on, since a word may be divided
+        /// there.
         private func couldNotHaveFitted(_ row: Row) -> Bool {
             guard lastCell != BraillePageAnalyzer.hyphen else { return true }
             // The first word's length, counted no further than the line
@@ -1374,7 +1429,7 @@ package enum BraillePageAnalyzer {
                 wordLength += 1
                 cell += 1
             }
-            return lastRowLength + 1 + wordLength > width
+            return lastRowLength + 1 + wordLength > lastRowRoom
         }
 
         /// Whether `row`, which is not blank, goes on the open paragraph
@@ -1392,14 +1447,23 @@ package enum BraillePageAnalyzer {
         ///   in cell 1; and, once an item has run over as a list's does, one
         ///   that could have fitted on the row above, which no row of a
         ///   paragraph could.
-        /// - A row two cells further in than the paragraph's first row (or in
-        ///   the cell its first runover was in) is a list item's runover when
-        ///   it could not have fitted on the row above (`couldNotHaveFitted`),
-        ///   and the first row of the next item when it could. At a page's
-        ///   top, though, the first such row is a heading when the row above
-        ///   is the paragraph's only row (a heading in cell 5 follows a
-        ///   paragraph of one row as a runover would, and the page break
-        ///   leaves no blank row to tell them apart).
+        /// - A row two cells further in than the paragraph's first row, or
+        ///   four, six, or eight in a list with lists inside it, whose items
+        ///   all run over right of the deepest (Braille Formats 2016,
+        ///   §8.5.1b), or in the cell its first runover was in, is a list
+        ///   item's runover when it could not have fitted on the row above
+        ///   (`couldNotHaveFitted`), and the first row of the next item when
+        ///   it could. At a page's top, though, the first such row is a
+        ///   heading when the row above is the paragraph's only row (a
+        ///   heading in cell 5 follows a paragraph of one row as a runover
+        ///   would, and the page break leaves no blank row to tell them
+        ///   apart), unless the list's other items ran over in that cell.
+        /// - After a line that marks a new print page, a row in the cell the
+        ///   paragraph ran over in goes on it, however short the row above that
+        ///   line is, unless it has an item's number or bullet.
+        /// - A row that numbers the first part of the paragraph's own section,
+        ///   "1.2.1" under "1.2", begins that part: the section's title fills
+        ///   the row above it.
         /// - A row of any other indent begins another block.
         private func goesOn(_ row: Row, _ paragraph: OpenBlock, atPageTop: Bool) -> Bool {
             if row.indent == 0 {
@@ -1408,9 +1472,14 @@ package enum BraillePageAnalyzer {
                    BraillePageAnalyzer.itemMark(of: row, in: book.cells) == last.next { return false }
                 return !stretch.hasRunover || paragraph.mayFollowList || couldNotHaveFitted(row)
             }
-            if atPageTop && paragraph.runoverIndent == nil { return false }
-            let expected = paragraph.runoverIndent ?? paragraph.indent + 2
-            return row.indent == expected && couldNotHaveFitted(row)
+            if atPageTop && paragraph.runoverIndent == nil && row.indent != stretch.nestedRunover { return false }
+            let word = BraillePageAnalyzer.firstWord(of: row, in: book.cells)
+            if BraillePageAnalyzer.numbersPart(word, ofSection: paragraph.firstWord) { return false }
+            let isCutByChangeLine = row.followsChangeLine && row.indent == paragraph.runoverIndent
+                && BraillePageAnalyzer.itemMark(of: row, in: book.cells) == nil
+            guard isCutByChangeLine || couldNotHaveFitted(row) else { return false }
+            if let runoverIndent = paragraph.runoverIndent { return row.indent == runoverIndent }
+            return (1...4).contains { row.indent == paragraph.indent + 2 * $0 }
         }
 
         /// Reads the rows `rows` of page `page`.
@@ -1535,6 +1604,7 @@ package enum BraillePageAnalyzer {
                 noteRow(onPage: page, atCell: 0)
                 open = OpenBlock(headingLevel: nil, indent: row.indent, text: newText())
                 open?.mark = BraillePageAnalyzer.itemMark(of: row, in: book.cells)
+                open?.firstWord = BraillePageAnalyzer.firstWord(of: row, in: book.cells)
                 open?.beginsPage = index == 0
                 open?.text.append(row: book.cells[row.content.range])
                 noteLastRow(row)

@@ -3,7 +3,8 @@ import XCTest
 /// Feeds on the iPhone, as XCUITest reads them in the simulator (FR53, phase
 /// F1): the Add Feed sheet's order and audit; and, from a subscription to a
 /// stand-in feed, the feed in the Library, its folder's items, one episode
-/// downloaded and opened in the reader, and Play.
+/// downloaded and opened in the reader, Play, and the download deleted while
+/// it plays.
 ///
 /// **No network.** The app a UI test launches answers one address of its own,
 /// `https://feeds.textmouth.test/atlas.xml`, and serves every episode as the
@@ -11,8 +12,8 @@ import XCTest
 /// sandboxed launch only).
 ///
 /// **Sound.** Subscribing types the address and playing presses Play, so the
-/// test that does both runs only where nobody is listening, as every test of
-/// the app that types or plays does (`requireSound`); the file it plays is
+/// tests that do both run only where nobody is listening, as every test of
+/// the app that types or plays does (`requireSound`); the file they play is
 /// silent, but the keyboard clicks and the simulator plays through the Mac's
 /// speakers.
 final class FeedUITests: TextMouthUITestCase {
@@ -86,9 +87,32 @@ final class FeedUITests: TextMouthUITestCase {
         // Opening the episode downloads it, and the reader opens on it; Play plays it.
         episode.tap()
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
-        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == nil OR value != %@", "Loading"), object: app.buttons["Play"])
-        XCTAssertEqual(XCTWaiter().wait(for: [loaded], timeout: Self.patience), .completed, "The episode never finished loading")
-        try pressPlay(in: app)
+        try playTheOpenEpisode(in: app)
         try pressPause(in: app)
+    }
+
+    // MARK: - Delete
+
+    /// An episode goes on playing behind the Library, and nothing there closes it. Delete Download on its row deletes it all
+    /// the same: the Library plays nothing any more, and the row says Not Downloaded (B184). Types and plays, so it runs
+    /// only where nobody listens.
+    func testDeletingTheDownloadOfThePlayingEpisodeStopsIt() throws {
+        try requireSound("Typing the feed's address, and pressing Play")
+        // Five minutes: a slow runner must still find it playing.
+        let app = try launchWithTheStandInFeed(episodeSeconds: 300)
+        let episode = try downloadTheNewestEpisode(in: app, playing: true)
+        let playing = button(beginning: "Now Playing: \(StandInFeed.newestEpisode)", in: app)
+        XCTAssertTrue(playing.appears(within: Self.patience), "The episode doesn't play on behind the Library:\n\(app.debugDescription)")
+
+        episode.press(forDuration: 1.5)
+        let delete = button(beginning: "Delete Download", in: app)
+        XCTAssertTrue(delete.appears(within: Self.patience), "The playing episode's row has no Delete Download:\n\(app.debugDescription)")
+        delete.tap()
+
+        XCTAssertTrue(
+            button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app).appears(within: Self.patience),
+            "The playing episode's download was not deleted:\n\(app.debugDescription)"
+        )
+        XCTAssertTrue(playing.waitForNonExistence(timeout: Self.patience), "The deleted episode plays on:\n\(app.debugDescription)")
     }
 }

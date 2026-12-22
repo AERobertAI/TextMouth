@@ -142,37 +142,70 @@ extension ReaderViewModel {
     /// is at rest: it moves to the place, as a later place in the record
     /// does (`takeNewerRecordedState(_:)`), and says so. A playing reader
     /// plays on, and its next checkpoint wins; a place that is not the later
-    /// one changes nothing and says nothing. Nor does one saved in the other
-    /// reading of a spreadsheet's rows (FR58), whose numbers are another
-    /// row's here: the library keeps it, and the next opening, which can read
-    /// the book's file, takes it to its cell (`MarkdownCacheService.sheetCells`).
+    /// one changes nothing and says nothing.
+    ///
+    /// The other device may read another version of the text than this reader
+    /// shows, as when this one shows the text it saved before the book was
+    /// read again there (FR115). The places then go to their words, as at a
+    /// load (`placesInShownText(_:)`). A place whose words can't be found
+    /// here moves nothing, since its numbers are other words: the library
+    /// keeps it, and the next opening looks for it.
     func takeSyncedReadingState(_ synced: SyncedReadingState) {
         // A reader that plays, or is paused in the middle of its speech, is never moved.
         guard !isCurrentlyPlaying, !isCurrentlyPaused else { return }
-        if book.format.isSpreadsheet, let content, let place = synced.state.readingPosition,
-           place.anchor?.stands(at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset), in: content.chapters.map(\.text)) == false {
-            return
-        }
-        let before = book.readingPosition
+        var theirs = book
+        theirs.readingState = synced.state
+        let saved = theirs.relocatablePlaces
+        guard saved.position?.isSavedLater(than: book.readingPosition) == true, let here = placesInShownText(saved) else { return }
+        // Where the cursor was, not where the book opened (`book` has that
+        // place until a sync brings a later one): the state can hold this
+        // reader's own last save, as when another device added a bookmark,
+        // and a newer date at the same place moves nothing and says nothing.
+        let before = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
         takeNewerRecordedState(synced.state)
-        guard book.readingPosition != before else { return }
-        // The place itself, the chapter and the offset in it, not its date or
-        // anchor: a newer date at the same place moves nothing and says nothing.
-        let moved = book.readingPosition?.chapterIndex != before?.chapterIndex
-            || book.readingPosition?.characterOffset != before?.characterOffset
-        // The place is within the text this reader shows, as a move of the
-        // cursor keeps it.
-        if let chapters = content?.chapters, !chapters.isEmpty {
-            currentChapterIndex = min(max(currentChapterIndex, 0), chapters.count - 1)
-            currentCharacterOffset = min(max(currentCharacterOffset, 0), chapters[currentChapterIndex].text.count)
+        takeMovedPlaces(MovedPlaces(bookID: book.id, original: saved, moved: here, snapshot: nil))
+        // As at a load, the place is held within the text, and the book rests
+        // finished only at its end.
+        if let content {
+            holdOpenedPlace(within: content)
+            hasFinishedBook = cursorRestsAtEnd
         }
         // The place was saved elsewhere, at its own date: closing the book or
         // quitting finds the cursor where it was saved and keeps that date,
         // so it never outranks later reading on the other device (as opening
         // a book notes its place, `noteOpenedPlace()`).
         noteOpenedPlace()
-        if moved {
+        if before != TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset) {
             VoiceOverAnnouncer.announce(SyncWording.announceMovedToPlace(from: synced.device))
+        }
+    }
+
+    /// Where `places`, which another device saved, are in the text this
+    /// reader shows: each where it was saved, or where its words are found
+    /// for certain when they don't stand there
+    /// (`PlaceRelocator.relocateForCertain(_:within:)`). Nil when the reading
+    /// position isn't found so. In a spreadsheet nothing is looked for: a
+    /// place saved in the other reading of the rows (FR58) goes with its
+    /// cell, which only the book's file tells, at the next opening
+    /// (`MarkdownCacheService.sheetCells`).
+    ///
+    /// This runs on the main actor, once for each place taken. The book's
+    /// words are read only when some place doesn't stand, which takes about
+    /// 10 ms for a novel and 40 ms for a long book, in optimized code.
+    private func placesInShownText(_ places: PlaceRelocator.Places) -> PlaceRelocator.Places? {
+        guard !isAudioBook, let content else { return places }
+        if book.format.isSpreadsheet {
+            let texts = content.chapters.map(\.text)
+            let stands = places.position.flatMap {
+                $0.anchor?.stands(at: TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset), in: texts)
+            }
+            return stands == false ? nil : places
+        }
+        do {
+            return try PlaceRelocator.relocateForCertain(places, within: content)?.places ?? places
+        } catch {
+            // Only a guess would place it.
+            return nil
         }
     }
 
@@ -235,8 +268,7 @@ extension ReaderViewModel {
 
         // The cursor, when it was at the saved place and that place moved.
         if cursorWasAtSavedPlace, let position = moved.position, book.readingPosition == position {
-            currentChapterIndex = position.chapterIndex
-            currentCharacterOffset = position.characterOffset
+            moveCursorWithItsText(to: TextPlace(chapter: position.chapterIndex, offset: position.characterOffset))
         }
     }
 
@@ -280,6 +312,15 @@ extension ReaderViewModel {
             chapterCount: chapters.count,
             bookLength: content.totalCharacterCount
         ) { chapters[$0].text.utf16Length }
+    }
+
+    /// Holds the cursor, at a place just taken from the book's saved state,
+    /// within `content` (`openingPlace(of:savedGlobalOffset:in:)`).
+    func holdOpenedPlace(within content: DocumentContent) {
+        let saved = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        let opening = Self.openingPlace(of: saved, savedGlobalOffset: savedGlobalOffset(of: saved), in: content)
+        guard opening != saved else { return }
+        moveCursorWithItsText(to: opening)
     }
 
     /// The offset in the whole book of the place this reader opened its

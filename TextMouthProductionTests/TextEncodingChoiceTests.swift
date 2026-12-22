@@ -140,6 +140,10 @@ final class TextEncodingChoiceTests: XCTestCase {
         let refused = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { _ in true })
         XCTAssertEqual(TextEncodingReading.current(of: unicode, access: refused), .unknown("Not known until the book is downloaded"))
 
+        // Remove Download leaves nothing in the file's place (FR115).
+        try unicode.freeDownload()
+        XCTAssertEqual(TextEncodingReading.current(of: unicode), .unknown("Not known until the book is downloaded"))
+
         try FileManager.default.removeItem(at: western.bookFileURL)
         XCTAssertEqual(TextEncodingReading.current(of: western), .unknown("Not known, since the file can't be read"))
         XCTAssertEqual(TextEncodingRowState.checking.valueDescription, "Checking the file")

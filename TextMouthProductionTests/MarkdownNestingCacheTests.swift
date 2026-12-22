@@ -143,7 +143,7 @@ final class MarkdownNestingCacheTests: XCTestCase {
             anchor: try SavedPlace.anchor(at: TextPlace(chapter: 1, offset: offset), in: before)
         )
         let outcome = try XCTUnwrap(PlaceRelocator.relocate(
-            PlaceRelocator.Places(bookmarks: [saved]), within: after, movedAt: SavedPlace.moveDate
+            PlaceRelocator.Places(bookmarks: [saved]), within: after
         ))
 
         let moved = try XCTUnwrap(outcome.places.bookmarks.first)

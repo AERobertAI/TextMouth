@@ -8,15 +8,17 @@ import ZIPFoundation
 
 // MARK: - A Book With Pictures
 
-/// EPUBs made for the tests of an export's pictures (DR22).
+/// EPUBs made for the tests of an export's pictures (DR22) and of the pictures in tables (B171).
 enum PictureBookFixtures {
     /// A picture of a kind an export leaves out: the first bytes of a TIFF.
     static let tiff = Data([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
 
     /// An EPUB read in the order of `documents`, each the path of a document in the archive and the markup of its body,
-    /// with the `files` beside them. Each document has a paragraph of its own after its markup, so that it is a chapter.
-    /// The caller removes the file.
-    static func makeEPUB(documents: [(path: String, body: String)], files: [(path: String, data: Data)]) throws -> URL {
+    /// with the `files` beside them. Each document has a heading before its markup and a paragraph after it, so that it is
+    /// a chapter; without `addingWords` it holds its markup alone. The caller removes the file.
+    static func makeEPUB(
+        documents: [(path: String, body: String)], files: [(path: String, data: Data)], addingWords: Bool = true
+    ) throws -> URL {
         let container = """
         <?xml version="1.0"?>
         <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>\
@@ -39,10 +41,11 @@ enum PictureBookFixtures {
             TestZIPEntry("book.opf", Data(package.utf8)),
         ]
         for (number, document) in documents.enumerated() {
+            let part = "Part \(number + 1)"
+            let body = addingWords ? "<h1>\(part)</h1>\(document.body)<p>Words of part \(number + 1).</p>" : document.body
             let page = """
             <?xml version="1.0" encoding="UTF-8"?>
-            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Part \(number + 1)</title></head>\
-            <body><h1>Part \(number + 1)</h1>\(document.body)<p>Words of part \(number + 1).</p></body></html>
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>\(part)</title></head><body>\(body)</body></html>
             """
             entries.append(TestZIPEntry(document.path, Data(page.utf8)))
         }
@@ -368,7 +371,7 @@ final class BookExportPictureTests: XCTestCase {
     /// The file at `path` of the archive at `url`; nil when it holds none.
     private func member(_ path: String, of url: URL) throws -> Data? {
         let archive = try Archive(url: url, accessMode: .read)
-        guard let entry = archive[path] else { return nil }
+        guard let entry = archive.file(at: path) else { return nil }
         return try ArchiveEntryReader.read(entry, in: archive).data
     }
 

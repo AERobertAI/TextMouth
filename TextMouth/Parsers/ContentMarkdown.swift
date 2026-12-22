@@ -83,15 +83,38 @@ package final class TableExtraction: Sendable {
 ///   before B26. Joined to the row, a heading's or a list's marks would be
 ///   read as words, and a heading would leave the list of headings, or take
 ///   the rest of its row into its label.
+/// - A picture with no description that stands alone in its cell is a
+///   paragraph of its own after the row's paragraph (B171). It reads as
+///   nothing there, and keeps the place where its description is written
+///   later (`PictureMarkdown.weaving`) and then heard.
 /// - A marker of ours that a cell's Markdown begins with (a page, a heading
 ///   annotation) was written as a block of its own, since that Markdown
 ///   began empty. It is written again where the cell's words begin, after
 ///   the separator, so the page or destination begins at those words and
 ///   does not end the row's paragraph there. The markers of a cell with no
 ///   words wait for the next cell's words, or for the row's end.
+/// - The lines after a cell's words that read as nothing, a marker or such a
+///   picture in a paragraph of its own, wait in the same way. The separator
+///   before the next cell's words would otherwise begin a paragraph.
 package struct TableRowMarkdown {
-    /// The markers of the row's cells that are still to be written, in order.
-    private var waitingMarkers: [String] = []
+    /// Something a cell holds that reads as no words, as Markdown.
+    private struct Silent {
+        /// The marker of ours, or the picture with no description.
+        let markdown: String
+        /// Whether it is a picture, which waits for the end of the row's
+        /// paragraph; a marker is written before the next cell's words.
+        let isPicture: Bool
+        /// Whether the row's end takes it within its line; otherwise it is a
+        /// block of its own there, as every picture is.
+        let isInline: Bool
+    }
+
+    /// The pictures with no description that stand before the last words of
+    /// the row's paragraph, in order. They are written where it ends.
+    private var pictures: [Silent] = []
+    /// What the row's cells hold after those words that reads as nothing,
+    /// in order.
+    private var waiting: [Silent] = []
 
     /// A row with no cell joined yet.
     package init() {}
@@ -109,10 +132,10 @@ package struct TableRowMarkdown {
         // The space between two cells of the source comes here as nothing.
         guard standsApart || !cell.isEmpty else { return }
         let (markers, words) = Self.leadingMarkers(of: cell)
-        waitingMarkers += markers
+        waiting += markers.map { Silent(markdown: $0, isPicture: false, isInline: true) }
         guard standsApart || (readsWords && !words.isEmpty) else {
-            // No cell: only its markers count, wherever they stand in it.
-            waitingMarkers += Self.markers(in: words)
+            // No cell: only its markers and pictures count, wherever they stand in it.
+            waiting += Self.silent(in: words, markersInline: true).found
             return
         }
         // Whitespace a source puts between its cells is no word.
@@ -120,10 +143,10 @@ package struct TableRowMarkdown {
             row.removeLast()
         }
         if standsApart {
-            // The row's paragraph ends before the cell's blocks, each marker
-            // a block before them, and the next cell begins another.
+            // The row's paragraph ends before the cell's blocks, all that
+            // waits a block each before them, and the next cell begins another.
             MarkdownMarkerWriter.ensureBlankLine(&row)
-            writeWaitingMarkers(inline: false, into: &row)
+            writeAllWaiting(beforeBlocks: true, into: &row)
             row += words
             MarkdownMarkerWriter.ensureBlankLine(&row)
             return
@@ -132,23 +155,34 @@ package struct TableRowMarkdown {
         if let last = row.unicodeScalars.last, last != "\n" {
             row += SheetBookWriter.cellSeparator
         }
-        writeWaitingMarkers(inline: true, into: &row)
-        row += words
-    }
-
-    /// Writes the markers still waiting, those of the row's last cells with
-    /// no words, at the row's end.
-    package mutating func finish(_ row: inout String) {
-        writeWaitingMarkers(inline: true, into: &row)
-    }
-
-    /// Writes the waiting markers where `row` ends, within its line or
-    /// (`inline` false) each as a block of its own, and forgets them.
-    private mutating func writeWaitingMarkers(inline: Bool, into row: inout String) {
-        for marker in waitingMarkers {
-            MarkdownMarkerWriter.write(marker, inline: inline, into: &row)
+        // The markers belong to these words; the pictures wait on.
+        for silent in waiting {
+            if silent.isPicture {
+                pictures.append(silent)
+            } else {
+                MarkdownMarkerWriter.write(silent.markdown, inline: true, into: &row)
+            }
         }
-        waitingMarkers = []
+        let (text, silent) = Self.splittingSilentEnd(of: words)
+        row += text
+        waiting = silent
+    }
+
+    /// Writes what is still waiting at the row's end: its pictures with no
+    /// description, and the markers after its last words.
+    package mutating func finish(_ row: inout String) {
+        writeAllWaiting(beforeBlocks: false, into: &row)
+    }
+
+    /// Writes all that waits where the row's paragraph ends, and forgets it.
+    /// Before the blocks of a cell that stands apart (`beforeBlocks`), a
+    /// marker is a block too, so that it does not run into the first of them.
+    private mutating func writeAllWaiting(beforeBlocks: Bool, into row: inout String) {
+        for silent in pictures + waiting {
+            MarkdownMarkerWriter.write(silent.markdown, inline: silent.isInline && !beforeBlocks, into: &row)
+        }
+        pictures = []
+        waiting = []
     }
 
     /// The markers of ours that `cell` begins with, in order and as written,
@@ -165,21 +199,64 @@ package struct TableRowMarkdown {
             markers.append(comment)
             rest = rest[close.upperBound...]
         }
-        // Scalars decide where the words end, as they do for a heading's
-        // label (`HTMLReadingText.label(of:)`).
-        let scalars = rest.unicodeScalars
-        guard let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return (markers, "") }
-        return (markers, String(rest[..<scalars.index(after: last)]))
+        return (markers, trimmingEnd(of: rest))
     }
 
-    /// Every marker of ours that `markdown` holds, in order and as written.
-    private static func markers(in markdown: String) -> [String] {
-        var found: [String] = []
+    /// `markdown` without the whitespace (Unicode White_Space) at its end.
+    private static func trimmingEnd(of markdown: Substring) -> String {
+        // Scalars decide where the words end, as they do for a heading's
+        // label (`HTMLReadingText.label(of:)`).
+        let scalars = markdown.unicodeScalars
+        guard let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return "" }
+        return String(markdown[..<scalars.index(after: last)])
+    }
+
+    /// `words`, the Markdown of a cell of words, without the lines at its end
+    /// that read as nothing, and what those lines hold, in order.
+    private static func splittingSilentEnd(of words: String) -> (words: String, silent: [Silent]) {
+        var kept = Substring(words)
+        var lines: [[Silent]] = []
+        while let lineFeed = kept.utf8.lastIndex(of: UInt8(ascii: "\n")) {
+            let line = silent(in: String(kept[lineFeed...]), markersInline: false)
+            guard line.isAll else { break }
+            lines.append(line.found)
+            kept = kept[..<lineFeed]
+        }
+        return (trimmingEnd(of: kept), lines.reversed().flatMap { $0 })
+    }
+
+    /// What `markdown` holds that reads as nothing, in order: every marker of
+    /// ours, and every picture with no description, each as a paragraph of
+    /// its own. `isAll` is whether it holds nothing else but whitespace.
+    private static func silent(in markdown: String, markersInline: Bool) -> (found: [Silent], isAll: Bool) {
+        let markers = markers(in: markdown).map {
+            (range: $0.range, silent: Silent(markdown: $0.marker, isPicture: false, isInline: markersInline))
+        }
+        let pictures = PictureMarkdown.undescribed(in: markdown).map {
+            (range: $0.range, silent: Silent(markdown: $0.markdown, isPicture: true, isInline: false))
+        }
+        let found = (markers + pictures).sorted { $0.range.lowerBound < $1.range.lowerBound }
+        let bytes = Array(markdown.utf8)
+        var rest: [UInt8] = []
+        var position = 0
+        for item in found {
+            rest += bytes[position..<item.range.lowerBound]
+            position = item.range.upperBound
+        }
+        rest += bytes[position...]
+        return (found.map(\.silent), trimmingEnd(of: Substring(decoding: rest, as: UTF8.self)).isEmpty)
+    }
+
+    /// Every marker of ours that `markdown` holds, in order and as written,
+    /// and where it stands, as UTF-8 offsets.
+    private static func markers(in markdown: String) -> [(range: Range<Int>, marker: String)] {
+        var found: [(range: Range<Int>, marker: String)] = []
         var rest = Substring(markdown)
         while let open = rest.firstRange(of: "<!--"), let close = rest[open.lowerBound...].firstRange(of: "-->") {
             let comment = String(rest[open.lowerBound..<close.upperBound])
             if MarkdownMarker.decode(comment) != nil {
-                found.append(comment)
+                let start = markdown.utf8.distance(from: markdown.startIndex, to: open.lowerBound)
+                found.append((start..<start + comment.utf8.count, comment))
             }
             rest = rest[close.upperBound...]
         }

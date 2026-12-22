@@ -167,6 +167,16 @@ struct LibraryComparison: Equatable, Sendable {
     var differences: [LibraryDifference]
     /// The files that were not read, either copy's.
     var unread: [LibraryUnreadFile]
+    /// How many rows in this copy's index (`Library.unreadableRows`) could not
+    /// be read, such as rows written by a newer version of TextMouth (B97).
+    var thisUnreadableRowCount: Int = 0
+    /// How many rows in the other copy's index could not be read (B97).
+    var otherUnreadableRowCount: Int = 0
+
+    /// The total number of unreadable index rows across both copies.
+    var totalUnreadableRowCount: Int {
+        thisUnreadableRowCount + otherUnreadableRowCount
+    }
 
     /// How many books only `side` holds.
     func booksOnlyIn(_ side: LibraryCopySide) -> Int {
@@ -196,7 +206,12 @@ extension LibraryComparison {
         var differences = books.differences
         differences += ReadingListComparison(this: this, other: other).differences
         differences += folderDifferences(this: this.library, other: other.library)
-        return LibraryComparison(differences: differences, unread: this.unread + other.unread)
+        return LibraryComparison(
+            differences: differences,
+            unread: this.unread + other.unread,
+            thisUnreadableRowCount: this.library.unreadableRows.count,
+            otherUnreadableRowCount: other.library.unreadableRows.count
+        )
     }
 
     /// The folders only one copy holds, and those both hold under another
@@ -255,6 +270,12 @@ private struct BookComparison {
     var differences: [LibraryDifference] {
         let thisHeld = Self.held(in: this)
         let otherHeld = Self.held(in: other)
+        // Book IDs present in each copy's unreadable index rows (B97): when a
+        // copy still carries the book's ID in an unreadable row, the book is
+        // not missing from that copy—it simply couldn't be decoded to compare,
+        // and the unreadable-row note warns that differences may be missing.
+        let thisUnreadableIDs = Set(this.library.unreadableRows.compactMap(\.id))
+        let otherUnreadableIDs = Set(other.library.unreadableRows.compactMap(\.id))
         let ordered = Self.inTitleOrder(Set(thisHeld.keys).union(otherHeld.keys), thisHeld, otherHeld)
         var books: [LibraryDifference] = []
         var places: [LibraryDifference] = []
@@ -262,9 +283,13 @@ private struct BookComparison {
         for id in ordered {
             switch (thisHeld[id], otherHeld[id]) {
             case (let here?, nil):
-                books.append(.bookOnlyIn(.thisCopy, LibraryBookName(here.book)))
+                if !otherUnreadableIDs.contains(id) {
+                    books.append(.bookOnlyIn(.thisCopy, LibraryBookName(here.book)))
+                }
             case (nil, let there?):
-                books.append(.bookOnlyIn(.otherCopy, LibraryBookName(there.book)))
+                if !thisUnreadableIDs.contains(id) {
+                    books.append(.bookOnlyIn(.otherCopy, LibraryBookName(there.book)))
+                }
             case (let here?, let there?):
                 let name = LibraryBookName(here.book)
                 if here.book.folderPath != there.book.folderPath {

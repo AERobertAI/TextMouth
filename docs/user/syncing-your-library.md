@@ -23,7 +23,11 @@ Both ways, each device keeping the latest change of each thing:
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
-- your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
+- your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
+- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own.
+
+A device with TextMouth 0.6.10 or older ignores that voice, speed, and pitch, and switches none of them off elsewhere.
+Once updated, it gets them within about a day of use.
 
 Each device keeps its own downloads and reads the feed itself.
 An episode or article on its Reading List follows the nearest book above it that stays on the list, or goes to the top if none stays.
@@ -32,6 +36,9 @@ Delete Feed… on one device deletes the feed on the other, including a copy tha
 
 A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
+
+### When a book changes later
+<!-- id: sync-book-changes-later; keys: changed book, transcript, Edit Text, encoding choice, column names, own copy, Wi-Fi, reload from web; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/BookSharedValues.swift -->
 
 A change to a book you added earlier travels too.
 This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or a Book Information save into the library's copy of an EPUB file, from the Mac or the iPhone.
@@ -189,11 +196,12 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   All stay in iCloud Drive."
 
 Remove Download frees one book or a selection, from a book's context menu and VoiceOver actions, the Library menu, and Book Information.
-The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again.
+The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again, or, for a text book, opens its saved text when that fails (see the next section).
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
 
 With sync on, even Remove from Library Only keeps the files on this Mac alone.
-The Mac's question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+On the Mac and the iPhone, the question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+When downloads of episodes or articles go with the books, it says "books you remove here" instead, since the other devices keep those downloads.
 The same warning ends the second question after Delete Folder… when you choose Move Everything to Trash or Delete Everything Permanently.
 
 A download is removed only when the TextMouth Sync folder holds every file of the book.
@@ -202,6 +210,30 @@ A book kept on all devices or on the reading list, one that is open, playing, ex
 When the proof falls short the book stays whole and the alert says why, in words such as "TextMouth hasn't confirmed that iCloud Drive holds every file of this book, so its download stays."
 The check downloads the book again if this Mac gave its copy in the folder up, so it needs room for one more copy and, on cellular data, Wi-Fi.
 The status line counts books kept for want of a proven copy, and books not downloaded for want of room.
+
+## A text book without its file
+<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
+
+TextMouth saves the text of each text book beside its file, and Remove Download leaves that text on the device.
+So a text book still opens when its file can't be downloaded, as while you are offline: TextMouth tries the download first, then opens the book from the saved text.
+Once the book is open, VoiceOver hears "This book's file isn't on this Mac and couldn't be downloaded.
+TextMouth is reading the text it saved."
+The reader shows the same words until the file is here: on the Mac under the title and author, on the iPhone after the last button.
+For an EPUB, a web page, a web archive, or a DAISY book they go on with "Pictures show only when the file is here.", since each chapter shows as TextMouth writes it, without the book's own pages and style.
+When only some of a book's files are missing, they begin "Part of Moby-Dick isn't on this Mac."
+With sync off, a text book whose file was deleted opens in the same way, with "This book's file isn't on this Mac."
+
+A file that arrives while the book is open takes the words away and leaves your place where it is; the book's own pages show from the next chapter that opens.
+
+The book stays closed when you press Cancel while it downloads.
+It also stays closed, and one more sentence follows the reason why the download failed, when
+- its text isn't saved on this device, as for a book never downloaded here, or one with a password: "TextMouth can't open the book without its file, because its text isn't saved here."
+- the words at your place aren't in the saved text, as when another device read on in a newer version of the book: "TextMouth can't open the book without its file, because your place isn't in the text saved here."
+
+An audiobook plays from its file, so it opens only once that is downloaded.
+
+What needs the file says so while it isn't here, and changes nothing: [Describe Pictures](describing-pictures.md), the Original file in [Export](exporting-books.md#books-in-the-cloud), and what [Book Information](book-information.md) reads the file for, such as another text encoding.
+Edit Text needs no file: it changes the saved text, and your edit stays when the file comes back.
 
 ## Keep on All Devices
 <!-- id: sync-keep-all-devices; keys: Kept on all devices, Stop Keeping on All Devices, Book Information checkbox, reading list keeps; src: TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Services/KeptBooks.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/App/MenuCommands.swift -->
@@ -234,6 +266,8 @@ Kept books download quietly, their rows saying "Downloading 40%"; the reading li
 <!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
+The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
+When those words aren't in the text shown here, it stays where it is and says nothing, and the next opening of the book looks for them.
 A book that is playing, or paused in the middle of its speech, is never moved: it plays on, and its next saved place wins.
 
 ## A large removal is held
@@ -277,7 +311,8 @@ A TextMouth that finds a folder made by a later one leaves it alone and says "A 
 Update TextMouth to use it."
 
 A caption book (a .vtt or .srt file added as a book, see [Caption files as books](reads-text-files.md#caption-files-as-books)) needs 0.6.10 on every device.
-An older TextMouth hides it and syncs without it.
+An LRC or TTML one, and a FictionBook, need 0.6.11.
+An older TextMouth hides such a book and syncs without it.
 After you go back to an older version, sync can drop the book from the Reading List.
 
 ## What isn't synced yet

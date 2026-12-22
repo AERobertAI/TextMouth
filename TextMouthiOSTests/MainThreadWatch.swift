@@ -76,15 +76,16 @@ final class MainThreadWatch: Sendable {
 enum ThreadStacks {
     /// The most frames read of one thread.
     private static let mostFrames = 70
-    /// The start of the names SwiftUI gives its own threads.
-    private static let swiftUIPrefix = "com.apple.SwiftUI"
+    /// What the names of a freeze's other threads begin with: SwiftUI's own,
+    /// and the test's that takes SwiftUI's lock.
+    private static let prefixes = ["com.apple.SwiftUI", SwiftUILock.threadName]
 
-    /// The call stacks of the main thread and of SwiftUI's own threads, the
+    /// The call stacks of the main thread and of a freeze's other threads, the
     /// innermost call first, as lines to print.
     static func lines(main: thread_act_t) -> [String] {
         threads().flatMap { thread -> [String] in
             let name = thread == main ? "the main thread" : name(of: thread) ?? ""
-            guard thread == main || name.hasPrefix(swiftUIPrefix) else { return [] }
+            guard thread == main || prefixes.contains(where: name.hasPrefix) else { return [] }
             return ["-- \(name)"] + callStack(of: thread).enumerated().map { "\($0.offset) \(symbol(at: $0.element))" }
         }
     }

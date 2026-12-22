@@ -150,6 +150,12 @@ extension LibraryViewModel {
         // still owns the package must finish before we can move it.
         if isBookOpenNow(book.id) { throw FeedDownloadInUseError(title: book.title, use: .openInReader) }
         guard !isBookBusyForSync(book.id) else { throw LibraryEditFailure(message: RecentlyDeletedWording.busy) }
+        // A restored iPhone's row names its file where the app's folder
+        // was before. Launch names it anew only for a package that is
+        // there, and a book that another device has removed since gets no
+        // placeholder (B173): without this its row could never go.
+        var book = book
+        if MaintenanceFileAccess.live.isGone(book.tmbDirectory) { book.nameFile(in: book.tmbDirectory) }
         let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         // Removing the row withdraws its outstanding retry. Leave both

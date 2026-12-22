@@ -10,7 +10,7 @@ ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift): the one q
 It throws ImportCancelled, as a cancelled textutil conversion ends, and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
 Call it in a loop of a reader that can run long.
 The rich text, DOCX, MOBI, KFX, OpenDocument, Word 2003 XML, and Word 97-2003 readers ask it.
-`PackageSAXParser.stopIfCancelled(_:every:)` is the exception: it reads `ImportCancellation.current` itself and aborts parsing every 1,024 start tags in Word and ComicInfo, or every 256 starts and ends in DTBook.
+`PackageSAXParser.stopIfCancelled(_:every:)` is the exception: it reads `ImportCancellation.current` itself and aborts parsing every 1,024 start tags in Word and ComicInfo, every 1,024 events in a FictionBook, or every 256 starts and ends in DTBook.
 `parseDocument()` throws `ImportCancelled` whether the input guard or a callback stopped it.
 `PageImageArchive` propagates both through the optional ComicInfo read (`PackageImportCancellationTests`).
 `importDAISYAudioZipWithReport` asks it once after a DAISY book's audio is converted, so a Cancel during the conversion stops the import (FMT63, D2); before then the conversion ignored Cancel.
@@ -25,7 +25,7 @@ The books after it in a batch still read the Cancel.
 OfficeXMLReader, XMLInputGuard, OfficeBlockWriter, and OfficeStyleChain (Parsers/): the base and writer of the OpenDocument and Word 2003 XML readers.
 OfficeXMLReader reads names by namespace and refuses a document type declaration and a nesting past 200 elements.
 XMLInputGuard checks the raw bytes of a part before XMLParser or XMLDocument sees it, each check one linear pass.
-Since 0.4.1 the DOCX, EPUB, DAISY, SSML, and PEF readers, the ODT manifest check, the SMIL source scan, and the feed and OPML readers ask it too.
+The DOCX, EPUB, FictionBook, DAISY, SSML, and PEF readers, the ODT manifest check, the SMIL source scan, and the feed and OPML readers ask it too.
 SMILTextSources.scan, which tells whether a DAISY archive holds text beyond its audio, reads the text elements of a file the guard refuses as text, one linear regular-expression pass with no XML parser, so that the archive holding the only copy of that text is still kept.
 The guard checks three things:
 - the document type in the prolog, found in any encoding (declaresDocumentType, which OfficeXMLReader refuses whole, and declaresInternalSubset, the definitions of its own that problem(with:) refuses, a name of an external type being read);
@@ -41,7 +41,7 @@ XMLInputGuard.problem(with:isDecodedText:) asks the encoding first, since the ot
 The parts these two read are the container, package document, and navigation files, which are decoded text.
 XMLInputGuard.problemLeavingDefinitions(with:) asks the encoding and the attributes only, for FeedParser.parse and the OPML reader, since old RSS feeds declare entities of their own.
 XMLInputGuard.reason(for:) completes their "is damaged at line 1" sentence.
-The sentences are refusalSentence(for:file:in:original:) for an internal subset or an encoding (SSML has its own, whose next step is a text editor) and tooManyAttributesProblem, which is damage (PackageDamage.message).
+The sentences are refusalSentence(for:file:in:) for an internal subset or an encoding (SSML has its own, whose next step is a text editor) and tooManyAttributesProblem, which is damage (PackageDamage.message).
 XMLInputGuard.walkStartTags is the one scan that finds the tags, shared with DOCXPictureAttribute, which empties every o:gfxdata value before DOCXSAXParser's parse, since XMLParser stops at an attribute of more than 10 MB and loses the words after it.
 OfficeBlockWriter holds a paragraph until it ends and writes what is anchored in it, a text box's paragraphs, a picture's description, and the notes whose references it holds, right after it.
 OfficeStyleChain walks a style's based-on chain.
@@ -174,9 +174,10 @@ Each gives exactly the answer of the plain walk it replaces (`utf8.contains`, `c
 Callers: the text decoders' ESC (0x1B) and carriage return (0x0D) tests, the plain text reader's form feed (0x0C) test, and the DOCX converter's split of each run.
 `splitAtLineFeeds()` relies on a line feed Character being a 0x0A byte that no carriage return precedes, so a string with no 0x0A byte is the one line it is.
 
-`String.forEachCharacter(_:)` (Parsers/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and says for each whether it is white space.
+`String.forEachCharacter(_:)` (Parsers/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and gives each one's first scalar and whether it is white space.
 An ASCII byte followed by another ASCII byte, or by the end, is a whole Character and is judged alone; CR LF is stepped as one; any other Character is read whole from its first byte.
-The word count of a book's text and the RTF heading census use it, and both give the count the Character split gives.
+The word count of a book's text and the RTF heading census use it.
+The census gives the count the Character split gives; the word count does so only in text with spaces between its words.
 `ByteSearchTests` and `ImportSpeedUpPinTests` compare each with the plain expression on random texts, and on the edge cases by name.
 
 ## BigEndianBytes and FileHandle.exactBytes
@@ -244,9 +245,18 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 
 
 ## VisionTextRecognition
-<!-- id: vision-text-recognition; keys: Vision, OCR, text recognition, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift -->
+<!-- id: vision-text-recognition; keys: Vision, OCR, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest, LostRows, letters touch, LOST_ROWS_NOT_READ; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
 
 VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction, in the languages Vision reads when none are named.
 A scanned PDF's pages (VisionPDFTextRecognizer) and pictures of pages (PageImageReader) both read through it, so both read text in the same order.
 It returns RecognizedTextLine values, each with a box as fractions of the picture, the origin at the bottom left.
+
+- **Order:** `RecognizedTextLine.inReadingOrder(_:)` puts them in rows from the top, and each row from the left.
+  A page photographed askew is measured as if it were level, by the lean of the lines near each one.
+- **Lines Vision loses without a word** (B56), those whose letters touch and small print, are read once more by `LostRows`.
+  It finds each row of letters in the page's ink (`PagePrint`), and sets the rows that no line holds whole apart on sheets, at most 12 a page (`RowSheet`).
+  The second reading takes the first one's place only when Vision is sure of it and it holds more letters.
+  One that fails takes nothing from the page, and logs LOST_ROWS_NOT_READ.
+- **Cancel** is asked before each sheet in a picture's or a comic's reading, and not in a PDF's, which finishes its book.
+
 Error codes that mean recognition cannot run in the process at all (unavailableCodes) are told apart from a failure on one picture.

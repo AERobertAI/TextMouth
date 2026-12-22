@@ -202,9 +202,9 @@ final class ContentAnalysisSummaryBufferTests: XCTestCase {
     }
 
     /// Another Mac wrote a newer position into the record, which refused the
-    /// position's move: the row keeps the position it had, which the move
-    /// would have dated at the move and made look newer than the other Mac's
-    /// save. The bookmarks and the skips, which the record took, move.
+    /// position's move: the row keeps the position it had, so it holds no
+    /// move its record doesn't. The bookmarks and the skips, which the record
+    /// took, move.
     func testARefusedPositionStaysWhileTheMovesTheRecordTookMove() {
         let moving = Moving()
         var row = Self.book(holding: moving.original)
@@ -315,10 +315,11 @@ final class ContentAnalysisSummaryBufferTests: XCTestCase {
         )
 
         /// The places as the relocator moved them: every place five
-        /// characters on, the position dated at the move.
+        /// characters on, the position, which has no words, dated just after
+        /// its reading (`ReadingPosition.dateOnceMoved`, B197).
         var moved: PlaceRelocator.Places {
             PlaceRelocator.Places(
-                position: ContentAnalysisSummaryBufferTests.position(chapter: 1, offset: 15, savedAt: 1_700_000_300),
+                position: ContentAnalysisSummaryBufferTests.position(chapter: 1, offset: 15, savedAt: 1_700_000_001),
                 bookmarks: original.bookmarks.map { mark in
                     var shifted = mark
                     shifted.characterOffset += 5

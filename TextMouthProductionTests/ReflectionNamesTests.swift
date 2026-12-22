@@ -13,7 +13,8 @@ import XCTest
 final class ReflectionNamesTests: XCTestCase {
 
     /// Every audio edit error names itself in the debug log by its case
-    /// alone, never its payload (a file's name or path).
+    /// alone, never its payload (a file's name or path). An edit that
+    /// doesn't fit adds its reason, which holds times alone (B181).
     @MainActor
     func testAudioEditErrorsAreLoggedByCaseName() {
         let cases: [(AudioEditError, String)] = [
@@ -25,6 +26,7 @@ final class ReflectionNamesTests: XCTestCase {
             (.historyFromNewerVersion(9), "historyFromNewerVersion"),
             (.historyUnusable("reason"), "historyUnusable"),
             (.invalidEdit("reason"), "invalidEdit"),
+            (.editDoesNotFit("reason"), "editDoesNotFit: reason"),
             (.processingUnavailable, "processingUnavailable"),
             (.bookIsOpen, "bookIsOpen"),
             (.audioInCloud, "audioInCloud"),

@@ -49,11 +49,11 @@ enum PhoneBookmarksVocabulary {
 /// The Bookmarks sheet's words the Mac doesn't have, from the spec's "New
 /// words, in one place", and the Mac's words a phone needs said its way.
 enum PhoneBookmarksWording {
-    /// The empty list's help: the Mac's, with no keys named, since the phone
-    /// has none (the spec, "Words that say Mac"). Computed, so it is never
-    /// kept in one language (FR35).
-    static var emptyHelp: String {
-        BookmarkPanelView.emptyListHelp(keys: [])
+    /// The empty list's help, the Mac's: what adds a bookmark, by its key of
+    /// `keys`, those the sheet takes while a hardware keyboard is connected
+    /// (B200), or else by the Add Bookmark button.
+    static func emptyHelp(naming keys: ShortcutKeys) -> String {
+        BookmarkPanelView.emptyListHelp(keys: keys.keys(for: .addBookmark))
     }
 
     /// The title of the question asked before a bookmark with a note is

@@ -223,7 +223,8 @@ private struct PhoneAudioEditorButtonGroupView: View, Equatable {
 
     /// One command's button: its title at full contrast while it can act,
     /// and in the system's gray while dimmed (`PhoneTextColor`), never cut,
-    /// with what it does as its hint.
+    /// with what it does as its hint, and then, while it can act, the keys
+    /// the screen takes for it (FR111).
     private func commandButton(_ button: PhoneAudioEditorButton) -> some View {
         Button {
             perform(button.action)
@@ -234,8 +235,8 @@ private struct PhoneAudioEditorButtonGroupView: View, Equatable {
                 .frame(maxWidth: .infinity, minHeight: 32)
         }
         .buttonStyle(.bordered)
+        .accessibilityHint(button.hint, naming: button.action)
         .disabled(!button.isEnabled)
-        .accessibilityHint(button.hint)
     }
 
     /// Groups compare by their values alone; the closure acts on the model

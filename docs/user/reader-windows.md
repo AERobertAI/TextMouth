@@ -88,7 +88,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
   A link to a web or mail address is a link (see [Web links in formatted text](#web-links-in-formatted-text)); any other link is shown as its words, and only its words.
-- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
+- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then, as while it is only in the cloud, show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
 - VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
@@ -201,6 +201,24 @@ The data directory itself can't move while any book is open.
 The Playback menu holds Play / Pause, Skip Forward and Skip Backward, Cycle Forward Navigation Unit and Cycle Backward Navigation Unit, Increase Speed and Decrease Speed, Where Am I? and Where Am I?
 Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and [Search in Book](reader-search.md#search-in-book) (Command-F).
 
+## Skip by sentence, by paragraph, and by seconds
+<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; status: incomplete; issues: B160; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
+
+With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
+A playing book reads on from where a move lands, so for two seconds Skip Backward counts from there: pressed again it goes one further back, and right after Skip Forward it goes to the one before.
+By heading, page, or bookmark the same holds for five seconds, time enough to hear a name.
+A skip out of the section says the heading there, or "Next section" or "Previous section" when no heading comes before the new place.
+
+- A sentence ends at a full stop, question mark, or exclamation mark of any script, such as "。" or "؟", with the quotation mark or bracket that closes it.
+- A period inside a number, a web address, or "U.S." ends none, and neither does the one-character ellipsis "…".
+  A period before a space does, even after "Mr.".
+- A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
+- Thai marks no sentence's end, so each paragraph counts as one sentence there.
+- Known wrong (B160): the Mac offers both units for an audiobook too, which has no words to go by.
+  Skip Forward then does nothing and says nothing, and Skip Backward goes to the chapter's start, or to the chapter before.
+- A number of seconds passes about the words the voice reads in that time, at the book's speed.
+  Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
+
 ## Speak Info
 <!-- id: reader-windows-speak-info; keys: summary, Shift-Command-I, SummaryPress, announcement, press twice; src: TextMouth/ViewModels/ReaderViewModel+SpeakInfo.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
@@ -266,7 +284,7 @@ With no bookmarks, the panel names the key that adds one, in words, as in "Comma
 The status row's percent and time left are buttons, each opening a panel below it with one labelled field, Return to jump, and Escape to close it.
 The percent opens Go to Percent, whose field, "Percent through the book", starts at the place's percent.
 The time left opens Go to Time, whose field takes a time typed or pasted as 1:02:03, 62:03, 3723, or 12:04.3, and starts at the place's time, in whole seconds.
-Both fields take your region's decimal mark, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.
+Both fields take your region's decimal mark, the one you chose under Number format in System Settings, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.
 The digits of any script work, and so do the full-width colons and points of a Chinese or Japanese keyboard.
 Go to Percent also accepts a percent sign at either end, as in 47,5 % or %47,5.
 Where your region writes a decimal point, as in the United States or Mexico, a comma is refused: type 3723, not 3,723.
@@ -293,6 +311,7 @@ Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the
 A book's own settings open from the reader's toolbar.
 For a text book the button is Voice, which VoiceOver calls Change voice for this book, and its sheet, Voice & Speed for This Book, holds the book's voice, speed, and pitch and what happens when the book ends.
 There Save to Global Settings, which the playback bar offers too, makes the book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
+Where the book's feed, its folder, or the Reading List has a voice and speed of its own, [the sheet differs](own-voice-and-speed.md#settings-for-one-book-there).
 For an audiobook the button is Audio Settings, named the same on screen and by VoiceOver.
 Its sheet, Audio Settings for This Book, holds two sliders, then what happens when the book ends, Save to Global Settings, and Reset while the book has settings of its own.
 - Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.

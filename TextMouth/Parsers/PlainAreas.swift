@@ -91,18 +91,13 @@ package struct PlainAreas {
                 }
             }
 
-            // Each label's area, numbered as the areas are first met.
-            var numbers = [Int32](repeating: -1, count: labels.count)
+            let numbers = labels.numbered()
             for y in 0..<height {
                 for x in 0..<width {
                     let cell = y * width + x
-                    let root = Int(labels.root(of: areaOfCell[cell]))
-                    if numbers[root] < 0 {
-                        numbers[root] = Int32(areas.count)
-                        areas.append(Area(left: x, top: y, right: x + 1, bottom: y + 1))
-                    }
-                    let number = Int(numbers[root])
-                    areaOfCell[cell] = numbers[root]
+                    areaOfCell[cell] = numbers[Int(areaOfCell[cell])]
+                    let number = Int(areaOfCell[cell])
+                    if number == areas.count { areas.append(Area(left: x, top: y, right: x + 1, bottom: y + 1)) }
                     areas[number].left = min(areas[number].left, x)
                     areas[number].right = max(areas[number].right, x + 1)
                     areas[number].bottom = y + 1
