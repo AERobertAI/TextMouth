@@ -41,6 +41,11 @@ package enum SavedFile {
         if isLocked(url) { lchflags(url.path, flags(of: url) & ~UInt32(UF_IMMUTABLE)) }
     }
 
+    /// Unlocks everything in `folder`, such as a package an import is copying the listener's files into.
+    package static func unlockAll(in folder: URL) {
+        FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.forEach { if let item = $0 as? URL { unlock(item) } }
+    }
+
     /// Prepares the file at `url`, a copy just made of a book's file, for work on it: unlocked, and dated now. By the book's
     /// own date it would pass for one that a stop left long ago.
     package static func prepareCopy(at url: URL) {

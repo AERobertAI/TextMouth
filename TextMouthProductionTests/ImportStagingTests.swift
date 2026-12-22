@@ -359,6 +359,27 @@ final class ImportStagingTests: XCTestCase {
         XCTAssertEqual(try modificationDate(of: original), Self.lockedDate)
     }
 
+    /// Nothing an import copies is locked, though the listener's files and
+    /// folders are, and stay so: a locked copy could be neither changed, nor
+    /// backed up, nor deleted (B205). So for a package and for tracks.
+    func testNothingAnImportCopiesIsLocked() throws {
+        let track = try makeLockedFile("Harbour.tmb/audio/01.mp3")
+        let audio = track.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: audio.path)
+        let staging = try ImportStaging.makeEmpty(publishingTo: folder.appendingPathComponent("Copy.tmb"))
+        defer { staging.discard() }
+        let tracks = folder.appendingPathComponent("Tracks", isDirectory: true)
+
+        try staging.copyContents(of: audio.deletingLastPathComponent())
+        try FileImportService.copyTracks([(path: "CD 1/01.mp3", source: track)], into: tracks)
+
+        let copies = [staging.directory.appendingPathComponent("audio"), staging.directory.appendingPathComponent("audio/01.mp3"),
+                      tracks.appendingPathComponent("CD 1/01.mp3")]
+        XCTAssertTrue(copies.allSatisfy(exists))
+        XCTAssertEqual(copies.filter(SavedFile.isLocked), [])
+        XCTAssertTrue([track, audio].allSatisfy(SavedFile.isLocked))
+    }
+
     /// A staged book's paths move with the package: its package name
     /// becomes the destination's, and a path inside the staged package
     /// points to the same place inside the destination.

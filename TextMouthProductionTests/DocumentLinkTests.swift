@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A symbolic link to a document is sized and copied as the document it
@@ -216,6 +217,29 @@ final class DocumentLinkTests: XCTestCase {
             headingLines(of: try openedContent(of: book)),
             ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"]
         )
+    }
+
+    /// The same RTFD locked in the Finder, with a file in it, is not locked in
+    /// its package, where a locked copy could be neither changed, nor backed
+    /// up, nor deleted (B205). The listener's own files stay locked, the one
+    /// behind the link too.
+    func testALockedRTFDImportsUnlockedAndStaysLockedItself() throws {
+        let copy = try copyOfFormatSample("rtfd/headings.rtfd")
+        let outside = try file(named: "Outside.txt", holding: Data("not part of the book".utf8))
+        try FileManager.default.createSymbolicLink(
+            atPath: copy.appendingPathComponent("Outside.txt").path, withDestinationPath: outside.path
+        )
+        let locked = [copy.appendingPathComponent("TXT.rtf"), copy, outside]
+        addTeardownBlock { locked.forEach(SavedFile.unlock) }
+        for item in locked { try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: item.path) }
+
+        let package = try importedForTest(copy).book.tmbDirectory
+
+        XCTAssertEqual(links(inside: package), [])
+        let items = FileManager.default.enumerator(at: package, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        XCTAssertTrue(items.contains { $0.lastPathComponent == "TXT.rtf" })
+        XCTAssertEqual(items.filter(SavedFile.isLocked), [])
+        XCTAssertTrue(locked.allSatisfy(SavedFile.isLocked))
     }
 
     /// A link to a document past the limit is refused as the document is,
