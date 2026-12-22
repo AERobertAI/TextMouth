@@ -305,6 +305,28 @@ final class SyncRuleDeviceTests: XCTestCase {
         XCTAssertEqual(Set(phone.cleanup ?? []), ["Froddo", "Sam wise"])
     }
 
+    /// Nothing is written while the library is being moved, since the copy may have passed the lists' files already.
+    /// The rules come in at the next sync.
+    func testNothingIsWrittenWhileTheLibraryIsBeingMoved() async throws {
+        let (world, mac, phone) = try makeDevices()
+        mac.service.addRule(bree)
+        try mac.saveCleanup(["Froddo": "Frodo"])
+        try await mac.sync(in: world.folder)
+
+        do {
+            let move = try StorageBoundary.shared.holdWork(for: .movingDataDirectory)
+            defer { move.release() }
+            let waiting = try await phone.sync(in: world.folder)
+            XCTAssertEqual(waiting, [.text, .cleanup])
+        }
+        XCTAssertEqual(phone.added, [])
+        XCTAssertNil(phone.cleanup)
+
+        try await phone.sync(in: world.folder)
+        XCTAssertEqual(phone.added, ["Bree"])
+        XCTAssertEqual(phone.cleanup, ["Froddo"])
+    }
+
     /// An edit saved after the other device deleted its rule is added at the end of the list, and is never dropped.
     func testAnEditOfARuleDeletedElsewhereIsKept() async throws {
         let (world, mac, phone) = try makeDevices()

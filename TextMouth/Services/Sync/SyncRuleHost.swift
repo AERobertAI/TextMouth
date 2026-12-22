@@ -44,9 +44,12 @@ struct SyncRuleHost {
 
     /// Writes the lists that a merge changed.
     /// - Returns: The lists it did not reach, because they were changed since
-    ///   the merge was made or could not be written: their keys are offered
+    ///   the merge was made or can't be written now: their keys are offered
     ///   again at the next sync.
     func apply(_ application: SyncRuleApplication) -> Set<SyncRuleList> {
+        // While an operation holds the storage work, such as a move copying the library, the copy could miss what is
+        // written here, and the rules it lacks would count as deleted ones.
+        guard StorageBoundary.shared.heldFor == nil else { return Set(SyncRuleList.allCases) }
         var waiting = Set<SyncRuleList>()
         let changed = Dictionary(uniqueKeysWithValues: application.changed.map { ($0.list, $0) })
         if let start = application.start.text {
@@ -68,9 +71,7 @@ struct SyncRuleHost {
               let file = rules.cleanupFile(from: start.isEmpty ? TranscriptCleanupRuleFile.builtInBytes() ?? Data() : start)
         else { return false }
         do {
-            try StorageBoundary.shared.perform(.textExtraction) { _ in
-                try file.write(to: copy, options: .atomic)
-            }
+            try file.write(to: copy, options: .atomic)
             return true
         } catch {
             DiagnosticLog.event(.storage, "SYNC_RULES: the cleanup rules could not be written: \(error.localizedDescription)") // l10n: no (debug log text)
