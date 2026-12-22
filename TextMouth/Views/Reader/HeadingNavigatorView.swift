@@ -439,35 +439,7 @@ struct HeadingNavigatorView: View {
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    // Keep every heading row alive while the sheet is open.
-                    // LazyVStack recycles offscreen accessibility elements;
-                    // on long lists that can invalidate VoiceOver's current
-                    // element and send focus back toward the beginning.
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(headingItems) { item in
-                            // `isCurrent` is derived inline, and rows are
-                            // equatable, so a move of the playback cursor into
-                            // another heading redraws only the two rows whose
-                            // speaker badge moves, not the whole list.
-                            HeadingNavigatorRow(
-                                item: item,
-                                isCurrent: item.heading.id == currentHeadingID,
-                                isInitialFocusTarget: item.id == initialFocusHeadingID,
-                                goTo: {
-                                    viewModel.navigateToHeading(item.heading)
-                                    dismiss()
-                                },
-                                toggleSkip: {
-                                    viewModel.toggleHeadingSkip(item.heading)
-                                }
-                            )
-                            .equatable()
-                            Divider()
-                        }
-                    }
-                }
-                .modifier(ListRotor.headings(headingItems, heading: \.heading, target: { $0 }))
+                headingList
                 // The list's name, with how many headings it shows. It was
                 // on the whole sheet, whose controls are no one element, so
                 // the controls in it took the name: the display and level
@@ -493,6 +465,8 @@ struct HeadingNavigatorView: View {
         // derived for each filter from the snapshot.
         .onChange(of: maxHeadingLevel) { _, _ in
             rebuildHeadingItems()
+            // The row a filter hid is made again when it returns, and VoiceOver, which is on the filter, stays there.
+            initialFocusHeadingID = nil
         }
         .onChange(of: shown.value.headings) { _, _ in
             rebuildHeadingItems()
@@ -514,6 +488,84 @@ struct HeadingNavigatorView: View {
         ) { _ in
             rebuildHeadingItemsIfTimingChanged()
         }
+    }
+
+    /// The headings the level filter shows, as a list whose rows are all made at once, or as one that draws only the rows in
+    /// view where they are too many for that (B221).
+    @ViewBuilder private var headingList: some View {
+        #if os(macOS)
+        if LongListRule.applies(rows: headingItems.count, controlsInEach: 1) { longList } else { wholeList }
+        #else
+        wholeList
+        #endif
+    }
+
+    /// The headings in rows that all stay alive while the sheet is open. LazyVStack recycles offscreen accessibility elements;
+    /// on long lists that can invalidate VoiceOver's current element and send focus back toward the beginning.
+    private var wholeList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(headingItems) { item in
+                    // `isCurrent` is derived inline, and rows are
+                    // equatable, so a move of the playback cursor into
+                    // another heading redraws only the two rows whose
+                    // speaker badge moves, not the whole list.
+                    HeadingNavigatorRow(
+                        item: item,
+                        isCurrent: item.id == currentHeadingID,
+                        isInitialFocusTarget: item.id == initialFocusHeadingID,
+                        goTo: { goTo(item.heading) },
+                        toggleSkip: { viewModel.toggleHeadingSkip(item.heading) }
+                    )
+                    .equatable()
+                    Divider()
+                }
+            }
+        }
+        .modifier(ListRotor.headings(headingItems, heading: \.heading, target: { $0 }))
+    }
+
+    #if os(macOS)
+    /// The headings of a book that has hundreds or thousands, with the same words and commands.
+    private var longList: some View {
+        LongList(
+            items: headingItems,
+            id: \.id,
+            rowHeight: 32,
+            landing: LongListLanding(row: initialFocusHeadingID, returnsVoiceOverOnClose: true),
+            rotorName: Self.levelsRotorName,
+            rotorLabel: { Self.accessibilityDescription(text: $0.heading.text, level: $0.heading.level) },
+            describe: { item in
+                LongListRow(
+                    label: item.accessibilityDescription(isCurrent: item.id == currentHeadingID),
+                    hint: HeadingRow.hint,
+                    isSelected: item.id == currentHeadingID,
+                    actions: HeadingRow.commands(
+                        isSkipped: item.isSkipped,
+                        goTo: { goTo(item.heading) },
+                        toggleSkip: { viewModel.toggleHeadingSkip(item.heading) }
+                    )
+                )
+            },
+            row: { item in
+                HeadingRow(
+                    heading: item.heading,
+                    isCurrent: item.id == currentHeadingID,
+                    isSkipped: item.isSkipped,
+                    infoText: item.infoText
+                )
+                .padding(.horizontal)
+                // Each row is one line high, so a longer heading is cut on the screen.
+                .help(item.heading.text)
+            }
+        )
+    }
+    #endif
+
+    /// Goes to `heading` and closes the sheet.
+    private func goTo(_ heading: Heading) {
+        viewModel.navigateToHeading(heading)
+        dismiss()
     }
 
     private var filteredHeadings: [Heading] {
@@ -768,12 +820,9 @@ private struct HeadingNavigatorRow: View, Equatable {
         }
     }
 
-    /// The row's commands, its VoiceOver actions and its context menu
-    /// alike, in this order: Go To, then Skip Section, or Include Section for
-    /// a section already skipped (`HeadingRow.commandTitles(isSkipped:)`).
+    /// The row's commands, its VoiceOver actions and its context menu alike.
     private var commands: [VoiceOverAction] {
-        let titles = HeadingRow.commandTitles(isSkipped: item.isSkipped)
-        return [VoiceOverAction(titles.goTo, perform: goTo), VoiceOverAction(titles.toggleSkip, perform: toggleSkip)]
+        HeadingRow.commands(isSkipped: item.isSkipped, goTo: goTo, toggleSkip: toggleSkip)
     }
 }
 
@@ -824,8 +873,22 @@ struct HeadingRow: View {
     /// VoiceOver actions (TODO A10; it said "Double-tap to navigate. Use
     /// context menu to skip or include this section.").
     var accessibilityHintText: String {
+        Self.hint
+    }
+
+    /// The row's hint, for a list that asks for it without a row.
+    nonisolated static var hint: String {
         // Translators: Hint of a heading's row in the headings list: what choosing it does.
         InterfaceText.line("common.goesToThisHeadingAndCloses", "Goes to this heading and closes the list.")
+    }
+
+    /// A row's commands in order: Go To, then Skip Section, or Include
+    /// Section for a section already skipped (`commandTitles(isSkipped:)`).
+    static func commands(
+        isSkipped: Bool, goTo: @escaping () -> Void, toggleSkip: @escaping () -> Void
+    ) -> [VoiceOverAction] {
+        let titles = commandTitles(isSkipped: isSkipped)
+        return [VoiceOverAction(titles.goTo, perform: goTo), VoiceOverAction(titles.toggleSkip, perform: toggleSkip)]
     }
 
     /// The names of a heading row's commands, its VoiceOver actions and its

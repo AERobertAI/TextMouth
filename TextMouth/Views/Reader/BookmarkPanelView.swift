@@ -91,6 +91,12 @@ struct BookmarkPanelView: View {
     /// The latest request to move focus, made when the panel opens and after
     /// each add, edit, or delete; see `focusTarget(after:in:)`.
     @State private var focusRequest = BookmarkPanelFocusRequest()
+    #if os(macOS)
+    /// Whether the bookmarks have been too many, since the panel opened, for
+    /// all their rows to be made at once. Deleting a few then doesn't bring
+    /// the other list, whose new rows VoiceOver would have to find again.
+    @State private var drawsRowsInViewOnly = false
+    #endif
     /// The list control with keyboard focus: a bookmark's row or the Add
     /// button.
     @FocusState private var focusedControl: BookmarkPanelFocusTarget?
@@ -208,24 +214,80 @@ struct BookmarkPanelView: View {
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    // Keep every row alive while the panel is open, as the
-                    // headings panel does. LazyVStack recycles rows out of
-                    // view, which can invalidate VoiceOver's current element
-                    // and leaves those rows unable to take focus.
-                    VStack(alignment: .leading, spacing: 0) {
-                        // Identified by bookmark, so a row keeps its identity,
-                        // and with it focus, when the list changes around it.
-                        ForEach(rows, id: \.bookmark.id) { row in
-                            bookmarkRowView(row)
-                            Divider()
-                        }
-                    }
-                }
-                .modifier(ListRotor.bookmarks(rows, id: \.bookmark.id, label: { $0.bookmarkAccessibilityLabel }))
+                bookmarkList
             }
         }
     }
+
+    /// The bookmarks, as a list whose rows are all made at once, or as one
+    /// that draws only the rows in view where they are too many for that
+    /// (B221).
+    @ViewBuilder private var bookmarkList: some View {
+        #if os(macOS)
+        if drawsRowsInViewOnly { longList } else { wholeList }
+        #else
+        wholeList
+        #endif
+    }
+
+    /// The bookmarks in rows that all stay alive while the panel is open, as
+    /// the headings panel's do. LazyVStack recycles rows out of view, which
+    /// can invalidate VoiceOver's current element and leaves those rows
+    /// unable to take focus.
+    private var wholeList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                // Identified by bookmark, so a row keeps its identity,
+                // and with it focus, when the list changes around it.
+                ForEach(rows, id: \.bookmark.id) { row in
+                    bookmarkRowView(row)
+                    Divider()
+                }
+            }
+        }
+        .modifier(ListRotor.bookmarks(rows, id: \.bookmark.id, label: { $0.bookmarkAccessibilityLabel }))
+    }
+
+    #if os(macOS)
+    /// The bookmarks of a book that has very many, with the same words and
+    /// commands.
+    private var longList: some View {
+        LongList(
+            items: rows,
+            id: \.bookmark.id,
+            rowHeight: 60,
+            landing: LongListLanding(row: requestedBookmark, request: focusRequest.serial, takesKeyboard: true),
+            rotorName: Self.title,
+            rotorLabel: { $0.bookmarkAccessibilityLabel },
+            describe: { row in
+                LongListRow(
+                    label: row.bookmarkAccessibilityLabel,
+                    hint: BookmarkRow.hint,
+                    actions: commandActions(for: row.bookmark),
+                    sideButtons: BookmarkCommand.rowButtons.map { command in
+                        LongListRow.SideButton(
+                            label: command.buttonLabel(forBookmarkNumber: row.bookmark.number),
+                            systemImage: command.systemImage,
+                            help: command.title,
+                            perform: { perform(command, on: row.bookmark) }
+                        )
+                    }
+                )
+            },
+            row: { row in
+                row.padding(.horizontal)
+                    // Each line of a row is cut to its width on the screen.
+                    .help(row.bookmarkAccessibilityLabel)
+            }
+        )
+    }
+
+    /// The bookmark the latest request brings focus to, if it is one.
+    private var requestedBookmark: UUID? {
+        guard case .bookmark(let id)? = focusRequest.target else { return nil }
+        return id
+    }
+    #endif
 
     // MARK: - Rows
 
@@ -434,6 +496,9 @@ extension BookmarkPanelView {
     /// Rebuild the list's rows from the reader's bookmarks, in list order.
     private func rebuildRows() {
         rows = Self.listOrder(of: viewModel.bookmarks).map(bookmarkRow(for:))
+        #if os(macOS)
+        if LongListRule.applies(rows: rows.count, controlsInEach: BookmarkCommand.allCases.count) { drawsRowsInViewOnly = true }
+        #endif
     }
 }
 

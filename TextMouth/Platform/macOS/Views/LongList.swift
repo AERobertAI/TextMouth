@@ -97,7 +97,7 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
             .accessibilityHidden(true)
             .background(LongListElementsHost(elements: elements, contents: contents))
         }
-        .background(arrival.id(landing.request))
+        .background { if landing.row != nil { arrival.id(landing.request) } }
     }
 
     /// Brings VoiceOver, and the keyboard where it is to come too, to the marked element once the list is in a window.
