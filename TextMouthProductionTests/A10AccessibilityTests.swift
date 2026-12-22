@@ -479,6 +479,11 @@ final class TextRulesResetTests: XCTestCase {
             SubstitutionsSettingsView.resetConfirmationMessage(ruleCount: 1, defaultCount: 1),
             "The 1 rule in the list will be replaced by TextMouth's 1 default rule. Rules you added or changed will be lost."
         )
+        // While sync is on, the other devices lose them too (FR117).
+        XCTAssertEqual(
+            SubstitutionsSettingsView.resetConfirmationMessage(ruleCount: 15, defaultCount: 16, syncIsOn: true),
+            "The 15 rules in the list will be replaced by TextMouth's 16 default rules. Rules you added or changed will be lost. Sync is on, so what you remove here is also deleted on your other devices."
+        )
     }
 }
 
