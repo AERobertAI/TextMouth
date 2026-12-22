@@ -29,6 +29,12 @@ package struct LineCorners: Equatable, Sendable {
     package var bottomRight: CGPoint
     package var bottomLeft: CGPoint
 
+    /// How far its top and its bottom edge run to the right, and rise,
+    /// together: twice the line's length, along the way it leans.
+    var run: CGVector {
+        CGVector(dx: topRight.x - topLeft.x + bottomRight.x - bottomLeft.x, dy: topRight.y - topLeft.y + bottomRight.y - bottomLeft.y)
+    }
+
     /// The upright box that holds the corners.
     package var bounds: CGRect {
         let xs = [topLeft.x, topRight.x, bottomRight.x, bottomLeft.x]
@@ -41,30 +47,73 @@ package struct LineCorners: Equatable, Sendable {
 // MARK: - Reading Order
 
 extension RecognizedTextLine {
-    /// How near in height, as a share of the picture's height, two lines
-    /// must be to stand on one row: a menu's dish and its price.
+    /// How far apart in height, as a share of the picture's height, two lines
+    /// on one row stand at most: a menu's dish and its price.
     private static let sameRow: CGFloat = 0.01
+    /// How near in height, as a share of the picture's height, the lines are
+    /// that a line is taken to lean with, and how much more or less than the
+    /// page's print as a whole they may lean: about six degrees.
+    private static let neighbourhood: CGFloat = 0.1
+    private static let bend: CGFloat = 0.1
 
-    /// Whether the line stands on one row with `other`: at almost the same
-    /// height (`sameRow`), and not over or under it. Lines of small print are
-    /// nearer than that to the lines above and below them, but share their
-    /// width, and only part of their height.
+    /// Whether the line stands on one row with `other`, both on a level page:
+    /// at almost the same height (`sameRow`, and half of the higher line), and
+    /// not over or under it. The rows of small print are nearer to each other
+    /// than `sameRow`.
     package func isOnRow(of other: RecognizedTextLine) -> Bool {
         let box = normalizedBounds, otherBox = other.normalizedBounds
         let apart = abs(box.midY - otherBox.midY)
-        guard apart <= Self.sameRow else { return false }
+        guard apart <= min(Self.sameRow, max(box.height, otherBox.height) / 2) else { return false }
         let sharesWidth = box.minX < otherBox.maxX && otherBox.minX < box.maxX
         return !sharesWidth || apart <= min(box.height, otherBox.height) / 2
     }
 
-    /// `lines` from the top of the picture to its bottom, and from the left
-    /// to the right where they stand on one row: the order the PDF parser has
-    /// always read recognized text in.
+    /// `lines` from the top of the page to its bottom, and from the left to
+    /// the right where they stand on one row, however the page leans in the
+    /// picture.
     package static func inReadingOrder(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
-        lines.sortedStably { first, second in
-            first.isOnRow(of: second)
-                ? first.normalizedBounds.midX < second.normalizedBounds.midX
-                : first.normalizedBounds.midY > second.normalizedBounds.midY
+        zip(lines, levelled(lines)).map { (line: $0, level: $1) }.sortedStably { first, second in
+            first.level.isOnRow(of: second.level)
+                ? first.level.normalizedBounds.midX < second.level.normalizedBounds.midX
+                : first.level.normalizedBounds.midY > second.level.normalizedBounds.midY
+        }.map(\.line)
+    }
+
+    /// `lines` in the boxes they would have if the page were level. On one
+    /// photographed askew, or from the side, the far end of a row is higher
+    /// or lower than its beginning by more than a row, and a long line's box
+    /// is much higher than the line. A line whose corners aren't known, or
+    /// that runs up the page, keeps its box.
+    static func levelled(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+        let pageLean = usualLean(of: lines) ?? 0
+        // Without a slanted title, or the noise in a comic's panel.
+        let print = lines.filter { line in line.lean.map { abs($0 - pageLean) <= bend } ?? false }
+        return lines.map { line in
+            guard let corners = line.corners, line.lean != nil else { return line }
+            let box = line.normalizedBounds
+            let lean = usualLean(of: print.filter { abs($0.normalizedBounds.midY - box.midY) <= neighbourhood }) ?? pageLean
+            let height = (corners.topLeft.y - corners.bottomLeft.y + corners.topRight.y - corners.bottomRight.y) / 2
+            // Its height in the middle of the picture's width, were it that long.
+            let middle = box.midY + lean * (0.5 - box.midX)
+            return RecognizedTextLine(
+                text: line.text, normalizedBounds: CGRect(x: box.minX, y: middle - height / 2, width: box.width, height: height)
+            )
         }
+    }
+
+    /// How much the line rises for each step to the right; nil where that
+    /// isn't known, or the line runs up the page more than along it.
+    private var lean: CGFloat? {
+        guard let run = corners?.run, abs(run.dy) < run.dx else { return nil }
+        return run.dy / run.dx
+    }
+
+    /// The lean that half of the length of `lines` lies under, which a few
+    /// short or slanted ones among them hardly change; nil where none is known.
+    private static func usualLean(of lines: [RecognizedTextLine]) -> CGFloat? {
+        let leaning = lines.compactMap { line in line.lean.map { (lean: $0, length: line.normalizedBounds.width) } }
+            .sortedStably { $0.lean < $1.lean }
+        var left = leaning.map(\.length).reduce(0, +) / 2
+        return leaning.first { left -= $0.length; return left <= 0 }?.lean
     }
 }
