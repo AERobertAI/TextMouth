@@ -1077,7 +1077,7 @@ extension LibraryViewModel {
     }
 
     /// What an import of `imported` tells the reader once: its warning when
-    /// it left part of the book out, or, when the "After Importing a Book"
+    /// it left chapters or pages out, or, when the "After Importing a Book"
     /// preference applies to `request` and would have deleted or asked about
     /// an original that may not be deleted (an RTFD's, the archive a DAISY
     /// book's audio was taken from, or a narrated EPUB), that the original
