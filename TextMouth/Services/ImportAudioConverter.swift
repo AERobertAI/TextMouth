@@ -1202,13 +1202,13 @@ enum ImportAudioConverter {
     }
 
     /// The name of the `number`th candidate for a final name: `stem` with
-    /// .m4a for the first, "<stem> 2.m4a" and so on after. Should the name
-    /// pass `maximumNameLength` UTF-16 units, whole characters (never half
-    /// a grapheme cluster) are dropped from the end of the stem until it
-    /// fits; the stem itself is not changed, so each candidate is fitted on
-    /// its own.
-    static func candidateName(stem: String, number: Int) -> String {
-        let ending = number == 1 ? ".m4a" : " \(number).m4a"
+    /// .m4a, or another `pathExtension`, for the first, "<stem> 2.m4a" and so
+    /// on after. Should the name pass `maximumNameLength` UTF-16 units, whole
+    /// characters (never half a grapheme cluster) are dropped from the end of
+    /// the stem until it fits; the stem itself is not changed, so each
+    /// candidate is fitted on its own.
+    static func candidateName(stem: String, number: Int, pathExtension: String = "m4a") -> String {
+        let ending = (number == 1 ? "." : " \(number).") + pathExtension
         var characters = Substring(stem)
         // Drop the stem's last character until the whole name fits.
         while characters.utf16.count + ending.utf16.count > maximumNameLength, !characters.isEmpty {
@@ -1495,11 +1495,12 @@ enum ImportAudioConverter {
         let place = try keptPlace(of: source, from: base, inPackage: package)
         let stem = place.deletingPathExtension().lastPathComponent
         var kept = place
-        var number = 2
+        var number = 1
         while FileManager.default.fileExists(atPath: kept.path) {
             if FileManager.default.contentsEqual(atPath: source.path, andPath: kept.path) { return }
-            kept = place.deletingLastPathComponent().appendingPathComponent("\(stem) \(number).\(place.pathExtension)")
             number += 1
+            kept = place.deletingLastPathComponent()
+                .appendingPathComponent(candidateName(stem: stem, number: number, pathExtension: place.pathExtension))
         }
         let copy = temporaryURL(beside: source)
         do {
