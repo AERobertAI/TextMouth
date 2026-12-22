@@ -22,12 +22,15 @@ final class SyncRuleDeviceTests: XCTestCase {
         var engine: SyncEngine
         /// Its lists, as the app gives them to the sync and takes them back.
         let host: SyncRuleHost
+        /// TextMouth's own editor on it, as the iPhone has one.
+        let editor = PhoneFileEditorHub()
 
         /// A device with the standard text rules, and no copy of the cleanup rules at `copy` yet.
         init(engine: SyncEngine, copy: URL) {
             self.engine = engine
             host = SyncRuleHost(
-                service: TextSubstitutionService(rules: TextSubstitutionService.defaultRules), copy: copy, editors: PhoneFileEditorHub()
+                service: TextSubstitutionService(rules: TextSubstitutionService.defaultRules), copy: copy,
+                editorHoldsCopy: { [editor] in editor.holdsCleanupRules }
             )
         }
 
@@ -255,21 +258,21 @@ final class SyncRuleDeviceTests: XCTestCase {
         let (world, mac, phone) = try makeDevices()
         try mac.saveCleanup(["Froddo": "Frodo"])
         try await mac.sync(in: world.folder)
-        let editors = phone.host.editors
-        editors.isCleanUpSheetOpen = true
-        _ = await editors.editCleanupRules {
-            XCTAssertTrue(editors.holdsCleanupRules, "the rules are being read for the editor")
+        let editor = phone.editor
+        editor.isCleanUpSheetOpen = true
+        _ = await editor.editCleanupRules {
+            XCTAssertTrue(editor.holdsCleanupRules, "the rules are being read for the editor")
             return .success(PhoneFileEditorDocument(
                 kind: .cleanupRules, title: "Cleanup Rules", text: "", save: { _ in .saved(announcement: nil) }, close: {}
             ))
         }
-        XCTAssertNotNil(editors.screen)
+        XCTAssertNotNil(editor.screen)
 
         try await phone.sync(in: world.folder)
         XCTAssertNil(phone.cleanup)
 
-        editors.isCleanUpSheetOpen = false
-        XCTAssertFalse(editors.holdsCleanupRules)
+        editor.isCleanUpSheetOpen = false
+        XCTAssertFalse(editor.holdsCleanupRules)
         try await phone.sync(in: world.folder)
         XCTAssertEqual(phone.cleanup, ["Froddo"])
     }

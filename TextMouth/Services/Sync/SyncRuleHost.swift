@@ -10,12 +10,19 @@ import TextMouthParsers
 /// is; a file only in the cloud is never waited for.
 @MainActor
 struct SyncRuleHost {
-    /// Keeps the text rules. A test gives its own, and its own `copy` and `editors`.
+    /// Keeps the text rules. A test gives its own, and its own `copy` and `editorHoldsCopy`.
     var service = TextSubstitutionService.shared
     /// Where the user's copy of the cleanup rules is.
     var copy = TextMouthPaths.transcriptCleanupRulesFile
-    /// The iPhone's editors, one of which may hold that copy.
-    var editors = PhoneFileEditorHub.shared
+    /// Whether that copy is open in TextMouth's own editor, which only the
+    /// iPhone has: the Mac opens it in the user's.
+    var editorHoldsCopy: @MainActor () -> Bool = {
+        #if os(iOS)
+        PhoneFileEditorHub.shared.holdsCleanupRules
+        #else
+        false
+        #endif
+    }
 
     /// Both lists as they are now.
     func files() -> SyncRuleFiles {
@@ -23,11 +30,11 @@ struct SyncRuleHost {
     }
 
     /// The user's copy of the cleanup rules, no bytes for no copy; nil while
-    /// it can't be read, or is open in TextMouth's own editor (the iPhone's).
+    /// it can't be read, or is open in TextMouth's own editor.
     /// An empty file is no list either: a write cut short leaves one, and it
     /// would delete every rule elsewhere.
     private func cleanupCopy() -> Data? {
-        guard !editors.holdsCleanupRules, !TextMouthPaths.isDataDirectoryUnavailable else { return nil }
+        guard !editorHoldsCopy(), !TextMouthPaths.isDataDirectoryUnavailable else { return nil }
         switch SavedFile.read(copy, using: SavedFile.readWithoutDownloading) {
         case .missing: return Data()
         case .contents(let bytes) where !bytes.isEmpty: return bytes
