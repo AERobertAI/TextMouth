@@ -1,3 +1,4 @@
+import Combine
 import GameController
 import TextMouthBase
 import UIKit
@@ -46,6 +47,9 @@ final class MagicTapWindow: UIWindow {
     /// The recorder, the active screen and the application fallback
     /// share one decision about each physical down.
     private var strokes = PhoneKeyPresses()
+
+    /// Hears the last keyboard go (`forgetKeysWithTheKeyboard(center:)`).
+    private var keyboardWatch: AnyCancellable?
 
     /// Only a sheet presented directly over the screen that handled a
     /// shortcut can inherit the shortcut's modifier flags.
@@ -230,6 +234,18 @@ final class MagicTapWindow: UIWindow {
     func resetHardwareKeys() {
         strokes = PhoneKeyPresses()
         shortcutPresenter = nil
+    }
+
+    /// Resets the keys from now on whenever GameController tells `center`
+    /// that the last keyboard has gone. One switched off, or whose battery
+    /// ends, with a key down may never send the release. VoiceOver's two
+    /// keys would then count as down and refuse every shortcut of the next
+    /// keyboard, until they were pressed and released again.
+    func forgetKeysWithTheKeyboard(center: NotificationCenter = .default) {
+        keyboardWatch = center.publisher(for: .GCKeyboardDidDisconnect)
+            // Which thread it tells on is not documented.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.resetHardwareKeys() }
     }
 
     /// Switching windows can also take a release away from this window.

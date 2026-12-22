@@ -35,6 +35,23 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(library.namedKeys(of: manager, on: keyboard), ShortcutKeys())
     }
 
+    /// A keyboard that goes with a key down, switched off or its battery
+    /// spent, may send no release. The key goes with it, so the next
+    /// keyboard's first press of it isn't taken for a repeat.
+    func testTheKeysHeldGoWithTheLastKeyboard() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = MagicTapWindow(windowScene: scene)
+        let center = NotificationCenter()
+        window.forgetKeysWithTheKeyboard(center: center)
+        XCTAssertTrue(window.permits(.keyboardSlash, flags: .command, at: 1))
+        XCTAssertFalse(window.permits(.keyboardSlash, flags: .command, at: 2), "The key was never released, and yet it is free")
+
+        center.post(name: .GCKeyboardDidDisconnect, object: nil)
+        XCTAssertTrue(
+            waitUntil { window.permits(.keyboardSlash, flags: .command, at: 3) }, "The key still counts as down without a keyboard"
+        )
+    }
+
     /// Each screen's commands name the keys that screen takes, in the
     /// Shortcuts list's words, and follow a changed and a removed one. A
     /// letter alone is no key in the Library, where it finds a title.
