@@ -82,8 +82,7 @@ package struct EPUBPictures {
               let read = try? ArchiveEntryReader.read(
                   entry, in: archive.archive, limit: Self.maximumPictureBytes, holdingToDeclaredSize: true
               ),
-              // A checksum of 0 cannot judge the data (see `EPUBParser.text(of:in:)`).
-              entry.checksum == 0 || read.checksum == entry.checksum else { return nil }
+              entry.matches(read.checksum) else { return nil }
         return read.data
     }
 

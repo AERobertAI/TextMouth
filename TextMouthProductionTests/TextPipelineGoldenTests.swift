@@ -704,26 +704,41 @@ final class TextPipelineGoldenTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: audio.appendingPathComponent("track.mp3")), book.files["track.mp3"])
     }
 
-    /// An audio file an import's budget refuses, because it holds more
-    /// than the archive records for it, or more than the most TextMouth
-    /// reads from one file, is not copied, and nothing of it is left behind;
-    /// the budget keeps the refusal for the import to report.
+    /// An audio file an import refuses, because it holds more than the
+    /// archive records for it, more than the most TextMouth reads from one
+    /// file, or other bytes than the archive was given, ends the conversion
+    /// with the damage it was refused for, and nothing of it is left behind
+    /// (B86).
     func testRefusedDAISYAudioLeavesNothingBehind() throws {
-        let book = try daisyAudioBookCopies(audioBytes: 300_000)
-        try setRecordedSize(of: "track.mp3", in: book.zip, to: 1_000)
-        let refusals: [(String, ArchiveEntryLimits)] = [
-            ("past its recorded size", .standard),
-            ("past the limit", ArchiveEntryLimits(audio: 500, text: ArchiveEntryLimits.standard.text)),
+        let refusals: [(reason: String, limits: ArchiveEntryLimits, spoil: (URL) throws -> Void)] = [
+            (ArchiveEntryOverflow.pastDeclaredSize(path: "track.mp3", declared: 1_000).reason, .standard, {
+                try setRecordedSize(of: "track.mp3", in: $0, to: 1_000)
+            }),
+            (ArchiveEntryOverflow.pastLimit(path: "track.mp3", limit: 500).reason,
+             ArchiveEntryLimits(audio: 500, text: ArchiveEntryLimits.standard.text), { _ in }),
+            ("its contents do not match the checksum stored with them", .standard, {
+                try setRecordedChecksum(of: "track.mp3", in: $0, to: 1)
+            }),
         ]
-        for (reason, limits) in refusals {
-            let budget = ArchiveBudget()
-            let provider = ArchiveFileProvider(archive: try Archive(url: book.zip, accessMode: .read), budget: budget)
+        for refusal in refusals {
+            let book = try daisyAudioBookCopies(audioBytes: 300_000)
+            try refusal.spoil(book.zip)
+            let provider = ArchiveFileProvider(
+                archive: try Archive(url: book.zip, accessMode: .read), holdingToDeclaredSizes: true
+            )
             let audio = try TextPipelineFixtures.temporaryFolder(for: self)
-            _ = try ArchiveEntryLimits.$current.withValue(limits) {
-                try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio)
+            XCTAssertThrowsError(
+                try ArchiveEntryLimits.$current.withValue(refusal.limits) {
+                    try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio)
+                },
+                refusal.reason
+            ) { error in
+                XCTAssertEqual(
+                    error.localizedDescription,
+                    DAISYParserError.malformedXML(file: "track.mp3", reason: refusal.reason).localizedDescription
+                )
             }
-            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: audio.path), ["extra.mp3"], reason)
-            XCTAssertNotNil(budget.violation, reason)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: audio.path), [], refusal.reason)
         }
     }
 

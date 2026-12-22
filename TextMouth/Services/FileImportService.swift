@@ -55,9 +55,10 @@ struct WebImportOrigin: Equatable, Sendable {
 /// may be deleted and whether the reader must be warned.
 struct ImportedBook {
     var book: Book
-    /// The chapters the source names that could not be read and, for a PDF,
-    /// the pages whose pictures OCR could not read. It reports nothing
-    /// missing for a complete book and for formats that do not report yet.
+    /// The chapters the source names that could not be read, the pictures
+    /// and contents list a damaged EPUB lost, and, for a PDF, the pages whose
+    /// pictures OCR could not read. It reports nothing missing for a
+    /// complete book and for formats that do not report yet.
     var report = ExtractionReport()
     /// Whether the book was copied from a folder of files, not from one
     /// file: a DAISY book kept as loose files (its folder, or its OPF or
@@ -106,7 +107,7 @@ struct ImportedBook {
     var packageIdentity: FileIdentity?
 
     /// Whether the original file must stay exactly where it is: an import
-    /// that left chapters or pages out never deletes it or offers to,
+    /// that left part of the book out never deletes it or offers to,
     /// whatever the "After Importing a Book" preference says.
     var keepsOriginal: Bool { !report.isComplete }
 
@@ -143,7 +144,7 @@ struct ImportedBook {
         return nil
     }
 
-    /// The warning an import that left chapters or pages out presents once:
+    /// The warning an import that left part of the book out presents once:
     /// what is missing, then that the original was kept. Nil for a complete
     /// import.
     var warning: String? {
@@ -556,19 +557,33 @@ struct ImportedFileMetadata {
 /// A file from a ZIP import that did not import in full, with what went
 /// wrong: why it failed, or what its book is missing.
 struct ZipImportFailure: Equatable {
-    /// What a book imported without all of its text is missing, which
-    /// decides where the batch's summary lists it.
+    /// What an incomplete book is missing, which decides where the batch's
+    /// summary lists it.
     enum Missing: Equatable {
-        /// Chapters its reading order names.
+        /// Chapters its reading order names, whatever else it is missing.
         case chapters
-        /// Pages of a PDF whose pictures OCR could not read.
+        /// Pages of a PDF, or of a book of pictures (FMT34), that text
+        /// recognition could not read.
         case pages
+        /// None of its text, but some of its pictures, or its own contents
+        /// list (B103).
+        case otherParts
+
+        /// What the book that `report`, which is not complete, describes is
+        /// missing.
+        init(_ report: ExtractionReport) {
+            if report.pdf?.isComplete == false {
+                self = .pages
+            } else {
+                self = report.omissions.isEmpty ? .otherParts : .chapters
+            }
+        }
     }
 
     let fileName: String
     let message: String
-    /// For a book imported without all of its text, what it is missing. A
-    /// file that failed keeps the default, which nothing reads.
+    /// For an incomplete book, what it is missing. A file that failed keeps
+    /// the default, which nothing reads.
     var missing: Missing = .chapters
 }
 
@@ -589,9 +604,8 @@ struct FolderWithoutBookError: LocalizedError, Equatable {
 struct ZipImportResult {
     let books: [Book]
     let failures: [ZipImportFailure]
-    /// Books that were imported without all of their text (some chapters,
-    /// or pages of a PDF whose pictures OCR could not read), by file, each
-    /// with its extraction report's sentence. They keep the ZIP.
+    /// Books that were imported without all they hold (`Missing`), by file,
+    /// each with its extraction report's sentences. They keep the ZIP.
     var incompleteBooks: [ZipImportFailure] = []
     /// Where the batch stopped when the reader cancelled it (TODO I05); nil
     /// when it ran to its end. A cancelled batch keeps the ZIP.
@@ -619,39 +633,40 @@ struct ZipImportResult {
 
     /// Whether the original ZIP must be kept whatever the "After Importing
     /// a Book" preference says: a file in it failed, a book from it is
-    /// missing chapters or pages, or the batch was cancelled before every
-    /// book was imported, so the ZIP is still the only complete copy of
-    /// something.
+    /// incomplete, or the batch was cancelled before every book was
+    /// imported, so the ZIP is still the only complete copy of something.
     var keepsOriginal: Bool {
         !failures.isEmpty || !incompleteBooks.isEmpty || cancellation != nil
     }
 
     /// What the library's alert says about the batch: where it stopped, when
     /// it was cancelled; the files that failed; the books missing chapters;
-    /// then the PDFs with pages that could not be read. A cancelled batch,
-    /// or one with books missing chapters or pages, also says the original
-    /// ZIP was kept. Nil when every file imported in full and the batch ran
-    /// to its end.
+    /// the books missing other parts; then the PDFs with pages that could
+    /// not be read. A cancelled batch, or one with incomplete books, also
+    /// says the original ZIP was kept. Nil when every file imported in full
+    /// and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
-        // Each section is a heading that counts its entries, then one line
-        // for each of them.
-        if !failures.isEmpty {
+        /// Adds a section of `entries`, unless there are none: a heading
+        /// that counts them, then one line for each.
+        func addSection(of entries: [ZipImportFailure], heading: (_ count: Int) -> String) {
+            if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
+        }
+        addSection(of: failures) { count in
             // Translators: Heading in the alert about a ZIP batch: how many files failed to import. One line for each file follows. %lld is the number of files.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: failures.count) files failed:")
-            sections.append(heading + "\n" + Self.lines(failures))
+            InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: count) files failed:")
         }
-        let missingChapters = incompleteBooks.filter { $0.missing == .chapters }
-        if !missingChapters.isEmpty {
+        addSection(of: incompleteBooks.filter { $0.missing == .chapters }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many books were imported without some of their chapters. One line for each book follows. %lld is the number of books.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.chapters", "\(number: missingChapters.count) books are missing chapters:")
-            sections.append(heading + "\n" + Self.lines(missingChapters))
+            InterfaceText.line("zipImportResult.failureSummary.chapters", "\(number: count) books are missing chapters:")
         }
-        let missingPages = incompleteBooks.filter { $0.missing == .pages }
-        if !missingPages.isEmpty {
+        addSection(of: incompleteBooks.filter { $0.missing == .otherParts }) { count in
+            // Translators: Heading in the alert about a ZIP batch: how many books were imported with all of their chapters but without some of their pictures or their own contents list. One line for each book follows. %lld is the number of books.
+            InterfaceText.line("zipImportResult.failureSummary.otherParts", "\(number: count) books are incomplete:")
+        }
+        addSection(of: incompleteBooks.filter { $0.missing == .pages }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many books have pages that text recognition could not read. One line for each book follows. %lld is the number of books.
-            let heading = InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: missingPages.count) books have pages that could not be read:")
-            sections.append(heading + "\n" + Self.lines(missingPages))
+            InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: count) books have pages that could not be read:")
         }
         guard !sections.isEmpty || cancellation != nil else { return nil }
 
@@ -2789,7 +2804,7 @@ enum FileImportService {
     }
 
     /// Import files discovered inside a ZIP while retaining individual errors
-    /// and the books imported without some of their chapters.
+    /// and the books imported without all they hold.
     /// This is separate from archive discovery so partial-import behavior is
     /// deterministic and independently testable.
     ///
@@ -2921,15 +2936,11 @@ enum FileImportService {
                 books.append(imported.book)
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if !imported.report.isComplete {
-                    // A PDF whose pictures OCR could not read, or a book of
-                    // pictures with a page that could not be read (FMT34),
-                    // is missing pages; any other incomplete book is missing
-                    // chapters.
                     incompleteBooks.append(
                         ZipImportFailure(
                             fileName: fileURL.lastPathComponent,
                             message: imported.report.message,
-                            missing: imported.report.pdf?.isComplete == false ? .pages : .chapters
+                            missing: ZipImportFailure.Missing(imported.report)
                         )
                     )
                 }
@@ -3186,9 +3197,8 @@ enum FileImportService {
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
-    /// the size the archive records for it. The converter carries on past an
-    /// audio file it cannot copy, so a file refused for its size is kept on
-    /// the budget and fails the import once conversion ends.
+    /// the size the archive records for it. A damaged audio file refuses the
+    /// book, naming it (B86); only one the archive lacks is passed over.
     /// - Parameter observer: told as each step on the staged package begins.
     /// - Throws: an `ImportFailure` naming the archive and the step that
     ///   failed; whatever was staged is removed first.
@@ -3222,10 +3232,9 @@ enum FileImportService {
             try run.begin(.readingSource)
             let hash = try md5Hash(of: zipURL)
             let archive = try ArchiveExtractor.open(zipURL)
-            let budget = ArchiveBudget()
-            let provider = try ArchiveFileProvider(wholeArchive: archive, budget: budget)
+            let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
             // Keep the same checked listing for the names, budget, audio
-            // and leftovers. Only conversion draws on the audio budget.
+            // and leftovers. Only conversion is held to the sizes budgeted.
             let source = provider.outsideBudget
             let metadata = try ImportedFileMetadata.readForImport(
                 from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
@@ -3245,7 +3254,7 @@ enum FileImportService {
 
             try run.begin(.convertingAudio, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try budget.admit(provider.inspection, extractingInto: audioDirectory)
+            try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = provider.listFiles().contains { path in
                 let lowercased = path.lowercased()
@@ -3256,9 +3265,6 @@ enum FileImportService {
                 version: isDAISY202 ? .daisy202 : .daisy3,
                 toDirectory: audioDirectory
             )
-            if let violation = budget.violation {
-                throw violation
-            }
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()

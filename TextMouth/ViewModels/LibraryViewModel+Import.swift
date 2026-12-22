@@ -468,7 +468,7 @@ extension LibraryViewModel {
     }
 
     /// Publish the book a package import produced, and with
-    /// `openAfterImport` open it. A book that is missing chapters is
+    /// `openAfterImport` open it. A book that is incomplete is
     /// announced through the library's alert instead of opened, so its
     /// reader window does not take focus from the warning. The package the
     /// user chose is never deleted. VoiceOver hears the end of the import as
@@ -565,7 +565,7 @@ extension LibraryViewModel {
     }
 
     /// The end of a package's import, once the book is where it belongs: a
-    /// warning for a book missing chapters, or else the reader, is shown, and
+    /// warning for an incomplete book, or else the reader, is shown, and
     /// the book joins the reading list when `request` asks. VoiceOver hears
     /// `end`, the import's end, and what joined.
     private func finishPackageImport(
@@ -1020,7 +1020,7 @@ extension LibraryViewModel {
     /// asks, once the book is in the library: a question about the original
     /// comes first, and the book opens once it is answered.
     ///
-    /// An import that left chapters out still adds its book, but announces
+    /// An import that left part of its book out still adds it, but announces
     /// what is missing once through the library's alert (or, for a duplicate,
     /// with the duplicate question, so the two never compete), and its
     /// original is never deleted or offered for deletion, whatever the
@@ -1036,7 +1036,7 @@ extension LibraryViewModel {
     /// or an EPUB imported as its narration (FMT46), the only copy of its
     /// pictures and layout; when the preference would have deleted one of
     /// them or asked, the reader is told once that it was kept and why
-    /// (`originalKeptNotice`), as a book with chapters left out is told.
+    /// (`originalKeptNotice`), as a book with parts left out is told.
     func completeSingleImportedBook(
         _ imported: ImportedBook,
         originalURL: URL,
@@ -1077,7 +1077,7 @@ extension LibraryViewModel {
     }
 
     /// What an import of `imported` tells the reader once: its warning when
-    /// it left chapters or pages out, or, when the "After Importing a Book"
+    /// it left part of the book out, or, when the "After Importing a Book"
     /// preference applies to `request` and would have deleted or asked about
     /// an original that may not be deleted (an RTFD's, the archive a DAISY
     /// book's audio was taken from, or a narrated EPUB), that the original
@@ -1091,8 +1091,8 @@ extension LibraryViewModel {
     }
 
     /// Publish a batch result while retaining an archive that still contains
-    /// failed or unimported content, a book imported without some of its
-    /// chapters, or books a cancel left unimported (`ZipImportResult
+    /// failed or unimported content, a book imported without all it
+    /// holds, or books a cancel left unimported (`ZipImportResult
     /// .keepsOriginal`), or the only copy of the rest of a book
     /// (`tookOnlyPartOfABook`). This also covers empty/duplicate-only ZIPs.
     ///

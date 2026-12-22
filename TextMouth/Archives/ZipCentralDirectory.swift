@@ -51,7 +51,7 @@ package struct ZipDirectoryRecord: Equatable, Sendable {
 // MARK: - What a Listing Left Out
 
 /// What ZIPFoundation's listing of an archive (`for entry in archive`) left
-/// out of it (`ZipCentralDirectory.shortfall(ofListing:of:)`, B76).
+/// out of it (`ZipCentralDirectory.shortfall(ofListing:of:lookingPastCount:)`, B76).
 package enum ListingShortfall: Equatable, Sendable {
     /// The listing stopped at this entry, which the directory records.
     case leftOut(ZipDirectoryRecord)
@@ -101,11 +101,18 @@ package enum ZipCentralDirectory {
     /// The import's password check can stop a large directory scan. Other
     /// callers need a complete answer even outside an import, for instance
     /// when remembering whether a file needs a password.
+    ///
+    /// Only a file that begins as a ZIP does is searched for an end record
+    /// far from its end: any book can be asked about here, and a comic in a
+    /// RAR archive must not be read whole to learn that it is no ZIP.
     static func records(
         ofFileAt url: URL, checkingCancellation check: () throws -> Void,
         onUncounted: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
-        guard let source = Source(fileAt: url), let end = endRecord(in: source),
+        guard let source = Source(fileAt: url),
+              let end = try endRecord(
+                  in: source, anywhere: source.read(at: 0, count: 2) == [0x50, 0x4B], checkingCancellation: check
+              ),
               end.directorySize <= largestDirectory,
               let directory = source.read(at: end.directoryOffset, count: Int(end.directorySize)) else { return nil }
         return try parse(directory, end: end, checkingCancellation: check, onUncounted: onUncounted)
@@ -114,26 +121,32 @@ package enum ZipCentralDirectory {
     /// Whether the file at `url` has an end record where the format puts one,
     /// in its last 65,557 bytes, which a rewrite of the file needs (B65).
     package static func hasEndRecord(inFileAt url: URL) -> Bool {
-        Source(fileAt: url).flatMap { endRecord(in: $0) } != nil
+        Source(fileAt: url).flatMap { endRecord(in: $0, anywhere: false, checkingCancellation: {}) } != nil
     }
 
     /// What ZIPFoundation's listing of `archive`, `listed` entries long, left
     /// out, or nil when nothing says that it left anything out: it is as long
-    /// as the archive's own count, the count is what is wrong, or the archive
-    /// has no end record where the format puts one.
+    /// as the archive's own count, or only the count is wrong.
     ///
     /// For a whole listing the end record alone answers, so a large archive's
     /// directory is not read again. It is read, once, for a listing shorter
     /// than the count, and when the directory has room for 65,536 entries
     /// more than were listed, which a count of 16 bits cannot say.
-    package static func shortfall(ofListing listed: Int, of archive: Archive) -> ListingShortfall? {
+    /// - Parameter lookingPastCount: Whether the directory is read for a
+    ///   whole listing too, to find an entry the count leaves out. The
+    ///   password scan finds one as it reads the directory
+    ///   (`records(ofFileAt:checkingCancellation:onUncounted:)`), so this is
+    ///   for an archive that has had no such scan (B114).
+    package static func shortfall(
+        ofListing listed: Int, of archive: Archive, lookingPastCount: Bool = false
+    ) -> ListingShortfall? {
         guard let source = archive.data.map({ Source($0) }) ?? Source(fileAt: archive.url),
-              let end = endRecord(in: source) else { return nil }
+              let end = endRecord(in: source, anywhere: true, checkingCancellation: {}) else { return nil }
         // The directory lies between its start and the end record. The size
         // the record states can be wrong in an archive that reads soundly (B65).
         let reach = end.position >= end.directoryOffset ? end.position - end.directoryOffset : 0
         let isShort = UInt64(listed) < end.count
-        guard isShort || end.mayHaveWrapped else { return nil }
+        guard isShort || lookingPastCount || end.mayHaveWrapped else { return nil }
         // The four bytes after the directory say whether it ends there.
         guard reach <= largestDirectory, let directory = source.read(at: end.directoryOffset, count: Int(reach) + 4) else {
             return isShort ? .brokenDirectory : nil
@@ -180,12 +193,16 @@ package enum ZipCentralDirectory {
         }
 
         /// The `count` bytes at `offset`, or nil when they are not all there.
+        /// What the file handle allocated is freed before this returns: a
+        /// search for an end record may read a large file through here.
         func read(at offset: UInt64, count: Int) -> [UInt8]? {
             guard offset <= size, UInt64(count) <= size - offset else { return nil }
             guard let file else { return [UInt8](data.dropFirst(Int(offset)).prefix(count)) }
-            guard (try? file.seek(toOffset: offset)) != nil,
-                  let bytes = try? file.read(upToCount: count), bytes.count == count else { return count == 0 ? [] : nil }
-            return [UInt8](bytes)
+            return autoreleasepool {
+                guard (try? file.seek(toOffset: offset)) != nil,
+                      let bytes = try? file.read(upToCount: count), bytes.count == count else { return count == 0 ? [] : nil }
+                return [UInt8](bytes)
+            }
         }
     }
 
@@ -214,21 +231,39 @@ package enum ZipCentralDirectory {
     /// The end record of the archive in `source`, read as ZIPFoundation reads
     /// it: the figures are the ZIP64 end record's when the archive has one,
     /// and the end record's own otherwise, even at their maximum, since
-    /// 65,535 entries need no ZIP64 record from every writer. Nil when the
-    /// file is too short or holds no end record in its last 65,557 bytes.
-    private static func endRecord(in source: Source) -> EndRecord? {
-        guard source.size >= 22 else { return nil }
+    /// 65,535 entries need no ZIP64 record from every writer.
+    /// - Parameters:
+    ///   - anywhere: Whether the end record is looked for beyond the last
+    ///     65,557 bytes, where the format puts it, back to the start of the
+    ///     file, as ZIPFoundation looks for it: an archive may have more
+    ///     bytes after its end than a comment can hold (B114).
+    ///   - check: Asked before each further megabyte is read.
+    /// - Returns: The last end record there, or nil when there is none.
+    private static func endRecord(
+        in source: Source, anywhere: Bool, checkingCancellation check: () throws -> Void
+    ) rethrows -> EndRecord? {
         // The end record is the last 22 bytes plus a comment of up to 65,535.
-        let tailLength = min(source.size, 22 + 65_535)
-        guard let tail = source.read(at: source.size - tailLength, count: Int(tailLength)),
-              let endOffset = findEndRecord(in: tail) else { return nil }
-        let position = source.size - tailLength + UInt64(endOffset)
-        return zip64EndRecord(before: position, in: source) ?? EndRecord(
-            position: position,
-            count: UInt64(tail.u16(endOffset + 10)),
-            directorySize: UInt64(tail.u32(endOffset + 12)),
-            directoryOffset: UInt64(tail.u32(endOffset + 16))
-        )
+        var length = min(source.size, 22 + 65_535)
+        var start = source.size - length
+        while let bytes = source.read(at: start, count: Int(length)) {
+            if let offset = findEndRecord(in: bytes, followedBy: Int(source.size - start - length)) {
+                let position = start + UInt64(offset)
+                return zip64EndRecord(before: position, in: source) ?? EndRecord(
+                    position: position,
+                    count: UInt64(bytes.u16(offset + 10)),
+                    directorySize: UInt64(bytes.u32(offset + 12)),
+                    directoryOffset: UInt64(bytes.u32(offset + 16))
+                )
+            }
+            guard anywhere, start > 0 else { return nil }
+            try check()
+            // The 21 bytes after `start` are read again, for a record that
+            // begins just before it.
+            let end = start + 21
+            length = min(end, 1 << 20)
+            start = end - length
+        }
+        return nil
     }
 
     /// The ZIP64 end record of an archive whose end record starts at
@@ -246,14 +281,14 @@ package enum ZipCentralDirectory {
         )
     }
 
-    /// The offset in `tail` of the last end-of-central-directory record
-    /// whose comment fits inside the tail, or nil. Bytes after the comment
-    /// are allowed (a downloader's padding, a signature), as archive tools allow.
-    private static func findEndRecord(in tail: [UInt8]) -> Int? {
-        guard tail.count >= 22 else { return nil }
-        var offset = tail.count - 22
+    /// The offset in `bytes` of the last end-of-central-directory record
+    /// whose comment fits in them and the `following` bytes after them, or
+    /// nil. Bytes after the comment are allowed (a downloader's padding, a
+    /// signature), as archive tools allow.
+    private static func findEndRecord(in bytes: [UInt8], followedBy following: Int) -> Int? {
+        var offset = bytes.count - 22
         while offset >= 0 {
-            if tail.u32(offset) == endSignature, offset + 22 + Int(tail.u16(offset + 20)) <= tail.count {
+            if bytes.u32(offset) == endSignature, offset + 22 + Int(bytes.u16(offset + 20)) <= bytes.count + following {
                 return offset
             }
             offset -= 1

@@ -291,7 +291,7 @@ package enum EPUBParser {
     /// Open the EPUB at `url` and prepare every chapter its reading order
     /// names. The direct reader and the Markdown cache both read EPUBs here,
     /// so they share navigation recovery, exact text coordinates, and the
-    /// report of chapters left out.
+    /// report of what was left out.
     /// - Parameter includesPages: whether page markers are written (PG05); false writes what cache format 3.0.7 wrote.
     /// - Throws: `EPUBParserError` when the file is missing, is not a ZIP
     ///   archive, or lacks a readable container or package document,
@@ -981,14 +981,6 @@ package enum EPUBParser {
     /// The member is read through the shared `ArchiveEntryReader`, so one
     /// larger than the most TextMouth reads from a file is refused rather
     /// than read whole into memory (TODO I05).
-    ///
-    /// ZIPFoundation's `extract` returns the checksum of the bytes it read
-    /// without comparing it to the one the archive stores, so a damaged
-    /// member would otherwise read as garbled text. The comparison is made
-    /// here, except when the stored checksum is 0: ZIPFoundation reports 0
-    /// for an entry whose data descriptor it could not read, so that value
-    /// cannot judge the data. (Empty data's real checksum is 0 as well, and
-    /// it has nothing to verify.)
     /// - Throws: `EPUBParserError.damagedFile` naming the member when its
     ///   data cannot be decompressed, does not match its checksum, or holds
     ///   more than `ArchiveEntryLimits.current` allows or than the archive
@@ -1001,24 +993,19 @@ package enum EPUBParser {
     /// `text(of:in:)` says, for a caller that keeps them as they are (the
     /// package editor, FR90).
     package static func data(of entry: Entry, in archive: Archive) throws -> Data {
-        let data: Data
-        let checksum: CRC32
+        let reason: String
         do {
             // The package guard admitted the book by the sizes its archive
             // records (`PackageGuard`), so no member is read past its own.
-            (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
+            let (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
+            guard entry.matches(checksum) else { throw Archive.ArchiveError.invalidCRC32 }
+            return data
         } catch let overflow as ArchiveEntryOverflow {
-            throw EPUBParserError.damagedFile(file: entry.path, reason: overflow.reason)
+            reason = overflow.reason
         } catch {
-            let reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "EPUB_ZIP_ERROR")
-            throw EPUBParserError.damagedFile(file: entry.path, reason: reason)
+            reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "EPUB_ZIP_ERROR")
         }
-        guard entry.checksum == 0 || checksum == entry.checksum else {
-            throw EPUBParserError.damagedFile(
-                file: entry.path, reason: "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
-            )
-        }
-        return data
+        throw EPUBParserError.damagedFile(file: entry.path, reason: reason)
     }
 
     /// `data`, the bytes of one of a book's XML files, as text: UTF-8, or

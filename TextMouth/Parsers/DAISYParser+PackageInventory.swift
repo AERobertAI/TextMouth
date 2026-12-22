@@ -119,6 +119,11 @@ package final class EntryFirstFileProvider: DAISYFileProvider {
         try inner.readFile(at: path)
     }
 
+    /// Copy the file at `path` as `inner` copies it.
+    package func copyFile(at path: String, to destination: URL) throws {
+        try inner.copyFile(at: path, to: destination)
+    }
+
     /// The size of the file at `path`, as `inner` gives it.
     package func byteCount(of path: String) -> Int64? {
         inner.byteCount(of: path)
@@ -273,7 +278,8 @@ package struct DAISYPackageInventory {
     ///   for a folder of several books; `.referenceOutsidePackage`, naming
     ///   the reference and the file making it, for a reference that leads
     ///   out of the book's folder; and the error reading the entry file or
-    ///   a file it leads to, when one cannot be read.
+    ///   a file it leads to, when one cannot be read or is larger than
+    ///   TextMouth reads (`DirectoryFileProvider.contents(ofFileAt:named:)`).
     package static func make(for url: URL) throws -> DAISYPackageInventory {
         let entry = try entryFile(for: url)
         let root = entry.deletingLastPathComponent()
@@ -284,7 +290,9 @@ package struct DAISYPackageInventory {
         // other meanings.
         var collector = PackageFileCollector(root: root)
         try collector.addPath(entryPath, referredToAs: entryPath, in: entryPath)
-        let entryData = try Data(contentsOf: collector.source(of: entryPath) ?? entry)
+        let entryData = try DirectoryFileProvider.contents(
+            ofFileAt: collector.source(of: entryPath) ?? entry, named: entryPath
+        )
         let wholeFolderReason: String?
         if DAISYParser.isNCCFileName(entryPath) {
             wholeFolderReason = try collectNavigationFiles(from: entryData, of: entryPath, into: &collector)
@@ -508,7 +516,7 @@ package struct DAISYPackageInventory {
         for smilPath in smilPaths {
             // A missing SMIL file is passed over, as the reader passes it over.
             guard let smil = collector.source(of: smilPath) else { continue }
-            let smilData = try Data(contentsOf: smil)
+            let smilData = try DirectoryFileProvider.contents(ofFileAt: smil, named: smilPath)
             let textReferences: [String]
             let audioClips: [DAISYAudioClip]
             do {
@@ -531,7 +539,7 @@ package struct DAISYPackageInventory {
 
         for textPath in textPaths {
             guard let text = collector.source(of: textPath) else { continue }
-            let textData = try Data(contentsOf: text)
+            let textData = try DirectoryFileProvider.contents(ofFileAt: text, named: textPath)
             let document: SwiftSoup.Document
             do {
                 document = try MarkupGuard.parse(decodedText(textData))

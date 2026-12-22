@@ -763,9 +763,12 @@ package enum DAISYAudioConverter {
         return fileName
     }
 
-    /// A missing track need not stop the rest of a talking book. Cancel
-    /// and a full disk must stop both the named and the remaining tracks,
-    /// before the manifest can point to audio we could not write.
+    /// Copies the audio file at `path` to `destination`, unless a file is
+    /// there already. A track the package lacks need not stop the rest of a
+    /// talking book, so it alone is passed over. Anything else that keeps a
+    /// track from being copied, whether a heading plays it or not, stops the
+    /// conversion before the manifest can name audio the book does not hold:
+    /// a damaged track (B86), Cancel, or a full disk (B78).
     private static func copyIfNeeded(
         _ path: String, from provider: DAISYFileProvider, to destination: URL, fileManager: FileManager
     ) throws {
@@ -773,10 +776,8 @@ package enum DAISYAudioConverter {
         try ImportCancellation.throwIfCancelled()
         do {
             try provider.copyFile(at: path, to: destination)
-        } catch where error is ImportCancelled || error is ArchiveBudgetError || ErrorLogDescription.isOutOfSpace(error) {
-            throw error
-        } catch {
-            print("Warning: Failed to copy audio file \(path): \(error.localizedDescription)")
+        } catch DAISYParserError.missingContent(let detail) {
+            print("Warning: Failed to copy audio file \(path): \(detail)")
         }
     }
 
