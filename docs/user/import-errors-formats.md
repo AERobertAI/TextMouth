@@ -4,7 +4,7 @@
 Part of [Import progress and errors](import-progress-and-errors.md).
 
 ## XML parts TextMouth can't safely read
-<!-- id: xml-parts-textmouth-cant-safely; keys: XXE, DOCTYPE, entities, UTF-7, too many attributes, DOCX_ZIP_ERROR, EPUB_ZIP_ERROR; src: TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: xml-parts-textmouth-cant-safely; keys: XXE, DOCTYPE, entities, UTF-7, too many attributes, DOCX_ZIP_ERROR, EPUB_ZIP_ERROR; status: incomplete; issues: FU84; src: TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
 - A Word document, an EPUB, a FictionBook, a DAISY book, or an SSML file with a part TextMouth can't safely read is refused, naming the part, in one of three sentences.
 - Before TextMouth reads a part, it checks the part's raw bytes, which no real file in its collection fails.
