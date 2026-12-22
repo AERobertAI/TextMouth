@@ -35,12 +35,17 @@ enum LibraryBookEvent {
     /// row's new analysis and the moves of its places arrived before this,
     /// as an update.
     case tracksRearranged(bookID: UUID, edit: BookManifestEdit)
+    /// The voice, speed, and pitch the book kept of its own were taken from
+    /// it, with those of the other books in its feed, its folder, or the
+    /// Reading List (FR23), and saved: readers follow that place's from now
+    /// on.
+    case ownPlaybackRemoved(bookID: UUID)
 
     /// The book the event is about.
     var bookID: UUID {
         switch self {
         case .packageWillMove(let bookID), .packageMoveEnded(let bookID), .packageCameBack(let bookID), .textReplaced(let bookID, _, _),
-             .transcriptReplaced(let bookID, _), .tracksRearranged(let bookID, _):
+             .transcriptReplaced(let bookID, _), .tracksRearranged(let bookID, _), .ownPlaybackRemoved(let bookID):
             return bookID
         case .updated(let update):
             return update.book.id
@@ -219,6 +224,16 @@ final class LibraryBookUpdates {
     func tracksRearranged(bookID: UUID, by edit: BookManifestEdit) {
         guard watches[bookID] != nil else { return }
         events.send(.tracksRearranged(bookID: bookID, edit: edit))
+    }
+
+    // MARK: - Settings of the Book's Own
+
+    /// Tells the readers of the book `bookID`, when it is watched, that it
+    /// keeps no voice, speed, or pitch of its own any more (FR23). Call it
+    /// once the library's row keeps none.
+    func ownPlaybackRemoved(bookID: UUID) {
+        guard watches[bookID] != nil else { return }
+        events.send(.ownPlaybackRemoved(bookID: bookID))
     }
 
     // MARK: - Package Moves

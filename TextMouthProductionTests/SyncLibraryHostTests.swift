@@ -332,6 +332,28 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.format, book.format)
     }
 
+    /// Another edition's file can have another ISBN, and each device reads
+    /// that for itself. The old one goes with the old file: kept, it made the
+    /// new edition a copy of any book with the old ISBN in Find Duplicate
+    /// Books (FR91). An update that brings no new file leaves it.
+    func testAnotherEditionTakesTheOldISBNWithIt() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        var book = try makePlaceholder("Edition")
+        book.epubISBN = "9780000000002"
+        model.library = Library(books: [book])
+        var content = makeNewBook("Edition").content
+        content.md5Hash = "another edition"
+        let kept = StoreUpdateOutcome(contentPath: "Edition.txt", changedPaths: [TextMouthPaths.pictureDescriptionsFileName])
+        model.syncDidUpdateContent(bookID: book.id, content: content, outcome: kept)
+        XCTAssertEqual(model.bookByID(book.id)?.epubISBN, "9780000000002")
+
+        let changed = StoreUpdateOutcome(contentPath: "Edition.txt", changedPaths: ["Edition.txt"], changedContent: true)
+        model.syncDidUpdateContent(bookID: book.id, content: content, outcome: changed)
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(row.md5Hash, "another edition")
+        XCTAssertNil(row.epubISBN)
+    }
+
     /// A book busy in the synchronous sense (a reader open now, its audio
     /// being edited) is not removed, though the published set lags (review item 8).
     func testABusyBookIsNotRemoved() async throws {

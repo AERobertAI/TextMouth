@@ -27,7 +27,8 @@ enum SleepTimerHandOverWording {
     static let afterTheReason: TimeInterval = 3
 
     /// Said, after "Starting: <title>", when Next or Previous pressed while
-    /// the timer fades out ended it, as a Pause during a fade does: the
+    /// the timer fades out ended it, as a Pause during a fade does, or when
+    /// another book was played then (`ReaderViewModel.claimPlayback()`): the
     /// listener did not ask to cancel it.
     static var fadeEndedByTheMove: String {
         // Translators: VoiceOver announcement after "Starting: <title>": moving to another book while the sleep timer was fading the sound out ended the timer.

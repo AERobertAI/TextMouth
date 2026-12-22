@@ -67,7 +67,7 @@ package enum OwnDocumentReaders {
                 of: url, includesPages: includesPages, readsOldLayout: WordDocumentReader.readsWord6AndWord95
             )
         case .odt:
-            // OpenDocument text (.odt and the .ott template).
+            // OpenDocument text (.odt, the .ott template, and the flat .fodt).
             guard ODTDocumentReader.isOn else { return nil }
             return try ODTDocumentReader.html(of: url, includesPages: includesPages)
         case .wordml:

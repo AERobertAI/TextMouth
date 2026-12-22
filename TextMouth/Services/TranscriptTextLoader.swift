@@ -190,7 +190,7 @@ enum TranscriptTextLoader {
         }
         if chapters == nil {
             guard let data = try? cacheBytes(),
-                  let markdown = try? MarkdownCacheService.cacheText(from: data, at: cacheURL) else {
+                  let markdown = try? MarkdownCacheService.cacheText(from: data, at: cacheURL, tables: nil) else {
                 rebuildReason = "content.md could not be read"  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
                 return nil
             }
@@ -488,7 +488,8 @@ enum TranscriptTextLoader {
         guard let expected else { return true }
         // Parsed as the builder reads its own text back. Bytes that are not
         // UTF-8 are not text TextMouth wrote.
-        guard let markdown = try? MarkdownCacheService.cacheText(from: existing, at: TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)) else {
+        let cacheURL = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
+        guard let markdown = try? MarkdownCacheService.cacheText(from: existing, at: cacheURL, tables: nil) else {
             return true
         }
         let chapters = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: book.author).chapters

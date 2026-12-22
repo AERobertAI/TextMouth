@@ -53,6 +53,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [A book's own document](docs/architecture/formatted-text-own.md)
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
 - [Windows](docs/architecture/state/windows.md)
+  - [Keys: what a press does, and what menus name](docs/architecture/state/key-presses.md)
   - [Windows: sheets and Speak Info](docs/architecture/state/windows-sheets.md)
   - [Windows, screens and sheets: where VoiceOver lands](docs/architecture/state/voiceover-landing.md)
   - [Search Library: the window and its search texts](docs/architecture/state/search-library.md)
@@ -79,7 +80,9 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Password-protected books](docs/architecture/state/protected-books.md): detecting, unlocking, and never writing their text.
   - [Kindle books](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, and KF8.
   - [Braille files](docs/architecture/state/imports-braille.md): BRF, BRL, PEF, and BARD braille books, and their records.
+  - [Braille layout](docs/architecture/state/braille-layout.md): headings, paragraphs, page numbers, and running heads.
   - [Braille tables](docs/architecture/state/imports-braille-tables.md): the translator helper, the table check, and the guess.
+  - [Braille reading passes](docs/architecture/state/braille-reading-passes.md): emphasis, and what liblouis misreads.
   - [eBraille books](docs/architecture/state/imports-ebraille.md): the eBraille reader and its import.
   - [Index files](docs/architecture/state/imports-index-files.md): Open Book… on a book's index file.
   - [Braille table pack](docs/architecture/state/braille-table-pack.md): the catalog, the pack, the unpacker, and the lists.
@@ -92,6 +95,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Feed options, interface, and arrivals](docs/architecture/state/feeds-interface.md)
 - [Recordings](docs/architecture/state/recordings.md)
 - [Transcription](docs/architecture/state/transcription.md)
+  - [Clean Up Transcript](docs/architecture/state/transcript-cleanup.md): the sheet, and the rules' file.
 - [Exports](docs/architecture/state/exports.md)
   - [A chapter nested too deeply](docs/architecture/state/exports-deep-chapter.md): the question, and the lines as written.
   - [Exports on the iPhone](docs/architecture/state/exports-iphone.md): the delivery seam, kept folder, memory check.

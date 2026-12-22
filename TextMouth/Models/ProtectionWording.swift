@@ -77,10 +77,16 @@ enum ProtectionWording {
 
     // MARK: Adding Protected Books
 
-    /// The heading of the panel that asks before protected books are added.
+    /// The heading of the panel that asks before several protected books are added.
     static var importHeading: String {
         // Translators: The heading of the panel that asks for the password of books being added.
         InterfaceText.line("protection.importHeading", "Add protected books")
+    }
+
+    /// The heading when only one of the books being added is protected.
+    static func importHeading(title: String) -> String {
+        // Translators: The heading of the panel that asks for the password of the one protected book being added. %@ is the book's title. "Add" is the command, as in "Add protected books". Use the quotation marks of "Unlock “%@”".
+        InterfaceText.line("protection.importHeading.add", "Add “\(title)”")
     }
 
     /// The line under that heading.

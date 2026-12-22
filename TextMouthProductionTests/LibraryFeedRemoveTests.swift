@@ -16,7 +16,7 @@ final class LibraryFeedRemoveTests: XCTestCase {
     /// deleting mode, with no Remove from Library Only; for books, or books
     /// and feed items together, it is the library's own, as before. Sync adds
     /// nothing to Delete Download's, since a feed's downloads stay on each
-    /// device.
+    /// device; beside books, its sentence speaks of the books alone.
     func testTheQuestionForFeedItemsAloneIsDeleteDownloads() {
         let episode = Self.feedItem("Ep. 368")
         let article = Self.feedItem("Lamentable Lemmings")
@@ -46,6 +46,10 @@ final class LibraryFeedRemoveTests: XCTestCase {
         XCTAssertTrue(mixed.offersLibraryOnly)
         XCTAssertEqual(mixed.title, "Remove 2 Books?")
         XCTAssertEqual(mixed.deleteButtonTitle, "Move to Trash")
+        XCTAssertEqual(
+            mixed.message(syncIsOn: true),
+            mixed.message(syncIsOn: false) + " Sync is on, so books you remove here are also deleted on your other devices."
+        )
     }
 
     // MARK: - The Command (REV11 F2)

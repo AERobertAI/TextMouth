@@ -26,6 +26,11 @@ VoiceOver on in the simulator. Only then does this script add the probe's variab
 (runner_voiceover_probe.runner_variables, which names the request key and the variable); no train or suite asks for it, so
 in every other run the probe skips at once.
 
+**The keyboard probe (B145).** So with KeyboardFreezeProbeTests, which opens the password prompt until the app freezes, or for
+minutes: it runs only for a request sent by hand whose KEYBOARD_PROBE_KEY says how many seconds each of its tests goes on
+(keyboard_probe_variables). A freeze ends the test host, so xcodebuild reports that test as crashed and goes on with the
+next; the probe's own lines begin KEYBOARDPROBE.
+
 It writes these files into the output folder, which the workflow uploads (the result bundles only for a failed job):
 
   ios-ui-summary.txt   "iOS UI tests: PASSED", "FAILED", "NOT RUN" or "NOT ASKED", then the Executed line (both bundles),
@@ -124,6 +129,12 @@ RUNTIME_VERSION = "27.2"
 # The environment variable that lets a test make sound or type, and the name xcodebuild takes it by.
 SOUND_VARIABLE = "TEXTMOUTH_UI_SOUND"
 RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
+# The request key that asks for the keyboard probe, with how many seconds each of its tests goes on, and the least and most
+# it may say: a test's time limit (TEST_SECONDS) also holds the simulator's first, slow keyboard. The variable hands the
+# number to the probe (KeyboardFreezeProbeTests.variable), by the name xcodebuild takes it by for the test host.
+KEYBOARD_PROBE_KEY = "keyboard_probe"
+KEYBOARD_PROBE_SECONDS = range(10, 231)
+RUNNER_KEYBOARD_PROBE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_KEYBOARD_PROBE"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
 # tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). The slowest full run so far took 21.0 minutes
 # of interface tests (run 42968173876), so 35 leaves room for a slower runner without a false "stopped at its time limit".
@@ -426,11 +437,21 @@ def on_github_runner(environment):
     return environment.get("GITHUB_ACTIONS") == "true"
 
 
+def keyboard_probe_variables(request):
+    """The variable that lets KeyboardFreezeProbeTests run, when `request` asks for the keyboard probe with a whole number of
+    seconds (KEYBOARD_PROBE_SECONDS), never with a word or a true; else none."""
+    seconds = request.get(KEYBOARD_PROBE_KEY) if isinstance(request, dict) else None
+    asked = type(seconds) is int and seconds in KEYBOARD_PROBE_SECONDS
+    return {RUNNER_KEYBOARD_PROBE_VARIABLE: str(seconds)} if asked else {}
+
+
 def test_environment(request=None):
     """The environment of the run: this process's own, plus the variable that lets the tests make sound and type, set here
-    and nowhere else (see the module's comment), and, when `request` asks for the VoiceOver probe, the variable that lets
-    VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables)."""
-    return {**os.environ, RUNNER_SOUND_VARIABLE: "1", **runner_voiceover_probe.runner_variables(request)}
+    and nowhere else (see the module's comment), and, when `request` asks for a probe, that probe's variable: the VoiceOver
+    probe's, which lets VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables), and the keyboard
+    probe's (keyboard_probe_variables)."""
+    return {**os.environ, RUNNER_SOUND_VARIABLE: "1", **runner_voiceover_probe.runner_variables(request),
+            **keyboard_probe_variables(request)}
 
 
 # One test's result in an xcodebuild log, in the two forms Xcode prints: the test process's own,

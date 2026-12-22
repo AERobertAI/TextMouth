@@ -162,9 +162,9 @@ enum BrailleTranslator {
     /// tool's time limits, but may hold memory up to `memoryCeiling`, and
     /// the watchdog reads the child's memory every `pollInterval` so that a
     /// run of a fraction of a second is measured too. The measure keeps the
-    /// most resident memory any reading saw, how long the last run took, and
-    /// why the watchdog stopped a run, if it did. The watchdog reads memory
-    /// on its own thread, so the readings are kept behind a lock.
+    /// most resident memory any reading saw and how long the last run took.
+    /// The watchdog reads memory on its own thread, so the readings are kept
+    /// behind a lock.
     final class RunMeasure: Sendable {
         /// The most resident memory a measured run may hold, in bytes.
         let memoryCeiling: Int64
@@ -175,7 +175,6 @@ enum BrailleTranslator {
         private struct Readings: Sendable {
             var peakResidentBytes: Int64 = 0
             var lastRunSeconds: TimeInterval = 0
-            var stop: WatchedProcess.KillReason?
         }
         private let readings = OSAllocatedUnfairLock(initialState: Readings())
 
@@ -190,8 +189,6 @@ enum BrailleTranslator {
         var peakResidentBytes: Int64 { readings.withLock { $0.peakResidentBytes } }
         /// How long the last measured run took, in seconds, start to end.
         var lastRunSeconds: TimeInterval { readings.withLock { $0.lastRunSeconds } }
-        /// Why the watchdog stopped a measured run, if it stopped one.
-        var stop: WatchedProcess.KillReason? { readings.withLock { $0.stop } }
 
         /// `limits` as a measured run gets them: memory up to the ceiling,
         /// and read every `pollInterval` (or more often, if they say so).
@@ -209,10 +206,6 @@ enum BrailleTranslator {
 
         fileprivate func note(seconds: TimeInterval) {
             readings.withLock { $0.lastRunSeconds = seconds }
-        }
-
-        fileprivate func note(stop reason: WatchedProcess.KillReason) {
-            readings.withLock { $0.stop = reason }
         }
     }
 
@@ -321,6 +314,10 @@ enum BrailleTranslator {
     /// before its first use in the session (`MacBrailleTableCheck`,
     /// decision 5); a table that fails it, or is gone, is refused by name, as
     /// an unknown table is. A call with no work checks nothing.
+    ///
+    /// Contracted British braille is read back with EBAE's table, its own
+    /// signs rewritten in EBAE's (`BritishBraille`, B155), whichever British
+    /// table was asked for; print is written with the table itself.
     /// - Parameters:
     ///   - table: The stored value of one of the tables TextMouth offers
     ///     (`BrailleTableCatalog`), such as "en-ueb-g2.ctb" or
@@ -367,10 +364,11 @@ enum BrailleTranslator {
         checksMacTable: Bool,
         measure: RunMeasure? = nil
     ) throws -> [EmphasizedText] {
-        try requireOfferedTable(table)
+        let isBritish = try requireOfferedTable(table).isContractedBritish && direction == .brailleToPrint
+        let table = isBritish ? BrailleTableGuess.ebaeTableID : table
         #if os(iOS)
         // The iPhone translates in its own process, with no files (DR34).
-        return try translateInProcess(texts, table: table, direction: direction)
+        return try translateInProcess(texts, table: table, direction: direction, isBritish: isBritish)
         #else
         let id = UUID().uuidString
         let input = folder.appendingPathComponent(".\(id)\(inputSuffix)")
@@ -390,7 +388,7 @@ enum BrailleTranslator {
         var writer = InputWriter(at: input)
         let layout: PieceLayout
         do {
-            layout = try layOut(texts, direction: direction) { try writer.append($0) }
+            layout = try layOut(texts, direction: direction, isBritish: isBritish) { try writer.append($0) }
             try writer.finish()
         } catch {
             throw logged(.failed, direction.rawValue, table, "could not write the input: \(error.localizedDescription)")
@@ -412,18 +410,19 @@ enum BrailleTranslator {
         #endif
     }
 
-    /// Cuts each of `texts` into its pieces (`pieces(of:direction:)`) and
-    /// hands each piece to `take`, in order, as it is made, so that the
+    /// Cuts each of `texts` into its pieces (`pieces(of:direction:isBritish:)`)
+    /// and hands each piece to `take`, in order, as it is made, so that the
     /// pieces are never all in memory at once; returns what joining their
     /// translations needs.
     private static func layOut(
         _ texts: [EmphasizedText],
         direction: Direction,
+        isBritish: Bool,
         into take: (Piece) throws -> Void
     ) rethrows -> PieceLayout {
         var layout = PieceLayout()
         for text in texts {
-            let made = pieces(of: text, direction: direction)
+            let made = pieces(of: text, direction: direction, isBritish: isBritish)
             for piece in made { try take(piece) }
             layout.add(made)
         }
@@ -612,9 +611,12 @@ enum BrailleTranslator {
     /// word break within that length, the break dropped. A piece with no
     /// break in its first `maximumPieceScalars` scalars is cut at that
     /// length, mid-word. An empty text has no pieces. Each piece keeps the
-    /// emphasis of its own scalars, or none when they have none.
-    static func pieces(of text: EmphasizedText, direction: Direction) -> [Piece] {
-        let (scalars, emphasis) = prepared(text, direction: direction)
+    /// emphasis of its own scalars, or none when they have none. The braille of
+    /// a British text (`isBritish`), whose emphasis is in its cells, is
+    /// rewritten in EBAE's signs before it is cut.
+    static func pieces(of text: EmphasizedText, direction: Direction, isBritish: Bool = false) -> [Piece] {
+        var (scalars, emphasis) = prepared(text, direction: direction)
+        if isBritish { (scalars, emphasis) = (BritishBraille.inEBAE(scalars), []) }
         let wordBreak = direction.inputBreak
         var pieces: [Piece] = []
         var start = 0
@@ -708,8 +710,10 @@ enum BrailleTranslator {
     /// TextMouth, with more tables, keeps its books' tables, and such a book
     /// is refused by name, as is a book of one of this Mac's tables once a
     /// macOS update has removed it.
-    private static func requireOfferedTable(_ table: String) throws {
-        guard BrailleTableCatalog.table(withID: table) != nil else { throw Failure.unknownTable(table) }
+    @discardableResult
+    private static func requireOfferedTable(_ table: String) throws -> BrailleTable {
+        guard let offered = BrailleTableCatalog.table(withID: table) else { throw Failure.unknownTable(table) }
+        return offered
     }
 
     // MARK: In This Process (the iPhone)
@@ -721,7 +725,13 @@ enum BrailleTranslator {
     /// program. A call past its time is abandoned, and every later
     /// translation is refused until TextMouth is closed and opened again, in
     /// the engine's sentences (`InProcessEngineWording`).
-    static let libraryEngine = InProcessEngine(name: "liblouis", work: "the braille translation") // l10n: no (a fragment inside InProcessEngineWording's English sentences until that area converts)
+    static let libraryEngine = InProcessEngine(name: "liblouis", work: libraryWork)
+
+    /// What the engine's two sentences name its work by.
+    static var libraryWork: String {
+        // Translators: The work of the iPhone's braille library, as the object of "TextMouth stopped": "TextMouth stopped the braille translation because it ran longer than 11 seconds, and won't try again until TextMouth is closed and opened again."
+        InterfaceText.line("brailleTranslator.libraryWork", "the braille translation")
+    }
 
     /// The engine translations run on: `libraryEngine`, unless a test binds
     /// one of its own with `$engine.withValue(_:operation:)`, so that a test
@@ -761,11 +771,12 @@ enum BrailleTranslator {
     private static func translateInProcess(
         _ texts: [EmphasizedText],
         table: String,
-        direction: Direction
+        direction: Direction,
+        isBritish: Bool
     ) throws -> [EmphasizedText] {
         let bundled = try requireBundledTable(table)
         var batches = LibraryBatches(table: bundled, direction: direction)
-        let layout = try layOut(texts, direction: direction) { try batches.append($0) }
+        let layout = try layOut(texts, direction: direction, isBritish: isBritish) { try batches.append($0) }
         guard layout.pieceCount > 0 else { return texts.map { _ in EmphasizedText() } }
         return joined(try batches.finish(), layout: layout, direction: direction)
     }
@@ -1110,7 +1121,6 @@ enum BrailleTranslator {
         case .couldNotStart:
             throw logged(.failed, mode, table, "could not start")
         case let .killed(reason):
-            measure?.note(stop: reason)
             throw stopped(reason, mode, table)
         }
     }
@@ -1193,7 +1203,7 @@ enum BrailleTranslator {
     /// event for it, which names the mode, the table, and the reason.
     private static func stopped(_ reason: WatchedProcess.KillReason, _ mode: String, _ table: String) -> Failure {
         DiagnosticLog.event(.import, "BRAILLE_HELPER_KILLED: \(mode) \(table): \(reason.words)")
-        return Failure.stopped(reason: reason.words)
+        return Failure.stopped(reason: reason)
     }
 }
 

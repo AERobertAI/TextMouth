@@ -316,16 +316,7 @@ package enum TextFileDecoder {
         let fileName = url.lastPathComponent
         // The limit also applies to a later re-read and to Text Encoding's
         // trial reading, even if the file grew after the initial size check.
-        let data: Data
-        if format.captionFormat != nil {
-            let limit = TimedTextLimits.localFileBytes
-            guard let bytes = try SmallTextFile.data(at: url, byteLimit: limit) else {
-                throw TimedTextError.tooLarge(byteLimit: limit)
-            }
-            data = bytes
-        } else {
-            data = try Data(contentsOf: url)
-        }
+        let data = try format.captionFormat == nil ? Data(contentsOf: url) : TimedTextReader.bytes(ofFileAt: url)
         let decoded = try decode(data, fileName: fileName, format: format, policy: policy)
         switch decoded.basis {
         case .fallback:

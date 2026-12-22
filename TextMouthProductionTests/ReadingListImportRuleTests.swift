@@ -45,7 +45,7 @@ final class ReadingListImportRuleTests: XCTestCase {
     private func addText(_ text: String, titled title: String, at location: LibraryLocation, to library: LibraryViewModel) {
         let hub = PhoneNewFromTextHub()
         hub.request(folderPath: folderPath, addsToReadingList: location.addsImportedBooksToReadingList)
-        hub.showRequested()
+        hub.showRequested(in: library)
         waitForMainQueueTurn()
         guard let screen = hub.model else { return XCTFail("The screen never opened") }
         screen.title = title

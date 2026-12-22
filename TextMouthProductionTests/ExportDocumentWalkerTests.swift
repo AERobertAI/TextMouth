@@ -523,7 +523,7 @@ final class ExportDocumentWalkerTests: XCTestCase {
         let document = try ExportDocumentWalker.document(
             fromContentBytes: bytes, at: url, book: ExportBookDetails(book))
 
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url)
+        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url, tables: book.tableReading)
         let content = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: "")
         let readerWords = content.chapters.map(\.text).joined(separator: "\n\n").split(whereSeparator: \.isWhitespace).map(String.init)
         return (document, readerWords)

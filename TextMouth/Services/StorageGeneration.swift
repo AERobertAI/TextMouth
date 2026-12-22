@@ -43,7 +43,8 @@ enum StorageWork: Sendable, CaseIterable {
     /// changed, an edit rendered into a book's audio, and the original
     /// policy's sweep deleting the originals whose time is up, at launch and
     /// after each save or render (`AudioEditHistoryStore`,
-    /// `AudioOriginalSweep`).
+    /// `AudioOriginalSweep`). A book's converted files taking their sources'
+    /// places is such a write too (B88).
     case audioEditing
     /// Writing a book's text cache: startup maintenance, Redo Text
     /// Extraction, or a reader rebuilding a stale cache.

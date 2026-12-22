@@ -44,6 +44,10 @@ struct PlaceSnapshot: Equatable, Sendable {
         var title: String
         /// The book's author, which the old text is read with.
         var author: String
+        /// How the book recorded that the old text's tables are read, which
+        /// it is read with again, in case it lost its marker (B92). Nil in a
+        /// record an earlier version wrote.
+        var tableReading: TableReading? = nil
         /// The book's places as they were when the old text was copied aside.
         var places: PlaceRelocator.Places
         /// When the old text was copied aside.
@@ -195,7 +199,7 @@ struct PlaceSnapshot: Equatable, Sendable {
     }
 
     /// The snapshot's old text as this build reads a content.md: the file's
-    /// bytes decoded (`MarkdownCacheService.cacheText(from:at:)`) and parsed
+    /// bytes decoded (`MarkdownCacheService.cacheText(from:at:tables:)`) and parsed
     /// with the book's title and author.
     func oldText() throws -> DocumentContent {
         try oldText(from: try textBytes())
@@ -205,7 +209,7 @@ struct PlaceSnapshot: Equatable, Sendable {
     /// read (`textBytes()`), exactly as `oldText()` parses it: a caller that
     /// has checked the bytes reads them once.
     func oldText(from bytes: Data) throws -> DocumentContent {
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: textURL)
+        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: textURL, tables: record.tableReading)
         return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: record.title, bookAuthor: record.author)
     }
 

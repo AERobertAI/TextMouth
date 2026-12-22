@@ -14,14 +14,15 @@ final class PhoneSettingsModelTests: XCTestCase {
     /// The screen's headings are the spec's, in its order as the outside
     /// reviews left it: Navigation in Skip Controls' place, Reading, new,
     /// after Sleep Timer, Audiobooks (FR74) after End of Book, and Feeds
-    /// (FR53, phase F2) after Transcription (FU54), which follows Pictures.
+    /// (FR53, phase F2) after Transcription (FU54), which follows Pictures,
+    /// and Spreadsheets (FR58) before them.
     func testTheSectionsAreInTheSpecsOrderAndWords() {
         XCTAssertEqual(
             // Text (DR32) is placed by a test of its own, `PhoneTextRulesModelTests.testTheTextSectionFollowsPunctuationPauses`.
             PhoneSettingsSection.allCases.filter { $0 != .text }.map(\.title),
             [
                 "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
-                "Reading", "Braille", "Times", "Pages", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
+                "Reading", "Braille", "Times", "Pages", "Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
                 "Interface Language", "About", "Sync",
             ]
         )
@@ -307,6 +308,12 @@ final class PhoneSettingsModelTests: XCTestCase {
             (
                 .sayPageInWhereAmI, ReaderPageWording.sayInWhereAmITitle, ReaderPageWording.sayInWhereAmITitle,
                 ReaderPageWording.sayInWhereAmIHint, true
+            ),
+            (
+                .nameSpreadsheetColumns, "Say column names before cells", "Say column names before cells",
+                "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”. "
+                    + "Changing it reads your spreadsheets again and keeps your places in them.",
+                true
             ),
             // The three of formatted text (FR78), the first in Follow in
             // Braille's place.

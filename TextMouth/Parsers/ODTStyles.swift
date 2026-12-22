@@ -191,8 +191,8 @@ package final class ODTStyleSheet {
 // MARK: - Reading the Styles
 
 /// Reads the style definitions of a part: all of `styles.xml`, and the
-/// automatic styles of `content.xml`, which come before the body. The
-/// content reader hands it the elements it does not read itself
+/// styles of `content.xml` or a flat document, which come before the body.
+/// The content reader hands it the elements it does not read itself
 /// (`ODTStyleCollector.handles(_:)`).
 package final class ODTStyleCollector {
     /// The style sheet the definitions go into.
@@ -211,6 +211,12 @@ package final class ODTStyleCollector {
     /// Whether `name` is a style element that this collector reads.
     package static func handles(_ name: String) -> Bool {
         name.hasPrefix("style:") || name.hasPrefix("text:list-style") || name.hasPrefix("text:list-level-style")
+    }
+
+    /// Whether `name` holds master pages, whose headers and footers are text
+    /// that is not read: a reader of styles skips it whole.
+    package static func isMasterPages(_ name: String) -> Bool {
+        name == "style:master-page" || name == "office:master-styles"
     }
 
     /// An element starts. Whether the sheet outgrew its limit is for the
@@ -309,8 +315,7 @@ package final class ODTStylesReader: ODTXMLReader {
 
     /// A style element starts; the master pages' text is skipped.
     package override func startElement(_ name: String, attributes: [String: String]) {
-        // The master pages' headers and footers hold text, which is not read.
-        if name == "style:master-page" || name == "office:master-styles" { return skipSubtree() }
+        if ODTStyleCollector.isMasterPages(name) { return skipSubtree() }
         collector.start(name, attributes: attributes)
     }
 

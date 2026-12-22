@@ -990,6 +990,69 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertFalse(reader.isCurrentlyPlaying)
     }
 
+    /// The iPhone's Book content turns the cursor, which counts time in a
+    /// transcribed audiobook, into a place in the text shown, and a place
+    /// there into the time its sentence was heard. Once the transcript is
+    /// gone the two are one count, as in a text book, and the snapshot the
+    /// screen follows tells the one text from the other.
+    func testTheCursorIsAPlaceInTheTextShownAndBack() throws {
+        let world = try makeIntegrationWorld("Transcript Places")
+        let book = try world.makeSilentAudioBook(
+            title: "Harbor Notes",
+            trackDurations: [9, 6],
+            savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 30)
+        )
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        let transcribed = try XCTUnwrap(reader.content)
+
+        XCTAssertEqual(reader.cursorInShownText, 39, "three seconds in, the second sentence is heard")
+        XCTAssertEqual(
+            ReaderViewModel.cursor(atTextOffset: 45, chapterIndex: 0, of: transcribed, in: transcribed), TextPlace(chapter: 0, offset: 24),
+            "a place inside the second sentence is not the time it begins"
+        )
+        XCTAssertEqual(
+            [2, 20, 45, 77].map { ReaderViewModel.transcriptSentenceStart(in: transcribed, chapterIndex: 0, textOffset: $0) },
+            [0, 0, 39, 78],
+            "the heading goes with the first sentence, and the space after one with the next"
+        )
+
+        let before = PhoneReaderSnapshot(of: reader)
+        reader.showTranscript(nil)
+
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before, "Book content is not told that its text has gone")
+        XCTAssertEqual(reader.cursorInShownText, 30)
+        XCTAssertEqual(
+            ReaderViewModel.cursor(atTextOffset: 45, chapterIndex: 0, of: transcribed, in: try XCTUnwrap(reader.content)),
+            TextPlace(chapter: 0, offset: 24),
+            "a transcript VoiceOver is still in does not tell the time of its sentences"
+        )
+    }
+
+    /// The iPhone's Book content keeps a text that has been replaced while
+    /// VoiceOver is in it. A place there is found by its words in the text
+    /// that has come.
+    func testAPlaceInAReplacedTextIsFoundByItsWords() {
+        let lights = "The harbour lights came on one by one along the quay."
+        let content = { (last: String) in
+            DocumentContent(title: "Quay", author: "", chapters: [
+                Chapter(title: "", text: "Alpha beta gamma delta epsilon zeta."), Chapter(title: "", text: last)
+            ])
+        }
+        let place = "The harbour lights came on ".utf16.count
+        let added = "Night fell early. "
+
+        XCTAssertEqual(
+            ReaderViewModel.cursor(atTextOffset: place, chapterIndex: 1, of: content(lights), in: content(added + lights)),
+            TextPlace(chapter: 1, offset: place + added.utf16.count)
+        )
+        XCTAssertEqual(
+            ReaderViewModel.cursor(atTextOffset: place, chapterIndex: 1, of: content(lights), in: content(lights)),
+            TextPlace(chapter: 1, offset: place)
+        )
+    }
+
     /// Where Am I on a transcribed audiobook quotes the sentence being
     /// heard after the times, the sentence the reader's text is shown
     /// around, in its brief and its full announcement alike. A move to

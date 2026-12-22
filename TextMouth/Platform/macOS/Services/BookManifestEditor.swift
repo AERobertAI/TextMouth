@@ -29,12 +29,14 @@ final class BookManifestEditor {
     nonisolated static let explainedPreference = StoredPreference.flag("editManifestExplained", default: false)
 
     /// The words of Edit Manifest's explanation and app chooser.
-    static let wording = PackageFileEditing.Wording(
-        explanationTitle: BookManifestEditWording.explanationTitle(bookTitle:),
-        explanation: BookManifestEditWording.explanation,
-        appPanelTitle: BookManifestEditWording.appPanelTitle,
-        appPanelMessage: BookManifestEditWording.appPanelMessage(bookTitle:)
-    )
+    static var wording: PackageFileEditing.Wording {
+        PackageFileEditing.Wording(
+            explanationTitle: BookManifestEditWording.explanationTitle(bookTitle:),
+            explanation: BookManifestEditWording.explanation,
+            appPanelTitle: BookManifestEditWording.appPanelTitle,
+            appPanelMessage: BookManifestEditWording.appPanelMessage(bookTitle:)
+        )
+    }
 
     /// The sessions of the books whose manifests are being edited.
     let sessions: BookManifestEditSessions

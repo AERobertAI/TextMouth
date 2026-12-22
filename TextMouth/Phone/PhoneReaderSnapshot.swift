@@ -19,6 +19,11 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// reader shows Playing and not Paused, which a book waiting for its
     /// chapter's speech or files also does.
     let isPlaying: Bool
+    /// Whether the book plays, or will with no other Play: Where Am I?, which
+    /// shows a text book paused while it speaks, plays it on
+    /// (`ReaderViewModel.whereAmIWillPlayBook`). Words that wait for the book
+    /// to stop go by this.
+    let isHeard: Bool
     /// Whether the book is still loading.
     let isLoading: Bool
     /// The error to show as an alert over the loaded book, the Mac's
@@ -38,6 +43,10 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// it leaves the list, never as the place moves.
     let isReadFromReadingList: Bool
 
+    /// Tells the text shown from any other (`ReaderViewModel.shownTextDigest`),
+    /// so that Book content follows a text replaced while the book is open.
+    let textDigest: String?
+
     /// What `reader` shows now.
     @MainActor
     init(of reader: ReaderViewModel) {
@@ -46,9 +55,11 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
         bookID = reader.book.id
         title = reader.book.title
         isPlaying = reader.isPlaybackActivelyAdvancing
+        isHeard = isPlaying || reader.whereAmIWillPlayBook
         isLoading = reader.isLoading
         errorAlert = reader.errorAlert
         hasSpeechRefusalReport = reader.speechRefusalAlert.report != nil
         isReadFromReadingList = reader.isOpenedFromReadingList
+        textDigest = reader.shownTextDigest
     }
 }

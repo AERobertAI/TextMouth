@@ -41,7 +41,9 @@ final class PagesUpgradeTests: XCTestCase {
     /// with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
     /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.2 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81),
-    /// DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.2.0 (page numbers read where each layout puts them, B25; before it running heads, Roman change lines, Chapter rows that run into text, and stray long lines), and the rest at 1.0.0.
+    /// DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
+    /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
+    /// story's order, DR14), and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
         case .epub: return "1.0.3"
@@ -51,8 +53,9 @@ final class PagesUpgradeTests: XCTestCase {
         case .doc, .docx, .wordml: return "1.3.0"
         case .odt: return "1.1.0"
         case .mobi: return "1.1.2"
-        case .braille: return "1.2.0"
+        case .braille: return "1.3.0"
         case .daisy: return "1.0.1"
+        case .picture, .comic: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -66,7 +69,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// changed since they gained pages, except rich text and Word 97-2003, which
     /// went to TextMouth's own readers at 1.1.0.
     func testOnlyTheFormatsWithPagesHaveAPageReader() {
-        // Pictures of pages and comic book archives (FMT34) have their pages from their first reading, at 1.0.0.
+        // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
             // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
@@ -106,12 +109,12 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of an EPUB")
         }
-        // Braille's is 1.2.0, for the page numbers read where each layout
-        // puts them (B25), so a book stamped by 1.1.2, which 0.5.11 and
-        // later wrote, is behind it and is read again once more.
+        // Braille's is 1.3.0, for divided words, lists, EBAE's numbers, and
+        // British books (DR07, DR08, B147, B155), so a book stamped by 1.2.0,
+        // which 0.6.10 still wrote, is behind it and is read again once more.
         let braille = Book(title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(braille), "no page reader recorded")
-        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", false), ("1.3.0", false)] {
+        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", false), ("1.4.0", false)] {
             var book = braille
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of a braille book")
@@ -504,6 +507,37 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(row.pageReaderVersion, current + "+failed")
         XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+    }
+
+    /// A contracted British book, which liblouis's British table read badly
+    /// ("bridge1" for "bridge,"), is read again at the next launch, and its
+    /// places follow their words through all that changes round them (B155).
+    /// TextMouth's own export writes its file.
+    func testABritishBrailleBookIsReadAgainAndItsPlacesFollowTheirWords() async throws {
+        let table = "en_GB.tbl"
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no VoiceOver braille tables")
+        let world = try makeIntegrationWorld("Pages Upgrade British Braille")
+        let folder = try makeSandboxDirectory("British BRF")
+        let file = folder.appendingPathComponent("tea-shop.brf")
+        try BrailleDocumentWriter.brf(
+            of: Self.teaShop.map { BrailleBlock.paragraph(text: $0) }, options: BrailleExportOptions(table: table), workingIn: folder
+        ).write(to: file)
+        let places = FixturePlaces(position: "went over to the window", bookmark: "The shop had nineteen", skippedHeading: nil)
+        let fixture = try BraillePreferences.$tableForImports.withValue(table) {
+            try makeBookBeforePages(
+                file: file, places: places, withPages: true, changingText: Self.asLiblouisReadBritishBraille, stamp: "1.2.0", in: world
+            )
+        }
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(allText(of: content).components(separatedBy: .newlines).filter { !$0.isEmpty }, Self.teaShop)
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .braille))
+        XCTAssertEqual(row.brailleTable, table)
+        XCTAssertEqual(keptCopies(of: row), [])
+        assertPlaces(of: row, areAt: places, in: content)
     }
 
     /// A plain text book read before pages is read again at the next launch
@@ -1103,6 +1137,25 @@ final class PagesUpgradeTests: XCTestCase {
         position: "taken it", bookmark: "Netherfield is taken", skippedHeading: "Chapter I"
     )
 
+    /// The paragraphs of the British braille fixture.
+    private static let teaShop = [
+        "Odette kept the tea shop by the bridge, and every morning she swept the step before the first bus came.",
+        "One Tuesday a letter lay on the mat. It had no stamp, no name, and a great deal of glue.",
+        "She read it twice, went over to the window, and laughed until the kettle boiled.",
+        "\"Is it bad news?\" said the postman, who had seen the light and come in to get warm.",
+        "\"It is from my brother,\" she said. \"He wants 4,500 spoons by Friday, and he will not say why.\"",
+        "The shop had nineteen spoons, if you counted the one with no handle.",
+    ]
+
+    /// The text of `teaShop` as TextMouth 0.6.10 read its British braille,
+    /// with liblouis's own table, made from the Markdown it reads now.
+    private static let asLiblouisReadBritishBraille: @Sendable (String) -> String = { markdown in
+        [
+            ("4\\,500", "4;ejj"), ("\\,", "1"), ("4;ejj", "4\\,ejj"), ("lay", "£1y"), ("and a", "anda"), ("laughed", "£1ughed"),
+            ("light", "£9ght"), ("warm", "w//more"), ("It is from", "X is from"),
+        ].reduce(markdown) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
     /// The places the form feed fixture saves: one at page 2's first words,
     /// inside a paragraph, one at page 4's, and the heading before it.
     private static let formFeedPlaces = FixturePlaces(
@@ -1158,8 +1211,8 @@ final class PagesUpgradeTests: XCTestCase {
         let bytes: Data
     }
 
-    /// Imports a copy of `sample` and puts the book back into the state
-    /// before pages: content.md is what the file gives without page markers
+    /// Imports a copy of `sample`, or `file`, and puts the book back into the
+    /// state before pages: content.md is what the file gives without page markers
     /// (with `changingText` applied, for a text changed by hand), committed
     /// to a record that names no page reader (and, with `recordingEdit`,
     /// names the content.md as an edit Edit Text took), with a position, a
@@ -1173,7 +1226,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// is changed as it says before its record is written. The book's title
     /// is made unique so that its log lines can be counted.
     private func makeBookBeforePages(
-        sample: String,
+        sample: String = PagesUpgradeTests.epubSample,
+        file: URL? = nil,
         places: FixturePlaces? = nil,
         withPages: Bool = false,
         changingText: ((String) -> String)? = nil,
@@ -1185,7 +1239,7 @@ final class PagesUpgradeTests: XCTestCase {
         in world: IntegrationWorld
     ) throws -> BookBeforePages {
         let places = places ?? Self.epubPlaces
-        var book = try world.importBook(from: copyOfFormatSample(sample))
+        var book = try world.importBook(from: file ?? copyOfFormatSample(sample))
         book.title = "Pages Upgrade \(UUID().uuidString)"
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
 

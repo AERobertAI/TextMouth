@@ -100,8 +100,19 @@ enum WebContentType {
         guard let bare = bareType(mimeType), !uninformativeTypes.contains(bare) else { return nil }
         let named = documentExtensionsByMIMEType[bare]
             ?? FeedEpisodeImporter.extensionsByMIMEType[bare]
+            ?? fictionBookExtension(ofType: bare)
             ?? UTType(mimeType: bare)?.preferredFilenameExtension
         return named.flatMap { isImportable($0) ? $0.lowercased() : nil }
+    }
+
+    /// The extension a FictionBook's type names, plain or zipped (FMT26);
+    /// nil for any other type. Servers agree on no one name for it:
+    /// "application/x-fictionbook+xml", "application/fb2+xml", and, zipped,
+    /// "application/fictionbook2+zip" are all in use. So any type that says
+    /// FB2 is one, but not FictionBook 3, which is another format.
+    private static func fictionBookExtension(ofType bare: String) -> String? {
+        guard ["fb2", "x-fictionbook", "fictionbook2"].contains(where: bare.contains) else { return nil }
+        return bare.contains("zip") ? "zip" : "fb2"
     }
 
     /// The file name a Content-Disposition header gives (RFC 6266): its

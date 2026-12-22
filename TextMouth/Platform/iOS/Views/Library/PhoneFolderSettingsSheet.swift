@@ -48,6 +48,7 @@ struct PhoneFolderSettingsSheet: View {
                         continuation: Binding(get: { model.continuation }, set: { model.continuation = $0 }),
                         skipsFinished: Binding(get: { model.skipsFinished }, set: { model.skipsFinished = $0 })
                     )
+                    PlaybackScopeControls(place: .folder(folder.id), library: library, defaults: model.defaults)
                 } else {
                     // The folder was deleted, here or by sync, while its sheet was up.
                     Text(FolderSettingsWording.folderGone)

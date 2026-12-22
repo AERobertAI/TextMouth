@@ -124,7 +124,7 @@ struct PhoneTextRepeatedSymbolsRows: View {
                 .accessibilityHidden(true)
             HStack(spacing: 8) {
                 // The keyboard with digits and a Done key: the number pad has no key that ends the typing.
-                TextField(Mac.thresholdLabel, value: threshold, format: .number)
+                TextField(Mac.thresholdLabel, value: threshold, format: .interfaceNumber)
                     .keyboardType(.numbersAndPunctuation)
                     .submitLabel(.done)
                     .accessibilityLabel(Mac.thresholdLabel)

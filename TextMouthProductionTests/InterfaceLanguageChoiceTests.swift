@@ -372,6 +372,28 @@ final class InterfaceLanguageChoiceTests: XCTestCase {
         XCTAssertEqual(1_234_567.interfaceFormatted(), "1,234,567")
     }
 
+    /// A text read before a switch follows it. Each of these was kept from its first reading, here in English, and so stayed
+    /// English in every other language until TextMouth was opened again.
+    func testTextsReadBeforeASwitchFollowIt() {
+        let texts: [(name: String, read: @MainActor () -> [String])] = [
+            ("the import overlay's Cancel", { [ProgressOverlay.cancelButtonLabel, ProgressOverlay.cancelButtonHint] }),
+            ("a feed download being cancelled", { [FeedDownloadProgressWording.cancelling] }),
+            ("the audio editor's headings", { AudioEditorView.groups.map(\.heading) }),
+            ("Edit Text", { [BookTextEditor.wording.explanation, BookTextEditor.wording.appPanelTitle] }),
+            ("Edit Manifest", { [BookManifestEditor.wording.explanation, BookManifestEditor.wording.appPanelTitle] })
+        ]
+        for text in texts {
+            let english = text.read()
+            let german = InterfaceLanguage.withScope(language: "de", region: "DE") { text.read() }
+            XCTAssertEqual(german.count, english.count, text.name)
+            for (before, after) in zip(english, german) { XCTAssertNotEqual(after, before, text.name) }
+        }
+        // The groups are the same ones to SwiftUI after the switch, so the editor's buttons aren't made again.
+        XCTAssertEqual(
+            InterfaceLanguage.withScope(language: "de", region: "DE") { AudioEditorView.groups.map(\.id) }, AudioEditorView.groups.map(\.id)
+        )
+    }
+
     /// A date and a list are written in the interface language: its month names and its "and".
     func testDatesAndListsFollowTheInterfaceLanguage() {
         // Noon UTC in mid-June: the same month and year in every time zone.

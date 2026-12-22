@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 final class WhereAmIPolicyTests: XCTestCase {
@@ -60,6 +61,35 @@ final class WhereAmIPolicyTests: XCTestCase {
                 + "3 hours remaining. 15 minutes remaining in this heading. Total book time: 4 hours."
         )
         XCTAssertEqual(summary.components(separatedBy: "The Battle").count - 1, 1)
+    }
+
+    /// Both announcements say the percent in the interface's language, by its
+    /// plural rules and in the region's digits (B94): it was English in every
+    /// language.
+    func testThePercentIsSaidInTheInterfaceLanguage() {
+        let cases: [(language: String, region: String, brief: String, full: String)] = [
+            ("de", "DE", "25 Prozent", "25 Prozent im Buch"),
+            ("ru", "RU", "25 процентов", "25 процентов книги"),
+            ("tr", "TR", "yüzde 25", "Kitapta yüzde 25 ilerleme"),
+            ("ar", "EG", "٢٥ بالمئة", "٢٥ بالمئة من الكتاب"),
+        ]
+        for expected in cases {
+            let name = "\(expected.language)_\(expected.region)"
+            InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
+                // Foundation puts invisible isolates round the pieces of an Arabic sentence.
+                let brief = InterfaceLanguagePickerWording.withoutIsolates(briefSummary())
+                XCTAssertTrue(brief.contains(expected.brief), "\(name): \(brief)")
+                let full = InterfaceLanguagePickerWording.withoutIsolates(fullSummary())
+                XCTAssertTrue(full.contains(expected.full), "\(name): \(full)")
+                XCTAssertFalse((brief + full).contains("percent"), "\(name): \(brief) \(full)")
+            }
+        }
+        // Russian counts one place in the twenty-first percent and two in the second by their own forms.
+        InterfaceLanguage.withScope(language: "ru", region: "RU") {
+            XCTAssertEqual([1, 2, 21, 25].map(ReaderTimeWording.wholePercent), ["1 процент", "2 процента", "21 процент", "25 процентов"])
+        }
+        // A number no whole one holds is no reason to stop an announcement.
+        XCTAssertEqual(ReaderTimeWording.wholePercent(.nan), "0 percent")
     }
 
     /// A transcribed audiobook's sentence being heard is quoted after the

@@ -2,9 +2,10 @@ import SwiftUI
 import UIKit
 
 /// The iPhone's editor screen (FR84), shared by Edit Text…, Edit Manifest…,
-/// and Edit Interface Text…: the title, which names what is edited, then
-/// Cancel and Save, then what the screen has to say (the first-use
-/// explanation, or why the last save was refused), then the text.
+/// Edit Interface Text…, and the Clean Up sheet's Edit Rules… (FR96): the
+/// title, which names what is edited, then Cancel and Save, then what the
+/// screen has to say (the first-use explanation, or why the last save was
+/// refused), then the text.
 ///
 /// **For VoiceOver and braille.** Each control is one element whose label
 /// says what it does. The text is one text view, edited as any text field

@@ -479,6 +479,10 @@ extension LibraryViewModel {
     /// A book whose files are in the cloud is left as it is (FR02), and the
     /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
     /// `commitStatistics(of:access:skips:)`).
+    ///
+    /// The pass also counts the words of a Chinese, Japanese, or Thai book
+    /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
+    /// so the library's reading times are right before the book is opened.
     /// - Parameters:
     ///   - access: How the pass reaches the books' files: `live` in the app;
     ///     tests pass one that pretends files are in the cloud.
@@ -488,7 +492,9 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        let booksNeedingStats = library.books.filter(Self.needsContentAnalysis)
+        let booksNeedingStats = library.books.filter {
+            Self.needsContentAnalysis($0) || Self.mayHoldOldWordCount($0)
+        }
         guard !booksNeedingStats.isEmpty else {
             completion?()
             return
@@ -557,6 +563,7 @@ extension LibraryViewModel {
             try access.requireOnThisMac(book, reading: .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
             return try access.read(book.bookFileURL) {
+                guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
                 let analysis = try BookContentAnalysisService.load(
                     book: book,
                     hasher: access.hasher,
@@ -662,6 +669,34 @@ extension LibraryViewModel {
             && !book.isPasswordProtected && !book.isRefusedAsItIs
     }
 
+    /// Whether `book`'s row holds so few words for its length that they may
+    /// have been counted before B95, when a paragraph of Chinese, Japanese,
+    /// or Thai was one word. Any other book has its words counted again as
+    /// it is opened, not at launch (`BookContentIndex.recountWords(in:)`).
+    /// Asked of every book on the main actor, so it looks at no file: the
+    /// pass's worker does (`recordHoldsOtherWordCount(than:)`).
+    nonisolated static func mayHoldOldWordCount(_ book: Book) -> Bool {
+        guard !book.format.isAudio, let words = book.totalWordCount, let characters = book.totalCharacterCount else { return false }
+        return characters / mostCharactersPerSpacedWord > words
+    }
+
+    /// The most UTF-16 units to a word, its space included, that a text with
+    /// spaces is expected to hold. The Universal Declaration of Human Rights
+    /// holds 6 in English and 9 in Finnish, but 13 in Burmese and 28 in Thai
+    /// as they were counted before B95. A book in Tamil (11) is only looked
+    /// at in vain (`recordHoldsOtherWordCount(than:)`).
+    nonisolated private static let mostCharactersPerSpacedWord = 10
+
+    /// Whether the index in `book`'s package holds words an older rule
+    /// counted, or a count the book's row has not taken. The statistics pass
+    /// loads a book of few words only then, so not at every launch, and never
+    /// one with a password (FR41) or one whose refusal still stands (B79).
+    nonisolated private static func recordHoldsOtherWordCount(than book: Book) throws -> Bool {
+        guard !book.isPasswordProtected, !book.isRefusedAsItIs else { return false }
+        guard let index = try BookInfo.load(from: book.tmbDirectory).contentIndex else { return true }
+        return index.holdsOldWordCounts || index.totalWordCount != book.totalWordCount
+    }
+
     /// Whether `book` has a current text cache that was written before
     /// caches were fingerprinted (TODO T07). The statistics pass loads such
     /// a book once, and that load, once the cache passes every check,
@@ -688,6 +723,10 @@ extension LibraryViewModel {
     /// it writes before its record would look like an edit saved while
     /// TextMouth was closed, or a stale cache; no re-read begins while the
     /// batch runs (`textEncodingChangeRefusal(of:)`).
+    /// A batch that runs already, such as a Redo Text Extraction begun during
+    /// the launch's first passes, is waited for: this one then reads what is
+    /// left, and `completion`, which the rest of the launch waits for, is
+    /// always called.
     /// - Parameter access: How the batch reaches the books' files (FR02):
     ///   `live` in the app; tests pass one that pretends files are in the
     ///   cloud.
@@ -695,12 +734,24 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        // A second scene/action must not launch the same library migration again.
-        guard !isExtracting else { return }
+        // A second scene/action must not launch the same library migration
+        // beside the first, so this one follows it.
+        guard !isExtracting else {
+            let running = textExtraction
+            Task { [weak self] in
+                await running.ended()
+                guard let self else {
+                    completion?()
+                    return
+                }
+                self.extractMissingContentCaches(access: access, then: completion)
+            }
+            return
+        }
         // Finding the books makes several stat calls for every text book,
         // a fortieth of a second at launch for the user's library, so it
         // runs off the main thread (PERF13), and the batch starts once it is
-        // done, unless another one has started meanwhile.
+        // done, after another one that has started meanwhile.
         let books = library.books
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let booksNeedingCache = Self.booksNeedingCacheUpdate(books, access: access)
@@ -708,7 +759,14 @@ extension LibraryViewModel {
             // the variable this closure captured with code that runs on
             // another thread.
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.isExtracting else { return }
+                guard let self else {
+                    completion?()
+                    return
+                }
+                guard !self.isExtracting else {
+                    self.extractMissingContentCaches(access: access, then: completion)
+                    return
+                }
                 let notReadAgain = booksNeedingCache.filter { self.readingAgainRefusal(of: $0.id) == nil }
                 self.rebuildTextCaches(books: notReadAgain, force: false, access: access) { _ in
                     // The pass has looked at every book: a copy of an edit's
@@ -905,8 +963,7 @@ extension LibraryViewModel {
     ) -> OperationOutcome {
         var sentences: [String] = []
         if skippedInCloud > 0 {
-            // Translators: Part of the message after Redo Text Extraction finished: books whose files are only in the cloud were left out. %lld is how many books.
-            sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.cloud", "\(number: skippedInCloud) books in the cloud were skipped."))
+            sentences.append(LibraryCloudWording.booksSkipped(skippedInCloud))
         }
         if heldByEdits > 0 {
             // Translators: Part of the message after Redo Text Extraction finished: books whose edited text is not taken yet were left out. %lld is how many books.
@@ -2685,10 +2742,12 @@ struct TextMouthRelauncher {
         )
         #else
         // iOS cannot open a second instance of the app, nor quit this one
-        // (phase 0): opening throws, so Use This Library reports it, and
-        // quitting does nothing, so this instance carries on.
+        // (phase 0). Only the Mac's Storage settings offer Use This Library,
+        // so nobody meets what opening throws, the system's own error for
+        // work a device cannot do; quitting does nothing, so this instance
+        // carries on.
         return TextMouthRelauncher(
-            openNewInstance: { throw IOSUnavailable.feature("Opening TextMouth again") }, // l10n: no (a feature name in an error the iPhone never shows)
+            openNewInstance: { throw CocoaError(.featureUnsupported) },
             quit: {}
         )
         #endif
