@@ -172,10 +172,9 @@ final class FeedInfoUITests: TextMouthUITestCase {
 
         // The folder row opens the list of folders, a sheet of the app's own, under the row's own title.
         let folder = app.buttons[Self.folderLabel]
-        // Stop at the folder on the way back, or at the first row if a swipe passed the folder.
+        // Stop at the folder on the way back, or at the first row if a swipe passed the folder; then clear of the sheet's bar.
         try swipeThroughTheList(of: app, towardTheEnd: false) { (folder.exists && folder.isHittable) || address.exists }
-        try swipeThroughTheList(of: app, towardTheEnd: true) { folder.exists && folder.isHittable }
-        XCTAssertTrue(folder.exists && folder.isHittable, "No folder row:\n\(app.debugDescription)")
+        try scrollToTheRun(from: folder, through: folder, in: app)
         XCTAssertEqual(folder.value as? String, StandInFeed.title, "The folder row does not say the feed's folder as its value")
         tap(folder, until: app.navigationBars[Self.folderLabel], in: app, what: Self.folderLabel)
         let choices = try elementsOfSheet(titled: Self.folderLabel, in: app)

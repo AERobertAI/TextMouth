@@ -450,7 +450,7 @@ class TextMouthUITestCase: XCTestCase {
         return swipes
     }
 
-    /// Scrolls the list on screen until the run of rows from `first` through `last` shows whole, so that one snapshot
+    /// Scrolls the list on screen until the run of rows from `first` through `last` shows whole below its bar, so that one snapshot
     /// (`elementsInOrder`) holds every row between them. A list makes its rows lazily: one swipe stopped as soon as `first`
     /// could be touched could leave the rows under it unmade, because where a swipe's momentum ends moves with anything
     /// above that changes height (train 1128-2138, where Join Sync Folder… and the braille guess switch were missing).
@@ -458,30 +458,37 @@ class TextMouthUITestCase: XCTestCase {
     /// that carry no momentum, until all of `last` is on the screen too. It waits for the screen to be still after each
     /// move and fails, with the tree, if the run never shows whole: at most twenty swipes and ten drags. The failure names
     /// the two elements by their queries, since reading the label of one that is not there fails on its own.
+    ///
+    /// For one row to tap, give it as both. A swipe can leave a row's middle under the bar, where XCUITest still calls the row
+    /// hittable and a tap does nothing (run 50984201056: Feed Info's folder row, tapped three times).
     func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
+        /// Where the room for the rows begins: at the bottom of the front screen's bar, the last one in the tree, or at the top
+        /// of the window when no screen has one.
+        func top() -> CGFloat {
+            app.navigationBars.allElementsBoundByIndex.last?.frame.maxY ?? app.windows.firstMatch.frame.minY
+        }
         /// Whether `element` is on the screen and can be touched.
         func showing(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
-        /// Whether `element` can be touched and its whole height is inside the window. A row whose top edge alone shows
+        /// Whether `element` can be touched and its whole height is inside that room. A row whose top edge alone shows
         /// can be touched, since XCUITest touches the middle of the part that shows, but a press at the row's own middle,
         /// as `press(switch:expecting:in:)` makes, then lands below the screen (train 1221-0246: 12 of the restart
         /// gesture row's 52 points showed, and its switch stayed off). Only the height counts: the list scrolls up and
         /// down, and a section's header is wider than the window.
         func showingWhole(_ element: XCUIElement) -> Bool {
             guard showing(element) else { return false }
-            let window = app.windows.firstMatch.frame
-            return element.frame.minY >= window.minY && element.frame.maxY <= window.maxY
+            return element.frame.minY >= top() && element.frame.maxY <= app.windows.firstMatch.frame.maxY
         }
         try Self.repeatUntil(showing(first), atMost: 20) {
             app.swipeUp()
             try waitUntilStill(app)
         }
         // From 70% of the screen's height to 45%, which brings up the rows below; the other way when `last` stands
-        // partly above the window, where a swipe's momentum can leave it. The press before the drag keeps it from
+        // partly above that room, where a swipe's momentum can leave it. The press before the drag keeps it from
         // flinging the list on.
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
         let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         try Self.repeatUntil(showingWhole(last), atMost: 10) {
-            let above = last.exists && last.frame.minY < app.windows.firstMatch.frame.minY
+            let above = last.exists && last.frame.minY < top()
             let (from, to) = above ? (higher, lower) : (lower, higher)
             from.press(forDuration: 0.1, thenDragTo: to)
             try waitUntilStill(app)
