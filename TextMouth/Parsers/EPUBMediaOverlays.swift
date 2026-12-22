@@ -53,6 +53,9 @@ package struct EPUBNarration {
     /// Whether the overlays name any recording. Those written for a
     /// synthesized voice name none, and such a book has no narration.
     package private(set) var namesRecordings = false
+    /// Whether the book lacks an overlay, or a recording that one names, or
+    /// holds the recording encrypted.
+    private var lacksRecordings = false
     /// The phrases, in the order the overlays play them.
     package private(set) var phrases: [Phrase] = []
     /// The book's sections, in the order they play, each named by the
@@ -78,9 +81,10 @@ package struct EPUBNarration {
     }
 
     /// Whether the narration leaves out enough for the listener to be told:
-    /// more than it reads, or more than those few pages.
+    /// more than it reads, or more than those few pages, or anything at all
+    /// when the book lacks a recording, which may have read a short chapter.
     package var leavesMuchOut: Bool {
-        unnarratedLetters > min(narratedLetters, Self.usuallyUnnarratedLetters)
+        unnarratedLetters > (lacksRecordings ? 0 : min(narratedLetters, Self.usuallyUnnarratedLetters))
     }
 
     // MARK: Reading
@@ -170,7 +174,7 @@ package struct EPUBNarration {
     /// The clips of every overlay, in the order they play: the overlays in
     /// the reading order of the documents that name them, each played once,
     /// though several documents may share one. Notes whether they name any
-    /// (`namesRecordings`).
+    /// (`namesRecordings`), and whether the book lacks any (`lacksRecordings`).
     private mutating func readings(
         in archive: IndexedArchive, opfPath: String, opfData: EPUBParser.OPFData, encryptedMembers: Set<String>
     ) throws -> [Reading] {
@@ -183,24 +187,27 @@ package struct EPUBNarration {
 
         var readings: [Reading] = []
         var played: Set<String> = []
-        for document in opfData.spineItemRefs.compactMap({ opfData.manifest[$0] }) {
-            guard let item = opfData.manifest[document.mediaOverlay], let overlay = try file(item.href, in: opfPath),
-                  played.insert(overlay.path).inserted else { continue }
+        for document in opfData.spineItemRefs.compactMap({ opfData.manifest[$0] }) where !document.mediaOverlay.isEmpty {
+            guard let item = opfData.manifest[document.mediaOverlay], let overlay = try file(item.href, in: opfPath) else {
+                lacksRecordings = true
+                continue
+            }
+            guard played.insert(overlay.path).inserted else { continue }
             let parser = DAISYAudioSMILParser(
                 data: try EPUBParser.data(of: overlay, in: archive.archive), file: overlay.path,
                 malformedXMLError: EPUBParserError.damagedFile, refusedXMLError: EPUBParserError.unsafeFile
             )
             for clip in try parser.parse() {
                 namesRecordings = true
-                guard let audio = try file(clip.file, in: overlay.path), !encryptedMembers.contains(audio.path) else { continue }
-                let stretch = DAISYPlaybackSequence.Clip(
-                    audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime
-                )
+                guard let audio = try file(clip.file, in: overlay.path), !encryptedMembers.contains(audio.path) else {
+                    lacksRecordings = true
+                    continue
+                }
                 let text = try file(clip.textSource, in: overlay.path)
-                guard stretch.playsSomething, !clip.hasNoLength else { continue }
+                guard !clip.hasNoLength else { continue }
                 readings.append(Reading(
-                    clip: stretch, document: text?.path,
-                    element: ParserUtilities.splitFragment(clip.textSource).fragment
+                    clip: DAISYPlaybackSequence.Clip(audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime),
+                    document: text?.path, element: ParserUtilities.splitFragment(clip.textSource).fragment
                 ))
             }
         }
