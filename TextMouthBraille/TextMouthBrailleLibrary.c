@@ -626,6 +626,25 @@ give_cells_emphasis(const char *table, const widechar *cells, const formtype *bi
 }
 
 /*
+ * Translates `cells[0..n)` back to print into `*result` (`translate`), and writes a
+ * single quotation mark, ⠠⠦ or UEB's ⠠⠴, as an apostrophe: liblouis's EBAE reads
+ * the opening one as a backtick, and its UEB reads both as double ones (DR12).
+ * `quotes` says that the cells are these marks for the table (`has_letter_sign`).
+ * Returns 1, or 0 when liblouis fails.
+ */
+static int
+read_cells(const char *table, int quotes, const widechar *cells, int n, translation *result) {
+	if (!translate(table, 0, cells, NULL, n, 1, result)) return 0;
+	for (int k = 0; quotes && k < result->length; k++) {
+		int at = result->input_pos[k];
+		int is_quote = result->chars[k] == '`' || result->chars[k] == '"';
+		if (is_quote && at + 1 < n && cells[at] == CELL_6 && (cells[at + 1] == CELL_236 || cells[at + 1] == CELL_356))
+			result->chars[k] = '\'';
+	}
+	return 1;
+}
+
+/*
  * Reads the cells a reading pass kept, `kept[0..count)`, cell k in the
  * emphasis `bits[k]`, back to print into `*result`, the end of both passes
  * (`read_ebae`, `read_ueb`): liblouis reads them with a typeform array, and
@@ -634,9 +653,9 @@ give_cells_emphasis(const char *table, const widechar *cells, const formtype *bi
  * translation fails, leaving `*result` empty.
  */
 static int
-read_kept_cells(const char *table, const widechar *kept, const formtype *bits, int count,
+read_kept_cells(const char *table, int quotes, const widechar *kept, const formtype *bits, int count,
 		formtype from_liblouis, translation *result) {
-	int ok = translate(table, 0, kept, NULL, count, 1, result) &&
+	int ok = read_cells(table, quotes, kept, count, result) &&
 			give_cells_emphasis(table, kept, bits, count, from_liblouis, result);
 	if (!ok) free_translation(result);
 	return ok;
@@ -2457,6 +2476,19 @@ spell_be_after_bracket(const widechar *cells, int start, int i, int end, cell_li
 }
 
 /*
+ * Whether ⠤ at `cells[i]` is the "com" of the first word after a single quotation mark
+ * ⠠⠦, maybe with a joined "to" or a capital sign before it, "'Come": liblouis reads
+ * ⠦⠤ there as "his" and a hyphen.
+ */
+static int
+is_com_after_single_quote(const widechar *cells, int start, int i, int end) {
+	int k = i;
+	if (cells[i] != CELL_36 || i + 1 >= end || is_trailing_mark(cells[i + 1])) return 0;
+	while (k > start && is_one_of(cells[k - 1], ",609")) k--;
+	return k - 2 >= start && cells[k - 1] == CELL_236 && cells[k - 2] == CELL_6;
+}
+
+/*
  * Writes `cells[lead..end)`, a word that no other fix took, with the rest of
  * the fixes: "before" ⠆⠋ at its start, with a capital sign or without, when
  * more of the word follows and is no compound of it, spelled "bef"; each "be"
@@ -2482,6 +2514,8 @@ spell_inside_word(const widechar *cells, int start, int lead, int end, cell_list
 		if (cells[i] == CELL_346 && i > lead && cells[i - 1] != CELL_6 && i + 1 < end &&
 				cells[i + 1] == CELL_36)
 			put_letters(out, "ing");
+		else if (is_com_after_single_quote(cells, start, i, end))
+			put_letters(out, "com");
 		else
 			put_cell(out, cells[i]);
 		i++;
@@ -2586,10 +2620,10 @@ fix_ebae_cells(const widechar *cells, int n, int contracted, int signs, int *cou
  * fails, leaving `*result` empty.
  */
 static int
-keep_liblouis_words(const char *table, const widechar *cells, int n, formtype from_liblouis,
+keep_liblouis_words(const char *table, int quotes, const widechar *cells, int n, formtype from_liblouis,
 		translation *result) {
 	translation alone;
-	if (!translate(table, 0, cells, NULL, n, 1, &alone)) {
+	if (!read_cells(table, quotes, cells, n, &alone)) {
 		free_translation(result);
 		return 0;
 	}
@@ -2647,7 +2681,7 @@ read_ebae(const char *table, const table_emphasis *emphasis, const widechar *cel
 		if (emphasis->code[k] != CODE_EBAE) from_liblouis |= emphasis->bit[k];
 	if (kept != NULL && bits != NULL && sure_signs != NULL) {
 		count = strip_ebae_signs(emphasis, cells, n, kept, bits, sure_signs);
-		ok = read_kept_cells(table, kept, bits, count, from_liblouis, result);
+		ok = read_kept_cells(table, emphasis->has_letter_sign, kept, bits, count, from_liblouis, result);
 	}
 	/* With no cell left out, liblouis read the very cells it reads alone.
 	   Otherwise it reads them again alone, without the cells that are
@@ -2656,7 +2690,7 @@ read_ebae(const char *table, const table_emphasis *emphasis, const widechar *cel
 		int alone = 0;
 		for (int i = 0; i < n; i++)
 			if (!sure_signs[i]) kept[alone++] = cells[i];
-		ok = keep_liblouis_words(table, kept, alone, from_liblouis, result);
+		ok = keep_liblouis_words(table, emphasis->has_letter_sign, kept, alone, from_liblouis, result);
 	}
 	free(kept);
 	free(bits);
@@ -3202,7 +3236,7 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
 	formtype *bits = NULL;
 	int ok;
 	memset(result, 0, sizeof *result);
-	if (!translate(table, 0, cells, NULL, n, 1, &first)) return 0;
+	if (!read_cells(table, emphasis->has_letter_sign, cells, n, &first)) return 0;
 	ok = rewrite_ueb(table, emphasis, cells, n, &written);
 	if (ok && (first.length == 0 ||
 			(written.count == n && memcmp(written.cells, cells, (size_t)n * sizeof *cells) == 0))) {
@@ -3214,7 +3248,7 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
 			int at = written.places[k] >= 0 ? first.output_pos[written.places[k]] : -1;
 			bits[k] = at >= 0 && at < first.length ? first.typeform[at] : 0;
 		}
-		ok = ok && read_kept_cells(table, written.cells, bits, written.count, 0, result);
+		ok = ok && read_kept_cells(table, emphasis->has_letter_sign, written.cells, bits, written.count, 0, result);
 		if (ok) drop_gaps(result, &written);
 		free_translation(&first);
 	}

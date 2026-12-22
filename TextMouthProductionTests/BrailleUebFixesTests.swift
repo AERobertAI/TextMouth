@@ -147,8 +147,22 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
     /// ⠦ after a dash opens a quotation where letters follow it; it read as a question
     /// mark. After letters and a dash it still is one.
     func testAQuotationMarkAfterADashOpens() throws {
-        try assertFixed([("EXPLA9$3,-8,AB 24", "explained:—\"About be.")])
+        try assertFixed([("EXPLA9$3,-8,AB 24", "explained:—\"About be."), (",\\R \"M-,89-LAW,0", "Our mother-'in-law'")])
         try assertUnchanged([("EXPLA9$,-8", "explained—?")])
+    }
+
+    /// A single quotation mark is an apostrophe in print, not a double one. One that
+    /// stands alone has ⠰ (7.6.10), and read "His" or "Was" all the same.
+    func testSingleQuotationMarksAreSingle() throws {
+        try assertFixed([
+            (",8,X IS1,0 HE SD", "'It is,' he said"), ("8,8,X IS1,0 HE SD0", "\"'It is,' he said\""), (";,8 & ,04", "' and '."), ("2 444 ;,0\">", "be … ')"),
+            (",0,TIS SN[+", "'Tis snowing"),
+        ])
+        XCTAssertEqual(try read(";,8 and ;,0 ,8x,0", "en-ueb-g1.ctb").text, "' and ' 'x'")
+        // Lao and Chinese take in UEB's marks, and have letters of their own for ⠰ and ⠄.
+        for table in ["lo-g1.utb", "zhcn-cbs.ctb"] {
+            XCTAssertEqual(try read(";,8a;,0", table), try read(";,8a;,0", table, liblouisAlone: true), table)
+        }
     }
 
     // MARK: - What stays

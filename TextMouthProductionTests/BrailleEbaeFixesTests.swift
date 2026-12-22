@@ -267,6 +267,18 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("8M\\SE60 &", "\"mouse!\" and"), ("8M\\SE070 &", "\"mouse\")\" and")])
     }
 
+    /// The opening single quotation mark ⠠⠦ read as a backtick, which Markdown takes for
+    /// the start of code; it is an apostrophe, as the closing one is.
+    func testASingleQuotationMarkIsAnApostrophe() throws {
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try read("8,8,NO10' HE", table).text, "\"'No,' he", table)
+            XCTAssertEqual(try read(",8,NO60' HE", table).text, "'No!' he", table)
+        }
+        try assertFixed([
+            (",8,Y >E1 SIR0'", "'You are, sir'"), (",8,-E ) ME", "'Come with me"), ("8,8,-E", "\"'Come"), (",86-E", "'to come"),
+        ])
+    }
+
     // MARK: - Emphasized words that begin with m
 
     /// ⠨⠍ read "µ" before a word of letters; it is the emphasis sign, with
