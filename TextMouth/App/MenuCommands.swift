@@ -289,7 +289,7 @@ struct PlaybackCommands: Commands {
     }
 
     var body: some Commands {
-        let keys = shortcuts.menuKeys(in: .reader, front: front.kindWithKeyboard)
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
         CommandMenu(MenuWording.playback) {
             ShortcutMenuItem(.togglePlayback, keys: keys)
 
@@ -409,7 +409,7 @@ struct NavigationCommands: Commands {
     }
 
     var body: some Commands {
-        let keys = shortcuts.menuKeys(in: .reader, front: front.kindWithKeyboard)
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
         CommandMenu(MenuWording.navigate) {
             ShortcutMenuItem(.goToLibrary, keys: keys)
 
@@ -502,7 +502,7 @@ struct LibraryCommands: Commands {
     }
 
     var body: some Commands {
-        let keys = shortcuts.menuKeys(in: .library, front: front.kindWithKeyboard)
+        let keys = shortcuts.menuKeys(in: .library, front: front.kind)
         CommandMenu(MenuWording.library) {
             // Chooses DAISY books kept as loose files by their folders, in a
             // folder-only panel the Library window presents (TODO I02). The
@@ -709,7 +709,7 @@ struct BookmarkCommands: Commands {
     }
 
     var body: some Commands {
-        let keys = shortcuts.menuKeys(in: .reader, front: front.kindWithKeyboard)
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
         CommandMenu(MenuWording.bookmarks) {
             ShortcutMenuItem(.addBookmark, keys: keys)
 
@@ -856,7 +856,7 @@ struct BookCommands: Commands {
     }
 
     var body: some Commands {
-        let keys = shortcuts.menuKeys(in: .reader, front: front.kindWithKeyboard)
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
         CommandGroup(after: .importExport) {
             Button(BookExportWording.commandTitle) {
                 // The window in front exports, or VoiceOver hears why
@@ -1008,12 +1008,11 @@ extension KeyboardShortcutManager {
     }
 
     /// The keys the items of a menu show that the menu bar has only while a
-    /// window of `kind` is in front: those in force there while one is and
-    /// has the keyboard (`front`, `FrontWindowKind.kindWithKeyboard`), and
-    /// none otherwise. The items of a hidden menu still answer their key
-    /// equivalents, as a shown menu's do from an alert or a panel, so a key
-    /// kept on one would act, or beep, in a window that uses the key for
-    /// something else or for nothing.
+    /// window of `kind` is in front: those in force there while one is
+    /// (`front`, `FrontWindowKind.kind`), and none otherwise. The items of a
+    /// hidden menu still answer their key equivalents, as a shown menu's do
+    /// from an alert or a panel, so a key kept on one would act, or beep, in
+    /// a window that uses the key for something else or for nothing.
     func menuKeys(in kind: ShortcutWindowKind, front: ShortcutWindowKind?) -> ShortcutKeys {
         front == kind ? keys(in: kind) : ShortcutKeys()
     }
