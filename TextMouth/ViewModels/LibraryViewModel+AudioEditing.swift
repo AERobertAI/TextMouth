@@ -30,15 +30,13 @@ extension LibraryViewModel {
         // way to another deletes an original.
         let global = AudioOriginalPolicy.forOlderBooks(in: TextMouthRuntime.current.preferences)
         let activity = audioEditActivity
-        let itemStatus = CloudServices.itemStatus
         DispatchQueue.global(qos: .utility).async {
             let result = StorageBoundary.shared.perform(.audioEditing) { _ in
                 AudioOriginalSweep.sweep(
                     packages: places.map(\.sweepPackage),
                     global: global,
                     now: now,
-                    isInUse: activity.isInUse,
-                    isShared: itemStatus.location(of: TextMouthPaths.root) != .local
+                    isInUse: activity.isInUse
                 )
             }
             completion?(result)

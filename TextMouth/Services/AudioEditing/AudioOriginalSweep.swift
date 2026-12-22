@@ -32,8 +32,9 @@ import TextMouthBase
 /// It also deletes what an edit left half-written when TextMouth was stopped
 /// (B175, `AudioEditBookRender.removeLeftovers`), once the book is not in use.
 enum AudioOriginalSweep {
-    /// How long ago a half-written file was last written before it goes in a library that another Mac can open too: an
-    /// edit there may still be writing it. An edit writes all the time, so an hour is a guess on the safe side.
+    /// How long ago a half-written file was last written before it goes. Another copy of TextMouth, here or on a Mac that
+    /// shares the library, may still be writing it, and nothing tells this one so: a folder that a drive mirrors looks like
+    /// any other. An edit writes all the time, so an hour is a guess on the safe side.
     static let leftoverAge: TimeInterval = 60 * 60
 
     /// What one sweep did.
@@ -72,8 +73,7 @@ enum AudioOriginalSweep {
     }
 
     /// Sweeps the packages `packages` at `now`, under the global policy
-    /// `global`, leaving alone every book `isInUse` says is in use. `isShared`
-    /// says that another Mac can open the library too (`leftoverAge`). Logs what
+    /// `global`, leaving alone every book `isInUse` says is in use. Logs what
     /// it did, when it did anything. The history is read through `reader`
     /// and a recording's origin record through `loadOrigin`, which leave
     /// files only in the cloud there; tests pass readers of their own, since
@@ -83,12 +83,10 @@ enum AudioOriginalSweep {
         global: AudioOriginalPolicy,
         now: Date,
         isInUse: (UUID) -> Bool = { _ in false },
-        isShared: Bool = false,
         reader: SavedFile.Reader = SavedFile.readWithoutDownloading,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:)
     ) -> Result {
         var result = Result()
-        let limit = isShared ? now.addingTimeInterval(-leftoverAge) : .distantFuture
         for package in packages {
             do {
                 let swept = try AudioEditHistoryStore.update(
@@ -100,7 +98,8 @@ enum AudioOriginalSweep {
                     var swept = sweep(&history, of: package, global: global, now: now, isInUse: isInUse)
                     if !isInUse(package.bookID) {
                         swept.leftovers = AudioEditBookRender.removeLeftovers(
-                            beside: history.files.map(\.audioFile), inPackage: package.url, writtenBefore: limit
+                            beside: history.files.map(\.audioFile), inPackage: package.url,
+                            writtenBefore: now.addingTimeInterval(-leftoverAge)
                         )
                     }
                     return swept

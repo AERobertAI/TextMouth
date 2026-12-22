@@ -460,7 +460,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
 
     // MARK: - What a Stopped Edit Leaves (B175)
 
-    /// The half-written file of an edit that TextMouth was stopped in goes at the next sweep, also beside a track in a
+    /// The half-written file of an edit that TextMouth was stopped in goes with a later sweep, also beside a track in a
     /// folder, and nothing else goes with it. While the book is in use it stays: an edit may be writing it.
     func testWhatAStoppedEditLeftGoesOnceTheBookIsNotInUse() throws {
         let package = try makeEditedPackage(policy: .keep, rendered: true), disc = "audio/Disc 2"
@@ -476,44 +476,34 @@ final class AudioOriginalPolicyTests: XCTestCase {
             "\(UUID().uuidString).editing.m4b", ".Canal Survey.editing.m4b", "\(disc)/03.mp3"
         ]
         for path in left + others { try Data("audio".utf8).write(to: package.appendingPathComponent(path)) }
+        let later = Date().addingTimeInterval(2 * AudioOriginalSweep.leftoverAge)
         /// Those of `paths` that are still there.
         func here(_ paths: [String]) -> [String] {
             paths.filter { FileManager.default.fileExists(atPath: package.appendingPathComponent($0).path) }
         }
 
-        let busy = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved, isInUse: { _ in true })
+        let busy = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: later, isInUse: { _ in true })
         XCTAssertEqual(busy, AudioOriginalSweep.Result())
         XCTAssertEqual(here(left + others), left + others)
 
-        let idle = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved)
+        let idle = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: later)
         XCTAssertEqual(idle, AudioOriginalSweep.Result(leftovers: 2))
         XCTAssertEqual(here(left + others), others)
         XCTAssertNotNil(try editList(in: package).original)
     }
 
-    /// The library's own sweep, which launch runs: at once in a library only this Mac can open. In one another Mac can
-    /// open too, a file written within the last hour stays, since an edit there may be writing it.
-    @MainActor
-    func testInASharedLibraryAHalfWrittenFileWaitsAnHour() throws {
-        let (model, _, package) = try makeLibraryWithRecording(policy: .keep)
-        let left = package.appendingPathComponent(".\(UUID().uuidString).editing.m4a")
-        let written = Self.saved.addingTimeInterval(60)
-        /// What the sweep at `now` deletes of an edit stopped at `written`.
-        func leftovers(at now: Date) throws -> Int? {
-            try Data("half".utf8).write(to: left)
-            try FileManager.default.setAttributes([.modificationDate: written], ofItemAtPath: left.path)
-            return sweepInBackground(model, now: now)?.leftovers
+    /// A half-written file of the last hour stays, though this TextMouth isn't writing it: another copy of the app may be,
+    /// here or on a Mac that shares the library, and its save would fail without the file.
+    func testAHalfWrittenFileOfTheLastHourStays() throws {
+        let package = try makeEditedPackage(policy: .keep, rendered: true)
+        let left = package.appendingPathComponent(".\(UUID().uuidString).editing.m4b")
+        try Data("half".utf8).write(to: left)
+        try FileManager.default.setAttributes([.modificationDate: Self.saved], ofItemAtPath: left.path)
+        for (age, leftovers) in [(0, 0), (AudioOriginalSweep.leftoverAge, 0), (AudioOriginalSweep.leftoverAge + 1, 1)] {
+            let swept = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved.addingTimeInterval(age))
+            XCTAssertEqual(swept, AudioOriginalSweep.Result(leftovers: leftovers), "after \(age) seconds")
+            XCTAssertEqual(FileManager.default.fileExists(atPath: left.path), leftovers == 0, "after \(age) seconds")
         }
-        let previous = CloudServices.itemStatus
-        addTeardownBlock { @MainActor in CloudServices.itemStatus = previous }
-
-        CloudServices.itemStatus = LocalItemStatusProvider()
-        XCTAssertEqual(try leftovers(at: written), 1)
-        CloudServices.itemStatus = SharedVolume()
-        XCTAssertEqual(try leftovers(at: written.addingTimeInterval(AudioOriginalSweep.leftoverAge)), 0)
-        XCTAssertEqual(try leftovers(at: written.addingTimeInterval(AudioOriginalSweep.leftoverAge + 1)), 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: left.path))
-        XCTAssertTrue(hasTake(package))
     }
 
     // MARK: - The Library
@@ -834,14 +824,6 @@ final class AudioOriginalPolicyTests: XCTestCase {
     private func config(_ json: String) throws -> ConfigService.AppConfig {
         try JSONDecoder().decode(ConfigService.AppConfig.self, from: Data(json.utf8))
     }
-}
-
-/// Stands in for a library on a volume that another Mac can open too.
-private struct SharedVolume: CloudItemStatusProviding {
-    func location(of folder: URL) -> StorageLocation { .otherVolume(name: "Shelf") }
-    func status(of file: URL) -> CloudItemStatus { LocalItemStatusProvider().status(of: file) }
-    func requestDownload(of file: URL) throws {}
-    func removeLocalCopy(of file: URL) throws {}
 }
 
 /// What a background sweep reported, handed from its queue to the test.
