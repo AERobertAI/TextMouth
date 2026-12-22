@@ -530,7 +530,9 @@ extension LibraryViewModel: SyncLibraryHost {
     /// say so and the kept books' downloads find them: the cloud refresher
     /// reads no book of a library that is not in the cloud, so a sync does
     /// this itself (section 16). One whose files are back with no download,
-    /// as a file put back from the Trash is, stops saying so.
+    /// as a file put back from the Trash is, stops saying so. One whose files
+    /// someone deleted stays in the cloud, as after Remove Download
+    /// (`LibraryCloudCommands.leaveInCloud(_:)`).
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) {
         KeptBooks.shared.setSyncedBooks(keptBookIDs)
         let books = library.books
@@ -540,10 +542,13 @@ extension LibraryViewModel: SyncLibraryHost {
         let saidInCloud = Set(states.isCloudLibrary ? [] : books.map(\.id).filter { states.state(of: $0) == .inCloud })
         Task { @MainActor in
             // Looking for pointers is file work, so it is off the main thread.
-            let away = await OffMainWork.run {
-                books.filter { SyncPlaceholder.filesAreAway($0.tmbDirectory) }.map(\.id)
+            let (away, deleted) = await OffMainWork.run {
+                let away = books.filter { SyncPlaceholder.filesAreAway($0.tmbDirectory) }
+                return (away.map(\.id), away.filter { StoreFetch.wereFilesDeleted(in: $0.tmbDirectory) }.map(\.id))
             }
             Self.recordInCloud(away)
+            // Before the downloads below, which would bring them back.
+            cloudCommands.leaveInCloud(deleted)
             for id in saidInCloud.subtracting(away) where states.state(of: id) == .inCloud { states.record(.local, for: id) }
             if mayDownload {
                 cloudCommands.downloadEvictedKeptBooks(in: self, afterSync: true)

@@ -530,7 +530,8 @@ struct StorePointer: Codable, Equatable, Sendable {
         var path, sha256: String
         var size, modified: Int64
         /// False for a file that is away: only the sync folder has it, and a download brings it. True for a file that
-        /// is gone from the package is a deletion made here, which the book's next version uploads (B38).
+        /// is gone from the package is a deletion made here, which the book's next version uploads (B38), unless none of
+        /// the book's own files is left (`StorePointer.markingDeletedBookAway`).
         var onThisDevice: Bool
         /// Only for a content file with a reserved spelling. The local
         /// record can still name a placeholder during a stopped fetch.

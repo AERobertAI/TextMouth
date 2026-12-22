@@ -406,11 +406,19 @@ extension StoreFetch {
         // A stopped first fetch can have installed its first file before
         // recording it, leaving every entry marked away.
         if pointer.files.isEmpty {
+            // A version with none of the book's own files deletes none (`readManifest`). Here only the version the
+            // placeholder was made for tells which they are, and the pointer is about to forget it (B38).
+            var own: [StoreManifest.File] = []
+            if manifest.contentPath == nil, pointer.manifest != manifestName {
+                own = try await readManifest(named: pointer.manifest, for: pointer, in: package, source: original)
+                    .manifest.files.filter(\.isBookFile)
+            }
             // A download begun while the manifest was read owns the pointer now.
             guard await mayReplace() else { throw UpdateDeferred() }
             try Self.requirePackage(package, holding: pointer)
             pointer.manifest = manifestName
             pointer.uploaded = nil
+            pointer.files = own.map { $0.pointerEntry(here: false) }
             try Self.write(pointer, in: package)
             outcome.changedContent = true
             return outcome
