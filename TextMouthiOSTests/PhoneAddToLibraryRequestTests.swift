@@ -29,6 +29,63 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         }
     }
 
+    /// Closed with nothing chosen, the sheet sends VoiceOver back to the button that opened it, once (FR109). After a
+    /// choice, for a sheet that a keyboard shortcut opened, and while an alert waits to come up, nothing is asked.
+    /// The copier is this test's own, over the app's library, whose queue of alerts is put back as it was.
+    @MainActor
+    func testOnlyAClosingWithoutAChoiceReturnsToTheButton() {
+        let library = TextMouthAppDelegate.model.library
+        let copier = PhoneImportCopier(model: TextMouthAppDelegate.model)
+        let location = LibraryLocation(category: .folders, folderPath: "")
+        var returns = 0
+        /// Opens the sheet as the button does.
+        func pressTheButton() { copier.showAddToLibrary(at: location) { returns += 1 } }
+
+        pressTheButton()
+        XCTAssertEqual(returns, 0, "asked as the sheet opened")
+        copier.addToLibraryClosed()
+        XCTAssertEqual(returns, 1, "the button was not asked for")
+
+        copier.addToLibraryFolder = PhoneAddToLibraryRequest(location: location, shortcut: .openBook)
+        copier.addToLibraryClosed()
+        XCTAssertEqual(returns, 1, "a sheet that no button opened returned to one")
+
+        pressTheButton()
+        copier.choseInAddToLibrary()
+        copier.addToLibraryClosed()
+        XCTAssertEqual(returns, 1, "asked for the button after a choice")
+
+        let alert = UUID()
+        let isCovered = library.isScreenCovered
+        library.isScreenCovered = { true }
+        defer {
+            library.requestPhoneAlert(alert, showing: false)
+            library.isScreenCovered = isCovered
+        }
+        pressTheButton()
+        library.requestPhoneAlert(alert, showing: true)
+        copier.addToLibraryClosed()
+        XCTAssertEqual(returns, 1, "asked for the button with an alert about to come up")
+    }
+
+    /// The app's own root shows the sheet and has VoiceOver return as it closes, which an interface test can't tell
+    /// without VoiceOver.
+    @MainActor
+    func testTheRootReturnsToTheButtonAsTheSheetCloses() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first { $0.delegate is TextMouthSceneDelegate })
+        let root = try XCTUnwrap((scene.delegate as? TextMouthSceneDelegate)?.window?.rootViewController)
+        let copier = PhoneImportCopier.shared
+        var returns = 0
+        copier.showAddToLibrary(at: LibraryLocation(category: .folders, folderPath: "")) { returns += 1 }
+        defer { copier.addToLibraryFolder = nil }
+        // A sheet still coming up can't be closed yet.
+        XCTAssertTrue(eventually(within: 30) { root.presentedViewController?.isBeingPresented == false }, "the sheet never opened")
+        XCTAssertEqual(returns, 0, "asked before the sheet closed")
+        copier.addToLibraryFolder = nil
+        XCTAssertTrue(eventually(within: 30) { returns > 0 }, "the closing never reached the button")
+        XCTAssertEqual(returns, 1)
+    }
+
     /// Stand in for Files with a copy of a real text package outside the
     /// library. Remove the source package before the picker hands it back.
     @MainActor

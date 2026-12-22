@@ -18,6 +18,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     /// A choice replaces the value controls under Condition 1. The editor
     /// must keep its other unsaved edits and read the updated test as a whole.
+    /// Each list starts VoiceOver on the choice in force (FR109).
     func testViewEditorKeepsTheDraftAcrossChoiceSheets() throws {
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
@@ -27,21 +28,23 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
         /// A navigation bar with the row's title distinguishes the list
         /// from a pop-up. Wait for the presenter to finish dismissing it.
-        func choose(_ value: String, from row: String) {
+        /// The list starts on `current`, nil where no choice is in force.
+        func choose(_ value: String, from row: String, startingOn current: String?) {
             let bar = app.navigationBars[row]
             tap(app.buttons[row], until: bar, in: app, what: row)
             let option = app.buttons[value]
             XCTAssertTrue(option.appears(within: Self.patience))
+            assertListStarts(on: current, of: row, in: app)
             option.tap()
             XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
             XCTAssertTrue(editor.appears(within: Self.patience))
         }
 
-        choose("Any Condition", from: "Match")
-        choose("Format", from: "Add Condition")
+        choose("Any Condition", from: "Match", startingOn: "All Conditions")
+        choose("Format", from: "Add Condition", startingOn: nil)
         XCTAssertTrue(app.buttons["Condition 1 format"].appears(within: Self.patience))
-        choose("Reading State", from: "Condition 1")
-        choose("Finished", from: "Condition 1 reading state")
+        choose("Reading State", from: "Condition 1", startingOn: "Format")
+        choose("Finished", from: "Condition 1 reading state", startingOn: "Unopened")
         XCTAssertFalse(app.buttons["Condition 1 format"].exists)
         XCTAssertEqual(app.buttons["Match"].value as? String, "Any Condition")
         XCTAssertEqual(app.buttons["Condition 1"].value as? String, "reading state is Finished")
@@ -56,6 +59,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Mac's summary as its hint, "Import Folder…" (the spec, under "Adding a
     /// book"), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
     /// after them (the note on what only the Mac had went with DR27), and passes the audit.
+    /// Cancel leaves the Library with its button marked, so that VoiceOver can return to it (FR109).
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
@@ -72,6 +76,13 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             .newRecordingRow, .newRecordingSummary, .addFeedRow, .addFeedSummary, .addFromURLRow, .addFromURLSummary,
             .newFromTextRow, .newFromTextSummary,
         ])
+
+        let sheet = app.navigationBars["Add to Library"]
+        sheet.buttons["Cancel"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open")
+        let button = app.buttons["library-bar-addToLibrary"]
+        XCTAssertTrue(button.appears(within: Self.patience) && button.isHittable, "No marked button:\n\(app.debugDescription)")
+        XCTAssertEqual(button.label, "Add to Library")
     }
 
     // MARK: - Transcribe Audio

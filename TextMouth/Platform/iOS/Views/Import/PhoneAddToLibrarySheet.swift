@@ -130,6 +130,13 @@ struct PhoneAddToLibrarySheet: View {
             PhoneAddFromURLHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
         default: return
         }
+        closeForChoice()
+    }
+
+    /// Closes the sheet after a choice, which takes VoiceOver on. Closed any
+    /// other way, the sheet returns it to the button that opened it (FR109).
+    private func closeForChoice() {
+        copier.choseInAddToLibrary()
         dismiss()
     }
 
@@ -155,7 +162,7 @@ struct PhoneAddToLibrarySheet: View {
         switch result {
         case .success(let urls):
             guard !urls.isEmpty else { return }
-            dismiss()
+            closeForChoice()
             copier.addPicked(urls, for: request)
         case .failure(let error):
             guard !error.isUserCancellation else { return }

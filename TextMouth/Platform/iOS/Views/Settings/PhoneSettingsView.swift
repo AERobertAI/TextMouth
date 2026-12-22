@@ -668,7 +668,6 @@ struct PhoneSettingsView: View {
                 choices: MediaGestureDetector.EventType.allCases.map { PhoneChoice(id: $0, label: $0.displayName) },
                 selected: step.wrappedValue
             ) { step.wrappedValue = $0 }
-            .environment(\.systemFocusOnArrival, true)
         case .rewindTo:
             PhoneChoiceSheet(
                 title: row.title,

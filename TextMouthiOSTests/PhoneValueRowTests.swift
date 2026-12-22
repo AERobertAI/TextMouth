@@ -60,6 +60,39 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertEqual(lists, 1)
     }
 
+    /// A long list opens with its current choice on screen, at the largest text size too, where a few rows fill it: VoiceOver
+    /// can't be sent to a row below the screen (`voiceOverLands`, FR109). The row must still be there when VoiceOver is asked
+    /// for it, which here is once the wait for its own landing has run out.
+    func testALongListShowsItsCurrentChoiceAtTheLargestText() throws {
+        let saved = VoiceOverLanding.voiceOverRuns
+        defer {
+            VoiceOverLanding.shared.listenerActed()
+            VoiceOverLanding.voiceOverRuns = saved
+        }
+        VoiceOverLanding.voiceOverRuns = { true }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let choices = (0..<60).map { PhoneChoice(id: $0, label: "Choice \($0)") }
+        let sheet = PhoneChoiceSheet(title: "Choices", choices: choices, selected: 48) { _ in }
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.rootViewController = UIHostingController(rootView: sheet.dynamicTypeSize(.accessibility5))
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        /// The view UIKit draws the list with, the first one in `view`'s tree.
+        func collection(in view: UIView) -> UICollectionView? {
+            view as? UICollectionView ?? view.subviews.lazy.compactMap(collection).first
+        }
+        /// Whether the current choice's whole row shows between the title and the bottom of the screen.
+        func showsTheChoice() -> Bool {
+            guard let drawn = collection(in: window), let row = drawn.cellForItem(at: IndexPath(item: 48, section: 0)) else { return false }
+            return drawn.bounds.inset(by: drawn.adjustedContentInset).contains(row.frame)
+        }
+        XCTAssertTrue(eventually(within: 10) { showsTheChoice() }, "The list opened away from its current choice")
+        spinMainRunLoop(for: VoiceOverArrival.patience + 0.5)
+        XCTAssertTrue(showsTheChoice(), "The current choice had left the screen when VoiceOver was asked for it")
+    }
+
     /// A form owns the runner, separate from its lazy rows. A new callback supplied by
     /// SwiftUI when the field is redrawn must not replay the opening on a return.
     func testAFormRunnerCannotReplayTheOpening() {
