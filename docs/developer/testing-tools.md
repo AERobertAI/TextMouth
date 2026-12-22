@@ -163,7 +163,8 @@ The checks on added lines compare against `main` unless you set `LINT_BASE=REF` 
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check` on the catalog, as its first step.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
-  Each must refuse every format the import converts first (`ImportAudioConverter.isNeverDecodedInApp`; see [Reading a source's audio facts](../architecture/state/imports-audio.md#reading-a-sources-audio-facts)), and a new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.
+  Each must first refuse what no such reader may open (`ImportAudioConverter.isNeverDecodedInApp`; see [Imports: audio](../architecture/state/imports-audio.md#which-files-apples-frameworks-may-open)).
+  A new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.
 - `make lint-error-text` runs `error-text-lint.py`, which fails when a library error type writes no text of its own, beyond the types in `Scripts/test/error-text-baseline.json`.
   A test that throws such a type prints `TypeName(rawValue: N)`, not its case and reason; `ERROR_TEXT_ARGS=--list` lists the types still without text.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges and which fails the run only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.

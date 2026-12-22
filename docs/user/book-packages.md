@@ -20,9 +20,9 @@ The book's own file, under its original name.
 An audiobook made of several tracks keeps them in a folder instead; one converted from a DAISY audio ZIP also has a manifest.json listing its sections and the stretches of audio each one plays.
 
 ## .convertedOriginals, the originals of converted audio
-<!-- id: convertedoriginals-originals-converted; keys: Keep originals, converted audio, Export originals; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
+<!-- id: convertedoriginals-originals-converted; keys: Keep originals, converted audio, Export originals; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
 
-.convertedOriginals: a hidden folder, present only in an audiobook that was imported while Keep originals of converted audio was on, and whose import converted audio.
+.convertedOriginals: a hidden folder, present only in an audiobook whose audio TextMouth converted while Keep originals of converted audio was on, or [converted in the library](helper-programs.md#converting-audio-already-in-the-library) with part of its sound lost.
 It holds each original as it was, under its path from the book's folder of tracks, or by its own name for a single file.
 A copy that replaced such an audiobook has the folder too (see [Duplicate books](duplicate-books.md#what-else-the-new-copy-keeps)).
 Nothing in TextMouth opens these files; Export copies them out (see [Exporting books](exporting-books.md)).

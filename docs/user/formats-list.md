@@ -115,7 +115,7 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
   A book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
 ## Audiobooks and other sound
-<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: FU69, Q13 -->
+<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: Q13 -->
 
 Details: [Audiobooks](reads-audiobooks.md).
 Audio gets its title, author, and duration from its tags, and its chapters, where the file has them, as headings.
@@ -123,7 +123,7 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - MP3 (.mp3): chapters from ID3 chapter frames; iPhone: yes; Well tested.
 - M4B audiobook (.m4b): chapters from its chapter track or a Nero list; iPhone: yes; Well tested.
 - M4A (.m4a), AAC in MPEG-4: the same chapters; iPhone: yes; Tested with made samples.
-- In an M4A, M4B, MP4 or MOV file, the Mac converts any sound but AAC, Apple Lossless and MP3 when you add it, and the iPhone converts Opus, AC-3 and Vorbis to AAC.
+- In an M4A, M4B, MP4, or MOV file, both apps convert any sound but AAC, Apple Lossless, and MP3 when you add it (see [What a file holds decides](reads-audiobooks.md#what-a-file-holds-decides)).
 - WAV (.wav, with RF64 and BWF): sound only; iPhone: yes; Tested with made samples.
 - AIFF (.aiff, .aif) and FLAC (.flac): sound only; iPhone: yes; Tested with made samples.
 - AAC stream (.aac) and Apple Lossless (.alac): sound only; iPhone: yes; Basic.

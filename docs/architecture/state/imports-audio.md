@@ -15,18 +15,20 @@ The manifest's stored title and author keep every byte.
 `FileImportService.publishReadableBook` runs `convertImportedAudio(of:in:keepingOriginals:run:)` before reading a staged book (step .convertingImportedAudio).
 ZIPs, folders, files, playlists and feed episodes share this path, with `BookManifestFile.change` updating names.
 ImportAudioConverter.tracksNeedingConversion(in:) (a folder) and needsConversion(among:) (files) choose the tracks, by what each holds.
-Their verdict(for:) takes the extension (convertedExtensions: oggExtensions and coreAudioExtensions) and then AudioContentSniffer.kind(of:), which reads a file's first 64 KB by hand with no Apple audio API.
+Their verdict(for:) takes the extension (convertedExtensions: oggExtensions and coreAudioExtensions), then asks mustBeConverted(_:) ([below](#which-files-apples-frameworks-may-open)), and then AudioContentSniffer.kind(of:), which reads a file's first 64 KB by hand with no Apple audio API.
 Ogg, AC-3 and E-AC-3, CAF, AIFC, AU, Wave64, AMR, 3GPP audio, and MPEG layers I and II convert.
 WAVE (RIFF, RF64, BW64), AIFF, FLAC, MP3, and ADTS AAC are left.
-On the Mac, afinfo decides for MPEG-4, QuickTime and unknown files (`playsAsIs(formatID:fileType:bitsPerSample:)`): AAC, Apple Lossless and MP3 in them stay.
-The iPhone checks MPEG-4 and QuickTime tracks with FFmpeg before tags and converts Opus, AC-3 and Vorbis to AAC.
-So an Ogg file named .m4a, or an MP2 feed episode named .mp3, is converted.
+An MPEG-4, QuickTime, or unknown file goes by its first sound track (`playsAsIs(formatID:fileType:bitsPerSample:)`): AAC, Apple Lossless, and MP3 stay, but for Apple Lossless of 20 bits.
+The Mac asks afinfo what that track holds, and the iPhone reads it from the header (`isConvertedByItsHeader(_:)`).
+The iPhone leaves MP2, which the header doesn't tell from MP3, and every codec that isn't in `codecsConvertedFromMPEG4`.
+So an Ogg file named .m4a, an .m4b of Opus, or an MP2 feed episode named .mp3, is converted.
+Before its tags are read, a source that is only in the cloud is brought here, by reading a byte of it, since nothing can look inside it until then.
 A DAISY talking book's chapters are named from their audio before this conversion (see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)).
 So a book whose audio is converted and never decoded in the app (`AudioFormatExtensions.isNeverDecodedInApp`: Ogg, MP2, AC-3, and the rest of the converted formats but CAF) is not named.
 A CAF book is, and `finishingImport(afterNaming:)` lets its conversion finish after a Cancel that stopped the naming.
 
 ## Reading a source's audio facts
-<!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo, failed Ogg book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
+<!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
 ImportAudioConverter reads a source's facts from OggHeaderReader for Ogg (Vorbis, Opus, or FLAC), and from AudioFileInfo for the rest: afinfo -x -r, run by WatchedProcess.runCapturingOutput, gives the container, codec, channels, sample rate, bit depth, length, and whether it names a channel layout.
 No Apple audio API opens the source in TextMouth's process.
@@ -37,9 +39,23 @@ The target, target(for:bytes:), gives AAC the source's average bit rate (bytes Ã
 It gives Apple Lossless the smallest of 16, 24, or 32 bits that holds the source's samples (appleLosslessBitDepth(forBitsPerSample:): 24 for 17 to 20 bits too, and when the depth is unknown or the samples are floating-point).
 A 20-bit Apple Lossless file is no longer played as it is: playsAsIs(formatID:fileType:bitsPerSample:) converts it, since AVAssetReader cannot read one.
 Arguments from afconvertArguments(from:to:info:target:) never pass -c, since afconvert refuses it for AAC above stereo.
-AudioMediaProbe, AudioEditBase.load, and the transcriber refuse every format the import converts by ImportAudioConverter.isNeverDecodedInApp(_:), a converted extension other than TextMouth's own CAF or a file that begins with OggS (AudioContentSniffer.isOgg(at:)).
-AudioPlaybackService.metadataAsset(for:) asks isConvertedAtImport, by extension alone, since an import reads a source before it converts it.
-OggConversionProgress.markFailed keeps a failed book from being tried again before the next launch (B09).
+
+## Which files Apple's frameworks may open
+<!-- id: apple-frameworks-guard; keys: isNeverDecodedInApp, mustBeConverted, XiphAudio, MPEG4SoundTracks, MPEG4Boxes, Opus, Vorbis, reference movie; src: TextMouth/Parsers/AudioFormatExtensions+Sniffing.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Parsers/MPEG4Boxes.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift -->
+
+No file that holds Ogg, Opus, or Vorbis reaches an Apple framework inside the app, whatever its name, on either app (B06, B88).
+
+- **`isNeverDecodedInApp(_:)`** is what every reader asks right before AVFoundation or AVAudioFile opens a file: the player, AudioMediaProbe, the tag and chapter readers, the audio editor, and the transcriber.
+  It is true for a converted extension but TextMouth's own CAF, for a file that holds such sound, and for one whose bytes can't be read now.
+- **`mustBeConverted(_:)`**, which a conversion goes by, is false for that last kind, since nothing could convert the file either.
+- **`XiphAudio.isIn(_:)`** looks into the file, and answers nil when it can't: the file is only in the cloud, can't be opened, or a read fails.
+  Any other answer is kept until the file changes.
+  It finds Ogg, behind ID3v2 tags too, as AVFoundation does; a container only FFmpeg reads; a CAF that names either codec; and either codec in any sound track of an MPEG-4 or QuickTime file.
+- **`MPEG4SoundTracks`** reads each sound track's codecs from the movie header, a compressed one too, through `MPEG4Boxes`, which steps over the media and looks at 10,000 boxes at most.
+- **What can't be told keeps the frameworks out as well:** a header that is cut off, lies about a box's length, or passes the reader's limits, and a sound track that doesn't say what it holds.
+  So do a CAF that doesn't begin with its `desc` chunk, and a QuickTime reference movie, in whose place AVFoundation plays the file it names.
+  AVFoundation plays no file with a header cut off or lying, measured with AAC, so none that plays is refused for it.
+- **Tests:** `MPEG4SoundTracksTests` and `XiphAudioTests` (TextMouthModuleTests) build such files by hand, and `AudioContentTests` asks the guard and the import.
 
 ## Probing an audio file's duration
 <!-- id: probing-audio-file-duration; keys: audio duration, unplayable audio, AVAssetReader, decode check, header length, hung read, Swift concurrency pool; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioSampleForm.swift -->
@@ -93,6 +109,7 @@ The converted file is written under "`.<UUID>.audio-conversion.m4a`", checked by
 
 Kept originals: with the setting on (ConfigService's keepsOriginalOfConvertedAudio, read by keepsOriginalsOfConvertedAudio(feedLink:), and never for a feed's episode), convertImportedAudio moves each source into the package's hidden .convertedOriginals folder.
 That is in place of removing it (removeSources(of:)).
+The conversion of a book already in the library has a rule of its own (see [A library book's audio converted](imports-audio-temporary-names.md#a-library-books-audio-converted)).
 ImportAudioConverter.keepSources(of:from:inPackage:) keeps each source under its path from the book's folder of tracks, or by its own name for a single file.
 The folder is hidden so that every track scan passes it by and FileImportService.isPackageContentName refuses it; a kept Ogg file is never opened, and BookExportService.convertedOriginalItem copies the files out as Export's Original file.
 ConvertedOriginalWording holds the setting's words.

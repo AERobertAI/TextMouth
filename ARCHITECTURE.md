@@ -70,7 +70,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Audio](docs/architecture/state/imports-audio.md): manifests, conversion, playlists, and Ogg.
   - [Chapters in audio files](docs/architecture/state/imports-audio-chapters.md): lists, markers, cue sheets, and labels.
   - [Audio only FFmpeg reads](docs/architecture/state/imports-audio-ffmpeg.md): the helper, its sandbox, and its limits.
-  - [Temporary names of audio conversions](docs/architecture/state/imports-audio-temporary-names.md): the hidden names, and the final one.
+  - [Library books converted](docs/architecture/state/imports-audio-temporary-names.md): a conversion's hidden files, and its commit.
   - [Documents textutil reads](docs/architecture/state/imports-textutil.md): web archives, SSML, and DTBooks.
   - [Rich text and Word](docs/architecture/state/imports-rtf-and-word.md): the RTF, Word 97-2003, and Word 6 readers.
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.

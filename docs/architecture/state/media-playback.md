@@ -245,16 +245,18 @@ On the iPhone a sound joins the audio session that is there, and never activates
 ## Refusing converted formats in playback
 <!-- id: refusing-converted-formats-playback; keys: Ogg, Vorbis, unplayable, last guard, converted format; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioEditing/AudioEditorPlayer.swift -->
 
-AudioPlaybackService.fileProblem(at:) refuses, as a last guard, every format the import converts (ImportAudioConverter.isNeverDecodedInApp(_:): a converted extension but TextMouth's own CAF, or a file that begins with OggS), and AVAudioEditorPlayer holds no item for a preview of one (B06, FMT09).
+AudioPlaybackService.fileProblem(at:) refuses, as a last guard, every file no Apple framework may open (isNeverDecodedInApp(_:); see [Imports: audio](imports-audio.md#which-files-apples-frameworks-may-open)), and AVAudioEditorPlayer holds no item for a preview of one (B06, FMT09).
 
 ## Metadata probing of audio files
-<!-- id: metadata-probing-audio-files; keys: chapters, duration, probe, AVURLAsset, tags; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/CAFMarkerReader.swift -->
+<!-- id: metadata-probing-audio-files; keys: chapters, duration, probe, AVURLAsset, tags; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/MPEG4Tags.swift -->
 
-AudioPlaybackService.metadataAsset(for:) is the one place the metadata readers (extractChapters(from:), extractFullMetadata(from:), and getDuration(of:)) open an AVURLAsset to probe a file.
-It returns nil for a file of a format the import converts, by extension in any case (ImportAudioConverter.isConvertedAtImport, CAF included, since an import runs these readers on a source before converting it).
+AudioPlaybackService.metadataAsset(for:) is the one place the metadata readers (extractChapters(from:) and extractFullMetadata(from:)) open an AVURLAsset to probe a file.
+It returns nil for a file of a format the import converts, by extension in any case (ImportAudioConverter.isConvertedAtImport, CAF included, since an import runs these readers on a source before converting it), and for one that holds Ogg, Opus, or Vorbis, whatever its name.
 So such audio never reaches AVFoundation's probing in the app's process, where AsyncBridge.waitForResult has only the time limit its caller gives it (audioTagsTimeLimit, audioAnalysisTimeLimit; [Shared helpers: values and wording](../shared-helpers-values.md#asyncbridge)).
 Each reader then answers without AVFoundation.
-For an Ogg file, extractFullMetadata fills the title, artist, album, genre, year, and length from OggHeaderReader (see [Imports: audio](imports-audio.md)), getDuration gives its length, and extractChapters gives none.
+For an Ogg file, extractFullMetadata fills the title, artist, album, genre, year, and length from OggHeaderReader (see [Imports: audio](imports-audio.md)), and extractChapters gives none.
+For an MPEG-4 file that holds Opus or Vorbis, MPEG4Tags reads them from the movie header.
+In every other MPEG-4 file it fills in what AVFoundation leaves empty: iTunes' genre and year, and a QuickTime text in a file of MPEG-4's own brand.
 For a CAF file, extractChapters lists the markers it reads from the file's own bytes (CAFMarkerReader; see [Imports: chapters in audio files](imports-audio-chapters.md)).
 Also, extractChapters reads an M4A, M4B, MP4, M4V, or MOV file's Nero chapter list by hand when AVFoundation finds none (NeroChapterReader).
 Both paths of extractFullMetadata write the length with one helper, durationString(_:): h:mm:ss from an hour on, else m:ss, in the region's digits.

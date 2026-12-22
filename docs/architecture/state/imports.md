@@ -188,7 +188,7 @@ A UTF-16 byte order mark, only whitespace or a leading `<` after an optional UTF
 The NCX is read through withNCX, which hands its document to the navigation and page-list readers the same way.
 The EPUB and DAISY navigation and the PDF outline are walked with explicit stacks, not recursion, and a PDF's outline is taken apart before it is released.
 AudioMediaProbe refuses a length past a year, and a sample rate past maximumCappedSampleRate is refused before a downmix counts it, with the size arithmetic capped by cappedSeconds and cappedSampleRate.
-AudioPlaybackService.metadataAssetOptions(for:) refuses an Ogg file under another extension by its "OggS" bytes (AudioContentSniffer.isOgg(at:)), so no Ogg file reaches AVFoundation's tag readers.
+AudioPlaybackService.metadataAssetOptions(for:) refuses a file that holds Ogg, Opus, or Vorbis under any extension, so none reaches AVFoundation's tag readers.
 
 ## A folder of tracks
 <!-- id: folder-tracks; keys: audiobook folder, folder import, no book error, loose audio files; src: TextMouth/Services/FileImportService.swift -->

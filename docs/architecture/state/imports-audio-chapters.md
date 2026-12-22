@@ -8,7 +8,7 @@ How audio is taken in and converted is in [Imports: audio](imports-audio.md).
 <!-- id: chapters-audio-files; keys: Nero chapters, chpl, M4B, audiobook chapters, moov udta, MP4 box, chapter list; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/NeroChapterReader.swift -->
 
 Chapters: AudioPlaybackService.extractChapters(from:) reads a Nero chapter list by hand when AVFoundation finds no chapter in an M4A, M4B, MP4, M4V, or MOV file (NeroChapterReader.mayHoldChapterList(_:)).
-NeroChapterReader.read(at:) walks the box headers of the file to the chpl atom under moov and udta on a FileHandle, never reading the media, with every size checked and every level capped.
+NeroChapterReader.read(at:) walks the box headers of the file to the chpl atom under moov and udta with MPEG4Boxes, never reading the media, with every size checked and the boxes counted.
 NeroChapterReader.bookChapters(from:fileDuration:) sorts the chapters, drops one at or past the end of the file, and names an untitled one "Chapter N".
 
 ## Chapters in WAVE, AIFF, FLAC, Ogg, and CAF files, and in converted ones
@@ -32,10 +32,10 @@ A file the import converts keeps its chapters through the conversion:
 - SourceInfo.chapters holds them:
   - an Ogg file's CHAPTERnnn and CHAPTERnnnNAME comments (xiph.org's chapter extension), read by OggHeaderReader.chapters(in:) from the file's own bytes, never through Apple's frameworks;
   - a CAF file's markers, read from afinfo's output in its child process (AudioFileInfo.markers);
-  - an MPEG-4 file's own.
+  - an MPEG-4 file's Nero list (`NeroChapterReader.chaptersToKeep(of:)`), its first chapter from the file's start; what only a QuickTime chapter track names is not kept.
 - ImportAudioConverter.keepChapters writes them into the checked .m4a as a chapter track (ChapterTrackWriter, copying the samples as they are, not re-encoding) into a hidden file beside it, checks that file as the conversion was checked, and only then replaces the .m4a.
   A failure of either keeps the .m4a without chapters and logs AUDIO_CHAPTERS_NOT_KEPT with the file's name and an error's domain and code; Stop ends the import, the file as it was.
-- A conversion the library runs on an older book's Ogg files keeps none, so that book's chapters stay as they were.
+- A conversion the library runs on an older book's files keeps none for a file it renames, so that book's chapters stay as they were, and keeps a file's Nero list where the file keeps its name.
 - A file the helper converts keeps its own chapters: FFmpegAudioConverter.convert writes the report's chapter marks with ImportAudioConverter.keepChapters itself (when keepingChapters), so ImportAudioConverter.convert returns before its own call for it.
 
 ## Cue sheets and Audacity label files
