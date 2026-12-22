@@ -84,7 +84,8 @@ struct UnlockBookPanel: View {
     /// A long translation, large text and the keyboard must fit together.
     var body: some View {
         #if os(iOS)
-        ScrollView { panel }
+        // Not a ScrollView, in which the keyboard can freeze the app (B145).
+        PhoneFieldScrollView { panel }
             .scrollDismissesKeyboard(.interactively)
             // iOS keeps a picture of the screen for the app switcher, which
             // must never show a password in plain text. What was typed
