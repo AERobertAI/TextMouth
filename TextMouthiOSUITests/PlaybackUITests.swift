@@ -321,8 +321,9 @@ final class PlaybackUITests: TextMouthUITestCase {
 
     /// Stop At "End of the book" starts the book and reads as the place it
     /// waits for; Cancel Timer in the sheet ends it, and the control leaves
-    /// the reader (FR51). (The End of heading timer at the cover has a test of its own,
-    /// above.)
+    /// the reader (FR51). Restart Sleep Timer's key then starts the same timer
+    /// again, and the book plays, as on the Mac (FR92). (The End of heading
+    /// timer at the cover has a test of its own, above.)
     func testAnEndOfBookTimerNamesItsStopAndCancelEndsIt() throws {
         try requireSound("Setting a sleep timer, which starts the book playing")
         let app = try launchIntoTheReader()
@@ -354,6 +355,16 @@ final class PlaybackUITests: TextMouthUITestCase {
         XCTAssertTrue(
             app.buttons["Sleep Timer"].waitForNonExistence(timeout: Self.patience),
             "The Sleep Timer stayed on the reader after Cancel Timer, reading \"\(value(of: app.buttons["Sleep Timer"]))\""
+        )
+        try pressPauseIfPlaying(app)
+
+        // A key pressed while a screen comes or goes is refused, so the press waits until the reader is still.
+        try waitUntilStill(app)
+        app.typeKey("r", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.buttons["Pause"].appears(within: Self.patience), "Restart Sleep Timer did not play the book:\n\(app.debugDescription)")
+        XCTAssertTrue(
+            value(of: timer).localizedCaseInsensitiveContains("end of the book"),
+            "The timer's value after Restart Sleep Timer: \"\(value(of: timer))\""
         )
         try pressPauseIfPlaying(app)
     }
