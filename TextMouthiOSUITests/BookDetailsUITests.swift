@@ -34,11 +34,12 @@ final class BookDetailsUITests: TextMouthUITestCase {
     }
 
     /// Opens Book Information from the reader, and returns its elements in
-    /// order once the field labeled `label` is among them: the sheet shows
-    /// its title and Cancel while the book's file is read.
+    /// order once the field labeled `label` is there: the sheet shows its
+    /// title and Cancel while the book's file is read.
     private func openBookInformation(holding label: String, in app: XCUIApplication) throws -> [Element] {
         _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        _ = try elementsInOrder(of: app, holding: label)
+        let field = app.descendants(matching: .any)[label].firstMatch
+        XCTAssertTrue(field.appears(within: Self.patience), "No field labeled \"\(label)\":\n\(app.debugDescription)")
         return try elementsOfSheet(titled: "Book Information", in: app)
     }
 }
