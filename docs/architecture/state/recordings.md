@@ -19,7 +19,7 @@ A take being recorded (FR04).
   On the iPhone the recorder is an audio engine's with a 200 MB floor, and a call or a lost microphone pauses the take (see [Recording and the audio editor on the iPhone](../platforms-phone-recording-editing.md)).
   On the Mac, a lost microphone, a disk with less than 512 MB free (minimumFreeDiskSpace), or a failed capture arrives as a RecordingCaptureEvent: the take ends, kept, and the window says why and saves it.
   RecordingWording words everything the window shows and speaks, its buttons' hints naming their keys in force (the keyboard shortcuts, in [Preferences: keyboard shortcuts](preferences-shortcuts.md)).
-  On the Mac, `WindowCloseKey` sends Escape through the window's normal close request, so `windowShouldClose` still asks about a take.
+  On the Mac, `WindowCloseKey` sends Escape through the window's normal close request, so `windowShouldClose` still asks about a take, and keeps Escape from the shortcuts.
   To quit, `AppDelegate` calls `RecordingWindowController.holdQuit` after the data-directory move and before the audio editors.
   While the window holds a take (recording, paused, starting, or unsaved), the quit is cancelled and the window, brought forward, asks its close question (CloseQuestion, CloseAnswer); carryOut does the answer (stopAndSave or discard) before TextMouth asks to quit again.
   A question already on screen answers the quit too, a save that fails keeps TextMouth open, and a start or save under way is waited out (settle).

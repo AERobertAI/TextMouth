@@ -328,6 +328,19 @@ class PercentTests(unittest.TestCase):
         self.assertEqual(catalog.compare_placeholders("Save 5%.", "Ahorra el 5%."), [], "plain text is not a format string")
 
 
+class SpacingTests(unittest.TestCase):
+    """French's no-break spaces (`spacing_problems`)."""
+
+    def test_a_plain_space_beside_a_french_mark_is_a_problem(self):
+        for text in ("Arrêter ?", "Lu ; le suivant", "Vitesse : %@", "Attention !", "« %@\u00a0»", "«\u00a0%@ »"):
+            self.assertEqual(len(catalog.spacing_problems("fr", text)), 1, text)
+        self.assertIn("' ;', ' ?'", catalog.spacing_problems("fr", "Lu ; et vous ? Oui ; non.")[0], "each mark is named once")
+
+    def test_a_no_break_space_is_right_and_no_other_language_has_the_rule(self):
+        self.assertEqual(catalog.spacing_problems("fr", "«\u00a0%@\u00a0»\u00a0: lu\u00a0; c’est fini\u00a0! À 1:02:03\u00a0?"), [])
+        self.assertEqual(catalog.spacing_problems("ru", "« %@ » : ? ;"), [])
+
+
 class PluralCategoryTests(unittest.TestCase):
     """CLDR's plural categories, one test for each family of languages."""
 

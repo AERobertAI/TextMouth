@@ -63,6 +63,14 @@ final class PlaybackPolicyProductionTests: XCTestCase {
         XCTAssertEqual(JumpInputValidator.percent(" 47.5 "), .value(47.5))
     }
 
+    /// Only a plain number is a percent (B94). What Swift would also read as one, "1e2" as 100, is refused as typed.
+    func testPercentValidationRefusesOtherWaysToWriteANumber() {
+        for typed in ["1e2", "5E1", "0x32", "inf", "nan", "infinity", "1-5", "."] {
+            XCTAssertEqual(JumpInputValidator.percent(typed), .error(JumpInputValidator.notANumber(typed)), typed)
+        }
+        XCTAssertEqual(JumpInputValidator.percent("+5"), .value(5))
+    }
+
     /// One percent sign before or after the number reads as people write a percent, with their region's mark and
     /// spacing ("12,5 %" in Germany, Turkish "%12,5", "١٢٫٥٪" in Egypt); a sign in the middle, or a second one, is no
     /// number, and the refusal quotes what was typed.

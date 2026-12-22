@@ -7,7 +7,7 @@ import unittest
 
 from scan_case import REPO, TreeCase, run_main, scan_snippet
 
-from swiftscan import ratchet
+from swiftscan import ratchet, scanner
 
 # A wording file with two unlocalized literals, and the same file with three and with one.
 TWO = 'enum PauseWording {\n    static var one: String { "First sentence of text" }\n    static var two: String { "Second sentence of text" }\n}\n'
@@ -144,6 +144,37 @@ class LintTests(TreeCase):
         status, _out, err = self.lint("--renamed", "A", "B")
         self.assertEqual(status, 2)
         self.assertIn("--renamed goes with --update-baseline", err)
+
+
+class WaitingMarkTests(TreeCase):
+    """A mark that waits for something is refused: 18 of them outlived what they waited for (B150)."""
+
+    def waits(self, line: str) -> bool:
+        """Whether the rule finds a mark that waits on the second line of a file, which is `line`."""
+        found = scanner.waiting_marks({"A.swift": f"import Foundation\n{line}\nlet last = 1\n"})
+        self.assertLessEqual({(path, number) for path, number, _mark in found}, {("A.swift", 2)})
+        return bool(found)
+
+    def test_a_mark_that_says_until_waits_beside_a_literal_or_without_one(self) -> None:
+        for line in ('let work = "the audio conversion" // l10n: no (English until that area converts)',
+                     'let work = "the audio conversion" // l10n: no, until the sentences convert',
+                     "let reason = stop.words // l10n: no (Until the watchdog's area converts)"):
+            self.assertTrue(self.waits(line), line)
+
+    def test_a_lasting_reason_and_until_elsewhere_do_not(self) -> None:
+        for line in ('let work = "the audio conversion" // l10n: no', 'let work = "working" // l10n: no (debug log text)',
+                     'let name = "Untilted" // l10n: no (the untilted name)', 'let text = "until you quit" // l10n: no (debug log)',
+                     'let key = "pause.button" // Kept until the app quits.'):
+            self.assertFalse(self.waits(line), line)
+
+    def test_the_lint_fails_with_the_marks_line_and_what_to_do_whatever_the_baseline(self) -> None:
+        self.write("Models/PauseWording.swift", 'enum PauseWording {\n    static let one = "pausing" // l10n: no (until it converts)\n}\n')
+        self.assertEqual(self.lint("--rebuild-baseline")[0], 0)
+        for option in ((), ("--update-baseline",)):
+            status, out, _err = self.lint(*option)
+            self.assertEqual(status, 1)
+            self.assertIn("TextMouth/Models/PauseWording.swift:2: waiting-mark // l10n: no (until it converts)", out)
+            self.assertIn("localize the text now", out)
 
 
 class BaselineFileTests(TreeCase):

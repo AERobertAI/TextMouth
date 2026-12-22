@@ -168,6 +168,10 @@ package struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
         self.isPrintOnly = isPrintOnly
     }
 
+    /// Whether this is a table of contracted British braille, which is read
+    /// back with another code's table (`BritishBraille`).
+    package var isContractedBritish: Bool { system == "bauk" && contraction == .full }
+
     /// This table under the stored value `id`: what a platform answers when asked for a value it reads with another source's
     /// table of the same file name (FR40), so the value it was asked for is the value it keeps and stores.
     package func withID(_ id: String) -> BrailleTable {
@@ -829,8 +833,10 @@ package enum BrailleTableCatalog {
     /// The liblouis version this platform reads `table`, a stored value, with, when a book must keep it, and whether a book
     /// does. `guarded` is false for a table of every pack (nothing to compare), and for a value this platform refuses. The
     /// version is this Mac's (VoiceOver's, nil when it names none) for a table read from this Mac's folder, and TextMouth's
-    /// own for any other table the iPhone reads, `mac:` values included (FR40).
+    /// own for any other table the iPhone reads, `mac:` values included (FR40). Contracted British braille is read with a
+    /// table of every pack, EBAE's (`BritishBraille`), so its books keep none, whoever's table they name.
     package static func liblouisVersionRead(forTable table: String) -> (guarded: Bool, version: String?) {
+        if Self.table(withID: table)?.isContractedBritish == true { return (false, nil) }
         if readsFromMacFolder(table) { return (true, currentMacLiblouisVersion()) }
         #if os(iOS)
         // A Mac's value, whatever its table, was read with a Mac's liblouis; a bare value is guarded unless both apps carry it.

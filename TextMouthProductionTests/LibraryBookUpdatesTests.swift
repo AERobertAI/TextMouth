@@ -257,6 +257,7 @@ final class LibraryBookUpdatesTests: XCTestCase {
                 case .textReplaced: return "text replaced"
                 case .transcriptReplaced: return "transcript replaced"
                 case .tracksRearranged: return "tracks rearranged"
+                case .ownPlaybackRemoved: return "own playback removed"
                 }
             }
         }

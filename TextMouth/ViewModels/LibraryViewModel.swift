@@ -324,10 +324,14 @@ final class LibraryViewModel: ObservableObject {
     /// the question about its folder settles.
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
-    /// On the iPhone, later selections keep their own destinations and
-    /// continuations. The archive question already on screen finishes first.
-    /// Always empty on the Mac (`askForPasswords(of:proceed:)`).
+    /// The selections with protected books that were added while a question
+    /// of the password sheet was up, in order (`askForPasswords(of:proceed:)`).
+    /// Each keeps its own destination and continuation.
     var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
+
+    /// The books whose readers an import opens once the Mac asks for no
+    /// password, in order (`openReader(afterImportOf:)`).
+    var waitingReaders: [UUID] = []
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -455,6 +459,12 @@ final class LibraryViewModel: ObservableObject {
     /// (`refreshOutdatedMetadata(access:then:)`); a second is refused
     /// meanwhile.
     var isRefreshingMetadata = false
+    /// Hears of each change of the Spreadsheets switch (FR58,
+    /// `observeColumnNamesSwitch()`).
+    var columnNamesObserver: PreferenceObserver?
+    /// The library's spreadsheets being read again as the switch says, while
+    /// they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
+    var columnNamesPass: Task<Void, Never>?
     /// Finished books' analysis summaries, on their way to `library`
     /// together: in one change and one save at most every half second, at
     /// the end of each pass, and at quit (TODO PERF12).
@@ -564,6 +574,10 @@ final class LibraryViewModel: ObservableObject {
     /// folders (FR11): the app's (`FeedCenter.shared`) while nil, or the one
     /// a test starts in this library, as `FeedTestWorld` does (`feeds`).
     var feedEngine: FeedCenter?
+    /// Which feeds, folders, and reading list have a voice, speed, and pitch
+    /// of their own (FR23), for the readers, the rows, and the exports. Made
+    /// when first asked for, once a test has given its feed engine.
+    private(set) lazy var playbackScopes = PlaybackScopes(library: self)
     /// Each feed's rows by item, and the library's books by ID, worked out
     /// once for each change of the library (FR11, branch A2): what the feed
     /// engine's counts and states find rows through
@@ -683,6 +697,8 @@ final class LibraryViewModel: ObservableObject {
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
         observeDownloadProgressRequests()
+        // The library's spreadsheets follow the Spreadsheets switch (FR58).
+        observeColumnNamesSwitch()
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -721,7 +737,11 @@ final class LibraryViewModel: ObservableObject {
     /// move holding the preparation back while it lasts. `preparation` is
     /// the app's unless a test gives its own; the app's prepares nothing in
     /// a process hosting tests.
+    ///
+    /// The spreadsheets the switch of FR58 has still to change are read again
+    /// now too: one turned while TextMouth was closed, or what a quit left.
     func startupMaintenanceDidEnd(preparation: LibrarySearchPreparation = .shared) {
+        followColumnNamesSwitch(atLaunch: true)
         preparation.libraryIsReady(
             books: { [weak self] in
                 self.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
@@ -814,13 +834,14 @@ final class LibraryViewModel: ObservableObject {
 
     @Published private(set) var phoneImportSheet: ImportSheet?
 
-    /// On Mac each presenter manages its own window.
+    /// On the Mac the sheets of each Library window take turns by themselves
+    /// (`LibraryWindowSheets`).
     func mayPresentImportSheet(_ sheet: ImportSheet) -> Bool {
         !Self.alertAndQuestionsTakeTurns || phoneImportSheet == sheet
     }
 
     /// Both the password prompt and the archive question use one sheet.
-    private var needsPasswordSheet: Bool {
+    var needsPasswordSheet: Bool {
         importPasswordRequest != nil || collectionQuestion != nil
     }
 
@@ -956,16 +977,22 @@ final class LibraryViewModel: ObservableObject {
     // MARK: - What Imports Have Left to Tell
 
     /// Whether what imports have to tell must wait: for what they told before
-    /// to be said, for the listener to come back to TextMouth, or for the
-    /// question or the alert where they are to be gone. As one comes up or
-    /// goes VoiceOver moves, which cuts off words, and words would cut off
-    /// what it reads there.
+    /// to be said, for the listener to come back to TextMouth, for the book
+    /// playing to stop, or for the question or the alert where they are to be
+    /// gone. As one comes up or goes VoiceOver moves, which cuts off words,
+    /// and words would cut off what it reads there.
     private var wordsWait: Bool {
         sayingImport != nil || importsAreCovered
     }
 
     /// Check this again before each post, including after another result.
+    ///
+    /// Nothing is said over a book or a recording on the iPhone (B99), and
+    /// what came up then was dropped: a listener who had locked the phone with
+    /// a book playing, and came back to it, never heard that the naming of a
+    /// talking book's chapters had stopped (FU52). It waits for the pause.
     private var importsAreCovered: Bool {
+        guard !importResults.audioIsBusy else { return true }
         switch listenerPlace() {
         case .away: return true
         case .library: return isImportAsking || isAlertUp

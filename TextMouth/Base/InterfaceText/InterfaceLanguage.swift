@@ -38,7 +38,7 @@ package enum InterfaceLanguage {
     /// The region a scope's language writes numbers and dates for, in place of the United States: bound by tests that
     /// check a region's own decimal mark or digits ("1,2" in Germany, "١٫٢" in Egypt), always with a `scopedLanguage`
     /// (`withScope(language:region:_:)`). A scope's locale (`locale(forScope:)`) is all that reads it.
-    @TaskLocal package static var scopedRegion: String? = nil
+    @TaskLocal private static var scopedRegion: String? = nil
 
     /// Runs `body` in `language` with its numbers and dates written for `region` (`scopedLanguage`, `scopedRegion`),
     /// as a person with that language and region sees them: `withScope(language: "es", region: "MX") { ... }`.

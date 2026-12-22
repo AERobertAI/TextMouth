@@ -174,6 +174,14 @@ struct SyncRowMerge: Equatable {
         var bookIDs: Set<UUID> = []
         /// Where the folders went, which the sort choices follow; nil when the library's own stay as they are.
         var sortPaths: FolderSortPaths?
+
+        /// Whether a folder, its sort choice, or a book's folder changes from `current`'s, which takes a transition of
+        /// the library: it looks through the library's folders on disk, on the main thread. A folder's own voice and
+        /// speed (FR23) take none, and go in with the rows (`make`).
+        func needTransition(from current: Library) -> Bool {
+            !bookIDs.isEmpty || library.folderSortSettings != current.folderSortSettings
+                || !library.folders.elementsEqual(current.folders) { $0.id == $1.id && $0.fullPath == $1.fullPath }
+        }
     }
 
     /// Works out what the merge's folders do to `current`, the library now, purely. No book is left in a folder that
@@ -294,11 +302,12 @@ extension LibraryViewModel: SyncLibraryHost {
     /// Whether the book `id` is busy now, so a removal waits: open in a
     /// reader (the synchronous truth, not the published set that follows a
     /// turn later), its audio being edited, being edited with Edit Text, in
-    /// use by a feed rule, being exported or transcribed, being fetched, or
-    /// having its download taken off this device (`booksBeingFreed`).
+    /// use by a feed rule, being exported or transcribed, being fetched,
+    /// having its download taken off this device (`booksBeingFreed`), or
+    /// having its audio converted (`oggConversion`).
     func isBookBusyForSync(_ id: UUID) -> Bool {
         if isBookOpenNow(id) || audioEditActivity.isInUse(id) || feedBooksInUse.contains(id) { return true }
-        if booksBeingFreed.contains(id) { return true }
+        if booksBeingFreed.contains(id) || oggConversion.isConverting(id) { return true }
         if case .downloading? = BookCloudStates.shared.state(of: id) { return true }
         return false
     }
@@ -464,7 +473,7 @@ extension LibraryViewModel: SyncLibraryHost {
     /// merge waits.
     private func applyFolderChanges(of application: SyncApplication, start: Library, added: [Book]) async -> Bool {
         let moves = SyncRowMerge.folderMoves(applying: application, start: start, current: library, added: added)
-        guard moves.library != library else { return true }
+        guard moves.needTransition(from: library) else { return true }
         do {
             try await performLibraryTransition(moves.library, affectedBookIDs: moves.bookIDs, sortPaths: moves.sortPaths)
             return true
@@ -516,21 +525,32 @@ extension LibraryViewModel: SyncLibraryHost {
     /// nobody asks for, follows the unasked rule instead
     /// (`SyncActivity.allowsUnaskedDownloads`).
     ///
-    /// Each placeholder's state is recorded as In Cloud first, so the rows
+    /// Each book whose files are away is recorded as In Cloud first
+    /// (`SyncPlaceholder.filesAreAway`, as the storage answers), so the rows
     /// say so and the kept books' downloads find them: the cloud refresher
-    /// runs only while a Mac Library window is open, so a sync does this
-    /// itself (section 16).
+    /// reads no book of a library that is not in the cloud, so a sync does
+    /// this itself (section 16). One whose files are back with no download,
+    /// as a file put back from the Trash is, stops saying so. One whose files
+    /// someone deleted stays in the cloud, as after Remove Download
+    /// (`LibraryCloudCommands.leaveInCloud(_:)`).
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) {
         KeptBooks.shared.setSyncedBooks(keptBookIDs)
         let books = library.books
+        let states = BookCloudStates.shared
+        // The rows that say In Cloud before the look: a book that Remove Download frees during it isn't among them. The
+        // refresher answers for a library in a cloud folder.
+        let saidInCloud = Set(states.isCloudLibrary ? [] : books.map(\.id).filter { states.state(of: $0) == .inCloud })
         Task { @MainActor in
             // Looking for pointers is file work, so it is off the main thread.
-            let placeholders = await OffMainWork.run {
-                books.filter {
-                    SyncPlaceholder.isPlaceholder(package: $0.tmbDirectory, contentFile: $0.bookFileURL)
-                }.map(\.id)
+            let (away, deleted) = await OffMainWork.run {
+                let away = books.filter { SyncPlaceholder.filesAreAway($0.tmbDirectory) }
+                let deleted = away.filter { StoreFetch.wereFilesDeleted(in: $0.tmbDirectory) }
+                return (away.map(\.id), deleted.map { (id: $0.id, arrived: SyncPlaceholder.arrivedAt($0.tmbDirectory) ?? .distantPast) })
             }
-            Self.recordInCloud(placeholders)
+            Self.recordInCloud(away)
+            // Before the downloads below, which would bring them back.
+            cloudCommands.leaveInCloud(deleted)
+            for id in saidInCloud.subtracting(away) where states.state(of: id) == .inCloud { states.record(.local, for: id) }
             if mayDownload {
                 cloudCommands.downloadEvictedKeptBooks(in: self, afterSync: true)
                 // Under "All books" every book this device lacks downloads, never removing one (FR45).
@@ -620,6 +640,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 if let words = content.totalWordCount { row.totalWordCount = words }
                 if let duration = content.audioDuration { row.audioDuration = duration }
                 if let path { row.filePath = path }
+                // Read from the old file, it would make another edition a copy in Find Duplicate Books, which reads the
+                // new file's once the row has none.
+                row.epubISBN = nil
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
@@ -631,12 +654,13 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   its file is.
     /// - A book read here is read again with the value, as Book Information's own choice reads it
     ///   (`readTextAgain`), quietly: its places move with the text, a reader that has it open shows the
-    ///   new text, and text TextMouth did not write is kept beside the new one. While its file is not on
+    ///   new text, and text TextMouth did not write is kept beside the new one, or, in a spreadsheet,
+    ///   stays the book's text (`TextRereadChoice.leavesEditedText(of:)`). While its file is not on
     ///   this device (its download freed), the value waits for the file, as Book Information's choice
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
-    /// - A book in use, or one whose text can't be rewritten now, waits for the next sync.
+    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
         if book.recordsNoReadingHere {
@@ -654,8 +678,8 @@ extension LibraryViewModel: SyncLibraryHost {
             !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
         }
         guard fileIsHere else { return .waits }
-        if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
-        switch await readTextAgain(bookID: book.id, choosing: choice, fromAnotherDevice: true) {
+        guard isFreeForEditedText(book) else { return .waits }
+        switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true) {
         case .success:
             return .landed
         case .failure(let reason):
@@ -740,7 +764,7 @@ extension LibraryViewModel: SyncLibraryHost {
         !isBookBusyForSync(book.id) && !textEditSessions.isEditing(book.id) && textEncodingChangeRefusal(of: book) == nil
     }
 
-    /// Records the books `ids`, placeholders, as In Cloud in the shared
+    /// Records the books `ids`, whose files are away, as In Cloud in the shared
     /// states, but never over a download under way, which owns its book's state.
     static func recordInCloud(_ ids: [UUID], in states: BookCloudStates = .shared) {
         for id in ids {

@@ -53,17 +53,17 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         text: String,
         to library: LibraryViewModel
     ) throws {
-        let hub = requestScreen()
+        let hub = requestScreen(for: library)
         waitForMainQueueTurn()
         try fillIn(hub, title: title, author: author, text: text, to: library)
     }
 
-    /// Asks for New from Text…'s screen, which opens on the main queue's next turn.
+    /// Asks for New from Text…'s screen in `library`, which opens on the main queue's next turn.
     @MainActor
-    private func requestScreen() -> PhoneNewFromTextHub {
+    private func requestScreen(for library: LibraryViewModel) -> PhoneNewFromTextHub {
         let hub = PhoneNewFromTextHub()
         hub.request(folderPath: folderPath, addsToReadingList: false)
-        hub.showRequested()
+        hub.showRequested(in: library)
         return hub
     }
 
@@ -106,7 +106,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
     @MainActor
     func testPutBackRoundTripKeepsEachVersionOnce() async throws {
         let library = emptyLibrary()
-        let hub = requestScreen()
+        let hub = requestScreen(for: library)
         await waitForMainQueueTurnAsync()
         try fillIn(hub, title: "Notices", text: "The meeting starts at ten.", to: library)
         let added = await eventually(timeout: Self.patience) { library.library.books.count == 1 }

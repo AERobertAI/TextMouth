@@ -693,14 +693,6 @@ int tmff_open_regular_file(const char *path) {
     return -1;
 }
 
-int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *convert) {
-    (void)descriptor;
-    (void)check;
-    (void)context;
-    (void)convert;
-    return TMFF_EXIT_USAGE;
-}
-
 tmff_session *tmff_session_open(int descriptor, const char *demuxer, tmff_session_mode mode, int *status) {
     return tmff_session_open_checked(descriptor, demuxer, mode, NULL, NULL, status);
 }
@@ -1473,7 +1465,9 @@ def main(argv):
             say(f"modules: {', '.join(module.name for module in modules)}")
         sdk = run(["xcrun", "--sdk", "iphoneos" if args.platform == "ios" else "macosx", "--show-sdk-path"]).stdout.strip()
         scratch = work / "spm"
-        command = ["swift", "build", "--sdk", sdk, "-j", str(args.jobs), "--scratch-path", str(scratch)]
+        # No index: nothing reads it here, it takes 270 MB for the two apps, and a census fails with it (one whole-module
+        # job: "index output filenames do not match input source files").
+        command = ["swift", "build", "--sdk", sdk, "-j", str(args.jobs), "--scratch-path", str(scratch), "--disable-index-store"]
         if args.platform == "ios":
             command += ["--triple", f"arm64-apple-ios{args.ios_target}"]
         # One build command for each test target (see test_targets), or the one plain build.
@@ -1485,10 +1479,7 @@ def main(argv):
             # compiles it and the app it needs and links its test bundle (the "<target>-product" step), so a bundle that
             # does not link fails its build (TL52). The iPhone's two bundles are two builds, one after the other, so that
             # an error in the first does not hide the second's.
-            # A census adds --disable-index-store: indexing fails with one whole-module job ("index output filenames do not
-            # match input source files").
-            extra = ["--disable-index-store"] if tests == "census" else []
-            commands = [command + ["--target", name, *extra] for name in test_targets(test_kind(tests), src)]
+            commands = [command + ["--target", name] for name in test_targets(test_kind(tests), src)]
 
         retries = []
 

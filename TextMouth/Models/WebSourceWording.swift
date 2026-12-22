@@ -100,7 +100,7 @@ enum WebSourceWording {
             // Translators: Why a web address could not be added or reloaded: the device's storage lacks room, and the file's size is unknown.
             return InterfaceText.line("webSource.noRoomUnknownSize", "There isn't enough free storage for this file.")
         }
-        let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let size = bytes.interfaceFileSize()
         // Translators: Why a web address could not be added: the device's storage lacks room. %@ is the file's size with its unit, such as 61 MB.
         return InterfaceText.line("webSource.noRoom", "There isn't enough free storage for this file (\(size)).")
     }

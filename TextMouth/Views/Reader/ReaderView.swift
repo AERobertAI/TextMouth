@@ -193,28 +193,25 @@ struct ReaderView: View {
     }
 
     /// The speed in force, at the toolbar's end: an audiobook's speed, or a
-    /// text book's words per minute, in the accent color while the book has
-    /// a speed of its own.
-    @ViewBuilder
+    /// text book's words per minute, in the accent color while the book, or a
+    /// place around it, has a speed of its own.
     private var speedCaption: some View {
-        if viewModel.isAudioBook {
-            // Shared formatter: "1.25x" on screen, "1.25 times speed" spoken.
-            Text(AudioSpeed.visibleLabel(for: viewModel.audioSpeed))
-                .font(.caption)
-                .foregroundColor(speedCaptionColor)
-                .accessibilityLabel(AudioSpeed.spokenLabel(for: viewModel.audioSpeed))
-        } else {
-            Text(ReaderViewWording.wpmCaption(Int(viewModel.speechService.wordsPerMinute)))
-                .font(.caption)
-                .foregroundColor(speedCaptionColor)
-                .accessibilityLabel(ReaderViewWording.wpmSpoken(Int(viewModel.speechService.wordsPerMinute), bookSpecific: viewModel.book.localWPM != nil))
-        }
+        // Shared formatter: "1.25x" on screen, "1.25 times speed" spoken.
+        Text(viewModel.isAudioBook
+            ? AudioSpeed.visibleLabel(for: viewModel.audioSpeed)
+            : ReaderViewWording.wpmCaption(Int(viewModel.speechService.wordsPerMinute)))
+            .font(.caption)
+            .foregroundColor(viewModel.book.localWPM != nil || viewModel.speedPlace != nil ? .accentColor : .secondary)
+            .accessibilityLabel(Self.spokenSpeed(of: viewModel))
     }
 
-    /// The speed caption's color: the accent color while the book has a
-    /// speed of its own, and otherwise the secondary color.
-    private var speedCaptionColor: Color {
-        viewModel.book.localWPM != nil ? .accentColor : .secondary
+    /// What VoiceOver says for the speed in force, naming the feed, folder,
+    /// or list whose own speed it is (FR23).
+    static func spokenSpeed(of reader: ReaderViewModel) -> String {
+        let speed = reader.isAudioBook
+            ? AudioSpeed.spokenLabel(for: reader.audioSpeed)
+            : ReaderViewWording.wpmSpoken(Int(reader.speechService.wordsPerMinute), bookSpecific: reader.book.localWPM != nil)
+        return reader.speedPlace.map { PlaybackScopeWording.value(speed, setBy: $0) } ?? speed
     }
 
     /// SF Symbol for the toolbar button that opens per-book settings. An
@@ -1055,6 +1052,8 @@ struct BookVoicePickerView: View {
         let endOfBookBehavior: EndOfBookBehavior
         let hasLocalEndOfBookBehavior: Bool
         let hasLocalSettings: Bool
+        /// The places around the book with settings of their own (FR23).
+        let playbackLayers: [PlaybackLayer]
 
         /// What `reader` shows the sheet now.
         @MainActor
@@ -1071,6 +1070,7 @@ struct BookVoicePickerView: View {
             endOfBookBehavior = reader.effectiveEndOfBookBehavior
             hasLocalEndOfBookBehavior = reader.book.localEndOfBookBehavior != nil
             hasLocalSettings = reader.hasLocalSettings
+            playbackLayers = reader.playbackLayers
         }
     }
 
@@ -1100,11 +1100,16 @@ struct BookVoicePickerView: View {
     var body: some View {
         let _ = ViewBodyCounter.record("BookVoicePickerView")
         VStack(spacing: 16) {
-            Text(BookSettingsWording.heading(isAudioBook: viewModel.isAudioBook))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(BookSettingsWording.heading(
+                isAudioBook: viewModel.isAudioBook, isForThisBook: viewModel.playbackOwner == nil
+            ))
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
 
             Form {
+                if !viewModel.playbackLayers.isEmpty {
+                    ownSettingsSection
+                }
                 if viewModel.isAudioBook {
                     // Audio settings use multipliers throughout; the TTS
                     // voice, WPM, and pitch controls would otherwise write
@@ -1248,7 +1253,9 @@ struct BookVoicePickerView: View {
                     .accessibilityLabel(BookSettingsWording.saveLabel(isAudioBook: viewModel.isAudioBook))
                     .accessibilityHint(BookSettingsWording.saveHint(isAudioBook: viewModel.isAudioBook))
 
-                    if viewModel.hasLocalSettings {
+                    // Where a place around the book has settings of its
+                    // own, turning the switch above off is the reset (FR23).
+                    if viewModel.hasLocalSettings, viewModel.playbackLayers.isEmpty {
                         // An audiobook's reset names the global audio speed
                         // and pitch it goes to.
                         let audioDefault = shown.value.defaultAudioSpeed
@@ -1273,7 +1280,9 @@ struct BookVoicePickerView: View {
                 .keyboardShortcut(.escape, modifiers: [])
         }
         .padding()
-        .frame(width: 450, height: 600)
+        // Its form does not scroll, so the section about whose settings
+        // these are comes with the room it takes (FR23).
+        .frame(width: 450, height: viewModel.playbackLayers.isEmpty ? 600 : 660)
         .navigationTitle(BookSettingsWording.title(isAudioBook: viewModel.isAudioBook, bookTitle: viewModel.book.title))
         .onAppear {
             // Default to the current voice's language
@@ -1282,6 +1291,26 @@ struct BookVoicePickerView: View {
             }
             // Should the sheet come before the first Library window.
             voiceCatalog.loadIfNeeded()
+        }
+    }
+
+    /// Whose settings the controls below change, and the switch that lets
+    /// this book keep its own (FR23): the first things in the sheet, so a
+    /// listener hears them before changing anything. Shown while the book's
+    /// feed, its folder, or the Reading List has settings of its own.
+    private var ownSettingsSection: some View {
+        let label = PlaybackScopeWording.ownSwitch(nil, PlaybackKind(of: viewModel.book))
+        let hint = PlaybackScopeWording.ownHint(nil)
+        return Section {
+            Text(PlaybackScopeWording.changesAreFor(viewModel.playbackOwner))
+            Toggle(label, isOn: Binding(
+                get: { viewModel.keepsOwnPlayback },
+                set: { viewModel.keepsOwnPlayback = $0 }
+            ))
+            .checkboxToggleStyle()
+            .help(hint)
+            .accessibilityLabel(label)
+            .accessibilityHint(hint)
         }
     }
 
@@ -1438,10 +1467,13 @@ enum BookSettingsWording {
             : InterfaceText.line("bookSettings.buttonLabel", "Change voice for this book")
     }
 
-    /// The heading at the top of the sheet: "Audio Settings for This Book".
-    static func heading(isAudioBook: Bool) -> String {
+    /// The heading at the top of the sheet: "Audio Settings for This Book",
+    /// or "Audio Settings" alone while what is changed there is not this
+    /// book's but that of its feed, its folder, or the Reading List (FR23).
+    static func heading(isAudioBook: Bool, isForThisBook: Bool = true) -> String {
+        guard isForThisBook else { return sheetName(isAudioBook: isAudioBook) }
         // Translators: Heading at the top of the reader's sheet for a book's own settings. %@ is the sheet's name, "Audio Settings" or "Voice & Speed".
-        InterfaceText.line("bookSettings.heading", "\(sheetName(isAudioBook: isAudioBook)) for This Book")
+        return InterfaceText.line("bookSettings.heading", "\(sheetName(isAudioBook: isAudioBook)) for This Book")
     }
 
     /// The sheet's title, naming the book: "Audio Settings: " and the title.
@@ -2076,9 +2108,10 @@ enum ReaderViewWording {
 
     // MARK: Status row
 
-    /// What VoiceOver says for the percent button: "29% through the book".
+    /// What VoiceOver says for the percent button, "22.9% through the book",
+    /// and the full Where Am I? summary, "30 percent through the book".
     static func throughTheBook(percent: String) -> String {
-        // Translators: What VoiceOver says for the reader's percent button. %@ is the percent, such as 22.9%.
+        // Translators: What VoiceOver says for the reader's percent button, and part of the full Where Am I? summary. %@ is the percent, such as 22.9%, or in words, such as 30 percent.
         InterfaceText.line("readerView.throughTheBook", "\(percent) through the book")
     }
     /// The percent button's hint while no panel is open.

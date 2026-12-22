@@ -625,8 +625,7 @@ final class ArchiveImportBoundsTests: XCTestCase {
     }
 
     /// A DAISY audio file whose recorded size lies fails the import, named
-    /// in the DAISY damage sentence, although the converter carries on past
-    /// an audio file it cannot copy.
+    /// in the DAISY damage sentence.
     func testDAISYAudioFileLyingAboutItsSizeFailsTheImport() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings", compression: .deflate)
         try setRecordedSize(of: "part1.wav", in: book.archive, to: 10)
@@ -638,6 +637,33 @@ final class ArchiveImportBoundsTests: XCTestCase {
                 + "\(ArchiveFigures.size(10)) the archive records for it. Get a fresh copy of the book, then import it again."
         ) {
             _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        }
+    }
+
+    /// A DAISY audio file that is damaged inside a sound archive refuses the
+    /// book, named in the DAISY damage sentence: one whose compressed data
+    /// will not inflate, and one stored as it is whose bytes are not those the
+    /// archive was given. The second unpacks without an error, so such a book
+    /// was added without a word, to play as noise from there on (B86).
+    func testDAISYAudioBookWithADamagedTrackIsRefusedNamingIt() throws {
+        let damages: [(compression: CompressionMethod, reason: String, spoil: (URL) throws -> Void)] = [
+            (.deflate, "its compressed data could not be decoded", { try damageData(of: "part1.wav", in: $0) }),
+            (.none, "its contents do not match the checksum stored with them", {
+                try setRecordedChecksum(of: "part1.wav", in: $0, to: 1)
+            })
+        ]
+        for damage in damages {
+            let book = try makeDAISYAudioBook("Harbor Soundings", compression: damage.compression)
+            try damage.spoil(book.archive)
+
+            assertImportFails(
+                book.archive,
+                at: .convertingAudio,
+                because: "The file “part1.wav” in this book is damaged or incomplete: \(damage.reason). "
+                    + "Get a fresh copy of the book, then import it again."
+            ) {
+                _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+            }
         }
     }
 
@@ -655,6 +681,27 @@ final class ArchiveImportBoundsTests: XCTestCase {
                 + "be read. Get a fresh copy of the book, then import it again."
         ) {
             _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        }
+    }
+
+    /// A DAISY book kept as loose files, one of them larger than TextMouth
+    /// reads from one file, is refused naming that file before anything is
+    /// copied, as the same book in an archive is (B86).
+    func testALooseDAISYBookWithAFilePastTheLimitIsRefusedNamingIt() throws {
+        let files = DAISYPackageFixtures.navigationBook
+        let book = try DAISYPackageFixtures.writeFolder(files, named: "Rope Splicing", in: sources)
+        let limit = Int64(files["ncc.html", default: ""].utf8.count) - 1
+
+        assertImportFails(
+            book,
+            at: .readingSource,
+            because: "The file “ncc.html” in this book is damaged or incomplete: it holds more than "
+                + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
+                + "Get a fresh copy of the book, then import it again."
+        ) {
+            _ = try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: limit, text: limit)) {
+                try FileImportService.importFileWithReport(from: book, toFolder: folderPath)
+            }
         }
     }
 

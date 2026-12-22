@@ -70,7 +70,7 @@ package enum BookParser {
                 markdown: text, title: url.deletingPathExtension().lastPathComponent,
                 usesTableCommas: TableExtraction.current != nil
             )
-        case .webVTT, .subRip:
+        case .webVTT, .subRip, .lrc, .ttml:
             let caption = try TimedTextReader.bookMarkdown(at: url, format: format, policy: encodingPolicy)
             let parsed = try MarkdownDocParser.parse(markdown: caption.markdown, title: url.deletingPathExtension().lastPathComponent)
             return DocumentContent(
@@ -105,6 +105,9 @@ package enum BookParser {
         case .kfx:
             // A DRM-free Kindle KFX book, read by TextMouth's own reader (FMT52).
             return try KFXParser.parse(url: url)
+        case .fictionBook:
+            // A FictionBook, read by TextMouth's own reader (FMT26).
+            return try FictionBookParser.parse(url: url)
         case .spreadsheet:
             // An Excel workbook or an OpenDocument spreadsheet, read by
             // TextMouth's own readers (FMT35, FMT36).

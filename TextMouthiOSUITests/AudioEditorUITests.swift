@@ -208,10 +208,10 @@ final class AudioEditorUITests: TextMouthUITestCase {
 
     // MARK: - The Sheets
 
-    /// Go to Time… opens the Mac's question as a phone's sheet, with its heading, its field, and its buttons, which
-    /// fits the phone's width (the audit finds nothing cut, and every element described), and Cancel returns to the
-    /// editor. The sheet is the Mac's own view, so its buttons are the system's size and tint: its contrast, hit
-    /// regions, and Dynamic Type are not audited here.
+    /// Go to Time… opens the Mac's question as a phone's sheet, with its heading, its field in view above the keyboard,
+    /// and its buttons, which fits the phone's width (the audit finds nothing cut, and every element described), and
+    /// Cancel returns to the editor. The sheet is the Mac's own view, so its buttons are the system's size and tint: its
+    /// contrast, hit regions, and Dynamic Type are not audited here.
     func testGoToTimeOpensItsSheet() throws {
         let app = try launchIntoTheEditor()
 
@@ -219,11 +219,32 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(app.textFields["Time"].waitForExistence(timeout: Self.patience), "Go to Time… opened no field:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
         assertOrder(["Go to Time", "Time", "Cancel", "Go"], in: elements)
+        try assertShowsAboveTheKeyboard(app.textFields["Time"], in: app)
         try audit(app, screen: "Audio editor, Go to Time", types: [.textClipped, .sufficientElementDescription], accepting: [.clippedField("Time")])
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.textFields["Time"].waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open")
         XCTAssertTrue(app.buttons["Position"].exists)
+    }
+
+    /// A marker's new name is kept by Save Name alone: Cancel, in the same row of the list, leaves the marker as it was. The
+    /// field, opened again, holds the name the marker has. The name is typed, which sounds.
+    func testCancelLeavesAMarkersNameAsItWas() throws {
+        try requireSound("Typing a marker's name")
+        let app = try launchIntoTheEditor()
+        app.buttons["Add Marker"].tap()
+        let rename = app.buttons["Rename Marker 1"]
+        let field = app.textFields["Name Marker 1"]
+        tap(app.buttons["Markers and Pauses…"], until: rename, in: app, what: "Markers and Pauses…")
+        for (button, keepsTheName) in [("Cancel", false), ("Save Name", true)] {
+            tap(rename, until: field, in: app, what: "Rename Marker 1")
+            try type("Buoy", into: field, named: "marker's name field", in: app)
+            app.buttons[button].tap()
+            XCTAssertTrue(field.waitForNonExistence(timeout: Self.patience), "\(button) left the field open:\n\(app.debugDescription)")
+            tap(rename, until: field, in: app, what: "Rename Marker 1")
+            let name = field.value as? String
+            XCTAssertEqual(name == "Buoy", keepsTheName, "After \(button) the marker's name is \"\(name ?? "")\"")
+        }
     }
 
     // MARK: - Export

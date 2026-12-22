@@ -394,7 +394,7 @@ enum FeedEpisodeImporter {
         }
         byline.append(feed.title)
         if let published = item.published {
-            byline.append(published.formatted(date: .long, time: .omitted))
+            byline.append(published.interfaceFormatted(date: .long, time: .omitted))
         }
         return SavedArticleHTML.page(
             title: item.title,
@@ -418,12 +418,12 @@ enum FeedEpisodeImporter {
     ///   its page rather than be written from its summary does.
     static func articleBody(for item: FeedItem, fetchPage: @Sendable (URL) async throws -> String?) async rethrows -> String {
         let own = item.content ?? item.summary
-        let ownWords = own.map { wordCount($0.plainText) } ?? 0
+        let ownWords = own.map { Chapter.wordCount(of: $0.plainText) } ?? 0
         guard ownWords < shortArticleWords, let link = item.link,
               let page = try await fetchPage(link),
               let readable = readablePart(ofPage: page, pageURL: link),
               let pageText = FeedTextConverter.read(html: readable),
-              wordCount(pageText.plainText) > ownWords else {
+              Chapter.wordCount(of: pageText.plainText) > ownWords else {
             return own?.html ?? ""
         }
         return readable
@@ -447,10 +447,5 @@ enum FeedEpisodeImporter {
             }
         }
         return try? document.body()?.html()
-    }
-
-    /// The words in `text`: its runs of characters that are not whitespace.
-    static func wordCount(_ text: String) -> Int {
-        text.split(whereSeparator: { $0.isWhitespace }).count
     }
 }

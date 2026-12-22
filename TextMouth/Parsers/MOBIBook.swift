@@ -239,7 +239,7 @@ package struct MOBIBook {
     /// Throws for a book that is protected, before any of its text is
     /// touched. Copy protection comes first: TextMouth never removes it,
     /// and says so rather than naming the book's other faults.
-    private static func refuseProtected(_ headers: MOBIHeaders) throws {
+    static func refuseProtected(_ headers: MOBIHeaders) throws {
         // The encryption field is not 0, or the DRM offset is not
         // 0xFFFFFFFF: the book is protected.
         if headers.encryption != 0 || headers.hasDRM { throw MOBIError.copyProtected }

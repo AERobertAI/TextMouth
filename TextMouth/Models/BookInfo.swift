@@ -229,11 +229,12 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// reads the whole page. A value that cannot be read is nil, as the
     /// row's is, and does not fail the record.
     @LenientOptional var htmlReading: HTMLReading? = nil
-    /// How the book's tables are read (B26): the row's field
+    /// How the book's tables are read (B26, FR58): the row's field
     /// (`Book.tableReading`), kept here too, so a row that lost it takes it
     /// back and a content.md read again reads its tables as before; nil for
     /// every book that records none, which reads one space between a row's
-    /// cells, and left out of the file then. A value that cannot be read is
+    /// cells, or a spreadsheet's commas without its columns' names, and left
+    /// out of the file then. A value that cannot be read is
     /// nil, as the row's is, and does not fail the record.
     @LenientOptional var tableReading: TableReading? = nil
     /// The web address the book was added from, and what its server said

@@ -766,7 +766,7 @@ final class TextutilImportTests: XCTestCase {
         XCTAssertEqual(BookFormat.wordml.displayName, "Word 2003 XML")
 
         XCTAssertEqual(BookFormat.doc.fileExtensions, ["doc", "dot"])
-        XCTAssertEqual(BookFormat.odt.fileExtensions, ["odt", "ott"])
+        XCTAssertEqual(BookFormat.odt.fileExtensions, ["odt", "ott", "fodt"])
         XCTAssertEqual(BookFormat.wordml.fileExtensions, [])
     }
 
@@ -781,7 +781,7 @@ final class TextutilImportTests: XCTestCase {
 
     func testEachExtensionIsDetectedAndAnXMLFileIsKnownByItsRoot() throws {
         for (name, format) in [("a.rtf", BookFormat.rtf), ("a.RTFD", .rtfd), ("a.doc", .doc), ("a.dot", .doc),
-                               ("a.odt", .odt), ("a.ott", .odt)] {
+                               ("a.odt", .odt), ("a.ott", .odt), ("a.fodt", .odt)] {
             XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/\(name)")), format, name)
         }
         XCTAssertEqual(BookFormat.detect(from: try copyOfFormatSample("wordml/headings.wordml", named: "headings.xml")), .wordml)

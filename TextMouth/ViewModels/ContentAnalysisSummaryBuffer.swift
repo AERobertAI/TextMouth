@@ -69,8 +69,8 @@ struct ContentAnalysisSummary: Sendable {
     /// the record names none, or names another book.
     let htmlReading: HTMLReading?
     /// How the book's package record says its tables are read
-    /// (`Book.tableReading`, B26), which a row that lags behind the
-    /// generation that first read them with commas, or lost its own, takes:
+    /// (`Book.tableReading`, B26, FR58), which a row that lags behind the
+    /// generation that first read them so, or lost its own, takes:
     /// the record's whenever it names one. Nil when the record names none,
     /// or names another book.
     let tableReading: TableReading?

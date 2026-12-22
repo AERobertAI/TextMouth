@@ -121,11 +121,11 @@ final class LegacyVoiceSettingsTests: XCTestCase {
         var book = makeBook(localWPM: 200, localPitch: 1.0)
         book.localWPM = 225
         XCTAssertEqual(book.effectiveWPM(fallback: 180), 225)
-        XCTAssertEqual(book.localVoiceSettings, Book.LocalVoiceSettings(wordsPerMinute: 225, pitch: 1.0))
+        XCTAssertEqual(book.localVoiceSettings, PlaybackChoices(speed: 225, pitch: 1.0))
 
         book.localPitch = 1.1
         XCTAssertEqual(book.effectiveWPM(fallback: 180), 225)
-        XCTAssertEqual(book.localVoiceSettings, Book.LocalVoiceSettings(wordsPerMinute: 225, pitch: 1.1))
+        XCTAssertEqual(book.localVoiceSettings, PlaybackChoices(speed: 225, pitch: 1.1))
         // Without a speed of its own, the book takes the one it is given.
         book.localWPM = nil
         XCTAssertEqual(book.effectiveWPM(fallback: 180), 180)
@@ -188,7 +188,7 @@ final class LegacyVoiceSettingsTests: XCTestCase {
         let settings = makeBook(localVoiceID: "voice2", localWPM: 350, localPitch: 1.4).localVoiceSettings
 
         XCTAssertEqual(settings.voiceID, "voice2")
-        XCTAssertEqual(settings.wordsPerMinute, 350)
+        XCTAssertEqual(settings.speed, 350)
         XCTAssertEqual(settings.pitch, 1.4)
     }
 
@@ -197,7 +197,7 @@ final class LegacyVoiceSettingsTests: XCTestCase {
 
         book.clearLocalVoiceSettings()
 
-        XCTAssertEqual(book.localVoiceSettings, Book.LocalVoiceSettings())
+        XCTAssertEqual(book.localVoiceSettings, PlaybackChoices())
         XCTAssertFalse(book.hasLocalVoiceSettings)
     }
 

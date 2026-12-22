@@ -533,6 +533,23 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(control.traits, .adjustable)
     }
 
+    /// While a feed, a folder, or the Reading List around the book has
+    /// settings of its own, Speed's value ends with whose speed a step
+    /// changes (FR23): the place's, or the book's, which keeps its own.
+    func testSpeedSaysWhoseSpeedAStepChanges() {
+        let feed = PlaybackLayer(place: .feed(UUID()), name: "The Tactile Atlas", choices: PlaybackChoices(speed: 1.5))
+        let followed = describe(.speed, in: state {
+            $0.isAudioBook = true
+            $0.audioSpeed = 1.5
+            $0.liesInAPlace = true
+            $0.playbackOwner = feed
+        })
+        XCTAssertEqual(followed.label, "Audio speed")
+        XCTAssertEqual(followed.value, "1.5 times speed, for this feed")
+        let apart = describe(.speed, in: state { $0.liesInAPlace = true })
+        XCTAssertEqual(apart.value, "200 words per minute, for this book only")
+    }
+
     // MARK: - The Grid's Buttons
 
     /// The heading buttons are gone for everyone (FR54): Play adjusted by

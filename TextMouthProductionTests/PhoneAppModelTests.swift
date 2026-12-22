@@ -303,7 +303,8 @@ final class PhoneAppModelTests: XCTestCase {
 
     /// Going to the background keeps whether the reader's screen showed; the
     /// session's hold is the life cycle's, and so are the holds of a book
-    /// being read again, of Redo Text Extraction, and of a move of books.
+    /// being read again, of Redo Text Extraction, of a move of books, and of
+    /// a book's audio being converted (B146), which lasts as long as that.
     func testTheLifeCycleReachesTheSession() throws {
         let parts = try makeParts("PhoneModelLifeCycle")
         let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
@@ -329,6 +330,18 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertEqual(held, ["A hand-over", "A re-read", "A redo"])
         _ = parts.world.library.beginHold("A move")
         XCTAssertEqual(held, ["A hand-over", "A re-read", "A redo", "A move"])
+
+        var ended = 0
+        model.lifeCycle.beginHold = { name in
+            held.append(name)
+            return { ended += 1 }
+        }
+        let conversion = parts.world.library.oggConversion
+        conversion.begin(bookID: book.id, title: book.title, tracks: 1)
+        XCTAssertEqual(held.last, "Converting a book's audio")
+        XCTAssertEqual(ended, 0, "the conversion's hold ended before the conversion")
+        conversion.end(bookID: book.id)
+        XCTAssertEqual(ended, 1, "the conversion's hold outlived it")
     }
 
     // MARK: - Support

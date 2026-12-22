@@ -246,7 +246,7 @@ package enum AudioManifestCheck {
     /// Why Foundation found `data` not to be JSON, in its own words, with
     /// the place it stopped given as an editor counts it: the line and the
     /// column, each from 1, the column in characters, of the byte Foundation
-    /// stopped at (`NSJSONSerializationErrorIndex`). Foundation's own
+    /// stopped at (`JSONLines.stop(in:)`). Foundation's own
     /// sentence ("Badly formed object around line 3, column 2.") counts
     /// columns from 0 and in bytes, which puts a reader one place early, and
     /// further on a line with letters outside ASCII; it is kept whole when
@@ -254,7 +254,7 @@ package enum AudioManifestCheck {
     package static func foundationReason(for error: any Error, in data: Data) -> String {
         let info = (error as NSError).userInfo
         let words = info[NSDebugDescriptionErrorKey] as? String ?? error.localizedDescription
-        guard let index = info["NSJSONSerializationErrorIndex"] as? Int, (0...data.count).contains(index),
+        guard let index = JSONLines.stop(in: error), (0...data.count).contains(index),
               let place = words.range(of: #"\s+around line \d+, column \d+\.?$"#, options: .regularExpression)
         else { return words }
         // The lines before the place, split as NSString splits them, so a

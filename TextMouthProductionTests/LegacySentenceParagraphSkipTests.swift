@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Production-backed ports of every legacy sentence/paragraph skip scenario.
 final class LegacySentenceParagraphSkipTests: XCTestCase {
@@ -48,6 +49,79 @@ final class LegacySentenceParagraphSkipTests: XCTestCase {
         XCTAssertEqual(ReaderViewModel.nextSentenceStart(in: text, after: 0), 7)
         XCTAssertEqual(ReaderViewModel.sentenceStart(in: text, before: text.utf16.count), 7)
     }
+
+    // MARK: - One Rule for a Sentence's End (B96)
+
+    /// `text` divided where Next Sentence stops in it. From every place in a
+    /// part, the blank lines after it included, the sentence's start is found
+    /// again, as Previous Sentence and Rewind on Resume find it.
+    private func parts(of text: String) -> [String] {
+        var parts: [String] = []
+        var start = 0
+        while start < text.utf16Length {
+            let end = ReaderViewModel.nextSentenceStart(in: text, after: start) ?? text.utf16Length
+            for place in start..<end {
+                XCTAssertEqual(ReaderViewModel.sentenceStart(in: text, before: place), start, "from \(place) in \(text)")
+            }
+            parts.append(String(text[text.index(atUTF16Offset: start)..<text.index(atUTF16Offset: end)]))
+            start = end
+        }
+        return parts
+    }
+
+    /// Chinese and Japanese put no space between sentences, and the quotation
+    /// marks that close one belong to it. Before B96 a chapter of either was
+    /// one sentence, and Next Sentence went to the next chapter.
+    func testSentencesWithoutSpacesBetweenThemAreFound() {
+        XCTAssertEqual(
+            parts(of: "「駅はどこですか？」彼は『あっち！』と答えた。本当！？はい。"),
+            ["「駅はどこですか？」", "彼は『あっち！』", "と答えた。", "本当！？", "はい。"]
+        )
+        XCTAssertEqual(
+            parts(of: "老周推船下水。“你去哪儿？”他没有回答。\n\n天黑了。"),
+            ["老周推船下水。", "“你去哪儿？”", "他没有回答。\n\n", "天黑了。"]
+        )
+    }
+
+    /// The marks of other scripts end a sentence too.
+    func testSentencesOfOtherScriptsAreFound() {
+        XCTAssertEqual(parts(of: "यह घर है। वह आया।"), ["यह घर है। ", "वह आया।"])
+        XCTAssertEqual(parts(of: "أين أنت؟ أنا هنا."), ["أين أنت؟ ", "أنا هنا."])
+    }
+
+    /// A mark ends no sentence inside a number, a web address, or three
+    /// periods, nor before a closing quotation mark (B154). An ellipsis ends
+    /// none.
+    func testAMarkInsideAWordEndsNoSentence() {
+        XCTAssertEqual(
+            parts(of: "Wait... it cost 3.14 dollars at example.org.\n\n“Stop… now.” He went. (Home.)\n"),
+            ["Wait... ", "it cost 3.14 dollars at example.org.\n\n", "“Stop… now.” ", "He went. ", "(Home.)\n"]
+        )
+    }
+
+    /// Dashes, notes, and the marks that set italics in a plain text stand
+    /// between two sentences with no space, as in the novels of Project
+    /// Gutenberg and in web articles. None after them is passed over.
+    func testTheSentenceAfterADashOrANoteIsFound() {
+        XCTAssertEqual(
+            parts(of: "“Oh no!--I am sure.” He left school.1 It was 1950.[2] _He wept._\n\n_So did she._]]\n\nThe end.* “Mum!Dad!”"),
+            [
+                "“Oh no!", "--I am sure.” ", "He left school.", "1 It was 1950.", "[2] _He wept.", "_\n\n_So did she.",
+                "_]]\n\nThe end.", "* “Mum!", "Dad!”",
+            ]
+        )
+    }
+
+    /// The end of a chapter is in its last sentence, whatever white space it
+    /// ends in, so moving back into it reaches words.
+    func testTheEndOfAChapterIsInItsLastSentence() {
+        for text in ["One. Two.", "One. Two.\n", "One. Two.  \n\n"] {
+            XCTAssertEqual(ReaderViewModel.sentenceStart(in: text, before: text.utf16Length), 5, text.debugDescription)
+        }
+        XCTAssertEqual(ReaderViewModel.sentenceStart(in: "一つ。二つ。", before: 6), 3)
+    }
+
+    // MARK: - Paragraphs
 
     func testNextParagraphFromStart() {
         XCTAssertEqual(ReaderViewModel.nextParagraphStart(in: paragraphs, after: 0), 18)

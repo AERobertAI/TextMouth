@@ -44,7 +44,7 @@ Steps 2 and 3 are textutil's, and run only when it answers nil, which is for a c
    The arguments are -convert html -noload -nostore, -format and the format's name, -encoding UTF-8, and -output.
    Its limits(forBytes:) gives it 30 seconds and 1 more for each million bytes, 1 GiB, and the default processor-time allowance of four times the time.
    Since textutil exits 0 and writes nothing for a file it cannot read, a missing output is unreadable (TextutilConverter.Failure.unreadable).
-   A kill is Failure.stopped, worded by KillReason.words.
+   A kill is Failure.stopped, which holds the reason (StopReason).
    The HTML it wrote is held to the byte limit too.
 3. TextutilHTMLStructure.restore(in:beforeFieldRemoval:):
    - removes pictures,

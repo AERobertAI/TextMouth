@@ -334,6 +334,17 @@ def percent_problems(english, translation):
     return problems
 
 
+# A plain space where French writes a no-break one (docs/developer/translation-languages.md, French).
+_FRENCH_PLAIN_SPACE = re.compile(" [;:?!»]|« ")
+
+
+def spacing_problems(language, text):
+    """The sentence for a French `text` with a plain space before `;`, `:`, `?`, `!`, or `»`, or after `«`, as a list of at
+    most one: a line can break there and leave the mark alone. The other languages have no such rule."""
+    found = dict.fromkeys(_FRENCH_PLAIN_SPACE.findall(text)) if language == "fr" else ()
+    return [f"a plain space where French writes a no-break one (U+00A0): {', '.join(map(repr, found))}"] if found else []
+
+
 def has_number(text):
     """Whether `text` has a number placeholder (`%lld`, `%d`, `%f`, ...), which a plural variation needs."""
     return any(placeholder.type in NUMBER_TYPES for placeholder in placeholders(text))

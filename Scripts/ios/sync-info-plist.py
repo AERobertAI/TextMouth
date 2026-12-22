@@ -52,8 +52,8 @@ What iOS adds:
   the manifest names no configuration. project.yml leaves out Xcode's
   generated manifest, which would allow several scenes.
 - The Files picker needs a declaration of WebVTT (DR27), which macOS
-  provides itself. Both apps declare SubRip and name both caption types
-  in their document types for Open In (DR24, DR25).
+  provides itself. Both apps declare SubRip, TTML, and LRC, and name every
+  caption type in their document types for Open In (DR24, DR25, FMT37).
 
 Everything else is the Mac's, including the Kindle MOBI type (whose list names
 .azw3 since 0.4.2, as the Mac's own does) and the KFX type, the network

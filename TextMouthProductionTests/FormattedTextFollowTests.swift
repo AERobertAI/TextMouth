@@ -42,19 +42,18 @@ final class FormattedTextFollowTests: XCTestCase {
     }
 
     /// The sentence is sought in its block's text alone. In a chapter with
-    /// none of the reader's sentence marks (Chinese ends a sentence with
-    /// "。"), a search of the whole chapter walked it from end to end each
-    /// time speech reached a new block, on the main thread; in the block it
-    /// costs the block's length.
+    /// no mark that ends a sentence, as a poem may have none, a search of the
+    /// whole chapter walked it from end to end each time speech reached a new
+    /// block, on the main thread; in the block it costs the block's length.
     func testTheSentenceIsSoughtInItsBlockAlone() {
         // 2,000 paragraphs of 300 characters, parted by blank lines.
-        let paragraph = String(repeating: "\u{4E66}", count: 299) + "\u{3002}"
-        let chinese = Array(repeating: paragraph, count: 2_000).joined(separator: "\n\n")
+        let paragraph = String(repeating: "lines ", count: 49) + "undone"
+        let poem = Array(repeating: paragraph, count: 2_000).joined(separator: "\n\n")
         let stride = paragraph.utf16.count + 2
         let started = Date()
         for index in 0..<2_000 {
             let block = (index * stride)..<(index * stride + paragraph.utf16.count)
-            let sentence = Policy.ranges(in: chinese, at: block.lowerBound + 7, cached: nil, block: block).sentence
+            let sentence = Policy.ranges(in: poem, at: block.lowerBound + 7, cached: nil, block: block).sentence
             if sentence != block { return XCTFail("block \(index): the sentence is \(sentence)") }
         }
         let seconds = Date().timeIntervalSince(started)

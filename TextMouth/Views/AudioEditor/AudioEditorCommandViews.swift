@@ -31,8 +31,9 @@ struct AudioEditorCommandList: Identifiable, Sendable {
     /// Its commands, in the order their buttons show.
     let actions: [ShortcutAction]
 
-    /// Groups are told apart by their headings.
-    var id: String { heading }
+    /// Groups are told apart by their first commands, which stay when the
+    /// headings change with the interface's language.
+    var id: ShortcutAction? { actions.first }
 }
 
 /// A group of the editor's command buttons under a heading (FR04), laid out
@@ -74,6 +75,7 @@ extension View {
     /// iOS a sheet is as wide as the phone, so the content fills that width,
     /// its lines wrapping, and scrolls when it is taller than the sheet,
     /// unless `scrollsOnPhone` is false for a sheet whose own list scrolls.
+    /// A sheet with a text field scrolls in `PhoneFieldScrollView` instead.
     @ViewBuilder
     func audioEditorSheetFrame(minWidth: CGFloat, minHeight: CGFloat? = nil, scrollsOnPhone: Bool = true) -> some View {
         #if os(macOS)
@@ -159,6 +161,16 @@ struct AudioEditorPromptSheet: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        // Not a ScrollView, in which the keyboard can freeze the app (B145).
+        PhoneFieldScrollView { question }
+        #else
+        question.audioEditorSheetFrame(minWidth: 380)
+        #endif
+    }
+
+    /// The same controls in both apps, in VoiceOver order.
+    private var question: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(prompt.title)
                 .font(.headline)
@@ -196,7 +208,6 @@ struct AudioEditorPromptSheet: View {
             }
         }
         .padding()
-        .audioEditorSheetFrame(minWidth: 380)
     }
 
     /// Hands the answer on; keeps the sheet open with the reason when it

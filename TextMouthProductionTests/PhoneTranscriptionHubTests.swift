@@ -50,13 +50,15 @@ final class PhoneTranscriptionHubTests: XCTestCase {
     /// when one is given (a transcription the test cancels never needs it opened), and whose speech models are
     /// `statuses` (US English installed unless given), downloaded by `installer` (a scripted one unless given). Its
     /// center shows every report of progress, so the first sentence's shows while the gate holds the rest: the app's
-    /// quarter-second gap would drop it, since it comes right after the file's start (train 1212-2111).
+    /// quarter-second gap would drop it, since it comes right after the file's start (train 1212-2111). `editor` stands
+    /// for the app's own.
     private func makeScene(
         _ label: String,
         script: [String: [TranscriptSentence]] = TranscriptionUIScripts.twoTracks,
         gate: TranscriptionGate? = nil,
         statuses: ScriptedModelStatuses = ScriptedModelStatuses(["en-US": .installed(Locale(identifier: "en-US"))]),
-        installer: ScriptedModelInstaller? = nil
+        installer: ScriptedModelInstaller? = nil,
+        editor: PhoneFileEditorHub = PhoneFileEditorHub()
     ) throws -> Scene {
         let world = try makeIntegrationWorld(label)
         let transcribedBooks = TranscribedBooks()
@@ -68,7 +70,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
             services.readTranscript = { book in TranscriptStore.read(from: book.tmbDirectory) }
             return services
         })
-        let hub = PhoneTranscriptionHub(presenter: presenter, center: center)
+        let hub = PhoneTranscriptionHub(presenter: presenter, center: center, editor: editor)
         let tasks = RecordedTasks()
         let notes = Notes()
         hub.tasking = tasks.tasking
@@ -350,6 +352,31 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         sheet.close()
     }
 
+    // MARK: - Clean Up Transcript
+
+    /// Clean Up Transcript (Experimental)… opens the Mac's sheet for its book, for the root to show, and its closing
+    /// returns focus to where the command was chosen (FR96). The editor of its rules can open only between the two.
+    func testCleanUpTranscriptOpensItsSheetAndReturnsFocus() throws {
+        let editor = PhoneFileEditorHub()
+        let scene = try makeScene("Phone Clean Up Transcript", editor: editor)
+        let book = try scene.world.makeSilentAudioBook(title: "Harbour Bells", trackDurations: [1])
+
+        scene.hub.perform(.cleanUpTranscript(book), in: scene.world.library, from: .reader)
+
+        let sheet = try XCTUnwrap(scene.hub.presenter.cleanup, "the command opened no sheet")
+        XCTAssertEqual(sheet.book.id, book.id)
+        XCTAssertTrue(editor.isCleanUpSheetOpen)
+        scene.hub.presentationClosed()
+        XCTAssertEqual(scene.notes.closings, [], "focus was asked back while the sheet still showed")
+
+        sheet.close()
+        scene.hub.presentationClosed()
+
+        XCTAssertNil(scene.hub.presenter.cleanup)
+        XCTAssertFalse(editor.isCleanUpSheetOpen)
+        XCTAssertEqual(scene.notes.closings, [PhoneTranscriptionClosing(bookID: book.id, origin: .reader)])
+    }
+
     // MARK: - Delete Transcript
 
     /// Delete Transcript… asks first, in the iPhone's one alert with the Mac's words, and deletes only once
@@ -438,7 +465,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         await scene.hub.attach(fileAt: notes, to: book, in: scene.world.library)
         XCTAssertEqual(
             scene.hub.presenter.notice?.message,
-            TranscriptionWording.attachFailed(fileName: "notes.txt", bookTitle: "Tide Clock", reason: TranscriptionWording.attachUnknownFormat)
+            TranscriptionWording.attachFailed(fileName: "notes.txt", bookTitle: "Tide Clock", reason: TranscriptionWording.attachedFormats)
         )
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
         scene.hub.presenter.notice = nil

@@ -305,16 +305,17 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         }
     }
 
-    /// What is no sign reads exactly as liblouis read it before the pass
-    /// (main, e110d985): ⠨ inside a number, the decimal point ("3.e" for 3.5,
-    /// liblouis's own reading), ⠨ beginning a contraction inside a word
-    /// ("sound", ".bound"), and ⠨⠅ standing alone, liblouis's "=".
+    /// What is no sign is read as none. ⠨ inside a number is its decimal
+    /// point (BANA's Rule VII.28.f: 8.93 is ⠼⠓⠨⠊⠉), so 3.5 is in italics only
+    /// with a sign before the whole number (Rule II.10.a); liblouis alone
+    /// reads it as "3.e" (B147). ⠨ beginning a contraction inside a word
+    /// ("sound", ".bound"), and ⠨⠅ standing alone, liblouis's "=", read
+    /// exactly as liblouis read them before the pass (main, e110d985).
     func testEBAELeavesWhatIsNoSign() throws {
-        try assertReadsWords([(".#c.e", "3.e"), ("#c.e", "3.e"), (";a .k ;b", "a = b")], ebaeUncontracted)
-        try assertReadsWords([
-            ("! .#c.e cats", "the 3.every cats"), ("! #c.e cats", "the 3.every cats"),
-            (".s.d is", "sound is"), ("a .b.d book", "a .bound book"), ("a .k ;b", "a = b"),
-        ], ebaeContracted)
+        try assertReads([(".#c.e", #"*3\.5*"#), ("#c.e", #"3\.5"#)], ebaeUncontracted)
+        try assertReads([("! .#c.e cats", #"the *3\.5* cats"#), ("! #c.e cats", #"the 3\.5 cats"#)], ebaeContracted)
+        try assertReadsWords([(";a .k ;b", "a = b")], ebaeUncontracted)
+        try assertReadsWords([(".s.d is", "sound is"), ("a .b.d book", "a .bound book"), ("a .k ;b", "a = b")], ebaeContracted)
     }
 
     /// The review's plain sentences (October 24, 2026), each written and

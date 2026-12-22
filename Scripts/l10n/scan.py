@@ -32,6 +32,7 @@ Commands:
 A translator's note is a `// Translators: <note>` line directly above the line that holds a localized key's
 literal (TL15). `lint` fails, in every file, on a `comment:` argument of a localized call (Foundation compiles it into
 the app), on a key with no such line above it, and on a line that holds two keys; the baseline holds these at zero.
+It holds a `// l10n: no` mark that says "until" at zero too: such a mark outlives what it waits for (B150).
 
 The English of an `InterfaceText.line("<ID>", "<English>")` call (FR39) is localized, and its note is held to the same rule. Its ID
 must be a plain literal in the ID pattern and not in Scripts/l10n/retired-ids.txt; `lint` fails on one that is not. (That an ID
@@ -237,11 +238,13 @@ def cmd_lint(args: argparse.Namespace, scan: Scan, root: Path) -> int:
                   + ", ".join(vanished))
     if notes:
         print("\n".join(ratchet.format_note_problems(notes)))
+    if scan.waiting_marks:
+        print("\n".join(ratchet.format_waiting_marks(scan.waiting_marks)))
     if calls:
         print("\n".join(calls))
     if lookups:
         print("\n".join(lookups))
-    if problems or notes or calls or lookups:
+    if problems or notes or scan.waiting_marks or calls or lookups:
         return EXIT_FAIL
     lower = sum(1 for f, n in baseline.items() if counts.get(f, 0) < n)
     print(f"l10n lint: ok, {sum(counts.values()):,} unlocalized literals in {len(counts)} files, none above its baseline."
