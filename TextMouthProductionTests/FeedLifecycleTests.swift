@@ -701,9 +701,9 @@ final class FeedLifecycleTests: XCTestCase {
         library.openBookIDs = [book.id]
         var closingsAsked = 0
         var isHeardOut = false
-        library.finishedReaderCloser = { [unowned library] bookID in
+        library.finishedReaderCloser = { [weak library] bookID in
             closingsAsked += 1
-            if isHeardOut { library.openBookIDs.remove(bookID) }
+            if isHeardOut { library?.openBookIDs.remove(bookID) }
         }
         /// Checks that a sweep now leaves the download, in use, and has asked for `asked` closings by then.
         func assertWaits(asked: Int, _ why: String) async {
