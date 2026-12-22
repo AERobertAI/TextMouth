@@ -10,7 +10,7 @@ import Foundation
 /// log in English (`words`) (B150). It is here, below the parsers, since two
 /// failures of theirs hold one (`TextutilConverter.Failure` and
 /// `BrailleTranslation.Failure`).
-package enum StopReason: Equatable, Sendable {
+package enum StopReason: Equatable, Sendable, SelfDescribingCase {
     /// The work ran longer than `seconds`.
     case tookTooLong(seconds: TimeInterval)
     /// The helper's resident memory passed `bytes`.
@@ -104,5 +104,25 @@ package enum StopReason: Equatable, Sendable {
     /// "1024".
     private static func megabytes(_ bytes: Int64) -> String {
         Double(bytes / megabyte).interfaceClockPart(digits: 1)
+    }
+}
+
+// MARK: - Its Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses. A failure that holds a reason
+/// prints it this way, as a failed test's message does; without this every reason printed alike, as its type's name.
+extension StopReason {
+    package var description: String {
+        switch self {
+        case .tookTooLong(let seconds): return "tookTooLong(seconds: \(seconds))"  // l10n: no (log text)
+        case .usedTooMuchMemory(let bytes): return "usedTooMuchMemory(bytes: \(bytes))"  // l10n: no (log text)
+        case .madeNoProgress(let seconds): return "madeNoProgress(seconds: \(seconds))"  // l10n: no (log text)
+        case .usedTooMuchProcessorTime(let seconds): return "usedTooMuchProcessorTime(seconds: \(seconds))"  // l10n: no (log text)
+        case .wroteTooMuch(let bytes): return "wroteTooMuch(bytes: \(bytes))"  // l10n: no (log text)
+        case .neededTooMuchMemory: return "neededTooMuchMemory"  // l10n: no (log text)
+        case .memoryGrew(let bytes): return "memoryGrew(bytes: \(bytes))"  // l10n: no (log text)
+        case .beganShortOfMemory(let freeBytes): return "beganShortOfMemory(freeBytes: \(freeBytes))"  // l10n: no (log text)
+        }
     }
 }
