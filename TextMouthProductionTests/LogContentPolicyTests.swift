@@ -408,6 +408,9 @@ final class LogContentPolicyTests: XCTestCase {
         // A temporary ZIP standing in for a RAR, 7z or tar archive that a launch left behind, removed at the
         // next (B46): TextMouth's own name for the file and its size, never the archive's.
         "ARCHIVE_STAND_IN_REMOVED",
+        // A book whose import had something to tell (B166), by its file's name, or a package's title: the alert about
+        // many books only counts the last of them, and says that the debug log names them.
+        "IMPORT_NOTICE",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",
