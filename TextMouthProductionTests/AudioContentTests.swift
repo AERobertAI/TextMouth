@@ -741,3 +741,19 @@ extension AudioFileInfo.Tool {
         )
     }
 }
+
+extension ImportAudioConverter.Tool {
+    /// A converter that makes a second of silent AAC of any file, a copy of
+    /// the one this writes at `silence`, and a stand-in for afinfo that says
+    /// the file holds a second of Opus: neither opens the file, so it never
+    /// reaches one of Apple's decoders (B06).
+    static func writingSilence(at silence: URL) throws -> ImportAudioConverter.Tool {
+        try AudioTestFixtures.writeAACSilence(to: silence)
+        return ImportAudioConverter.Tool(
+            command: { _, output, _, _ in (URL(fileURLWithPath: "/bin/cp"), [silence.path, output.path]) },
+            info: try .standIn(codec: "opus", in: silence.deletingLastPathComponent()),
+            limits: afconvert.limits,
+            residentMemory: { _ in nil }
+        )
+    }
+}

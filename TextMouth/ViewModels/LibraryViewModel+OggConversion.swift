@@ -632,7 +632,7 @@ extension LibraryViewModel {
             return access.isDataless(url) ? nil : OggFilesFound(files: [url], isFolder: false)
         }
         guard !access.isDataless(url) else { return nil }
-        let files = ImportAudioConverter.tracks(in: url, where: mustConvert)
+        let files = ImportAudioConverter.tracks(in: url, scan: .package, where: mustConvert)
         return files.contains(where: access.isDataless) ? nil : OggFilesFound(files: files, isFolder: true)
     }
 
