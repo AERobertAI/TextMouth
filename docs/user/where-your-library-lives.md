@@ -73,6 +73,8 @@ Each difference is one sentence, such as:
 - "Bookmark 2 in TITLE: only in the other copy, chapter 2, with the note “NOTE”."
 It lists books only in one copy, a book filed in different folders, positions, bookmarks, the reading list's books, order and options, and folders.
 A file it couldn't read is listed apart, under "Files not read", and is never counted as missing; the count says so, since the comparison may then be missing differences.
+Books that a copy's index holds but this TextMouth can't read, as a newer version may have added, are counted for each copy, as in "2 books in the other copy couldn't be read, so the comparison may be missing differences."
+None of them is called missing from that copy.
 Compare Libraries requests each cloud-only file right away, even while TextMouth is busy.
 It waits up to 30 seconds for each file and five minutes for the comparison.
 While it works it says so, and every 30 seconds it says:
