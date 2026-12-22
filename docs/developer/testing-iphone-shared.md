@@ -41,7 +41,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 ## Book Information's re-read rows
 <!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
 
-- `BookInfoRereadModelTests` (24 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
+- `BookInfoRereadModelTests` (shared, in the `braille` and `phone` areas) drives the model both sheets share:
   - which books have which rows;
   - each row's choice asked about, cancelled, refused, and read again, with the reading position and a bookmark kept at their words;
   - the iPhone's lists of choices;

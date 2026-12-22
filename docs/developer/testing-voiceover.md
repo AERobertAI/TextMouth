@@ -122,7 +122,7 @@ The service has no rotor, so what VoiceOver says for a VoiceOver action's keys s
 The class's other two tests read the items' labels without VoiceOver.
 
 ## Recovery, storage and reader commands
-<!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/PhoneChoicesVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
+<!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/PhoneChoicesVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift, TextMouthiOSUITests/CleanUpTranscriptUITests.swift -->
 
 - `LibraryRecoveryVoiceOverUITests` records where iOS starts focus without requiring a particular control.
   For VoiceOver at launch, launch once first with it off so a slow first start cannot exhaust the wait.
@@ -136,5 +136,6 @@ The class's other two tests read the items' labels without VoiceOver.
   It checks that Cancel in Add to Library returns to that button too (FR109).
   Its four tests named `testMeasure…` record where VoiceOver lands once a command is chosen from a menu, without requiring a place, and require that what the command did is heard.
   They choose one that does no harm, since nothing else closes an open menu here: with VoiceOver on, Escape leaves it open.
+- `CleanUpTranscriptUITests.testVoiceOverGoesToWhyACleanupFailed` checks that VoiceOver goes to why a cleanup failed and stays there (FR96, `VOPROBE cleanup-failure`).
 - `TextDraftUITests` listens for the unsaved text question.
   `ProtectedImportUITests` checks the password refusal and that focus stays in the locked reader's question.

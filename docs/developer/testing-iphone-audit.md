@@ -30,8 +30,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A finding is accepted only when the app cannot change it, or when it is proven false.
   An `Accepted` value matches the audit's type and the element's label (exactly, or by its start when `labelIsPrefix`), and, for some, Apple's own short description of the finding.
   It is kept with the results, with its reason.
-  There are nine, in five groups, and a tenth for the phone's SwiftUI text fields (see the next section).
-  The Search in Book audit declares one more of its own, in the test (see SearchUITests, below).
+  Those that several tests meet are in `TextMouthUITestCase`, in the groups below and the next section; one that a single test meets is declared in that test, as Search in Book's is (see SearchUITests, below).
   - **Parts iOS draws:**
     - `searchField`: the clipped-text finding on "Search books", because the system's search field clips its placeholder at the largest text sizes, and VoiceOver and braille read it whole.
     - `barItem(label)`: the Dynamic Type finding on a button in a bar, because iOS draws the button and does not grow bar items with Dynamic Type.
@@ -47,8 +46,8 @@ Part of [TextMouth's documentation](../../README.md).
   - **A false positive, measured:** `brailleCaption` is the clipped-text finding on the Braille section's caption in Settings, matched by its exact words and the kind only.
     `PhoneWholeWordsTests` measures its frame a point taller than its words at the largest size, and the screenshot kept with train 1125-0148's audit shows all seven of its lines whole.
   - **Large text, by element:** `librarySummary` is the Dynamic Type finding ("partially unsupported") on the Library's summary row, matched by the first words of its label, "1 book."
-    The row is a plain `Text` that grows and wraps (5 lines at the largest size in the screenshots).
-    Its cause is unknown.
+    The row is a plain `Text` that grows and wraps (5 lines at the largest size in the screenshots), and the cause is unknown.
+    The same finding is accepted on Add to Library's later rows and their summaries (`addFeedRow` and the others), and on the choice in force in List and download, whose words `PhoneValueRowTests` measures growing (FU61).
   - **Large text, with no element**, used only on the audits of `LargeTextUITests`, and matched by an empty label, the kind, and Apple's exact words:
     - `unnamedUnsupported`: "Dynamic Type font sizes are unsupported".
       Probably the system stepper's minus and plus, which iOS does not grow, but this is unproven.
@@ -117,7 +116,7 @@ Part of [TextMouth's documentation](../../README.md).
 - Every other kind of finding on those screens still fails.
 
 ## LargeTextUITests
-<!-- id: largetextuitests; keys: accessibility size, AX5, Dynamic Type growth, retry tap; src: TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
+<!-- id: largetextuitests; keys: accessibility size, AX5, Dynamic Type growth; src: TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
 
 - It audits for Dynamic Type and clipped text only (`sizeFindings`), at the largest size iOS offers, Accessibility Extra Extra Extra Large.
   A bigger size does not exist.
@@ -125,7 +124,7 @@ Part of [TextMouth's documentation](../../README.md).
   Nothing changes the simulator's own settings.
 - **Dynamic Type and clipped text fail** (0.4.3).
   Only the accepted findings above pass, and any other Dynamic Type finding, such as a fixed font on either screen, fails.
-- Its four tests:
+- Its tests:
   - `testTheLibraryWithABookHoldsAtTheLargestText` audits the Library with a book, as it first appears and then scrolled once, since the summary row is below the first screen at this size.
     It accepts the system parts and `librarySummary`, and, scrolled, the three nameless findings.
   - `testSettingsHoldsAtTheLargestText` audits Settings as it first appears and then scrolled two screens down.
@@ -134,6 +133,7 @@ Part of [TextMouth's documentation](../../README.md).
     It accepts the title, `brailleCaption`, and `unnamedUnsupported`, and, scrolled, the other two nameless findings.
     Switch labels and captions take `phoneWholeWords`, a point of line spacing that leaves each frame taller than its words, since a frame that fit its words exactly was read as clipped in some runs.
     `PhoneValueRow` stacks the value under the name at these sizes, and the screenshots show nothing cut or overlapped.
+  - `testTheSleepTimerSwitchLabelIsNeverShorterThanItsWords` measures one label of Settings against its words, and `testLargeArchiveQuestionScrollsAtTheLargestText` scrolls to each answer of the Large Archive question.
   - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet, and with `LibraryUITests` checks by `assertLast` that Add to Library stays the Library's last element, where VoiceOver's four-finger tap lands; iOS 27 moves a bar button that does not fit into a "More" menu (B41).
     It accepts its title and Cancel, and nothing else.
   - `testTheSearchSheetHoldsAtTheLargestText` types a search into the Search in Book sheet (so it runs only where sound is allowed) at the default size and then at the largest, in two launches of the same test, and measures the height in points of the four parts the sheet's audit named:
@@ -150,12 +150,15 @@ Part of [TextMouth's documentation](../../README.md).
     The sheet's elements come from `openSearchSheet`, `waitForStatus` and `waitForResults`, which moved from `SearchUITests` to `TextMouthUITestCase` for it.
     It then audits clipped text only at the largest size (Dynamic Type is the measurement's), accepting the title, Back to Book and `scrolledPastTheEdge`.
     It passed in run 43041108180 (the sheet's text grows), in 58 seconds.
-- **The sheet taps retry.**
-  At the largest size the first tap after a launch was seen to do nothing (a Back, an Add to Library, and, in pass 5, the Bookmarks control).
+- Nothing is pressed but a book's Back, Settings, Add to Library, Search in Book, and the archive question's One Audiobook, and nothing is typed but the one search of the Search test.
+
+### Taps that are tried again
+<!-- id: ui-test-tap-retry; keys: retry tap, first tap after launch, tap until, openReaderSheet; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
+
+- At the largest size the first tap after a launch was seen to do nothing (a Back, an Add to Library, and, in pass 5, the Bookmarks control).
   `tap(_:until:in:what:)` taps up to three times, 5 seconds apart, until the screen it wants shows.
   At the top of each round it returns if that screen is already there, so a screen that was slow to come is not tapped past.
   `LargeTextUITests` and `openReaderSheet` of `ScreenOrderUITests` use it; a switch never does, since a retried tap would turn it off again (`ExportUITests` holds each one a quarter of a second instead).
-- Nothing is pressed but a book's Back, Settings, Add to Library, and Search in Book, and nothing is typed but the one search of the Search test.
 
 ## PlaybackUITests
 <!-- id: playbackuitests; keys: transport controls, skip sentence, end of heading timer, regression proof, mutation; src: TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSTests/PhoneControlButtonTests.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouth/Phone/PhoneSleepTimerModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
@@ -163,7 +166,7 @@ Part of [TextMouth's documentation](../../README.md).
 - They press Play, Pause, the skip buttons, and the Sleep Timer's buttons in the reader, on Alice's Adventures in Wonderland (an EPUB, so nothing is played through Apple's players but the app's own speech), and read what VoiceOver would be given.
   Each starts with `requireSound`, so each skips on this Mac, saying why.
   XCUITest reads a control's label, value, and type (button), and whether it is enabled; it does not read the hint or the other traits (adjustable, starts a media session), which `PhoneControlButtonTests` and the Mac's `PhoneReaderControlsTests` hold.
-- The six tests:
+- The tests:
   - `testPlayBecomesPauseAndPauseBecomesPlay`: before, "Play", a button, enabled, with no value; after Play, "Pause" with no value, still there three seconds later (a failed speech would put an alert up or turn it back into Play); after Pause, "Play" with no value, since nothing was moved.
     Then Play, three skips forward while playing, and Pause leave Book content past where it began.
     A second Play and Pause leave it at that place or later in the same passage (found inside the first, with white space made alike), never at the book's opening, so a Play that started the book over fails.
@@ -175,9 +178,12 @@ Part of [TextMouth's documentation](../../README.md).
   - `testASleepTimerCountsDownWhileTheBookPlaysAndStopsWhenItPauses`: the 10-minute preset starts the book (Pause), the Sleep Timer reads "M:SS remaining" between 9:00 and 10:00, a later reading is smaller while it plays, and two readings four seconds apart are equal once it is paused.
   - `testAnEndOfBookTimerNamesItsStopAndCancelEndsIt`: "Stop at the end of the book" starts the book and the control reads "stops at the end of the book".
     The sheet then lists Sleep Timer (its title), Reset Timer, Cancel Timer and New Timer, and after Cancel Timer the control has left the reader (FR51).
+    Restart Sleep Timer's keys then start the same timer again, and the book plays (FR92).
     The sheet's "Current Timer" heading and its status line are not in the tree once a timer is set, though Reset Timer after them is; a list scrolled to the last timer used would explain the heading but not that, so whether VoiceOver misses them is not settled and needs a device.
   - `testAnEndOfHeadingTimerSetAtTheCoverPlaysOnAndNamesItsStop`: at the book's opening, "Stop at the end of this heading" starts the book (Pause), the Sleep Timer shows, reading "stops at the end of this heading", and Pause is still there three seconds later (`assertHolds`).
     It passed in run 43041108180 with the fix, in 23 seconds, and fails without it (see the proof, below).
+  - `testTheSleepTimerUnderPlayOpensItsSheet`: while a timer runs, the control under Play opens the sheet, and Close leaves it on the reader.
+  - `testTheSleepTimerIsUnderPlayInAnotherBookPlayedOverTheFirst`: a timer set in one book is under Play in another that plays over it, with no more time left, and counts on (B68).
 - **End of heading at the cover.**
   A timer set to the end of the heading takes the heading Play starts in (`retargetSleepTimerHeading(toPlayStartingAt:)`, since 0.4.6), not the first heading after the cursor, since Play skips a silent cover chapter to the first chapter with words.
   The Mac's reader shares the code.
@@ -193,11 +199,13 @@ Part of [TextMouth's documentation](../../README.md).
   The word searched for is "Cheshire" in Alice's Adventures in Wonderland, which the book holds in several chapters, far below the 500-result limit.
   A result's jump is silent, since Auto-play after navigation is off in the launch's sandbox.
 - The sheet's search waits a second for typing to pause, so each test first waits for the status line to end in " matches", " match", or "No matches", for up to the usual patience.
-- The seven tests (the first, third, fourth, fifth, sixth, and seventh type):
+- The tests, all of which type but `testWithNothingSearchedTheSheetSaysSo`:
   - `testTheSearchSheetReadsItsFieldStatusSwitchAndResultsInOrder`: the title, Back to Book, the field, the status line between the field and the switch, the switch, the "Search results" heading, then the results.
     The first result is a button that holds the word and ends with " percent of book".
   - `testWithNothingSearchedTheSheetSaysSo`: with no search the status is "Enter a search term above." and there is no results heading.
   - `testAWordNotInTheBookGivesNoMatches`: "No matches", and no results heading.
+  - `testDisplayChangesThePlaceSpokenForTheSameResult`: Display's Time, Page, and Percentage each change how the one result says its place.
+  - `testMatchCaseKeepsOnlyTheMatchesWrittenAsTyped`: "cheshire" finds nothing while Match Case is on, and has its results again once it is off.
   - `testACorrectionMadeWhileTypingIsSearchedFor`: the word with a stray "x" typed after it gives "No matches"; one delete key later the results come and the field holds just the word.
   - `testEmptyingTheFieldReturnsTheSheetToItsPrompt`: after a search with results, deleting every typed character brings back "Enter a search term above." and takes the results' heading away.
   - `testAResultTakesTheReaderToItsPlace`: choosing the first result closes the sheet, puts Search in Book back on the reader, leaves Play unpressed, and within the patience puts the word into Book content's text.
