@@ -176,7 +176,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
     func testAChangedShortcutRedrawsNoRow() {
         let model = LibraryViewModel(initializeServices: false)
         // A new window shows the top of Folders: here all the books, in manual order.
-        model.library = Library(books: (0..<134).map { number in
+        model.library = Library(books: (0..<134).map { (number: Int) in
             Book(
                 title: "Book \(number)", format: .epub, filePath: "/nonexistent/keys-\(number).epub",
                 md5Hash: "keys-\(number)", manualSortOrder: number
