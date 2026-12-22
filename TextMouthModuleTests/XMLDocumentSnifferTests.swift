@@ -168,4 +168,36 @@ final class XMLDocumentSnifferTests: XCTestCase {
         XCTAssertEqual(BookFormat.detect(from: shouting), .daisy)
         XCTAssertEqual(BookFormat.detect(from: wordML), .wordml)
     }
+
+    /// Loose `.xml` files holding TTML (`tt` in a TTML or DFXP namespace) or
+    /// SSML (`speak` in W3C's SSML namespace or without a namespace) are
+    /// recognized by `XMLDocumentSniffer` and opened by `BookFormat.detect`,
+    /// while wrong namespaces stay `.other` (B156).
+    func testLooseXMLFilesHoldingTTMLOrSSMLAreRecognized() throws {
+        // TTML 1/2 and both 2006 DFXP draft namespaces, plain and prefixed.
+        XCTAssertEqual(kind(of: "<tt xmlns=\"http://www.w3.org/ns/ttml\"/>"), .ttml)
+        XCTAssertEqual(kind(of: "<tt:tt xmlns:tt=\"http://www.w3.org/2006/10/ttaf1\"/>"), .ttml)
+        XCTAssertEqual(kind(of: "<tt xmlns=\"http://www.w3.org/2006/04/ttaf1\"/>"), .ttml)
+        XCTAssertEqual(kind(of: "<tt/>"), .other)
+        XCTAssertEqual(kind(of: "<tt xmlns=\"urn:example:not-ttml\"/>"), .other)
+
+        // SSML with W3C's namespace or with no namespace, plain and prefixed.
+        XCTAssertEqual(kind(of: "<speak version=\"1.1\" xmlns=\"http://www.w3.org/2001/10/synthesis\"/>"), .ssml)
+        XCTAssertEqual(kind(of: "<s:speak xmlns:s=\"http://www.w3.org/2001/10/synthesis\"/>"), .ssml)
+        XCTAssertEqual(kind(of: "<?xml version=\"1.0\"?><speak>Hello.</speak>"), .ssml)
+        XCTAssertEqual(kind(of: "<speak xmlns=\"urn:example:not-ssml\"/>"), .other)
+
+        // Both open as their formats from `.xml` files on disk.
+        let folder = try makeSandboxDirectory("XMLSnifferTTMLSSML")
+        let ttml = folder.appendingPathComponent("captions.xml")
+        try Data("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"0s\" end=\"1s\">Hi</p></div></body></tt>".utf8)
+            .write(to: ttml)
+        let ssml = folder.appendingPathComponent("script.xml")
+        try Data("<speak xmlns=\"http://www.w3.org/2001/10/synthesis\">Hello.</speak>".utf8).write(to: ssml)
+
+        XCTAssertEqual(XMLDocumentSniffer.bookFormat(ofFileAt: ttml), .ttml)
+        XCTAssertEqual(BookFormat.detect(from: ttml), .ttml)
+        XCTAssertEqual(XMLDocumentSniffer.bookFormat(ofFileAt: ssml), .ssml)
+        XCTAssertEqual(BookFormat.detect(from: ssml), .ssml)
+    }
 }

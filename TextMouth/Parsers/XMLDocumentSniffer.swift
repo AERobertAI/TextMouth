@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: - The Kinds of XML File
 
-/// What a loose XML file is, by the element it begins with (FMT04, FMT13, FMT20).
+/// What a loose XML file is, by the element it begins with (FMT04, FMT07,
+/// FMT13, FMT20, FMT37, B156).
 package enum XMLRootKind: Equatable, Sendable {
     /// A DTBook, DAISY 3's XML text: a `dtbook` root in any namespace or none.
     case dtbook
@@ -11,6 +12,12 @@ package enum XMLRootKind: Equatable, Sendable {
     case wordML
     /// A PEF braille file (FMT20): a `pef` root in PEF 2008-1's namespace.
     case pef
+    /// A TTML timed-text file (FMT37, B156): a `tt` root in one of TTML's
+    /// namespaces (TTML 1/2 or its 2006 DFXP drafts).
+    case ttml
+    /// An SSML speech document (FMT07, B156): a `speak` root in W3C's SSML
+    /// namespace or with no namespace.
+    case ssml
     /// Any other XML file, a file that is not XML, an empty file, and a file
     /// that cannot be read.
     case other
@@ -21,9 +28,9 @@ package enum XMLRootKind: Equatable, Sendable {
 /// Names the kind of an XML file by its root element, never by its
 /// extension alone. A loose .xml file may be a DTBook book (read by the
 /// DAISY reader), a Word 2003 XML document (handed to textutil), a PEF
-/// braille file (read by the braille reader), or any of
-/// the countless other things that are XML (refused by name), and only the
-/// element the file begins with tells which.
+/// braille file (read by the braille reader), a TTML timed-text file, an
+/// SSML speech document, or any of the countless other things that are XML
+/// (refused by name), and only the element the file begins with tells which.
 package enum XMLDocumentSniffer {
     /// The most bytes read from the start of a file to find its root
     /// element. A real DTBook or WordML file names its root within its first
@@ -36,6 +43,17 @@ package enum XMLDocumentSniffer {
 
     /// The namespace of PEF 2008-1's `pef` element (FMT20).
     private static let pefNamespace = "http://www.daisy.org/ns/2008/pef"
+
+    /// The namespaces of TTML's `tt` element (TTML 1/2 and the 2006 DFXP
+    /// drafts `TTMLReader` accepts, B156).
+    private static let ttmlNamespaces: Set<String> = [
+        "http://www.w3.org/ns/ttml",
+        "http://www.w3.org/2006/10/ttaf1",
+        "http://www.w3.org/2006/04/ttaf1",
+    ]
+
+    /// The W3C namespace of SSML's `speak` element (B156).
+    private static let ssmlNamespace = "http://www.w3.org/2001/10/synthesis"
 
     /// The kind of the file at `url`, from its first `scanLength` bytes.
     /// A missing file, a folder, and a file that cannot be read are `.other`.
@@ -98,17 +116,22 @@ package enum XMLDocumentSniffer {
         if root.localName == "dtbook" { return .dtbook }
         if root.localName == "wordDocument" && root.namespaceURI == wordMLNamespace { return .wordML }
         if root.localName == "pef" && root.namespaceURI == pefNamespace { return .pef }
+        if root.localName == "tt" && ttmlNamespaces.contains(root.namespaceURI) { return .ttml }
+        if root.localName == "speak" && (root.namespaceURI.isEmpty || root.namespaceURI == ssmlNamespace) { return .ssml }
         return .other
     }
 
     /// The book format a loose .xml file at `url` imports as: `.daisy` for a
     /// DTBook, `.wordml` for a Word 2003 XML document, `.braille` for a
-    /// PEF braille file, nil for every other kind.
+    /// PEF braille file, `.ttml` for TTML, `.ssml` for SSML, nil for every
+    /// other kind.
     package static func bookFormat(ofFileAt url: URL) -> BookFormat? {
         switch rootKind(ofFileAt: url) {
         case .dtbook: return .daisy
         case .wordML: return .wordml
         case .pef: return .braille
+        case .ttml: return .ttml
+        case .ssml: return .ssml
         case .other: return nil
         }
     }
