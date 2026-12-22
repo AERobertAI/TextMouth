@@ -300,6 +300,17 @@ enum SyncWording {
         InterfaceText.line("sync.fetch.cellularHint", "If iCloud Drive can't use cellular data, connect to Wi-Fi.")
     }
 
+    // MARK: - Rules changed on several devices (FR117)
+
+    /// Says that the rules called `names` stand in more than one version, above the text rules and in the Clean Up
+    /// sheet; nil for none.
+    static func rulesChangedApart(_ names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        let list = names.formatted(.list(type: .and, width: .narrow).locale(InterfaceLanguage.current.locale))
+        // Translators: A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name, such as "Dr.", or the names of several such rules, separated by commas.
+        return InterfaceText.line("sync.rulesChangedApart", "Changed on more than one device before they synced: \(list). TextMouth keeps every version among your rules until you delete or change one.")
+    }
+
     // MARK: - A book's edited text (FU26)
 
     /// Announced when a sync replaced text edited on this device with Edit Text, by text edited on another

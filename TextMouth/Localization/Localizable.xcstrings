@@ -793069,6 +793069,162 @@
         }
       }
     },
+    "sync.rulesChangedApart" : {
+      "comment" : "A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name, such as \"Dr.\", or the names of several such rules, separated by commas.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّرت على أكثر من جهاز قبل مزامنتها: %@. يحتفظ TextMouth بكل نسخة ضمن قواعدك إلى أن تحذف إحداها أو تغيّرها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক হওয়ার আগে একাধিক ডিভাইসে বদলানো হয়েছে: %@। আপনি কোনো একটি মুছে ফেলা বা বদলানো পর্যন্ত TextMouth প্রতিটি সংস্করণ আপনার নিয়মগুলির মধ্যে রেখে দেয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Auf mehr als einem Gerät geändert, bevor sie synchronisiert wurden: %@. TextMouth behält jede Version unter deinen Regeln, bis du eine löschst oder änderst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed on more than one device before they synced: %@. TextMouth keeps every version among your rules until you delete or change one."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se cambiaron en más de un dispositivo antes de sincronizarse: %@. TextMouth conserva todas las versiones entre tus reglas hasta que elimines o cambies una."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش از همگام‌سازی در بیش از یک دستگاه تغییر کرده‌اند: %@. TextMouth همهٔ نسخه‌ها را در میان قاعده‌های شما نگه می‌دارد تا وقتی یکی را حذف کنید یا تغییر دهید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Modifiées sur plusieurs appareils avant leur synchronisation : %@. TextMouth garde chaque version parmi vos règles jusqu’à ce que vous en supprimiez ou modifiiez une."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שונו ביותר ממכשיר אחד לפני הסנכרון: %@. TextMouth שומר כל גרסה בין הכללים שלך עד שתמחק או תשנה אחת מהן."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक होने से पहले एक से ज़्यादा डिवाइस पर बदले गए: %@। जब तक आप इनमें से किसी एक को हटाते या बदलते नहीं, TextMouth हर संस्करण को आपके नियमों में रखता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diubah di lebih dari satu perangkat sebelum disinkronkan: %@. TextMouth menyimpan setiap versi di antara aturan Anda sampai Anda menghapus atau mengubah salah satunya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Modificate su più di un dispositivo prima della sincronizzazione: %@. TextMouth conserva ogni versione tra le tue regole finché non ne elimini o modifichi una."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期する前に複数のデバイスで変更されました：%@。TextMouth は、どれかを削除または変更するまで、すべてのバージョンをルールの中に残します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화되기 전에 여러 기기에서 변경됨: %@. TextMouth는 그중 하나를 삭제하거나 변경할 때까지 모든 버전을 규칙에 보관합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Op meer dan één apparaat gewijzigd voordat ze werden gesynchroniseerd: %@. TextMouth bewaart elke versie bij je regels totdat je er een verwijdert of wijzigt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zmieniono na więcej niż jednym urządzeniu przed synchronizacją: %@. TextMouth zachowuje każdą wersję wśród twoich reguł, dopóki nie usuniesz lub nie zmienisz jednej z nich."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alteradas em mais de um dispositivo antes da sincronização: %@. O TextMouth mantém todas as versões entre suas regras até você apagar ou alterar uma delas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Изменены на нескольких устройствах до синхронизации: %@. TextMouth хранит все версии среди ваших правил, пока вы не удалите или не измените одну из них."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ändrade på mer än en enhet innan de synkades: %@. TextMouth behåller varje version bland dina regler tills du raderar eller ändrar en."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "มีการเปลี่ยนแปลงบนอุปกรณ์มากกว่าหนึ่งเครื่องก่อนซิงค์: %@ TextMouth เก็บทุกเวอร์ชันไว้ในกฎของคุณจนกว่าคุณจะลบหรือเปลี่ยนเวอร์ชันใดเวอร์ชันหนึ่ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşitlenmeden önce birden fazla cihazda değiştirildi: %@. Siz birini silene ya da değiştirene kadar TextMouth her sürümü kurallarınız arasında tutar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Змінено на кількох пристроях до синхронізації: %@. TextMouth зберігає всі версії серед ваших правил, доки ви не видалите або не зміните одну з них."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہم آہنگ ہونے سے پہلے ایک سے زیادہ آلات پر بدلے گئے: %@۔ جب تک آپ کسی ایک کو حذف یا تبدیل نہ کریں، TextMouth ہر ورژن آپ کے اصولوں میں رکھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã thay đổi trên nhiều thiết bị trước khi đồng bộ: %@. TextMouth giữ mọi phiên bản trong các quy tắc của bạn cho đến khi bạn xóa hoặc thay đổi một phiên bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步之前在多台设备上更改过：%@。TextMouth 会在你的规则中保留每个版本，直到你删除或更改其中一个。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步之前在多部裝置上更改過：%@。TextMouth 會在你的規則中保留每個版本，直到你刪除或更改其中一個。"
+          }
+        }
+      }
+    },
     "sync.sectionSummary" : {
       "comment" : "Explains the Sync section: the library stays the same on the Mac and the iPhone, through iCloud Drive.",
       "extractionState" : "manual",

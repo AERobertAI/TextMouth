@@ -803,6 +803,11 @@ actor SyncEngine {
         return found
     }
 
+    /// The rules that stand in more than one version (FR117), for each list.
+    func ruleVersions() -> [SyncRuleList: [[String]]] {
+        Dictionary(uniqueKeysWithValues: SyncRuleList.allCases.map { ($0, SyncRules.versions(of: $0, in: registers.entries)) })
+    }
+
     // MARK: Counts
 
     /// Changes still waiting for iCloud Drive to upload.

@@ -193,6 +193,7 @@ struct PhoneTextRulesView: View {
             Text(Words.emptyHeading).phonePrimaryText()
             PhoneReadableCaption(Words.emptyHint)
         } else {
+            RuleVersionsLine(rules: service.rules).phonePrimaryText()
             // Enumerated for each rule's position, but identified by the rule's ID, so a row moves along with its rule.
             ForEach(Array(service.rules.enumerated()), id: \.element.id) { index, rule in
                 PhoneTextRuleRow(

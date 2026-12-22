@@ -291,7 +291,8 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
     }
 
     /// The lines about the user's copy of the rules: waiting in the cloud,
-    /// unusable, or older than TextMouth's own; and why Edit Rules… failed.
+    /// unusable, older than TextMouth's own, or holding a rule in several
+    /// devices' versions; and why Edit Rules… failed.
     var rulesNoticeLines: [String] {
         guard let rules else { return [] }
         // A list without a rule says why, and how to add some.
@@ -303,6 +304,9 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
             if rules.builtInVersion > rules.rules.version {
                 lines.append(TranscriptCleanupWording.newerBuiltInRules(version: rules.builtInVersion))
             }
+            // A rule that several devices changed before they synced (FR117).
+            let versions = SyncCenter.shared.ruleVersions[.cleanup] ?? []
+            lines += [SyncWording.rulesChangedApart(SyncRules.namesOfVersions(versions, among: rules.rules.rules))].compactMap { $0 }
         case .inCloud:
             lines.append(TranscriptCleanupWording.userCopyInCloud)
         case .unusable(let copy):

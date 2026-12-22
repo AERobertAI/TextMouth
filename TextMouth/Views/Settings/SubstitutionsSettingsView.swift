@@ -77,6 +77,9 @@ struct SubstitutionsSettingsView: View {
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                RuleVersionsLine(rules: service.rules)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
                 ruleList
             }
 
@@ -523,6 +526,28 @@ struct SubstitutionRuleRow: View {
             .padding(.vertical, 1)
             .background(color.opacity(0.2))
             .cornerRadius(3)
+    }
+}
+
+// MARK: - Rules changed on several devices
+
+/// The line above the text rules, the Mac's and the iPhone's, that names each
+/// rule standing in more than one version because several devices changed it
+/// before they synced (FR117); nothing while there is none. Text that
+/// VoiceOver reads on its way to the rules: nothing is announced, and the
+/// focus stays where it is.
+struct RuleVersionsLine: View {
+    /// The rules listed under the line.
+    let rules: [SubstitutionRule]
+    /// Knows which rules those are.
+    @ObservedObject private var sync = SyncCenter.shared
+
+    init(rules: [SubstitutionRule]) { self.rules = rules }
+
+    var body: some View {
+        if let line = SyncWording.rulesChangedApart(SyncRules.namesOfVersions(sync.ruleVersions[.text] ?? [], among: rules)) {
+            Text(line).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

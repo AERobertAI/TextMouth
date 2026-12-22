@@ -105,6 +105,9 @@ struct SyncCenterEnvironment {
     @Published private(set) var status = SyncStatus()
     /// The books kept on all devices, from the registers (section 16).
     @Published private(set) var keptBookIDs: Set<UUID> = []
+    /// The rules of each list that stand in more than one version, since several devices changed the same one before
+    /// they synced (FR117, `SyncRules.versions(of:in:)`). The lists' screens name them.
+    @Published private(set) var ruleVersions: [SyncRuleList: [[String]]] = [:]
     /// The ID of the store this device syncs with, nil while sync is off: what a placeholder's
     /// pointer names (`StoreFetch.placeholderPointer`).
     private(set) var storeID: UUID?
@@ -274,6 +277,7 @@ struct SyncCenterEnvironment {
         SyncActivity.set(false)
         status = SyncStatus()
         keptBookIDs = []
+        ruleVersions = [:]
     }
 
     /// Starts the engine (off the main actor) and the timers for the store `storeID` in the folder
@@ -689,6 +693,14 @@ struct SyncCenterEnvironment {
         }
         // The next sync applies even if it reads nothing new: the store's newer values are for a row that was away.
         if result.returnsBooks { applyAgain = true }
+        try await findRuleVersions(with: engine)
+    }
+
+    /// Takes up which rules stand in more than one version now (FR117).
+    private func findRuleVersions(with engine: SyncEngine) async throws {
+        let versions = await engine.ruleVersions()
+        try requireCurrent(engine)
+        if versions != ruleVersions { ruleVersions = versions }
     }
 
     /// The same count and next action the Sync section gives.

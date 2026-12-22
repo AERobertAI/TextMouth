@@ -391,6 +391,32 @@ struct SyncRules: Equatable, Sendable {
         }
         return versions.values.filter { $0.count > 1 }.map { $0.sorted() }.sorted { $0[0] < $1[0] }
     }
+
+    /// The names of the text rules among `rules` that stand there in several of `versions`.
+    static func namesOfVersions(_ versions: [[String]], among rules: [SubstitutionRule]) -> [String] {
+        namesOfVersions(versions, among: rules, id: id(of:), name: \.displayName)
+    }
+
+    /// The patterns of the cleanup rules among `rules` that stand there in several of `versions`.
+    static func namesOfVersions(_ versions: [[String]], among rules: [TranscriptCleanupRule]) -> [String] {
+        namesOfVersions(versions, among: rules, id: id(of:), name: \.pattern)
+    }
+
+    /// The name of each rule that stands among `rules` in several of
+    /// `versions`: that of its first version there, which applies first. A rule
+    /// of which one version is left, since the others were just deleted, is
+    /// none of them.
+    private static func namesOfVersions<Rule>(
+        _ versions: [[String]], among rules: [Rule], id: (Rule) -> String, name: (Rule) -> String
+    ) -> [String] {
+        // Most lists have none, and a long list's IDs take a moment to make.
+        guard !versions.isEmpty else { return [] }
+        let ids = rules.map(id)
+        return versions.compactMap { version in
+            let places = ids.indices.filter { version.contains(ids[$0]) }
+            return places.count > 1 ? name(rules[places[0]]) : nil
+        }
+    }
 }
 
 /// The two lists as this device holds them, for one sync: as their files do,
