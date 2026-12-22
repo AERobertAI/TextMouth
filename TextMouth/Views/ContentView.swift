@@ -596,10 +596,10 @@ struct ProgressOverlay: View {
     /// What VoiceOver calls the Cancel button. Only the import overlay has
     /// one, so the name says what it cancels; the words are the import's
     /// (`ImportProgressWording.cancelButtonLabel`).
-    static let cancelButtonLabel = ImportProgressWording.cancelButtonLabel
+    nonisolated static var cancelButtonLabel: String { ImportProgressWording.cancelButtonLabel }
     /// What VoiceOver says the Cancel button does
     /// (`ImportProgressWording.cancelButtonHint`).
-    static let cancelButtonHint = ImportProgressWording.cancelButtonHint
+    nonisolated static var cancelButtonHint: String { ImportProgressWording.cancelButtonHint }
 
     /// The items done of the total, as the overlay shows them and VoiceOver
     /// reads them.
