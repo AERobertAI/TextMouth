@@ -550,8 +550,10 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(AudioEditBookRender.removeLeftovers(beside: [track], inPackage: package, writtenBefore: .distantFuture), 1)
         let original = try AudioEditPackage.keepOriginal(ofAudioFile: track, inPackage: package, at: moment(2))
         XCTAssertEqual(original.file, "audioEdits/originals/\(track)")
-        let kept = try package.appendingPathComponent(original.file).resourceValues(forKeys: [.contentModificationDateKey])
-        XCTAssertGreaterThan(try XCTUnwrap(kept.contentModificationDate), Date(timeIntervalSinceNow: -60))
+        let kept = package.appendingPathComponent(original.file)
+        XCTAssertEqual(try Data(contentsOf: kept), try Data(contentsOf: file), "an undo of every edit reaches this")
+        let written = try kept.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        XCTAssertGreaterThan(try XCTUnwrap(written), Date(timeIntervalSinceNow: -60))
         XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audio/Disc 2")), ["03.mp3"])
     }
 
