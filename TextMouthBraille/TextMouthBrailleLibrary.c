@@ -2157,15 +2157,16 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 
 /*
  * Whether `cells[i]` is a letter sign with double capitals after it, ⠰⠠⠠, and
- * then only letters up to a number or the word's end, as in "46-TH"
- * (⠼⠙⠋⠤⠰⠠⠠⠞⠓; the manual, 12.3b).
+ * then only letters up to a number, a full stop, an apostrophe, or the word's end,
+ * as in "46-TH" (⠼⠙⠋⠤⠰⠠⠠⠞⠓; the manual, 12.3b), "LL.D.", and "CD's".
  */
 static int
 spells_capitals(const widechar *cells, int i, int end) {
 	if (i + 2 >= end || cells[i] != CELL_56 || cells[i + 1] != CELL_6 || cells[i + 2] != CELL_6) return 0;
 	i += 3;
 	while (i < end && is_letter_cell(cells[i])) i++;
-	return only_trailing_marks(cells, i, end) || is_number_at(cells, i, end);
+	return only_trailing_marks(cells, i, end) || is_number_at(cells, i, end) || cells[i] == CELL_256 ||
+			cells[i] == CELL_3;
 }
 
 /* Whether the ending of an ordinal in capitals is at `cells[i]`, after a
@@ -2341,7 +2342,9 @@ reads_signed_numbers(const char *table) {
  *   "to M. Waldman" as "to More. Waldman". Where the words around it say that it
  *   is a letter (`is_initial`), it gets a letter sign.
  * - A contraction before an apostrophe, "friend's" ⠋⠗⠄⠎: the table reads its
- *   letters, "fr's". It is spelled out (`spell_before_apostrophe`).
+ *   letters, "fr's". It is spelled out (`spell_before_apostrophe`). In capitals
+ *   liblouis writes the ending so that it reads it as a word: "KING'S" as
+ *   "KING'So" (`put_capital_ending`).
  * - ⠆⠋ and ⠆⠎ inside a word, "before" and "beside", or "be" and a letter: the
  *   table reads the shortforms, "befuddled" as "beforeuddled" and "besieged"
  *   as "besideieged". They are spelled out there (`spell_be`).
@@ -2626,6 +2629,44 @@ spell_before_apostrophe(const widechar *cells, int i, int end, cell_list *out) {
 }
 
 /*
+ * Whether ⠰ in a word reaches over the marks, a hyphen, or a dash at `cells[i]` to a
+ * word of up to three letters after them, which would be its letters then, and not the
+ * word that they stand for: "V--It", "DON'T--I".
+ */
+static int
+reaches_a_wordsign(const widechar *cells, int i, int end) {
+	int first;
+	while (i < end && (is_closing_mark(cells[i]) || cells[i] == CELL_6)) i++;
+	first = i;
+	while (i < end && is_letter_cell(cells[i])) i++;
+	return i > first && i <= first + 3 && (i == end || is_closing_mark(cells[i]));
+}
+
+/*
+ * Writes the apostrophe at `cells[i]`, in the word whose letters begin at
+ * `cells[lead]`, and the capital signs after it that liblouis writes in a word in
+ * capitals (`ending_after`), as it reads them right: with ⠰, "KING'S" ⠠⠠⠅⠬⠄⠠⠰⠎,
+ * for without it the ending is a word, "KING'So"; and without them after a contraction
+ * of one cell, whose capital signs stand for the ending too, "IT'S" ⠠⠠⠭⠄⠎, and where
+ * ⠰ would spoil a word after it (`reaches_a_wordsign`): "DON't--I". `is_spelled` says
+ * that the contraction was spelled out. Returns the cell to go on with, `i` when it
+ * wrote nothing.
+ */
+static int
+put_capital_ending(const widechar *cells, int lead, int i, int end, int is_spelled, cell_list *out) {
+	int stop;
+	int letter = ending_after(cells, i, end, &stop);
+	int is_contraction = !is_spelled && i - 3 >= lead && cells[i - 2] == CELL_6 && cells[i - 3] == CELL_6;
+	if (letter <= i + 1) return i;
+	put_cell(out, CELL_3);
+	if (!is_contraction && !reaches_a_wordsign(cells, stop, end)) {
+		put_cells(out, cells, i + 1, letter);
+		put_cell(out, CELL_56);
+	}
+	return letter;
+}
+
+/*
  * Whether ⠆⠋ before `cells[after]` is "before" in a compound: "beforementioned", or
  * "beforetime" ⠆⠋⠐⠞. "be" and "f" go on with a vowel, "l", or "r", or a contraction
  * that begins with a vowel: "befall", "befriend", "befinger" ⠆⠋⠬⠻.
@@ -2745,6 +2786,7 @@ spell_inside_word(const widechar *cells, int start, int lead, int end, int has_l
 		if (begins) next = spell_be(cells, i, end, out);
 		if (next == i && begins && has_letter_sign && !after_456)
 			next = spelled = spell_before_apostrophe(cells, i, end, out);
+		if (next == i && has_letter_sign) next = put_capital_ending(cells, lead, i, end, i == spelled, out);
 		if (next == i) next = spell_be_after_bracket(cells, start, i, end, out);
 		if (next > i) {
 			i = next;

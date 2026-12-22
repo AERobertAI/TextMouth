@@ -281,6 +281,21 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// liblouis writes a capital sign after the apostrophe of a word in capitals, where
+    /// the manual has none (3.2a), and read the ending after it as a word: "KING'S" came
+    /// back "KING'So", so in every book that TextMouth exported (DR12).
+    func testCapitalsAfterAnApostropheAreLetters() throws {
+        try assertFixed([
+            (",,K+',S ,,H1D", "KING'S HEAD"), ("8,,DON',T0", "\"DON'T\""), (",I',M", "I'M"), (",,%E',,LL G", "SHE'LL go"), (",,X',S", "IT'S"),
+            (",,Y',,RE", "YOU'RE"), (",,P',S1", "PEOPLE'S,"), (",O',,NEIL',S", "O'NEIL'S"),
+            // A letter sign would reach over the dash, to the "It" after it.
+            (",,DON',T--,X IS", "DON't -- It is"),
+        ])
+        try assertUnchanged([(",,X'S", "IT'S"), (",O',BRI5", "O'Brien"), (",D',>TAGNAN", "D'Artagnan"), (",,TV,''S", "TV's")])
+        // ⠠⠄ is no apostrophe: a transcriber's note begins with it.
+        try assertUnchanged([(",',N ALL,'", "Not all"), (",',X IS", "It is")])
+    }
+
     // MARK: - Initials
 
     /// EBAE writes an initial without a letter sign (Rule II.12.b), so "M." and "More."
@@ -477,7 +492,10 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// them (12.1g, 12.3b, and 12.3d); liblouis read only the first so in
     /// contracted EBAE: "46-Th".
     func testCapitalsAfterALetterSignAreAllCapitals() throws {
-        try assertFixed([("#DF-;,,TH", "46-TH"), (";,W-#B;,,GS", "W-2GS"), ("#G;,,UP", "7UP"), (";,,PD", "PD"), ("A ;,,CD1", "a CD,")])
+        try assertFixed([
+            ("#DF-;,,TH", "46-TH"), (";,W-#B;,,GS", "W-2GS"), ("#G;,,UP", "7UP"), (";,,PD", "PD"), ("A ;,,CD1", "a CD,"), (";,,LL4,D4", "LL.D."),
+            (";,,CD'S", "CD's"),
+        ])
         try assertUnchanged([(";,E", "E"), (";,,AB-CD", "Ab-cd")])
     }
 
