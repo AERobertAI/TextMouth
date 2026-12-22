@@ -110,6 +110,15 @@ struct DrawnPage {
         }
     }
 
+    /// Draws `count` dots in a row, the first standing at `start`, each about
+    /// as high as an "x" of print of 40 pixels.
+    func drawDots(from start: CGPoint, count: Int) {
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        for number in 0..<count {
+            context.fill(upright(CGRect(x: start.x + 30 * CGFloat(number), y: start.y - 20, width: 20, height: 20)))
+        }
+    }
+
     /// Draws a panel: `box` in the gray `ground`, with a border.
     func panel(_ box: CGRect, ground: CGFloat = 0.75) {
         context.setFillColor(CGColor(gray: ground, alpha: 1))

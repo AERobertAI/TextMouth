@@ -140,6 +140,19 @@ final class LostRowsTests: XCTestCase {
         XCTAssertEqual(lost.putRight(lines, with: [0: lines]), lines)
     }
 
+    /// A line that was read whole, beside dots that count as letters of its
+    /// row, is not replaced for the letter or two the dots are taken for.
+    func testALineBesideAPatternStaysAsItWasRead() throws {
+        let page = try DrawnPage(width: 900, height: 400)
+        let line = page.write("to the ferry", x: 60, baseline: 100, size: 40)
+        page.drawDots(from: CGPoint(x: 290, y: 100), count: 12)
+        let lost = LostRows(of: try XCTUnwrap(PagePrint(on: page.picture())), readAs: [line])
+
+        XCTAssertEqual(lost.numbers, [0], "the row that runs on into the dots is not read again")
+        let again = RecognizedTextLine(text: "to the ferry I I", normalizedBounds: line.normalizedBounds)
+        XCTAssertEqual(lost.putRight([line], with: [0: [again]]), [line])
+    }
+
     /// A page with more rows than one sheet holds is read again on several,
     /// each row on one of them, with the ink of its neighbours left out.
     func testManyLostRowsMakeSeveralSheets() throws {

@@ -94,8 +94,11 @@ enum LetterRowFinder {
     /// comma or two letters run together, with no wider space than
     /// `greatestGap` left empty.
     private static let greatestBridge: CGFloat = 4
-    /// The least letters that make a row.
+    /// The least letters that make a row, and the least of one size that are
+    /// no letters but the dots or bars of a pattern: so many letters of print
+    /// have an "i" or an "m" among them.
     private static let leastLetters = 3
+    private static let leastOfPattern = 10
     /// The widest gap, and the furthest, in the letter height, that a row's
     /// print is followed over past its first and last letters.
     private static let endGap: CGFloat = 1
@@ -243,9 +246,11 @@ enum LetterRowFinder {
     // MARK: - Measuring a Row
 
     /// The row that `letters`, joined from left to right, make; nil when they
-    /// are too few.
+    /// are too few, or a pattern, all of one size.
     private static func row(of letters: [PagePieces.Piece]) -> LetterRow? {
-        guard letters.count >= leastLetters else { return nil }
+        guard letters.count >= leastLetters, letters.count < leastOfPattern || letters.contains(where: { letter in
+            abs(letter.width - letters[0].width) > 1 || abs(letter.height - letters[0].height) > 1
+        }) else { return nil }
         let slope = slope(of: letters)
         // Most letters stand on the baseline, so the middle one of their feet is on it, whatever hangs below.
         let baseline = middle(of: letters.map { CGFloat($0.bottom) - slope * $0.center.x })

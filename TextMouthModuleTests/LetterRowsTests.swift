@@ -78,6 +78,14 @@ final class LetterRowsTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.letters.allSatisfy { $0.height < 30 } }, "a balloon's outline is in a row")
     }
 
+    /// The dots of a pattern, all of one size, are no row of letters.
+    func testADrawnPatternIsNoRow() throws {
+        let page = try DrawnPage(width: 900, height: 400)
+        page.drawDots(from: CGPoint(x: 60, y: 100), count: 20)
+        page.drawDots(from: CGPoint(x: 60, y: 160), count: 20)
+        XCTAssertEqual(try XCTUnwrap(PagePrint(on: page.picture())).rows.count, 0)
+    }
+
     /// An empty page, and one that is all ink, have no rows.
     func testAPageWithoutPrintHasNoRows() throws {
         XCTAssertEqual(try XCTUnwrap(PagePrint(on: DrawnPage(width: 300, height: 200).picture())).rows.count, 0)

@@ -123,7 +123,10 @@ package struct LostRows {
 
     /// `lines`, the first reading, put right by `found`, the lines a second
     /// reading found of each row by its number: where they have more letters
-    /// than the first reading had of the same rows, they take its place.
+    /// than the first reading had of the same rows, they take its place. They
+    /// must have half of the letters it seems to have missed, or a row that was
+    /// read whole, and runs on into the dots of a drawing, would be replaced
+    /// for the letter or two that the dots are taken for.
     ///
     /// When nothing was found of one of several rows that were read as one,
     /// the line read of them stays, unless what was found of the others says
@@ -140,7 +143,10 @@ package struct LostRows {
             let isComplete = !foundOfRows.contains(where: \.isEmpty)
             let second = foundOfRows.flatMap { $0 }
             let replaced = group.lines.filter { isComplete || Self.words(of: second, include: lines[$0]) }
-            guard Self.letters(of: second).count > Self.letters(of: replaced.map { lines[$0] }).count else { continue }
+            let letters = Self.letters(of: second).count, lettersBefore = Self.letters(of: replaced.map { lines[$0] }).count
+            // About how many letters there are: the pieces of ink in the rows something was found of.
+            let pieces = zip(group.rows, foundOfRows).map { row, found in found.isEmpty ? 0 : rows[row].letters.count }.reduce(0, +)
+            guard letters > lettersBefore, 2 * (letters - lettersBefore) >= pieces - lettersBefore else { continue }
             for line in replaced { isReplaced[line] = true }
             added += second
         }
