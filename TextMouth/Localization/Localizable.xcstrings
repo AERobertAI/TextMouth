@@ -14077,6 +14077,162 @@
         }
       }
     },
+    "audioEditor.chapterAtTheEnd" : {
+      "comment" : "Said by the audio editor's Insert Chapter Marker when the cursor is at the very end of the audio, where no sound is left for a chapter; also the problem shown in its sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكن أن تكون علامة الفصل في نهاية الصوت تمامًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অধ্যায় মার্কার অডিওর একেবারে শেষে বসানো যায় না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Kapitelmarke kann nicht ganz am Ende des Audios stehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chapter marker can't be at the very end of the audio."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una marca de capítulo no puede estar justo al final del audio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "علامت فصل نمی‌تواند درست در پایان صدا باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un marqueur de chapitre ne peut pas se trouver tout à la fin de l’audio."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "נקודת ציון של פרק לא יכולה להיות ממש בסוף השמע."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अध्याय मार्कर ऑडियो के बिल्कुल अंत पर नहीं हो सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Penanda bab tidak dapat berada tepat di akhir audio."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un marcatore di capitolo non può trovarsi proprio alla fine dell’audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "チャプタマーカーは、オーディオの末尾には設定できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "챕터 마커는 오디오의 맨 끝에 둘 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een hoofdstukmarkering kan niet helemaal aan het einde van de audio staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Znacznik rozdziału nie może być na samym końcu dźwięku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uma marca de capítulo não pode ficar bem no fim do áudio."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Метка главы не может стоять в самом конце аудио."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ett kapitelmärke kan inte ligga allra sist i ljudet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เครื่องหมายบทอยู่ที่จุดสิ้นสุดของเสียงพอดีไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir bölüm işareti sesin tam sonunda olamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Мітка розділу не може стояти в самому кінці аудіо."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "باب مارکر آڈیو کے بالکل اختتام پر نہیں ہو سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Điểm đánh dấu chương không thể nằm ngay cuối âm thanh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "章节标记不能位于音频的最末尾。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "章節標記不能位於音訊的最末端。"
+          }
+        }
+      }
+    },
     "audioEditor.chapterExplanation" : {
       "comment" : "Explains the title field of the audio editor's Insert Chapter Marker sheet.",
       "extractionState" : "manual",
