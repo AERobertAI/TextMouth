@@ -787,16 +787,25 @@ struct SyncCenterEnvironment {
             return
         }
 
-        var announcement: String
+        let exchange: Result<SyncExchangeResult, any Error>
         do {
-            let result = try await access.withFolder { root -> SyncExchangeResult in
+            exchange = .success(try await access.withFolder { root in
                 let folder = SyncFolder(root: root, access: access)
                 let limits = Self.readLimits(for: reason)
                 _ = try await folder.readStore(expecting: storeID, within: limits.perFile)
                 return try await engine.exchange(in: folder, readsOthers: true, limits: limits)
-            }
-            guard self.engine === engine else { return }
-            announcement = try await finish(result, reason: reason, engine: engine, host: host)
+            })
+        } catch {
+            exchange = .failure(error)
+        }
+        guard self.engine === engine else { return }
+        // Before the merge, which may move such a book's package or change its record. A folder that can't be read is no
+        // reason to wait: on a restored iPhone it may have to be chosen again, and a book in the cloud says so when opened.
+        await returnLostPackages(with: engine, to: host)
+        guard self.engine === engine else { return }
+        var announcement: String
+        do {
+            announcement = try await finish(exchange.get(), reason: reason, engine: engine, host: host)
         } catch let problem as SyncProblem {
             guard self.engine === engine else { return }
             status.problem = problem
@@ -833,10 +842,6 @@ struct SyncCenterEnvironment {
         status.isOffline = status.problem == .offline
         status.pendingChanges = result.pendingChanges
         for (id, date) in result.read.lastHeard { status.lastHeard[result.read.names[id] ?? id] = date }
-
-        // Before the merge, which may move such a book's package or change its record.
-        await returnLostPackages(with: engine, to: host)
-        try requireCurrent(engine)
 
         // Apply what other devices wrote; until the first apply after launch even when nothing changed, as an older
         // TextMouth left rows unstamped and a book missing at launch is put back by it.
