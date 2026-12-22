@@ -2508,9 +2508,11 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  *   "12-can" is ⠼⠁⠃⠤⠉⠁⠝, for its wordsign ⠉ would be a 3 and ⠰⠉ a "c".
  *   liblouis signs only some single letters there.
  * - British braille's number sign holds over no hyphen (6.1.3, "8-cab"
- *   ⠼⠓⠤⠉⠁⠃), but before 2004 it did, so TextMouth reads one or two such
- *   letters, or no more than the number has digits, as a number
- *   (`BritishBraille`). Those have the sign, and longer words don't.
+ *   ⠼⠓⠤⠉⠁⠃), and a single letter there has the sign, a capital too ("3-D", as
+ *   "T-shirt" in 5.6.7, and "7/A", as "I/O" in 5.6.2). But before 2004 it did
+ *   hold, so TextMouth reads one or two such letters, or no more than the
+ *   number has digits, as a number (`BritishBraille`). Those have the sign,
+ *   and longer words don't.
  *
  * The pound sign in American braille (`put_pound`): liblouis writes the
  * number sign for it, so "£5" was ⠼⠼⠑, "#5", and "the £" ended in "ble".
@@ -2601,7 +2603,7 @@ is_ending(const widechar *cells, int start, int stop) {
 	start += is_signed;
 	if (start == stop) return 1;
 	first = cells[start];
-	/* "in" is the unit, and never contracted: "6in" ⠼⠋⠰⠊⠝ (the manual, 13.2). */
+	/* "in" is the unit, and never contracted: "6in" ⠼⠋⠰⠊⠝ (the manual, 13.2c). */
 	if (first == CELL_6 || first == CELL_35) return 0;
 	if (is_letter_cell(first)) return !is_signed && !is_digit_cell(first) && first != letter_cell('o');
 	return stop - start == 1 || (stop - start == 2 && cells[start + 1] == letter_cell('s'));
@@ -2636,7 +2638,7 @@ needs_sign_after_mark(int rules, widechar mark, int digits, const widechar *cell
 	int digit_cells = 0;
 	while (first < stop && cells[first] == CELL_6) first++;
 	/* No contraction that begins a word can be misread, nor what has liblouis's own sign. */
-	if (first == stop || (!is_group && !is_letter_cell(cells[first])) || (is_british && first > start)) return 0;
+	if (first == stop || (!is_group && (!is_letter_cell(cells[first]) || (is_british && first > start)))) return 0;
 	switch (mark) {
 	case CELL_2:
 	case CELL_25:
@@ -2725,7 +2727,7 @@ put_signed_word(int rules, const widechar *print, int count, const translation *
 		put_cells(out, cells, word.start, word.end);
 		return 1;
 	}
-	has_sign = rules == RULES_AMERICAN || capitals == 0;
+	has_sign = rules == RULES_AMERICAN || capitals == 0 || !is_joined;
 	if (has_sign) put_cell(out, CELL_56);
 	for (int k = 0; k < capitals; k++) put_cell(out, CELL_6);
 	for (int k = word.i; k < word.next; k++)
