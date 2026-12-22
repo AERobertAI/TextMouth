@@ -37,6 +37,20 @@ final class WebContentTypeTests: XCTestCase {
         }
     }
 
+    /// A FictionBook has no one type, so each name that servers give it
+    /// counts, plain or zipped (FMT26); FictionBook 3 is another format.
+    func testEveryNameOfAFictionBooksTypeCounts() throws {
+        let names: [(String, String?)] = [
+            ("application/x-fictionbook+xml", "fb2"), ("application/x-fictionbook", "fb2"), ("application/fb2+xml; charset=windows-1251", "fb2"),
+            ("application/x-zip-compressed-fb2", "zip"), ("application/fictionbook2+zip", "zip"), ("application/fictionbook3+zip", nil),
+        ]
+        for (type, expected) in names {
+            let answer = try headers(type, address: "https://books.example/b/158/download")
+            XCTAssertEqual(WebContentType.fileExtension(headers: answer, firstBytes: []), expected, type)
+            XCTAssertEqual(WebContentType.isKnownUnreadable(answer), expected == nil, type)
+        }
+    }
+
     /// Step 2: a type that says nothing certain passes to the file name the
     /// Content-Disposition gives, plain or extended.
     func testTheContentDispositionDecidesNext() throws {

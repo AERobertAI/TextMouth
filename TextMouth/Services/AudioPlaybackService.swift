@@ -488,16 +488,12 @@ enum AudioSpeed {
 
     // MARK: Labels
 
-    /// A multiplier or step as a plain decimal with one or two fraction
-    /// digits: "1.0", "1.3", "1.25", "0.05". It always uses "." (like the
-    /// app's other numeric labels) so the visible and spoken forms of a
-    /// speed carry exactly the same number.
+    /// A multiplier or step with one or two fraction digits, in the region's
+    /// form: "1.0", "1.3", "1.25", "0.05", and "1,25" where numbers have a
+    /// comma. Both the visible and the spoken form of a speed are written
+    /// with it, so they carry exactly the same number.
     static func formattedNumber(_ value: Double) -> String {
-        // Two fixed decimals keep every hundredth ("1.25", "1.30"). Dropping
-        // one trailing zero then leaves at least one decimal ("1.3", "1.0"),
-        // so a two-decimal speed is never shown with one decimal.
-        let twoDecimals = String(format: "%.2f", value)
-        return twoDecimals.hasSuffix("0") ? String(twoDecimals.dropLast()) : twoDecimals
+        value.interfaceFormatted(fractionDigits: 1...2)
     }
 
     /// Visible speed text, e.g. "1.0x", "1.3x", "1.25x". The speed is
@@ -1988,7 +1984,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
 
         // An Ogg file is never opened by AVFoundation (see `metadataAsset`):
         // its tags and length are read from its own bytes, as those of an
-        // MPEG-4 file that the import converts are (B88). Nor is a file only
+        // MPEG-4 file that holds Opus or Vorbis are (B88). Nor is a file only
         // FFmpeg reads, whose tags FFmpeg reads (the Mac's helper in a
         // watched child), choosing among artist, author, and album artist as
         // the report says (`FFmpegReport.bookTags(in:)`).
@@ -2007,50 +2003,36 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             return metadata(probed.tags, lasting: probed.duration, fileFormat: result.fileFormat)
         }
 
-        do {
-            let metadata = try await asset.load(.commonMetadata)
-
-            // Extract each field from common metadata identifiers
-            let titleItems = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierTitle)
-            result.title = (try? await titleItems.first?.load(.stringValue)) ?? ""
-
-            let artistItems = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierArtist)
-            result.artist = (try? await artistItems.first?.load(.stringValue)) ?? ""
-
-            let albumItems = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierAlbumName)
-            result.album = (try? await albumItems.first?.load(.stringValue)) ?? ""
-
-            let creatorItems = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierCreator)
-            // Use creator as artist fallback if artist is empty
-            if result.artist.isEmpty {
-                result.artist = (try? await creatorItems.first?.load(.stringValue)) ?? ""
-            }
-
-            let typeItems = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierType)
-            result.genre = (try? await typeItems.first?.load(.stringValue)) ?? ""
-
-            let dateItems = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierCreationDate)
-            result.year = (try? await dateItems.first?.load(.stringValue)) ?? ""
-        } catch {
-            // Metadata extraction failed; fields stay empty
-        }
-
-        // Extract duration separately (always available even if metadata tags are missing)
-        do {
-            let dur = try await asset.load(.duration)
-            let secs = CMTimeGetSeconds(dur)
-            if secs.isFinite && secs > 0 {
-                result.duration = durationString(secs)
-            }
-        } catch {
-            // Duration not available
-        }
-
-        return result
+        // AVFoundation leaves out some of what an MPEG-4 file says: iTunes'
+        // genre and year, and each QuickTime text in a file of MPEG-4's own
+        // brand. The movie header read by hand gives them, before the import
+        // of an AC-3 or PCM file makes a new one without them (B88).
+        let tags = await commonTags(of: asset).filling(from: MPEG4Tags(at: url)?.tags ?? OwnAudioTags())
+        let seconds = (try? await asset.load(.duration)).map(CMTimeGetSeconds) ?? 0
+        return metadata(tags, lasting: seconds.isFinite && seconds > 0 ? seconds : nil, fileFormat: result.fileFormat)
     }
 
-    /// The library's fields for `tags`, read without AVFoundation from a file
-    /// named with the extension `fileFormat`, that lasts `duration` seconds.
+    /// The tags AVFoundation gives `asset` a common name for, each empty when
+    /// the file has none or it can't be read; a creator stands in for an
+    /// artist that is missing.
+    private static func commonTags(of asset: AVURLAsset) async -> OwnAudioTags {
+        let items = (try? await asset.load(.commonMetadata)) ?? []
+        /// The first text the file has under `identifier`.
+        func text(_ identifier: AVMetadataIdentifier) async -> String {
+            (try? await AVMetadataItem.metadataItems(from: items, filteredByIdentifier: identifier).first?.load(.stringValue)) ?? ""
+        }
+        let artist = await text(.commonIdentifierArtist)
+        return OwnAudioTags(
+            title: await text(.commonIdentifierTitle),
+            artist: artist.isEmpty ? await text(.commonIdentifierCreator) : artist,
+            album: await text(.commonIdentifierAlbumName),
+            genre: await text(.commonIdentifierType),
+            date: await text(.commonIdentifierCreationDate)
+        )
+    }
+
+    /// The library's fields for `tags`, read from a file named with the
+    /// extension `fileFormat` that lasts `duration` seconds.
     private static func metadata(_ tags: OwnAudioTags, lasting duration: TimeInterval?, fileFormat: String) -> AudioMetadata {
         AudioMetadata(title: tags.title, artist: tags.artist, album: tags.album, genre: tags.genre,
                       year: tags.date, duration: duration.map(durationString) ?? "", fileFormat: fileFormat)
@@ -2064,14 +2046,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// does a negative one, and one past `OggHeaderReader.maximumDuration`
     /// (a year, the longest length TextMouth believes) shows as that year.
     static func durationString(_ seconds: TimeInterval) -> String {
-        let bounded = seconds.isFinite ? min(max(seconds, 0), OggHeaderReader.maximumDuration) : 0
-        let wholeSeconds = Int(bounded)
-        let hours = wholeSeconds / 3600
-        let minutes = (wholeSeconds % 3600) / 60
-        let secs = wholeSeconds % 60
-        return hours > 0
-            ? String(format: "%d:%02d:%02d", hours, minutes, secs)
-            : String(format: "%d:%02d", minutes, secs)
+        TimeFormatting.format(seconds.isFinite ? min(seconds, OggHeaderReader.maximumDuration) : 0)
     }
 
     // MARK: - Observers

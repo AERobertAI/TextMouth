@@ -13,6 +13,11 @@ struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthe
     /// follows the folder when the folder is renamed or moved, which change
     /// `name` and `parentPath` in place.
     var listeningOptions: ListeningOptions?
+    /// The voice, speed, and pitch the folder keeps of its own (FR23), for
+    /// the books in it and in the folders inside it that keep none. Nil
+    /// while they are switched off, and then not written; it follows the
+    /// folder as its listening options do.
+    var playbackScope: PlaybackScope?
 
     init(id: UUID = UUID(), name: String, parentPath: String = "", dateCreated: Date = Date()) {
         self.id = id
@@ -20,6 +25,7 @@ struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthe
         self.parentPath = parentPath
         self.dateCreated = dateCreated
         self.listeningOptions = nil
+        self.playbackScope = nil
     }
 
     /// The same folder under `id`: a row made again from the folder on disk
@@ -48,8 +54,9 @@ struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthe
     }
 
     /// What a folder's entry holds, for the scan that says whether a file
-    /// can hold unknown keys (`StoredKeyScan`). Its listening options keep
-    /// none, and are not looked into.
+    /// can hold unknown keys (`StoredKeyScan`). Its listening options and
+    /// its playback scope keep their own (`UnreadableFields`), and are not
+    /// looked into.
     static let keySchema = StoredKeySchema(isKnown: { BookFolder.isStoredKey($0) })
 
     var fullPath: String {

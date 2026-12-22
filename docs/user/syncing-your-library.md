@@ -19,7 +19,7 @@ Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title and author, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
-- how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
+- how each book is read: its text encoding, its braille code and braille file characters, for an HTML book, Article only or Whole page, and for a spreadsheet, whether it says its column names;
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
@@ -162,6 +162,8 @@ A book that another device added, and this one hasn't fetched, is a row like any
 Opening it shows the reader's download view, with its progress, Cancel, and Try Again; see [Keeping your library in the cloud](cloud-library.md).
 Each file is checked after it arrives, so a book is never half there.
 A book you delete here while its files are arriving stays deleted; the arriving files don't bring it back.
+If you delete all of a book's own files from inside its package in Finder, that does what Remove Download does: after the next sync the row says In Cloud, and opening the book or Download Now brings them back.
+If you delete only some of them, such as one track of an audiobook, the next sync deletes those from your other devices too.
 If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
 

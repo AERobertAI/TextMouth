@@ -18,9 +18,12 @@ final class OggConversionProgress: ObservableObject {
         // Translators: Title of the overlay or card shown while the audio of a book in the library is converted to a format TextMouth plays. Title case.
         InterfaceText.line("oggConversionProgress.title", "Converting Audio")
     }
-    /// What the overlay's count counts, agreeing with the total: "12 of 176
-    /// tracks converted", "0 of 1 track converted".
-    nonisolated static let itemNoun = CountWording.Noun(singular: "track converted", plural: "tracks converted") // l10n: no (inside ProgressOverlay's English count until the library's views convert)
+    /// The tracks converted of the total, as the overlay's count says it:
+    /// "12 of 176 tracks converted", "0 of 1 track converted".
+    nonisolated static func count(done: Int, of total: Int) -> String {
+        // Translators: The total of the count in the overlay titled Converting Audio: how many audio tracks of a book are being converted. %lld is the number of tracks. Follows "12 of".
+        CountWording.part(done, of: InterfaceText.line("oggConversionProgress.count", "\(number: total) tracks converted"))
+    }
 
     /// What converts; a test puts a stand-in here.
     var tool = ImportAudioConverter.Tool.afconvert

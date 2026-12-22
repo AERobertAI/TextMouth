@@ -487,7 +487,7 @@ final class FeedUICommandsTests: XCTestCase {
             let steppers = descendants(of: hosting, as: NSStepper.self)
             XCTAssertEqual(steppers.count, 2)
             XCTAssertTrue(steppers.allSatisfy { !$0.isEnabled }, "a stepper was available while following the global setting")
-            XCTAssertEqual(feedCheckboxes(in: hosting).count, 5, "two Use the global setting checkboxes, an off checkbox, and the Skip finished and Download the next checkboxes")
+            XCTAssertEqual(feedCheckboxes(in: hosting).count, 6, "two Use the global setting checkboxes, an off checkbox, the Skip finished and Download the next checkboxes, and the switch for the feed's own speed and pitch")
             let popUps = clientPopUps(in: hosting)
             XCTAssertEqual(popUps.count, 4, "the List and download, folder, When an episode ends, and Open the next episode in pop-ups")
             let listAndDownload = popUps.first { $0.label == FeedWording.listAndDownloadLabel }

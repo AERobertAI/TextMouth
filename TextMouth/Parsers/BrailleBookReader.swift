@@ -148,9 +148,10 @@ package enum BrailleBookReader {
     }
 
     /// The Markdown of the braille book at `url`, translated to print with
-    /// `table`: a heading as an ATX heading of its level, a paragraph or a
-    /// list item as a paragraph, every one written as a Markdown literal so
-    /// text that merely looks like Markdown is read as written.
+    /// `table`: a heading as an ATX heading of its level, a list item as a
+    /// bullet inside the item above it when it is deeper, and a paragraph as
+    /// one, each written as a Markdown literal so text that merely looks like
+    /// Markdown is read as written.
     ///
     /// With `includesPages`, each braille page of a BRF or a PEF is a page
     /// marker where its first word is read (PG12; `PagedTranslation`), and
@@ -241,11 +242,13 @@ package enum BrailleBookReader {
 
         // What to translate: every block whole, and with pages, the pieces
         // that find where each page begins in its block's print, for a file
-        // whose pages are pages (`marksItsPages(_:_:)`).
+        // whose pages are pages (`marksItsPages(_:_:)`), and the words
+        // divided at the ends of the lines (DR07).
         let translation = PagedTranslation(
             blocks: structure.blocks,
             starts: includesPages && marksItsPages(pages, structure) ? pageStarts(of: structure) : [],
-            volumeStarts: structure.volumeStarts
+            volumeStarts: structure.volumeStarts,
+            divisions: structure.divisions
         )
 
         // One translation reads every text, with the emphasis liblouis reads:

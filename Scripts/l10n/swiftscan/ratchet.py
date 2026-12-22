@@ -114,6 +114,14 @@ def format_note_problems(problems: Sequence[Literal], limit: int = 40, width: in
     return lines
 
 
+def format_waiting_marks(marks: Sequence[Tuple[str, int, str]]) -> List[str]:
+    """The lint's failure text for the marks that wait (see scanner.waiting_marks): each one's file, line and words, and what
+    the code should say."""
+    return [f"{file}:{line}: waiting-mark {mark}" for file, line, mark in marks] + [
+        "waiting-mark: a `// l10n: no` that says \"until\" outlives what it waits for, and its words stay English in every "
+        "language: localize the text now, or give a reason that lasts"]
+
+
 def lowered_baseline(baseline: Mapping[str, int], counts: Mapping[str, int],
                      renames: Sequence[Tuple[str, str]] = ()) -> Dict[str, int]:
     """The baseline with every count lowered to the current one, files at zero dropped, and

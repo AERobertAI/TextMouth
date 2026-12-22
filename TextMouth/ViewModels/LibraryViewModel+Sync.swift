@@ -174,6 +174,14 @@ struct SyncRowMerge: Equatable {
         var bookIDs: Set<UUID> = []
         /// Where the folders went, which the sort choices follow; nil when the library's own stay as they are.
         var sortPaths: FolderSortPaths?
+
+        /// Whether a folder, its sort choice, or a book's folder changes from `current`'s, which takes a transition of
+        /// the library: it looks through the library's folders on disk, on the main thread. A folder's own voice and
+        /// speed (FR23) take none, and go in with the rows (`make`).
+        func needTransition(from current: Library) -> Bool {
+            !bookIDs.isEmpty || library.folderSortSettings != current.folderSortSettings
+                || !library.folders.elementsEqual(current.folders) { $0.id == $1.id && $0.fullPath == $1.fullPath }
+        }
     }
 
     /// Works out what the merge's folders do to `current`, the library now, purely. No book is left in a folder that
@@ -465,7 +473,7 @@ extension LibraryViewModel: SyncLibraryHost {
     /// merge waits.
     private func applyFolderChanges(of application: SyncApplication, start: Library, added: [Book]) async -> Bool {
         let moves = SyncRowMerge.folderMoves(applying: application, start: start, current: library, added: added)
-        guard moves.library != library else { return true }
+        guard moves.needTransition(from: library) else { return true }
         do {
             try await performLibraryTransition(moves.library, affectedBookIDs: moves.bookIDs, sortPaths: moves.sortPaths)
             return true
@@ -632,6 +640,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 if let words = content.totalWordCount { row.totalWordCount = words }
                 if let duration = content.audioDuration { row.audioDuration = duration }
                 if let path { row.filePath = path }
+                // Read from the old file, it would make another edition a copy in Find Duplicate Books, which reads the
+                // new file's once the row has none.
+                row.epubISBN = nil
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
@@ -643,12 +654,13 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   its file is.
     /// - A book read here is read again with the value, as Book Information's own choice reads it
     ///   (`readTextAgain`), quietly: its places move with the text, a reader that has it open shows the
-    ///   new text, and text TextMouth did not write is kept beside the new one. While its file is not on
+    ///   new text, and text TextMouth did not write is kept beside the new one, or, in a spreadsheet,
+    ///   stays the book's text (`TextRereadChoice.leavesEditedText(of:)`). While its file is not on
     ///   this device (its download freed), the value waits for the file, as Book Information's choice
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
-    /// - A book in use, or one whose text can't be rewritten now, waits for the next sync.
+    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
         if book.recordsNoReadingHere {
@@ -666,8 +678,8 @@ extension LibraryViewModel: SyncLibraryHost {
             !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
         }
         guard fileIsHere else { return .waits }
-        if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
-        switch await readTextAgain(bookID: book.id, choosing: choice, fromAnotherDevice: true) {
+        guard isFreeForEditedText(book) else { return .waits }
+        switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true) {
         case .success:
             return .landed
         case .failure(let reason):

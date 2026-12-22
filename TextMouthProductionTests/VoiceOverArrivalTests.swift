@@ -216,13 +216,26 @@ final class VoiceOverArrivalTests: XCTestCase {
     }
 
     #if os(iOS)
-    /// Only these five library targets are drawn by UIKit.
+    /// Only these six library targets are drawn by UIKit.
     func testEditModeUsesDistinctBarButtons() {
-        let buttons: [PhoneLibraryFocus] = [.moveSelection, .bookActions, .settings, .newFolder, .sort]
+        let buttons: [PhoneLibraryFocus] = [.moveSelection, .bookActions, .settings, .newFolder, .sort, .addToLibrary]
         XCTAssertTrue(buttons.allSatisfy(\.isBarButton))
         XCTAssertEqual(Set(buttons.map(\.barIdentifier)).count, buttons.count)
         XCTAssertFalse(PhoneLibraryFocus.exportCard.isBarButton)
         XCTAssertFalse(PhoneLibraryFocus.libraryView.isBarButton)
+    }
+
+    /// Only its own sheet returns VoiceOver to Add to Library (FR109). New Folder or Folder Settings, opened by a keyboard
+    /// shortcut while VoiceOver stood on that button, asks for nothing as it closes; from any other control it returns.
+    func testOnlyItsOwnSheetReturnsToAddToLibrary() throws {
+        XCTAssertNil(PhoneLibraryFocus.addToLibrary.sheetReturn)
+        for opener in [PhoneLibraryFocus.settings, .newFolder, .sort, .bookActions, .libraryView, .row(.book(UUID()))] {
+            XCTAssertEqual(opener.sheetReturn, opener)
+        }
+        // Every way to open a sheet remembers its opener by that rule.
+        let library = try XCTUnwrap(AppSourceFile.all().first { $0.name == "PhoneLibraryView.swift" })
+        let openers = library.text.components(separatedBy: "sheetOpener = ").dropFirst().map { $0.prefix { $0 != "\n" } }
+        XCTAssertEqual(openers, ["opener?.sheetReturn", "nil"])
     }
     #endif
 
@@ -233,6 +246,16 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertNil(PhoneListFocus.openingChoice(2, offered: [2], systemFocus: true))
         let selected: Int?? = .some(nil)
         XCTAssertEqual(PhoneListFocus.openingChoice(selected, offered: [nil, 1], systemFocus: false), selected)
+    }
+
+    /// Only Edit Mode's Move and Export leave the start of their sheets to iOS. The restart gesture's list of events once
+    /// did too, and so was missed when the lists of choices were made to start on the one in force (FR109).
+    func testOnlyEditModesSheetsLeaveTheirStartToTheSystem() throws {
+        let uses = try AppSourceFile.all().flatMap { source -> [String] in
+            let count = source.text.components(separatedBy: ".environment(\\.systemFocusOnArrival").count - 1
+            return Array(repeating: source.name, count: count)
+        }
+        XCTAssertEqual(uses, ["PhoneLibraryView.swift", "PhoneLibraryView.swift"])
     }
 
     /// A lazy list must not consume a request before the current row comes on screen.

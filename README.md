@@ -38,6 +38,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 ### Reading, exporting, and transcribing
 
 - [Reader windows](docs/user/reader-windows.md): playing, navigating, bookmarks, Where Am I?, and the sleep timer.
+  - [Searching in a reader](docs/user/reader-search.md): Search in Book, and what a result opens.
   - [Pages in a reader](docs/user/reader-pages.md): Go to Page and skipping by page.
   - [Media keys and the sleep timer](docs/user/reader-media-and-sleep-timer.md): headphones, AirPods, the timer.
   - [When a book ends, and your saved places](docs/user/reader-book-end.md): what plays next.

@@ -137,8 +137,9 @@ final class ReadingTextCacheTests: XCTestCase {
 
     /// What was kept is used only for the very key it was kept for: another
     /// digest of content.md, another size, modification time, inode, or
-    /// status-change time of the file, or another book title finds nothing,
-    /// and the file is removed, as it can no longer be used.
+    /// status-change time of the file, another book title, or another reading
+    /// of the book's tables finds nothing, and the file is removed, as it can
+    /// no longer be used.
     func testAnyOtherKeyFindsNothingAndRemovesTheFile() throws {
         let cache = try makeCache()
         let kept = Self.key()
@@ -149,6 +150,9 @@ final class ReadingTextCacheTests: XCTestCase {
             ("status-change time", Self.key(changed: kept.content.statusChangeTimeNanoseconds + 1)),
             ("inode", Self.key(inode: kept.content.inode + 1)),
             ("title", ReadingTextKey(contentDigest: kept.contentDigest, content: kept.content, bookTitle: "Another Title")),
+            ("table reading", ReadingTextKey(
+                contentDigest: kept.contentDigest, content: kept.content, bookTitle: kept.bookTitle, tableReading: .commas
+            )),
         ]
         for (difference, other) in others {
             let book = UUID()

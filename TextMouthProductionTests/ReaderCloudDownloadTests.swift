@@ -2090,8 +2090,10 @@ extension ReaderViewModel {
 final class ReaderCloudWordingTests: XCTestCase {
 
     /// Once the download stops, Escape closes the message. Only Return
-    /// should start another download.
-    func testEscapeClosesTheCloudMessageWithoutRetrying() {
+    /// should start another download. Both keys are the message's own,
+    /// whatever shortcut has them elsewhere (B143): Return is Open Selected
+    /// Book's by default.
+    func testEscapeClosesTheCloudMessageWithoutRetrying() throws {
         var closed = 0
         let view = ReaderCloudPhaseView(
             phase: .notDownloaded,
@@ -2104,9 +2106,18 @@ final class ReaderCloudWordingTests: XCTestCase {
                 close: { closed += 1 }
             )
         )
-        withHostedView(view, until: { $0.fittingSize.height > 0 }) { hosting in
+        try withHostedView(view, until: { !self.descendants(of: $0, as: KeptWindowKeysView.self).isEmpty }) { hosting in
+            try assertWindow(of: hosting, keeps: KeyBinding.buttonKeys)
             XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
             XCTAssertEqual(closed, 1)
+        }
+    }
+
+    /// While the book downloads, Escape is Cancel's, whatever shortcut has
+    /// it elsewhere (B143).
+    func testTheDownloadKeepsEscapeForCancel() throws {
+        try withHostedDownloadView(progress: nil) { _, hostingView in
+            try assertWindow(of: hostingView, keeps: KeyBinding.cancelButtonKeys)
         }
     }
 
@@ -2277,19 +2288,19 @@ final class ReaderCloudWordingTests: XCTestCase {
         progress: BookDownloadProgress?,
         file: StaticString = #filePath,
         line: UInt = #line,
-        _ body: (NSProgressIndicator, NSView) -> Void
-    ) {
+        _ body: (NSProgressIndicator, NSView) throws -> Void
+    ) rethrows {
         let view = ReaderCloudPhaseView(
             phase: .downloading(Self.download(progress: progress)),
             title: "Tide Tables",
             provider: .iCloudDrive,
             actions: ReaderCloudPhaseView.Actions(cancel: {}, download: {}, tryAgain: {}, close: {})
         )
-        withHostedView(view, until: { !self.descendants(of: $0, as: NSProgressIndicator.self).isEmpty }) { hostingView in
+        try withHostedView(view, until: { !self.descendants(of: $0, as: NSProgressIndicator.self).isEmpty }) { hostingView in
             guard let bar = descendants(of: hostingView, as: NSProgressIndicator.self).first else {
                 return XCTFail("No progress bar was drawn", file: file, line: line)
             }
-            body(bar, hostingView)
+            try body(bar, hostingView)
         }
     }
 }

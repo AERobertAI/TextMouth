@@ -174,18 +174,57 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
                 removing: selection, preferences: DuplicateRemoval.phonePreferences
             ) else { return XCTFail("A phone removal must ask first") }
             XCTAssertEqual(wording.mode, .deletePermanently)
-            // Each question says how long recovery lasts, then what sync does to the Mac's library.
-            for syncIsOn in [false, true] {
+            // Each question says how long recovery lasts, then whom the removal reaches.
+            for (syncIsOn, reach) in [
+                (false, "Your Mac's library isn't touched."),
+                (true, "Sync is on, so what you remove here is also deleted on your other devices."),
+            ] {
                 let warning = DuplicateRemoval.phoneWarning(wording, syncIsOn: syncIsOn)
                 XCTAssertTrue(warning.contains(wording.subject), warning)
                 XCTAssertTrue(warning.contains(
                     RecentlyDeletedWording.warning(.month)
                 ), warning)
-                XCTAssertTrue(warning.hasSuffix(
-                    PhoneRowWording.removalReach(count: selection.count, syncIsOn: syncIsOn)
-                ), warning)
+                XCTAssertTrue(warning.hasSuffix(reach), warning)
             }
         }
+    }
+
+    /// Until it is opened here, only its file names a synced book's ISBN.
+    /// While that is in the cloud, Find Duplicate Books says that it compared
+    /// no book, and not that there are no duplicates. Once the file is on the
+    /// iPhone, the finder reads it.
+    func testTheFinderReadsTheISBNOfASyncedBookOnceItsFileIsHere() async throws {
+        let isbn = "9780000000002"
+        var opened = Book(title: "Almanac", format: .epub, filePath: "/almanac.epub", md5Hash: "opened")
+        opened.epubISBN = isbn
+        let row = Book(title: "Tidal Almanac", format: .epub, filePath: "", md5Hash: "synced")
+        let new = SyncNewBook(book: row, content: SyncTestFixtures.content(of: row, manifest: "m.manifest.json"))
+        let synced = try SyncPlaceholder.makePackage(for: new, storeID: UUID())
+        addTeardownBlock { try? FileManager.default.removeItem(at: synced.tmbDirectory) }
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [synced])
+        let finder = DuplicateFinderModel(library: library)
+        finder.setFilter(.md5Hash, isOn: false)
+        finder.setFilter(.isbn, isOn: true)
+
+        finder.performScan()
+        let looked = await eventually { !finder.isLoadingISBNs }
+        XCTAssertTrue(looked, "the ISBN was never looked for")
+        XCTAssertEqual(
+            finder.resultLine, "No books could be compared by the selected criteria. 1 book in the cloud was skipped."
+        )
+
+        let entries = PublicationFolderFixtures.epub().mapValues {
+            Data($0.replacingOccurrences(of: "urn:uuid:5d1f8a4e-3b6c-4c1e-9a52-0d7e6b2f9c11", with: isbn).utf8)
+        }
+        let archive = try makeTemporaryZip(prefix: "Almanac", entries: entries)
+        try FileManager.default.moveItem(at: archive, to: synced.bookFileURL)
+        library.library = Library(books: [opened, synced])
+        finder.performScan()
+        let read = await eventually { !finder.isLoadingISBNs }
+        XCTAssertTrue(read, "the ISBN was never read")
+        XCTAssertEqual(finder.resultLine, "1 duplicate group found")
+        XCTAssertEqual(Set(try XCTUnwrap(finder.scanResults.first).books.map(\.id)), [opened.id, synced.id])
     }
 
     /// A background pause cannot drop a completed result when the phone

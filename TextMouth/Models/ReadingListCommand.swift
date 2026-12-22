@@ -24,6 +24,15 @@ struct ReadingListCommand: Identifiable, Equatable {
     /// A row offers each kind at most once, so the kind identifies it.
     var id: Kind { kind }
 
+    /// The shortcut action that does the same to the selected books, whose
+    /// keys the command's menu item and VoiceOver action name (FR22).
+    var shortcut: ShortcutAction {
+        switch kind {
+        case .add: return .addToReadingList
+        case .remove: return .removeFromReadingList
+        }
+    }
+
     /// The reading list commands for `targets`, the books a row's commands
     /// act on, given the books `inList` holds: Add to Reading List for
     /// those not in the list, then Remove from Reading List for those in

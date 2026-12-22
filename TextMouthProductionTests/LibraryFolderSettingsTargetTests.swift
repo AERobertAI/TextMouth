@@ -44,10 +44,13 @@ final class LibraryFolderSettingsTargetTests: XCTestCase {
     }
 
     /// Only the Folders category shows a folder; the others have no target
-    /// even when the path still names one.
+    /// even when the path still names one, but the Reading List has its own
+    /// settings (FR23).
     func testNoCategoryButFoldersHasATarget() {
         for category in LibraryCategory.allCases where category != .folders {
-            XCTAssertNil(target(category: category, path: "Essays"), category.rawValue)
+            XCTAssertEqual(
+                target(category: category, path: "Essays"), category == .readingList ? .readingList : nil, category.rawValue
+            )
         }
     }
 
@@ -104,6 +107,18 @@ final class LibraryFolderSettingsTargetTests: XCTestCase {
         XCTAssertEqual(folder.systemImage, "slider.horizontal.3")
     }
 
+    /// The button's title, label, hint, and symbol in the Reading List.
+    func testTheReadingListButtonsWordsArePinned() {
+        let list = LibraryFolderSettingsTarget.readingList
+        XCTAssertEqual(list.buttonTitle, "Reading List Settings")
+        XCTAssertEqual(list.accessibilityLabel, "Reading List Settings")
+        XCTAssertEqual(
+            list.accessibilityHint,
+            "Opens the Reading List's settings: the voice, speed, and pitch of the books opened from it"
+        )
+        XCTAssertEqual(list.systemImage, "slider.horizontal.3")
+    }
+
     /// What the shortcut says where no folder is shown.
     func testTheNothingToOpenLineIsPinned() {
         XCTAssertEqual(LibraryFolderSettingsWording.nothingToOpen, "Open a folder first to see its settings")
@@ -147,8 +162,7 @@ final class FolderOrFeedSettingsShortcutTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("TextMouth/App/MenuCommands.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
-        XCTAssertTrue(text.contains("Button(ShortcutAction.folderOrFeedSettings.title)"))
-        XCTAssertTrue(text.contains("post(name: .showFolderOrFeedSettings"))
+        XCTAssertTrue(text.contains("ShortcutMenuItem(.folderOrFeedSettings, keys: keys)"))
     }
 }
 
@@ -243,6 +257,7 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
             .feed(feedID: feedID, title: "Atlas"),
             showFeedInfo: { opened.append("feed \($0)") },
             showFolderSettings: { opened.append("folder \($0)") },
+            showReadingListSettings: { opened.append("list") },
             announce: { opened.append("said \($0)") }
         )
         XCTAssertEqual(opened, ["feed \(feedID)"])
@@ -256,9 +271,23 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
             .folder(folderID: folderID, name: "Essays"),
             showFeedInfo: { opened.append("feed \($0)") },
             showFolderSettings: { opened.append("folder \($0)") },
+            showReadingListSettings: { opened.append("list") },
             announce: { opened.append("said \($0)") }
         )
         XCTAssertEqual(opened, ["folder \(folderID)"])
+    }
+
+    /// The Reading List's target opens its settings, and only those.
+    func testTheReadingListsTargetOpensItsSettings() {
+        var opened: [String] = []
+        LibraryFolderSettingsTarget.open(
+            .readingList,
+            showFeedInfo: { opened.append("feed \($0)") },
+            showFolderSettings: { opened.append("folder \($0)") },
+            showReadingListSettings: { opened.append("list") },
+            announce: { opened.append("said \($0)") }
+        )
+        XCTAssertEqual(opened, ["list"])
     }
 
     /// With no target, nothing opens and the listener hears why.
@@ -268,6 +297,7 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
             nil,
             showFeedInfo: { opened.append("feed \($0)") },
             showFolderSettings: { opened.append("folder \($0)") },
+            showReadingListSettings: { opened.append("list") },
             announce: { opened.append("said \($0)") }
         )
         XCTAssertEqual(opened, ["said Open a folder first to see its settings"])
@@ -294,6 +324,7 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
                 presenter.perform(FeedAction(command: .feedInfo, feedID: feedID, title: FeedWording.feedInfoTitle), in: context)
             },
             showFolderSettings: { _ in XCTFail("a feed's folder opened Folder Settings") },
+            showReadingListSettings: { XCTFail("a feed's folder opened the Reading List's settings") },
             announce: { XCTFail("said \($0)") }
         )
         XCTAssertEqual(presenter.feedInfo?.feedID, shelf.feed.id)
@@ -308,7 +339,7 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
         var opens = 0
         let hosted = hostOffscreen(
             Text("Library").modifier(LibraryFolderSettingsSupport(
-                folderSettings: .constant(nil),
+                settings: .constant(nil),
                 takesCommand: { _ in takes },
                 openShownSettings: { opens += 1 }
             ))
@@ -360,7 +391,8 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
     }
 
     /// The toolbar holds the settings button only while a folder of the
-    /// Folders category is shown, titled for what the folder is.
+    /// Folders category is shown, titled for what the folder is, or the
+    /// Reading List, which has a button of its own (FR23).
     func testTheToolbarShowsTheButtonOnlyInAFolder() async throws {
         let shelf = try await makeShelf("Folder Settings Toolbar")
 
@@ -375,6 +407,7 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
         }
         let feedButton = LibraryFolderSettingsWording.feedButtonTitle
         let folderButton = LibraryFolderSettingsWording.folderButtonTitle
+        let listButton = LibraryFolderSettingsWording.readingListButtonTitle
 
         let top = try labels(.folders, "")
         XCTAssertFalse(top.contains(folderButton) || top.contains(feedButton), "the top level has a settings button: \(top)")
@@ -383,9 +416,11 @@ final class LibraryFolderSettingsWindowTests: XCTestCase {
         let inFeed = try labels(.folders, shelf.feedPath)
         XCTAssertTrue(inFeed.contains(feedButton), "no Feed Settings in a feed's folder: \(inFeed)")
         XCTAssertFalse(inFeed.contains(folderButton), "Folder Settings in a feed's folder")
+        XCTAssertFalse(inFeed.contains(listButton), "Reading List Settings in a feed's folder")
         for category in LibraryCategory.allCases where category != .folders {
             let other = try labels(category, shelf.plainPath)
             XCTAssertFalse(other.contains(folderButton) || other.contains(feedButton), "\(category.rawValue) has a settings button")
+            XCTAssertEqual(other.contains(listButton), category == .readingList, "\(category.rawValue): \(other)")
         }
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The progress overlay as VoiceOver meets it (TODO I05): a container
 /// labelled with its status, whose message joins the status while the bar
@@ -24,7 +25,7 @@ final class ProgressOverlayTests: XCTestCase {
             current: 3,
             total: 60,
             message: "Updating text cache: 3 of 60...",
-            itemNoun: TextExtractionProgress.itemNoun
+            count: TextExtractionProgress.count(done:of:)
         )
 
         XCTAssertEqual(overlay.spokenStatus, "Extracting Text: 3 of 60 books extracted")
@@ -39,7 +40,7 @@ final class ProgressOverlayTests: XCTestCase {
             current: 0,
             total: 1,
             message: "Updating text cache: 0 of 1...",
-            itemNoun: TextExtractionProgress.itemNoun
+            count: TextExtractionProgress.count(done:of:)
         )
 
         XCTAssertEqual(overlay.spokenStatus, "Extracting Text: 0 of 1 book extracted")
@@ -53,7 +54,7 @@ final class ProgressOverlayTests: XCTestCase {
             current: 3,
             total: 10,
             message: "Book 4 of 10: “Rope Splicing.txt”, reading its text",
-            itemNoun: ImportProgressWording.itemNoun,
+            count: ImportProgressWording.count(done:of:),
             spokenSummary: "Importing Books: 3 of 10 books processed. Book 4 of 10: “Rope Splicing.txt”, reading its text."
         )
 
@@ -74,7 +75,7 @@ final class ProgressOverlayTests: XCTestCase {
 
     /// With neither a total nor a message, the title is read alone, as before.
     func testStatusIsTheTitleAloneWithNothingMoreToTell() {
-        let overlay = ProgressOverlay(title: "Extracting Text", current: 0, total: 0, message: "", itemNoun: TextExtractionProgress.itemNoun)
+        let overlay = ProgressOverlay(title: "Extracting Text", current: 0, total: 0, message: "", count: TextExtractionProgress.count(done:of:))
 
         XCTAssertEqual(overlay.spokenStatus, "Extracting Text")
     }
@@ -90,7 +91,23 @@ final class ProgressOverlayTests: XCTestCase {
         )
         XCTAssertEqual(ProgressOverlay.cancelButtonLabel, ImportProgressWording.cancelButtonLabel)
         XCTAssertEqual(ProgressOverlay.cancelButtonHint, ImportProgressWording.cancelButtonHint)
-        XCTAssertNil(ProgressOverlay(title: "Extracting Text", current: 1, total: 2, message: "", itemNoun: TextExtractionProgress.itemNoun).onCancel)
+        XCTAssertNil(ProgressOverlay(title: "Extracting Text", current: 1, total: 2, message: "", count: TextExtractionProgress.count(done:of:)).onCancel)
+    }
+
+    /// The count an overlay shows, and VoiceOver reads after the title, is in the interface's language, as its title is
+    /// (B150): the count under the import's title was English whatever the language.
+    func testTheOverlaysCountInTheInterfaceLanguage() {
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            let library = LibraryViewModel(initializeServices: false)
+            library.importProgress.receive(.importingBook(number: 4, total: 10, book: "Rope Splicing.txt", step: .readingText))
+            XCTAssertEqual(LibraryWindowView.importProgressOverlay(for: library).shownCount, "3 von 10 Büchern verarbeitet")
+
+            let extraction = ProgressOverlay(
+                title: LibraryWindowWording.extractingTextTitle, current: 3, total: 60, message: "",
+                count: TextExtractionProgress.count(done:of:)
+            )
+            XCTAssertEqual(extraction.spokenStatus, "Text wird extrahiert: 3 von 60 Büchern extrahiert")
+        }
     }
 
     // MARK: - Rendered Overlay
@@ -123,7 +140,7 @@ final class ProgressOverlayTests: XCTestCase {
     /// Without a cancel action the overlay holds no button, as the text
     /// extraction overlay never has.
     func testOverlayWithoutACancelActionHoldsNoButton() throws {
-        let overlay = ProgressOverlay(title: "Extracting Text", current: 2, total: 5, message: "", itemNoun: TextExtractionProgress.itemNoun)
+        let overlay = ProgressOverlay(title: "Extracting Text", current: 2, total: 5, message: "", count: TextExtractionProgress.count(done:of:))
 
         withHostedView(overlay, until: { !self.accessibilityElements(labelled: overlay.spokenStatus, in: $0).isEmpty }) { hostingView in
             XCTAssertFalse(accessibilityElements(labelled: overlay.spokenStatus, in: hostingView).isEmpty, "the overlay was not drawn")
@@ -161,7 +178,7 @@ final class ProgressOverlayTests: XCTestCase {
         XCTAssertEqual(overlay.title, "Importing Books")
         XCTAssertEqual(overlay.current, 3)
         XCTAssertEqual(overlay.total, 10)
-        XCTAssertEqual(overlay.itemNoun, ImportProgressWording.itemNoun)
+        XCTAssertEqual(overlay.shownCount, "3 of 10 books processed")
         XCTAssertEqual(
             overlay.spokenStatus,
             "Importing Books: 3 of 10 books processed. Book 4 of 10: “Rope Splicing.txt”, reading its text."
@@ -195,7 +212,7 @@ final class ProgressOverlayTests: XCTestCase {
             current: 0,
             total: 0,
             message: "Extracting “Library Export.zip”: 37 of 120 items...",
-            itemNoun: ImportProgressWording.itemNoun,
+            count: ImportProgressWording.count(done:of:),
             onCancel: onCancel
         )
     }

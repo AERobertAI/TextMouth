@@ -4,6 +4,7 @@ import Foundation
 /// its movie header by hand: for a file that no Apple framework may open,
 /// because it holds Opus or Vorbis (`MPEG4SoundTracks`), and that the import
 /// is about to convert (B88). Every other file's come from AVFoundation
+/// first, and from here what it leaves out
 /// (`AudioPlaybackService.extractFullMetadata`).
 package struct MPEG4Tags: Equatable, Sendable {
     /// What the file says of itself; a field it leaves out is empty.

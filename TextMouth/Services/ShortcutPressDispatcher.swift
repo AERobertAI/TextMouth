@@ -64,10 +64,11 @@ import UIKit
 ///   branch D) is never taken: it goes on to the menu item or button that
 ///   acts on it, as an unmatched key does, and Shift never turns it into
 ///   another action's.
-/// - In a dialog, a sheet or an alert, the keys its own buttons answer
-///   (`KeyBinding.isDialogKey`: Return, the keypad's Enter, Escape, and
-///   Command-Period) are never taken, so its default button takes Return
-///   and its Cancel button Escape, whatever shortcut has them elsewhere.
+/// - The keys a window keeps for its own buttons (`Press.windowKeys`) are
+///   never taken there, whatever shortcut has them elsewhere: in a dialog, a
+///   sheet or an alert, the default button takes Return and the Cancel button
+///   Escape (`KeyBinding.dialogKeys`), and Escape closes the Record window
+///   (B143).
 ///
 /// The clock and the timer a waiting single press waits on are passed in,
 /// so tests decide when time passes and never wait themselves.
@@ -107,10 +108,10 @@ final class ShortcutPressDispatcher {
         var textInputIsFocused: Bool
         /// Whether the press is a held key's automatic repeat.
         var isRepeat: Bool
-        /// Whether the key window is a dialog, a sheet or an alert, whose
-        /// own buttons answer Return and Escape
-        /// (`KeyboardShortcutManager.isDialog(_:)`).
-        var keyWindowIsDialog = false
+        /// The keys the key window keeps for its own buttons, such as a
+        /// dialog's Return and Escape
+        /// (`KeyboardShortcutManager.keysKept(by:)`).
+        var windowKeys: Set<KeyBinding> = []
     }
 
     /// An action a press triggered, for the manager to post.
@@ -322,9 +323,10 @@ final class ShortcutPressDispatcher {
     }
 
     /// The shortcut `press` matches, or nil: none for a key no binding
-    /// names, where no shortcuts match, for a key a focused text field
-    /// keeps, which never counts as a press, or for a key equivalent's key,
-    /// which goes on to its menu item or button (FR12's branch D).
+    /// names, where no shortcuts match, for a key a focused text field or
+    /// the window keeps, which never counts as a press, or for a key
+    /// equivalent's key, which goes on to its menu item or button (FR12's
+    /// branch D).
     ///
     /// A press with Shift that matches no binding of its own, single or
     /// double, matches its binding without Shift, saying that Shift was
@@ -339,7 +341,7 @@ final class ShortcutPressDispatcher {
         guard let stroke = press.stroke, let kind = press.kind,
               KeyboardShortcutManager.shouldHandle(binding: stroke, whenTextInputIsFocused: press.textInputIsFocused),
               !index.isKeyEquivalent(stroke, in: kind),
-              !(press.keyWindowIsDialog && stroke.isDialogKey) else {
+              !press.windowKeys.contains(stroke) else {
             return nil
         }
         if let actions = index.actions(for: stroke, in: kind) {

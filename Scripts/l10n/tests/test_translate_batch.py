@@ -426,6 +426,15 @@ class ApplyTests(ApplyCase):
     def test_a_missing_placeholder_is_refused(self):
         self.refused("Open %@ in TextMouth", "Abrir en TextMouth", "missing placeholder")
 
+    def test_a_plain_space_where_french_writes_a_no_break_one_is_refused(self):
+        item = {"key": "Play", "translation": "Lire ?"}
+        batch, terms = {"language": "fr", "items": [item]}, glossary.Glossary.load(self.glossary)
+        rejected = translate.apply_batch(self.load(), batch, terms).rejected
+        self.assertEqual(len(rejected), 1)
+        self.assertIn("U+00A0", rejected[0]["problems"][0])
+        item["translation"] = "Lire\u00a0?"
+        self.assertEqual(translate.apply_batch(self.load(), batch, terms).written, ["Play"])
+
     def test_a_placeholder_of_another_type_is_refused(self):
         self.refused("Open %@ in TextMouth", "Abrir %lld en TextMouth", "is a int64")
 

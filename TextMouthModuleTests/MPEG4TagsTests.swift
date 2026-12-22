@@ -12,26 +12,18 @@ final class MPEG4TagsTests: XCTestCase {
         MPEG4Tags(OwnAudioBytes(File.fileType("M4B ") + File.movie([File.opus()], duration: duration, rest: rest)))
     }
 
-    /// An iTunes tag: a value of the type `type` (1 for UTF-8), in no
-    /// language, in the box named for it.
-    private func item(_ name: String, _ value: [UInt8], type: UInt32 = 1) -> [UInt8] {
-        File.box(name, File.box("data", File.words(type, 0), value))
-    }
-
-    /// The `udta` box with iTunes' list of `items`: MPEG-4's `meta` box
-    /// starts with a version and flags, QuickTime's (`plain`) doesn't.
+    /// The user data with iTunes' list of `items`, QuickTime's when `plain`.
     private func iTunes(_ items: [UInt8]..., plain: Bool = false) -> [UInt8] {
-        let handler = File.box("hdlr", File.words(0, 0), Array("mdirappl".utf8), File.words(0, 0), [0])
-        return File.box("udta", File.box("meta", plain ? [] : File.words(0), handler, File.box("ilst", Array(items.joined()))))
+        File.box("udta", File.iTunesList(items, plain: plain))
     }
 
     /// The tags iTunes and most audiobook tools write.
     func testTheTagsOfAnAudiobookAreRead() throws {
         for plain in [false, true] {
             let read = try XCTUnwrap(read(iTunes(
-                item("©nam", Array("The Slipway".utf8)), item("©ART", Array("A. Reader".utf8)), item("aART", Array("The Company".utf8)),
-                item("©alb", Array("Harbour — Tales".utf8)), item("©gen", Array("Audiobook".utf8)), item("©day", Array("2019-04-02".utf8)),
-                item("covr", [UInt8](repeating: 0xD8, count: 100_000), type: 13), plain: plain
+                File.iTunesTag("©nam", "The Slipway"), File.iTunesTag("©ART", "A. Reader"), File.iTunesTag("aART", "The Company"),
+                File.iTunesTag("©alb", "Harbour — Tales"), File.iTunesTag("©gen", "Audiobook"), File.iTunesTag("©day", "2019-04-02"),
+                File.iTunesTag("covr", [UInt8](repeating: 0xD8, count: 100_000), type: 13), plain: plain
             ), duration: 3_723_500))
             XCTAssertEqual(read.tags, OwnAudioTags(
                 title: "The Slipway", artist: "A. Reader", album: "Harbour — Tales", genre: "Audiobook", date: "2019-04-02"
@@ -40,14 +32,14 @@ final class MPEG4TagsTests: XCTestCase {
         }
     }
 
-    /// QuickTime's own texts, each after its length and its language. Text
-    /// that isn't UTF-8 is read as an older tool wrote it.
+    /// QuickTime's own texts, each after its length and its language, the
+    /// first of a box alone. Text that isn't UTF-8 is read as an older tool
+    /// wrote it.
     func testQuickTimeTextsAreRead() throws {
-        /// One such text, `bytes`.
-        func text(_ name: String, _ bytes: [UInt8]) -> [UInt8] {
-            File.box(name, [0, UInt8(bytes.count), 0x55, 0xC4], bytes, [0])
-        }
-        let read = try XCTUnwrap(read(File.box("udta", text("©nam", Array("Départ".utf8)), text("©aut", [0x52, 0x65, 0x6E, 0xE9]))))
+        // The title comes a second time, in another language, in the same box.
+        let title = File.box("©nam", [0, 7, 0, 1], Array("Départ".utf8), [0, 5, 0, 0], Array("Start".utf8))
+        let author = File.box("©aut", [0, 4, 0, 1], [0x52, 0x65, 0x6E, 0xE9])
+        let read = try XCTUnwrap(read(File.box("udta", title, author)))
         XCTAssertEqual(read.tags, OwnAudioTags(title: "Départ", artist: "René"))
         XCTAssertNil(read.duration, "a header that states no length")
     }
@@ -56,17 +48,17 @@ final class MPEG4TagsTests: XCTestCase {
     /// its album's artist; a tag that is empty counts for none, and of two of
     /// a name the first is kept.
     func testTheArtistIsTheFirstTheFileHas() throws {
-        let album = item("aART", Array("Company".utf8)), author = item("©aut", Array("Author".utf8)), artist = item("©ART", Array("Artist".utf8))
+        let album = File.iTunesTag("aART", "Company"), author = File.iTunesTag("©aut", "Author"), artist = File.iTunesTag("©ART", "Artist")
         XCTAssertEqual(read(iTunes(album))?.tags.artist, "Company")
         XCTAssertEqual(read(iTunes(album, author))?.tags.artist, "Author")
         XCTAssertEqual(read(iTunes(album, author, artist))?.tags.artist, "Artist")
-        XCTAssertEqual(read(iTunes(item("©ART", Array("  ".utf8)), album))?.tags.artist, "Company")
-        XCTAssertEqual(read(iTunes(artist, item("©ART", Array("Second".utf8))))?.tags.artist, "Artist")
+        XCTAssertEqual(read(iTunes(File.iTunesTag("©ART", "  "), album))?.tags.artist, "Company")
+        XCTAssertEqual(read(iTunes(artist, File.iTunesTag("©ART", "Second")))?.tags.artist, "Artist")
     }
 
     /// A value may be UTF-16.
     func testAUTF16ValueIsRead() {
-        XCTAssertEqual(read(iTunes(item("©nam", [0x00, 0x5A, 0x01, 0x7C], type: 2)))?.tags.title, "Zż")
+        XCTAssertEqual(read(iTunes(File.iTunesTag("©nam", [0x00, 0x5A, 0x01, 0x7C], type: 2)))?.tags.title, "Zż")
     }
 
     /// A header with 64-bit times states its length in 64 bits.

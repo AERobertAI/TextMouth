@@ -151,7 +151,7 @@ struct LibraryWindowView: View {
                             current: extraction.current,
                             total: extraction.total,
                             message: extraction.message,
-                            itemNoun: TextExtractionProgress.itemNoun
+                            count: TextExtractionProgress.count(done:of:)
                         )
                     }
                 }
@@ -165,7 +165,7 @@ struct LibraryWindowView: View {
                             current: conversion.current,
                             total: conversion.total,
                             message: conversion.message,
-                            itemNoun: OggConversionProgress.itemNoun
+                            count: OggConversionProgress.count(done:of:)
                         )
                     }
                 }
@@ -278,10 +278,9 @@ struct LibraryWindowView: View {
         // Import questions: replace or keep a duplicate, delete an original
         // file, put a ZIP archive's books in a folder. They wait in one queue
         // and are asked one at a time, each in the window its import started
-        // in (TODO I01).
-        .importDecisionSheet(for: libraryViewModel, in: hostWindow, router: libraryWindowRouter)
-        .importPasswordSheet(for: libraryViewModel)
-        .modifier(TextDraftPresentation(library: libraryViewModel, hub: textHub, window: hostWindow))
+        // in (TODO I01). With them the passwords of protected books, and New
+        // from Text.
+        .modifier(LibraryWindowSheets(library: libraryViewModel, texts: textHub, window: hostWindow, router: libraryWindowRouter))
         // While the library moves, its progress and Cancel, in a sheet that
         // keeps this window's library from changing until the move ends
         // (FR02). It closes by itself when the move does.
@@ -356,8 +355,13 @@ struct LibraryWindowView: View {
     /// it is deleted, so the list notices, moves to the first view offered,
     /// and says so (`LibraryView.followDeletedView`); before the window first
     /// appears, the first view offered.
+    ///
+    /// It is the state's own binding, never one made of closures. SwiftUI
+    /// takes a binding made of closures for changed whenever anything around
+    /// its view changes, so the whole list was drawn again each time the
+    /// window gained or lost the front or a shortcut changed (FR22).
     private var shownViewID: Binding<LibraryViewID> {
-        Binding(get: { viewID ?? shownView.id }, set: { viewID = $0 })
+        $viewID[or: shownView.id]
     }
 
     /// Announce the new folder name and book count to VoiceOver when
@@ -562,6 +566,15 @@ struct LibraryWindowView: View {
     }
 }
 
+private extension Optional where Wrapped == LibraryViewID {
+    /// The view a window keeps, or `first` while it keeps none, for a binding
+    /// to the kept view (`LibraryWindowView.shownViewID`).
+    subscript(or first: LibraryViewID) -> LibraryViewID {
+        get { self ?? first }
+        set { self = newValue }
+    }
+}
+
 // MARK: - Progress Overlay
 
 /// Reusable progress overlay for long-running operations (import, extraction, etc.)
@@ -575,9 +588,10 @@ struct ProgressOverlay: View {
     let current: Int
     let total: Int
     let message: String
-    /// The noun the count names the items by, agreeing with the total:
-    /// "0 of 1 book extracted", "3 of 10 books processed".
-    let itemNoun: CountWording.Noun
+    /// Words the count of the items done of the total, the noun agreeing
+    /// with the total: "0 of 1 book extracted", "3 of 10 books processed".
+    /// Each caller's own line, so every language counts by its own rules.
+    let count: (_ done: Int, _ total: Int) -> String
     /// Lines shown under the message, each on its own: the import overlay's
     /// time on the book under way and its time left, or that the imports
     /// are cancelling (FR10). A caller that shows any words `spokenSummary`
@@ -595,10 +609,14 @@ struct ProgressOverlay: View {
     /// What VoiceOver calls the Cancel button. Only the import overlay has
     /// one, so the name says what it cancels; the words are the import's
     /// (`ImportProgressWording.cancelButtonLabel`).
-    static let cancelButtonLabel = ImportProgressWording.cancelButtonLabel
+    nonisolated static var cancelButtonLabel: String { ImportProgressWording.cancelButtonLabel }
     /// What VoiceOver says the Cancel button does
     /// (`ImportProgressWording.cancelButtonHint`).
-    static let cancelButtonHint = ImportProgressWording.cancelButtonHint
+    nonisolated static var cancelButtonHint: String { ImportProgressWording.cancelButtonHint }
+
+    /// The items done of the total, as the overlay shows them and VoiceOver
+    /// reads them.
+    var shownCount: String { count(current, total) }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -611,7 +629,7 @@ struct ProgressOverlay: View {
                     .progressViewStyle(.linear)
                     .frame(width: 300)
 
-                Text(CountWording.part(current, of: total, itemNoun))
+                Text(shownCount)
                     .font(.body)
             } else {
                 ProgressView()
@@ -660,7 +678,7 @@ struct ProgressOverlay: View {
             return spokenSummary
         }
         if total > 0 {
-            return SentenceWording.labelled(title, CountWording.part(current, of: total, itemNoun))
+            return SentenceWording.labelled(title, shownCount)
         }
         return message.isEmpty ? title : SentenceWording.labelled(title, message)
     }
@@ -681,7 +699,7 @@ extension LibraryWindowView {
             current: state.current,
             total: state.total,
             message: state.message,
-            itemNoun: ImportProgressWording.itemNoun,
+            count: ImportProgressWording.count(done:of:),
             details: state.details(at: now),
             spokenSummary: state.spokenStatus(at: now),
             onCancel: libraryViewModel.cancelImports

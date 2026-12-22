@@ -300,12 +300,11 @@ final class EBrailleReaderTests: XCTestCase {
 
     // MARK: - List Items
 
-    /// A list item is a bullet, written flat whatever its depth (an indent
-    /// could turn a line into a code block), and never split where a page begins
-    /// inside it: the page's marker stands before the item, so no marker comes
-    /// between the words of its line. A paragraph after it is a plain paragraph.
+    /// A list item is a bullet, inside the item above it when it is deeper,
+    /// and a page that begins inside one begins at its word, as in a
+    /// paragraph (DR08). A paragraph after it is a plain paragraph.
     /// The print is given as the translation would give it, so no table is asked.
-    func testListItemsAreBulletsAndAPageInsideOneBeginsBeforeIt() throws {
+    func testListItemsAreNestedBulletsAndAPageInsideOneBeginsAtItsWord() throws {
         let blocks: [BrailleBlock] = [
             .heading(level: 1, text: c("A")), .listItem(depth: 1, text: c("B C")),
             .listItem(depth: 2, text: c("D E")), .paragraph(text: c("F G")),
@@ -314,11 +313,11 @@ final class EBrailleReaderTests: XCTestCase {
         let pageMarker = MarkdownPageMarker(label: "", ordinal: 1)
         let starts = [BrailleBookReader.PageStart(marker: pageMarker, blockIndex: 1, cellOffset: 2)]
         let translation = BrailleBookReader.PagedTranslation(blocks: blocks, starts: starts, volumeStarts: [])
-        XCTAssertEqual(translation.texts.count, blocks.count, "a list item is not cut into pieces")
-        let printed = ["Title", "one two", "three four", "five six"].map { EmphasizedText($0) }
+        XCTAssertEqual(translation.texts.count, blocks.count + 2, "the item is cut into two pieces as well")
+        let printed = ["Title", "one two", "three four", "five six", "one", "two"].map { EmphasizedText($0) }
         let markdown = try XCTUnwrap(translation.markdown(from: printed))
         let lines = markdown.components(separatedBy: "\n").filter { !$0.isEmpty }
-        XCTAssertEqual(lines, ["# Title", pageMarker.markdown, "- one two", "- three four", "five six"])
+        XCTAssertEqual(lines, ["# Title", "- one" + pageMarker.markdown, "  two", "  - three four", "five six"])
     }
 
     // MARK: - The Markdown

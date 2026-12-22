@@ -291,27 +291,17 @@ package enum EPUBParser {
     /// Open the EPUB at `url` and prepare every chapter its reading order
     /// names. The direct reader and the Markdown cache both read EPUBs here,
     /// so they share navigation recovery, exact text coordinates, and the
-    /// report of chapters left out.
+    /// report of what was left out.
     /// - Parameter includesPages: whether page markers are written (PG05); false writes what cache format 3.0.7 wrote.
     /// - Throws: `EPUBParserError` when the file is missing, is not a ZIP
     ///   archive, or lacks a readable container or package document,
     ///   `.copyProtected` when a chapter of its reading order is encrypted
     ///   (B28), and `.noReadableChapters` when no chapter holds text.
     package static func prepareBook(url: URL, includesPages: Bool = true) throws -> PreparedBook {
-        // Every document the book holds is looked up, so its archive's
-        // entries are read into an index once (PERF20).
-        let archive = IndexedArchive(try openArchive(at: url))
+        let (archive, opfPath, opfData) = try openPackage(at: url)
 
-        // Step 1: Read container.xml to find OPF path
-        let containerXML = try extractString(archive: archive, path: containerPath)
-        let opfPath = try parseContainerForOPFPath(containerXML)
-
-        // Step 2: Read and parse OPF
-        let opfXML = try extractString(archive: archive, path: opfPath)
-        let opfData = try parseOPF(opfXML, file: opfPath)
-
-        // Step 3: Read the chapters in spine order, recording any left out.
-        // A chapter the book's encryption list encrypts stops the whole book
+        // Read the chapters in spine order, recording any left out. A
+        // chapter the book's encryption list encrypts stops the whole book
         // as copy-protected (B28), so no part of it is ever kept. The list
         // is read only now, since what it names counts only when it is a
         // chapter, and the container and package document it may never
@@ -326,6 +316,19 @@ package enum EPUBParser {
             chapters: prepared.chapters,
             report: prepared.report
         )
+    }
+
+    /// Open the EPUB at `url` and read its package document, which its
+    /// container file names. Every document the book holds is looked up, so
+    /// its archive's entries are read into an index once (PERF20).
+    /// - Throws: what `openArchive(at:wholeArchive:)` throws, and
+    ///   `EPUBParserError` when the container or the package document is
+    ///   missing or cannot be read.
+    static func openPackage(at url: URL) throws -> (archive: IndexedArchive, opfPath: String, opfData: OPFData) {
+        let archive = IndexedArchive(try openArchive(at: url))
+        let opfPath = try parseContainerForOPFPath(try extractString(archive: archive, path: containerPath))
+        let opfData = try parseOPF(try extractString(archive: archive, path: opfPath), file: opfPath)
+        return (archive, opfPath, opfData)
     }
 
     /// Open the EPUB at `url` for reading.
@@ -416,7 +419,10 @@ package enum EPUBParser {
                 isbn: isbn,
                 language: language,
                 identifier: mainIdentifier,
-                epubVersion: version
+                epubVersion: version,
+                hasMediaOverlays: index.elements(named: "item").contains {
+                    $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false
+                }
             )
         }
     }
@@ -867,10 +873,16 @@ package enum EPUBParser {
         package var guideTOCHrefs: [String] = []
     }
 
+    /// The manifest attribute that names an item's Media Overlay.
+    private static let mediaOverlayAttribute = "media-overlay"
+
     package struct ManifestItem {
         package var href: String
         package var mediaType: String
         package var properties: String = ""
+        /// The ID of the item's Media Overlay, the SMIL file that reads it
+        /// aloud (EPUB 3.3, 9.3.5.1); empty for an item without one (FMT46).
+        package var mediaOverlay: String = ""
     }
 
     /// - Parameter file: The package document's path inside the book, which a
@@ -895,7 +907,8 @@ package enum EPUBParser {
                 }
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
-                    properties: element.attribute(forName: "properties")?.stringValue ?? ""
+                    properties: element.attribute(forName: "properties")?.stringValue ?? "",
+                    mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? ""
                 )
             }
 
@@ -970,14 +983,6 @@ package enum EPUBParser {
     /// The member is read through the shared `ArchiveEntryReader`, so one
     /// larger than the most TextMouth reads from a file is refused rather
     /// than read whole into memory (TODO I05).
-    ///
-    /// ZIPFoundation's `extract` returns the checksum of the bytes it read
-    /// without comparing it to the one the archive stores, so a damaged
-    /// member would otherwise read as garbled text. The comparison is made
-    /// here, except when the stored checksum is 0: ZIPFoundation reports 0
-    /// for an entry whose data descriptor it could not read, so that value
-    /// cannot judge the data. (Empty data's real checksum is 0 as well, and
-    /// it has nothing to verify.)
     /// - Throws: `EPUBParserError.damagedFile` naming the member when its
     ///   data cannot be decompressed, does not match its checksum, or holds
     ///   more than `ArchiveEntryLimits.current` allows or than the archive
@@ -990,24 +995,19 @@ package enum EPUBParser {
     /// `text(of:in:)` says, for a caller that keeps them as they are (the
     /// package editor, FR90).
     package static func data(of entry: Entry, in archive: Archive) throws -> Data {
-        let data: Data
-        let checksum: CRC32
+        let reason: String
         do {
             // The package guard admitted the book by the sizes its archive
             // records (`PackageGuard`), so no member is read past its own.
-            (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
+            let (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
+            guard entry.matches(checksum) else { throw Archive.ArchiveError.invalidCRC32 }
+            return data
         } catch let overflow as ArchiveEntryOverflow {
-            throw EPUBParserError.damagedFile(file: entry.path, reason: overflow.reason)
+            reason = overflow.reason
         } catch {
-            let reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "EPUB_ZIP_ERROR")
-            throw EPUBParserError.damagedFile(file: entry.path, reason: reason)
+            reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "EPUB_ZIP_ERROR")
         }
-        guard entry.checksum == 0 || checksum == entry.checksum else {
-            throw EPUBParserError.damagedFile(
-                file: entry.path, reason: "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
-            )
-        }
-        return data
+        throw EPUBParserError.damagedFile(file: entry.path, reason: reason)
     }
 
     /// `data`, the bytes of one of a book's XML files, as text: UTF-8, or

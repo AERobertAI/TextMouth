@@ -323,6 +323,54 @@ final class ArchiveEntryReaderTests: XCTestCase {
         }
     }
 
+    /// A DAISY book kept as loose files is held to the limits of one in an
+    /// archive: its navigation, SMIL, or text file past the text limit is
+    /// refused by name before it is read, by the reader and by the list of
+    /// the book's files that an import makes first. A file exactly at the
+    /// limit reads, and audio, which is copied and never read, is held to
+    /// none (B86).
+    func testALooseDAISYFilePastTheTextLimitIsNamedAsDamaged() throws {
+        let folder = try makeSandboxDirectory("LooseDAISYLimits")
+        for (index, path) in ["ncc.html", "smil/part1.smil", "text/splices.html"].enumerated() {
+            // Padded until every other file of the book is smaller.
+            var files = DAISYPackageFixtures.navigationBook
+            files[path, default: ""] += String(repeating: "\n", count: 5_000)
+            let book = try DAISYPackageFixtures.writeFolder(files, named: "Book \(index)", in: folder)
+            let size = Int64(files[path, default: ""].utf8.count)
+
+            for limit in [size - 1, size] {
+                try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 1, text: limit)) {
+                    let readings: [(String, () throws -> Void)] = [
+                        ("reader", { _ = try DAISYParser.extractMarkdown(from: book) }),
+                        ("inventory", { _ = try DAISYPackageInventory.make(for: book) })
+                    ]
+                    for (name, read) in readings {
+                        guard limit < size else {
+                            XCTAssertNoThrow(try read(), "\(name): \(path) at the limit")
+                            continue
+                        }
+                        XCTAssertThrowsError(try read(), "\(name): \(path)") { error in
+                            XCTAssertEqual(
+                                error.localizedDescription,
+                                "The file “\(path)” in this book is damaged or incomplete: it holds more than "
+                                    + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
+                                    + "Get a fresh copy of the book, then import it again.",
+                                name
+                            )
+                        }
+                    }
+                }
+            }
+
+            let provider = EntryFirstFileProvider(entry: "ncc.html", wrapping: DirectoryFileProvider(baseURL: book))
+            let copy = folder.appendingPathComponent("Copy \(index).mp3")
+            try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 1, text: 1)) {
+                try provider.copyFile(at: "audio/part1.mp3", to: copy)
+            }
+            XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), files["audio/part1.mp3"])
+        }
+    }
+
     /// An audio file holding more than the audio limit is refused by name,
     /// while the book's text still reads, a file is still found without
     /// regard to case, and a missing one is still reported as missing.

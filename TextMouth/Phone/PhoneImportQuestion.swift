@@ -63,9 +63,9 @@ struct PhoneImportQuestion: Equatable, Identifiable {
     /// (`sendsVoiceOver`).
     let message: String
     /// Whether VoiceOver is sent to the question as its sheet appears, as it
-    /// always was for what an import asks. The launch's question about
-    /// unsaved text is announced instead, and VoiceOver stays where iOS puts
-    /// it: the user names each new place it is sent to (B104).
+    /// always was for what an import asks. The question about unsaved text
+    /// is announced instead, and VoiceOver stays where iOS puts it: the user
+    /// names each new place it is sent to (B104).
     let sendsVoiceOver: Bool
     /// The choices, in the order the list shows them.
     let choices: [Choice]

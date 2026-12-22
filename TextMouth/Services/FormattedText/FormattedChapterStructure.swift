@@ -34,6 +34,9 @@ enum FormattedChapterStructure {
         /// The book's title, which a file of one chapter without markers
         /// gives its chapter.
         var bookTitle: String
+        /// How the book records that its tables are read
+        /// (`ContentMarkdown.cacheText(from:at:tables:)`).
+        var tableReading: TableReading?
 
         /// The source of `book`'s structure, or nil for a book that takes
         /// the plain route by rule: an audiobook, a book with a password
@@ -43,6 +46,7 @@ enum FormattedChapterStructure {
             guard !book.format.isAudio, !book.isPasswordProtected, !book.tmbDirectoryName.isEmpty else { return nil }
             contentURL = MarkdownCacheService.cacheURL(for: book)
             bookTitle = book.title
+            tableReading = book.tableReading
         }
 
         /// A source of `contentURL`, for a book titled `bookTitle`.
@@ -126,7 +130,7 @@ enum FormattedChapterStructure {
         // cannot.
         guard let bytes = try? DatalessFiles.withoutDownloading({ try Data(contentsOf: source.contentURL) }),
               !Task.isCancelled,
-              let markdown = try? ContentMarkdown.cacheText(from: bytes, at: source.contentURL),
+              let markdown = try? ContentMarkdown.cacheText(from: bytes, at: source.contentURL, tables: source.tableReading),
               !Task.isCancelled else { return nil }
         switch outcome(
             inContentMarkdown: markdown, chapterIndex: chapterIndex, readingText: readingText,

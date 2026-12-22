@@ -110,6 +110,33 @@ enum MPEG4TestFile {
         return box("udta", box("chpl", words(0), [UInt8(clamping: chapters.count)], entries), others)
     }
 
+    // MARK: - Tags
+
+    /// `text` as QuickTime writes it into a movie's user data under `name`:
+    /// after its length and its language, two bytes each.
+    static func quickTimeText(_ name: String, _ text: String) -> [UInt8] {
+        box(name, [0, UInt8(clamping: text.utf8.count), 0x55, 0xC4], Array(text.utf8))
+    }
+
+    /// `text` as an item of iTunes' list, under `name`.
+    static func iTunesTag(_ name: String, _ text: String) -> [UInt8] {
+        iTunesTag(name, Array(text.utf8), type: 1)
+    }
+
+    /// An item of iTunes' list named `name`: `value`, of the type `type` (1
+    /// for UTF-8), in no language.
+    static func iTunesTag(_ name: String, _ value: [UInt8], type: UInt32) -> [UInt8] {
+        box(name, box("data", words(type, 0), value))
+    }
+
+    /// The box of a movie's user data that holds iTunes' list of `tags`:
+    /// MPEG-4's starts with a version and flags, QuickTime's (`plain`)
+    /// doesn't.
+    static func iTunesList(_ tags: [[UInt8]], plain: Bool = false) -> [UInt8] {
+        let handler = box("hdlr", words(0, 0), Array("mdirappl".utf8), words(0, 0), [0])
+        return box("meta", plain ? [] : words(0), handler, box("ilst", Array(tags.joined())))
+    }
+
     // MARK: - Whole Files
 
     /// A movie box of `duration` thousandths of a second, with a sound track

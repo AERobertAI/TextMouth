@@ -3,6 +3,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Golden tests for the text pipeline's performance work (PERF18 to PERF25
@@ -76,6 +77,8 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// What each golden book opens to (`TextPipelineFixtures.digest(of:index:)`
     /// of the chapters and index `BookContentAnalysisService.load` returns),
     /// recorded on main before PERF18, as `recordedCaches` was.
+    /// navigation.epub was recorded again with B95, which counts its
+    /// "日本語です." as three words, not one, and changes nothing else of it.
     private static let recordedReadings: [String: String] = [
         "alice.docx": "6a2383388d488ef7",
         "alice.epub": "98ad24b7bb26f619",
@@ -86,7 +89,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "frankenstein.html": "33e7c31909a348d3",
         "hyperion_daisy.zip": "eaa1858c33d55019",
         "lathe_of_heaven_daisy.zip": "4a55f5aedf83c3b3",
-        "navigation.epub": "1f70d1864a1fcac1",
+        "navigation.epub": "d53e52873599ef05",
         "ncx.epub": "e30260221f303883",
         "pride.txt": "13cc79a1071a228a",
         "sample.md": "29fd3ff8a8da5608",
@@ -346,7 +349,9 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// Every chapter counts the words the split it replaces counted: on the
     /// review's edge strings, five thousand random strings built from pieces
     /// whose neighbors decide where Characters begin, the review's prose,
-    /// and the reading text of every TestData book and generated EPUB.
+    /// and the reading text of every TestData book and generated EPUB. A text
+    /// with letters of a script that puts no spaces between its words may
+    /// count more, never fewer (B95, `WordTallyTests`).
     func testWordCountsMatchTheSplitTheyReplace() throws {
         typealias Fixtures = TextPipelineFixtures
         var texts = Fixtures.edgeTexts + Fixtures.randomTrickyTexts(count: 5_000, seed: 21)
@@ -359,12 +364,20 @@ final class TextPipelineGoldenTests: XCTestCase {
         }
         // Every book gave at least one chapter, so none was compared vacuously.
         XCTAssertGreaterThanOrEqual(chapters.count, books.count)
+        var unspaced = 0
         for text in texts + chapters {
-            XCTAssertEqual(
-                Chapter(text: text).wordCount, TextPipelineBefore.wordCount(text),
-                text.unicodeScalars.prefix(40).map { String($0.value, radix: 16) }.joined(separator: " ")
-            )
+            let words = Chapter(text: text).wordCount
+            let split = TextPipelineBefore.wordCount(text)
+            let scalars = text.unicodeScalars.prefix(40).map { String($0.value, radix: 16) }.joined(separator: " ")
+            if text.unicodeScalars.contains(where: { WordScript.script(ofLetter: $0) != nil }) {
+                unspaced += 1
+                XCTAssertGreaterThanOrEqual(words, split, scalars)
+            } else {
+                XCTAssertEqual(words, split, scalars)
+            }
         }
+        // The rule for the unspaced scripts excused few texts, so most were compared exactly.
+        XCTAssertLessThan(unspaced, texts.count / 3)
     }
 
     // MARK: - Archive Lookups (PERF20)
@@ -691,26 +704,41 @@ final class TextPipelineGoldenTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: audio.appendingPathComponent("track.mp3")), book.files["track.mp3"])
     }
 
-    /// An audio file an import's budget refuses, because it holds more
-    /// than the archive records for it, or more than the most TextMouth
-    /// reads from one file, is not copied, and nothing of it is left behind;
-    /// the budget keeps the refusal for the import to report.
+    /// An audio file an import refuses, because it holds more than the
+    /// archive records for it, more than the most TextMouth reads from one
+    /// file, or other bytes than the archive was given, ends the conversion
+    /// with the damage it was refused for, and nothing of it is left behind
+    /// (B86).
     func testRefusedDAISYAudioLeavesNothingBehind() throws {
-        let book = try daisyAudioBookCopies(audioBytes: 300_000)
-        try setRecordedSize(of: "track.mp3", in: book.zip, to: 1_000)
-        let refusals: [(String, ArchiveEntryLimits)] = [
-            ("past its recorded size", .standard),
-            ("past the limit", ArchiveEntryLimits(audio: 500, text: ArchiveEntryLimits.standard.text)),
+        let refusals: [(reason: String, limits: ArchiveEntryLimits, spoil: (URL) throws -> Void)] = [
+            (ArchiveEntryOverflow.pastDeclaredSize(path: "track.mp3", declared: 1_000).reason, .standard, {
+                try setRecordedSize(of: "track.mp3", in: $0, to: 1_000)
+            }),
+            (ArchiveEntryOverflow.pastLimit(path: "track.mp3", limit: 500).reason,
+             ArchiveEntryLimits(audio: 500, text: ArchiveEntryLimits.standard.text), { _ in }),
+            ("its contents do not match the checksum stored with them", .standard, {
+                try setRecordedChecksum(of: "track.mp3", in: $0, to: 1)
+            }),
         ]
-        for (reason, limits) in refusals {
-            let budget = ArchiveBudget()
-            let provider = ArchiveFileProvider(archive: try Archive(url: book.zip, accessMode: .read), budget: budget)
+        for refusal in refusals {
+            let book = try daisyAudioBookCopies(audioBytes: 300_000)
+            try refusal.spoil(book.zip)
+            let provider = ArchiveFileProvider(
+                archive: try Archive(url: book.zip, accessMode: .read), holdingToDeclaredSizes: true
+            )
             let audio = try TextPipelineFixtures.temporaryFolder(for: self)
-            _ = try ArchiveEntryLimits.$current.withValue(limits) {
-                try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio)
+            XCTAssertThrowsError(
+                try ArchiveEntryLimits.$current.withValue(refusal.limits) {
+                    try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio)
+                },
+                refusal.reason
+            ) { error in
+                XCTAssertEqual(
+                    error.localizedDescription,
+                    DAISYParserError.malformedXML(file: "track.mp3", reason: refusal.reason).localizedDescription
+                )
             }
-            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: audio.path), ["extra.mp3"], reason)
-            XCTAssertNotNil(budget.violation, reason)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: audio.path), [], refusal.reason)
         }
     }
 

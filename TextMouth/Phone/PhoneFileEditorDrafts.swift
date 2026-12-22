@@ -85,13 +85,14 @@ final class PhoneFileEditorDrafts: Sendable {
     // MARK: The Files
 
     /// The name, without an extension, of the files that hold `kind`'s
-    /// draft: one for each book's text, each book's manifest, and the
-    /// interface text.
+    /// draft: one for each book's text, each book's manifest, the
+    /// interface text, and the cleanup's rules.
     static func fileName(for kind: PhoneFileEditorDocument.Kind) -> String {
         switch kind {
         case .bookText(let bookID): return "text-\(bookID.uuidString)" // l10n: no (a file name)
         case .manifest(let bookID): return "manifest-\(bookID.uuidString)" // l10n: no (a file name)
         case .interfaceText: return "interface-text" // l10n: no (a file name)
+        case .cleanupRules: return "cleanup-rules" // l10n: no (a file name)
         }
     }
 

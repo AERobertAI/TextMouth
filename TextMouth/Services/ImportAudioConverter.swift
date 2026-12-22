@@ -147,8 +147,9 @@ enum ImportAudioConverter {
         case checkFailed(fileName: String, reason: String)
         /// The converted file could not be given its final name.
         case cannotName(fileName: String)
-        /// The watchdog killed the converting process, for `reason`.
-        case killed(fileName: String, reason: String)
+        /// The watchdog killed the converting process, or a limit of its own
+        /// ended the conversion, for `reason`.
+        case killed(fileName: String, reason: StopReason)
         /// The converting process ended in failure with exit `status`, or
         /// could not be started (status -1).
         case processFailed(fileName: String, status: Int32)
@@ -183,9 +184,8 @@ enum ImportAudioConverter {
                 // Translators: Why a converted audio file was refused: it could not be given its final name. %@ is the source file's name.
                 return InterfaceText.line("failure.cannotName", "The audio converted from \(fileName) could not be given its name.")
             case let .killed(fileName, reason):
-                // The reason is a phrase in English (`KillReason.words`), which the debug log writes too.
-                // Translators: Why an audio conversion was stopped: it ran too long or used too much memory. %1$@ is the source file's name and %2$@ the reason, a clause in English that follows "because".
-                return InterfaceText.line("failure.killed", "Converting \(fileName) was stopped because \(reason).")
+                // Translators: Why an audio conversion was stopped: it ran too long or used too much memory. %1$@ is the source file's name and %2$@ the reason, a clause that follows "because", such as "it ran longer than 62 seconds".
+                return InterfaceText.line("failure.killed", "Converting \(fileName) was stopped because \(reason.clause).")
             case let .processFailed(fileName, status):
                 // Translators: Why an audio conversion failed: the converting program ended with an error. %1$@ is the source file's name and %2$@ the program's exit code, an identifier written without digit grouping.
                 return InterfaceText.line("failure.processFailed", "Converting \(fileName) failed (the converter ended with code \(String(status))).")
@@ -216,7 +216,7 @@ enum ImportAudioConverter {
             case let .cannotName(fileName):
                 return "The audio converted from \(fileName) could not be given its name." // l10n: no (debug log)
             case let .killed(fileName, reason):
-                return "Converting \(fileName) was stopped because \(reason)." // l10n: no (debug log)
+                return "Converting \(fileName) was stopped because \(reason.words)." // l10n: no (debug log)
             case let .processFailed(fileName, status):
                 return "Converting \(fileName) failed (the converter ended with code \(status))." // l10n: no (debug log)
             case let .notEnoughSpace(fileName, bytesNeeded):
@@ -261,7 +261,7 @@ enum ImportAudioConverter {
     /// track the bytes leave open (MPEG-4, unknown content) is not listed: it
     /// needs `afinfo`, which `needsConversion(among:using:)` asks.
     static func filesToConvert(in folder: URL) -> [URL] {
-        tracks(in: folder) { verdict(for: $0) == .convert }
+        tracks(in: folder, scan: .importing) { verdict(for: $0) == .convert }
     }
 
     // MARK: - Which Files, by Content
@@ -377,15 +377,18 @@ enum ImportAudioConverter {
     /// ones the bytes leave open.
     /// - Throws: `CancellationError` only.
     static func tracksNeedingConversion(in folder: URL, using tool: AudioFileInfo.Tool = .afinfo) async throws -> [URL] {
-        try await needsConversion(among: tracks(in: folder) { _ in true }, using: tool)
+        try await needsConversion(among: tracks(in: folder, scan: .importing) { _ in true }, using: tool)
     }
 
-    /// The tracks of `folder` that `accepts`, found by the reader's own
-    /// rules (`AudioBookParser.audioFiles(in:)`: wrapper folders count;
-    /// hidden files, AppleDouble sidecars, and symbolic links do not), in
-    /// Finder's order; none when the folder can't be read.
-    static func tracks(in folder: URL, where accepts: (URL) -> Bool) -> [URL] {
-        ((try? AudioBookParser.audioFiles(in: folder, scan: .importing)) ?? []).filter(accepts)
+    /// The tracks of `folder` that `accepts` takes, in Finder's order, found
+    /// by the reader's own walk (`AudioBookParser.audioFiles(in:scan:)`:
+    /// wrapper folders count; hidden files, AppleDouble sidecars, and
+    /// symbolic links do not); none when the folder can't be read.
+    /// - Parameter scan: `.importing` for a folder being imported, and
+    ///   `.package` for that of a book in the library, where a stray .ac3 is
+    ///   no track and must not become one by its conversion.
+    static func tracks(in folder: URL, scan: AudioBookParser.TrackScan, where accepts: (URL) -> Bool) -> [URL] {
+        ((try? AudioBookParser.audioFiles(in: folder, scan: scan)) ?? []).filter(accepts)
     }
 
     // MARK: - The Settings
@@ -1118,7 +1121,7 @@ enum ImportAudioConverter {
             throw Failure.processFailed(fileName: name, status: -1)
         case let .killed(reason):
             DiagnosticLog.event(.storage, "AUDIO_CONVERSION_KILLED: \(name): \(reason.words)")
-            throw Failure.killed(fileName: name, reason: reason.words)
+            throw Failure.killed(fileName: name, reason: reason)
         }
     }
 
@@ -1188,7 +1191,7 @@ enum ImportAudioConverter {
             guard abs(seconds - duration) <= allowedLengthError(for: duration) else {
                 throw Failure.checkFailed(
                     fileName: sourceName,
-                    reason: String(format: "it lasts %.1f seconds, not %.1f", seconds, duration)
+                    reason: FFmpegImportWording.convertedFileLasts(seconds, not: duration)
                 )
             }
         }

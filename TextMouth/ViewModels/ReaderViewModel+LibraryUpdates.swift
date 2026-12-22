@@ -49,6 +49,8 @@ extension ReaderViewModel {
             showTranscript(text)
         case .tracksRearranged(_, let edit):
             showRearrangedTracks(edit)
+        case .ownPlaybackRemoved:
+            dropOwnPlayback()
         }
     }
 
@@ -68,6 +70,10 @@ extension ReaderViewModel {
         book.libraryFields = update.book.libraryFields
         if book.filePath != previous.filePath {
             followMovedFiles()
+        }
+        if book.folderPath != previous.folderPath {
+            // The new folder's own voice, speed, and pitch count now (FR23).
+            followPlaybackPlaces()
         }
         if book.editableMetadata != previous.editableMetadata {
             showEditedMetadata()
