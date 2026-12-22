@@ -95,7 +95,9 @@ final class FFmpegImportRealTests: XCTestCase {
     /// reported, sample by sample. The codec and channels are read from the
     /// .m4a's own sample entry (`M4ASampleEntry`), on both platforms; on the
     /// Mac, afinfo must agree with that reading, so the reader the iPhone
-    /// relies on is checked against Apple's own tool.
+    /// relies on is checked against Apple's own tool. And as each is whole,
+    /// its import has nothing to tell, and After Importing a Book decides
+    /// about its original as it always did (B165).
     func testEverySampleImportsWithItsChaptersAndTags() throws {
         let tool = try bundledFFmpegTool()
         var mismatches: [String] = []
@@ -117,10 +119,11 @@ final class FFmpegImportRealTests: XCTestCase {
             let found = [
                 file.pathExtension, entry?.codec ?? "unreadable",
                 String(entry?.channels ?? 0), chapters.joined(separator: " | "), imported.book.title, imported.book.author,
+                imported.announcement ?? "nothing to tell", imported.mayDeleteOriginal ? "may be deleted" : "kept",
             ]
             let wanted = [
                 "m4a", expected.codec, String(expected.channels), expected.chapters.joined(separator: " | "),
-                expected.title, expected.author,
+                expected.title, expected.author, "nothing to tell", "may be deleted",
             ]
             if found != wanted {
                 mismatches.append("\(expected.name ?? expected.sample): \(found), not \(wanted)")
