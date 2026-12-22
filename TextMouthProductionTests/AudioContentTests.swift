@@ -228,7 +228,7 @@ final class AudioContentTests: XCTestCase {
         let fifo = folder.appendingPathComponent("pipe.m4a")
         XCTAssertEqual(mkfifo(fifo.path, 0o644), 0, "Could not create the named pipe")
         XCTAssertEqual(AudioContentSniffer.kind(of: fifo), .unknown)
-        XCTAssertFalse(XiphAudio.isIn(fifo))
+        XCTAssertEqual(XiphAudio.isIn(fifo), false)
         XCTAssertNil(AudioContentSniffer.firstBytes(of: folder, upTo: 4), "a folder is not a regular file")
     }
 
