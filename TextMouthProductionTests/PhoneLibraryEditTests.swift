@@ -1089,6 +1089,27 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
     }
+
+    /// After a restore the row of a book without its package names its
+    /// file where the app's folder was before. The row goes all the same,
+    /// by hand or since another device removed the book (B173), and can be
+    /// recovered. It once stayed for good, and could not be opened either.
+    func testARestoredRowWithoutItsPackageCanBeRemoved() throws {
+        for fromSync in [false, true] {
+            let (store, whole, folder) = try removalFixture(current: true)
+            try FileManager.default.removeItem(at: whole.tmbDirectory)
+            var book = whole
+            book.filePath = "/Users/reader/An Earlier Folder/Library/Travel/Venice.tmb/Text/book.txt"
+            let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+            host.recentlyDeleted = RecentlyDeletedBooks()
+            let outcome = host.removeBooksAndDeleteReturningOutcome([book], fromSync: fromSync)
+            XCTAssertTrue(outcome.succeeded, outcome.message ?? "")
+            XCTAssertTrue(host.library.books.isEmpty)
+            let entry = try XCTUnwrap(store.entries().first)
+            XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel. The book file was already missing."])
+            XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
+        }
+    }
 }
 
 extension PhoneLibraryEditTests {
