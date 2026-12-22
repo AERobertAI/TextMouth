@@ -79,7 +79,7 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
   The next train can collect the retry's results if the tree and the request for the remaining branches still match.
 - `run_suite.py --remote` has no record file, so a suite pushes again.
 - A train that loses GitHub while it finds the run it pushed leaves no record: the next train waits for that run, then pushes again, which costs one run.
-- **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike.
+- **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike; `run_remotely`'s `reruns` allows more.
   When a job that ran also failed, nothing is re-run and the first attempt is the verdict: `--failed` would run that job again, and a pass on its second try would hide its failure (TL39).
 
 ## Portable XML differential tests

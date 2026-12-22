@@ -128,8 +128,10 @@ MAX_COLLECT_TRIES = 3
 # after multiple attempts", run 45667831635 and 45639853419, November 25, 2026, when macOS runners were scarce): a job lost
 # to the runner pool, not one whose steps failed. Compared in lower case.
 LOST_RUNNER_WORDS = ("was not acquired by runner",)
-# The run's attempt that may be re-run: only the first. A run is re-run once at most.
-RERUN_ONLY_ATTEMPT = 1
+# The number of a run's first attempt, and how often at most the run is re-run for jobs that no runner took, unless its sender allows more
+# (run_remotely's `reruns`). GitHub looks for a runner three times, as a job is queued and 5 and 10 minutes later, and then gives the job up.
+FIRST_ATTEMPT = 1
+RERUNS = 1
 # The name of the workflow's last job (tests.yml's `collect`), which joins the other jobs' results: it runs whatever they
 # did, and fails when one of them failed or never reported, so its failure follows from theirs and is not one of its own.
 JOIN_JOB_NAME = "join the results"
@@ -416,10 +418,11 @@ def _watch_seconds(limit_minutes):
     return RUN_APPEARS_SECONDS + 2 * _attempt_seconds(limit_minutes)
 
 
-def _can_rerun(state):
-    """Never restart a cancelled run over the push that replaced it, even if it also lost a job."""
+def _can_rerun(state, reruns=RERUNS):
+    """Whether a run that ended in `state` may be re-run, when it may be `reruns` times in all. Never restart a cancelled run over the
+    push that replaced it, even if it also lost a job."""
     return (state.get("conclusion") not in ("success", "cancelled")
-            and state.get("attempt", RERUN_ONLY_ATTEMPT) == RERUN_ONLY_ATTEMPT)
+            and state.get("attempt", FIRST_ATTEMPT) < FIRST_ATTEMPT + reruns)
 
 
 @contextlib.contextmanager
@@ -643,13 +646,23 @@ def is_join_job(name):
     return name.rsplit(" / ", 1)[-1] == JOIN_JOB_NAME
 
 
-def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=None):
-    """After a run ended, re-runs it once if a job never had a runner and every other job that did not succeed is the join.
-    Returns (the state to judge, a note or None): the note is {"lost": [job names], "lost_again": [job names]} for the
-    train's summary when the run was re-run, and the state is then the new attempt's, waited for; a re-run GitHub refused
-    adds "refused", and a run not re-run because a job began and failed is {"lost": [...], "failed": [those jobs]}.
+def _lost_and_failed(run, state):
+    """({the jobs of the run's latest attempt that never had a runner}, {those that began and failed}), without the join, which fails
+    whenever a job it joins does. A run that passed or that a newer push cancelled has neither, and GitHub isn't asked."""
+    if state.get("conclusion") in ("success", "cancelled"):
+        return [], []
+    lost, others = failed_jobs(run["databaseId"], state.get("conclusion"))
+    return lost, [name for name in others if not is_join_job(name)]
 
-    Only a job that no runner took triggers it (is_lost_job), only once (the run's first attempt), only for a run whose
+
+def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=None, reruns=RERUNS):
+    """After a run ended, re-runs it if a job never had a runner and every other job that did not succeed is the join: once, or for a
+    sender that allows more until every job had one, `reruns` times at most. Returns (the state to judge, a note or None): the note is
+    {"lost": [job names], "lost_again": [job names]} for the train's summary when the run was re-run ("lost" from its first attempt,
+    "lost_again" from its last), and the state is then the new attempt's, waited for; a re-run GitHub refused
+    adds "refused", and a run not re-run because a job began and failed has "failed": [those jobs].
+
+    Only a job that no runner took triggers it (is_lost_job), only in the run's first `reruns` attempts, only for a run whose
     workflow can take it (rerun_supported) and that did not succeed. It runs `gh run rerun ID --failed`, which re-runs every
     failed job and the jobs after them (a single job's re-run cannot be asked for again while the run goes on). So a run in
     which a job began and failed is never re-run: the failed job would run again, and a pass on its second try would hide
@@ -659,36 +672,44 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=N
     The jobs that passed keep their results (their artifacts belong to the run, which is where the join looks).
 
     `deadline`, when given, is when the caller's place in the line to push ends (_send): a re-run that could outlast it is
-    not started, and that is a RemoteFailure."""
-    if not _can_rerun(state):
+    not started. For the first that is a RemoteFailure; after an earlier re-run, what came so far is the result."""
+    if not _can_rerun(state, reruns):
         return state, None
-    lost, others = failed_jobs(run["databaseId"], state.get("conclusion"))
+    lost, failed = _lost_and_failed(run, state)
     if not lost or not rerun_supported(cwd, commit):
         return state, None
-    failed = [name for name in others if not is_join_job(name)]
-    if failed:
-        progress(f"{len(lost)} job(s) never had a runner ({'; '.join(lost)}), and {len(failed)} began and failed "
-                 f"({'; '.join(failed)}): not re-run, since a re-run would run the failed ones again and could hide their "
-                 f"failure")
-        return state, {"lost": lost, "failed": failed}
-    # The watcher's place in line lasts until `deadline` (_send). With less of it left than a whole attempt takes (its
-    # process was frozen after the first attempt ended, say), a re-run could outlast that place: a sender behind may push
-    # once it lapses, and then one of the two runs would cancel the other. So none is started, and none is announced.
-    if deadline is not None and CLOCK() + _attempt_seconds(limit_minutes) > deadline:
-        raise RemoteFailure(f"run {run['url']} lost {len(lost)} job(s) to the runner pool and was not re-run: its place "
-                            f"in the line to push to {BRANCH} ends before a re-run could")
-    progress(f"{len(lost)} job(s) never had a runner ({'; '.join(lost)}); re-running them once")
-    result = gh_call(["run", "rerun", str(run["databaseId"]), "-R", REPO, "--failed"])
-    if result.returncode != 0:
-        said = (result.stderr or result.stdout).strip()[:200]
-        progress(f"the re-run was refused: {said}")
-        return state, {"lost": lost, "lost_again": [], "refused": said}
-    again = wait_for_run({"databaseId": run["databaseId"], "url": run["url"], "status": "queued"}, limit_minutes, progress,
-                         attempt=RERUN_ONLY_ATTEMPT + 1)
-    lost_again = []
-    if again.get("conclusion") not in ("success", "cancelled"):
-        lost_again, _ = failed_jobs(run["databaseId"], again.get("conclusion"))
-    return again, {"lost": lost, "lost_again": lost_again}
+    note = {"lost": lost}
+    while lost and _can_rerun(state, reruns):
+        attempt = state.get("attempt", FIRST_ATTEMPT)
+        if failed:
+            progress(f"{len(lost)} job(s) never had a runner ({'; '.join(lost)}), and {len(failed)} began and failed "
+                     f"({'; '.join(failed)}): not re-run, since a re-run would run the failed ones again and could hide their "
+                     f"failure")
+            return state, {**note, "failed": failed}
+        # The watcher's place in line lasts until `deadline` (_send). With less of it left than a whole attempt takes (its
+        # process was frozen after the first attempt ended, say), a re-run could outlast that place: a sender behind may push
+        # once it lapses, and then one of the two runs would cancel the other. So none is started, and none is announced.
+        if deadline is not None and CLOCK() + _attempt_seconds(limit_minutes) > deadline:
+            unsafe = (f"run {run['url']} lost {len(lost)} job(s) to the runner pool and was not re-run: its place "
+                      f"in the line to push to {BRANCH} ends before a re-run could")
+            if attempt == FIRST_ATTEMPT:
+                raise RemoteFailure(unsafe)
+            progress(unsafe)
+            return state, note
+        times = "once" if reruns == 1 else f"(re-run {attempt} of {reruns} at most)"
+        progress(f"{len(lost)} job(s) never had a runner ({'; '.join(lost)}); re-running them {times}")
+        result = gh_call(["run", "rerun", str(run["databaseId"]), "-R", REPO, "--failed"])
+        if result.returncode != 0:
+            said = (result.stderr or result.stdout).strip()[:200]
+            progress(f"the re-run was refused: {said}")
+            return state, {"lost_again": [], **note, "refused": said}
+        state = wait_for_run({"databaseId": run["databaseId"], "url": run["url"], "status": "queued"}, limit_minutes, progress,
+                             attempt=attempt + 1)
+        # An answer without its attempt's number must not count as the first one's again.
+        state.setdefault("attempt", attempt + 1)
+        lost, failed = _lost_and_failed(run, state)
+        note["lost_again"] = lost
+    return state, note
 
 
 def has_no_artifact(result):
@@ -772,11 +793,11 @@ def recorded_run(path, key, progress=None):
     if progress:
         progress(f"collecting run {record['url']} of the same tree, which an earlier send left, instead of pushing again")
     return {"databaseId": record["run_id"], "url": state.get("url") or record["url"], "status": state.get("status"),
-            "conclusion": state.get("conclusion"), "attempt": state.get("attempt", RERUN_ONLY_ATTEMPT),
+            "conclusion": state.get("conclusion"), "attempt": state.get("attempt", FIRST_ATTEMPT),
             "commit": record["commit"]}
 
 
-def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None):
+def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None, reruns=RERUNS):
     """Pushes `parent` plus `request` to TestBuild, waits for its run, and
     downloads the results into `destination`. Returns a dictionary with the
     pushed "commit", the run's "url", its "conclusion", the "minutes" from the
@@ -794,7 +815,8 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     the run is recorded once GitHub shows it, and the record is emptied once the results came (or the run has none). A
     send that finds a record of the same tree and request collects that run's results instead of pushing again
     (recorded_run); one that ends in a RemoteFailure leaves the record for the next. `limit_minutes` is the run's own
-    limit (RUN_LIMIT_MINUTES, read when this is called, when not given)."""
+    limit (RUN_LIMIT_MINUTES, read when this is called, when not given). `reruns` is how often at most the run is re-run for
+    jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce."""
     limit_minutes = RUN_LIMIT_MINUTES if limit_minutes is None else limit_minutes
     key = request_key(cwd, parent, request) if pending else None
     run = recorded_run(pending, key, progress) if pending else None
@@ -810,7 +832,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
                 record_run(pending, key, run, commit)
         progress(f"run {run['url']}")
         state = wait_for_run(run, limit_minutes, progress)
-        state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline)
+        state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline, reruns)
         cancelled_by = cancelling_push(run["databaseId"]) if state.get("conclusion") == "cancelled" else None
     downloaded = download(run["databaseId"], destination)
     if pending:

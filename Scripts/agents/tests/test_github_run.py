@@ -1256,23 +1256,24 @@ LOST_NOTE = "The job was not acquired by Runner of type hosted even after multip
 
 
 class ReRunningLostJobsTests(RemoteTestCase):
-    """A job no runner took (GitHub's runner shortage) is re-run once; nothing else triggers a re-run."""
+    """A job no runner took (GitHub's runner shortage) is re-run once, or as often as its sender allows; nothing else triggers a re-run."""
 
     DONE_1 = {"status": "completed", "conclusion": "failure", "url": "https://github.example/runs/7001", "attempt": 1}
     STALE = {**DONE_1}
     DONE_2 = {"status": "completed", "conclusion": "success", "url": "https://github.example/runs/7001", "attempt": 2}
 
-    def run_it(self, first_jobs, second_jobs=(), annotations=None, supported=True, views=None, **state):
-        """Runs run_remotely against a fake GitHub whose first attempt shows `first_jobs` and whose second (if asked for) shows
-        `second_jobs`; returns (the result, the messages). `views` are the run's states, one for each poll."""
+    def run_it(self, first_jobs, second_jobs=(), annotations=None, supported=True, views=None, later_jobs=(), reruns=1, **state):
+        """Runs run_remotely, which may re-run `reruns` times, against a fake GitHub whose first attempt shows `first_jobs`, whose second
+        (if asked for) shows `second_jobs`, and whose later ones show each of `later_jobs`; returns (the result, the messages). `views` are
+        the run's states, one for each poll."""
         self.patch_github(rerun_supported=lambda cwd, commit: supported)
         views = views or [self.DONE_1, self.STALE, self.DONE_2]
-        self.gh_state({"list": [[STARTED]], "view": views, "jobs": [list(first_jobs), list(second_jobs)],
+        self.gh_state({"list": [[STARTED]], "view": views, "jobs": [list(first_jobs), list(second_jobs), *map(list, later_jobs)],
                        "annotations": annotations or {}, "download": [results(PASSING_SUMMARY, PASSING_LOG)], **state})
         # Kept on the test too, for a send that ends in a RemoteFailure and so returns nothing.
         self.messages = messages = []
         result = github_run.run_remotely(self.repo, self.head, REQUEST, self.folder / "results", "Test build: t",
-                                         progress=messages.append)
+                                         progress=messages.append, reruns=reruns)
         return result, messages
 
     def reruns(self):
@@ -1378,6 +1379,51 @@ class ReRunningLostJobsTests(RemoteTestCase):
         self.assertEqual(len(self.reruns()), 1, "one re-run at most")
         self.assertEqual(result["rerun"]["lost_again"], [f"tests / {SHARD}"])
         self.assertEqual(result["conclusion"], "failure")
+
+    def test_a_sender_that_allows_more_reruns_asks_until_every_job_had_a_runner(self):
+        """On December 22, 2026, a run of five jobs got one runner in its second attempt and none in its first."""
+        lost_shard, lost_iphone = job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "cancelled", 0)
+        views = [self.DONE_1, {**self.DONE_1, "attempt": 2}, {**self.DONE_2, "attempt": 3}]
+        result, messages = self.run_it([lost_shard, lost_iphone], [lost_iphone], views=views, reruns=5)
+        self.assertEqual(self.reruns(), 2 * [["run", "rerun", "7001", "-R", github_run.REPO, "--failed"]])
+        self.assertEqual(result["conclusion"], "success", "the last attempt's conclusion")
+        self.assertEqual(result["rerun"], {"lost": [f"tests / {SHARD}", f"tests / {IPHONE_1}"], "lost_again": []})
+        self.assertEqual([m.split("; ")[-1] for m in messages if "never had a runner" in m],
+                         ["re-running them (re-run 1 of 5 at most)", "re-running them (re-run 2 of 5 at most)"])
+
+    def test_the_asking_ends_with_the_last_rerun_allowed(self):
+        lost = [job(1, SHARD, "cancelled", 0)]
+        views = [{**self.DONE_1, "attempt": attempt} for attempt in (1, 2, 3)]
+        result, _ = self.run_it(lost, lost, later_jobs=[lost], views=views, reruns=2)
+        self.assertEqual(len(self.reruns()), 2)
+        self.assertEqual(result["rerun"], {"lost": [f"tests / {SHARD}"], "lost_again": [f"tests / {SHARD}"]})
+        self.assertEqual(result["conclusion"], "failure")
+
+    def test_a_job_that_began_and_failed_in_a_rerun_ends_the_asking(self):
+        lost, failed = job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "failure", 19)
+        views = [self.DONE_1, {**self.DONE_1, "attempt": 2}]
+        result, _ = self.run_it([lost, job(2, IPHONE_1, "cancelled", 0)], [lost, failed], views=views, reruns=5)
+        self.assertEqual(len(self.reruns()), 1)
+        self.assertEqual((result["rerun"]["lost_again"], result["rerun"]["failed"]), ([f"tests / {SHARD}"], [f"tests / {IPHONE_1}"]))
+
+    def test_the_asking_ends_before_its_place_in_line_and_keeps_what_came(self):
+        """A first re-run that no longer fits is an error; after one, the results so far are worth having."""
+        lost = [job(1, SHARD, "cancelled", 0)]
+        asked, answers = [], github_run.failed_jobs
+
+        def late(*args):
+            """The second attempt ends long after the place in line could hold another."""
+            asked.append(args)
+            if len(asked) == 2:
+                self.now += 24 * 60 * 60
+            return answers(*args)
+
+        self.patch_github(failed_jobs=late)
+        result, messages = self.run_it(lost, lost, views=[self.DONE_1, {**self.DONE_1, "attempt": 2}], reruns=5)
+        self.assertEqual(len(self.reruns()), 1)
+        self.assertEqual(result["rerun"]["lost_again"], [f"tests / {SHARD}"])
+        self.assertTrue(result["downloaded"])
+        self.assertTrue(any("was not re-run: its place in the line" in m for m in messages), messages)
 
     def test_a_run_that_is_already_a_rerun_is_not_rerun_again(self):
         second = {**self.DONE_1, "attempt": 2}
