@@ -327,6 +327,9 @@ struct StoreBackup: Sendable {
     /// copy uploads, and when another device's version wins the race to the registers, the pointer is what
     /// an update (`StoreFetch.update`) tells this device's own changes by.
     func back(up package: URL, bookID: UUID, source: String? = nil, budget: Int64 = .max) throws -> StoreBackupResult {
+        // Every file listed below is copied, or the copy isn't made. What TextMouth deletes from here on, this copy may
+        // list all the same, so its pointer has to say so (B38), and only that.
+        StoreFetch.forgetUndoneDeletions(in: package)
         // A book whose pointer says a file is away has a copy already, and what is here is not the whole book: a
         // manifest made from it would leave out the file that is away, and be taken for the book's copy everywhere.
         if StoreFetch.isMissingFiles(package) { throw FilesAreAway() }
@@ -601,7 +604,7 @@ struct StoreBackup: Sendable {
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained
         )
-        try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
+        try StoreFetch.write(pointer, in: package)
     }
 
     // MARK: Uploads and eviction

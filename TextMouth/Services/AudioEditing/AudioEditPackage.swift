@@ -122,6 +122,7 @@ enum AudioEditPackage {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         do {
             try FileManager.default.removeItem(at: url)
+            StoreFetch.noteDeleted([url.lastPathComponent], in: package)
             DiagnosticLog.event(
                 .storage,
                 "PODCAST_CHAPTERS_DISCARDED: the audio's edit history started over, so the chapters set aside no longer fit"
@@ -233,12 +234,13 @@ enum AudioEditPackage {
         let folder = package.appendingPathComponent(takesFolder, isDirectory: true)
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return 0 }
         let inUse = history.takesInUse
-        var removed = 0
+        var removed: [String] = []
         for name in names where !name.hasPrefix(".") && !inUse.contains("\(takesFolder)/\(name)") {
             if (try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))) != nil {
-                removed += 1
+                removed.append("\(takesFolder)/\(name)")
             }
         }
-        return removed
+        StoreFetch.noteDeleted(removed, in: package)
+        return removed.count
     }
 }

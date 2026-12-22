@@ -414,6 +414,7 @@ struct PackageFileBeforeInstall {
         switch state {
         case .missing:
             try FileManager.default.removeItem(at: url)
+            StoreFetch.noteDeleted([url.lastPathComponent], in: url.deletingLastPathComponent())
         case .kept(let bytes, _, let times):
             try bytes.write(to: url, options: .atomic)
             let dated = url.withUnsafeFileSystemRepresentation { path -> Bool in

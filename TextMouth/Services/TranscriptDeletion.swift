@@ -34,8 +34,11 @@ extension TranscriptStore {
         let boundary = StorageBoundary.shared
         return try boundary.perform(.textExtraction) { _ in
             let book = boundary.rebasedToCurrent(book)
-            try removeIfPresent(TextMouthPaths.transcriptPath(in: book.tmbDirectory))
-            try removeIfPresent(TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory))
+            for transcript in [TextMouthPaths.transcriptPath(in: book.tmbDirectory), TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory)] {
+                try removeIfPresent(transcript)
+                // A sync takes it from the listener's other devices as well.
+                StoreFetch.noteDeleted([transcript.lastPathComponent], in: book.tmbDirectory)
+            }
             try removeIfPresent(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
             ReadingTextCache.shared.remove(bookID: book.id)
             var index = try BookContentAnalysisService.load(book: book).index

@@ -546,5 +546,9 @@ struct StorePointer: Codable, Equatable, Sendable {
     var manifest: String
     var uploaded: String?
     var files: [File]
+    /// The files listed as here that TextMouth itself deleted, such as a track that an edit replaced: each one's path, with
+    /// the path of the file that took its place, or "". They stay listed until the book's next version, which lacks them,
+    /// has gone up (B38). Nothing else that makes a file go missing here deletes it on another device (B203).
+    var deleted: [String: String]?
     static let fileName = ".storeCopy.json"
 }

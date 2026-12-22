@@ -142,6 +142,7 @@ extension TranscriptStore {
                         try? earlierCopy.write(to: copyURL, options: .atomic)
                     } else {
                         try? FileManager.default.removeItem(at: copyURL)
+                        StoreFetch.noteDeleted([copyURL.lastPathComponent], in: book.tmbDirectory)
                     }
                 }
                 throw cleanupError(for: error)
@@ -214,6 +215,7 @@ extension TranscriptStore {
             }
             do {
                 try FileManager.default.removeItem(at: copyURL)
+                StoreFetch.noteDeleted([copyURL.lastPathComponent], in: book.tmbDirectory)
             } catch {
                 // The transcript is back; a copy left behind is offered for
                 // undoing only while a cleaned transcript stands beside it.

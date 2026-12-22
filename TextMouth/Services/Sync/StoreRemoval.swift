@@ -413,7 +413,7 @@ struct StoreRemoval: Sendable {
         }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
-            manifest: manifestName, uploaded: manifestName, files: files
+            manifest: manifestName, uploaded: manifestName, files: files, deleted: previous.deleted
         )
         try StoreFetch.write(pointer, in: package)
     }

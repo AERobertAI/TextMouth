@@ -861,7 +861,8 @@ final class PodcastChaptersHeadingsTests: XCTestCase {
     /// Chapters set aside come back only to an empty place: a package that
     /// holds chapters of its own again, as a new download's, keeps them, and
     /// the set-aside copy stays as it is; and chapters set aside over an
-    /// older set-aside copy replace it.
+    /// older set-aside copy replace it. Either file is noted as deleted when
+    /// it goes, so a sync takes it from the other devices too (B203).
     func testSetAsideChaptersNeverReplaceChaptersInTheirPlace() throws {
         let package = try makeSandboxDirectory("PodcastChaptersTwoCopies")
         let live = TextMouthPaths.podcastChaptersPath(in: package)
@@ -870,22 +871,30 @@ final class PodcastChaptersHeadingsTests: XCTestCase {
         let book = Book(title: title, format: .audio, filePath: package.appendingPathComponent("\(title).wav").path, md5Hash: UUID().uuidString)
         try Data("older".utf8).write(to: aside)
         try Data("newer".utf8).write(to: live)
+        try writeStorePointer(here: [live.lastPathComponent, aside.lastPathComponent], in: package)
 
         LibraryViewModel.restorePodcastChapters(of: book, in: package)
 
         XCTAssertEqual(try Data(contentsOf: live), Data("newer".utf8), "chapters in their place were replaced")
         XCTAssertEqual(try Data(contentsOf: aside), Data("older".utf8))
+        XCTAssertNil(StoreFetch.pointer(in: package)?.deleted)
         XCTAssertEqual(loggedLines(from: "PODCAST_CHAPTERS_RESTORED: \(title): "), [])
 
         LibraryViewModel.setAsidePodcastChapters(of: book, in: package)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: live.path))
         XCTAssertEqual(try Data(contentsOf: aside), Data("newer".utf8), "the older set-aside copy was kept over the newer")
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [live.lastPathComponent: ""])
 
         LibraryViewModel.restorePodcastChapters(of: book, in: package)
 
         XCTAssertEqual(try Data(contentsOf: live), Data("newer".utf8))
         XCTAssertFalse(FileManager.default.fileExists(atPath: aside.path))
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [aside.lastPathComponent: ""])
+
+        try Data("older".utf8).write(to: aside)
+        AudioEditPackage.discardSetAsidePodcastChapters(inPackage: package)
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [aside.lastPathComponent: ""])
     }
 
     /// Chapters that cannot be set aside after an edit stay, with one line

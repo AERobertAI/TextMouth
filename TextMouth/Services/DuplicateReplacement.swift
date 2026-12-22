@@ -667,6 +667,8 @@ enum DuplicateReplacement {
                 try StoreFetch.carryPointer(carried.pointer, to: publishedAt)
             }
             keptText = try write(carried, from: existing.tmbDirectory, into: publishedAt)
+            // Whatever the new copy lacks of the old one was replaced with it, and goes from the other devices too.
+            StoreFetch.noteDeleted(carried.pointer?.files.map(\.path) ?? [], in: publishedAt)
             if destination.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
                 try TextMouthPaths.ensureLibrarySubfolder(existing.folderPath)
                 try FileManager.default.moveItem(at: publishedAt, to: destination)

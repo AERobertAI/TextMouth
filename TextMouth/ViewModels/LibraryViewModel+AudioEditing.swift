@@ -332,10 +332,9 @@ extension LibraryViewModel {
     nonisolated static func setAsidePodcastChapters(of book: Book, in package: URL) {
         do {
             try DatalessFiles.withoutDownloading {
-                try moveReplacing(
-                    TextMouthPaths.podcastChaptersSetAsidePath(in: package),
-                    with: TextMouthPaths.podcastChaptersPath(in: package)
-                )
+                let chapters = TextMouthPaths.podcastChaptersPath(in: package)
+                try moveReplacing(TextMouthPaths.podcastChaptersSetAsidePath(in: package), with: chapters)
+                StoreFetch.noteDeleted([chapters.lastPathComponent], in: package)
             }
             DiagnosticLog.event(
                 .storage,
@@ -369,7 +368,9 @@ extension LibraryViewModel {
         do {
             try DatalessFiles.withoutDownloading {
                 guard !FileManager.default.fileExists(atPath: live.path) else { return }
-                try FileManager.default.moveItem(at: TextMouthPaths.podcastChaptersSetAsidePath(in: package), to: live)
+                let setAside = TextMouthPaths.podcastChaptersSetAsidePath(in: package)
+                try FileManager.default.moveItem(at: setAside, to: live)
+                StoreFetch.noteDeleted([setAside.lastPathComponent], in: package)
                 brought = true
             }
             if brought {
@@ -472,6 +473,7 @@ extension LibraryViewModel {
                     return
                 }
                 try? FileManager.default.removeItem(at: old)
+                StoreFetch.noteDeleted([replaced], replacedBy: savedAs, in: package)
             }
         }
     }

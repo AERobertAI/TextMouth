@@ -15,7 +15,8 @@ final class OggLibraryConversionTests: XCTestCase {
     /// The first launch converts a book of Ogg tracks: its tracks become
     /// .m4a files, renamed in its manifest and its record, its order, titles,
     /// and reading position unchanged, and the Ogg files and any hidden
-    /// files gone. A second launch makes no pass.
+    /// files gone, which the next sync tells the other devices (B203). A
+    /// second launch makes no pass.
     func testTheLaunchConvertsABookOfOggTracksOnceKeepingItsPlaces() async throws {
         try OggTestFixtures.skipUnlessOggDecodes()
         let world = try makeIntegrationWorld("Ogg Library Tracks")
@@ -28,6 +29,8 @@ final class OggLibraryConversionTests: XCTestCase {
         world.library.updateBook(id: book.id) { row in
             row.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 5)
         }
+        let inPackage = book.bookFileURL.lastPathComponent
+        try book.writeSyncPointer(away: [], here: ["\(inPackage)/01.ogg", "\(inPackage)/02.opus"])
         let preferences = makeSandboxedPreferences("Ogg Library Tracks")
 
         let first = await convertOnce(world, preferences: preferences)
@@ -35,6 +38,10 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(first, LibraryViewModel.OggConversionOutcome(converted: 1, waiting: 0))
         let folder = URL(fileURLWithPath: book.filePath)
         XCTAssertEqual(OggTestFixtures.names(in: folder), ["01.m4a", "02.m4a", "manifest.json"])
+        XCTAssertEqual(
+            StoreFetch.pointer(in: book.tmbDirectory)?.deleted,
+            ["\(inPackage)/01.ogg": "\(inPackage)/01.m4a", "\(inPackage)/02.opus": "\(inPackage)/02.m4a"]
+        )
         let manifest = AudioManifest.read(inAudioFolder: folder)?.manifest
         XCTAssertEqual(manifest?.order, ["02.m4a", "01.m4a"])
         XCTAssertEqual(manifest?.chapters, ["01.m4a": "Opening"])
@@ -57,6 +64,7 @@ final class OggLibraryConversionTests: XCTestCase {
         try OggTestFixtures.skipUnlessOggDecodes()
         let world = try makeIntegrationWorld("Ogg Library File")
         let book = try makeOggBook(in: world, title: "Elegy", file: ("Elegy.ogg", OggTestFixtures.vorbis))
+        try book.writeSyncPointer(away: [], here: ["Elegy.ogg"])
 
         let outcome = await convertOnce(world, preferences: makeSandboxedPreferences("Ogg Library File"))
 
@@ -65,6 +73,7 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "Elegy.m4a")
         XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, ["Elegy.ogg": "Elegy.m4a"])
         XCTAssertEqual(row.md5Hash, book.md5Hash, "The book stays known by the file it was imported from")
         XCTAssertEqual(try BookContentAnalysisService.load(book: row).content.chapters.count, 1)
     }

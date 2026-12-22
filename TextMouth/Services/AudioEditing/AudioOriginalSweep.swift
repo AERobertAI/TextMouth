@@ -173,6 +173,7 @@ enum AudioOriginalSweep {
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
             // Already gone: the history is brought up to date all the same.
         }
+        StoreFetch.noteDeleted([original.file], in: package)
     }
 
     /// Logs that an original in `package` could not be deleted, or its

@@ -221,19 +221,24 @@ class CloudMaintenanceTestCase: XCTestCase {
     }
 }
 
+/// Writes the sync's record of a book's files into its `package`: the files
+/// at `away`, by their paths in it, are only in the sync folder, and those at
+/// `here` are on this device too (FR43).
+func writeStorePointer(for bookID: UUID = UUID(), away: [String] = [], here: [String] = [], in package: URL) throws {
+    let files = (away + here).map { path in
+        StorePointer.File(
+            path: path, sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: here.contains(path)
+        )
+    }
+    try StoreFetch.write(StorePointer(
+        formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: bookID, manifest: "m.json", uploaded: "m.json", files: files
+    ), in: package)
+}
+
 extension Book {
-    /// Writes the sync's record of this book's files into its package: the
-    /// files at `away`, by their paths in it, are only in the sync folder,
-    /// and those at `here` are on this device too (FR43).
+    /// `writeStorePointer` for this book and its package.
     func writeSyncPointer(away: [String], here: [String] = []) throws {
-        let files = (away + here).map { path in
-            StorePointer.File(
-                path: path, sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: here.contains(path)
-            )
-        }
-        try StoreFetch.write(StorePointer(
-            formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: id, manifest: "m.json", uploaded: "m.json", files: files
-        ), in: tmbDirectory)
+        try writeStorePointer(for: id, away: away, here: here, in: tmbDirectory)
     }
 
     /// Leaves this book as Remove Download does: its own file is only in the
