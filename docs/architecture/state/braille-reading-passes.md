@@ -43,12 +43,19 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
 ## The UEB reading pass
 <!-- id: braille-ueb-reading-pass; keys: read_ueb, terminator, whole-word contraction, emphasis terminator, review E1; src: TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
-- read_ueb: liblouis reads UEB's indicators and their emphasis, but reads the cells just before a terminator (an indicator's prefix and ⠄, as ⠨⠄ for italic, after a cell that is not blank) as if they could not end a word.
+- `read_ueb`: liblouis reads UEB's indicators and their emphasis, but reads the cells just before a terminator (an indicator's prefix and ⠄, as ⠨⠄ for italic, after a cell that is not blank) as if they could not end a word.
   So a whole-word contraction there came back as the letter or sign its cell also is: "people" (⠏) as "p", "Knowledge" as "K", "can" as "c", "his" (⠦) as a double quotation mark, "were" as a prime, and "enough" as "en" (review E1).
-  Braille that holds a terminator is read twice.
-  As it is, for the emphasis liblouis reads, and without its terminators, for the words, each cell taking the emphasis of the first character of its rule in the first reading and each character of the second reading the emphasis of its cell (give_cells_emphasis).
+  So the braille is read twice, unless `rewrite_ueb` leaves it as it is.
+  As it is, for the emphasis liblouis reads, and as `rewrite_ueb` writes it, without its terminators, for the words, each cell taking the emphasis of the first character of its rule in the first reading and each character of the second reading the emphasis of its cell (give_cells_emphasis).
   Split where the emphasis ends inside one rule ("people's" is one).
   The indicators that begin emphasis stay for the second reading, which takes them as indicators as the first did.
+- `rewrite_ueb` also mends what contracted UEB's table misreads (B202), by the rules of UEB 2024 (2.6, 5.7, 6.5, 7.6, 10.4.3, 10.5), for a table that writes UEB's emphasis, reads the six word signs, and reads ⠰ and ⠄ as English does (`reads_letter_sign`).
+  `fix_ueb_word` takes a word apart at its hyphens and dashes, beside which a word stands alone, and `fix_ueb_part` writes each part as liblouis reads it right:
+  - ⠰ before a letter after a mark, a bracket, or an apostrophe: "e.g.", "word(s)", "DON'T";
+  - "was", "his", "were", "enough", and an "ing" with no letter before it, spelled out;
+  - a gap before a bracket or a slash, or after a hyphen: a blank that `drop_gaps` takes out of the print again.
+  Words in grade 1 stay as they are (`touches_ueb_grade_1`).
+  Of three novels' 223,713 words, 142 were wrong before and 60 are, and none that was right is wrong now.
 
 ## The EBAE fix pass
 <!-- id: ebae-fix-pass; keys: en_US.tbl, word signs, parenthesis, still, before, micro sign, spacing fix; src: TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
@@ -59,10 +66,11 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Measured on the Life of Pi's text through en_US.tbl, the words that did not match the print fell from 2.21 percent to 0.68 percent.
   - The gate: read_braille runs it, as its first step, only when uses_code(emphasis, CODE_EBAE) holds, the table writes EBAE's emphasis signs (found by translating a probe, never by the table's name), and table_emphasis.contracted does.
     It is set by reads_word_signs when the table reads each of the six cells ⠯ ⠿ ⠷ ⠮ ⠾ ⠁ alone as "and", "for", "of", "the", "with", and "a".
-    So uncontracted EBAE gets the rewriting of numbers and marks alone (below), and UEB and every other table are read as before; with no memory the cells are read unfixed.
+    So uncontracted EBAE gets the rewriting of numbers and marks alone (below), and UEB has fixes of its own (above); with no memory the cells are read unfixed.
     The result goes to read_ebae and its safety net (keep_liblouis_words), which read it as given.
   - How it goes: the numbers and marks are rewritten first; words are the cells between blanks, and fix_ebae_word gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
     A word that begins inside computer braille, holds its indicators ⠸⠬ and ⠸⠱, or lies between them is left as it is (touches_computer_braille), since no cell there is a contraction.
+    `write_computer_braille` then gives each cell between the two signs dot 8, or dot 7 for a capital, so that it comes back as its sign in braille ASCII (B220).
     A word grows at most five times (a lone ⠌⠲ is spelled in seven cells from two), so the output buffer's 6 * n + 16 cells is room for any input.
   - split_word_signs: a run of two or more of the word signs ⠯ ⠿ ⠷ ⠮ ⠾ ⠁, each with the capital sign it may have, at least one of them not "a", and nothing but the marks that may end a word, is spaced into words.
     The pairs are ⠷⠮ "of the", ⠯⠮ "and the", ⠷⠁ "of a", ⠾⠁ "with a", ⠿⠮ "for the", and ⠾⠮ "with the", read as words where the table read the unit as "ofthe".
@@ -72,8 +80,11 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     (follows_unfinished_capitalized_word: its last cell, before closing quotation marks and parentheses, is no period, exclamation mark, or question mark, as in "Main St.").
     A capitalized "Still." that follows a sentence's end, or is the whole record, is read as "Still."
     The table read ⠌⠲ always as "St."
-  - spell_inside_word: the sign ⠆⠋ at a word's start (after a capital sign it may have), when more of the word follows and is no compound of "before", is spelled "bef", where the table read "before" and made "befuddled" "beforeuddled".
-    The compounds are is_before_compound's: "beforehand" (⠓ and the sign for "and"), "beforetime" and "beforetimes", spelled "time" or "times" or as liblouis's own ⠐⠞ (with ⠎).
+  - `is_initial` and `is_numeral` (DR12): a letter with a full stop is an initial or an outline's letter where the words around it say so, and V, X, L, or C after "chapter" and the like is a numeral; both get ⠰.
+    `M. Waldman` was `More. Waldman`, and `Go. Leave me.` stays.
+  - spell_inside_word: `spell_be` spells ⠆⠋ and ⠆⠎ at the start of a word, or of its part after a hyphen, as "bef" and "bes" where more of the word follows: "befuddled" was "beforeuddled", and "besieged" "besideieged".
+    `is_before_compound` keeps "beforehand" and "beforetime".
+    `spell_before_apostrophe` spells a contraction before an English ending: "friend's" was "fr's".
     Each "ing" ⠬ after a word's first cell and before a hyphen or dash ⠤ is spelled out, since the table read ⠬⠤ as "±", so "moving-in" read "mov±in".
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".
@@ -114,7 +125,7 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
 - Rewritten: the comma, decimal point, groups, and fractions of numbers; the signs for degrees, per cent, feet, and inches; passages in capitals; and italics, which become two cells the helper knows as its own (`ITALIC_BEGINS`, `ITALIC_ENDS`).
 - A number sign right after a number begins the print's next group of digits, whatever stood between them, so 10:30 reads "10 30".
 - It is for reading alone, and for a book whose table is British: print is written with the British table, and a British book that was guessed as EBAE is read as EBAE, since the guess can't tell the two apart.
-- Still misread: "friend's" as "fr's", accented letters, a closing quotation mark after a dash as "was", "hereafter", "besieged", and at times "1;" as "1/2".
+- Still misread: accented letters, "hereafter", and at times "1;" as "1/2".
 
 ## Measurements and limits of the passes
 <!-- id: braille-passes-measurements; keys: measurements, fuzzing, sanitizer, random sentences, limits, accuracy; src: TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->

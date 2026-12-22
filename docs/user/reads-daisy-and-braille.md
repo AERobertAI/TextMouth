@@ -186,11 +186,12 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - Export writes a book's emphasis into braille in UEB, and writes none in EBAE (see [Exporting books](exporting-braille.md)).
 
 ### English Braille, American Edition words
-<!-- id: english-braille-american-edition-words; keys: EBAE fixes, en_US table, numbers, decimals, initials, St., before, micro sign; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c; status: incomplete; issues: DR12 -->
+<!-- id: english-braille-american-edition-words; keys: EBAE fixes, en_US table, numbers, decimals, initials, St., before, web addresses; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 - A book in contracted (Grade 2) English Braille, American Edition, read with a table that writes it, such as an English EBAE table of this Mac's, is read with fixes for what liblouis's own EBAE table misreads.
   Uncontracted EBAE gets the fixes for numbers, marks, and brackets.
-  Unified English Braille and every other table are read as they were, contracted British braille apart (below).
+  Contracted Unified English Braille and contracted British braille have fixes of their own (below).
+  Every other table is read as liblouis reads it.
 - A number is read whole through its marks, as "4,500", "3.5", "10:30", "1/2", and "1960-62", where the digits after a mark read as letters, "3.5" as "3.e".
 - So are a number after letters or beside a sign of money, "B12", "MP3", and "£25", a chapter and verse, "Hebrews 6:9", and a number beside brackets or a minus sign, "47(1)" and "-5".
 - Words that EBAE writes joined are read as separate words: "of the", "and the", "of a", "with a", "for the", and "with the", where they read run together as "ofthe".
@@ -202,12 +203,29 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - "St." and "Still." are told apart.
   "St." is read only where it stands before a capitalized word ("St. Paul") or after a capitalized word that does not end a sentence ("Main St.").
   Any other such sign is "still."
-- The sign for "before" at the start of a longer word is read as "bef", as in "befuddled", where it read "beforeuddled".
-  "Beforehand", "beforetime", and "beforetimes" keep "before".
+- An initial, or an outline's letter, is read as a letter where the words around it say that it is one: `M. Waldman`, `J. R. R. Tolkien`, `p. 12`, and `b.`, where the table read `More. Waldman`.
+  Where nothing tells, as in `Go. Leave me.`, it is read as the word.
+- A Roman numeral of one letter after "Chapter", "Part", "Book", "Act", "Scene", "Section", or "Volume" is a numeral: "Chapter V", where the table read "Chapter Very".
+- A contraction before an apostrophe is read as its word: "friend's", "children's", and "must've", where the table read "fr's", "chn's", and "mst've".
+  So are endings in capitals: "KING'S", where it read "KING'So".
+- A quotation mark or a bracket that closes after a dash is read as the mark: "But I--" in quotation marks, which ended in "was".
+- Single quotation marks are read as apostrophes, where the table read the opening one as a backtick.
+- The signs for "before" and "beside" at the start of a longer word are read as "bef" and "bes", as in "befuddled" and "besieged", where the table read "beforeuddled" and "besideieged".
+  "Befriend" is read right too, and "beforehand" and "beforetime" keep "before".
 - A micro sign before a unit stays µ: "5 µm", "10 µmol", and units written with it, as µg, µs, µL, and µHz.
   An italic word of two or more letters that begins with m, and does not follow a number, is read as italic: "mama", and not "µama".
   A micro unit with no number before it cannot be told from such a word, so it reads as italic.
-- Computer braille, between its begin and end signs, is left as it was.
+- Computer braille, in which American books write web and mail addresses and file names, is read sign by sign: "info@aph.org", where the table read "infoàphorg".
+
+### Contracted Unified English Braille words
+<!-- id: contracted-ueb-words; keys: UEB fixes, en-ueb-g2, standing alone, a.m., e.g., brackets, http; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Services/BrailleTranslator.swift -->
+
+- A book in contracted (Grade 2) Unified English Braille is read with fixes for the cells that are a letter, a word, or a mark by what stands beside them.
+- A letter after a period, a bracket, or an apostrophe is a letter: "a.m.", "e.g.", "Ph.D.", "word(s)", and "DON'T", where liblouis's table read "a.more.", "e.go.", and "DON'That".
+- A word in brackets is the word: "(it)" and "(his)", where the table read "(x)".
+- Marks inside brackets and quotation marks after a dash are read as marks: "(What a thing!)", where the table read "thingff)".
+- A colon before a slash is a colon: "http://", where the table read "httpcc//".
+- Uncontracted Unified English Braille, and words written in grade 1, are read as liblouis reads them.
 
 ### Contracted British braille
 <!-- id: contracted-british-braille; keys: British Braille, en_GB.tbl, U.K., EBAE table, 10 30, dates, macOS update; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
@@ -217,7 +235,7 @@ Read so, 99.9 words in 100 of three novels that liblouis had put into braille ca
 With the British table itself it was 82 for both.
 
 - Two numbers that stand together read with a space between them, "10 30" for 10:30 and "8 9 36" for a date, since the braille leaves out what stood there.
-- Some words still read wrongly: "friend's" reads "fr's", a closing quotation mark after a dash reads "was", and so do a few words such as "hereafter" and "besieged", and accented letters.
+- Some words still read wrongly: a few such as "hereafter", and accented letters.
 - The book keeps no liblouis version, so no macOS update stops it from being read again, and an iPhone reads it as the Mac does.
 - Exports in this code are written with the British table.
 
