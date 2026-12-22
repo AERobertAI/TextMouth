@@ -958,22 +958,18 @@ def alert_has_escape(lines, index):
     return start < 0 or not CANCEL_WITH_RETURN.search(statement_extent(lines, index, start)[0])
 
 
-# The rules about a Mac view's keys, each with the check that a line keeps it.
-MAC_KEY_RULES = {"sheet-escape": sheet_has_escape, "alert-escape": alert_has_escape}
-
-
 def lint(path, text, only_lines=None):
     """Lint one snippet or file with this linter's rules.
 
     Filter the rules that need the file's path here, for the selftest
     and for the command line alike. Only a Mac view needs a Mac shortcut."""
     hits = _engine_lint_file(path, text, RULES, only_lines)
-    if any(h.rule in MAC_KEY_RULES for h in hits):
+    if any(h.rule in ("sheet-escape", "alert-escape") for h in hits):
         phone = path.startswith(("TextMouth/Platform/iOS/", "TextMouth/Phone/"))
         if not phone:
             lines = list(mac_lines(difflint.mask_swift(text).code))
-        hits = [h for h in hits if h.rule not in MAC_KEY_RULES
-                or (not phone and not MAC_KEY_RULES[h.rule](lines, h.line - 1))]
+        hits = [h for h in hits if h.rule != "sheet-escape" or (not phone and not sheet_has_escape(lines, h.line - 1))]
+        hits = [h for h in hits if h.rule != "alert-escape" or (not phone and not alert_has_escape(lines, h.line - 1))]
     return [h for h in hits
             if not (h.rule == "direct-announcement"
                     and os.path.basename(path) in ANNOUNCER_FILES)]
