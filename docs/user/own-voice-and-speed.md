@@ -74,7 +74,7 @@ Remove Their Own Settings…, after it, asks "Remove their own settings?", since
 Remove takes the voice, speed, and pitch of each book the question counted, and nothing else of theirs, and VoiceOver says "Own settings removed: 12 episodes".
 
 ## Time left, exports, and older versions
-<!-- id: own-voice-speed-elsewhere; keys: time left, summary line, spoken audio, export voice, older TextMouth; src: TextMouth/ViewModels/TimeRemainingTally.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/PlaybackPlaces.swift -->
+<!-- id: own-voice-speed-elsewhere; keys: time left, summary line, spoken audio, export voice, older TextMouth; status: incomplete; issues: FU82; src: TextMouth/ViewModels/TimeRemainingTally.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/PlaybackPlaces.swift -->
 
 - The Library counts a book's time left at the speed it would play at, and at the Reading List by the list's speed.
 - An export as [spoken audio](exporting-spoken-audio.md) starts from the settings of the book's feed or folder, never from the Reading List's.
