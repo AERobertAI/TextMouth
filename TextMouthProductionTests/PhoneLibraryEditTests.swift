@@ -627,6 +627,27 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try Data(contentsOf: old.appendingPathComponent("transcript.txt")), Data("Transcript".utf8))
     }
 
+    /// A removal names its package until the index has let the book go, a damaged receipt included. Once committed
+    /// it doesn't, or a book that came back by sync could never get a lost package again (B173).
+    func testOnlyAPendingRemovalNamesItsPackage() throws {
+        let (store, book, folder) = try removalFixture()
+        XCTAssertEqual(try store.packagesBeingRemoved(), [])
+        let id = try store.put(book, folderID: folder.id, retention: .month)
+        XCTAssertEqual(try store.packagesBeingRemoved(), [book.tmbDirectoryName])
+        let receipt = store.folder(id).appendingPathComponent("removing.json")
+        let whole = try Data(contentsOf: receipt)
+        try Data("{".utf8).write(to: receipt)
+        XCTAssertEqual(try store.packagesBeingRemoved(), [book.tmbDirectoryName])
+        try whole.write(to: receipt)
+        try store.commit(id)
+        XCTAssertEqual(try store.packagesBeingRemoved(), [])
+
+        // A store that can't be listed is no store without removals.
+        let broken = RecentlyDeleted(root: try makeSandboxDirectory("recently-deleted-broken"))
+        try Data().write(to: broken.directory)
+        XCTAssertThrowsError(try broken.packagesBeingRemoved())
+    }
+
     /// A returned ID protects both copies. A new folder using the old
     /// name doesn't inherit the book. An occupied target never gets replaced.
     func testRecoveryKeepsArrivalsAndHandlesMissingFolder() throws {
