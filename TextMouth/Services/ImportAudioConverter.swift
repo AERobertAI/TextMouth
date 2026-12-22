@@ -1484,15 +1484,41 @@ enum ImportAudioConverter {
         return place
     }
 
+    /// Copies `source`, a file of the folder `base`, to its place among the
+    /// kept originals of `package`, where `keepSources(of:from:inPackage:)`
+    /// would move it. The copy takes its name once it is whole: a kill leaves
+    /// a hidden file beside the source at most, which the next conversion
+    /// removes. A file kept there before is never touched: it is this very
+    /// one, which an attempt that failed later left, or this one's name gains
+    /// a number.
+    private static func keepCopy(of source: URL, from base: URL, inPackage package: URL) throws {
+        let place = try keptPlace(of: source, from: base, inPackage: package)
+        let stem = place.deletingPathExtension().lastPathComponent
+        var kept = place
+        var number = 2
+        while FileManager.default.fileExists(atPath: kept.path) {
+            if FileManager.default.contentsEqual(atPath: source.path, andPath: kept.path) { return }
+            kept = place.deletingLastPathComponent().appendingPathComponent("\(stem) \(number).\(place.pathExtension)")
+            number += 1
+        }
+        let copy = temporaryURL(beside: source)
+        do {
+            try FileManager.default.copyItem(at: source, to: copy)
+            try FileManager.default.moveItem(at: copy, to: kept)
+        } catch {
+            try? FileManager.default.removeItem(at: copy)
+            throw error
+        }
+    }
+
     /// Puts the converted file of each of `conversions` in its source's
     /// place, under the source's own name, as the library converts a book it
     /// already has whose .m4a, .m4b, .mp4, .m4v, or .mov file no reader may
     /// open (B88): AVFoundation opens the AAC in it under any of those names,
     /// so the book's record, manifest, and places stay as they are. Each is
     /// put there in one step, so the book has a whole file at every moment.
-    /// A copy of each source that `keepsOriginal` accepts is kept first,
-    /// where `keepSources(of:from:inPackage:)` would move it, unless an
-    /// attempt that failed after it left one there.
+    /// A copy of every source that `keepsOriginal` accepts is kept before the
+    /// first is replaced, so a full disk leaves the book as it was.
     /// - Throws: the file system's error; the sources from that one on stay
     ///   as they were.
     static func replaceSources(
@@ -1501,13 +1527,10 @@ enum ImportAudioConverter {
         inPackage package: URL,
         keepsOriginal: (Conversion) -> Bool
     ) throws {
+        for conversion in conversions where keepsOriginal(conversion) {
+            try keepCopy(of: conversion.source, from: base, inPackage: package)
+        }
         for conversion in conversions {
-            if keepsOriginal(conversion) {
-                let kept = try keptPlace(of: conversion.source, from: base, inPackage: package)
-                if !FileManager.default.fileExists(atPath: kept.path) {
-                    try FileManager.default.copyItem(at: conversion.source, to: kept)
-                }
-            }
             _ = try FileManager.default.replaceItemAt(conversion.source, withItemAt: conversion.converted)
         }
     }

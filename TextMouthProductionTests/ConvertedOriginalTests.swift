@@ -137,6 +137,52 @@ final class ConvertedOriginalTests: XCTestCase {
         }
     }
 
+    /// A conversion in place (B88) keeps a copy of every original before it
+    /// replaces a file: with no room for the second, the first isn't replaced
+    /// either. The next try takes the copy left there for what it is, and an
+    /// original that another file's name stands in the way of gains a number.
+    func testReplacingSourcesKeepsEveryOriginalFirst() throws {
+        let package = try makeTestDirectory("keeporig-replace")
+        let base = package.appendingPathComponent("Tracks", isDirectory: true)
+        let kept = package.appendingPathComponent(ImportAudioConverter.keptOriginalsFolderName, isDirectory: true)
+        /// Writes `text` to `file`, whose folder is made.
+        func write(_ text: String, to file: URL) throws {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file)
+        }
+        /// What each file in `folder` holds, by its path from there, hidden ones too.
+        func contents(of folder: URL) throws -> [String: String] {
+            let names = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
+            let files = names.compactMap { name in
+                FileManager.default.contents(atPath: folder.appendingPathComponent(name).path).map { (name, String(decoding: $0, as: UTF8.self)) }
+            }
+            return Dictionary(files) { first, _ in first }
+        }
+        let conversions = try ["1.m4a", "Disc/2.m4a"].map { name in
+            var made = conversion(of: base.appendingPathComponent(name))
+            made.converted = ImportAudioConverter.temporaryURL(beside: made.source)
+            try write("old \(name)", to: made.source)
+            try write("new \(name)", to: made.converted)
+            return made
+        }
+        let before = try contents(of: base)
+        let replace = { try ImportAudioConverter.replaceSources(of: conversions, from: base, inPackage: package) { _ in true } }
+
+        // A file where the second one's folder should go.
+        try write("in the way", to: kept.appendingPathComponent("Disc"))
+        XCTAssertThrowsError(try replace())
+        XCTAssertEqual(try contents(of: base), before)
+        XCTAssertEqual(try contents(of: kept), ["1.m4a": "old 1.m4a", "Disc": "in the way"])
+
+        try FileManager.default.removeItem(at: kept.appendingPathComponent("Disc"))
+        try write("another original", to: kept.appendingPathComponent("Disc/2.m4a"))
+        try replace()
+        XCTAssertEqual(try contents(of: base), ["1.m4a": "new 1.m4a", "Disc/2.m4a": "new Disc/2.m4a"])
+        XCTAssertEqual(try contents(of: kept), [
+            "1.m4a": "old 1.m4a", "Disc/2.m4a": "another original", "Disc/2 2.m4a": "old Disc/2.m4a",
+        ])
+    }
+
     /// A package that kept nothing lists nothing.
     func testAPackageWithoutTheFolderKeptNothing() throws {
         let package = try makeTestDirectory("keeporig-none")
