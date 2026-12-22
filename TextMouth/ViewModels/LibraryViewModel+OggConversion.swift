@@ -476,13 +476,23 @@ extension LibraryViewModel {
         keepsOriginal: (ImportAudioConverter.Conversion) -> Bool
     ) throws -> TranscriptText? {
         guard conversions.map({ FileStamp(of: $0.source) }) == stamps else { throw SourceChanged() }
-        let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)
+        // What the transcript is to say of the new files is read while they
+        // still wait, so that a kill can hardly come between a file that took
+        // its place, which keeps its size and date, and its transcript.
+        let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book).map { transcript in
+            var transcript = transcript
+            for conversion in conversions {
+                let path = AudioBookParser.relativeName(of: conversion.source, in: base)
+                guard let file = transcript.files.firstIndex(where: { $0.path == path }),
+                      let fingerprint = FileFingerprint(of: conversion.converted, hasher: .md5) else { continue }
+                transcript.files[file].fingerprint = fingerprint
+            }
+            return transcript
+        }
         try ImportAudioConverter.replaceSources(
             of: conversions, from: base, inPackage: book.tmbDirectory, keepsOriginal: keepsOriginal
         )
-        guard let transcript else { return nil }
-        let paths = conversions.map { AudioBookParser.relativeName(of: $0.source, in: base) }
-        return TranscriptStore.install(transcript, for: book, whoseFilesWereConverted: paths, in: base)
+        return transcript.flatMap { TranscriptStore.install($0, forConvertedBook: book) }
     }
 
     /// The commit's block on the manifest sessions' queue: `conversions`,
@@ -642,23 +652,11 @@ extension TranscriptStore {
         return transcript
     }
 
-    /// Makes `transcript` go on describing `book`, whose audio files at
-    /// `paths` from the folder `base` now hold the same sound converted, and
-    /// returns its text. Nil when it can't be saved, as when it is only in
-    /// the cloud: the book then says its audio changed since it was
-    /// transcribed, and the debug log says why.
-    static func install(
-        _ transcript: Transcript,
-        for book: Book,
-        whoseFilesWereConverted paths: [String],
-        in base: URL
-    ) -> TranscriptText? {
-        var transcript = transcript
-        for file in transcript.files.indices where paths.contains(transcript.files[file].path) {
-            let url = base.appendingPathComponent(transcript.files[file].path)
-            guard let fingerprint = FileFingerprint(of: url, hasher: .md5) else { return nil }
-            transcript.files[file].fingerprint = fingerprint
-        }
+    /// Saves `transcript`, which describes the files `book` has now that some
+    /// of them hold the same sound converted, and returns its text. Nil when
+    /// it can't be saved, as when it is only in the cloud: the book then says
+    /// its audio changed since it was transcribed, and the debug log says why.
+    static func install(_ transcript: Transcript, forConvertedBook book: Book) -> TranscriptText? {
         do {
             return try install(transcript, for: book).text
         } catch {
