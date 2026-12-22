@@ -33,6 +33,10 @@ package struct PDFPageDiagnosis: Equatable, Sendable {
         case foundNothing
         /// The page needed OCR, but it could not run, for this reason.
         case couldNotRun(String)
+        /// The page of a book of pictures keeps the text the book has: this
+        /// time OCR could not run on it, or found clearly less, for this
+        /// reason.
+        case keptEarlierText(String)
     }
 
     /// The page's number, counting from 1: the number a reader hears.
@@ -91,6 +95,9 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// Pages that needed OCR where it could not run, so text that appears
     /// only in their images is missing.
     package var pagesWhereOCRCouldNotRun: [Int] { pageNumbers { $0.couldNotRunReason != nil } }
+    /// Pages that keep the text their book has, since OCR did worse on them
+    /// this time (B56). Nothing of them is missing, so only the log names them.
+    package var pagesKeepingEarlierText: [Int] { pageNumbers { $0.keptTextReason != nil } }
 
     /// Whether every page was read in full: OCR ran wherever a page needed
     /// it. A page OCR found nothing on was still read.
@@ -134,11 +141,22 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     }
 
     /// `problem` in English for the debug log, which stays English whatever
-    /// language the interface speaks (FR34).
+    /// language the interface speaks (FR34), with the pages that keep an
+    /// earlier reading's text, as in "1 of 3 pages keeps the text it had: page
+    /// 2 (it was read with 312 letters fewer)."
     package var logProblem: String? {
+        let kept = pagesKeepingEarlierText
+        guard !kept.isEmpty else { return logUnreadPages }
+        let keeps = kept.count == 1 ? "keeps the text it had" : "keep the text they had" // l10n: no (debug log)
+        let sentence = "\(kept.count) of \(pages.count) pages \(keeps): \(logGroups(by: \.keptTextReason))." // l10n: no (debug log)
+        return logUnreadPages.map { "\($0) \(sentence)" } ?? sentence
+    }
+
+    /// The log's sentence for the pages OCR could not run on.
+    private var logUnreadPages: String? {
         let failed = pagesWhereOCRCouldNotRun
         guard !failed.isEmpty else { return nil }
-        let groups = logFailureGroups
+        let groups = logGroups(by: \.couldNotRunReason)
         if medium == .pictures {
             return "Text recognition could not read \(failed.count) of \(pages.count) pages: \(groups)." // l10n: no (debug log)
         }
@@ -255,13 +273,13 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
         return "Of \(total) pages, \(CountWording.list(parts, locale: Locale(identifier: "en_US")))." // l10n: no (not shown: no screen reads `summary` yet; English like a parser's report)
     }
 
-    /// The pages OCR could not run on, grouped by reason in the order each
-    /// reason first appears.
-    private var pagesGroupedByReason: [(reason: String, pages: [Int])] {
+    /// The pages that have a reason, as `why` tells it, such as why OCR could
+    /// not run on them, grouped by it in the order each reason first appears.
+    private func pagesGrouped(by why: (PDFPageDiagnosis) -> String?) -> [(reason: String, pages: [Int])] {
         var reasons: [String] = []
         var pagesByReason: [String: [Int]] = [:]
         for page in pages {
-            guard let reason = page.couldNotRunReason else { continue }
+            guard let reason = why(page) else { continue }
             if pagesByReason[reason] == nil { reasons.append(reason) }
             pagesByReason[reason, default: []].append(page.pageNumber)
         }
@@ -273,7 +291,7 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// The reasons are a parser's English.
     private var failureGroups: String {
         var text = ""
-        for (index, group) in pagesGroupedByReason.enumerated() {
+        for (index, group) in pagesGrouped(by: \.couldNotRunReason).enumerated() {
             // Translators: One group of a PDF's pages that text recognition (OCR) could not run on, with the reason. %1$@ is the pages, such as "pages 3 and 7", and %2$@ the reason, a phrase in English.
             let item = InterfaceText.line("common.valueInParentheses", "\(Self.pagePhrase(group.pages)) (\(group.reason))")
             // Groups are told one after another, separated by a semicolon.
@@ -287,9 +305,10 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
         return text
     }
 
-    /// `failureGroups` in English for the debug log (FR34).
-    private var logFailureGroups: String {
-        pagesGroupedByReason.map { "\(Self.logPagePhrase($0.pages)) (\($0.reason))" }.joined(separator: "; ") // l10n: no (debug log)
+    /// The pages that have a reason, as `failureGroups` tells them, in English
+    /// for the debug log (FR34).
+    private func logGroups(by why: (PDFPageDiagnosis) -> String?) -> String {
+        pagesGrouped(by: why).map { "\(Self.logPagePhrase($0.pages)) (\($0.reason))" }.joined(separator: "; ") // l10n: no (debug log)
     }
 
     /// The page numbers of the pages that satisfy `condition`, in order.
@@ -303,6 +322,12 @@ private extension PDFPageDiagnosis {
     /// needed.
     var couldNotRunReason: String? {
         if case .couldNotRun(let reason) = recognition { return reason }
+        return nil
+    }
+
+    /// Why this page keeps the text its book has, or nil when it was read.
+    var keptTextReason: String? {
+        if case .keptEarlierText(let reason) = recognition { return reason }
         return nil
     }
 }

@@ -567,27 +567,31 @@ final class TMBPackageImportTests: XCTestCase {
     }
 
     /// A package of a picture of two pages, one of which text recognition
-    /// fails on as it is taken in, keeps the text it has, which has words on
-    /// that page (B56), and nothing is reported missing.
+    /// fails on as it is taken in, keeps the text it has of that page (B56),
+    /// and nothing is reported missing; the next launch reads it once more.
     func testAPackageKeepsTheWordsOfAPageThatIsNotReadAgain() throws {
         let recognizer = PageImageReader.defaultRecognizer
         defer { PageImageReader.defaultRecognizer = recognizer }
         PageImageReader.defaultRecognizer = ScriptedPageRecognizer([
-            .lines(PageImageFixtures.paragraph(["First page"])), .failure(PDFTextRecognitionError.failed("the model gave up")),
+            .lines(PageImageFixtures.paragraph(["Notice of works"])), .failure(PDFTextRecognitionError.failed("the model gave up")),
         ])
         let external = try makeStatefulPackage(
             fileName: "Works Notice.tiff", content: Data(contentsOf: formatSampleURL("tiff-multipage/two-pages.tiff"))
         )
-        let kept = Data(PageImageText.markdown(of: ["Kept first page", "Kept second page"].map { words in
-            PageImagePageText(title: words, paragraphs: [[words]])
-        }, includesPages: true).utf8)
-        try kept.write(to: TextMouthPaths.contentMarkdownPath(in: external.url))
+        /// The content.md of a picture whose pages hold `words`.
+        func content(_ words: String...) -> Data {
+            Data(PageImageText.markdown(of: words.enumerated().map { index, words in
+                PageImagePageText(title: PageImageWording.pageTitle(index + 1), paragraphs: [[words]])
+            }, includesPages: true).utf8)
+        }
+        try content("Notice", "Kept second page").write(to: TextMouthPaths.contentMarkdownPath(in: external.url))
 
         let imported = try FileImportService.importTMBPackageWithReport(from: external.url)
         defer { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
 
-        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: imported.book)), kept)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: imported.book)), content("Notice of works", "Kept second page"))
         XCTAssertTrue(imported.report.isComplete)
+        XCTAssertTrue(PageReaderVersions.isDueForPages(imported.book))
     }
 
     /// A fresh file's import never meets the path that keeps an edit (B12):
