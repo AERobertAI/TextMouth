@@ -365,7 +365,7 @@ package struct BardBraillePackage {
         let files = Set(provider.listFiles())
         // A volume the package lists that is not there is named before any is read.
         for path in volumePaths where !files.contains(path) {
-            throw Self.damaged(path, "the book's package lists it, but it is not there") // l10n: no (a parser's damage reason)
+            throw Self.damaged(path, PackageDamage.missingFile)
         }
         try requireVolumesWithinLimit()
 

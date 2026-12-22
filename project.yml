@@ -1623,6 +1623,7 @@ targets:
       - TextMouthProductionTests/ConfigServiceTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
+      - TextMouthModuleTests/DAISYAudioFileTests.swift
       - TextMouthProductionTests/DAISYPackageFixtures.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift

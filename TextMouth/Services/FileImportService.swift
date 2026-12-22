@@ -3198,8 +3198,8 @@ enum FileImportService {
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
-    /// the size the archive records for it. A damaged audio file refuses the
-    /// book, naming it (B86); only one the archive lacks is passed over.
+    /// the size the archive records for it. An audio file that is damaged (B86)
+    /// or that the archive lacks (B189) refuses the book, naming the file.
     /// - Parameter observer: told as each step on the staged package begins.
     /// - Throws: an `ImportFailure` naming the archive and the step that
     ///   failed; whatever was staged is removed first.

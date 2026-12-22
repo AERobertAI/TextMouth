@@ -296,8 +296,9 @@ package struct EPUBNarration {
         var names: [String: String] = [:]
         var usedNames: Set<String> = []
         do {
-            // Unlike a DAISY book's (`DAISYAudioConverter`), a track that
-            // fails stops the copy: the book has its text to fall back on.
+            // Unlike a DAISY book's (`DAISYAudioConverter`), a missing track
+            // stops the copy at once: no file of its name is looked for in
+            // another folder, and the book has its text to fall back on.
             for path in phrases.lazy.map(\.clip.audioPath) where names[path] == nil {
                 let name = DAISYAudioConverter.uniqueAudioFileName(
                     for: (path as NSString).lastPathComponent, usedFileNames: usedNames

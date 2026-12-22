@@ -667,9 +667,27 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
+    /// A DAISY audio book that lacks a track it plays is refused naming it
+    /// (B189). One whose archive holds the track in another folder than the
+    /// book says imports.
+    func testDAISYAudioBookThatLacksATrackIsRefusedNamingIt() throws {
+        let book = try makeDAISYAudioBook("Harbor Soundings", track: "part2.wav")
+        assertImportFails(
+            book.archive,
+            at: .convertingAudio,
+            because: "The file “part1.wav” in this book is damaged or incomplete: the book's package lists it, but it is not "
+                + "there. Get a fresh copy of the book, then import it again."
+        ) {
+            _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        }
+
+        let misplaced = try makeDAISYAudioBook("Harbor Soundings", track: "Sound/part1.wav")
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: misplaced.archive, toFolder: folderPath)
+        XCTAssertEqual(try BookInfo.load(from: imported.book.tmbDirectory).contentIndex?.chapters.map(\.title), ["Leadline Readings"])
+    }
+
     /// A DAISY audio book with a damaged file is refused naming it, before
-    /// any audio is converted: the converter carries on past an audio file
-    /// that is not there (B76).
+    /// any audio is converted (B76).
     func testDAISYAudioBookWithADamagedFileIsRefusedNamingIt() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings")
         try damageHeader(.local, of: "part1.wav", in: book.archive)
@@ -746,11 +764,12 @@ final class ArchiveImportBoundsTests: XCTestCase {
     }
 
     /// A DAISY 2.02 talking book as a ZIP archive named `name`.zip: one
-    /// heading, read from one SMIL file and a second of silence in one WAVE
-    /// file, with the total its entries declare.
+    /// heading, whose SMIL file plays "part1.wav", and a second of silence in
+    /// one WAVE file at `track`, with the total its entries declare.
     private func makeDAISYAudioBook(
         _ name: String,
-        compression: CompressionMethod = .none
+        compression: CompressionMethod = .none,
+        track: String = "part1.wav"
     ) throws -> (archive: URL, declared: Int64) {
         let navigation = """
         <?xml version="1.0" encoding="utf-8"?>
@@ -770,7 +789,7 @@ final class ArchiveImportBoundsTests: XCTestCase {
         let entries = [
             TestZIPEntry("ncc.html", Data(navigation.utf8)),
             TestZIPEntry("part1.smil", Data(smil.utf8)),
-            TestZIPEntry("part1.wav", try silence(seconds: 1))
+            TestZIPEntry(track, try silence(seconds: 1))
         ]
         let archive = try makeArchive(name, entries, compression: compression)
         return (archive, Int64(entries.map(\.data.count).reduce(0, +)))
