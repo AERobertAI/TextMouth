@@ -572,21 +572,25 @@ final class SyncSpaceCommandsTests: XCTestCase {
 
     /// Deleting a book's files outside TextMouth does what Remove Download does (B149): under "All books" it stays in the
     /// cloud until it is opened. Each sync finds the files gone until a download begins, and that never undoes the
-    /// opening. A book kept on all devices, which Remove Download refuses, comes back at once.
+    /// opening. Files that came back as the book was opened, and were deleted again, free it again. A book kept on all
+    /// devices, which Remove Download refuses, comes back at once.
     func testAllBooksLeavesABookDeletedOutsideUntilItIsOpened() async {
-        var deleted = cloudTestBook("Deleted")
+        var deleted = cloudTestBook("Deleted"), deletedAgain = cloudTestBook("Deleted Again")
         deleted.lastOpened = nil
+        deletedAgain.lastOpened = nil
         let kept = cloudTestBook("Kept")
-        let fixture = SpaceFixture(books: [deleted, kept], recorded: .inCloud)
+        let fixture = SpaceFixture(books: [deleted, deletedAgain, kept], recorded: .inCloud)
         fixture.kept.setSyncedBooks([kept.id])
-        fixture.commands.leaveInCloud([deleted.id, kept.id])
+        fixture.commands.leaveInCloud([deleted, deletedAgain, kept].map { (id: $0.id, arrived: .distantPast) })
         await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
         XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id])
 
-        deleted.lastOpened = fixture.clock.now.addingTimeInterval(1)
-        fixture.model.library = Library(books: [deleted, kept])
+        let opened = fixture.clock.now.addingTimeInterval(1)
+        deleted.lastOpened = opened
+        deletedAgain.lastOpened = opened
+        fixture.model.library = Library(books: [deleted, deletedAgain, kept])
         fixture.clock.advance(by: 60)
-        fixture.commands.leaveInCloud([deleted.id])
+        fixture.commands.leaveInCloud([(id: deleted.id, arrived: .distantPast), (id: deletedAgain.id, arrived: opened.addingTimeInterval(1))])
         await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
         XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id, deleted.id])
     }

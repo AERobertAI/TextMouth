@@ -125,12 +125,13 @@ final class BooksFreedOnPurpose {
         save()
     }
 
-    /// Notes that the files of the books `ids` were found deleted at `date`. Each sync finds them so until a download
-    /// begins, so a book noted already keeps its date: one opened since is not freed again.
-    func noteDeleted(_ ids: [UUID], at date: Date) {
-        let new = ids.filter { freed[$0] == nil }
+    /// Notes at `date` that the files of `books` were found deleted, each with when they last arrived on this device.
+    /// Each sync finds them so until a download begins. So a book noted since they arrived keeps its date, and one
+    /// opened after that isn't freed again. Files that came back and were deleted once more free the book anew.
+    func noteDeleted(_ books: [(id: UUID, arrived: Date)], at date: Date) {
+        let new = books.filter { book in freed[book.id].map { $0 < book.arrived } ?? true }
         guard !new.isEmpty else { return }
-        for id in new { freed[id] = date }
+        for book in new { freed[book.id] = date }
         save()
     }
 
