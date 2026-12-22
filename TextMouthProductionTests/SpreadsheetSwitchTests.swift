@@ -221,6 +221,29 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(SpreadsheetPreferences.progress.read(from: store), ColumnNamesProgress(names: true))
     }
 
+    /// A spreadsheet whose file is damaged or gone stays as it was. The next
+    /// launch tries it again, as the listener was told, and is the last to; one
+    /// still in the cloud waits for as long as it is there.
+    func testASpreadsheetThatIsRefusedIsTriedOnceMoreAndNotForEver() async throws {
+        let store = makeSandboxedPreferences("spreadsheet-refused")
+        let damaged = try makeSheet("Fabric"), gone = try makeSheet("Thread"), away = try makeSheet("Ribbon")
+        // Marked as UTF-16, whose first character is cut off in the middle.
+        try Data([0xFF, 0xFE, 0x41]).write(to: damaged.bookFileURL)
+        try FileManager.default.removeItem(at: gone.bookFileURL)
+        cloud.markDataless(away.bookFileURL)
+        let model = makeModel(with: [damaged, gone, away])
+
+        let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
+
+        XCTAssertEqual(said, ["3 spreadsheets couldn't be read now. TextMouth tries them again the next time it opens."])
+        XCTAssertEqual(Set(SpreadsheetPreferences.progress.read(from: store).waiting), [damaged.id, gone.id, away.id])
+
+        _ = await follow(store, in: model, atLaunch: true, access: cloud.access)
+
+        XCTAssertEqual(SpreadsheetPreferences.progress.read(from: store).waiting, [away.id], "a launch would read a refused file again")
+        for book in [damaged, gone, away] { try assertReads(book, in: model, .commas) }
+    }
+
     /// A spreadsheet whose text the listener is editing waits too, and the
     /// edit goes on, even one begun only while the pass looks at the
     /// spreadsheet's files.

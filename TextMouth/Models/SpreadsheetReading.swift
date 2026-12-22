@@ -49,7 +49,8 @@ struct ColumnNamesProgress: Equatable, Sendable {
     var names = false
     /// The spreadsheets still to be read again for it: each one when a pass
     /// begins, and afterwards those that couldn't be read, such as one only
-    /// in the cloud, which the next launch tries again.
+    /// in the cloud, which the next launch tries again. One whose file is
+    /// damaged or gone leaves after that launch.
     var waiting: [UUID] = []
 }
 

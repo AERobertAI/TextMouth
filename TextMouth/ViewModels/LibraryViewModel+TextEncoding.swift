@@ -167,8 +167,10 @@ enum TextReread: Sendable {
     /// braille file characters' name), or nil when that could not be learnt;
     /// and the copy kept of text TextMouth did not write, if any.
     case readAgain(TextCacheUpdate, reading: String?, keptCopy: URL?)
-    /// Nothing changed, for the reason given, in full.
-    case refused(String)
+    /// Nothing changed, for the reason given, in full. `lasts` when the
+    /// book's own file is why, and would be refused again as it is
+    /// (`RereadFailure.isLasting`).
+    case refused(String, lasts: Bool = false)
 }
 
 extension LibraryViewModel {
@@ -298,11 +300,14 @@ extension LibraryViewModel {
     ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
     ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
     ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
+    /// - Parameter notingLastingRefusal: Called before a failure returns when the book's file is why, and
+    ///   would be refused again as it is, for a caller that would otherwise try again by itself.
     func readTextAgain(
         bookID: UUID,
         choosing choice: TextRereadChoice,
         quietly: Bool = false,
-        access: MaintenanceFileAccess = .live
+        access: MaintenanceFileAccess = .live,
+        notingLastingRefusal: () -> Void = {}
     ) async -> OperationOutcome {
         guard let book = bookByID(bookID) else {
             return .failure(TextEncodingWording.bookGoneRefusal)
@@ -335,10 +340,11 @@ extension LibraryViewModel {
             Self.rereadText(of: current, as: choice, access: access, isOpenInReader: isOpenInReader)
         }
         switch reread {
-        case .refused(let reason):
+        case .refused(let reason, let lasts):
             if wasEditing, let editor {
                 await editor.resumeEditing(of: current)
             }
+            if lasts { notingLastingRefusal() }
             return .failure(reason)
         case let .readAgain(update, reading, keptCopy):
             applyTextCacheUpdate(update, atOnce: true)
@@ -396,6 +402,8 @@ extension LibraryViewModel {
             // published while the work waited to begin.
             let book = StorageBoundary.shared.rebasedToCurrent(book)
             guard access.fileInCloud(of: book, reading: .all) == nil else { return notDownloaded }
+            // The file as it is before it is read, which a failure is judged by.
+            let stamp = FileStamp(of: book.bookFileURL)
             do {
                 return try access.read(book.bookFileURL) {
                     try rereadFiles(of: book, as: choice, access: access, isOpenInReader: isOpenInReader)
@@ -413,7 +421,10 @@ extension LibraryViewModel {
                 // A test's stop, worded as any failure: the test reads the files, not this.
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
             } catch {
-                return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: error.localizedDescription))
+                return .refused(
+                    TextEncodingWording.failedRefusal(bookTitle: book.title, reason: error.localizedDescription),
+                    lasts: RereadFailure(error, reading: book, stampedBefore: stamp, access: access).isLasting
+                )
             }
         }
     }
