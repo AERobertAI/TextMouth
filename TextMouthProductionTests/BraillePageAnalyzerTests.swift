@@ -1862,6 +1862,18 @@ extension BraillePageAnalyzerTests {
         XCTAssertEqual(BrailleBookReader.pageStarts(of: structure).map(\.marker.label), ["1", "2", "3", "4"])
     }
 
+    /// The centered year that ends a title page is no page number's column. It
+    /// had made a whole book one of 22 cells, which left the page numbers in the
+    /// text and read the centered headings as paragraphs.
+    func testATitlePagesYearIsNotTheWidthOfABookNumberedOnLineOne() {
+        let title = [centered("THE TITLE"), "", centered("#BJJD")]
+        let numbers = ["#A", "#B", "#C", "#D", "#E", "#F", "#G", "#H", "#I", "#AJ"]
+        let structure = bookStructure([title] + numbers.map { literaryPage($0) })
+        XCTAssertEqual(structure.pages.map(\.braillePageNumber), cellsOrNil([nil] + numbers))
+        XCTAssertEqual(structure.blocks.first, .heading(level: 1, text: cells("THE TITLE")))
+        XCTAssertEqual(structure.blocks.filter { $0.text.contains(cells("#")) }.map(\.text), [cells("#BJJD")])
+    }
+
     /// NLS manual 19.2a: preliminary pages are numbered at the end of line
     /// 1, "each number preceded by the letter p"; 19.3a: Arabic numbering
     /// starts on the first page of text, at the end of line 1.

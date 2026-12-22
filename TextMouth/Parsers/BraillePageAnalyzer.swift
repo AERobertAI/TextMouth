@@ -518,11 +518,10 @@ package enum BraillePageAnalyzer {
         /// 2. else the most common length among the pages' last rows that end
         ///    in a number word after at least 3 blank cells (a braille page
         ///    number, as the layout writes it at the right margin), the longer
-        ///    length on a tie;
-        /// 3. else, when no page has such a row, the longest row (leaving out
-        ///    the strays of a long book, `longestLine(ofPages:)`), or a wider
-        ///    width that the headings set apart in the book imply (see
-        ///    `WidthVotes.bestWidth(atLeast:)`).
+        ///    length on a tie, when one page in ten has it;
+        /// 3. else the longest row (leaving out the strays of a long book,
+        ///    `longestLine(ofPages:)`), or a wider width that the headings set
+        ///    apart in the book imply (see `WidthVotes.bestWidth(atLeast:)`).
         ///
         /// The page-number column is what the width is, so one row that runs a
         /// cell past it (a stray overlong line) cannot shift it and leave the
@@ -563,8 +562,11 @@ package enum BraillePageAnalyzer {
         /// The line width of a book that has been measured (see `measure`).
         private func lineWidth(longest: Int, numberedLengths: [Int: Int], votes: WidthVotes) -> Int {
             if let declared = file.lineWidth, widthRange.contains(declared) { return declared }
-            // The most common length; the longer of two that are as common.
-            if let common = numberedLengths.max(by: { ($0.value, $0.key) < ($1.value, $1.key) })?.key {
+            // The most common length; the longer of two that are as common. A
+            // book numbered on line 1 (NLS manual 2009, 17.7a) has such rows
+            // only by chance, as the centered year that ends its title page.
+            if let (common, pages) = numberedLengths.max(by: { ($0.value, $0.key) < ($1.value, $1.key) }),
+               pages * 10 >= file.pageCount {
                 return min(max(common, widthRange.lowerBound), widthRange.upperBound)
             }
             // Without a page number to measure, a short book's centered
