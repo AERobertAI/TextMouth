@@ -180,7 +180,8 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
 
 - Who may write it: BookExportService ([Exports](exports.md)), off the main thread and one book at a time.
   BookExportService.plan(_:kinds:conversions:in:fileExists:) plans a converted kind's files as .converted sources (BookExportFile.Source), each named with the writer's extension in place of the Markdown's and made unique like any other name.
-  BookExportConversion is the job runner's conversion, text now and audio later: it gives the extension, the kinds it applies to, and the name the picker says.
+  BookExportConversion says how a file is made instead of copied, in four cases: `.text` (a writer and its options), `.speech` (FMT43), `.timedText` (captions, FMT23), and `.chapterList` (headings, FMT24, and bookmarks, FMT06).
+  It gives the files' extension, the kinds it applies to, and the name the picker says.
   BookExportConversion.markdown, the Markdown writer with no options, is what the offer's Markdown files are converted by.
   BookExportService.files(of:for:conversions:) converts a copied or an already converted file, so that choosing another writer replaces the Markdown the offer lists.
   BookExportService.writeConverted reads content.md as the reader does (MarkdownCacheService.cacheText), walks it, and has the writer write it to a scratch file, which is moved into place as every exported file is.
