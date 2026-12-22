@@ -717,11 +717,14 @@ package enum DAISYAudioConverter {
     }
 
     /// Copies the audio file at `path` to `destination`, unless a file is
-    /// there already. A track the package lacks need not stop the rest of a
-    /// talking book, so it alone is passed over. Anything else that keeps a
-    /// track from being copied, whether a heading plays it or not, stops the
-    /// conversion before the manifest can name audio the book does not hold:
-    /// a damaged track (B86), Cancel, or a full disk (B78).
+    /// there already. A track that isn't at `path` is passed over here, since
+    /// `copyRemainingAudioFiles` may still find a file of its name in another
+    /// folder. When there is none, the manifest names a file the book lacks,
+    /// and the import refuses the book as it reads it back
+    /// (`AudioParseError.invalidSegment`, which names no file). Anything else
+    /// that keeps a track from being copied, whether a heading plays it or
+    /// not, stops the conversion here and is told as what it is: a damaged
+    /// track (B86), Cancel, or a full disk (B78).
     private static func copyIfNeeded(
         _ path: String, from provider: DAISYFileProvider, to destination: URL, fileManager: FileManager
     ) throws {
