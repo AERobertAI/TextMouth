@@ -118,8 +118,6 @@ extension LibraryViewModel {
         await textExtraction.ended()
         await textRereads.ended(id)
         guard let book = bookByID(id) else { return .gone }
-        // Reading it again would end the edit, whose text it can't take.
-        guard !textEditSessions.isEditing(id) else { return .waits }
         let reading: TableReading = names ? .columnNames : .commas
         // A book that came by sync and was never opened here is read so when
         // it is, and a place another device saved in the other reading is
@@ -139,6 +137,9 @@ extension LibraryViewModel {
             }
         }
         if let standing { return standing }
+        // Reading it again would end an edit under way, without a word. Asked
+        // last, since one may have begun while the files were looked at.
+        guard !textEditSessions.isEditing(id) else { return .waits }
         switch await readTextAgain(bookID: id, choosing: .tableReading(reading), quietly: true, access: access) {
         case .success:
             return .changed

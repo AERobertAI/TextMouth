@@ -55,6 +55,22 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         return heard.announcements.map(\.message)
     }
 
+    /// Adds a line of the listener's own to `book`'s text, saved while no edit
+    /// was open, and returns the text as it then is.
+    private func addOwnLine(to book: Book) throws -> Data {
+        let text = MarkdownCacheService.cacheURL(for: book)
+        let own = try Data(contentsOf: text) + Data("\nCounted on Tuesday.\n".utf8)
+        try own.write(to: text)
+        return own
+    }
+
+    /// Brings `book` in `model` the reading with column names, as a sync does
+    /// once another device's switch was turned on, and returns what became of
+    /// it.
+    private func syncColumnNames(to book: Book, in model: LibraryViewModel) async -> SyncSharedValueOutcome {
+        await model.syncApplySharedValue(SyncSharedValueUpdate(bookID: book.id, name: "tableReading", value: .string("columnNames")))
+    }
+
     /// The process's own preferences, where the switch, and how far the
     /// library followed it, are put back when the test ends. The library of
     /// the app that hosts the tests, which is empty, hears the switch there
@@ -181,8 +197,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         let here = try makeSheet("Fabric"), edited = try makeSheet("Thread"), away = try makeSheet("Ribbon")
         let locked = try makeLockedWorkbook()
         let editedText = MarkdownCacheService.cacheURL(for: edited)
-        let own = try Data(contentsOf: editedText) + Data("\nCounted on Tuesday.\n".utf8)
-        try own.write(to: editedText)
+        let own = try addOwnLine(to: edited)
         cloud.markDataless(away.bookFileURL)
         let model = makeModel(with: [here, edited, away, locked])
 
@@ -207,18 +222,34 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     }
 
     /// A spreadsheet whose text the listener is editing waits too, and the
-    /// edit goes on.
+    /// edit goes on, even one begun only while the pass looks at the
+    /// spreadsheet's files.
     func testASpreadsheetBeingEditedWaits() async throws {
         let store = makeSandboxedPreferences("spreadsheet-edit")
-        let book = try makeSheet("Fabric")
-        let model = makeModel(with: [book])
-        holdInAnEditSession(book)
+        let editing = try makeSheet("Fabric"), begun = try makeSheet("Thread")
+        let model = makeModel(with: [editing, begun])
+        holdInAnEditSession(editing)
+        // The pass reads content.md in its look, where the second edit begins.
+        let begunID = begun.id, begunText = FakeCloudFiles.key(MarkdownCacheService.cacheURL(for: begun))
+        let session = BookTextEditSessions.Session(
+            baseline: BookTextBaseline(
+                source: nil, cache: FileFingerprint(stamp: FileStamp(byteCount: 0, modificationTimeNanoseconds: 0), digest: "")
+            ),
+            report: { _, _ in }
+        )
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            if FakeCloudFiles.key(url) == begunText { BookTextEditSessions.shared.begin(begunID, session) }
+            return false
+        })
+        addTeardownBlock { BookTextEditSessions.shared.end(begunID) }
 
-        _ = await follow(store, turnedTo: true, in: model)
+        _ = await follow(store, turnedTo: true, in: model, access: access)
 
-        XCTAssertTrue(model.textEditSessions.isEditing(book.id), "the edit was ended")
-        try assertReads(book, in: model, .commas)
-        XCTAssertEqual(SpreadsheetPreferences.progress.read(from: store).waiting, [book.id])
+        for book in [editing, begun] {
+            XCTAssertTrue(model.textEditSessions.isEditing(book.id), "the edit of \(book.title) was ended")
+            try assertReads(book, in: model, .commas)
+        }
+        XCTAssertEqual(Set(SpreadsheetPreferences.progress.read(from: store).waiting), [editing.id, begun.id])
     }
 
     /// Turned back while the library follows it, the switch is followed to
@@ -304,9 +335,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         let book = try makeSheet("Fabric")
         let model = makeModel(with: [book])
 
-        let outcome = await model.syncApplySharedValue(
-            SyncSharedValueUpdate(bookID: book.id, name: "tableReading", value: .string("columnNames"))
-        )
+        let outcome = await syncColumnNames(to: book, in: model)
         XCTAssertEqual(outcome, .landed)
         try assertReads(book, in: model, .columnNames)
 
@@ -321,6 +350,33 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         let turnedOff = await follow(store, turnedTo: false, in: model)
         XCTAssertEqual(turnedOff, ["1 spreadsheet no longer says its column names."])
         try assertReads(book, in: model, .commas)
+    }
+
+    /// Another device's switch never replaces text the listener edited on this
+    /// one, as the switch here doesn't, and waits while a spreadsheet's text is
+    /// being edited, that edit going on. Nothing is said, since nothing changed.
+    func testAnotherDevicesSwitchLeavesTextEditedHere() async throws {
+        let edited = try makeSheet("Thread"), editing = try makeSheet("Fabric")
+        let own = try addOwnLine(to: edited)
+        let model = makeModel(with: [edited, editing])
+        holdInAnEditSession(editing)
+
+        var outcomes: [SyncSharedValueOutcome] = []
+        let heard = await recordingAnnouncementsWhileAwaiting {
+            for book in [edited, editing] { outcomes.append(await syncColumnNames(to: book, in: model)) }
+        }
+
+        XCTAssertEqual(outcomes, [.left, .waits])
+        XCTAssertEqual(heard.announcements.map(\.message), [])
+        XCTAssertEqual(contents(of: MarkdownCacheService.cacheURL(for: edited)), own, "the listener's own text was replaced")
+        XCTAssertTrue(model.textEditSessions.isEditing(editing.id), "the edit was ended")
+        try assertReads(editing, in: model, .commas)
+
+        // Once that edit ends with nothing saved, the next sync brings the reading.
+        model.textEditSessions.end(editing.id)
+        let next = await syncColumnNames(to: editing, in: model)
+        XCTAssertEqual(next, .landed)
+        try assertReads(editing, in: model, .columnNames)
     }
 
     // MARK: - Where the Switch Is Heard

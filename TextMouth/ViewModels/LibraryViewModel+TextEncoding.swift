@@ -80,6 +80,15 @@ enum TextRereadChoice: Hashable, Sendable {
         }
     }
 
+    /// Whether this re-read leaves `book` as it is when its text is the
+    /// listener's own, where any other keeps that text beside the new one: a
+    /// spreadsheet's column names follow a switch, here or on another device
+    /// (FR58), which nobody turned to have an edit of this book replaced.
+    func leavesEditedText(of book: Book) -> Bool {
+        if case .tableReading = self { return book.format.isSpreadsheet }
+        return false
+    }
+
     /// The tag that begins the debug log's lines of a re-read of this kind,
     /// its own line and a line naming a file it could not put back.
     var logTag: String {
@@ -255,7 +264,9 @@ extension LibraryViewModel {
     /// that has the book open shows the new text, its cursor following its
     /// words (ST01); and nothing is downloaded. Text TextMouth did not write
     /// (an Edit Text change, or a save no edit took) is kept beside the new
-    /// text first, as Replace Existing keeps it, and VoiceOver hears where.
+    /// text first, as Replace Existing keeps it, and VoiceOver hears where;
+    /// a spreadsheet's column names never replace it at all
+    /// (`TextRereadChoice.leavesEditedText(of:)`).
     /// The analysis and the choice (the encoding, or the braille file
     /// characters) go into the book's record in one write, before the row
     /// takes them.
@@ -474,8 +485,12 @@ extension LibraryViewModel {
             // The reload already weighed the copy against the book (`weigh`).
             break
         }
-        // 2. Text TextMouth did not write, kept beside the new text, the
-        // copies already there noted first.
+        // 2. Text TextMouth did not write: left alone where the choice was
+        // not made for this book, or kept beside the new text, the copies
+        // already there noted first.
+        if choice.leavesEditedText(of: book), try unwrittenText(of: book, access: access) != nil {
+            return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title))
+        }
         let copiesBefore = Set(keptTextCopies(of: book))
         let keptCopy = try keptUnwrittenText(of: book, access: access)
         // A reload's copy takes the place of the book's file now, the old
