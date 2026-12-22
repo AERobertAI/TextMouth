@@ -827,6 +827,41 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(formattedStructure(list + [row(4, "DEEP"), rightAligned("#A")]).blocks, (items + ["DEEP"]).map(paragraph))
     }
 
+    /// In a transcriber's list with lists inside it, every item runs over two
+    /// cells right of where the deepest begins, whatever its own depth (Braille
+    /// Formats 2016, §8.5.1b). Each row of such an item had been a paragraph.
+    /// Items that run over in no such cell stay paragraphs, each of them whole.
+    func testTheItemsOfANestedListRunOverInOneCell() {
+        for deepest in 2...4 {
+            let depths = Array(1...deepest) + [1]
+            let runover = row(2 * deepest, "WWWWWW END")
+            func rows(_ runover: String) -> [String] { depths.flatMap { [fillerRow(2 * $0 - 2, 34), runover] } + [rightAligned("#A")] }
+            XCTAssertEqual(formattedStructure(rows(runover)).blocks, depths.map { item($0, filler(34) + " WWWWWW END") }, "\(deepest) levels")
+            // Without the deepest item, nothing says why the others run over there.
+            let shallow = [fillerRow(0, 34), runover, fillerRow(0, 34), runover, rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(shallow).blocks, [paragraph(filler(34) + " WWWWWW END"), paragraph(filler(34) + " WWWWWW END")])
+        }
+        let short = [fillerRow(0, 34), row(4, "WWWWWW END"), row(0, "TWO"), row(2, "INSIDE"), row(0, "THREE"), rightAligned("#A")]
+        XCTAssertEqual(formattedStructure(short).blocks, [
+            item(1, filler(34) + " WWWWWW END"), item(1, "TWO"), item(2, "INSIDE"), item(1, "THREE"),
+        ])
+        // Runovers in two cells are the export's or none.
+        let mixed = [fillerRow(0, 34), row(4, "WWWWWW END"), fillerRow(0, 34), row(2, "WWWWWW END"), row(2, "INSIDE"), rightAligned("#A")]
+        XCTAssertEqual(formattedStructure(mixed).blocks, [
+            paragraph(filler(34) + " WWWWWW END"), paragraph(filler(34) + " WWWWWW END"), paragraph("INSIDE"),
+        ])
+    }
+
+    /// Such an item's first runover at a page's top goes on it, as the items
+    /// before it ran over in that cell. It is no heading in cell 5.
+    func testANestedListsRunoverAtAPagesTopIsNotAHeading() {
+        let page1 = [fillerRow(0, 34), row(4, "WWWWWW END"), fillerRow(2, 34), row(4, "WWWWWW END"), fillerRow(0, 39), rightAligned("#A")]
+        let page2 = [row(4, "WWWWWW END"), row(2, "INSIDE"), rightAligned("#B")]
+        XCTAssertEqual(BraillePageAnalyzer.structure(of: [page1, page2], formatted: true).blocks, [
+            item(1, filler(34) + " WWWWWW END"), item(2, filler(34) + " WWWWWW END"), item(1, filler(39) + " WWWWWW END"), item(2, "INSIDE"),
+        ])
+    }
+
     /// A list of short items goes on over a page, whose top begins with one
     /// in cell 1 (DR08). A paragraph in block style there, which runs over in
     /// cell 1 too, ends the list on the page before it.

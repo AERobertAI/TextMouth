@@ -1149,11 +1149,13 @@ package enum BraillePageAnalyzer {
     /// the book's start), judged as one list at the next (DR08).
     ///
     /// A list has margins of its own: an item begins in cell 1 and runs over
-    /// in cell 3 (Braille Formats 2016, §8.3.1), and the export begins an
-    /// item of a list inside it two cells further in, running over two
-    /// further still. So every paragraph has to begin where such an item
-    /// does, no deeper than one level under the one before it, and to run
-    /// over there or nowhere.
+    /// in cell 3 (Braille Formats 2016, §8.3.1), and an item of a list inside
+    /// it begins two cells further in. The export runs that one over two
+    /// further still. A transcriber runs every item over in one cell, two
+    /// right of where the deepest begins (§8.5.1b: 1-5 and 3-5 for two
+    /// levels). So every paragraph has to begin where such an item does, no
+    /// deeper than one level under the one before it, and to run over there
+    /// or nowhere.
     ///
     /// Verse has the same margins (§13.3), and so may a play's speeches. No
     /// paragraph may turn into a list item, so the items have to say what they
@@ -1170,13 +1172,23 @@ package enum BraillePageAnalyzer {
         private var hasListMargins = true
         /// Whether one of the paragraphs ran over as a list's item does.
         private(set) var hasRunover = false
+        /// Whether each that ran over did it two cells further in than it begins.
+        private var runsOverUnderEachItem = true
+        /// The indent all that ran over did it at; nil when they differ, or for none.
+        private var sharedRunover: Int?
         private var topItemsHaveMarks = true
         private var noneEndsInPunctuation = true
 
         /// Whether the paragraphs are a list, of two items or more.
         var isList: Bool {
-            hasListMargins && depths.count > 1 && (topItemsHaveMarks || hasRunover && noneEndsInPunctuation)
+            // The deepest item begins two cells short of twice its depth.
+            hasListMargins && (runsOverUnderEachItem || sharedRunover == 2 * (depths.max() ?? 0))
+                && depths.count > 1 && (topItemsHaveMarks || hasRunover && noneEndsInPunctuation)
         }
+
+        /// Where the items of a transcriber's list with lists inside it run
+        /// over, once one has, further in than the export's would; or nil.
+        var nestedRunover: Int? { runsOverUnderEachItem ? nil : sharedRunover }
 
         /// The depth of a list's item that begins where `paragraph` does.
         private static func depth(of paragraph: OpenBlock) -> Int { paragraph.indent / 2 + 1 }
@@ -1191,6 +1203,7 @@ package enum BraillePageAnalyzer {
                 return !paragraph.mayFollowList || paragraph.mark != nil
             }
             return runoverIndent == paragraph.indent + 2
+                || runoverIndent > paragraph.indent && runoverIndent.isMultiple(of: 2) && (!hasRunover || runoverIndent == sharedRunover)
         }
 
         /// Adds `paragraph`, which ends in the cell `lastCell`.
@@ -1206,7 +1219,11 @@ package enum BraillePageAnalyzer {
                 lastTopMark = paragraph.mark
                 topItemsHaveMarks = topItemsHaveMarks && paragraph.mark != nil
             }
-            hasRunover = hasRunover || paragraph.runoverIndent != nil
+            if let runoverIndent = paragraph.runoverIndent {
+                runsOverUnderEachItem = runsOverUnderEachItem && runoverIndent == paragraph.indent + 2
+                sharedRunover = !hasRunover || runoverIndent == sharedRunover ? runoverIndent : nil
+                hasRunover = true
+            }
             noneEndsInPunctuation = noneEndsInPunctuation && !BraillePageAnalyzer.punctuation.contains(lastCell)
         }
     }
@@ -1392,14 +1409,17 @@ package enum BraillePageAnalyzer {
         ///   in cell 1; and, once an item has run over as a list's does, one
         ///   that could have fitted on the row above, which no row of a
         ///   paragraph could.
-        /// - A row two cells further in than the paragraph's first row (or in
-        ///   the cell its first runover was in) is a list item's runover when
-        ///   it could not have fitted on the row above (`couldNotHaveFitted`),
-        ///   and the first row of the next item when it could. At a page's
-        ///   top, though, the first such row is a heading when the row above
-        ///   is the paragraph's only row (a heading in cell 5 follows a
-        ///   paragraph of one row as a runover would, and the page break
-        ///   leaves no blank row to tell them apart).
+        /// - A row two cells further in than the paragraph's first row, or
+        ///   four, six, or eight in a list with lists inside it, whose items
+        ///   all run over right of the deepest (Braille Formats 2016,
+        ///   §8.5.1b), or in the cell its first runover was in, is a list
+        ///   item's runover when it could not have fitted on the row above
+        ///   (`couldNotHaveFitted`), and the first row of the next item when
+        ///   it could. At a page's top, though, the first such row is a
+        ///   heading when the row above is the paragraph's only row (a
+        ///   heading in cell 5 follows a paragraph of one row as a runover
+        ///   would, and the page break leaves no blank row to tell them
+        ///   apart), unless the list's other items ran over in that cell.
         /// - A row of any other indent begins another block.
         private func goesOn(_ row: Row, _ paragraph: OpenBlock, atPageTop: Bool) -> Bool {
             if row.indent == 0 {
@@ -1408,9 +1428,10 @@ package enum BraillePageAnalyzer {
                    BraillePageAnalyzer.itemMark(of: row, in: book.cells) == last.next { return false }
                 return !stretch.hasRunover || paragraph.mayFollowList || couldNotHaveFitted(row)
             }
-            if atPageTop && paragraph.runoverIndent == nil { return false }
-            let expected = paragraph.runoverIndent ?? paragraph.indent + 2
-            return row.indent == expected && couldNotHaveFitted(row)
+            if atPageTop && paragraph.runoverIndent == nil && row.indent != stretch.nestedRunover { return false }
+            guard couldNotHaveFitted(row) else { return false }
+            if let runoverIndent = paragraph.runoverIndent { return row.indent == runoverIndent }
+            return (1...4).contains { row.indent == paragraph.indent + 2 * $0 }
         }
 
         /// Reads the rows `rows` of page `page`.
