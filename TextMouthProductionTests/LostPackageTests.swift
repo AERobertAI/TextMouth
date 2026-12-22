@@ -241,21 +241,26 @@ final class LostPackageTests: XCTestCase {
         }
     }
 
-    /// The books of a restored iPhone come back together: as one change of the library, with two files for each, nothing
-    /// said, and nothing left in the staging folder. The next sync finds nothing to do.
+    /// The books of a restored iPhone come back together: as one change of the library and one of the states its rows show,
+    /// with two files for each, nothing said, and nothing left in the staging folder. The next sync finds nothing to do.
     func testHundredsOfLostBooksAreOneChange() async throws {
         let world = try makeWorld()
         for number in 1...300 { _ = try world.addBook("Volume \(number)", in: number.isMultiple(of: 2) ? "Travel" : "", lost: true) }
         let books = world.model.library.books
-        var changes = 0
-        let subscription = world.model.$library.dropFirst().sink { _ in changes += 1 }
-        defer { subscription.cancel() }
+        var changes = 0, inCloud: [Int] = []
+        let subscriptions = [
+            world.model.$library.dropFirst().sink { _ in changes += 1 },
+            BookCloudStates.shared.$states.map { states in books.count(where: { states[$0.id] == .inCloud }) }
+                .removeDuplicates().sink { inCloud.append($0) }
+        ]
+        defer { subscriptions.forEach { $0.cancel() } }
         let said = VoiceOverAnnouncer.recordedAnnouncements.count
 
         await world.pass()
 
         XCTAssertEqual(books.filter { !world.hasPlaceholder($0) }.map(\.title), [])
         XCTAssertEqual(changes, 1)
+        XCTAssertEqual(inCloud, [0, 300])
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(said).map(\.message), [])
         XCTAssertEqual(world.files(at: world.staging), [:], "the staging folder was not emptied")
 

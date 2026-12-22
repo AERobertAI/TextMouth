@@ -766,9 +766,6 @@ extension LibraryViewModel: SyncLibraryHost {
     /// Records the books `ids`, whose files are away, as In Cloud in the shared
     /// states, but never over a download under way, which owns its book's state.
     static func recordInCloud(_ ids: [UUID], in states: BookCloudStates = .shared) {
-        for id in ids {
-            if case .downloading? = states.state(of: id) { continue }
-            states.record(.inCloud, for: id)
-        }
+        states.record(.inCloud, for: ids.filter { states.state(of: $0)?.isDownloading != true })
     }
 }
