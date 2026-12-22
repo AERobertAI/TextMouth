@@ -43,6 +43,7 @@ enum LostPackages {
     /// - Parameters:
     ///   - contents: The files of the synced books that no device removed (`SyncEngine.contentsOfBooksNotRemoved`).
     ///   - storeID: The sync folder's store, which the pointers name.
+    ///   - staging: A folder for this pass alone, which goes again if a placeholder can't be made.
     ///   - removals: The iPhone's Recently Deleted; nil on the Mac.
     static func stage(
         _ books: [Book], contents: [UUID: SyncContent], storeID: UUID, libraryDirectory: URL, staging: URL, removals: RecentlyDeleted?
@@ -65,6 +66,8 @@ enum LostPackages {
                 return ReturningPackage(book: row, content: content, staged: staged, place: place)
             }
         } catch {
+            // On a full disk, what was made so far would stay there until the next launch, once more after each sync.
+            try? FileManager.default.removeItem(at: staging)
             DiagnosticLog.event(.storage, "SYNC_RUN: \(lost.count) books without their packages wait for the next sync (\(type(of: error)))") // l10n: no (debug log text)
             return []
         }

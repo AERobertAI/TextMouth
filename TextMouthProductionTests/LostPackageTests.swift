@@ -410,6 +410,20 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(world.model.bookByID(fourth.id), fourth)
     }
 
+    /// When a placeholder can't be made, as on a full disk, those made before it go again: none of the books gets one now,
+    /// and the next sync would make them all once more beside what was left.
+    func testAPlaceholderThatCannotBeMadeLeavesNoneBehind() throws {
+        let world = try makeWorld()
+        _ = try world.addBook("Made", lost: true)
+        let fails = try world.addBook("Not Made", lost: true)
+        try FileManager.default.createDirectory(at: world.staging, withIntermediateDirectories: true)
+        try Data().write(to: world.staging.appendingPathComponent(fails.id.uuidString))
+
+        XCTAssertEqual(world.stage().count, 0)
+
+        XCTAssertNil(world.files(at: world.staging))
+    }
+
     // MARK: - The Moment
 
     /// A book whose package something is writing, moving, or replacing waits for the next sync, and gets its placeholder
