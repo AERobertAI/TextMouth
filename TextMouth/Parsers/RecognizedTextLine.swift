@@ -35,6 +35,10 @@ package struct LineCorners: Equatable, Sendable {
         CGVector(dx: topRight.x - topLeft.x + bottomRight.x - bottomLeft.x, dy: topRight.y - topLeft.y + bottomRight.y - bottomLeft.y)
     }
 
+    /// How high the line itself is, however it leans: its left and its right
+    /// edge, on average.
+    var height: CGFloat { (topLeft.y - bottomLeft.y + topRight.y - bottomRight.y) / 2 }
+
     /// The upright box that holds the corners.
     package var bounds: CGRect {
         let xs = [topLeft.x, topRight.x, bottomRight.x, bottomLeft.x]
@@ -83,16 +87,22 @@ extension RecognizedTextLine {
     /// photographed askew, or from the side, the far end of a row is higher
     /// or lower than its beginning by more than a row, and a long line's box
     /// is much higher than the line. A line whose corners aren't known, or
-    /// that runs up the page, keeps its box.
+    /// that runs up the page, keeps its box, and so does every line where the
+    /// rows rise by less than half of a usual line from one side of the page
+    /// to the other. That mixes no rows up, and on a level page the corners
+    /// of short lines are as far off.
     static func levelled(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
-        let pageLean = usualLean(of: lines) ?? 0
+        guard let pageLean = usualLean(of: lines) else { return lines }
+        let heights = lines.compactMap { $0.corners?.height }.sortedStably()
         // Without a slanted title, or the noise in a comic's panel.
         let print = lines.filter { line in line.lean.map { abs($0 - pageLean) <= bend } ?? false }
         return lines.map { line in
-            guard let corners = line.corners, line.lean != nil else { return line }
+            guard let corners = line.corners, let ownLean = line.lean else { return line }
             let box = line.normalizedBounds
             let lean = usualLean(of: print.filter { abs($0.normalizedBounds.midY - box.midY) <= neighbourhood }) ?? pageLean
-            let height = (corners.topLeft.y - corners.bottomLeft.y + corners.topRight.y - corners.bottomRight.y) / 2
+            guard abs(lean) > heights[heights.count / 2] / 2 else { return line }
+            // On a level page it would still lean by what it leans more or less than the others.
+            let height = corners.height + abs(ownLean - lean) * box.width
             // Its height in the middle of the picture's width, were it that long.
             let middle = box.midY + lean * (0.5 - box.midX)
             return RecognizedTextLine(

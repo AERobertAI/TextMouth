@@ -693,6 +693,9 @@ RULES = [
     Rule("sheet-escape", ERROR, SHEET.pattern,
          "give the Mac sheet's Cancel or Close .keyboardShortcut(.cancelAction), "
          "or use SilentKeyEquivalent(key: .escape, ...) alongside Return"),
+    Rule("alert-escape", ERROR, r"\.alert\(",
+         "SwiftUI gives an alert's button one key, so a Cancel that takes Return leaves Escape nothing to press; "
+         "use .alertWithSafeKeys"),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("unlabelled-image", REVIEW, r"\bImage\((?:systemName:|\")",
@@ -852,6 +855,12 @@ SELFTEST_CASES = [
      'func footer(cancel: () -> Void = {}) -> some View { Text(title) } }',
      'struct EditSheet: View { var body: some View { footer() }\n'
      'func footer(cancel: () -> Void = {}) -> some View { Button(title, action: cancel).keyboardShortcut(.cancelAction) } }'),
+    ("alert-escape", 'v.alert(title, isPresented: $asks) {\n    Button(cancel, role: .cancel) {}\n        .keyboardShortcut(.defaultAction)\n'
+     '    Button(open) { go() }\n}',
+     'v.alert(title, isPresented: $asks) {\n    Button(cancel, role: .cancel) {}\n    Button(open) { go() }.keyboardShortcut(.defaultAction)\n}'),
+    ("alert-escape", 'v.alert(title, isPresented: $asks, presenting: item) { x in\n'
+     '    Button(cancel, role: .cancel) { end(x) }.keyboardShortcut(.defaultAction)\n}',
+     '#if os(iOS)\nv.alert(title, isPresented: $asks) { Button(cancel, role: .cancel) {}.keyboardShortcut(.defaultAction) }\n#endif'),
     ("section-sheet", "Section {\n    a()\n    b()\n}\n.task { load() }\n.sheet(isPresented: $shows) {\n    Copies()\n}",
      "Section {\n    Button(\"Copies\") { shows = true }\n        .sheet(isPresented: $shows) { Copies() }\n}"),
     ("section-sheet", "Section {\n    a()\n} header: {\n    Text(title)\n}\n.alert(question, isPresented: $asks) {\n    answers()\n}",
@@ -894,17 +903,29 @@ SELFTEST_CASES = [
 ]
 
 
+# A Cancel that takes Return, with no other button between the role and the key.
+CANCEL_WITH_RETURN = re.compile(r"role:\s*\.cancel\b(?:(?!\bButton\b).)*?\.keyboardShortcut\s*\(\s*\.defaultAction\b", re.S)
+
+
+def alert_has_escape(lines, index):
+    """SwiftUI gives a button of an alert one key, so a Cancel that takes Return loses Escape (B183)."""
+    start = lines[index].find(".alert(")
+    # An alert of the iPhone's in shared code is blank here.
+    return start < 0 or not CANCEL_WITH_RETURN.search(statement_extent(lines, index, start)[0])
+
+
 def lint(path, text, only_lines=None):
     """Lint one snippet or file with this linter's rules.
 
     Filter the rules that need the file's path here, for the selftest
     and for the command line alike. Only a Mac view needs a Mac shortcut."""
     hits = _engine_lint_file(path, text, RULES, only_lines)
-    if any(h.rule == "sheet-escape" for h in hits):
+    if any(h.rule in ("sheet-escape", "alert-escape") for h in hits):
         phone = path.startswith(("TextMouth/Platform/iOS/", "TextMouth/Phone/"))
         if not phone:
             lines = list(platform_lines(difflint.mask_swift(text).code, "macOS"))
         hits = [h for h in hits if h.rule != "sheet-escape" or (not phone and not sheet_has_escape(lines, h.line - 1))]
+        hits = [h for h in hits if h.rule != "alert-escape" or (not phone and not alert_has_escape(lines, h.line - 1))]
     return [h for h in hits
             if not (h.rule == "direct-announcement"
                     and os.path.basename(path) in ANNOUNCER_FILES)]

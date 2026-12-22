@@ -709,6 +709,88 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertFalse(fixture.states.canRemoveDownload(downloading))
     }
 
+    // MARK: - The reader the iPhone closes itself (B192)
+
+    /// On the iPhone a played book stays open behind the Library, so Remove Download closes its reader: once its copy is
+    /// proven, right before its files go. The result is said once the reader's screen has had time to leave.
+    func testAnOpenBooksReaderClosesRightBeforeItsFilesGo() async {
+        let book = cloudTestBook()
+        let fixture = SpaceFixture(books: [book])
+        let closed = fixture.openOnThePhone([book])
+        let openDuringTheProof = Box(false)
+        fixture.storage.duringTheProof { [fixture] id in
+            Task { @MainActor in openDuringTheProof.value = fixture.model.isBookOpenNow(id) }
+        }
+        var refusal: LibraryCloudRefusal?
+        let said = await announcements {
+            refusal = await fixture.commandsRemoving([book])
+            try? await Task.sleep(for: .seconds(VoiceOverAnnouncer.afterSheetDelay * 2))
+        }
+        XCTAssertNil(refusal)
+        XCTAssertTrue(openDuringTheProof.value, "the reader closed before the copy was proven")
+        XCTAssertEqual(closed.value, [book.id])
+        XCTAssertEqual(fixture.states.state(of: book.id), .inCloud)
+        XCTAssertEqual(said, ["Removed the download of Moby-Dick. It stays in iCloud Drive. Opening a book downloads it again."])
+    }
+
+    /// A refusal stops nothing the listener hears: a book being exported or transcribed is refused before any proof, and
+    /// one whose copy falls short of it is too, each reader left open.
+    func testARefusedRemovalLeavesTheReaderOpen() async {
+        let exported = cloudTestBook("Exported")
+        let transcribed = cloudTestBook("Transcribed")
+        let unproven = cloudTestBook("Unproven")
+        let fixture = SpaceFixture(books: [exported, transcribed, unproven])
+        let closed = fixture.openOnThePhone([exported, transcribed, unproven])
+        BookExportModel.noteExportStarted([exported.id])
+        defer { BookExportModel.noteExportEnded([exported.id]) }
+        let transcribingBefore = TranscribedBooks.shared.transcribingBookID
+        TranscribedBooks.shared.setTranscribing(transcribed.id)
+        defer { TranscribedBooks.shared.setTranscribing(transcribingBefore) }
+        let notUploaded = BookCloudError.syncRemoval(.notUploaded("a blob"))
+        fixture.storage.refuse(unproven.id, with: notUploaded)
+
+        for (book, reason) in [(exported, BookCloudError.bookInUse), (transcribed, BookCloudError.bookInUse), (unproven, notUploaded)] {
+            let refusal = await fixture.commandsRemoving([book])
+            XCTAssertEqual(refusal?.message, reason.explanation(in: .iCloudDrive), book.title)
+        }
+        XCTAssertEqual(fixture.storage.proofs.map(\.bookID), [unproven.id])
+        XCTAssertEqual(closed.value, [])
+    }
+
+    /// A book still open after its reader was told to close keeps its files. So does one the listener opens while its copy
+    /// is checked, and that reader is left alone.
+    func testABookStillOpenOrOpenedMeanwhileKeepsItsFiles() async {
+        let staying = cloudTestBook("Staying open")
+        let fixture = SpaceFixture(books: [staying])
+        let toldToClose = fixture.openOnThePhone([staying], stayingOpen: true)
+        let stillOpen = await fixture.commandsRemoving([staying])
+        XCTAssertEqual(stillOpen?.message, SyncWording.removeBookInUse)
+        XCTAssertEqual(toldToClose.value, [staying.id])
+        XCTAssertNil(fixture.states.state(of: staying.id), "still whole here")
+
+        let opened = cloudTestBook("Opened meanwhile")
+        let later = SpaceFixture(books: [opened])
+        let closed = later.openOnThePhone([])
+        later.storage.duringTheProof { [later] id in
+            Task { @MainActor in later.model.openBookIDs = [id] }
+        }
+        let openedMeanwhile = await later.commandsRemoving([opened])
+        XCTAssertEqual(openedMeanwhile?.message, SyncWording.removeBookInUse)
+        XCTAssertEqual(closed.value, [])
+        XCTAssertNil(later.states.state(of: opened.id), "still whole here")
+    }
+
+    /// The sweep of unopened books, which nobody asked for, closes no reader on the iPhone either: the book stays.
+    func testTheSweepClosesNoReader() async {
+        let book = fixtureBook("Old", openedDaysAgo: 100)
+        let fixture = SpaceFixture(books: [book])
+        let closed = fixture.openOnThePhone([book])
+        let report = await fixture.sweep(settings: fixture.settings(days: 7))
+        XCTAssertEqual(report.removed, [])
+        XCTAssertEqual(fixture.storage.lastLookAnswers[book.id], false)
+        XCTAssertEqual(closed.value, [])
+    }
+
     // MARK: - The book held busy while its files go
 
     /// From the last look's yes to the row's change the book is held busy, for a person's command and for a sweep
@@ -1042,6 +1124,19 @@ private final class SpaceFixture {
     /// Settings under which the removal applies for `days`, from the day it began (30 days before the clock by default).
     func settings(days: Int, began: Date? = nil) -> SyncDeviceSettings {
         SyncDeviceSettings(books: .openedOrKept, removeAfterDays: days, removalsBeganAt: began ?? Self.start.addingTimeInterval(-30 * SyncSpacePolicy.secondsInDay))
+    }
+
+    /// Opens `books` in readers that the library's commands close, as the iPhone's session has it, and returns the books
+    /// whose readers were told to close, in order. With `stayingOpen`, none of them does.
+    func openOnThePhone(_ books: [Book], stayingOpen: Bool = false) -> Box<[UUID]> {
+        let toldToClose = Box<[UUID]>([])
+        model.openBookIDs = Set(books.map(\.id))
+        model.closesReaders = true
+        model.readerCloser = { [weak model] bookID in
+            toldToClose.value.append(bookID)
+            if !stayingOpen { model?.openBookIDs.remove(bookID) }
+        }
+        return toldToClose
     }
 
     /// Runs the person's Remove Download for `books`.

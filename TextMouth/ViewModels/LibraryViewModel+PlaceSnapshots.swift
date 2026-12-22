@@ -168,7 +168,7 @@ extension LibraryViewModel {
             return .left
         }
         // Nothing to write when no place moved: the copy is gone.
-        guard let moved = copy.movePlaces(to: text, at: Date()) else { return .finished(nil) }
+        guard let moved = copy.movePlaces(to: text) else { return .finished(nil) }
         do {
             guard let committed = try LibraryPersistenceService.saveMovedPlaces(moved, for: book) else {
                 // The copy stays when the record is only in the cloud, and is

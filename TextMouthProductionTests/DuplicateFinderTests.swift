@@ -84,6 +84,76 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertTrue(groups.isEmpty)
     }
 
+    /// Same ISBN matches across ISBN-10 and ISBN-13, hyphens, prefixes,
+    /// trailing X, and 979 numbers, while keeping different books, wrong check
+    /// digits, and zero/repeated-digit placeholders apart (B179).
+    func testSameISBNMatchesEquivalentFormsAndKeepsDifferentBooksApart() throws {
+        // ISBN-10 with hyphens matches its urn:isbn: ISBN-13.
+        let ten = makeBook(title: "First Edition", author: "Author A")
+        let thirteen = makeBook(title: "Second Printing", author: "Author A")
+        let matched = DuplicateFinderEngine.findDuplicates(
+            books: [ten, thirteen],
+            filters: [.isbn],
+            isbnCache: [ten.id: "0-306-40615-2", thirteen.id: "urn:isbn:978-0-306-40615-7"]
+        )
+        let group = try XCTUnwrap(matched.first)
+        XCTAssertEqual(matched.count, 1)
+        XCTAssertEqual(Set(group.books.map(\.id)), Set([ten.id, thirteen.id]))
+
+        // ISBN-10 ending in lowercase x matches ISBN-13 with ISBN-13: prefix and spaces.
+        let withX = makeBook(title: "Edition X", author: "Author B")
+        let withX13 = makeBook(title: "Edition 13", author: "Author B")
+        let matchedX = DuplicateFinderEngine.findDuplicates(
+            books: [withX, withX13],
+            filters: [.isbn],
+            isbnCache: [withX.id: "0-8044-2957-x", withX13.id: "ISBN-13: 978 0 8044 2957 3"]
+        )
+        XCTAssertEqual(matchedX.count, 1)
+
+        // 979 ISBN-13 numbers match across prefix and hyphen differences.
+        let nineFirst = makeBook(title: "Nine A", author: "Author C")
+        let nineSecond = makeBook(title: "Nine B", author: "Author C")
+        let matched979 = DuplicateFinderEngine.findDuplicates(
+            books: [nineFirst, nineSecond],
+            filters: [.isbn],
+            isbnCache: [nineFirst.id: "979-10-323-0569-0", nineSecond.id: "urn:isbn:9791032305690"]
+        )
+        XCTAssertEqual(matched979.count, 1)
+
+        // Different valid books, wrong check digit, and placeholders never match.
+        let bookA = makeBook(title: "Book A", author: "Author D")
+        let bookB = makeBook(title: "Book B", author: "Author E")
+        let badCheck = makeBook(title: "Bad Check", author: "Author F")
+        let zeroA = makeBook(title: "Zero A", author: "Author G")
+        let zeroB = makeBook(title: "Zero B", author: "Author H")
+        let onesA = makeBook(title: "Ones A", author: "Author I")
+        let onesB = makeBook(title: "Ones B", author: "Author J")
+        let apart = DuplicateFinderEngine.findDuplicates(
+            books: [bookA, bookB, badCheck, zeroA, zeroB, onesA, onesB],
+            filters: [.isbn],
+            isbnCache: [
+                bookA.id: "978-0-306-40615-7",
+                bookB.id: "978-0-8044-2957-3",
+                badCheck.id: "978-0-306-40615-8",
+                zeroA.id: "0000000000",
+                zeroB.id: "urn:isbn:0-000-00000-0",
+                onesA.id: "1111111111",
+                onesB.id: "1-111-11111-1",
+            ]
+        )
+        XCTAssertTrue(apart.isEmpty)
+
+        // Non-ISBN text that is not a placeholder still matches as written.
+        let legacyA = makeBook(title: "Legacy A", author: "Author K")
+        let legacyB = makeBook(title: "Legacy B", author: "Author K")
+        let legacy = DuplicateFinderEngine.findDuplicates(
+            books: [legacyA, legacyB],
+            filters: [.isbn],
+            isbnCache: [legacyA.id: "CUSTOM-ID-42", legacyB.id: " custom-id-42 "]
+        )
+        XCTAssertEqual(legacy.count, 1)
+    }
+
     /// A duplicate's row is spoken whole: its title, author, format, folder,
     /// and the date it was added, which the row showed but, until October
     /// 6, 2026, left unspoken, though it is what tells two copies apart.

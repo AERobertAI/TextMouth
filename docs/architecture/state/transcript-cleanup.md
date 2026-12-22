@@ -22,7 +22,7 @@ A transcript's cleanup (FR05, experimental): the Clean Up sheet, and what it wou
 - Who may write it: TranscriptionPresenter.cleanUp(_:library:window:), for a row's command or the Book menu's, opens one sheet at a time in a window, for any transcribed audiobook, a feed's episode included.
   The model reads the rules and the transcript off the main thread as the sheet opens (load(), on the book as the library holds it then, since a sheet left open while the book moved would look where it used to be).
   It reads them again whenever TextMouth becomes active (refresh()), as after the user edits the rules, VoiceOver hearing the sheet's lines again when anything changed.
-  Apply and Undo Cleanup refuse while the book is being transcribed (TranscriptionJobCenter.current).
+  Apply and Undo Cleanup refuse while the book is being transcribed (TranscriptionJobCenter.current), and when transcript.json has changed since the sheet showed it (TranscriptCleanupError.transcriptChanged).
   Apply first reads the rules again: when they aren't the ones shown, it changes nothing, and the sheet shows and says what they change now.
   Then both pause the book's Edit Text session (pauseTextEdit: BookTextEditor.pauseEditing(of:)), and run TranscriptStore.cleanUp or undoCleanup ([Transcripts](package-records-places-and-files.md)) off the main thread (OffMainWork.runThrowing), on the book as the library holds it then.
   They begin the session again (resumeTextEdit) when they fail.

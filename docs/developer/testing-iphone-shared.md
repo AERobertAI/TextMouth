@@ -41,7 +41,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 ## Book Information's re-read rows
 <!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
 
-- `BookInfoRereadModelTests` (24 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
+- `BookInfoRereadModelTests` (shared, in the `braille` and `phone` areas) drives the model both sheets share:
   - which books have which rows;
   - each row's choice asked about, cancelled, refused, and read again, with the reading position and a bookmark kept at their words;
   - the iPhone's lists of choices;
@@ -85,19 +85,20 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 - **The planner** counts a unit test as 0.05 seconds (`SECONDS_PER_TEST` in `Scripts/agents/ios_ui_tests.py`) and an interface test as 25, from a run in which about 1,979 unit tests took 71 seconds, so a shared class is dealt out by its size and not as one second.
 
 ## Tests of New from Text…
-<!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
+<!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
 
 The two hosts share the model and import tests.
-- `PhoneNewFromTextTests` (22 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
-  Tests also check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
-- `PhoneNewFromTextImportTests` (12 tests, both hosts, including a refused index and draft retention through duplicate confirmation): the book made from the screen:
+- `PhoneNewFromTextTests` (the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
+  Tests also check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries, and which texts New from Text offers again after Not Now.
+- `PhoneNewFromTextImportTests` (both hosts, including a refused index and draft retention through duplicate confirmation): the book made from the screen:
   - has the typed title, author, and text, and is the same book the Mac's path makes;
   - takes the Mac's names for a blank title and an untouched author; and
   - brings the Mac's duplicate question for text the library holds.
-- `NewFromTextUITests` (4 tests, `TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
-  A swipe down must keep typed text.
-- `TextDraftUITests` covers Continue, Not Now, waiting for index recovery and hearing the question.
-- `ProtectedImportUITests` covers Import Locked, large text, password masking, wrong answers and VoiceOver staying inside the question.
+- `NewFromTextUITests` (`TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
+  A swipe down must keep typed text, and Cancel asks before it goes.
+- `TextDraftUITests` covers Continue, Not Now and the offer New from Text makes after it, waiting for index recovery and hearing the question.
+- `ProtectedImportTests` (the Mac's host) covers the order of password questions, and of a Library window's sheets, and `ProtectedImportUITests` covers Import Locked, password masking, wrong answers and VoiceOver staying inside the question.
+  It also reaches every control at the largest text with the keyboard up, and hears where VoiceOver lands in a locked book's question and after a refused password.
 - `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
 
 ## Recovery on each test host
@@ -121,7 +122,7 @@ Recording and editing audio on the iPhone (FR53, see [Recording and the audio ed
   `PhoneRecordingEventPolicyTests`, `PhoneRecordingInputsTests`, and `PhoneRecordingSourceTests` cover the policy, the Microphone list, and the source.
 - `PhoneAudioEditorTests` (the step, VoiceOver's words, the rotors, the buttons) and `PhoneAudioEditorHubTests` (opening, the questions, closing, punch-ins the system interrupts) are the editor's, on the same host.
 - `PhoneRecordingTests` (`TextMouthiOSTests`) tests what only the iPhone compiles of the screen's opening and closing, counting the audio session's holds in place of touching it.
-- `RecordingUITests` reads the New Recording screen's order, labels, values, and audit, and `AudioEditorUITests` the editor's order, a cut, the question about unsaved edits, Go to Time, and an export into a folder the launch names.
+- `RecordingUITests` reads the New Recording screen's order, labels, values, and audit, and `AudioEditorUITests` the editor's order, a cut, the question about unsaved edits, Go to Time, a marker's renaming cancelled, and an export into a folder the launch names.
   Neither presses Record, Pause, Resume, Stop, Add Marker, or Punch In, so no microphone opens and iOS's permission question never appears; the editor's tests that move the cursor play half a second and run only where sound is allowed (`requireSound`).
   `writeSilentWAV(named:seconds:)` makes the audiobook they edit, and removes it as the test ends.
 
@@ -139,6 +140,9 @@ A list makes its rows lazily, and one swipe that stops as soon as `first` can be
 To reach one row, `swipeThroughTheList(of:towardTheEnd:until:)` swipes until its condition holds or a swipe moves nothing (the list's end), at most twenty times, waiting for a still screen after each; it returns the count.
 A swipe moves nothing only when no labeled element's label or frame changed (`waitUntilStill` returns the still screen's), so a list still settling never ends it early.
 Never swipe a fixed number of times to a row: the rows above it, the text size, and where momentum ends all move it, so the sleep timer switch's row at the largest text (`LargeTextUITests`) takes 10 swipes in some runs and 11 in others.
+
+XCUITest counts a row of `PhoneSliderRow` or `PhoneStepperRow` among the other elements, so ask for `app.otherElements[name]`.
+`app.sliders[name]` finds nothing, shown or not, since the slider inside has no name; a `HintedSlider` is a slider to it.
 
 Every other search that swipes or taps until an element shows uses `repeatUntil(_:atMost:step:)` of `TextMouthUITestCase`, or `repeatUntilOrStopped` when its step can give up, as when the sheet it swipes is gone.
 Each asks its condition before each step and once after the last, never again once it holds, and returns whether it held.

@@ -25,6 +25,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 ### Adding books and the Library window
 
 - [Adding books](docs/user/adding-books.md): Open Book, Finder, ZIP archives, Import Folder…, New from Text.
+  - [Playlists, CUE sheets, and audio to convert](docs/user/adding-audio.md): headings, and every refusal.
   - [Import progress and errors](docs/user/import-progress-and-errors.md): the import overlay, and every refusal's sentence.
     - [Import errors: braille files](docs/user/import-errors-braille.md): every sentence for a braille file.
     - [Import errors by format](docs/user/import-errors-formats.md): XML, markup, Kindle, web archives, SSML, and playlists.
@@ -42,6 +43,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Pages in a reader](docs/user/reader-pages.md): Go to Page and skipping by page.
   - [Media keys and the sleep timer](docs/user/reader-media-and-sleep-timer.md): headphones, AirPods, the timer.
   - [When a book ends, and your saved places](docs/user/reader-book-end.md): what plays next.
+  - [Voice and speed by feed and folder](docs/user/own-voice-and-speed.md): switches, and what counts first.
   - [When speech or audio goes wrong](docs/user/reader-speech-problems.md): refusals, stalls, memory limits.
   - [The reader on the iPhone](docs/user/reader-on-iphone.md): VoiceOver's order, Book Actions, the timer, settings.
 - [Exporting books](docs/user/exporting-books.md): what Export copies, and the Convert to menu.
@@ -64,12 +66,12 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [Editing audio](docs/user/editing-audio.md): the audio editor.
 - [Podcasts and article feeds](docs/user/feeds.md): subscribing, downloading, and reading feeds.
   - [Feeds on the iPhone](docs/user/feeds-on-iphone.md): Add Feed, the Library's feeds, downloads.
-
-### The library, its files, and its speed
-
   - [Downloading feed episodes and articles](docs/user/feed-downloads.md): listing, downloads, cancelling, quitting.
   - [Feed, episode, and article commands](docs/user/feed-commands.md): Check Feed, Feed Info, deleting episodes.
   - [Listening on, feed settings, and transcripts](docs/user/feed-listening-and-settings.md): next episode, Feeds tab, podcast transcripts.
+
+### The library, its files, and its speed
+
 - [Speed and memory](docs/user/speed-and-memory.md): how TextMouth stays quick with a large library.
 - [Where TextMouth keeps your library](docs/user/where-your-library-lives.md): the data directory, its files, and logs.
   - [What the data directory holds](docs/user/data-directory-files.md): library.json, settings files, feeds, and sessions.
@@ -94,7 +96,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
   - [Markup guard, Kindle, and MOBI tests](docs/developer/testing-formats.md): reader tests for those formats.
   - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.
-  - [Picture description tests](docs/developer/testing-pictures.md): the `pictures` area and its classes.
+  - [Picture tests](docs/developer/testing-pictures.md): descriptions, pictures of pages, and comics.
   - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
   - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Formatted Book content tests](docs/developer/testing-formatted-text.md): the `formatted` area and its printed lines.

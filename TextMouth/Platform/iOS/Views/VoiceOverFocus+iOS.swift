@@ -309,6 +309,13 @@ final class VoiceOverLanding: NSObject {
         element.accessibilityTraits.contains(.header) && inNavigationBar(element)
     }
 
+    /// Whether VoiceOver, standing on `element`, is on no row of a list: it is in the navigation bar, or on a heading.
+    /// A focus state can still name the row it was last set to then (`Target.row`). False where UIKit names no element.
+    static func isOffTheRows(_ element: NSObject?) -> Bool {
+        guard let element else { return false }
+        return element.accessibilityTraits.contains(.header) || inNavigationBar(element)
+    }
+
     /// A header in the list is distinct from a title in the bar.
     private static func inNavigationBar(_ element: NSObject) -> Bool {
         guard let view = containingView(of: element) else { return false }

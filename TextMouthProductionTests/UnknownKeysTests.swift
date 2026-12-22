@@ -894,7 +894,7 @@ final class UnknownKeysTests: XCTestCase {
         let outcome = PlaceRelocator(
             oldTexts: old, newTexts: new,
             oldHeadings: MillBook.headings(of: old), newHeadings: MillBook.headings(of: new)
-        ).relocate(PlaceRelocator.Places(skippedHeadings: [skip]), movedAt: SavedPlace.moveDate)
+        ).relocate(PlaceRelocator.Places(skippedHeadings: [skip]))
 
         let moved = try XCTUnwrap(outcome.places.skippedHeadings.first)
         XCTAssertEqual(moved.chapterIndex, 2)

@@ -85,8 +85,10 @@ _NOT_LOG_NAME = re.compile(r"[Cc]atalog|[Dd]ialog|[Pp]rolog|[Ll]ogical|[Ll]ogin|
 _LOG_LEVELS = frozenset({"debug", "info", "notice", "error", "warning", "fault", "trace", "critical", "log"})
 # DiagnosticLog.event(...) and friends write the debug log, never the interface.
 _LOG_CALLS = frozenset({"event", "diagnostic", "transitionLog", "timerLog", "routingLog"})
-# Parser damage reasons: technical detail that reaches the user only inside an import failure.
-_DIAG_CALLS = frozenset({"damaged", "OLEDamage", "invalid", "invalidPackage", "missingContent", "uint32",
+# Parser damage reasons: technical detail that reaches the user only inside an import failure. A name that says no more
+# than `invalid` is no parser's own: the audio editor's `throw invalid("...")` handed 23 sentences to the listener in
+# English, in every language, while that name stood here (B181).
+_DIAG_CALLS = frozenset({"damaged", "OLEDamage", "invalidPackage", "missingContent", "uint32",
                          "uint16", "uint8", "slice", "require", "field", "record", "malformed", "corrupt",
                          "truncated", "unsupported"})
 # Declarations whose literals are error text shown to the user.

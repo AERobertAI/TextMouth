@@ -9,10 +9,12 @@ Links within the book and Go Back are in [Links within the book](formatted-text-
 What the person sees is in [Reader windows](../user/reader-windows.md#a-books-own-pages-in-formatted-text) and [The reader on the iPhone](../user/reader-on-iphone.md#a-books-own-pages-in-formatted-text).
 
 ## The book's files
-<!-- id: formatted-text-own-files; keys: FormattedBookFiles, bookPath, isSafeName, admit, /own/, path rule, webPageType, maximumWebFileBytes; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
+<!-- id: formatted-text-own-files; keys: FormattedBookFiles, bookPath, isSafeName, admit, /own/, path rule, webPageType, maximumWebFileBytes; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift -->
 
 - `FormattedBookSource(book)` is nil for an audiobook, a book with a password, a book without a package, and every format but the four (`Kind`).
   A braille book has none by the user's choice: its documents hold braille cells, and the view shows the print its reading text gives.
+- The coordinator gives the page a source only while the book's file is here (`ReaderViewModel.missingFiles`, FR115).
+  A file that arrives gives one from the next chapter loaded, so the page shown stays, with VoiceOver's place.
 - `FormattedBookFiles`, an actor, opens the book once and reads one file at a time off the main actor, under `DatalessFiles.withoutDownloading`: a file only in the cloud is no file, and nothing downloads.
 - The page asks for a file at `textmouth-page://book/own/<path>`, the file's path inside the book (`FormattedBookSource.url(forPath:)`).
 - `bookPath(of:)` is the one door from an address to a path.
@@ -49,6 +51,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   A URL keeps the resource values first read through it, so a key read through one would keep a changed book's old map.
 - A map read is marked as used, and one unused for 30 days (`lifetime`, an estimate) is removed when another is stored.
 - Nothing depends on the file: a map that cannot be written or read is found again at the next use.
+- An EPUB export asks for the same map when a picture's source names several files ([An EPUB's pictures](state/exports-writers.md#an-epubs-pictures)).
 
 ## Loading a chapter's own document
 <!-- id: formatted-text-own-load; keys: OwnMarkup, OwnPage, prepareOwnPage, finishOwnPage, refuseOwnPage, ownRefused, waitSource, showsBookColors; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift -->

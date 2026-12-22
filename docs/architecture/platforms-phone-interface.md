@@ -29,8 +29,9 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - `ImportProgress.announceUnasked(_:)` posts progress and results at low priority on the iPhone and medium on the Mac.
   Even a low-priority announcement can be cut off by another or by VoiceOver landing on a screen after a sheet closes.
   `AnnouncementResults` serializes results across screens because a completion identifies speech by its words alone.
-  It retries an interrupted sentence only while current and drops expired results after a minute.
-  Progress and results check playback and recording before posting.
+  It retries an interrupted sentence only while current and drops a result after a minute.
+  An import's words never expire: they wait until the listener is back and no book plays or recording runs (FU52, [Telling how an import ended](state/imports.md#telling-how-an-import-ended)).
+  Progress and results check playback and recording before posting (`VoiceOverAnnouncer.audioIsBusy`), and a book that Where Am I? paused and will play on counts as playing.
   The start and quarter announcements get no retry.
 
 ## Book content: PhonePassagePolicy
@@ -47,6 +48,10 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The search is `ReaderViewModel.nextSpeakableChapterIndex`, the same forward-only search that playback makes over silent chapters.
   - The Mac's Book content still shows nothing at such a chapter.
     Whether the Mac should do the same is an open question to the user.
+- `passage(in:at:maximumLength:)` begins at the start of the sentence at the place and holds up to 20,000 characters.
+  - Where that sentence is too long for the passage to reach the place, as in a long paragraph of Thai, which marks no sentence's end, it begins at the place itself, or no page turn would get further.
+  - `pageTarget` begins the next page at the first word after this one, past the white space that belongs to its last sentence.
+  - The Sentences rotor finds the sentence before as a skip back does (`ReaderViewModel.previousStart(in:before:by:)`), past a paragraph break too.
 - `turnEffect(isPlaying:)` says what a page turn does.
   A page turn comes from the three-finger swipe or from VoiceOver's Read All.
   - Paused, it is `movesPlaceAndText`: the place moves to the new page, then the text shows it.
@@ -151,8 +156,12 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
 
 - On the iPhone the password panel and the audio editor's one-field questions (Go to Time, Insert Silence, Insert Chapter Marker) scroll in `PhoneFieldScrollView`, a plain list of one row, since a `List` or a `Form` answers at once.
   Whether that ends the freeze is not shown yet: it waits for a run of the probe on GitHub.
+  A control that the keyboard covers isn't scrolled into sight as VoiceOver moves to it, but it is met in its order and can be pressed.
 - `make lint-tests` refuses a text field in a `ScrollView` in the iPhone's code, and `KeyboardChainTests` checks that the containers it lets pass never wait.
-- `KeyboardFreezeProbeTests` opens the password prompt over and over with the freeze's moment forced, and runs only for a request sent by hand with `"keyboard_probe"`, the seconds for each test (10 to 230).
+  It also fails when a `ScrollView` is no longer seen to wait, up to iOS 27.2, the newest one known to freeze.
+- `KeyboardFreezeProbeTests` opens the password panel, the audio editor's question, a `List`, and a `Form` over and over, and, in three tests that should freeze, a `ScrollView`.
+  At each new size of the keyboard's suggestion bar it takes SwiftUI's lock, and it counts how often UIKit then climbs from the field to the app.
+  It runs only for a request sent by hand with `"keyboard_probe"`, the seconds for each test (10 to 230).
   A freeze ends the test host, so it reads as a crashed test; the probe's lines begin with `KEYBOARDPROBE`.
 
 ## PhoneTextStyle: the phone's text at full contrast
@@ -341,7 +350,8 @@ Going forward checks both ID and path so another folder at the same path cannot 
 A reader or Search Library above the list leaves the checks intact.
 `PhoneLibraryEdit` checks the selection again when a command runs, including the destination of a move and the reach of sync at removal.
 Reading progress alone cannot invalidate a selection.
-Export asks `checkedExport` before the sheet opens and, through `BookExportModel`'s `checkSelection`, again before it writes or shares.
+Export is offered for any checked books, those in the cloud too, since its sheet dims what isn't downloaded and names the books (B187).
+It checks the selection once more before it writes or shares, through `BookExportModel`'s `checkSelection`.
 A sync command runs only if `checkedCloudCommand` finds the same kind for the same books after the menu has closed.
 `PhoneLibraryEdit.announceResult` says a command's result through `AnnouncementResults`, since VoiceOver's return from the menu cuts it off; over a playing book it says it once.
 `PhoneViewTarget` compares the definition and stored sort before using a menu command.

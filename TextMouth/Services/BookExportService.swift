@@ -423,7 +423,7 @@ enum BookExportService {
         if let own = ownFileItem(of: book, stem: stem, access: access) {
             items.append(own)
             if book.format.isAudio {
-                items += chapterListItems(of: book, stem: stem, access: access)
+                items += chapterListItems(of: book, stem: stem, audioInCloud: own.fileInCloud, access: access)
             }
         }
         let take = package.appendingPathComponent(BookOrigin.originalTakeFileName)
@@ -475,11 +475,21 @@ enum BookExportService {
     }
 
     /// The book's own content: an audiobook's audio, or a text book's own
-    /// file. Nil when the file is gone.
+    /// file. Nil when the file is gone, but for one that Download Now brings
+    /// back, which is in the cloud: Remove Download leaves nothing in its
+    /// place (FR115). An audiobook of several files is in the cloud while the
+    /// sync has any of them still to bring, since the others alone would be a
+    /// book with holes (B187).
     private static func ownFileItem(of book: Book, stem: String, access: MaintenanceFileAccess) -> BookExportItem? {
         let file = book.bookFileURL
-        guard access.presence(of: file) != .absent else { return nil }
-        if book.format.isAudio {
+        let isAudio = book.format.isAudio
+        let isHere = access.presence(of: file) != .absent
+        if isAudio || !isHere, SyncActivity.isOn,
+           let away = SyncPlaceholder.missingContent(at: book.tmbDirectory, contentFile: file) {
+            return BookExportItem(kind: isAudio ? .audio : .originalFile, folderName: nil, files: [], fileInCloud: away)
+        }
+        guard isHere else { return nil }
+        if isAudio {
             return audioItem(at: file, of: book, stem: stem, access: access)
         }
         if isLooseDAISYEntry(file, of: book) {
@@ -657,16 +667,19 @@ enum BookExportService {
     /// size not known until it is written: its headings (FMT24) for a book of
     /// more than one chapter, since a list of one chapter at the start says
     /// nothing, and its bookmarks (FMT06) for a book with any. Each is named
-    /// for its default format, the picker's first.
-    private static func chapterListItems(of book: Book, stem: String, access: MaintenanceFileAccess) -> [BookExportItem] {
+    /// for its default format, the picker's first, and each is in the cloud
+    /// when the audio is, at `audioInCloud` (B187).
+    private static func chapterListItems(
+        of book: Book, stem: String, audioInCloud: URL?, access: MaintenanceFileAccess
+    ) -> [BookExportItem] {
         let package = book.tmbDirectory
         guard let record = try? access.read(package, { try BookInfo.load(from: package) }) else { return [] }
         var items: [BookExportItem] = []
         if (record.contentIndex?.chapters.count ?? 0) > 1 {
-            items.append(chapterListItem(.headings, of: book, stem: stem, access: access))
+            items.append(chapterListItem(.headings, of: book, stem: stem, audioInCloud: audioInCloud))
         }
         if !record.bookmarks.isEmpty {
-            items.append(chapterListItem(.bookmarks, of: book, stem: stem, access: access))
+            items.append(chapterListItem(.bookmarks, of: book, stem: stem, audioInCloud: audioInCloud))
         }
         return items
     }
@@ -675,10 +688,7 @@ enum BookExportService {
     /// one file, "<title>.cue" for the headings, "<title> - Bookmarks.txt"
     /// for the bookmarks, by its source's first format.
     private static func chapterListItem(
-        _ kind: BookExportKind,
-        of book: Book,
-        stem: String,
-        access: MaintenanceFileAccess
+        _ kind: BookExportKind, of book: Book, stem: String, audioInCloud: URL?
     ) -> BookExportItem {
         let source = kind.chapterListSource ?? .headings
         let format = ChapterListFormat.formats(for: source).first ?? .standard
@@ -688,7 +698,7 @@ enum BookExportService {
             path: "\(name).\(format.fileExtension)",
             byteCount: 0
         )
-        return standaloneItem(kind, files: [file], access: access)
+        return BookExportItem(kind: kind, folderName: nil, files: [file], fileInCloud: audioInCloud)
     }
 
     /// The entries of a chapter list of `source` for the audiobook whose
@@ -1896,6 +1906,14 @@ enum BookExportService {
     /// and extension added after it and a number making it unique.
     static let maximumStemByteCount = 180
 
+    /// The longest name, in UTF-8 bytes and decomposed UTF-16 code units
+    /// (`FileNameLength`), this export gives a book's stem (B83): 180 of each,
+    /// leaving 75 bytes and 75 units within `FileNameLength.limit` for the
+    /// suffix and extension callers add beside it (up to 67 bytes in Thai for
+    /// Original Recording plus its extension, or 28 units in French), a track
+    /// number ("01 - "), and a unique-name number (" 2").
+    static let maximumStemLength = FileNameLength(bytes: maximumStemByteCount, units: maximumStemByteCount)
+
     /// `title` as the start of an exported file's or folder's name
     /// (`safeFileName(_:fallback:)`), "Untitled" for a title with nothing
     /// left.
@@ -1905,11 +1923,13 @@ enum BookExportService {
 
     /// `name` made safe as one file or folder name: a slash or colon
     /// becomes a hyphen (Finder shows a colon as a slash), a control
-    /// character becomes a space, runs of spaces become one, leading dots,
-    /// which would hide the file, and white space (any Unicode White_Space,
-    /// mixed with the dots in any order) go from the start, white space
-    /// from the end, and the result is cut, between characters, to
-    /// `maximumStemByteCount` bytes of UTF-8. `fallback` stands for a name
+    /// character becomes a space, combining marks past the most a file name
+    /// holds in a row (`FileNameLength.mostMarksInARow`, B83) are dropped,
+    /// runs of spaces become one, leading dots, which would hide the file,
+    /// and white space (any Unicode White_Space, mixed with the dots in any
+    /// order) go from the start, white space from the end, and the result is
+    /// cut, between whole characters, to `maximumStemLength` (180 UTF-8 bytes
+    /// and 180 decomposed UTF-16 code units). `fallback` stands for a name
     /// with nothing left.
     static func safeFileName(_ name: String, fallback: String) -> String {
         var safe = ""
@@ -1922,6 +1942,7 @@ enum BookExportService {
                 safe.unicodeScalars.append(scalar)
             }
         }
+        safe = safe.droppingMarksAFileNameRefuses()
         safe = safe.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         // Leading dots and white space go together, in whatever order they
         // come, so that ". .config" or "\u{00A0}.config" cannot leave a name
@@ -1930,12 +1951,7 @@ enum BookExportService {
               first == "." || first.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
             safe.removeFirst()
         }
-        var cut = ""
-        for character in safe {
-            guard cut.utf8.count + String(character).utf8.count <= maximumStemByteCount else { break }
-            cut.append(character)
-        }
-        cut = cut.trimmingCharacters(in: .whitespaces)
+        let cut = safe.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? fallback : cut
     }
 

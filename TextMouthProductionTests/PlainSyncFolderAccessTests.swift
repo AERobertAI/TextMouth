@@ -76,6 +76,18 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         XCTAssertEqual(raw, ["a.json", "b.bin"])
     }
 
+    /// A file gets its name only once it is on the disk (B174): nothing writes over one that is there, so one a power
+    /// cut left empty would never be right again. One that can't be put there leaves nothing.
+    func testAFileNotOnTheDiskGetsNoName() throws {
+        let (_, folder) = try makeAccess()
+        let file = folder.appendingPathComponent("a.bin")
+        XCTAssertThrowsError(try SyncFolderIO.stagedPlace(at: file, replacing: false) { staged in
+            try Data("x".utf8).write(to: staged)
+            XCTAssertEqual(chmod(staged.path, 0o000), 0)
+        })
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
     /// What counts as a deleted folder, and that the access reports one as missing.
     func testAFolderInATrashIsMissing() async throws {
         XCTAssertTrue(SyncFolderIO.isDeleted(URL(fileURLWithPath: "/Users/reader/.Trash/TextMouth Sync")))

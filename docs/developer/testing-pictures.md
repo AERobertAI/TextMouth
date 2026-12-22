@@ -1,7 +1,11 @@
-# Tests of picture descriptions
-<!-- id: picture-description-tests; keys: FR42, pictures area, PictureTestSupport, DrawnPictures, PictureVisionSmokeTests, scripted evidence; src: Scripts/test/areas.conf, TextMouthProductionTests/PictureTestSupport.swift, TextMouthProductionTests/PictureDescriberTests.swift, TextMouthProductionTests/PictureVisionSmokeTests.swift, TextMouthModuleTests/PictureEvidenceTests.swift, TextMouthProductionTests/PictureSentenceTests.swift, TextMouthProductionTests/PictureMarkerTests.swift, TextMouthProductionTests/PictureReadingTests.swift, TextMouthProductionTests/PictureDescriptionRecordTests.swift -->
+# Tests of pictures
+<!-- id: picture-tests; keys: picture, comic, Vision, scripted recognizer, drawn page; src: Scripts/test/areas.conf -->
 
 Part of [TextMouth's documentation](../../README.md).
+
+## Picture descriptions
+<!-- id: picture-description-tests; keys: FR42, pictures area, PictureTestSupport, DrawnPictures, PictureVisionSmokeTests, scripted evidence; src: Scripts/test/areas.conf, TextMouthProductionTests/PictureTestSupport.swift, TextMouthProductionTests/PictureDescriberTests.swift, TextMouthProductionTests/PictureVisionSmokeTests.swift, TextMouthModuleTests/PictureEvidenceTests.swift, TextMouthProductionTests/PictureSentenceTests.swift, TextMouthProductionTests/PictureMarkerTests.swift, TextMouthProductionTests/PictureReadingTests.swift, TextMouthProductionTests/PictureDescriptionRecordTests.swift -->
+
 The feature is described in [Picture descriptions](../architecture/state/picture-descriptions.md).
 
 - The classes are in the `pictures` area of `Scripts/test/areas.conf`.
@@ -18,3 +22,16 @@ The feature is described in [Picture descriptions](../architecture/state/picture
 - Other classes cover the settings keys (`ConfigSyncTests`) and the reading text cache's layout 3 (`ReadingTextCacheTests`); name them in a train when you touch those.
 - Name `OnDiskContractTests` too for a change to descriptions.json, and the config fixtures' tests for a change to a settings key.
 - Nothing runs the real language model: Apple Intelligence is off on the test machines, and a test must never ask it.
+
+## Pictures of pages and comics
+<!-- id: tests-pictures-of-pages; keys: PageImageReaderTests, PageImageArchiveTests, ComicPageTests, LetterRowsTests, LostRowsTests, RecognizedTextLineTests, DrawnPage, scripted recognizer; src: TextMouthProductionTests/PageImageReaderTests.swift, TextMouthProductionTests/PageImageArchiveTests.swift, TextMouthModuleTests/PageImageDecoderTests.swift, TextMouthProductionTests/PageImageImportTests.swift, TextMouthProductionTests/PageImageProgressTests.swift, TextMouthProductionTests/PageImageTextTests.swift, TextMouthProductionTests/PageImageWordingTests.swift, TextMouthProductionTests/PageImageScriptedRecognizer.swift, TextMouthProductionTests/PageImageTestFixtures.swift, TextMouthModuleTests/ComicPageTests.swift, TextMouthModuleTests/LetterRowsTests.swift, TextMouthModuleTests/LostRowsTests.swift, TextMouthModuleTests/RecognizedTextLineTests.swift, TextMouthModuleTests/DrawnPage.swift -->
+
+- The PageImage tests make their pictures and archives in the test (PageImageTestFixtures) and replace Vision with a scripted recognizer (PageImageScriptedRecognizer, through PageImageReader.defaultRecognizer), so they depend on no recognition model.
+  There are no golden files for picture samples.
+- PageImageDecoderTests cover the limits: the 100-megapixel check (a TIFF that claims it with no data proves it comes before decoding), orientation, and transparency.
+- PageImageArchiveTests cover the order, ComicInfo.xml, and the 2,000-page cap; PageImageImportTests the import end to end, with the ZIP rules for a picture among other files.
+- What is found in a page's ink is tested on pages the tests draw (DrawnPage), with lines from a script and never from Vision:
+  - ComicPageTests: the order of panels and balloons on many kinds of page, prose that must stay prose, and that every line comes out once.
+  - LetterRowsTests: the rows of letters, on leaning, shaded, and drawn-over pages.
+  - LostRowsTests: which rows are read again, which second reading is believed, and Cancel.
+  - RecognizedTextLineTests: rows and paragraphs, on a page photographed askew too.

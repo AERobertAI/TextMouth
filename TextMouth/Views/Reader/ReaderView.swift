@@ -353,6 +353,15 @@ struct ReaderLocationHeader: View {
                         .foregroundColor(.secondary)
                 }
 
+                // A book read from its saved text says that its file isn't
+                // here, for as long as it isn't (FR115).
+                if let note = viewModel.savedTextNote {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 let position = viewModel.displayHeadingPosition
                 if let title = viewModel.locationTitle(
                     for: position,

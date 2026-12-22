@@ -275,7 +275,7 @@ extension Book {
     /// has it open, as Redo Text Extraction reads an open book again (FR69):
     /// a book read as text. An audiobook open in a reader plays the very
     /// file a reload would replace, so its reload waits for the reader to
-    /// close.
+    /// close, which the iPhone does itself (B192).
     var reloadsInPlace: Bool {
         !format.isAudio
     }

@@ -170,8 +170,9 @@ extension FeedCenter {
     /// holds something of the listener's, keeping the place, the playback
     /// times, the bookmarks, the item's own settings, and its transcript for
     /// a later download; otherwise it goes whole (FR11, branch A2). Refused
-    /// while the download is in use: open in a reader, being transcribed,
-    /// or being exported (`FeedBookUse`).
+    /// while the download is being transcribed or exported, or open in a
+    /// reader the listener closes, as on the Mac; the iPhone closes it
+    /// (`FeedLibraryHost.readyFeedBooksForDeletion(_:fromSync:)`).
     /// - Throws: `FeedDownloadInUseError`, `FeedItemPackageError`, or why
     ///   the file could not be removed; the download then stays.
     func deleteDownload(_ itemID: FeedItem.ID, of feedID: UUID) throws {
@@ -202,18 +203,19 @@ extension FeedCenter {
     /// written first, then the file goes
     /// (`FeedLibraryHost.removeFeedFiles(of:keepingPackages:remove:)`);
     /// `command` names what asked, for the debug log.
-    /// - Throws: `FeedDownloadInUseError` for a download in use, open in a
-    ///   reader, being transcribed, or being exported, whose transcript or
-    ///   export would be lost with its file (feed follow-ups item 1);
-    ///   `FeedItemPackageError.notAFeedPackage` for a download not in its
-    ///   feed's folder, as one made before FR11 until it moves there; or
-    ///   whatever kept the file; nothing was removed then.
+    /// - Throws: `FeedItemPackageError.notAFeedPackage` for a download not in
+    ///   its feed's folder, as one made before FR11 until it moves there;
+    ///   `FeedDownloadInUseError` for a download still in use once the
+    ///   library has readied it, such as one being transcribed or exported,
+    ///   whose transcript or export would be lost with its file (feed
+    ///   follow-ups item 1); or whatever kept the file; nothing was removed
+    ///   then.
     private func removeDownload(_ book: Book, in library: FeedLibraryHost, keepingPackage: Bool, by command: String) throws {
-        if let use = library.feedBookUse(of: book.id) {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.title): it \(use.logName), by \(command)")
-            throw FeedDownloadInUseError(title: book.title, use: use)
-        }
         guard book.isFeedItem else { throw FeedItemPackageError.notAFeedPackage }
+        if let inUse = library.readyFeedBooksForDeletion([book], fromSync: false) {
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.title): it \(inUse.use.logName), by \(command)")
+            throw inUse
+        }
         let root = TextMouthPaths.root
         let outcome = try library.removeFeedFiles(of: [book], keepingPackages: keepingPackage) { removal in
             guard removal.keepsPackage else {

@@ -184,7 +184,8 @@ final class LibraryCloudRefreshTests: XCTestCase {
         XCTAssertEqual(fixture.storage.refreshCount, 1)
     }
 
-    /// The app becoming active refreshes while a Library window is visible.
+    /// The app becoming active refreshes while a Library window is visible,
+    /// and has the sync look for books deleted in Finder meanwhile (B173).
     func testAppBecomingActiveRefreshesWhileAWindowIsVisible() async {
         let fixture = RefreshFixture(books: [cloudTestBook()])
         defer { fixture.closeWindows() }
@@ -196,10 +197,12 @@ final class LibraryCloudRefreshTests: XCTestCase {
         await fixture.refresher.waitForRefreshes()
 
         XCTAssertEqual(fixture.storage.refreshCount, 2)
+        XCTAssertEqual(fixture.activations.count, 1)
     }
 
     /// With every Library window closed, the app becoming active refreshes
-    /// nothing: no list would show it.
+    /// nothing: no list would show it. The sync looks all the same, for the
+    /// list that opens next.
     func testAppBecomingActiveWithoutAWindowDoesNotRefresh() async {
         let fixture = RefreshFixture(books: [cloudTestBook()])
         fixture.openWindow()
@@ -211,6 +214,7 @@ final class LibraryCloudRefreshTests: XCTestCase {
         await fixture.refresher.waitForRefreshes()
 
         XCTAssertEqual(fixture.storage.refreshCount, 1)
+        XCTAssertEqual(fixture.activations.count, 1)
     }
 
     /// Requests made while a refresh runs start exactly one more refresh
@@ -421,8 +425,16 @@ private final class RefreshFixture {
     let notifications: NotificationCenter
     let model: LibraryViewModel
     let refresher: LibraryCloudRefresher
+    /// How often an activation of the app had the sync look for lost packages.
+    let activations = ActivationCount()
     /// The token of the one Library window the fixture opens.
     let window = UUID()
+
+    /// Counts what the refresher starts at each activation.
+    @MainActor
+    final class ActivationCount {
+        var count = 0
+    }
 
     init(books: [Book]) {
         let states = BookCloudStates()
@@ -433,12 +445,14 @@ private final class RefreshFixture {
         self.storage = storage
         self.sleep = sleep
         self.notifications = notifications
+        let activations = activations
         model = LibraryViewModel(initializeServices: false)
         refresher = LibraryCloudRefresher(
             states: states,
             storage: { storage },
             sleep: { try await sleep.sleep($0) },
-            notificationCenter: notifications
+            notificationCenter: notifications,
+            onActivation: { activations.count += 1 }
         )
         model.library = Library(books: books)
     }

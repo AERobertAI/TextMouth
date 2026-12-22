@@ -67,6 +67,30 @@ final class PhoneFeedFocusTests: XCTestCase {
         XCTAssertEqual(deleteItem.afterSheetClosed(moved: true), deleteItem)
     }
 
+    // MARK: - The Removal's Key
+
+    /// Command-Delete asks for the focus the row's own Delete Download asks for: the episode's own row (B162). It asks for
+    /// none from a row that doesn't offer that command, as the same book's in the Reading List, whose row offers the
+    /// removal itself, and none for a book of no feed.
+    func testTheRemovalsKeyAsksForTheFocusOfDeleteDownload() {
+        let link = FeedBookLink(feedID: feedID, itemID: itemID)
+        let episode = Book(id: bookID, title: "A map you can touch", format: .audio, filePath: "", md5Hash: "map", feedLink: link)
+        let ordinary = Book(id: bookID, title: "Field Notes", format: .txt, filePath: "", md5Hash: "notes")
+        /// The request once `removed` is deleted from a row offering `action`.
+        func following(removalOf removed: Book, offering action: PhoneLibraryOffer.Action) -> PhoneFeedFocusRequest? {
+            let commands = [PhoneLibraryOffer.Command(action: action, title: "Delete Download")]
+            let row = PhoneRowValue(id: book, label: removed.title, title: removed.title, detail: nil, commands: commands)
+            return PhoneFeedFocusRequest.following(removalOf: removed, from: row, among: rows)
+        }
+
+        XCTAssertEqual(
+            following(removalOf: episode, offering: .feedItem(.deleteDownload)),
+            PhoneFeedFocusRequest(row: book, successor: itemRow, oldRows: rows)
+        )
+        XCTAssertNil(following(removalOf: episode, offering: .remove))
+        XCTAssertNil(following(removalOf: ordinary, offering: .feedItem(.deleteDownload)))
+    }
+
     // MARK: - Move to Library…, Confirmed in a Sheet
 
     /// While Move to Library…'s sheet has yet to close, the request waits, though the move has already turned the book's

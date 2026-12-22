@@ -271,27 +271,34 @@ final class ReaderCloudDownloadTests: XCTestCase {
 
     // MARK: - Failures
 
+    /// Each way a download can fail.
+    private static let failures: [BookCloudError] = [.offline, .stalled(seconds: 60), .provider("The server is busy."), .packageMissing]
+
     /// Each way a download can fail is shown and spoken in the contract's
     /// words, naming the sync service, recorded for the library list, and
-    /// offers Try Again and Close. Offline fails at once.
+    /// offers Try Again and Close. Offline fails at once. A text book says
+    /// too why it isn't read without its file (FR115): its saved text is
+    /// gone, or only in the cloud as well.
     func testEachFailureIsExplained() throws {
         let cloud = try makeCloudReaders("Cloud Failures")
-        let failures: [BookCloudError] = [.offline, .stalled(seconds: 60), .provider("The server is busy."), .packageMissing]
-        for (number, failure) in failures.enumerated() {
+        for (number, failure) in Self.failures.enumerated() {
             let book = try makeTextBook("Quay Notes \(number + 1)", in: cloud)
-            cloud.storage.setState(.inCloud, of: book.id)
-            cloud.storage.scriptDownload(of: book.id, steps: [], failingWith: failure)
+            try takeFileAway(of: book, in: cloud, failingWith: failure)
+            if number == 0 {
+                cloud.cloudOnly.mark(MarkdownCacheService.cacheURL(for: book).path)
+            } else {
+                try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: book))
+            }
             let mark = announcementMark()
 
             let reader = cloud.open(book)
-            waitFor("\(failure) to be shown") { reader.cloudPhase == .failed(.download(failure)) }
+            let shown = ReaderCloudFailure.download(failure, savedText: .notSaved)
+            waitFor("\(failure) to be shown") { reader.cloudPhase == .failed(shown) }
 
             let explanation = failure.explanation(in: .iCloudDrive)
-            XCTAssertEqual(
-                ReaderCloudWording.message(for: .download(failure), title: book.title, provider: cloud.provider),
-                explanation
-            )
-            XCTAssertEqual(announcements(since: mark), ["Downloading \(book.title) from iCloud Drive.", explanation])
+            let message = "\(explanation) TextMouth can't open the book without its file, because its text isn't saved here."
+            XCTAssertEqual(ReaderCloudWording.message(for: shown, title: book.title, provider: cloud.provider), message)
+            XCTAssertEqual(announcements(since: mark), ["Downloading \(book.title) from iCloud Drive.", message])
             XCTAssertEqual(cloud.states.state(of: book.id), .downloadFailed(explanation))
             XCTAssertNil(reader.content)
             reader.close()
@@ -306,11 +313,12 @@ final class ReaderCloudDownloadTests: XCTestCase {
     func testTryAgainAfterAFailureOpensTheBook() throws {
         let cloud = try makeCloudReaders("Cloud Try Again")
         let book = try makeTextBook("Quay Notes", in: cloud)
+        try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: book))
         cloud.storage.setState(.inCloud, of: book.id)
         cloud.storage.scriptDownload(of: book.id, steps: [], failingWith: .offline)
 
         let reader = cloud.open(book)
-        waitFor("the offline failure") { reader.cloudPhase == .failed(.download(.offline)) }
+        waitFor("the offline failure") { reader.cloudPhase == .failed(.download(.offline, savedText: .notSaved)) }
 
         cloud.storage.scriptDownload(of: book.id, steps: [Self.quarterSteps[2]])
         reader.retryOpening()
@@ -319,6 +327,191 @@ final class ReaderCloudDownloadTests: XCTestCase {
         XCTAssertNotNil(reader.content, "Try Again did not open the book")
         XCTAssertNil(reader.cloudPhase)
         XCTAssertEqual(cloud.storage.downloadsStarted, [book.id, book.id])
+    }
+
+    // MARK: - The Saved Text of a Book Whose File Isn't Here (FR115)
+
+    /// What a reader on a Mac says of a book whose file couldn't be downloaded.
+    private static let undownloadedNote = "This book's file isn't on this Mac and couldn't be downloaded. TextMouth is reading the text it saved."
+
+    /// Takes the file of `book` out of its package, as Remove Download does,
+    /// and has its next download fail with `failure`.
+    private func takeFileAway(of book: Book, in cloud: CloudReaders, failingWith failure: BookCloudError = .offline) throws {
+        try FileManager.default.removeItem(at: book.bookFileURL)
+        cloud.storage.setState(.inCloud, of: book.id)
+        cloud.storage.scriptDownload(of: book.id, steps: [], failingWith: failure)
+    }
+
+    /// The date of every position `savePosition` saves.
+    private static let readingDate = Date(timeIntervalSince1970: 1_000_000)
+
+    /// Saves the reading position of `book` at `phrase` in `text`, as a device
+    /// whose copy of the book reads `text` would have, and returns the book as
+    /// the library then lists it.
+    private func savePosition(of book: Book, at phrase: String, in text: String, of cloud: CloudReaders) throws -> Book {
+        let place = try Phrase.place(of: phrase, inChapter: 0, of: [text])
+        var position = ReadingPosition(chapterIndex: 0, characterOffset: place.offset, anchor: try SavedPlace.anchor(at: place, in: [text]))
+        position.lastUpdated = Self.readingDate
+        cloud.world.library.updateBook(id: book.id) { $0.readingPosition = position }
+        return try XCTUnwrap(cloud.world.library.bookByID(book.id))
+    }
+
+    /// A text book opens from its saved text whatever stopped its download.
+    /// The screen says that its file isn't here, and VoiceOver hears it once,
+    /// after what it is saying; the library list still says why the download
+    /// failed.
+    func testATextBookOpensFromItsSavedTextWhateverStopsItsDownload() throws {
+        let cloud = try makeCloudReaders("Cloud Saved Text")
+        for (number, failure) in Self.failures.enumerated() {
+            let book = try makeTextBook("Quay Notes \(number + 1)", in: cloud)
+            try takeFileAway(of: book, in: cloud, failingWith: failure)
+            let mark = announcementMark()
+
+            let reader = cloud.open(book)
+            waitForReaderToLoad(reader)
+
+            XCTAssertEqual(reader.content?.chapters.first?.text.hasSuffix("the moored boats one by one."), true, "\(failure)")
+            XCTAssertNil(reader.cloudPhase, "\(failure)")
+            XCTAssertNil(reader.errorMessage, "\(failure)")
+            XCTAssertEqual(reader.savedTextNote, Self.undownloadedNote, "\(failure)")
+            waitFor("the note") { self.announcements(since: mark).count == 2 }
+            XCTAssertEqual(announcements(since: mark), ["Downloading \(book.title) from iCloud Drive.", Self.undownloadedNote])
+            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last?.priority, .medium)
+            XCTAssertEqual(cloud.states.state(of: book.id), .downloadFailed(failure.explanation(in: .iCloudDrive)))
+            reader.close()
+        }
+    }
+
+    /// A book whose own file is here, but not every file of it, as after a
+    /// download that was cut off, opens from its saved text too, and what is
+    /// here of the file never takes that text's place.
+    func testABookWithOnlyPartOfItsFilesOpensFromItsSavedText() throws {
+        let cloud = try makeCloudReaders("Cloud Part Of A Book")
+        let book = try makeTextBook("Quay Notes", in: cloud)
+        try "Quay Notes\n\nThe tide came in".write(to: book.bookFileURL, atomically: true, encoding: .utf8)
+        cloud.storage.setState(.inCloud, of: book.id)
+        cloud.storage.scriptDownload(of: book.id, steps: [Self.halfway], failingWith: .offline)
+
+        let reader = cloud.open(book)
+        waitForReaderToLoad(reader)
+
+        XCTAssertEqual(reader.content?.chapters.first?.text.hasSuffix("the moored boats one by one."), true)
+        XCTAssertEqual(reader.savedTextNote, "Part of Quay Notes isn't on this Mac. TextMouth is reading the text it saved.")
+    }
+
+    /// The reader opens the saved text where the words at the reading position
+    /// stand in it. When the book's file arrives later, the note goes away and
+    /// nothing else happens: the reader keeps its text and its place, and the
+    /// next opening, from the file, finds the same place. It is still dated
+    /// when it was read.
+    func testAFileThatArrivesLaterMovesNothing() throws {
+        let cloud = try makeCloudReaders("Cloud File Arrives Later")
+        let imported = try makeTextBook("Quay Notes", in: cloud)
+        let text = try XCTUnwrap(BookContentAnalysisService.load(book: imported).content.chapters.first?.text)
+        let place = try Phrase.offset(of: "moored boats", in: text)
+        let book = try savePosition(of: imported, at: "moored boats", in: "A preface of its own.\n\n" + text, of: cloud)
+        let file = try Data(contentsOf: book.bookFileURL)
+        try takeFileAway(of: book, in: cloud)
+        let mark = announcementMark()
+
+        let reader = cloud.open(book)
+        waitForReaderToLoad(reader)
+        XCTAssertEqual(reader.currentCharacterOffset, place)
+        waitFor("the note") { self.announcements(since: mark).last == Self.undownloadedNote }
+
+        try file.write(to: book.bookFileURL)
+        cloud.states.record(.downloading(Self.halfway), for: book.id)
+        XCTAssertNotNil(reader.savedTextNote, "the note went before the file was here")
+        cloud.states.record(.downloaded, for: book.id)
+        XCTAssertNil(reader.savedTextNote)
+        XCTAssertEqual(reader.content?.chapters.map(\.text), [text])
+        XCTAssertEqual(reader.currentCharacterOffset, place)
+        reader.close()
+
+        cloud.storage.setState(.downloaded, of: book.id)
+        let listed = try XCTUnwrap(cloud.world.library.bookByID(book.id))
+        XCTAssertEqual(listed.readingPosition?.lastUpdated, Self.readingDate)
+        let reopened = cloud.open(listed)
+        waitForReaderToLoad(reopened)
+        XCTAssertEqual(reopened.content?.chapters.map(\.text), [text])
+        XCTAssertEqual(reopened.currentCharacterOffset, place)
+        XCTAssertNil(reopened.savedTextNote)
+        XCTAssertEqual(announcements(since: mark).count, 2, "more was said than the download and the note")
+    }
+
+    /// A saved text without the words at the reading position is that of
+    /// another version of the book, as when another device has read on in a
+    /// newer file. The book stays closed and says why, and its place stays as
+    /// it was saved.
+    func testASavedTextWithoutTheReadingPositionStaysClosed() throws {
+        let cloud = try makeCloudReaders("Cloud Other Version")
+        let other = "The harbor office closed in March.\n\nThe ferry was sold for scrap, and its bell went to the school on the hill."
+        let book = try savePosition(of: try makeTextBook("Quay Notes", in: cloud), at: "sold for scrap", in: other, of: cloud)
+        try takeFileAway(of: book, in: cloud)
+        let mark = announcementMark()
+
+        let reader = cloud.open(book)
+        waitFor("the reason") { reader.cloudPhase == .failed(.download(.offline, savedText: .placeNotFound)) }
+
+        XCTAssertEqual(
+            announcements(since: mark).last,
+            BookCloudError.offline.explanation(in: .iCloudDrive)
+                + " TextMouth can't open the book without its file, because your place isn't in the text saved here."
+        )
+        XCTAssertNil(reader.content)
+        XCTAssertNil(reader.savedTextNote)
+        XCTAssertEqual(cloud.world.library.bookByID(book.id)?.readingPosition, book.readingPosition)
+    }
+
+    /// A finished book that went on to one whose download fails goes on in
+    /// that book's saved text: the request to play it is claimed, not dropped.
+    func testABookContinuedToPlaysFromItsSavedText() throws {
+        let cloud = try makeCloudReaders("Cloud Continued To Saved Text")
+        let book = try makeTextBook("Quay Notes", in: cloud)
+        try takeFileAway(of: book, in: cloud)
+        let requests = ReaderAutoplayRequests()
+        requests.request(for: book.id, from: UUID())
+
+        let reader = cloud.open(book, autoplayRequests: requests)
+        waitFor("the book to start playing") { reader.isCurrentlyPlaying }
+
+        XCTAssertFalse(requests.hasRequest(for: book.id))
+        XCTAssertFalse(requests.isHolding(book.id))
+        reader.stop()
+    }
+
+    /// An audiobook plays from its file, so without it the reader says why
+    /// the download failed, and no more.
+    func testAnAudiobookWhoseDownloadFailsStaysClosed() throws {
+        let cloud = try makeCloudReaders("Cloud Audiobook Offline")
+        let book = try makeSingleFileAudioBook("Lantern Hours", in: cloud)
+        try takeFileAway(of: book, in: cloud)
+        let mark = announcementMark()
+
+        let reader = cloud.open(book)
+        waitFor("the offline failure") { reader.cloudPhase == .failed(.download(.offline)) }
+
+        XCTAssertEqual(announcements(since: mark).last, BookCloudError.offline.explanation(in: .iCloudDrive))
+        XCTAssertNil(reader.content)
+        XCTAssertNil(reader.savedTextNote)
+    }
+
+    /// With sync off, a book whose download was removed opens from its saved
+    /// text as before, and now says that its file isn't here. Nothing tried to
+    /// download it, so the note doesn't say so.
+    func testABookWithoutItsFileSaysSoWhereNothingCouldDownloadIt() throws {
+        let cloud = try makeCloudReaders("Saved Text Without Sync", location: .local)
+        let book = try makeTextBook("Quay Notes", in: cloud)
+        try takeFileAway(of: book, in: cloud)
+        let mark = announcementMark()
+
+        let reader = cloud.open(book)
+        waitForReaderToLoad(reader)
+
+        let note = "This book's file isn't on this Mac. TextMouth is reading the text it saved."
+        XCTAssertEqual(reader.savedTextNote, note)
+        waitFor("the note") { self.announcements(since: mark) == [note] }
+        XCTAssertEqual(cloud.storage.downloadsStarted, [])
     }
 
     // MARK: - Closing
@@ -444,11 +637,11 @@ final class ReaderCloudDownloadTests: XCTestCase {
         XCTAssertFalse(requests.isHolding(cancelled.id))
 
         let failed = try makeTextBook("Tide Tables", in: cloud)
-        cloud.storage.setState(.inCloud, of: failed.id)
-        cloud.storage.scriptDownload(of: failed.id, steps: [], failingWith: .offline)
+        try takeFileAway(of: failed, in: cloud)
+        try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: failed))
         requests.request(for: failed.id, from: UUID())
         let second = cloud.open(failed, autoplayRequests: requests)
-        waitFor("the offline failure") { second.cloudPhase == .failed(.download(.offline)) }
+        waitFor("the offline failure") { second.cloudPhase == .failed(.download(.offline, savedText: .notSaved)) }
         XCTAssertFalse(requests.hasRequest(for: failed.id), "the failed book's request waited on")
         XCTAssertFalse(requests.isHolding(failed.id))
     }
@@ -1370,6 +1563,39 @@ final class ReaderCloudDownloadTests: XCTestCase {
         reader.stop()
     }
 
+    /// A synced audiobook whose package was deleted in Finder while the book is open, and is a placeholder again (B173),
+    /// downloads as its next chapter plays, and plays on. The reader once said that the file is missing and that the book
+    /// must be imported again, at each Play until it was closed and opened.
+    func testAChapterOfABookThatIsAPlaceholderAgainDownloadsBeforeItPlays() throws {
+        let cloud = try makeCloudReaders("Synced Package Gone", location: .local)
+        cloud.states.setSyncIsOn(true)
+        let book = try cloud.world.makeSilentAudioBook(title: "Ferry Timetable", trackDurations: [2, 2])
+        let reader = cloud.open(book)
+        waitForReaderToLoad(reader)
+        reader.play()
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying, "The first chapter did not play")
+        let second = URL(fileURLWithPath: try chapterFile(number: 2, of: reader))
+        let audio = try Data(contentsOf: second)
+        try FileManager.default.removeItem(at: second)
+        try StoreFetch.write(StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id, manifest: "m1", uploaded: nil, files: []
+        ), in: book.tmbDirectory)
+        cloud.storage.scriptDownload(of: book.id, steps: [], holdsOpen: true)
+
+        reader.navigateTo(chapterIndex: 1, characterOffset: 0)
+
+        waitFor("the download") { cloud.storage.downloadsStarted == [book.id] }
+        XCTAssertEqual(reader.shownDownload?.chapterNumber, 2)
+        XCTAssertNil(reader.errorAlert)
+
+        try audio.write(to: second)
+        cloud.storage.finishHeldDownload(of: book.id)
+        waitFor("the chapter to play") { reader.audioPlaybackService.isPlaying }
+        XCTAssertEqual(Self.path(try XCTUnwrap(reader.audioPlaybackService.loadedURL)), Self.path(second))
+        XCTAssertNil(reader.errorAlert)
+        reader.stop()
+    }
+
     // MARK: - The Next Chapter's File (PERF09)
 
     /// Without a working copy, the next chapter's file is named to follow the
@@ -2244,6 +2470,18 @@ final class ReaderCloudWordingTests: XCTestCase {
             ReaderCloudWording.message(for: .download(.stalled(seconds: 60)), title: "Tide Tables", provider: .googleDrive),
             BookCloudError.stalled(seconds: 60).explanation(in: .googleDrive)
         )
+    }
+
+    /// What an iPhone's reader says of a book read from its saved text (FR115).
+    func testTheNotesOfASavedTextNameTheIPhone() {
+        let notes = [MissingBookFiles.file, .undownloadedFile, .part].map {
+            SavedTextWording.note(for: $0, title: "Tide Tables", isPhone: true)
+        }
+        XCTAssertEqual(notes, [
+            "This book's file isn't on this iPhone. TextMouth is reading the text it saved.",
+            "This book's file isn't on this iPhone and couldn't be downloaded. TextMouth is reading the text it saved.",
+            "Part of Tide Tables isn't on this iPhone. TextMouth is reading the text it saved.",
+        ])
     }
 
     /// The download view draws a native progress bar, VoiceOver's

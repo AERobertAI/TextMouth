@@ -17,6 +17,7 @@ The Mac's Export dialog, its kinds, its file names, and what each format holds a
   It opens one sheet, titled "Export 12 Books", and each book goes into a folder of its own, as on the Mac.
   A folder with no books has no such command.
 - In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), check books and choose "Export 2 Books…" in Book Actions.
+  Books in the cloud count too, and the sheet says which of them must be downloaded first.
   If the books you checked change while the sheet is open, nothing is exported, and you hear that the library changed.
 - Either opens one sheet, titled "Export" and the book's title, as in "Export Moby-Dick".
 - Closing the sheet puts VoiceOver's focus back on the row or the button that opened it, or on Book Actions in the reader.
@@ -36,13 +37,14 @@ VoiceOver reads the sheet in this order:
    - A text kind's row is "Convert to", with Markdown, HTML, RTF, EPUB, BRF, and PEF.
      A transcript's is "Convert transcript to", and an audiobook's headings' is "Convert headings to", each with the Mac's choices (see [Exporting a transcript as captions](exporting-captions.md)).
    - While BRF or PEF is the choice, the braille rows follow (below).
+   - After the switches comes a line while something isn't on this iPhone: the switch of a kind that is in the cloud is dimmed, and the line names the books, in the Mac's words (see [Books in the cloud](exporting-books.md#books-in-the-cloud)).
 6. The folder row, only for Save to a Folder.
 7. While an export runs, a progress row, as in "Exporting 3 of 40 items…", whose value VoiceOver gives as a percent.
 8. What the last export did.
 
 - The first kind is on.
   VoiceOver starts on its switch unless you opened Export in Edit Mode, where the iPhone chooses where to start.
-  When the book holds nothing the iPhone exports, the sheet says "There is nothing to export."
+  When the book holds nothing the iPhone exports, the sheet says "There is nothing to export.", followed by that line when the file isn't here.
 - With Save to a Folder, Export is dimmed until a folder is chosen and a kind is on.
   Its hint is "Exports the checked items to the folder."
 - Every word is the Mac's, so the hints of each kind and format are the ones the Mac's pages list.
@@ -87,6 +89,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - Locking the screen does not cut a file off: TextMouth asks the phone for time to finish.
 - The sheet stays open at the end, where the Mac's dialog closes, so what was said can be read again.
   Cancel becomes Close, and the end is the Mac's sentence, as in "Exported 3 items to Downloads.", or "Couldn't export Moby-Dick - Text.brf: TextMouth could not translate this braille."
+  It names the pictures left out of an EPUB too (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
 - A book whose text is too large for the memory the phone has left is refused before it is converted, with the file's name and this sentence:
   "The iPhone has too little memory free to convert this book now.
   Close other apps, then export again."

@@ -4,10 +4,11 @@ import TextMouthBase
 // MARK: - The Keys a Command Names (FR22)
 
 /// The keys in force in one kind of window, by the action they run there:
-/// what a menu bar item, a context menu item, and a VoiceOver action name
-/// with their command (FR22). The shortcut manager gives them
-/// (`KeyboardShortcutManager.keys(in:)`), and gives new ones whenever a
-/// shortcut changes, so whatever names a key follows the change at once.
+/// what a menu bar item, a context menu item, a VoiceOver action, and a
+/// button's hint name with their command (FR22, FR111). The shortcut manager
+/// gives them (`KeyboardShortcutManager.keys(in:)`), and gives new ones
+/// whenever a shortcut changes, so whatever names a key follows the change
+/// at once.
 struct ShortcutKeys: Equatable, Sendable {
     /// Each action's keys, in the order Settings lists them, with no entry
     /// for an action no key runs.
@@ -17,6 +18,11 @@ struct ShortcutKeys: Equatable, Sendable {
     /// where no shortcut works.
     init(_ keysByAction: [ShortcutAction: [KeyBinding]] = [:]) {
         self.keysByAction = keysByAction.filter { !$0.value.isEmpty }
+    }
+
+    /// `action`'s keys: none for a command no key runs here.
+    func keys(for action: ShortcutAction) -> [KeyBinding] {
+        keysByAction[action] ?? []
     }
 
     /// `action`'s keys in the words the Shortcuts tab says them in, "Space
@@ -31,6 +37,15 @@ struct ShortcutKeys: Equatable, Sendable {
     func title(_ title: String, naming action: ShortcutAction?) -> String {
         guard let words = words(for: action) else { return title }
         return SentenceWording.commaJoined([title, words])
+    }
+
+    /// `hint` with `action`'s keys after it, in a sentence of their own, as
+    /// the Mac's audio editor ends its hints: "Moves the cursor back one
+    /// second. Shortcuts: J or Comma."; `hint` alone for a command no key
+    /// runs here.
+    func hint(_ hint: String, naming action: ShortcutAction?) -> String {
+        guard let keys = action.flatMap({ keysByAction[$0] }) else { return hint }
+        return SentenceWording.joined([hint, AudioEditorWording.shortcutSentence(keys)])
     }
 
     /// `action`'s key as a key equivalent, which the Mac shows in its own
@@ -78,8 +93,9 @@ extension KeyboardShortcutManager {
 
 extension EnvironmentValues {
     /// The keys in force in this window, which its context menu items
-    /// (`View.menuKey(_:in:)`) and its VoiceOver actions (`VoiceOverAction`)
-    /// name (FR22). None unless the window gives them
+    /// (`View.menuKey(_:in:)`), its VoiceOver actions (`VoiceOverAction`), and
+    /// its buttons' hints (`View.accessibilityHint(_:naming:)`) name (FR22,
+    /// FR111). None unless the window gives them
     /// (`View.namesShortcutKeys(of:in:)`), or, on the iPhone, the screen,
     /// while a hardware keyboard is connected (`View.phoneShortcuts(_:)`).
     @Entry var shortcutKeys = ShortcutKeys()
@@ -121,6 +137,33 @@ extension View {
     ///   window's (`EnvironmentValues.shortcutKeys`).
     func menuKey(_ action: ShortcutAction?, in keys: ShortcutKeys? = nil) -> some View {
         modifier(MenuItemKeys(action: action, keys: keys))
+    }
+
+    /// Hints what a button does, then names the keys that run its command,
+    /// `action`, in the window or on the screen it is in: how the iPhone's
+    /// audio editor names them (FR111). A dimmed button, whose key does
+    /// nothing now either, names none, so `disabled(_:)` goes after this,
+    /// where the button sees it.
+    func accessibilityHint(_ hint: String, naming action: ShortcutAction?) -> some View {
+        modifier(HintedKeys(hint: hint, action: action))
+    }
+}
+
+/// Ends a button's hint with its keys (`View.accessibilityHint(_:naming:)`).
+/// What surrounds the button is read here, so the hint follows a changed key
+/// though the button is not drawn again.
+private struct HintedKeys: ViewModifier {
+    /// What the button does.
+    let hint: String
+    /// The action its command is, or nil for one no key can run.
+    let action: ShortcutAction?
+    /// The keys in force around the button.
+    @Environment(\.shortcutKeys) private var keys
+    /// Whether the button can act now.
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.accessibilityHint(keys.hint(hint, naming: isEnabled ? action : nil))
     }
 }
 

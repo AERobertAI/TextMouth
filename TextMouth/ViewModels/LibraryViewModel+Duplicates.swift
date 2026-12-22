@@ -700,7 +700,9 @@ extension LibraryViewModel {
     /// `whileOpenInReader` lets the replacement go ahead with the book open
     /// in a reader (FR69): only for a book this device has yet to fetch
     /// (`Book.awaitsFirstWebLoad`), whose reader holds no file of it and
-    /// waits for this very copy.
+    /// waits for this very copy. Otherwise the iPhone closes the reader
+    /// first, now that there is a copy to put in the book's place
+    /// (`refusalOnceReaderCloses(of:)`, B192).
     ///
     /// When nothing is replaced (the book is gone or in use, it changed
     /// meanwhile, or the work failed), the new copy's package is removed
@@ -731,7 +733,7 @@ extension LibraryViewModel {
         guard let existing = bookByID(existingID) else {
             return givingUpCopy(.failure(TextEncodingWording.bookGoneRefusal))
         }
-        if let refusal = standingRefusal(of: existing) {
+        if let refusal = whileOpenInReader ? standingRefusal(of: existing) : refusalOnceReaderCloses(of: existing) {
             return givingUpCopy(.failure(refusal.sentence))
         }
         // The latest analysis reaches the row first, as before any replacement.
@@ -804,12 +806,13 @@ extension LibraryViewModel {
     /// The first part of Replace Existing, on the main actor: finds the
     /// library's copy that matches the new one now, which an earlier answer
     /// may have changed since the question arose; adds the new copy as Keep
-    /// Both does once no copy matches; and refuses while the copy is in use
-    /// (`replacementRefusal(of:)`). Analyses of the old copy waiting in the
-    /// buffer reach its row now, while the row is the old copy's. One still
-    /// on its way (on the main queue, or running) can arrive after the
-    /// replacement: it names the old package, which the new row's is not, so
-    /// it never lands there (`applyAnalysisSummaries`).
+    /// Both does once no copy matches; and refuses while the copy is in use,
+    /// its reader closed first on the iPhone, so the row the work is made
+    /// from has the place saved (`refusalOnceReaderCloses(of:)`). Analyses of
+    /// the old copy waiting in the buffer reach its row now, while the row is
+    /// the old copy's. One still on its way (on the main queue, or running)
+    /// can arrive after the replacement: it names the old package, which the
+    /// new row's is not, so it never lands there (`applyAnalysisSummaries`).
     private func startReplacing(
         with duplicate: ImportDecision.DuplicateBook,
         of decision: ImportDecision
@@ -817,7 +820,7 @@ extension LibraryViewModel {
         guard let match = duplicateMatch(for: duplicate.book) else {
             return .settled(keep(duplicate, of: decision))
         }
-        if let refusal = replacementRefusal(of: match) {
+        if let refusal = refusalOnceReaderCloses(of: match) {
             return .settled(.failure(refusal.sentence))
         }
         analysisSummaries.flush()
@@ -879,26 +882,27 @@ extension LibraryViewModel {
     }
 
     /// Why Replace Existing waits for `existing`, the library's copy of a
-    /// duplicate, or nil when it need not: the copy is open in a reader,
-    /// whose saves of places in the old text would reach the new copy under
-    /// the same ID; being transcribed or exported, work that reads the old
-    /// copy's files and would lose what it makes (`feedBookUse(of:)`, the
-    /// uses a feed download's deletion refuses); or its audio is being
-    /// edited, or saved from the audio editor. Nor does it go ahead while
-    /// another operation holds the library's storage work, as a folder edit
-    /// does while it moves packages off the main thread: the replacement
-    /// would carry nothing from a package moved meanwhile, and its record
-    /// would be written into the old package's new place (ST04 review,
-    /// finding 5). Nor while the copy's text is being read again in another
-    /// encoding, which writes into the package the replacement removes
-    /// (`readingAgainRefusal(of:)`, encodingchoice); asked last, as it ends
-    /// by itself in a moment.
+    /// duplicate, or nil when it need not: the copy is being transcribed or
+    /// exported, work that reads the old copy's files and would lose what it
+    /// makes (`feedBookWork(on:)`, the work a feed download's deletion
+    /// refuses); or its audio is being edited, or saved from the audio
+    /// editor. Nor does it go ahead while another operation holds the
+    /// library's storage work, as a folder edit does while it moves packages
+    /// off the main thread: the replacement would carry nothing from a
+    /// package moved meanwhile, and its record would be written into the old
+    /// package's new place (ST04 review, finding 5). Nor while the copy's
+    /// text is being read again in another encoding, which writes into the
+    /// package the replacement removes (`readingAgainRefusal(of:)`,
+    /// encodingchoice). Last, the copy is open in a reader, whose saves of
+    /// places in the old text would reach the new copy under the same ID:
+    /// asked last, since the iPhone closes the reader once nothing else
+    /// refuses (`refusalOnceReaderCloses(of:)`).
     func replacementRefusal(of existing: Book) -> DuplicateReplacement.Refusal? {
         if let held = StorageBoundary.shared.heldFor {
             return .storageBusy(held)
         }
-        if let use = feedBookUse(of: existing.id) {
-            return .inUse(use, title: existing.title)
+        if let work = feedBookWork(on: existing.id) {
+            return .inUse(work, title: existing.title)
         }
         if audioEditActivity.isBeingEdited(existing.id) {
             return .audioBeingEdited(title: existing.title)
@@ -906,7 +910,22 @@ extension LibraryViewModel {
         if let readingAgain = readingAgainRefusal(of: existing.id) {
             return .readingAgain(readingAgain)
         }
+        if isBookOpenNow(existing.id) {
+            return .inUse(.openInReader, title: existing.title)
+        }
         return nil
+    }
+
+    /// Why `existing` can't be replaced now, once the reader that has it open
+    /// is closed, its place saved (B192): on the iPhone, where a played book
+    /// stays open behind the Library (`readerCloser`). Whatever else refuses
+    /// leaves the reader open; the Mac closes none, so there an open book
+    /// still refuses.
+    private func refusalOnceReaderCloses(of existing: Book) -> DuplicateReplacement.Refusal? {
+        let refusal = replacementRefusal(of: existing)
+        guard case .inUse(.openInReader, _)? = refusal else { return refusal }
+        readerCloser(existing.id)
+        return replacementRefusal(of: existing)
     }
 
     /// Commits `preparation.book`, the new copy, in the place of `existing`,

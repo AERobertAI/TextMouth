@@ -5,11 +5,12 @@ import XCTest
 @testable import TextMouth
 
 /// The keys the iPhone's menus and VoiceOver actions name with their commands
-/// (FR22): only while a hardware keyboard is connected, only the keys the
-/// screen takes, each with the command it does run, and following a changed
-/// or removed shortcut at once. The keyboard is the test's own, told of by
-/// the test's own notification center, and so is each store. The menus
-/// themselves are `ShortcutKeyNamesUITests`' to read.
+/// (FR22), and its audio editor's buttons in their hints (FR111): only while a
+/// hardware keyboard is connected, only the keys the screen takes, each with
+/// the command it does run, and following a changed or removed shortcut at
+/// once. The keyboard is the test's own, told of by the test's own
+/// notification center, and so is each store. The menus themselves are
+/// `ShortcutKeyNamesUITests`' to read.
 @MainActor
 final class PhoneShortcutKeysTests: XCTestCase {
     private let commandI = KeyBinding(key: "i", command: true)
@@ -33,6 +34,23 @@ final class PhoneShortcutKeysTests: XCTestCase {
         center.post(name: .GCKeyboardDidDisconnect, object: nil)
         XCTAssertTrue(waitUntil { !keyboard.isConnected })
         XCTAssertEqual(library.namedKeys(of: manager, on: keyboard), ShortcutKeys())
+    }
+
+    /// A keyboard that goes with a key down, switched off or its battery
+    /// spent, may send no release. The key goes with it, so the next
+    /// keyboard's first press of it isn't taken for a repeat.
+    func testTheKeysHeldGoWithTheLastKeyboard() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = MagicTapWindow(windowScene: scene)
+        let center = NotificationCenter()
+        window.forgetKeysWithTheKeyboard(center: center)
+        XCTAssertTrue(window.permits(.keyboardSlash, flags: .command, at: 1))
+        XCTAssertFalse(window.permits(.keyboardSlash, flags: .command, at: 2), "The key was never released, and yet it is free")
+
+        center.post(name: .GCKeyboardDidDisconnect, object: nil)
+        XCTAssertTrue(
+            waitUntil { window.permits(.keyboardSlash, flags: .command, at: 3) }, "The key still counts as down without a keyboard"
+        )
     }
 
     /// Each screen's commands name the keys that screen takes, in the
@@ -64,6 +82,89 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertNil(words(for: .moveBookUp, on: library))
     }
 
+    /// The hint of a button of the audio editor ends with the keys its screen
+    /// takes, and follows a changed key, a removed one, and the keyboard
+    /// (FR111). A command that only the Mac has a key for says what it does
+    /// and no more: no key without Command or Control selects, marks or edits
+    /// here, and Escape is iOS's.
+    func testTheAudioEditorsHintsEndWithTheKeysItTakes() {
+        let center = NotificationCenter()
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: center)
+        let manager = makeManager("editor-hints")
+        let editor = screen(.audioEditor, PhoneShortcuts.editor)
+        let commands = PhoneAudioEditorButtons.commandLists.flatMap(\.actions)
+        /// The hint of `action`'s button now, while the button can act.
+        func hint(_ action: ShortcutAction) -> String {
+            editor.namedKeys(of: manager, on: keyboard).hint(AudioEditorWording.explanation(of: action), naming: action)
+        }
+        /// The commands whose hints name no key now, in the screen's order.
+        func withoutKeys() -> [ShortcutAction] { commands.filter { hint($0) == AudioEditorWording.explanation(of: $0) } }
+
+        let theMacsAlone: [ShortcutAction] = [
+            .editorMarkIn, .editorMarkOut, .editorSelectToPreviousPause, .editorSelectToNextPause, .editorSelectChapter,
+            .editorClearSelection, .editorAddMarker, .editorTrimToSelection, .editorInsertSilence, .editorInsertChapter,
+            .editorApplyFilter, .editorPunchIn,
+        ]
+        XCTAssertEqual(withoutKeys(), theMacsAlone)
+        XCTAssertEqual(hint(.editorPlayPause), "Plays from the cursor, or pauses. Shortcuts: Space or K.")
+        XCTAssertEqual(hint(.editorGoToTime), "Moves the cursor to a time you type. Shortcut: G.")
+        XCTAssertEqual(hint(.editorCopy), "Copies the selection for Paste. Shortcut: Command + C.")
+        XCTAssertEqual(hint(.editorCut), "Cuts the selection out, and keeps it for Paste. Shortcut: Command + X.", "Delete is the Mac's")
+
+        XCTAssertNil(manager.updateBindings(for: .editorCopy, to: [controlCommandR]))
+        XCTAssertEqual(hint(.editorCopy), "Copies the selection for Paste. Shortcut: Control + Command + R.")
+        XCTAssertNil(manager.updateBindings(for: .editorCopy, to: []))
+        XCTAssertEqual(hint(.editorCopy), "Copies the selection for Paste.")
+
+        center.post(name: .GCKeyboardDidDisconnect, object: nil)
+        XCTAssertTrue(waitUntil { !keyboard.isConnected })
+        XCTAssertEqual(withoutKeys(), commands)
+        center.post(name: .GCKeyboardDidConnect, object: nil)
+        XCTAssertTrue(waitUntil { keyboard.isConnected })
+        XCTAssertEqual(withoutKeys(), commands.filter { theMacsAlone.contains($0) || $0 == .editorCopy })
+    }
+
+    /// New Recording's first button ends its hint with the key that presses it
+    /// as it stands: Record's, then, once a take is under way, that of Pause or
+    /// Resume. Stop and Add Marker have their own (B200).
+    func testNewRecordingsButtonsNameTheKeysThatPressThem() {
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: NotificationCenter())
+        let keys = screen(.recording, PhoneShortcuts.recording).namedKeys(of: makeManager("recording"), on: keyboard)
+        let states: [(state: RecordingService.State, title: String, key: String)] = [
+            (.idle, "Record", "Command + R"), (.recording, "Pause", "Command + P"), (.paused, "Resume", "Command + P"),
+        ]
+        for (state, title, key) in states {
+            let button = PhoneRecordSheet.primary(in: state, device: "AirPods Pro", canRecord: true)
+            XCTAssertEqual(button.title, title)
+            XCTAssertEqual(keys.hint(button.hint, naming: button.action), "\(button.hint) Shortcut: \(key).", title)
+        }
+        XCTAssertEqual(keys.words(for: .recordingStop), "Command + Period")
+        XCTAssertEqual(keys.words(for: .recordingAddMarker), "Command + K")
+    }
+
+    /// Add to Library takes the Library's keys for its choices while it is
+    /// open, so each choice names its key, and the key chooses it. Add from
+    /// URL names one once the listener has given it one (B200).
+    func testAddToLibrarysChoicesNameTheKeysThatChooseThem() {
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: NotificationCenter())
+        let manager = makeManager("add-to-library")
+        let choices = AddToLibraryChoice.allCases.map(\.action)
+        var chosen: [ShortcutAction] = []
+        let sheet = PhoneAddToLibrarySheet.shortcuts(available: { true }) { chosen.append($0) }
+        /// The key each choice names now, in the sheet's order.
+        func named() -> [String?] { choices.map { sheet.namedKeys(of: manager, on: keyboard).words(for: $0) } }
+
+        let keys: [String?] = [
+            "Command + O", "Shift + Command + O", "Shift + Command + T", "Option + Command + N", "Shift + Command + F",
+        ]
+        XCTAssertEqual(named(), keys + [nil])
+        XCTAssertNil(manager.updateBindings(for: .addFromURL, to: [controlCommandR]))
+        XCTAssertEqual(named(), keys + ["Control + Command + R"])
+
+        for choice in choices { sheet.handler(choice)?() }
+        XCTAssertEqual(chosen, choices)
+    }
+
     // MARK: - Which Key Runs a Command
 
     /// On every kind of row, each key the row takes is named by the command
@@ -93,6 +194,57 @@ final class PhoneShortcutKeysTests: XCTestCase {
             for command in [.select, .export, .renameFolder, .deleteFolder, .feed(.checkFeed)] as [PhoneLibraryOffer.Action] {
                 XCTAssertNil(shortcut(for: command, in: everyKey), "\(command) on \(row)")
             }
+        }
+    }
+
+    /// A downloaded episode's row offers Delete Download in place of the
+    /// removal, and Command-Delete runs the removal there, which asks first,
+    /// as on any other book's row (B162): each command names that key. It
+    /// runs nothing in Edit Mode, where the checked books are its, and
+    /// nothing on an episode's own row, whose Delete Download names no key.
+    func testTheRemovalsKeyActsOnADownloadedEpisodesRow() {
+        let link = FeedBookLink(feedID: UUID(), itemID: "guid:1")
+        let episode = Book(title: "A map you can touch", format: .audio, filePath: "/nowhere/map.m4a", md5Hash: "map", feedLink: link)
+        let book = Book(title: "Field Notes", format: .txt, filePath: "/nowhere/notes.txt", md5Hash: "notes")
+        /// What the episode offers, downloaded: on its book's row, or on its own.
+        func itemActions(onBookRow: Bool) -> [FeedItemAction] {
+            PhoneFeedRows.offered(FeedItemAction.actions(
+                feedID: link.feedID, itemID: link.itemID, itemTitle: episode.title, state: .downloaded(bookID: episode.id),
+                isPlayed: false, isArticle: false, onBookRow: onBookRow, canMoveToLibrary: onBookRow
+            ))
+        }
+        /// The row `id`, offering `commands`.
+        func row(_ id: PhoneRowID, offering commands: [PhoneLibraryOffer.Command]) -> PhoneRowValue {
+            PhoneRowValue(id: id, label: "", title: "", detail: nil, commands: commands)
+        }
+        /// The row of `book`, with its feed item's commands.
+        func bookRow(_ book: Book, _ feedActions: [FeedItemAction] = []) -> PhoneRowValue {
+            row(.book(book.id), offering: PhoneLibraryOffer.bookCommands(
+                for: book, isInReadingList: false, moves: nil, removal: PhoneLibraryFixture.phoneRemoval, feedActions: feedActions
+            ))
+        }
+        let deleteDownload = PhoneLibraryOffer.Action.feedItem(.deleteDownload)
+        let ownCommands = itemActions(onBookRow: false).map { PhoneLibraryOffer.Command($0) }
+        // Each row, the command it offers to remove what is there, and whether the key does it.
+        let rows: [(row: PhoneRowValue, command: PhoneLibraryOffer.Action, hasKey: Bool)] = [
+            (bookRow(episode, itemActions(onBookRow: true)), deleteDownload, true),
+            (bookRow(book), .remove, true),
+            (row(.feedItem(feedID: link.feedID, itemID: link.itemID), offering: ownCommands), deleteDownload, false),
+        ]
+        let keys = ShortcutKeys([.removeFromLibrary: [KeyBinding(key: "delete", command: true)]])
+        for (row, command, hasKey) in rows {
+            let removals = row.commands.map(\.action).filter { [.remove, deleteDownload].contains($0) }
+            XCTAssertEqual(removals, [command], "what \(row.id) offers")
+            /// What the key runs on the row.
+            func run(editing: Bool) -> PhoneLibraryOffer.Action? {
+                PhoneShortcuts.rowCommand(.removeFromLibrary, on: row, editing: editing, feedInFolder: { _ in nil })
+            }
+            XCTAssertEqual(run(editing: false), hasKey ? .remove : nil, "Command-Delete on \(row.id)")
+            XCTAssertNil(run(editing: true), "Command-Delete on \(row.id) in Edit Mode")
+            XCTAssertEqual(
+                PhoneShortcuts.shortcut(for: command, on: row.id, in: keys, feedInFolder: { _ in nil }), hasKey ? .removeFromLibrary : nil,
+                "the key \(command) names on \(row.id)"
+            )
         }
     }
 
@@ -147,6 +299,46 @@ final class PhoneShortcutKeysTests: XCTestCase {
         assertNames(["Where Am I? Full Summary", "Copy Reading Position"], "Without a keyboard")
     }
 
+    /// Command-Slash lists the shortcuts again once their list has left the
+    /// screen. One pressed while the list still closes is lost, as every key
+    /// is while a screen comes or goes, and must not cost the next (B168).
+    func testCommandSlashListsTheShortcutsAgainOnceTheListHasGone() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let former = scene.keyWindow
+        let window = MagicTapWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Color.clear.phoneShortcuts(screen(.library, [])))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            former?.makeKey()
+        }
+        /// What decides whether a screen takes keys, for a failure's words.
+        func state() -> String {
+            let isActive = scene.activationState == .foregroundActive
+            return "scene active \(isActive), key window \(window.isKeyWindow), in front \(String(describing: window.frontController))"
+        }
+        XCTAssertTrue(
+            waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The screen took no keys at first: \(state())"
+        )
+        let library = try XCTUnwrap(window.shortcutHosts.anyObject)
+
+        /// The way out of the list, once the list has come to rest in front.
+        func wayOut() -> PhoneSheetEscapeHost? {
+            guard let front = window.frontController?.viewIfLoaded,
+                  let host = firstView(PhoneSheetEscapeHost.self, in: front), host.belongsToFrontScreen else { return nil }
+            return host
+        }
+        XCTAssertTrue(library.press(PhoneShortcuts.help, at: 1))
+        XCTAssertTrue(waitUntil(within: 20) { wayOut() != nil }, "Command-Slash listed nothing")
+
+        // Closed as its own Close button does it. No run-loop turn passes before the next press.
+        try XCTUnwrap(wayOut()?.action)()
+        XCTAssertFalse(library.press(PhoneShortcuts.help, at: 2), "The list was still on the screen")
+        XCTAssertTrue(waitUntil(within: 20) { library.acceptsKeys }, "The screen takes no keys after its list: \(state())")
+        XCTAssertTrue(library.press(PhoneShortcuts.help, at: 3))
+        XCTAssertTrue(waitUntil(within: 20) { wayOut() != nil }, "The second Command-Slash listed nothing")
+    }
+
     // MARK: - Helpers
 
     /// A screen of `kind` that takes `actions`, in front, each doing nothing.
@@ -162,10 +354,19 @@ final class PhoneShortcutKeysTests: XCTestCase {
         )
     }
 
-    /// Runs the main run loop until `condition` holds, for at most 5 seconds;
-    /// returns whether it came to hold.
-    private func waitUntil(_ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(5)
+    /// The first view of `type` at or under `root`, or nil.
+    private func firstView<Found: UIView>(_ type: Found.Type, in root: UIView) -> Found? {
+        if let found = root as? Found { return found }
+        for view in root.subviews {
+            if let found = firstView(type, in: view) { return found }
+        }
+        return nil
+    }
+
+    /// Runs the main run loop until `condition` holds, for at most `limit`
+    /// seconds; returns whether it came to hold.
+    private func waitUntil(within limit: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(limit)
         while !condition() {
             guard Date() < deadline else { return false }
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))

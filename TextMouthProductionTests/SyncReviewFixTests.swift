@@ -42,6 +42,34 @@ final class SyncReviewFixTests: XCTestCase {
         XCTAssertEqual(Array(SyncMerge.changes(from: baseline, to: now, atLaunch: false).keys), [.book(book.id, .position)])
     }
 
+    /// A place and a bookmark with their words, numbered anew because the book's text changed, are no changes: each
+    /// device numbers them in its own version of the text (B197). Read on and renamed, they are, wherever they are.
+    func testPlacesNumberedAnewInAnotherTextAreNotChanges() {
+        let words = TextAnchor(before: "words before", after: "words after", fraction: 0.5)
+        var place = ReadingPosition(chapterIndex: 2, characterOffset: 10, anchor: words)
+        place.lastUpdated = Date(timeIntervalSince1970: 500)
+        var bookmark = Bookmark(number: 1, chapterIndex: 1, characterOffset: 4, label: "x", anchor: words)
+        var book = Fixtures.book()
+        book.readingPosition = place
+        book.bookmarks = [bookmark]
+        let baseline = SyncProjection.of(Fixtures.library(books: [book]), contents: [:])
+        /// The changes once the book's place and bookmark are as they are now.
+        func changes() -> Set<SyncKey> {
+            book.readingPosition = place
+            book.bookmarks = [bookmark]
+            let now = SyncProjection.of(Fixtures.library(books: [book]), contents: [:])
+            return Set(SyncMerge.changes(from: baseline, to: now, atLaunch: false).keys)
+        }
+
+        place.chapterIndex = 3
+        place.characterOffset = 77
+        bookmark.characterOffset = 5
+        XCTAssertEqual(changes(), [])
+        place.lastUpdated = Date(timeIntervalSince1970: 501)
+        bookmark.label = "y"
+        XCTAssertEqual(changes(), [.book(book.id, .position), .bookmark(book: book.id, id: bookmark.id)])
+    }
+
     /// A bookmark or a skipped heading given new words is no change.
     func testBookmarkAndSkipGivenAnchorsAreNotChanges() {
         var book = Fixtures.book()
@@ -70,6 +98,11 @@ final class SyncReviewFixTests: XCTestCase {
         theirs.characterOffset = 77
         let moved = apply([Fixtures.entry(.book(book.id, .position), SyncValueCoding.json(theirs), wall: 5)], to: Fixtures.library(books: [book]))
         XCTAssertEqual(moved.library.books.first?.readingPosition?.characterOffset, 77)
+        // With words, the numbers are those of another version of the text, and this device keeps its own (B197).
+        theirs.anchor = TextAnchor(before: "theirs", after: "theirs", fraction: 0.5)
+        let numbered = apply([Fixtures.entry(.book(book.id, .position), SyncValueCoding.json(theirs), wall: 5)], to: Fixtures.library(books: [book]))
+        XCTAssertEqual(numbered.library.books.first?.readingPosition, place)
+        XCTAssertTrue(numbered.appliedKeys.contains(.book(book.id, .position)))
     }
 
     // MARK: - Item 1: revival

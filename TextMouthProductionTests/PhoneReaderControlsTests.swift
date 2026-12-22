@@ -450,17 +450,19 @@ final class PhoneReaderControlsTests: XCTestCase {
     }
 
     /// Each action on the Actions rotor knows the command whose keys do the
-    /// same, which it is named with (FR22); those no key runs have none.
+    /// same, which it is named with (FR22); those no key runs have none, nor
+    /// has a command of the audio editor's that can't act now (FR111).
     func testEachActionKnowsTheCommandWhoseKeysItNames() {
         let actions: [PhoneControlAction] = [
             .whereAmIFullSummary, .copyReadingPosition, .spokenInfo(.brief), .spokenInfo(.full), .resetSleepTimer,
-            .editor(.editorCut, title: "Cut"),
+            .editor(.editorCut, title: "Cut", canAct: true),
         ]
         XCTAssertEqual(actions.map(\.shortcut), [
             .whereAmIFull, .copyReadingPosition, .speakInfo, .speakFullInfo, .restartSleepTimer, .editorCut,
         ])
         for action in [
             .cancelSleepTimer, .secondSkip(forward: true, unit: .seconds30), .chooseStep(forward: true, unit: .seconds30),
+            .editor(.editorCut, title: "Cut", canAct: false),
         ] as [PhoneControlAction] {
             XCTAssertNil(action.shortcut, action.name)
         }

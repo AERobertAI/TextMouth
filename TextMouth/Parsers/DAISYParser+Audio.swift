@@ -459,9 +459,6 @@ package enum DAISYAudioConverter {
             toDirectory: audioDir
         )
 
-        // Also copy any remaining audio files not yet copied
-        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
-
         return DAISYAudioConversion(
             manifest: AudioManifest(
                 title: opfResult.title.isEmpty ? nil : opfResult.title,
@@ -512,9 +509,6 @@ package enum DAISYAudioConverter {
             toDirectory: audioDir
         )
 
-        // Copy remaining audio files
-        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
-
         return DAISYAudioConversion(
             manifest: AudioManifest(
                 title: nccResult.title.isEmpty ? nil : nccResult.title,
@@ -531,7 +525,7 @@ package enum DAISYAudioConverter {
     /// with every clip it plays up to the next heading in playback order
     /// (see `DAISYPlaybackSequence`). Each clip's audio file is copied into
     /// `audioDir` once, under its own name, or a numbered one when another
-    /// file had that name.
+    /// file had that name. The book's other audio files are copied after them.
     ///
     /// A heading that starts where a later one in the navigation starts,
     /// such as a part's heading followed at once by its first chapter's,
@@ -547,7 +541,8 @@ package enum DAISYAudioConverter {
     ///   read, such as a DAISY 3 spine. Used when it names every SMIL file
     ///   a heading starts in, so files no heading names play in their place;
     ///   otherwise, or when empty, the headings' own order is used.
-    /// - Throws: `DAISYParserError.malformedXML` for a damaged SMIL file.
+    /// - Throws: `DAISYParserError.malformedXML` naming a damaged SMIL file, or
+    ///   an audio file that a section plays and the book lacks (B189).
     package static func sectionSegments(
         for references: [DAISYNavigationReference],
         readingOrder: [String],
@@ -667,6 +662,17 @@ package enum DAISYAudioConverter {
                 segments.append(segment)
             }
         }
+
+        // A track that isn't where the book says may still be found here by its
+        // name, so only now is it known which the book lacks. The first of them
+        // in the order of their paths is named, the same at every import.
+        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
+        let missing = copiedAudioFileNamesByPath.filter { _, name in
+            !FileManager.default.fileExists(atPath: audioDir.appendingPathComponent(name).path)
+        }
+        if let path = missing.keys.min() {
+            throw DAISYParserError.malformedXML(file: path, reason: PackageDamage.missingFile)
+        }
         return segments
     }
 
@@ -771,11 +777,9 @@ package enum DAISYAudioConverter {
     /// Copies the audio file at `path` to `destination`, unless a file is
     /// there already. A track that isn't at `path` is passed over here, since
     /// `copyRemainingAudioFiles` may still find a file of its name in another
-    /// folder. When there is none, the manifest names a file the book lacks,
-    /// and the import refuses the book as it reads it back
-    /// (`AudioParseError.invalidSegment`, which names no file). Anything else
-    /// that keeps a track from being copied, whether a heading plays it or
-    /// not, stops the conversion here and is told as what it is: a damaged
+    /// folder; `sectionSegments` then refuses a book that lacks it. Anything
+    /// else that keeps a track from being copied, whether a heading plays it
+    /// or not, stops the conversion here and is told as what it is: a damaged
     /// track (B86), Cancel, or a full disk (B78).
     private static func copyIfNeeded(
         _ path: String, from provider: DAISYFileProvider, to destination: URL, fileManager: FileManager
@@ -784,8 +788,8 @@ package enum DAISYAudioConverter {
         try ImportCancellation.throwIfCancelled()
         do {
             try provider.copyFile(at: path, to: destination)
-        } catch DAISYParserError.missingContent(let detail) {
-            print("Warning: Failed to copy audio file \(path): \(detail)")
+        } catch DAISYParserError.missingContent {
+            // Looked for once more when every file is copied.
         }
     }
 

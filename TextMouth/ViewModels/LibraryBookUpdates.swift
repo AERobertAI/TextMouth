@@ -12,6 +12,9 @@ enum LibraryBookEvent {
     /// The move announced by `packageWillMove` is over, whether the package
     /// moved or was put back. Any update the move made arrived before this.
     case packageMoveEnded(bookID: UUID)
+    /// The book's package, which was gone, is a placeholder again (B173): the
+    /// book can be downloaded. A reader that could not load it loads it now.
+    case packageCameBack(bookID: UUID)
     /// The book's text was replaced by an edit the user made in their own
     /// editor (FR05): readers show `content`, the edited text, parsed and
     /// indexed, near where they were reading. The row's new analysis
@@ -41,7 +44,7 @@ enum LibraryBookEvent {
     /// The book the event is about.
     var bookID: UUID {
         switch self {
-        case .packageWillMove(let bookID), .packageMoveEnded(let bookID), .textReplaced(let bookID, _, _),
+        case .packageWillMove(let bookID), .packageMoveEnded(let bookID), .packageCameBack(let bookID), .textReplaced(let bookID, _, _),
              .transcriptReplaced(let bookID, _), .tracksRearranged(let bookID, _), .ownPlaybackRemoved(let bookID):
             return bookID
         case .updated(let update):
@@ -267,6 +270,15 @@ final class LibraryBookUpdates {
                     events.send(.packageMoveEnded(bookID: bookID))
                 }
             }
+        }
+    }
+
+    /// Tells the readers of each watched book in `bookIDs` that its package,
+    /// which was gone, is a placeholder again (B173). Call it after the
+    /// library holds the books' new rows.
+    func packagesCameBack(_ bookIDs: some Sequence<UUID>) {
+        for bookID in bookIDs where watches[bookID] != nil {
+            events.send(.packageCameBack(bookID: bookID))
         }
     }
 

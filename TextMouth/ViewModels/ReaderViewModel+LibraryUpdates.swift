@@ -43,6 +43,8 @@ extension ReaderViewModel {
         case .packageMoveEnded:
             resumeAudioAfterPackageMove()
             loadAfterPackageMove()
+        case .packageCameBack:
+            loadReturnedPackage()
         case .textReplaced(_, let content, let movedPlaces):
             showEditedText(content, movedPlaces: movedPlaces)
         case .transcriptReplaced(_, let text):
@@ -343,6 +345,20 @@ extension ReaderViewModel {
         guard loadWaitsForPackageMove else { return }
         loadWaitsForPackageMove = false
         loadContent()
+    }
+
+    /// The book's package, which was gone, is a placeholder again (B173). A
+    /// reader that could not load the book loads it now, which downloads it,
+    /// as opening it would; a load under way does so once it has failed
+    /// (`loadAgainAfterMove(ofFilesReadAt:)`). A reader that has the book
+    /// goes on reading what it has.
+    private func loadReturnedPackage() {
+        if isLoading {
+            loadMetPackageMove = true
+        } else if content == nil, errorMessage != nil {
+            errorMessage = nil
+            loadContent()
+        }
     }
 
     /// Shows the book's metadata as the library now has it wherever the

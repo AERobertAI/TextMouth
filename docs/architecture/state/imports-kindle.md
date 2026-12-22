@@ -1,5 +1,5 @@
-# Imports: Kindle books
-<!-- id: imports-kindle-books; keys: Kindle, Amazon, AZW, KFX, MOBI, KF8, e-book, DRM; src: -->
+# Imports: Kindle books and FictionBook
+<!-- id: imports-kindle-books; keys: Kindle, AZW, KFX, MOBI, KF8, FictionBook, e-book, DRM; src: -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
@@ -224,3 +224,22 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 
 - Limits, besides DocumentByteLimit for the file and the declared text: 10,000 EXTH records, 100,000 index entries, 32 string records, 64 tags, HUFF tables of at most 256 records and 2^20 entries with an entry coded at most 8 levels deep, and 500,000 filepos targets, past which no anchor is put.
 - MOBIText, MOBIIndex, MOBIHuffman, and KF8Layout follow foliate-js's mobi.js (MIT) closely; its licence ships in the app (see [Third-party code](../../developer/third-party-code.md)).
+
+## FictionBook
+<!-- id: fictionbook; keys: FMT26, .fb2, FictionBookParser, com.textmouth.fb2, PreparedBook, encoding declaration, notes, sections; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Web/WebContentType.swift, TextMouthModuleTests/FictionBookReaderTests.swift, TextMouthProductionTests/FictionBookImportTests.swift -->
+
+- The format: `BookFormat.fictionBook` (FMT26), extension fb2, a type the app imports as `com.textmouth.fb2`.
+  A `.fb2.zip` is an archive of one book, opened as every archive of books is.
+  TextMouth 0.2.1 to 0.6.10 opens a library that holds one without it.
+- `FictionBookContentReader`, written from the schema (FictionBook 2.21), reads the XML in one pass into HTML sections.
+  `MOBIParser.preparedBook` makes chapters of them, as of a Kindle book's parts, so the direct reader and the text cache read one `PreparedBook` (its `content`).
+- Elements are matched by their local names, whatever the prefix.
+  An element it doesn't know is a block, so its words never run into others.
+- The first `body` is the book, and each later one, which the schema keeps for notes, is a chapter at the end; one without a name or a title is divided by its sections' titles.
+  A section without a title continues the chapter before it, unless no section of the book has one.
+- What marks a note is left out: a link of the type `note` whose words are a mark, and a link inside the book in brackets.
+- The series has no place in the library, so the first chapter names it below the title.
+- `withoutOutdatedDeclaration` blanks an XML declaration that names another encoding when the bytes are valid UTF-8 with letters past ASCII, since a converted book may keep its old one.
+- A damaged, unsafe, or too deeply nested file (`PortableXMLDocument.maximumDepth`) is `EPUBParserError.damagedFile` or `.unsafeFile`, naming the book's file.
+- The metadata read keeps the publisher, year, ISBN, language, and identifier as an EPUB's are (`EPUBMetadata`), and stops where the text begins.
+- Servers agree on no MIME type, so `WebContentType` takes any type that says FB2, but not FictionBook 3.

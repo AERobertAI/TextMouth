@@ -542,6 +542,8 @@ extension FeedItemPackage {
             try staging.publish()
             return
         }
+        // As `publish()` does, since the kept package goes next (B174).
+        try SavedFile.flushAllToDisk(at: staging.directory)
         guard let failure = swap(staging.directory, kept) else { return }
         DiagnosticLog.event(
             .feeds,

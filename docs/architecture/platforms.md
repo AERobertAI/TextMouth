@@ -57,7 +57,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
     The script stops if the Mac's plist already holds any of those keys.
-  - It adds the WebVTT and SubRip types Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27; the script says why).
+  - It adds the WebVTT type that Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27), which macOS declares itself; the Mac's plist declares SubRip, TTML, and LRC.
   - project.yml leaves out `INFOPLIST_KEY_UIApplicationSceneManifest_Generation`, because Xcode's generated manifest would allow several scenes.
     The iOS plist holds no key that an `INFOPLIST_KEY_` setting in project.yml also sets (`INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace` and `INFOPLIST_KEY_UILaunchScreen_Generation`), since Apple does not say which would win.
     The app's display name, "TextMouth", comes from this plist, which takes it from the Mac's.
@@ -77,7 +77,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     On the Mac each is the AppKit expression the code used before (`NSApp.keyWindow`).
     On iOS there is no key or main window to name yet, so those two answer nil, and "active" means in the foreground;
   - `PlatformControlStyles` gives `checkboxToggleStyle()` (a checkbox on the Mac, a switch on iOS) and `radioGroupPickerStyle()` (a radio group on the Mac, an inline list on iOS).
-    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices.
+    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices and starts VoiceOver on the current one (FR109).
     iOS's own pop-up menu doesn't give VoiceOver's focus back when it closes; the row takes it back.
     A tap stores the choice at once, so a sheet that closes in the same moment can't lose it.
     Only a choice that asks something first (`asksForConfirmation`) waits until the list is gone.
@@ -128,7 +128,7 @@ Each of the four closures is a one-line default or argument made into a closure 
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
     The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordOlderThanSix`, DR36).
-    Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, and KFX (see [Imports](state/imports.md)).
+    Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, KFX, and FictionBook (see [Imports](state/imports.md)).
   - Editing in another app: BookTextEditor and BookManifestEditor open the file in [the iPhone's own editor](state/text-caches-rereads-edits.md#the-iphones-editor).
   - Windows and keys:
     - WindowAccessor reports no window;
@@ -293,7 +293,7 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
 <!-- id: phone-crash-guard; keys: openingBookID, reopen, relaunch, crash on load, lock-screen Play, UserDefaults; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneLifeCycle+Reopening.swift, TextMouth/Phone/PhoneAppWording.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouthProductionTests/PhoneSessionTests.swift, TextMouthProductionTests/PhoneLifeCycleReopeningTests.swift -->
 
 - `PhoneSession.openingBookKey` (`phone.openingBookID`) is a preference.
-  It is written before a reader is made and removed once the reader's load ends.
+  It is written before a reader is made and removed once the reader's load ends, or its download fails or is cancelled.
   If it is still there at launch, the app ended while opening that book.
 - The session reads and clears it in its initializer, which runs at launch, before any reader exists.
   - It keeps what it read in `openingBookAtLastEnd`.

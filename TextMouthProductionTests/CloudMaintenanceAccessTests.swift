@@ -162,6 +162,35 @@ final class CloudMaintenanceAccessTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// A file only the sync folder has counts as in the cloud, though
+    /// nothing in the package stands for it (FR115): the book's own after
+    /// Remove Download, any other of its files, and the page of a book still
+    /// to be fetched from the web. Nothing else that is missing does.
+    func testFileInCloudFindsWhatTheSyncStillHasToFetch() throws {
+        let access = MaintenanceFileAccess.live
+        let freed = try commitCache(of: makePackagedBook(title: "Freed"))
+        let bytes = try Data(contentsOf: freed.bookFileURL)
+        try freed.freeDownload()
+        assertSameItem(access.fileInCloud(of: freed, reading: .content), freed.bookFileURL)
+        XCTAssertNil(access.fileInCloud(of: freed, reading: [.record, .textCache]), "its text and its record are here")
+        try bytes.write(to: freed.bookFileURL)
+        XCTAssertNil(access.fileInCloud(of: freed, reading: .all), "someone put the file back")
+
+        let partly = try makePackagedBook(title: "Partly")
+        try partly.writeSyncPointer(away: ["part2.xml", TextMouthPaths.transcriptFileName], here: ["source.md"])
+        assertSameItem(
+            access.fileInCloud(of: partly, reading: .content), partly.tmbDirectory.appendingPathComponent("part2.xml")
+        )
+        try partly.writeSyncPointer(away: [TextMouthPaths.transcriptFileName], here: ["source.md"])
+        XCTAssertNil(access.fileInCloud(of: partly, reading: .content), "a transcript isn't the book's own")
+
+        let deleted = try makePackagedBook(title: "Deleted")
+        try FileManager.default.removeItem(at: deleted.bookFileURL)
+        XCTAssertNil(access.fileInCloud(of: deleted, reading: .content), "no sync has it")
+        try Data().write(to: deleted.tmbDirectory.appendingPathComponent(SyncPlaceholder.webMarkerName))
+        assertSameItem(access.fileInCloud(of: deleted, reading: .content), deleted.bookFileURL)
+    }
+
     /// Every track of an audiobook kept as a folder counts as its content,
     /// while hidden items and the text-to-speech cache never do.
     func testFileInCloudLooksInsideFoldersOfContentOnly() throws {

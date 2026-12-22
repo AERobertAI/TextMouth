@@ -253,6 +253,34 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertFalse(row.commands.contains { $0.action == .feedItem(.showInFinder) })
     }
 
+    /// The removal's key on a downloaded episode's row, once its question is answered, deletes the download and leaves
+    /// focus on the episode's own row, which takes the book's place (B162). At the Reading List, where the row offers the
+    /// removal itself and the episode's own row isn't listed, it asks for no focus.
+    func testTheRemovalsKeyLeavesFocusOnTheEpisodesOwnRow() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedRowsKey")
+        let (feed, books) = try await feedWithDownloads(episodes: 2, downloading: 1, in: world)
+        let book = try XCTUnwrap(books.first)
+        world.library.addToReadingList([book.id])
+        let rows = PhoneLibraryFixture.rows(of: world.library, at: LibraryLocation(category: .readingList, folderPath: ""))
+        /// The focus the key asks for from the list as it stands.
+        func focusAsked() -> PhoneFeedFocusRequest? {
+            rows.row(.book(book.id)).flatMap { PhoneFeedFocusRequest.following(removalOf: book, from: $0, among: rows.rowIDs) }
+        }
+        XCTAssertEqual(rows.row(.book(book.id))?.commands.contains { $0.action == .remove }, true, "the Reading List's row")
+        XCTAssertNil(focusAsked())
+
+        let folderPath = try XCTUnwrap(world.library.feedFolderPath(forFolderID: feed.folderID))
+        rows.show(LibraryLocation(category: .folders, folderPath: folderPath))
+        let asked = try XCTUnwrap(focusAsked(), "the feed's folder lists \(rows.rowIDs)")
+        XCTAssertNotNil(world.library.removeBooksAndDelete([book]), world.library.errorMessage ?? "")
+        rows.rebuild()
+
+        let ownRow = PhoneRowID.feedItem(feedID: feed.id, itemID: "guid:ep-1")
+        XCTAssertEqual(asked.resolution(in: rows.rowIDs), .focus(ownRow))
+        let label = rows.row(ownRow)?.label ?? "no row"
+        XCTAssertTrue(label.hasPrefix("Episode 1, Not Downloaded"), label)
+    }
+
     /// A book the listener put in a feed's folder, which came from no item, is listed under the Mac's "Books" heading
     /// after the items, as its row always reads.
     func testABookOfNoItemIsListedAfterTheItems() async throws {

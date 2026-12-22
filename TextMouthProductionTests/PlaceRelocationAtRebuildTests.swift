@@ -535,10 +535,9 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
 
     /// Another Mac wrote a newer position into the book's record (not into
     /// this Mac's row) before the batch moved the places: the record refuses
-    /// the position's move, and the row must refuse it too. A moved position
-    /// is dated at the move, so a row that took it would look newer than the
-    /// other Mac's save, and the next launch would keep the stale place. The
-    /// bookmark and the skipped heading, which the record took, move in both.
+    /// the position's move, and the row must refuse it too, so that it holds
+    /// no move its record doesn't. The bookmark and the skipped heading, which
+    /// the record took, move in both.
     @MainActor
     func testAMoveNeverWinsOverANewerPositionFromAnotherMac() async throws {
         let fixture = try makeBookInAnOlderText(title: "Newer \(UUID().uuidString)")

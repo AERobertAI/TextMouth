@@ -335,10 +335,12 @@ struct StoreRemoval: Sendable {
     }
 
     /// Each file here that would go is the manifest's file at its path: the same size and the same SHA-256, so the
-    /// blob proven below is exactly what leaves this device. Anything else is a change not backed up.
+    /// blob proven below is exactly what leaves this device. Or it holds nothing, though the manifest's does: a power cut
+    /// left it so, and a download brings the book back (B174). Anything else is a change not backed up.
     private static func requireFilesHereAreTheStores(_ files: [OwnFile], manifest: StoreManifest) throws {
         let byPath = Dictionary(manifest.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         for file in files {
+            if let entry = byPath[file.path], StoreBackup.isEmptied(file.url, size: entry.size) { continue }
             guard let entry = byPath[file.path], entry.size == file.size,
                   !PackageFileNames.isKeptCopy(file.path) || entry.reservedContent,
                   (try? FileDigest.sha256(of: file.url)) == entry.sha256 else { throw SyncRemovalRefusal.changedHere(file.path) }

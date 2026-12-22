@@ -16,32 +16,8 @@ import XCTest
 /// (`requireSound`); the file is silent, but the simulator plays through the
 /// Mac's speakers. No test records: Punch In is read, never pressed.
 final class AudioEditorUITests: TextMouthUITestCase {
-    /// The audiobook's title, its file's name without the extension.
-    private static let title = "Harbour Survey"
     /// The editor's title: the Mac's window title.
-    private static let editorTitle = "Edit Audio: Harbour Survey"
-
-    /// Launches with a silent audiobook of `seconds` seconds sent to the app, leaves the reader it opens in for the
-    /// Library, and opens the editor from the row's Edit Audio…, waiting for its time display. `environment` is added
-    /// to the launch's.
-    private func launchIntoTheEditor(seconds: Int = 6, environment: [String: String] = [:]) throws -> XCUIApplication {
-        let book = try writeSilentWAV(named: "\(Self.title).wav", seconds: seconds)
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: environment)
-        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.title)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
-
-        // Held down, the row offers its commands, and Edit Audio… is one of them.
-        row.press(forDuration: 1.5)
-        let command = app.buttons["Edit Audio…"]
-        XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The row's menu has no Edit Audio…:\n\(app.debugDescription)")
-        command.tap()
-        XCTAssertTrue(
-            app.buttons["Position"].waitForExistence(timeout: Self.patience),
-            "The editor never opened:\n\(app.debugDescription)"
-        )
-        return app
-    }
+    private static let editorTitle = "Edit Audio: \(TextMouthUITestCase.audiobookTitle)"
 
     /// Waits for the time display to read `value`.
     private func waitForPosition(_ value: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
@@ -58,8 +34,11 @@ final class AudioEditorUITests: TextMouthUITestCase {
     /// The editor reads its title, Close, the time display with the cursor's time in words, the step, the status
     /// line, then the Mac's commands under the Mac's four headings, Punch In among them (never pressed here: no test
     /// records); it passes the audit; and Close, with nothing edited, returns to the Library at once.
+    ///
+    /// A hardware keyboard is taken to be connected, so the buttons' hints name their keys (FR111). XCUITest can't read a
+    /// hint, but it reads that no name and no value has a key in it.
     func testTheEditorHasItsOrderAndCloses() throws {
-        let app = try launchIntoTheEditor()
+        let app = try launchIntoTheEditor(environment: ShortcutKeyNamesUITests.keyboard)
 
         let elements = try elementsOfSheet(titled: Self.editorTitle, in: app)
         assertOrder([
@@ -69,6 +48,10 @@ final class AudioEditorUITests: TextMouthUITestCase {
             "Edit", "Undo", "Redo", "Cut", "Copy", "Paste", "Insert Silence…", "Apply Filter…", "Punch In",
             "Save and Export", "Save", "Export…",
         ], in: elements)
+        let keyed = elements.filter { element in
+            [" + ", "hortcut"].contains { "\(element.label) \(element.value ?? "")".contains($0) }
+        }
+        XCTAssertTrue(keyed.isEmpty, "A key outside a hint: \(Self.describe(keyed))")
         let position = try XCTUnwrap(elements.first { $0.label == "Position" })
         XCTAssertEqual(position.value, "0 seconds of 6 seconds")
         XCTAssertEqual(elements.first { $0.label == "Step" }?.value, "1 second")
@@ -129,7 +112,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
     /// the book's reader and opens the same editor as the row's command; Close, with nothing edited, returns to the
     /// Library, where the reader's screen is gone and nothing plays. Nothing here plays: Play is never pressed.
     func testEditAudioInTheReadersBookActionsOpensTheEditor() throws {
-        let book = try writeSilentWAV(named: "\(Self.title).wav", seconds: 6)
+        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 6)
         let app = try launchIntoTheReader(sendingBookAt: book)
 
         let command = app.buttons["Edit Audio…"]
@@ -154,7 +137,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         )
         XCTAssertFalse(app.buttons["Position"].exists)
         XCTAssertFalse(app.buttons["Book Actions"].exists, "The reader's screen is still there, with its book closed:\n\(app.debugDescription)")
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.title)).firstMatch
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.audiobookTitle)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook after the editor:\n\(app.debugDescription)")
     }
 
@@ -201,7 +184,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(discard.waitForExistence(timeout: Self.patience), "Close did not ask about the unsaved edits:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Save"].exists)
         XCTAssertTrue(app.buttons["Cancel"].exists)
-        XCTAssertTrue(app.staticTexts["Save the edits to “\(Self.title)”?"].exists, "The question is not the Mac's:\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Save the edits to “\(Self.audiobookTitle)”?"].exists, "The question is not the Mac's:\n\(app.debugDescription)")
         discard.tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Discard did not return to the Library:\n\(app.debugDescription)")
     }
@@ -288,8 +271,8 @@ final class AudioEditorUITests: TextMouthUITestCase {
 
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
         XCTAssertEqual(files.count, 3)
-        XCTAssertTrue(files.allSatisfy { $0.hasPrefix(Self.title) }, "\(files)")
-        XCTAssertTrue(files.contains { $0.hasPrefix("\(Self.title) 2.") }, "The second export was not numbered: \(files)")
+        XCTAssertTrue(files.allSatisfy { $0.hasPrefix(Self.audiobookTitle) }, "\(files)")
+        XCTAssertTrue(files.contains { $0.hasPrefix("\(Self.audiobookTitle) 2.") }, "The second export was not numbered: \(files)")
         // The renderer can create a file before it finishes writing it.
         let wave = try XCTUnwrap(files.first { $0.hasSuffix(".wav") }, "No WAV export in \(files)")
         try waitForValue("Exported “\(wave)”.", of: app.descendants(matching: .any)["Last message"], in: app)
@@ -299,5 +282,34 @@ final class AudioEditorUITests: TextMouthUITestCase {
         let header = try XCTUnwrap(file.read(upToCount: 12))
         XCTAssertEqual(Data(header.prefix(4)), Data("RIFF".utf8))
         XCTAssertEqual(Data(header.suffix(4)), Data("WAVE".utf8))
+    }
+}
+
+// MARK: - Into the Editor
+
+extension TextMouthUITestCase {
+    /// The title of the silent audiobook the editor is opened with, its file's name without the extension.
+    static let audiobookTitle = "Harbour Survey"
+
+    /// Launches with a silent audiobook of `seconds` seconds sent to the app, leaves the reader it opens in for the
+    /// Library, and opens the editor from the row's Edit Audio…, waiting for its time display. `environment` is added
+    /// to the launch's.
+    func launchIntoTheEditor(seconds: Int = 6, environment: [String: String] = [:]) throws -> XCUIApplication {
+        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: seconds)
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: environment)
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.audiobookTitle)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
+
+        // Held down, the row offers its commands, and Edit Audio… is one of them.
+        row.press(forDuration: 1.5)
+        let command = app.buttons["Edit Audio…"]
+        XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The row's menu has no Edit Audio…:\n\(app.debugDescription)")
+        command.tap()
+        XCTAssertTrue(
+            app.buttons["Position"].waitForExistence(timeout: Self.patience),
+            "The editor never opened:\n\(app.debugDescription)"
+        )
+        return app
     }
 }

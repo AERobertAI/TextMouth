@@ -78,19 +78,23 @@ VoiceOver reads Export's hint as "Exports the checked items to the folder." and 
 The file being made is not kept."
 A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; it counts finished files, so it does not move while one long book is converted.
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
+[Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
 
 ## Books in the cloud
-<!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
 
 Nothing is downloaded.
-In a library in the cloud, a kind whose files are only in the cloud says "in the cloud" and can't be checked, and the books it leaves out are named, as in "Moby-Dick isn't downloaded.
+A kind whose files are only in the cloud, in a library in the cloud or a synced one, says "in the cloud" and can't be checked, and the books it leaves out are named, as in "Moby-Dick isn't downloaded.
 Download it first: select it in the library, then choose Download Now."
+An audiobook with even one of its tracks in the cloud counts as in the cloud, its headings and bookmarks too, since the other tracks alone would be a book with holes.
+When one book's file is gone and nothing can download it, as with sync off, the dialog doesn't list the file and says "This book's file isn't on this Mac."
+A text book's text needs no file: it is exported from the text TextMouth saved.
 
 ## Converting a book's text
 <!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word EPUB BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
 ### The Convert to pop-up
-<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word 97-2003 (.doc); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR22 -->
+<!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word 97-2003 (.doc); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 While Text as Markdown is checked, a pop-up named "Convert to" sits beside it, and VoiceOver reaches it right after the checkbox.
 Its label is "Convert to", its value is the choice made, and its hint is that choice's hint.
@@ -103,7 +107,7 @@ The choices are Markdown, HTML, RTF, "Word 97-2003 (.doc)", EPUB, BRF, and PEF, 
 - Word 97-2003 (.doc): "Word 97-2003 document.
   Its headings are plain text, so Word's navigation pane omits them."
 - EPUB: "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps.
-  It holds no pictures."
+  A book imported from an EPUB keeps its pictures."
 - BRF: "Braille Ready Format: pages of braille, for braille displays and embossers."
 - PEF: "Portable Embosser Format: pages of Unicode braille in XML, for embossers."
 
@@ -187,9 +191,10 @@ An export that can't ask, with no one to ask, says "Couldn't export Deep Notes -
 Choose Edit Text, flatten the nesting, and save; then export again." for that book, and writes the others.
 
 ### What every format leaves out
-<!-- id: what-every-format-leaves-out; keys: chapter markers, page lines, raw HTML, alt text; src: TextMouth/Export/ExportDocumentWalker.swift; status: incomplete; issues: DR22 -->
+<!-- id: what-every-format-leaves-out; keys: chapter markers, page lines, raw HTML, alt text; src: TextMouth/Export/ExportDocumentWalker.swift -->
 
-Markdown, HTML, RTF, Word 97-2003, EPUB, BRF, and PEF all leave out content.md's chapter-marker lines (an EPUB uses them to make its chapters, and its page lines to make its pages), its page lines, its navigation annotations, and any raw HTML, and a picture becomes its alternative text.
+Markdown, HTML, RTF, Word 97-2003, EPUB, BRF, and PEF all leave out content.md's chapter-marker lines (an EPUB uses them to make its chapters, and its page lines to make its pages), its page lines, its navigation annotations, and any raw HTML.
+A picture becomes its alternative text, as plain words, except where an EPUB keeps it ([Pictures in an EPUB](#pictures-in-an-epub)).
 When the export keeps a table, the cells carry no added commas.
 TextMouth reads commas between them when you import the file as a new book.
 
@@ -252,8 +257,23 @@ It is written for a reader who navigates by headings and pages, and states only 
 ### Files in an EPUB package
 <!-- id: epub-package-files; keys: mimetype, container.xml, nav.xhtml, content.opf, 256,000 bytes, ZIP order; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
 
-The package holds, in the order the ZIP does, `mimetype` (stored, first), the container file, a file of XHTML for each chapter, the navigation document (`nav.xhtml`), and the package document (`content.opf`).
+The package holds, in the order the ZIP does, `mimetype` (stored, first), the container file, the book's pictures, if it keeps any, in a folder named `images`, a file of XHTML for each chapter, the navigation document (`nav.xhtml`), and the package document (`content.opf`).
 A chapter that passes about 256,000 bytes goes on in another file, which begins where a heading does once the first is past that size, or after four times as much where there is none.
+
+### Pictures in an EPUB
+<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, WebP, SVG left out, not downloaded, azw3; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
+
+An EPUB made from a book you imported as an EPUB, or as a newer Kindle book (an .azw3, or a .mobi that holds the newer format too), keeps the book's pictures where they stand, in tables too.
+They are read from the file you imported, which the book's package keeps.
+
+- A picture's alternative text is the words TextMouth has for it: the author's, yours, or those Describe Pictures wrote, which still begin "Image, described by the computer:".
+  One without words has an empty alternative text, which tells a screen reader to pass over it; TextMouth says nothing there either.
+- JPEG, PNG, GIF, and WebP pictures are kept, up to 64 MB each.
+- A picture of another kind, such as SVG, TIFF, or BMP, and one that is damaged or missing, is left out.
+  Its words stay as text, and the end of the export names it: three names at most, then how many more.
+- Nothing is downloaded.
+  When the book's own file isn't on this device, the EPUB has no pictures, and the end says "Left the pictures out of Moby-Dick - Text.epub: the book's own file isn't downloaded."
+- These are left out and not named: a picture on the web, a drawing inside a page's own markup, a cover wrapped in SVG, and the pictures of a Word, PDF, or web page book, of a KFX book, and of an older Kindle book.
 
 ### The navigation document
 <!-- id: epub-navigation-document; keys: nav.xhtml, page list, toc landmark, Pages; src: TextMouth/Export/EPUBPackageBuilder.swift -->
@@ -284,7 +304,9 @@ The package document names
 
 A book in a right-to-left language or script, such as Hebrew, Arabic, Persian, Urdu, or a language written in Arabic letters, gets right-to-left text and page progression.
 The accessibility metadata says
-- textual, sufficient as text, no hazards,
+- textual, and visual too for a book that keeps pictures,
+- sufficient as text, unless a picture has no words that say what it shows, and alternative text only when every picture has them,
+- no hazards, or, when a picture may move (a GIF, a WebP, or an animated PNG), that they are unknown,
 - a table of contents and a reading order always,
 - structural navigation only when the book has headings of its own,
 - and page navigation and page break markers only when it has pages,
@@ -292,13 +314,14 @@ The accessibility metadata says
   Its headings are real headings, and the contents list links them.
   It has a page list, and the start of each page is marked in the text.
   It has no pictures, sound, or video, and the text of a picture's description is kept as text."
+  With pictures it says "text and pictures", and whether every picture has alternative text.
 
 It claims conformance to no standard.
 
 ### What an EPUB leaves out
-<!-- id: epub-leaves-out; keys: pictures, cover, styles, table cell pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift; status: incomplete; issues: DR22 -->
+<!-- id: epub-leaves-out; keys: cover, styles, table cell pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
 
-It holds no pictures (their alternative text stays as text), styles, raw HTML, heading annotations as headings, or cover, and no character that XML forbids.
+It holds no styles, raw HTML, heading annotations as headings, or cover, and no character that XML forbids.
 A page that begins in a table cell stays in the cell; a contents place in a cell moves to just before the table.
 
 ### Checking the EPUB file as it is written

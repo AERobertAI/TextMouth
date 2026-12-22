@@ -2,7 +2,7 @@
 <!-- id: exports-deep-chapter; keys: nesting limit, FR24, Export as Written, as written, #5512, deep chapter; src: -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
-The walk and its writers are in [Exports](exports.md).
+The walk and its writers are in [Exports: the text's formats](exports-writers.md).
 
 ## The decision, the lines, and the question
 <!-- id: export-deep-chapter-question; keys: ExportDeepChapterDecider, RawChapterLines, blocksAsWritten, ExportDeepChapterQuestioner, DeepChapterPrompt, ExportDeepChapterAlert, FR24; src: TextMouth/Export/ExportDeepChapter.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->

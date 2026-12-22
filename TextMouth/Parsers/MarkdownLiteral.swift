@@ -1,3 +1,5 @@
+import Foundation
+
 /// Writes text into Markdown as literal characters: the cache reader
 /// (cmark, which parses CommonMark with GitHub tables, strikethrough,
 /// and task lists, plus smart punctuation) reads the result back as exactly
@@ -51,6 +53,25 @@ package enum MarkdownLiteral {
             }
             return String(decoding: output, as: UTF8.self)
         }
+    }
+
+    // MARK: Addresses
+
+    /// A link or image destination in angle brackets, which may hold spaces
+    /// and parentheses. Its whitespace is collapsed, because a destination
+    /// cannot span lines, and each `<`, `>`, and backslash is escaped, so
+    /// nothing in the URL can end it early. Nothing reads a destination
+    /// aloud; it is kept only so the link or image stays one.
+    package static func destination(_ url: String) -> String {
+        var escaped = String.UnicodeScalarView()
+        let collapsed = HTMLReadingText.collapsingWhitespace(url).trimmingCharacters(in: .whitespaces)
+        for scalar in collapsed.unicodeScalars {
+            if scalar == "<" || scalar == ">" || scalar == "\\" {
+                escaped.append("\\")
+            }
+            escaped.append(scalar)
+        }
+        return "<" + String(escaped) + ">"
     }
 
     // MARK: Minimal Escaping (for the exported Markdown)

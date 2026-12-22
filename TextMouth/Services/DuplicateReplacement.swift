@@ -19,7 +19,7 @@ import TextMouthParsers
 ///   (`PlaceRelocator`) where the two texts differ. An audiobook's places
 ///   count time in its recording (P08): where the two chapter lists differ,
 ///   they follow their tracks, or their times, to the new chapters
-///   (`movedAudioPlaces(_:from:to:at:)`);
+///   (`movedAudioPlaces(_:from:to:)`);
 /// - own settings (`Book.hasOwnSettings`): voice, speed, pitch, what happens
 ///   at its end, and the units of its skips;
 /// - metadata the user edited by hand (`Book.HandEdits`);
@@ -319,7 +319,7 @@ enum DuplicateReplacement {
 
     /// `existing`'s places as the new copy `copy` keeps them: for two text
     /// books, moved from the old copy's text to the new copy's by the words
-    /// they were saved by (`PlaceRelocator.relocate(_:from:to:movedAt:)`),
+    /// they were saved by (`PlaceRelocator.relocate(_:from:to:)`),
     /// which parses the old text only when some place does not stand in the
     /// new one; for two audiobooks, moved by time; otherwise, as they are.
     /// Nothing is said or shown; when any text place moved, the debug log
@@ -333,11 +333,11 @@ enum DuplicateReplacement {
     /// - With no old text to read (`oldText` throws: it is gone, or only in
     ///   the cloud), the places are found in the new text by their words
     ///   alone, as a reader's load finds them
-    ///   (`PlaceRelocator.relocate(_:within:movedAt:)`), and a place nothing
+    ///   (`PlaceRelocator.relocate(_:within:cells:)`), and a place nothing
     ///   finds stays as it was saved.
     /// - An audiobook's places count time in its recording (P08): they move
     ///   to the new copy's chapters when its chapter list differs from the
-    ///   old copy's (`movedAudioPlaces(_:from:to:at:)`), read from the two
+    ///   old copy's (`movedAudioPlaces(_:from:to:)`), read from the two
     ///   copies' indexes (`oldIndex`, `newIndex`), and stay as they were
     ///   saved when either index cannot be read.
     static func carriedPlaces(
@@ -346,23 +346,22 @@ enum DuplicateReplacement {
         oldText: () throws -> DocumentContent,
         newText: () -> DocumentContent?,
         oldIndex: () -> BookContentIndex? = { nil },
-        newIndex: () -> BookContentIndex? = { nil },
-        movedAt date: Date
+        newIndex: () -> BookContentIndex? = { nil }
     ) -> PlaceRelocator.Places {
         let saved = existing.relocatablePlaces
         guard areSameKind(existing, copy) else { return saved }
         if copy.format.isAudio {
             guard let old = oldIndex(), let new = newIndex() else { return saved }
-            return movedAudioPlaces(saved, from: old, to: new, at: date)
+            return movedAudioPlaces(saved, from: old, to: new)
         }
         guard existing.holdsPlacesToMove, let newText = newText() else {
             return saved
         }
         let outcome: PlaceRelocator.Outcome?
         do {
-            outcome = try PlaceRelocator.relocate(saved, from: oldText, to: newText, movedAt: date)
+            outcome = try PlaceRelocator.relocate(saved, from: oldText, to: newText)
         } catch {
-            outcome = PlaceRelocator.relocate(saved, within: newText, movedAt: date) { newText.sheetCells }
+            outcome = PlaceRelocator.relocate(saved, within: newText) { newText.sheetCells }
         }
         guard let outcome else { return saved }
         if outcome.counts.anythingMoved {
@@ -372,8 +371,8 @@ enum DuplicateReplacement {
     }
 
     /// An audiobook's `places`, saved on the old copy's chapters (`old`, its
-    /// index), moved to the new copy's (`new`), as of `date` (ST04 review,
-    /// finding 2). An audiobook's place is a chapter and the time into it,
+    /// index), moved to the new copy's (`new`) (ST04 review, finding 2). An
+    /// audiobook's place is a chapter and the time into it,
     /// and the reader holds an offset past its chapter's end at that end, so
     /// a place kept as it was on another chapter list would land wrong: a
     /// position three hours into a book read as one chapter, opened on the
@@ -395,14 +394,13 @@ enum DuplicateReplacement {
     static func movedAudioPlaces(
         _ places: PlaceRelocator.Places,
         from old: BookContentIndex,
-        to new: BookContentIndex,
-        at date: Date
+        to new: BookContentIndex
     ) -> PlaceRelocator.Places {
         guard chapterLayout(of: old) != chapterLayout(of: new) else { return places }
         let oldTracks = old.chapters.compactMap(\.audioFilePath)
         if playsOneTrackPerChapter(old), playsOneTrackPerChapter(new),
            Set(oldTracks).isSubset(of: Set(new.chapters.compactMap(\.audioFilePath))) {
-            return TrackPlaces.moved(places, from: old, to: new, at: date)
+            return TrackPlaces.moved(places, from: old, to: new)
         }
         let oldClock = PlaceClock.recording(of: old)
         let newClock = PlaceClock.recording(of: new)
@@ -418,7 +416,7 @@ enum DuplicateReplacement {
             if place.chapterIndex != position.chapterIndex || place.characterOffset != position.characterOffset {
                 position.chapterIndex = place.chapterIndex
                 position.characterOffset = place.characterOffset
-                position.lastUpdated = date
+                position.lastUpdated = position.dateOnceMoved
                 if position.globalCharacterOffset != nil {
                     position.globalCharacterOffset = new.chapterStartOffset(place.chapterIndex) + place.characterOffset
                 }
@@ -789,8 +787,7 @@ enum DuplicateReplacement {
             // An index only in the cloud, or unreadable, moves no place: the
             // places then stay as they were saved.
             oldIndex: { try? old.read(old.package) { try BookInfo.load(from: old.package) }.contentIndex },
-            newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex },
-            movedAt: now
+            newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex }
         )
         // An edit that traveled is the old copy's text, which the new copy replaces on every device.
         if EditedTextTravel.holdsTravelingText(in: old.package) {

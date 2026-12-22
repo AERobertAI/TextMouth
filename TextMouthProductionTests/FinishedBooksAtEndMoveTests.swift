@@ -57,7 +57,8 @@ final class FinishedBooksAtEndMoveTests: XCTestCase {
 
     /// Shaped like the user's library: the counted books at 100 percent
     /// move to their ends, saved in their rows and records, their places
-    /// dated now and their last-opened dates kept, and read as finished; the
+    /// dated just after the ones they replace, since nobody read on (B197),
+    /// and their last-opened dates kept, and read as finished; the
     /// one at 99 percent, the one not counted, and the one exactly at its
     /// end already stay as they were, unwritten; the one in the cloud and
     /// the one open in a reader window wait for a later move, which moves
@@ -336,7 +337,9 @@ final class FinishedBooksAtEndMoveTests: XCTestCase {
     }
 
     /// Check that `book` was put at its end: its row there, the place dated
-    /// after it was saved, the book's last-opened date kept, and reading as
+    /// a second after the one it replaces, so that it wins over that one's
+    /// copies and loses to reading on another device since (B197; it was once
+    /// dated now), the book's last-opened date kept, and reading as
     /// finished, and its record there too, with the same last-opened date
     /// (REV14: the move once dated every book it moved as opened now).
     private func assertAtItsEnd(
@@ -347,10 +350,10 @@ final class FinishedBooksAtEndMoveTests: XCTestCase {
     ) throws {
         let saved = try XCTUnwrap(row(of: book, in: world)?.readingPosition, "\(book.title) has no place", file: file, line: line)
         XCTAssertEqual(Self.place(saved), Self.place(Self.end), "\(book.title) is not at its end", file: file, line: line)
-        XCTAssertGreaterThan(
+        XCTAssertEqual(
             saved.lastUpdated,
-            book.readingPosition?.lastUpdated ?? .distantPast,
-            "\(book.title)'s move is not dated now",
+            book.readingPosition.map { ReadingPosition.nextDate(after: $0.lastUpdated) },
+            "\(book.title)'s move is not dated by its reading",
             file: file,
             line: line
         )

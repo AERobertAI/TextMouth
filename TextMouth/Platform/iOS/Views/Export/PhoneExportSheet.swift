@@ -231,6 +231,7 @@ struct PhoneExportSheet: View {
                         .progressViewStyle(.linear)
                 case .nothingToExport:
                     Text(BookExportWording.nothingToExport)
+                    cloudNotice
                 case .kinds:
                     modeSection
                     kindsSection
@@ -423,7 +424,8 @@ struct PhoneExportSheet: View {
     // MARK: - The Kinds
 
     /// "What to export", a heading, and a switch for each kind, with its
-    /// Convert to row while it is on.
+    /// Convert to row while it is on; then why some can't be exported now, as
+    /// the Mac's dialog says it.
     private var kindsSection: some View {
         Section {
             ForEach(model.choices) { choice in
@@ -437,10 +439,22 @@ struct PhoneExportSheet: View {
                 }
                 optionRows(for: choice.kind)
             }
+            cloudNotice
         } header: {
             Text(BookExportWording.choicesLabel)
                 .phoneSecondaryText()
                 .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// Why something can't be exported now, or why nothing can, in the words
+    /// of the Mac's dialog.
+    @ViewBuilder
+    private var cloudNotice: some View {
+        if let notice = model.cloudNotice {
+            Text(notice)
+                .phoneSecondaryText()
+                .phoneWholeWords()
         }
     }
 

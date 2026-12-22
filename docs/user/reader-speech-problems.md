@@ -162,9 +162,28 @@ On the iPhone, a sound is part of the book's audio:
   Preview is heard even then, beside whatever another app plays.
 - None plays while you record, or as your headphones disconnect, when it would come from the iPhone's speaker.
 
-## Audio being converted from Ogg
-<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg Vorbis, AAC conversion, Play refused, converted, OggConversion; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift -->
+## Audio that must be converted before it plays
+<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg, Opus, Vorbis, M4B, Play refused, ready to play, Not Enough Space, OggConversion; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
 
-Play refuses a book whose audio is being converted, saying "This book's audio is being converted from Ogg to AAC.
-It plays when that ends."
-A book found still in Ogg is converted at once instead of played.
+TextMouth never plays Ogg, Opus, or Vorbis sound as it is, whatever the file's name (see [Ogg audio](reads-audiobooks.md#ogg-audio)).
+An import converts it, and a book that came into your library before TextMouth looked for it is converted the first time you play it.
+Play then says "This book's audio must be converted to a format TextMouth plays.
+TextMouth is converting it now.
+Try again when that finishes."
+
+- While it converts, Play says "This book's audio is being converted to a format TextMouth plays.
+  Try again when that finishes."
+  The Library shows how far it has come (see [Converting audio already in the library](helper-programs.md#converting-audio-already-in-the-library)).
+- When it is ready, VoiceOver says "“Harbour Pilots” is ready to play."
+  The book doesn't start by itself.
+- The book keeps its name, your place, its bookmarks, its chapters, and its transcript.
+- Without enough free space, an alert titled "Not Enough Space to Convert Audio" says "“Harbour Pilots” needs 4.2 GB free to convert its audio.
+  Free some space, then play the book, and TextMouth converts it."
+- When another part of the book is only in the cloud, an alert says "Part of Harbour Pilots isn't on this Mac.", or "this iPhone" there, and nothing is converted.
+- When the conversion fails, an alert says "This book's audio could not be converted to a format TextMouth plays.
+  To try again, quit and reopen TextMouth, then play the book."
+  Until then Play says the same.
+- Edit Audio… and Transcribe Audio… begin the conversion too, and give the same reasons.
+- On the iPhone, a book can't be removed from the library while it converts, and an alert says why.
+- A book that could not open for this reason opens once you close it and, after the conversion, open it again.
+- On the iPhone, a book can't be removed while it is converted, and the refusal gives the same reason.

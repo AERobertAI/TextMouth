@@ -85,8 +85,15 @@ struct ImportedBook {
     /// What the import tells the listener once the book is in the library,
     /// besides what is missing from it (`warning`): the entries a playlist
     /// import skipped (FMT10). Nil when there is nothing to tell. It does
-    /// not keep the original: a playlist's is never deleted anyway.
+    /// not keep the original: a playlist's is never deleted anyway, and
+    /// `lacksSound` keeps the file whose lost sound a notice tells of.
     var notice: String?
+    /// Whether the book lacks sound that its original holds, the only copy
+    /// of it (B165): a stretch the decoder refused, unless the package keeps
+    /// the file it was in ("Keep originals of converted audio"), or a track
+    /// left out of the book. Such an original is never deleted or offered
+    /// for deletion.
+    var lacksSound = false
     /// Whether the book's file was fetched from a web address (FR67): its
     /// "original" is then a working file of TextMouth's own, which is
     /// neither deleted by the "After Importing a Book" preference nor
@@ -117,12 +124,16 @@ struct ImportedBook {
     /// folder of files, some of which may belong to other books or to
     /// nothing the import copied, so it is never deleted (TODO I02, FR17);
     /// nor is an original the import took only part of
-    /// (`tookOnlyPartOfOriginal`), which holds the rest of the book.
-    var mayDeleteOriginal: Bool { !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !isFromWeb }
+    /// (`tookOnlyPartOfOriginal`, `lacksSound`), which holds the rest of the
+    /// book.
+    var mayDeleteOriginal: Bool {
+        !keepsOriginal && !isFromFolder && !tookOnlyPartOfOriginal && !lacksSound && !isFromWeb
+    }
 
     /// What the reader is told when "After Importing a Book" would have
     /// deleted this book's original, or asked about it, but cannot: the
-    /// words of every kept original, then why. An RTFD's original is a
+    /// words of every kept original, then why. One that holds sound the book
+    /// lacks is the only copy of it (`lacksSound`). An RTFD's original is a
     /// folder, which an import never deletes; an original the import took
     /// only part of is the only copy of the rest, and the only imports that
     /// do that are a DAISY audio ZIP's, which names its leftovers, and a
@@ -140,6 +151,11 @@ struct ImportedBook {
         if isFromFolder, book.format == .rtfd {
             // Translators: Notice after a book was imported from a folder, such as an RTFD: the original was kept because an import never deletes a folder.
             return InterfaceText.line("importedBook.originalKeptNotice", "The original file was kept: it is a folder, and an import never deletes a folder.")
+        }
+        // `notice` says which sound the book lacks.
+        if lacksSound, !isFromFolder {
+            // Translators: Notice after an audiobook was imported: the original file was kept, though a setting would have deleted it, because some of its sound could not be read and is not in the book. "TextMouth" is the app's name.
+            return InterfaceText.line("importedBook.originalKeptNotice.sound", "The original file was kept: TextMouth could not read all of it.")
         }
         return nil
     }
@@ -622,9 +638,105 @@ struct FolderWithoutBookError: LocalizedError, Equatable {
     }
 }
 
+/// What the import of one book has to tell the listener, kept until the
+/// books imported with it, an archive's or files chosen together, can be
+/// told of at once (B166).
+struct ImportedBookNotice: Equatable {
+    /// The book, which a batch tells of only once the library has it.
+    let bookID: UUID
+    /// What the listener knows it by: the name of the file it came from, or
+    /// the title of a book package.
+    let name: String
+    /// The title it was imported under.
+    let title: String
+    /// The words, as for a book imported alone (`ImportedBook.announcement`).
+    let text: String
+
+    /// What `notices` say, one line for each thing said, so that ten books
+    /// whose sound was refused in part are heard as one sentence and a few
+    /// names, not as ten sentences: the words for the first book, then the
+    /// other books they are true of. Words that name no book are labelled
+    /// with its name. Past `linesAtMost`, a last line counts the books left,
+    /// which the debug log names (`log()`).
+    static func lines(for notices: [ImportedBookNotice]) -> [String] {
+        var alike: [[ImportedBookNotice]] = []
+        // Where in `alike` the notices that say each thing are.
+        var places: [String: Int] = [:]
+        for notice in notices {
+            let saying = notice.saying
+            if let place = places[saying] {
+                alike[place].append(notice)
+            } else {
+                places[saying] = alike.count
+                alike.append([notice])
+            }
+        }
+        let told = alike.prefix(linesAtMost).map { group in
+            let first = group[0]
+            let words = first.namings.isEmpty ? SentenceWording.labelled(first.name, first.text) : first.text
+            guard group.count > 1 else { return words }
+            return SentenceWording.joined([words, ImportProgressWording.sameApplies(to: group.dropFirst().map(\.name))])
+        }
+        let left = alike.dropFirst(linesAtMost).joined().count
+        return left == 0 ? told : told + [ImportProgressWording.messages(aboutMoreBooks: left)]
+    }
+
+    /// The most things `lines(for:)` says: as many as the alert about books
+    /// in an old layout names books, since an alert is heard in one go.
+    static let linesAtMost = LegacyMigrationReport.booksNamedInAlert
+
+    /// Names the book in the debug log, since the alert that tells of many
+    /// books names only some of them.
+    func log() {
+        DiagnosticLog.event(.import, "IMPORT_NOTICE: \(name)")
+    }
+
+    /// Where `text` names the book, empty when it does not: by its file's
+    /// name, its title, or the file's name without the extension, which a
+    /// transcript beside it shares. The longest one found is meant, since
+    /// each may be part of another.
+    private var namings: [Range<String.Index>] {
+        [name, title, (name as NSString).deletingPathExtension]
+            .sorted { $0.count > $1.count }
+            .map(places(of:))
+            .first { !$0.isEmpty } ?? []
+    }
+
+    /// Where `text` holds `name` on its own, not within a longer name: a
+    /// book called "1" is not the “01.wma” its notice tells of. A letter of
+    /// a script without capitals may touch it, as in Japanese, which puts no
+    /// space after a name.
+    private func places(of name: String) -> [Range<String.Index>] {
+        guard !name.isEmpty else { return [] }
+        return text.ranges(of: name).filter { place in
+            let neighbours = [text[..<place.lowerBound].last, text[place.upperBound...].first].compactMap { $0 }
+            return !neighbours.contains { $0.isCased || $0.isNumber }
+        }
+    }
+
+    /// What `text` says whichever book it names: the same for two books
+    /// when only their names differ.
+    private var saying: String {
+        var saying = ""
+        var rest = text[...]
+        for place in namings {
+            saying += text[rest.startIndex..<place.lowerBound]
+            saying += "\u{FFFC}"
+            rest = text[place.upperBound...]
+        }
+        return saying + rest
+    }
+}
+
 struct ZipImportResult {
     let books: [Book]
     let failures: [ZipImportFailure]
+    /// What the imports of the books had to tell, besides what an incomplete
+    /// book is missing (B166).
+    var notices: [ImportedBookNotice] = []
+    /// Whether a book lacks sound that only the ZIP still holds
+    /// (`ImportedBook.lacksSound`, B165), which keeps the ZIP.
+    var lacksSound = false
     /// Books that were imported without all they hold (`Missing`), by file,
     /// each with its extraction report's sentences. They keep the ZIP.
     var incompleteBooks: [ZipImportFailure] = []
@@ -654,18 +766,26 @@ struct ZipImportResult {
 
     /// Whether the original ZIP must be kept whatever the "After Importing
     /// a Book" preference says: a file in it failed, a book from it is
-    /// incomplete, or the batch was cancelled before every book was
-    /// imported, so the ZIP is still the only complete copy of something.
+    /// incomplete or lacks sound, or the batch was cancelled before every
+    /// book was imported, so the ZIP is still the only complete copy of
+    /// something.
     var keepsOriginal: Bool {
-        !failures.isEmpty || !incompleteBooks.isEmpty || cancellation != nil
+        !failures.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil
+    }
+
+    /// Whether the library's alert has something to say about the batch
+    /// (`failureSummary`), which a listener is then not told otherwise.
+    var hasSummary: Bool {
+        !failures.isEmpty || !incompleteBooks.isEmpty || !notices.isEmpty || cancellation != nil
     }
 
     /// What the library's alert says about the batch: where it stopped, when
     /// it was cancelled; the files that failed; the books missing chapters;
-    /// the books missing other parts; then the PDFs with pages that could
-    /// not be read. A cancelled batch, or one with incomplete books, also
-    /// says the original ZIP was kept. Nil when every file imported in full
-    /// and the batch ran to its end.
+    /// the books missing other parts; the PDFs with pages that could not be
+    /// read; then what else the books' imports had to tell (`notices`). A
+    /// cancelled batch, or one with books that are incomplete or lack sound,
+    /// also says the original ZIP was kept. Nil when every file imported in
+    /// full with nothing to tell and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
         /// Adds a section of `entries`, unless there are none: a heading
@@ -689,7 +809,7 @@ struct ZipImportResult {
             // Translators: Heading in the alert about a ZIP batch: how many books have pages that text recognition could not read. One line for each book follows. %lld is the number of books.
             InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: count) books have pages that could not be read:")
         }
-        guard !sections.isEmpty || cancellation != nil else { return nil }
+        guard hasSummary else { return nil }
 
         var sentences: [String] = []
         if let cancellation {
@@ -699,12 +819,14 @@ struct ZipImportResult {
             // Translators: Sentence of the alert about a ZIP batch that left something out. %1$lld is the number of books imported and %2$@ the sections that say what failed or is missing, each a heading and a line for each entry.
             sentences.append(InterfaceText.line("zipImportResult.failureSummary.importedCount", "Imported \(number: books.count) books, but \(sections.joined(separator: "\n"))"))
         } else if cancellation != .whileExtracting {
-            // A cancellation alone: say what came of the books before it.
+            // Nothing left out: say what came in, before a cancel or before
+            // what the books' imports have to tell.
             sentences.append(ImportProgressWording.imported(books.count))
         }
-        let text = SentenceWording.joined(sentences)
+        var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
         // The original's notice is a paragraph of its own.
-        return incompleteBooks.isEmpty && cancellation == nil ? text : text + "\n" + Self.originalKeptSentence
+        if !incompleteBooks.isEmpty || lacksSound || cancellation != nil { lines.append(Self.originalKeptSentence) }
+        return lines.joined(separator: "\n")
     }
 
     /// The sentence that says an import kept the original file.
@@ -2281,6 +2403,9 @@ enum FileImportService {
             keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: feedLink),
             run: &run
         )
+        // A second try finds nothing left to convert, so what the first one
+        // had to tell is kept.
+        run.audioNotice = joinedNotices(run.audioNotice, leftOutNotice)
         let content = try readableContent(
             of: &staged, run: &run, refusingBlankText: refusingBlankText, adoptingDocumentNames: adoptingDocumentNames,
             guessingEncoding: guessingEncoding, adoptingTableCommas: adoptingTableCommas
@@ -2301,8 +2426,9 @@ enum FileImportService {
         try publish(staging)
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
-        let notices = [leftOutNotice, transcriptNotice].compactMap { $0 }
-        return ImportedBook(book: book, report: content.report, notice: notices.isEmpty ? nil : notices.joined(separator: " "))
+        return ImportedBook(
+            book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound
+        )
     }
 
     /// What reading a book's content as the reader will produced: the index
@@ -2685,6 +2811,8 @@ enum FileImportService {
             result = ZipImportResult(
                 books: imported.books,
                 failures: candidates.failures + imported.failures,
+                notices: imported.notices,
+                lacksSound: imported.lacksSound,
                 incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
@@ -2881,6 +3009,8 @@ enum FileImportService {
         var books: [Book] = []
         var failures: [ZipImportFailure] = []
         var incompleteBooks: [ZipImportFailure] = []
+        var notices: [ImportedBookNotice] = []
+        var lacksSound = false
         // The books skipped as duplicates, which the batch's end says when
         // it brings no new book (FR10).
         var skippedDuplicates = 0
@@ -2906,6 +3036,8 @@ enum FileImportService {
                 return ZipImportResult(
                     books: books,
                     failures: failures,
+                    notices: notices,
+                    lacksSound: lacksSound,
                     incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
@@ -2970,6 +3102,14 @@ enum FileImportService {
                         )
                     )
                 }
+                if let text = imported.notice {
+                    notices.append(
+                        ImportedBookNotice(
+                            bookID: imported.book.id, name: fileURL.lastPathComponent, title: imported.book.title, text: text
+                        )
+                    )
+                }
+                lacksSound = lacksSound || imported.lacksSound
             } catch is ImportCancelled {
                 // The reader cancelled while this book converted (a textutil
                 // child was killed): the batch stops here as it does between
@@ -2977,6 +3117,8 @@ enum FileImportService {
                 return ZipImportResult(
                     books: books,
                     failures: failures,
+                    notices: notices,
+                    lacksSound: lacksSound,
                     incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
@@ -2997,6 +3139,8 @@ enum FileImportService {
         return ZipImportResult(
             books: books,
             failures: failures,
+            notices: notices,
+            lacksSound: lacksSound,
             incompleteBooks: incompleteBooks,
             skippedDuplicates: skippedDuplicates,
             tookOnlyPartOfABook: tookOnlyPartOfABook
@@ -3223,8 +3367,8 @@ enum FileImportService {
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
-    /// the size the archive records for it. A damaged audio file refuses the
-    /// book, naming it (B86); only one the archive lacks is passed over.
+    /// the size the archive records for it. An audio file that is damaged (B86)
+    /// or that the archive lacks (B189) refuses the book, naming the file.
     /// - Parameter observer: told as each step on the staged package begins.
     /// - Throws: an `ImportFailure` naming the archive and the step that
     ///   failed; whatever was staged is removed first.

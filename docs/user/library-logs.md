@@ -15,7 +15,7 @@ A transcript is a book's text too:
 - a transcription's TRANSCRIPTION_STARTED line names the book and the language, and the line that ends it, TRANSCRIPTION_FINISHED, TRANSCRIPTION_CANCELLED, or TRANSCRIPTION_FAILED, the seconds it took and the words it found, or why it failed, never a word heard,
 - the TRANSCRIPT_CLEANUP_RULES, TRANSCRIPT_CLEANED_UP, and TRANSCRIPT_CLEANUP_UNDONE lines of a cleanup give counts and file names, never the words it changed or its rules,
 - an AUDIO_EDITS_FILE line, for an audio edit history that can't be used, never quotes the history, which can hold chapter titles,
-- and an AUDIO_EDITOR line, for an editor that couldn't open a book or finish a save or an export, names the error by its kind, never by a file's path.
+- and an AUDIO_EDITOR line, for an editor that couldn't open a book, carry out a command, or finish a save or an export, names the error by its kind, never by a file's path; for an edit that doesn't fit the audio it adds why, in times alone.
 
 A feed is named by its host, never by its whole address, which can carry a private feed's token.
 

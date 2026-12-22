@@ -71,6 +71,10 @@ extension FileImportService {
         } catch {
             let failure = ImportFailure(fileName: run.fileName, step: run.step, underlying: error)
             DiagnosticLog.event(.import, "EPUB_NARRATION_UNUSED: \(title): \(failure.logReason)")
+            // The text's package holds the EPUB whole, its audio included, so
+            // what the conversion of that audio lost is not lost to the book.
+            run.lacksSound = false
+            run.audioNotice = nil
             return .text(notice: SentenceWording.joined([
                 NarrationImportWording.notUsed(bookTitle: title), failure.reason,
             ]))
@@ -132,27 +136,19 @@ extension FileImportService {
         // A Cancel pressed by now stops the import after this book.
         let cancellation = ImportCancellation.current.flatMap { $0.isCancelled ? nil : $0 }
         var imported = try ImportCancellation.$current.withValue(cancellation) {
-            // The publish would convert the audio itself, but it may run
-            // twice, and the converter tells of a damaged track only once.
-            let conversionNotice = try convertImportedAudio(
-                of: &staged, in: staging, keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: nil), run: &run
-            )
             let publish = { (run: inout ImportRun) in
                 try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
                     try NarrationTranscript.attach(narration, to: book, index: index)
                 })
             }
-            var imported: ImportedBook
             do {
-                imported = try publish(&run)
+                return try publish(&run)
             } catch let mismatch as AudioParseError {
                 guard case .sectionEndsPastEnd(_, let file, _, _) = mismatch,
                       try endClipsWithTheirFiles(of: narration, in: audioDirectory) else { throw mismatch }
                 DiagnosticLog.event(.import, "EPUB_NARRATION: \(metadata.title): a clip ends past the end of \(file)")
-                imported = try publish(&run)
+                return try publish(&run)
             }
-            imported.notice = joinedNotices(conversionNotice, imported.notice)
-            return imported
         }
         // The EPUB alone still holds the pictures, the layout, and whatever
         // the narration leaves out.

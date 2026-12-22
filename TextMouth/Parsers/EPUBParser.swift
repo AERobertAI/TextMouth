@@ -389,22 +389,26 @@ package enum EPUBParser {
                 language = ""
             }
 
-            // Extract identifier (often ISBN)
+            // Extract identifier (often ISBN). A valid ISBN is recognized with
+            // or without a scheme or prefix (B179), and kept as the publisher
+            // wrote it without the prefix.
             var isbn = ""
             var mainIdentifier = ""
             for elem in index.elements(named: "identifier") {
                 let val = elem.stringValue ?? ""
                 mainIdentifier = val
-                // Check for ISBN pattern or opf:scheme="ISBN"
+                if let display = ISBN.displayValue(of: val) {
+                    isbn = display
+                    continue
+                }
+                // Keep a scheme-marked identifier (without its prefix) unless
+                // it is a repeated-digit placeholder, so a publisher typo still
+                // appears in Book Information.
                 let scheme = elem.attribute(forName: "scheme")?.stringValue ?? ""
                 let opfScheme = elem.attribute(forName: "opf:scheme")?.stringValue ?? ""
-                if scheme.uppercased().contains("ISBN") || opfScheme.uppercased().contains("ISBN") {
-                    isbn = val
-                }
-                // Heuristic: if it looks like an ISBN
-                let stripped = val.replacingOccurrences(of: "-", with: "")
-                if stripped.count == 10 || stripped.count == 13, stripped.allSatisfy({ $0.isNumber || $0 == "X" }) {
-                    isbn = val
+                if (scheme.uppercased().contains("ISBN") || opfScheme.uppercased().contains("ISBN")),
+                   !ISBN.isPlaceholder(val) {
+                    isbn = ISBN.strippingPrefix(from: val)
                 }
             }
 
@@ -502,7 +506,7 @@ package enum EPUBParser {
         guard let fileBytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
             throw EPUBParserError.writeFailed("Could not read the size of the file") // l10n: no (a parser's damage reason)
         }
-        if let oversized = archive.first(where: { recordsMoreThanFits($0, inFileOf: UInt64(fileBytes)) }) {
+        if let oversized = archive.entries.first(where: { recordsMoreThanFits($0, inFileOf: UInt64(fileBytes)) }) {
             throw EPUBParserError.damagedFile(
                 file: oversized.path, reason: "the size the archive records for it is too large to copy" // l10n: no (a parser's damage reason)
             )
@@ -535,7 +539,7 @@ package enum EPUBParser {
         // The new entry is compressed if the old one was, as the book's
         // maker chose.
         let compression: CompressionMethod = oldEntry.isCompressed ? .deflate : .none
-        try writeArchive.remove(oldEntry)
+        try writeArchive.remove(oldEntry.entry)
 
         try writeArchive.addEntry(
             with: storedOPFPath,
@@ -560,6 +564,8 @@ package enum EPUBParser {
         // Hash the prepared archive while a failure still leaves the original
         // untouched; the replacement below installs these exact bytes.
         let newHash = try ContentChecksum.md5Hash(of: tempURL)
+        // A power cut must not leave the book's name over bytes never written (B174).
+        try SavedFile.flushAllToDisk(at: tempURL)
 
         // Replace in one filesystem operation. Both files are in the same
         // directory, allowing FileManager to perform an atomic swap instead of
@@ -598,7 +604,7 @@ package enum EPUBParser {
     /// than the file has 16 KiB pieces; with 0.9.21, one that fits but runs
     /// past the end from where it starts is still copied through the end or
     /// stops the save, as above, losing nothing.
-    private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
+    private static func recordsMoreThanFits(_ entry: ArchiveEntry, inFileOf fileBytes: UInt64) -> Bool {
         entry.compressedSize > fileBytes || (!entry.isCompressed && entry.uncompressedSize > fileBytes)
     }
 
@@ -960,7 +966,7 @@ package enum EPUBParser {
 
     /// The text of `entry`, the member at `path` of `archive`, or nil when
     /// the archive has no member there.
-    private static func extractString(entry: Entry?, at path: String, in archive: Archive) throws -> String {
+    private static func extractString(entry: ArchiveEntry?, at path: String, in archive: Archive) throws -> String {
         guard let entry else {
             if path == containerPath {
                 throw EPUBParserError.missingContainer
@@ -980,14 +986,14 @@ package enum EPUBParser {
     ///   data cannot be decompressed, does not match its checksum, or holds
     ///   more than `ArchiveEntryLimits.current` allows or than the archive
     ///   records for it.
-    package static func text(of entry: Entry, in archive: Archive) throws -> String {
+    package static func text(of entry: ArchiveEntry, in archive: Archive) throws -> String {
         try decodedText(try data(of: entry, in: archive))
     }
 
     /// The bytes of the archive member `entry`, read and checked as
     /// `text(of:in:)` says, for a caller that keeps them as they are (the
     /// package editor, FR90).
-    package static func data(of entry: Entry, in archive: Archive) throws -> Data {
+    package static func data(of entry: ArchiveEntry, in archive: Archive) throws -> Data {
         let reason: String
         do {
             // The package guard admitted the book by the sizes its archive

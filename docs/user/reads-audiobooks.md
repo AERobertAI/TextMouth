@@ -57,11 +57,13 @@ Not yet checked:
 - The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings](settings-storage.md)).
 
 ### What a file holds decides
-<!-- id: audio-content-decides; keys: sniffing, extension, Ogg named m4a, header length, sample rate, tags; src: TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/AudioMediaProbe.swift -->
+<!-- id: audio-content-decides; keys: sniffing, extension, Ogg named m4a, header length, sample rate, tags; src: TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Services/ImportAudioConverter.swift -->
 
 - What a file holds decides, not its extension.
 - An Ogg file named .m4a, or an MP2 feed episode saved as .mp3, is converted all the same.
-- TextMouth does not open an Ogg file under another name, an .mp3 or .m4a, with Apple's audio code to read its tags: it reads them from the file's own bytes, and names the book for the file when they can't be read.
+- So is an .m4a, .m4b, .mp4, .m4v, or .mov file with Opus or Vorbis in any of its sound tracks.
+  In any other such file the first sound track decides: AAC, Apple Lossless, and MP3 stay as they are, and other sound, such as AC-3, DTS, AMR, FLAC, or PCM, is converted.
+- Apple's audio code never opens a file with Ogg, Opus, or Vorbis sound inside TextMouth, whatever its name, not even for its tags: TextMouth reads them from the file's own bytes, and names the book for the file when they can't be read.
 - An audio file whose header claims an absurd length, past a year, or an absurd sample rate is refused rather than crashing the import.
 
 ### Lossy audio
@@ -99,7 +101,7 @@ Not yet checked:
 - A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Adding books](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
 
 ### Converted audio on the iPhone
-<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift; status: incomplete; issues: B88, FU69 -->
+<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
 
 - The iPhone converts every format above too, and each file becomes the same book as on the Mac: the same title and author, the same chapters, and an .m4a of the same kind.
 - An iPhone can start no separate program, so the converter built into the app does the work: the one that reads [the formats only ffmpeg reads](#formats-only-ffmpeg-reads).
@@ -115,10 +117,10 @@ Not yet checked:
   - Sound of more than two channels is mixed to stereo by TextMouth's own mix, not Apple's, so its loudness can differ from the Mac's.
     A file of more than two channels that does not say which is which is refused on the Mac, and on the iPhone is mixed as the usual layout for that many channels.
   - An AC-3, MP2, or AMR file does not state its length, so the iPhone estimates it before converting, and the AAC bit rate can be one step from the Mac's.
-- When you add an .m4a, .m4b, .mp4 or .mov file, the iPhone checks its sound before reading the tags.
-  If any sound track holds Opus, AC-3 or Vorbis, TextMouth converts the file to AAC.
-  Other sound in these files, including E-AC-3, stays as it is on the iPhone.
-  This check leaves books already in the library alone.
+- The iPhone converts the same .m4a, .m4b, .mp4, .m4v, and .mov files as the Mac (see [What a file holds decides](#what-a-file-holds-decides)), with two differences:
+  - MP2 sound in one, and any kind its converter doesn't read, stays as it is on the iPhone.
+  - Vorbis in one, which few programs write, is converted on the iPhone alone: the Mac's converter can't take it out.
+- A book already in the library whose file holds Ogg, Opus, or Vorbis is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 
 ## True Audio, WavPack, and Monkey's Audio
 <!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Phone/PhoneImportWording.swift; status: incomplete; issues: DR31 -->
@@ -221,6 +223,8 @@ Not yet checked:
 <!-- id: chapter-lists-nero-format; keys: Nero chapters, chpl, M4B chapters, untitled chapter; src: TextMouth/Parsers/NeroChapterReader.swift -->
 
 - An M4B, M4A, MP4, M4V, or MOV file whose only chapter list is a Nero list (some audiobook tools write only that) has its chapters as headings, an untitled one called "Chapter" and its number.
+- When the import converts such a file, for sound that TextMouth doesn't play, the Nero list's chapters are kept.
+  Chapters that only a QuickTime chapter track names are lost then.
 
 ## Chapters from markers, cue sheets, and label files
 <!-- id: chapters-markers-cue-sheets-labels; keys: CUE sheet, .cue, WAV markers, BWF, AIFF markers, Ogg CHAPTER comments, Audacity labels, CD rip; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/CueSheetWording.swift -->
@@ -248,7 +252,7 @@ Not yet checked:
   - It belongs to the audio file with its name, or to the only audio file beside it.
   - A label with no text is called "Label" and its number.
   - A .txt file chosen on its own still imports as a text book, and a ZIP holding one still imports as a batch of books.
-- How a sheet or label file arrives is in [Adding books](adding-books.md).
+- How a sheet or label file arrives is in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#cue-sheets-and-label-files).
 - A file that TextMouth's own converter reads keeps its own chapters (see [Formats only ffmpeg reads](#formats-only-ffmpeg-reads)).
 - In a folder or ZIP, if a sheet's times run past the audio, the tracks import without its headings and a notice says why.
   The same applies to a label file in a folder.
@@ -271,6 +275,7 @@ Not yet checked:
 
 - A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
+- Audio files whose names differ only in capitals are all kept, and a time that names no place in a recording counts as its start.
 - Each section keeps the level of its heading, so a chapter under a part is a level below it in the Headings list.
 - A heading the book gives only as spoken words, with no written name, is called "Section" and its place among the headings, such as "Section 3".
 - A part whose first chapter starts at the very same place, such as "Part One" right before "Chapter One", stays in the list: it comes just before the chapter, and choosing either plays from the chapter's start.

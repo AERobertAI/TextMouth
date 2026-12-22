@@ -1362,16 +1362,19 @@ final class BookTextEditTests: XCTestCase {
     }
 
     /// Saves `marks` as the places of `book` in the library's row and in
-    /// its record, each with its words as a reader captures them.
-    private func savePlaces(_ marks: Landmarks, on book: Book, in world: IntegrationWorld) {
+    /// its record, each with its words as a reader captures them, the reading
+    /// position dated `readAt`.
+    private func savePlaces(_ marks: Landmarks, on book: Book, in world: IntegrationWorld, readAt: Date = Date()) {
         let measure = TextAnchor.currentMeasure
         world.library.updateBook(id: book.id) { saved in
-            saved.readingPosition = ReadingPosition(
+            var reading = ReadingPosition(
                 chapterIndex: marks.reading.chapter,
                 characterOffset: marks.reading.offset,
                 globalCharacterOffset: marks.content.chapterStartOffset(marks.reading.chapter) + marks.reading.offset,
                 anchor: marks.content.anchor(at: marks.reading, measuredIn: measure)
             )
+            reading.lastUpdated = readAt
+            saved.readingPosition = reading
             saved.bookmarks = [Bookmark(
                 number: 1,
                 chapterIndex: marks.marked.chapter,
@@ -1463,14 +1466,17 @@ final class BookTextEditTests: XCTestCase {
     /// that puts a paragraph before every place: its cursor stands at its
     /// words in the edited text, its bookmark list and its skipped heading
     /// follow, the row and the record agree, and the position it saves next
-    /// holds the edited text's words at the cursor.
+    /// holds the edited text's words at the cursor and its own date: an edit
+    /// is no reading (B197).
     func testAReaderPausedAtItsSavedPlaceFollowsAnEdit() async throws {
         let world = try makeIntegrationWorld("Edit Reader Paused")
         let book = try world.importBook(from: writeSource(named: "Pilot Rota Eight.md", Self.twoChapters))
         let before = try landmarks(in: Self.twoChapters)
         let after = try landmarks(in: Self.paragraphAdded)
         XCTAssertNotEqual(before.coordinates, after.coordinates, "the edit moves nothing: the test shows nothing")
-        savePlaces(before, on: book, in: world)
+        // Read long before the edit.
+        let readAt = Date(timeIntervalSince1970: 1_790_000_000)
+        savePlaces(before, on: book, in: world, readAt: readAt)
         let editor = makeEditor()
         defer { editor.endAll() }
         await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
@@ -1490,6 +1496,8 @@ final class BookTextEditTests: XCTestCase {
         let saved = try XCTUnwrap(world.library.bookByID(book.id)?.readingPosition)
         XCTAssertEqual([saved.chapterIndex, saved.characterOffset], [after.reading.chapter, after.reading.offset])
         XCTAssertEqual(saved.anchor, after.content.anchor(at: after.reading, measuredIn: TextAnchor.currentMeasure))
+        XCTAssertEqual(saved.lastUpdated, readAt)
+        XCTAssertEqual(try recordedBook(like: book).readingPosition?.lastUpdated, readAt)
         // The moves are silent: only the edit's own announcement is made.
         XCTAssertEqual(announcements.messages, [BookTextEditWording.updated])
     }

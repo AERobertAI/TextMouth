@@ -345,6 +345,77 @@ final class EPUBMetadataTests: XCTestCase {
         try FileManager.default.copyItem(at: fixture, to: copy)
         return copy
     }
+
+    // MARK: - ISBN Recognition and Normalization (B179)
+
+    /// `ISBN.canonical` normalizes ISBN-10 (including trailing X) and ISBN-13
+    /// (978 and 979) across prefixes, hyphens, and spaces; rejects wrong check
+    /// digits, non-ASCII digits, and repeated-digit placeholders.
+    func testISBNNormalizationAndValidation() {
+        // ISBN-10 and its ISBN-13 share one canonical form.
+        XCTAssertEqual(ISBN.canonical("0-306-40615-2"), "9780306406157")
+        XCTAssertEqual(ISBN.canonical("978-0-306-40615-7"), "9780306406157")
+        XCTAssertEqual(ISBN.canonical("urn:isbn:978-0-306-40615-7"), "9780306406157")
+        XCTAssertEqual(ISBN.canonical("URN:ISBN: 978\u{2013}0\u{00A0}306\u{2010}40615-7"), "9780306406157")
+        XCTAssertEqual(ISBN.canonical("ISBN-13: 978 0 306 40615 7"), "9780306406157")
+        XCTAssertEqual(ISBN.canonical("ISBN-10: 0-306-40615-2"), "9780306406157")
+        XCTAssertEqual(ISBN.canonical("isbn 0306406152"), "9780306406157")
+
+        // ISBN-10 with check digit X (upper or lower) converts to ISBN-13.
+        XCTAssertEqual(ISBN.canonical("0-8044-2957-X"), "9780804429573")
+        XCTAssertEqual(ISBN.canonical("urn:isbn:0-8044-2957-x"), "9780804429573")
+        XCTAssertEqual(ISBN.canonical("9780804429573"), "9780804429573")
+
+        // 979 ISBN-13 numbers have no ISBN-10 and stay 979.
+        XCTAssertEqual(ISBN.canonical("979-10-323-0569-0"), "9791032305690")
+        XCTAssertEqual(ISBN.canonical("urn:isbn:9791032305690"), "9791032305690")
+
+        // Wrong check digits, non-978/979 prefixes, non-ASCII digits, and placeholders are rejected.
+        XCTAssertNil(ISBN.canonical("978-0-306-40615-8"))
+        XCTAssertNil(ISBN.canonical("0-306-40615-3"))
+        XCTAssertNil(ISBN.canonical("977-0-306-40615-0"))
+        XCTAssertNil(ISBN.canonical("0-8044-295X-7"))
+        XCTAssertNil(ISBN.canonical("\u{0669}\u{0667}\u{0668}\u{0660}\u{0663}\u{0660}\u{0666}\u{0664}\u{0660}\u{0666}\u{0661}\u{0665}\u{0667}"))
+        XCTAssertNil(ISBN.canonical("0000000000"))
+        XCTAssertNil(ISBN.canonical("0-000-00000-0"))
+        XCTAssertNil(ISBN.canonical("0000000000000"))
+        XCTAssertNil(ISBN.canonical("1111111111"))
+        XCTAssertTrue(ISBN.isPlaceholder("0000000000"))
+        XCTAssertTrue(ISBN.isPlaceholder("urn:isbn:0-000-00000-0"))
+        XCTAssertTrue(ISBN.isPlaceholder("1111111111"))
+        XCTAssertFalse(ISBN.isPlaceholder("978-0-306-40615-7"))
+    }
+
+    /// `EPUBParser.parseMetadata` recognizes prefixed and hyphenated ISBNs,
+    /// keeps the publisher's punctuation without the prefix for Book
+    /// Information, and leaves invalid or placeholder identifiers out.
+    func testParseMetadataRecognizesPrefixedISBNAndDropsOnlyThePrefix() throws {
+        let opf = TextPipelineFixtures.packageDocument(metadata: """
+            <dc:title>Signals</dc:title>
+            <dc:identifier>urn:isbn:978-0-306-40615-7</dc:identifier>
+            """)
+        let metadata = try EPUBParser.parseMetadata(opf, file: "package.opf")
+        XCTAssertEqual(metadata.isbn, "978-0-306-40615-7")
+        XCTAssertEqual(metadata.identifier, "urn:isbn:978-0-306-40615-7")
+
+        let isbn10OPF = TextPipelineFixtures.packageDocument(metadata: """
+            <dc:title>Signals</dc:title>
+            <dc:identifier>ISBN-10: 0-8044-2957-X</dc:identifier>
+            """)
+        XCTAssertEqual(try EPUBParser.parseMetadata(isbn10OPF, file: "package.opf").isbn, "0-8044-2957-X")
+
+        let badCheckOPF = TextPipelineFixtures.packageDocument(metadata: """
+            <dc:title>Signals</dc:title>
+            <dc:identifier>urn:isbn:978-0-306-40615-8</dc:identifier>
+            """)
+        XCTAssertEqual(try EPUBParser.parseMetadata(badCheckOPF, file: "package.opf").isbn, "")
+
+        let zerosOPF = TextPipelineFixtures.packageDocument(metadata: """
+            <dc:title>Signals</dc:title>
+            <dc:identifier opf:scheme="ISBN">0000000000</dc:identifier>
+            """)
+        XCTAssertEqual(try EPUBParser.parseMetadata(zerosOPF, file: "package.opf").isbn, "")
+    }
 }
 
 private struct SimulatedReplacementError: Error {}

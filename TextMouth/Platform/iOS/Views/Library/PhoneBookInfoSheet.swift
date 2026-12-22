@@ -82,8 +82,8 @@ struct PhoneEditableBookInfoSheet: View {
         switch info {
         case .epub(let metadata, let isCloudOnly):
             PhoneEPUBBookInfo(book: book, library: library, reread: reread, metadata: metadata, isCloudOnly: isCloudOnly)
-        case .audio(let metadata, _):
-            PhoneAudioBookInfo(book: book, library: library, reread: reread, metadata: metadata)
+        case .audio(let metadata, let isCloudOnly):
+            PhoneAudioBookInfo(book: book, library: library, reread: reread, metadata: metadata, isCloudOnly: isCloudOnly)
         case .simple:
             PhoneSimpleBookInfo(book: book, library: library, reread: reread)
         }
@@ -180,7 +180,8 @@ private struct PhoneEPUBBookInfo: View {
 
     var body: some View {
         PhoneBookInfoForm(
-            canSave: PhoneBookInfoSave.hasTitle(edited.title), isReadingAgain: reread.isReadingAgain, save: { save($0) }
+            canSave: PhoneBookInfoSave.hasTitle(edited.title), isReadingAgain: reread.isReadingAgain,
+            isCloudOnly: isCloudOnly, save: { save($0) }
         ) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorField, field: .author, of: book, text: $edited.author)
@@ -268,17 +269,22 @@ private struct PhoneAudioBookInfo: View {
     /// The metadata the sheet opened with, which Save compares with.
     @State private var opened: AudioMetadata
 
-    init(book: Book, library: LibraryViewModel, reread: BookInfoRereadModel, metadata: AudioMetadata) {
+    /// Whether the book's file was only in the cloud when the sheet opened.
+    private let isCloudOnly: Bool
+
+    init(book: Book, library: LibraryViewModel, reread: BookInfoRereadModel, metadata: AudioMetadata, isCloudOnly: Bool) {
         self.book = book
         self.library = library
         self.reread = reread
+        self.isCloudOnly = isCloudOnly
         _edited = State(initialValue: metadata)
         _opened = State(initialValue: metadata)
     }
 
     var body: some View {
         PhoneBookInfoForm(
-            canSave: PhoneBookInfoSave.hasTitle(edited.title), isReadingAgain: reread.isReadingAgain, save: { save($0) }
+            canSave: PhoneBookInfoSave.hasTitle(edited.title), isReadingAgain: reread.isReadingAgain,
+            isCloudOnly: isCloudOnly, save: { save($0) }
         ) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             PhoneBookInfoField(PhoneLibraryVocabulary.artistField, label: PhoneLibraryVocabulary.artistFieldLabel, field: .author, of: book, text: $edited.artist)
@@ -319,6 +325,9 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     /// which dims Cancel and Save until it ends, as on the Mac: the sheet
     /// stays to say what the reading came to.
     let isReadingAgain: Bool
+    /// Whether some details wait for the book's download, which the sheet
+    /// says above the fields, as the Mac's does (FR02).
+    var isCloudOnly = false
     /// Saves, handed what closes the sheet, to call when the save says so.
     let save: @MainActor (@escaping @MainActor () -> Void) -> Void
     /// The kind's fields and rows.
@@ -329,6 +338,11 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     var body: some View {
         NavigationStack {
             Form {
+                if isCloudOnly {
+                    Label(LibraryBookInfo.cloudOnlyNote, systemImage: "cloud")
+                        .phonePrimaryText()
+                        .phoneWholeWords()
+                }
                 fields()
             }
             .phoneSheetEscape { if !isReadingAgain { dismiss() } }

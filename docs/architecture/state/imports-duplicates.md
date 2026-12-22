@@ -40,8 +40,14 @@ Import questions.
 
   The choice's hint is ImportDecisionChoiceWording.replaceExisting(acrossKinds:), which across kinds promises only the folder and the place on the reading list.
   The words say what Replace Existing does (replacing a duplicate, below).
-- On the Mac, a question in another window waits without taking focus or being announced.
-  A book opened from Finder opens through `LibraryViewModel.readerOpener` once it is in the library and its questions are answered.
+
+### Import questions on the Mac
+<!-- id: import-questions-mac; keys: ImportDecisionPresenter, importPasswordSheet, sheets take turns, New from Text, readerOpener; src: TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/ContentView.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+
+- A question in another window waits without taking focus or being announced.
+- A Library window's three sheets, New from Text, a password, and an import question, wait for each other, since SwiftUI would take down the one that is up to show another.
+  The one that is up stays until it closes, and of those that wait New from Text goes first, then the password.
+- A book opened from Finder opens through `LibraryViewModel.readerOpener` once it is in the library and its questions are answered.
 
 ### Import questions on the iPhone
 <!-- id: import-questions-iphone; keys: alertAndQuestionsTakeTurns, isScreenCovered, isLibraryCovered; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift -->

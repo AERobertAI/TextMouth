@@ -14,7 +14,8 @@ The pointer (`StorePointer`) names the store, the book's manifest, the manifest'
 A file marked true that the package lacks was deleted here, and the book's next version uploads that deletion (B38).
 But once none of the book's own files is left, `StoreFetch.pointer(in:)` reads them as away, and what went with them, as after Remove Download (`markingDeletedBookAway`, B149).
 Its dot keeps it out of `isPackageContentName`, export, and an older TextMouth's search.
-`SyncPlaceholder.make` writes it, writing the same files again after a crash changes nothing, and `SyncPlaceholder.isPlaceholder` is the question: a pointer, and the book's file not on this device.
+`SyncPlaceholder.make` writes it, writing the same files again after a crash changes nothing, and `SyncPlaceholder.isPlaceholder` is the question: a pointer, or a web marker (below), and the book's file not on this device.
+`SyncPlaceholder.filesAreAway`, by which a row says In Cloud, also counts a book whose files were deleted here (B149).
 
 So every file-level check reads a placeholder as a book not downloaded, and the cloud machinery is reused:
 - `StoreBookStorage` is a `BookCloudStorage` over the live one: it answers `notDownloaded` for a placeholder and fetches it on `download(_:)`, keeping the state of a fetch under way or failed, which the package's own files can't say.
@@ -92,7 +93,8 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - `StoreBackupBudget` limits what is copied but not yet evicted to 2 GB, or the free space less 1 GB when that is smaller; a book over the budget waits unless nothing is held, and then goes alone;
 - the book's `content` waits for the drive to report the upload complete, unless the drive reports no upload state.
 - a book backed up before is looked at again (`StoreBackup.look(at:)`, below), so its changes go up too;
-- a book that can't be backed up is passed by for the launch, with a `SYNC_BACKUP` line.
+- a book moved or replaced after the scan, or one that loses a file as it is copied, waits for the next run (B38);
+- a book that can't be backed up for another reason is passed by for the launch, with a `SYNC_BACKUP` line.
 
 `StoreFetch.fetch` fills a placeholder:
 - each blob goes into `Staging/`, is checked against its SHA-256 and size, and only then moved in, so a package never holds a half file; a blob that doesn't match is `.damaged` and stays in staging;
@@ -267,7 +269,7 @@ Another file deleted here, such as a transcript, stays deleted through Remove Do
 The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `removalsBeganAt`, with `freedOnPurpose`: machine-local keys, never in config.json.
 `SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
 `LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
-`downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds.
+`downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books deleted in Finder among them (B149).
 
 ## The rules R1 to R9
 <!-- id: library-sync-rules; keys: R1 to R9, inert, outbox first, one writer, SyncLaunchHold, massRemovalLimit, SyncWording; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouthProductionTests/OnDiskContractTests.swift -->

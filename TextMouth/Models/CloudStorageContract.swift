@@ -775,8 +775,15 @@ final class BookCloudStates: ObservableObject {
 
     /// Records `state` for the book `bookID`, publishing only a change.
     func record(_ state: BookCloudState, for bookID: UUID) {
-        guard states[bookID] != state else { return }
-        states[bookID] = state
+        record(state, for: [bookID])
+    }
+
+    /// Records `state` for each of the books `bookIDs` in one assignment
+    /// (PERF31, as in `refresh`), publishing only a change.
+    func record(_ state: BookCloudState, for bookIDs: [UUID]) {
+        let changed = bookIDs.filter { states[$0] != state }
+        guard !changed.isEmpty else { return }
+        states.merge(changed.map { ($0, state) }) { $1 }
     }
 
     /// Notes that a download TextMouth runs for the book `bookID` has

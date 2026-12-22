@@ -53,15 +53,18 @@ final class LegacySentenceParagraphSkipTests: XCTestCase {
     // MARK: - One Rule for a Sentence's End (B96)
 
     /// `text` divided where Next Sentence stops in it. From every place in a
-    /// part, the blank lines after it included, the sentence's start is found
-    /// again, as Previous Sentence and Rewind on Resume find it.
+    /// part, the white space after it included, Next Sentence goes to the part
+    /// after it, and the sentence's own start is found again, as Previous
+    /// Sentence and Rewind on Resume find it.
     private func parts(of text: String) -> [String] {
         var parts: [String] = []
         var start = 0
         while start < text.utf16Length {
-            let end = ReaderViewModel.nextSentenceStart(in: text, after: start) ?? text.utf16Length
+            let next = ReaderViewModel.nextSentenceStart(in: text, after: start)
+            let end = next ?? text.utf16Length
             for place in start..<end {
                 XCTAssertEqual(ReaderViewModel.sentenceStart(in: text, before: place), start, "from \(place) in \(text)")
+                XCTAssertEqual(ReaderViewModel.nextSentenceStart(in: text, after: place), next, "from \(place) in \(text)")
             }
             parts.append(String(text[text.index(atUTF16Offset: start)..<text.index(atUTF16Offset: end)]))
             start = end
@@ -101,14 +104,41 @@ final class LegacySentenceParagraphSkipTests: XCTestCase {
 
     /// Dashes, notes, and the marks that set italics in a plain text stand
     /// between two sentences with no space, as in the novels of Project
-    /// Gutenberg and in web articles. None after them is passed over.
+    /// Gutenberg and in web articles. None after them is passed over. Alone
+    /// before a blank line, or at the chapter's end, a note's number or such a
+    /// mark is no stop of its own (B158).
     func testTheSentenceAfterADashOrANoteIsFound() {
         XCTAssertEqual(
             parts(of: "“Oh no!--I am sure.” He left school.1 It was 1950.[2] _He wept._\n\n_So did she._]]\n\nThe end.* “Mum!Dad!”"),
             [
-                "“Oh no!", "--I am sure.” ", "He left school.", "1 It was 1950.", "[2] _He wept.", "_\n\n_So did she.",
-                "_]]\n\nThe end.", "* “Mum!", "Dad!”",
+                "“Oh no!", "--I am sure.” ", "He left school.", "1 It was 1950.", "[2] _He wept._\n\n", "_So did she._]]\n\n",
+                "The end.", "* “Mum!", "Dad!”",
             ]
+        )
+        XCTAssertEqual(parts(of: "他走了。2020 年他回来了。[2]\n\nHe came back.[3][4]"), ["他走了。", "2020 年他回来了。[2]\n\n", "He came back.[3][4]"])
+    }
+
+    /// A blank line ends a sentence whatever stands before it: a heading, a
+    /// list's item, an ellipsis, or Thai, which has no mark for a sentence's
+    /// end. Before B158 Next Sentence passed over the first sentence after a
+    /// heading, and in a Thai chapter it went to the next chapter.
+    func testABlankLineEndsASentence() {
+        XCTAssertEqual(
+            parts(of: "Part One\n\nChapter 1\n\nIt rained. He left.\n\nHe took:\n\na rope, and\n\ntwo lamps…\n\nNo coat."),
+            [
+                "Part One\n\n", "Chapter 1\n\n", "It rained. ", "He left.\n\n",
+                "He took:\n\n", "a rope, and\n\n", "two lamps…\n\n", "No coat.",
+            ]
+        )
+        XCTAssertEqual(parts(of: "ฝนตก แม่น้ำสูงขึ้น\n\nเรือจอดอยู่"), ["ฝนตก แม่น้ำสูงขึ้น\n\n", "เรือจอดอยู่"])
+    }
+
+    /// A line break alone ends no sentence, as inside a verse. The empty line
+    /// between two of them does, also when it holds a no-break space.
+    func testALineBreakAloneEndsNoSentence() {
+        XCTAssertEqual(
+            parts(of: "The boats came in\nlate and empty\n\nand nobody\u{A0}\n\u{A0}\n  asked"),
+            ["The boats came in\nlate and empty\n\n", "and nobody\u{A0}\n\u{A0}\n  ", "asked"]
         )
     }
 

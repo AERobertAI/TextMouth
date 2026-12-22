@@ -674,6 +674,58 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.blocks, [paragraph(filler(39) + " WWWW")])
     }
 
+    /// A page number takes the end of its line, and three blank cells before
+    /// it (Braille Formats 2016, §1.11.2 and §1.15.1g), so a word has less
+    /// room on that line, at a page's foot and on its first line. An item had
+    /// been two blocks there. A word that did have room still begins another.
+    func testARowBesideAPageNumberHasLessRoom() {
+        /// The blocks of an item that ends at `last` cells beside the number
+        /// of page 1 and goes on at the top of page 2, beside that page's
+        /// print number, with a word that its next line begins with.
+        func blocks(last: Int) -> [BrailleBlock] {
+            let page1 = [fillerRow(0, 39), rightAligned("#A", text: "  " + filler(last))]
+            let page2 = [rightAligned("#BB", text: "  " + filler(29)), row(2, "WWWW END"), rightAligned("#B")]
+            return BraillePageAnalyzer.structure(of: [page1, page2], formatted: true).blocks
+        }
+        // 40 cells less "#A" and three blanks are 35, and less "#BB" 34, too few for 31 cells, a blank, and 4 more.
+        XCTAssertEqual(blocks(last: 29), [paragraph([filler(39), filler(29), filler(29), "WWWW END"].joined(separator: " "))])
+        XCTAssertEqual(blocks(last: 24), [
+            paragraph(filler(39) + " " + filler(24)), paragraph(filler(29)), paragraph("WWWW END"),
+        ])
+    }
+
+    /// The row above the line of a new print page ends where that page did, so
+    /// a row in the cell an item ran over in goes on it, though it could have
+    /// fitted there. An item that begins there, or in cell 1, still begins.
+    func testAPrintPagesLineInsideAnItemDoesNotEndIt() {
+        let line = row(0, "------#CB")
+        for runover in [2, 4] {
+            let item = [fillerRow(0, 39), row(runover, "WWWW ONE"), line, row(runover, "TWO"), row(0, "THREE4"), rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(item).blocks, [paragraph(filler(39) + " WWWW ONE TWO"), paragraph("THREE4")], "\(runover)")
+        }
+        let numbered = [row(0, "#A4 " + filler(34)), row(2, "WWWWW END"), line, row(2, "#A4 INSIDE"), row(0, "#B4 SHORT"), line, row(0, "#C4 LAST")]
+        XCTAssertEqual(formattedStructure(numbered + [rightAligned("#A")]).blocks, [
+            item(1, "#A4 " + filler(34) + " WWWWW END"), item(2, "#A4 INSIDE"), item(1, "#B4 SHORT"), item(1, "#C4 LAST"),
+        ])
+    }
+
+    /// The first part of a section begins two cells right of the section's title,
+    /// where the title would run over. Its number tells it from that: "1.2" and
+    /// "1.2.1" had been one paragraph, and each other row of the part another.
+    func testASectionsFirstPartIsNoRunoverOfItsTitle() {
+        for (number, part) in [("#A4B", "#A4B4A"), ("#A4", "#A4A4"), ("#A", "#A4A")] {
+            let title = "\(number) " + filler(34)
+            let rows = [row(0, title), row(2, "\(part) " + filler(29)), row(6, "WWWWWWWW END"), rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(rows).blocks.map(\.text), [cells(title), cells("\(part) " + filler(29) + " WWWWWWWW END")], part)
+        }
+        // Any other number may begin a row that the paragraph runs over into.
+        for (number, word) in [("#A4", "#A4E"), ("#A4B", "#A4C4A"), ("#A4B", "#A4BJ"), ("AB", "#A4B")] {
+            let title = "\(number) " + filler(34)
+            let rows = [row(0, title), row(2, "\(word) MORE"), rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(rows).blocks.map(\.text), [cells(title + " \(word) MORE")], word)
+        }
+    }
+
     /// One that could have fitted is the first row of another block.
     func testARowThatCouldHaveFittedOnTheRowAboveBeginsAnotherBlock() {
         let structure = formattedStructure([row(0, "ITEM ONE"), row(2, "ITEM TWO"), rightAligned("#A")])
@@ -825,6 +877,41 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(formattedStructure([row(0, "ONE"), row(2, "TWO"), row(4, "THREE"), rightAligned("#A")]).blocks,
                        ["ONE", "TWO", "THREE"].map(paragraph))
         XCTAssertEqual(formattedStructure(list + [row(4, "DEEP"), rightAligned("#A")]).blocks, (items + ["DEEP"]).map(paragraph))
+    }
+
+    /// In a transcriber's list with lists inside it, every item runs over two
+    /// cells right of where the deepest begins, whatever its own depth (Braille
+    /// Formats 2016, §8.5.1b). Each row of such an item had been a paragraph.
+    /// Items that run over in no such cell stay paragraphs, each of them whole.
+    func testTheItemsOfANestedListRunOverInOneCell() {
+        for deepest in 2...4 {
+            let depths = Array(1...deepest) + [1]
+            let runover = row(2 * deepest, "WWWWWW END")
+            func rows(_ runover: String) -> [String] { depths.flatMap { [fillerRow(2 * $0 - 2, 34), runover] } + [rightAligned("#A")] }
+            XCTAssertEqual(formattedStructure(rows(runover)).blocks, depths.map { item($0, filler(34) + " WWWWWW END") }, "\(deepest) levels")
+            // Without the deepest item, nothing says why the others run over there.
+            let shallow = [fillerRow(0, 34), runover, fillerRow(0, 34), runover, rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(shallow).blocks, [paragraph(filler(34) + " WWWWWW END"), paragraph(filler(34) + " WWWWWW END")])
+        }
+        let short = [fillerRow(0, 34), row(4, "WWWWWW END"), row(0, "TWO"), row(2, "INSIDE"), row(0, "THREE"), rightAligned("#A")]
+        XCTAssertEqual(formattedStructure(short).blocks, [
+            item(1, filler(34) + " WWWWWW END"), item(1, "TWO"), item(2, "INSIDE"), item(1, "THREE"),
+        ])
+        // Runovers in two cells are the export's or none.
+        let mixed = [fillerRow(0, 34), row(4, "WWWWWW END"), fillerRow(0, 34), row(2, "WWWWWW END"), row(2, "INSIDE"), rightAligned("#A")]
+        XCTAssertEqual(formattedStructure(mixed).blocks, [
+            paragraph(filler(34) + " WWWWWW END"), paragraph(filler(34) + " WWWWWW END"), paragraph("INSIDE"),
+        ])
+    }
+
+    /// Such an item's first runover at a page's top goes on it, as the items
+    /// before it ran over in that cell. It is no heading in cell 5.
+    func testANestedListsRunoverAtAPagesTopIsNotAHeading() {
+        let page1 = [fillerRow(0, 34), row(4, "WWWWWW END"), fillerRow(2, 34), row(4, "WWWWWW END"), fillerRow(0, 39), rightAligned("#A")]
+        let page2 = [row(4, "WWWWWW END"), row(2, "INSIDE"), rightAligned("#B")]
+        XCTAssertEqual(BraillePageAnalyzer.structure(of: [page1, page2], formatted: true).blocks, [
+            item(1, filler(34) + " WWWWWW END"), item(2, filler(34) + " WWWWWW END"), item(1, filler(39) + " WWWWWW END"), item(2, "INSIDE"),
+        ])
     }
 
     /// A list of short items goes on over a page, whose top begins with one
@@ -1442,8 +1529,11 @@ extension BraillePageAnalyzerTests {
 
     /// A rule row alone, between blank rows, is no heading and no text.
     func testARuleRowAloneMakesNoHeading() {
-        let structure = formattedStructure([row(2, "BEFORE"), "", centered("333333333333"), "", row(2, "AFTER"), rightAligned("#A")])
-        XCTAssertEqual(structure.blocks, [paragraph("BEFORE"), paragraph("AFTER")])
+        // The second ends a section in a British book, and read as a heading of commas.
+        for rule in ["333333333333", "111111111111"] {
+            let structure = formattedStructure([row(2, "BEFORE"), "", centered(rule), "", row(2, "AFTER"), rightAligned("#A")])
+            XCTAssertEqual(structure.blocks, [paragraph("BEFORE"), paragraph("AFTER")], rule)
+        }
     }
 
     /// Letters repeated are not a rule: a centered row of them stays text.
@@ -1790,6 +1880,18 @@ extension BraillePageAnalyzerTests {
         XCTAssertEqual(structure.pages.map(\.braillePageLabel), ["1", "2", "3", "4"])
         XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells("#")) })
         XCTAssertEqual(BrailleBookReader.pageStarts(of: structure).map(\.marker.label), ["1", "2", "3", "4"])
+    }
+
+    /// The centered year that ends a title page is no page number's column. It
+    /// had made a whole book one of 22 cells, which left the page numbers in the
+    /// text and read the centered headings as paragraphs.
+    func testATitlePagesYearIsNotTheWidthOfABookNumberedOnLineOne() {
+        let title = [centered("THE TITLE"), "", centered("#BJJD")]
+        let numbers = ["#A", "#B", "#C", "#D", "#E", "#F", "#G", "#H", "#I", "#AJ"]
+        let structure = bookStructure([title] + numbers.map { literaryPage($0) })
+        XCTAssertEqual(structure.pages.map(\.braillePageNumber), cellsOrNil([nil] + numbers))
+        XCTAssertEqual(structure.blocks.first, .heading(level: 1, text: cells("THE TITLE")))
+        XCTAssertEqual(structure.blocks.filter { $0.text.contains(cells("#")) }.map(\.text), [cells("#BJJD")])
     }
 
     /// NLS manual 19.2a: preliminary pages are numbered at the end of line

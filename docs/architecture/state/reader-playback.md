@@ -82,7 +82,8 @@ A pause between chapters (FR15): the silence a book keeps after a chapter before
 
 Playback and bookmark fixes: the reader's choices that a review found wrong.
 
-- Owner: ReaderViewModel and SpeechService. bookmarksInBookOrder (ReaderViewModel+Bookmarks.swift) orders bookmarks by chapter, then place in the chapter, then number, and Next Bookmark takes the first after the cursor and Previous the last before it, each still saying its own number.
+- Owner: ReaderViewModel and SpeechService. bookmarksInBookOrder (ReaderViewModel+Bookmarks.swift) orders bookmarks by chapter, then place in the chapter, then number, and Next Bookmark takes the first that lands after the cursor and Previous the last before it, each still saying its own number.
+  A bookmark at its chapter's end or past it lands before that end (`clampedNavigationPosition`), so by its own numbers it would be named at every press (B199).
   In one file of chapters, the clip end of chapter n is the start of chapter n + 1 and the last chapter has none (clipEnd(ofChapter:chapterUTF16Lengths:), ReaderViewModel+Playback.swift), so the file's own end finishes the book through onPlaybackFinished and handleEndOfBook().
   ReaderViewModel.stop() lets go of everything an audiobook waits for through stopAudioWaitingToPlay(because:), as pause() does, including a chapter whose files it waited to download, and counts what was under way as pause() does.
   ReaderViewModel.finishStopping halts a minutes sleep timer's countdown at every stop.
