@@ -144,7 +144,7 @@ final class PhoneSleepTimerVocabularyTests: XCTestCase {
             (PhoneSleepTimerVocabulary.pausePlaybackAfter, SleepTimerView.newTimerNote(isActive: false),
              "Pause playback after:", "Text(Self.newTimerNote(isActive: sleepTimerService.isActive))"),
             (PhoneSleepTimerVocabulary.minutesField, SleepTimerView.minutesFieldTitle,
-             "Minutes", "TextField(Self.minutesFieldTitle, value: $customMinutes, format: .number)"),
+             "Minutes", "TextField(Self.minutesFieldTitle, value: $customMinutes, format: .interfaceNumber)"),
             (PhoneSleepTimerVocabulary.customMinutesLabel, SleepTimerView.customMinutesLabel,
              "Custom minutes", ".accessibilityLabel(Self.customMinutesLabel)"),
             (PhoneSleepTimerVocabulary.set, SleepTimerView.setTitle, "Set", "Button(Self.setTitle)"),

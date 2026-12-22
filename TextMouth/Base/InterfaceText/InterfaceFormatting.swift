@@ -27,6 +27,13 @@ extension BinaryInteger {
     }
 }
 
+extension FormatStyle where Self == IntegerFormatStyle<Int> {
+    /// How a field shows a whole number and reads one typed, `TextField(…, value: …, format: .interfaceNumber)`: as
+    /// `interfaceFormatted()` writes it. The system's own `.number` ignores the locale its window follows, so after a switch
+    /// of language the field would keep the digits and the grouping TextMouth was opened with.
+    package static var interfaceNumber: Self { Self().locale(InterfaceLanguage.current.locale) }
+}
+
 extension InterfaceLanguage {
     /// `text` as `Int` and `Double` read it, when its number was typed with the marks the interface writes, with the
     /// person's own, or with a point: a decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal
