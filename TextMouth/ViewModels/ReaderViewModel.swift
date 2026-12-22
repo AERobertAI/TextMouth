@@ -867,9 +867,9 @@ final class ReaderViewModel: ObservableObject {
     /// guess, not a measurement: time enough to hear a few words and press
     /// again.
     nonisolated static let sentenceMoveBackWindow: TimeInterval = 2
-    /// The same for a move back by heading or subheading, longer because the
-    /// listener first hears where they are. A guess too: about the three
-    /// seconds of an audio player's Previous button, and time for a name.
+    /// The same for a move back by heading, subheading, or page, longer
+    /// because the listener first hears where they are. A guess too: about the
+    /// three seconds of an audio player's Previous button, and time for a name.
     nonisolated static let headingMoveBackWindow: TimeInterval = 5
     /// How far past a heading's or a page's start, in UTF-16 units, the place
     /// being read still counts as at it, so that a move back goes to the one
