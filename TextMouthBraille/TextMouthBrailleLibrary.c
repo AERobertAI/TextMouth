@@ -1562,13 +1562,27 @@ ends_ordinal(const widechar *cells, int first, int i, int stop) {
 }
 
 /*
+ * Whether a symbol that is written after a number begins at `cells[i]`, and
+ * ends the word `cells[..stop)`: % ⠈⠒⠏, ¢ ⠈⠉, or the sign " of inches ⠈⠔ (the
+ * manual, 13.1b). € ⠈⠑ is not among them, since it is also the é of "café",
+ * whose other letters could all be digits.
+ */
+static int
+ends_in_symbol(const widechar *cells, int i, int stop) {
+	if (i + 1 >= stop || cells[i] != CELL_4) return 0;
+	return cells[i + 1] == CELL_25 ||
+			((cells[i + 1] == letter_cell('c') || cells[i + 1] == CELL_35) && only_trailing_marks(cells, i + 2, stop));
+}
+
+/*
  * Whether `cells[i..end)` are a number and not a word, where no number sign
  * says so: after a number's hyphen or slash (`joint_length`), "1960-62"
  * (⠼⠁⠊⠋⠚⠤⠋⠃) and not "40-acre" (⠼⠙⠚⠤⠁⠉⠗⠑), and after a ⠼ that may be "ble"
  * (`is_number_after_letters`). A word whose letters could all be read as
  * digits has a letter sign before it (Rule II.12.a(1); the manual, 12.3c), so
  * they are a number when only digits stand before a mark, a letter sign
- * ("1960-70s"), an ordinal's ending, or the word's end. liblouis writes no letter sign there, and two kinds of word
+ * ("1960-70s"), a symbol ("5-10%", `ends_in_symbol`), an ordinal's ending, or
+ * the word's end. liblouis writes no letter sign there, and two kinds of word
  * are still told apart without it: "a" between two hyphens ("5-a-day"), and
  * contracted EBAE's "ea", the comma's cell ("40-head" is ⠼⠙⠚⠤⠓⠂⠙), so that a
  * comma there needs exactly three digits after it.
@@ -1590,7 +1604,7 @@ reads_as_number(const widechar *cells, int i, int end, int contracted) {
 		while (is_digit_at(cells, group, end)) group++;
 		return group - i - 1 == 3;
 	}
-	return is_number_mark(cells, i, end) || ends_ordinal(cells, first, i, stop);
+	return is_number_mark(cells, i, end) || ends_ordinal(cells, first, i, stop) || ends_in_symbol(cells, i, stop);
 }
 
 /*

@@ -375,6 +375,16 @@ final class BrailleEbaeFixesTests: XCTestCase {
         XCTAssertEqual(try read("A##D_/E", contracted).text, "able4/5")
     }
 
+    /// The number after a hyphen is one before a symbol too (the manual, 13.1b).
+    /// "café" ⠉⠁⠋⠈⠑ is a word, though its other letters could be digits.
+    func testANumberAfterAHyphenHasItsSymbol() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["5-10%", "(10-20%)", "5-10%, or"], table, alone: false)
+            let samples = [("#E-AJ@C", "5-10¢"), ("#F-H@94", "6-8\"."), ("#DJ-CAF@E", "40-cafè")]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
     /// A number in italics keeps them over all of it.
     func testAnItalicNumberIsItalicThroughout() throws {
         for table in [contracted, uncontracted] {
