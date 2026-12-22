@@ -383,10 +383,9 @@ enum DuplicateReplacement {
     ///
     /// - The same chapter list: the places stay.
     /// - Books of tracks, one track to a chapter, every old track among the
-    ///   new copy's, by its right name (`rightPaths(of:)`): each place follows
-    ///   its track, at the same time into it (`TrackPlaces`), whatever order
-    ///   either copy plays them in, as after an edit of the old copy's
-    ///   manifest (FR17), which is not carried.
+    ///   new copy's: each place follows its track, at the same time into it
+    ///   (`TrackPlaces`), whatever order either copy plays them in, as after
+    ///   an edit of the old copy's manifest (FR17), which is not carried.
     /// - Otherwise each place goes through time on the recording: where its
     ///   old chapter starts plus its offset's time, never held to that
     ///   chapter's end, then the new chapter that holds that time
@@ -400,11 +399,11 @@ enum DuplicateReplacement {
         to new: BookContentIndex,
         at date: Date
     ) -> PlaceRelocator.Places {
+        let old = old.renamingAudioFiles(rightPaths(of: Set(new.chapters.compactMap(\.audioFilePath))))
         guard chapterLayout(of: old) != chapterLayout(of: new) else { return places }
-        let newTracks = Set(new.chapters.compactMap(\.audioFilePath))
-        let old = old.renamingAudioFiles(rightPaths(of: newTracks))
+        let oldTracks = old.chapters.compactMap(\.audioFilePath)
         if playsOneTrackPerChapter(old), playsOneTrackPerChapter(new),
-           Set(old.chapters.compactMap(\.audioFilePath)).isSubset(of: newTracks) {
+           Set(oldTracks).isSubset(of: Set(new.chapters.compactMap(\.audioFilePath))) {
             return TrackPlaces.moved(places, from: old, to: new, at: date)
         }
         let oldClock = PlaceClock.recording(of: old)
@@ -443,7 +442,7 @@ enum DuplicateReplacement {
     /// The right path of each of an audiobook's tracks, which are now at
     /// `paths`, by the wrong ones it can have in a copy imported before B188:
     /// TextMouth misread accented names in some archives, and extracted the
-    /// tracks under what it read.
+    /// tracks under what it read, which can sort in another order.
     private static func rightPaths(of paths: Set<String>) -> [String: String] {
         let misread = paths.flatMap { path in ZipCentralDirectory.misreadings(of: path).map { ($0, path) } }
         return Dictionary(misread.filter { !paths.contains($0.0) }, uniquingKeysWith: { first, _ in first })
