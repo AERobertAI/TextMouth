@@ -35,7 +35,8 @@ struct EPUBNarratedDocument {
     private(set) var positions = ["": Position(element: 0, wordsBefore: 0)]
     /// How many letters and digits the narrated elements hold.
     private(set) var narratedLetters = 0
-    /// How many the paragraphs without a narrated element hold.
+    /// How many the paragraphs without a narrated element hold, and the
+    /// alternative text of the images that nobody reads.
     private(set) var unnarratedLetters = 0
     /// The number of the paragraph being read, counted on from the
     /// documents before this one; after the read, the next document's first.
@@ -136,8 +137,14 @@ struct EPUBNarratedDocument {
                        HTMLReadingText.inlineText(of: element),
                        label: HTMLToMarkdownConverter.attributeText(of: element) ?? ""
                    ) { continue }
-                if tag == "img", let reader {
-                    add((try? element.attr("alt")) ?? "", to: reader.id)
+                if tag == "img" {
+                    let description = (try? element.attr("alt")) ?? ""
+                    if let reader {
+                        add(description, to: reader.id)
+                    } else {
+                        // The book's text gives it, so without a reader it is lost.
+                        unnarratedLetters += Self.letterCount(of: description)
+                    }
                 }
                 // The book's contents are its headings, so what nobody
                 // reads of them isn't lost.
