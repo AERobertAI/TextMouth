@@ -674,6 +674,22 @@ struct PlaybackSettingsView: View {
             // after an import.
             TranscriptionSettingsSection()
 
+            // Spreadsheets (FR58): whether each cell is read after its
+            // column's name. An explicit binding, so the model's setter
+            // writes the preference the library follows.
+            Section {
+                hintedToggle(
+                    SpreadsheetWording.namesColumns,
+                    hint: SpreadsheetWording.namesColumnsHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.namesSpreadsheetColumns },
+                        set: { settingsViewModel.namesSpreadsheetColumns = $0 }
+                    )
+                )
+            } header: {
+                Text(SpreadsheetWording.settingsTitle)
+            }
+
             // Pictures: which descriptions are spoken, and the user's own
             // instructions to the language model that describes them.
             PictureSettingsSection()

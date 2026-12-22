@@ -105,7 +105,7 @@ final class EPUBExportRealBooksTests: XCTestCase {
         let world = try makeIntegrationWorld("EPUB Real Books")
         let book = try world.importBook(from: source)
         let markdownURL = MarkdownCacheService.cacheURL(for: book)
-        let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: markdownURL), at: markdownURL)
+        let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: markdownURL), at: markdownURL, tables: book.tableReading)
 
         // Exported as the dialog exports: through the service, to a folder.
         let destination = try makeSandboxDirectory("EPUB Real Destination")

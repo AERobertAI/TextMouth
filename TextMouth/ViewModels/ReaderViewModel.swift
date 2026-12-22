@@ -1730,7 +1730,12 @@ final class ReaderViewModel: ObservableObject {
                 book.takeMovedPlaces(original: moved.original, moved: moved.moved)
             }
             let before = book.relocatablePlaces
-            if let outcome = PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date()) {
+            // A spreadsheet's place another device saved in the other reading
+            // of its rows goes with its cell (FR58): only then is the file read.
+            let outcome = PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date()) {
+                MarkdownCacheService.sheetCells(of: book, in: analysis.content)
+            }
+            if let outcome {
                 // Said only when the places changed: a book whose only
                 // place stays as saved (nothing finds it) logs nothing at
                 // each open.

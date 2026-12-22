@@ -176,6 +176,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
+            // The Spreadsheets section, after Pages and before Pictures (FR58).
+            "Say column names before cells",
             // Transcription's language row and the Mac's offer switch, after Pictures (FU54, DR27).
             "Transcription language", "Offer to transcribe after importing an audiobook",
             "Confirm before removing a book",

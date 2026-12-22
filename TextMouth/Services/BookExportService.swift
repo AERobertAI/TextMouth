@@ -72,8 +72,10 @@ struct BookExportFile: Equatable, Sendable {
         /// A file in the book's package, copied byte for byte.
         case copy(URL)
         /// The book's reading text, made from the text cache (content.md)
-        /// at the URL (`BookExportService.plainText(of:)`).
-        case readingText(fromMarkdown: URL)
+        /// at the URL (`BookExportService.plainText(of:)`), its tables read
+        /// as the book records them (`Book.tableReading`), nil for a book
+        /// that records nothing.
+        case readingText(fromMarkdown: URL, tables: TableReading? = nil)
         /// The text cache (content.md) at the URL, which a speech export reads
         /// (FMT43): what a book offers for "Text as spoken audio". It is a
         /// placeholder, planned only through a `.speech` conversion, which
@@ -91,7 +93,7 @@ struct BookExportFile: Equatable, Sendable {
         /// The package file whose bytes are read.
         var url: URL {
             switch self {
-            case .copy(let url), .readingText(let url), .spoken(let url), .converted(let url, _, _):
+            case .copy(let url), .readingText(let url, _), .spoken(let url), .converted(let url, _, _):
                 return url
             }
         }
@@ -449,7 +451,7 @@ enum BookExportService {
                 access: access
             ))
             let readingText = BookExportFile(
-                source: .readingText(fromMarkdown: markdown),
+                source: .readingText(fromMarkdown: markdown, tables: book.tableReading),
                 path: "\(stem) - Text.txt",
                 byteCount: byteCount(of: markdown)
             )
@@ -1363,12 +1365,12 @@ enum BookExportService {
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     try access.read(url) { try FileManager.default.copyItem(at: url, to: scratch) }
                 }
-            case .readingText(let markdown):
+            case .readingText(let markdown, let tables):
                 // The plain text is made of the whole of content.md in memory, as a conversion's walk is.
                 try memoryGuard?(plainTextGuardID, planned.file.byteCount)
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     let bytes = try access.read(markdown) { try Data(contentsOf: markdown) }
-                    let text = try plainText(fromMarkdown: bytes, at: markdown, title: planned.book.title)
+                    let text = try plainText(fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: tables)
                     try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
                 }
             case .spoken:
@@ -1847,25 +1849,28 @@ enum BookExportService {
     // MARK: Reading Text
 
     /// The reading text of the book `title` whose text cache holds `bytes`,
-    /// read from `url`: its chapters and headings as the reader parses them,
+    /// read from `url`, and which records `tables` as the reading of its
+    /// tables: its chapters and headings as the reader parses them,
     /// a book without chapter markers being one chapter named after the
     /// book. The plain text export reads the book through it, and so does a
     /// speech export (FMT43), so that it speaks the reader's text and finds
     /// the headings the reader shows.
     /// - Throws: the error reading content.md as text throws, for bytes
     ///   that are not UTF-8.
-    static func readingContent(fromMarkdown bytes: Data, at url: URL, title: String) throws -> DocumentContent {
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url)
+    static func readingContent(
+        fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?
+    ) throws -> DocumentContent {
+        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url, tables: tables)
         return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: "")
     }
 
     /// The reading text of the book `title` whose text cache holds `bytes`,
-    /// read from `url` (`readingContent(fromMarkdown:at:title:)`), as plain
+    /// read from `url` (`readingContent(fromMarkdown:at:title:tables:)`), as plain
     /// text (`plainText(of:)`).
     /// - Throws: the error reading content.md as text throws, for bytes
     ///   that are not UTF-8.
-    static func plainText(fromMarkdown bytes: Data, at url: URL, title: String) throws -> String {
-        try plainText(of: readingContent(fromMarkdown: bytes, at: url, title: title).chapters)
+    static func plainText(fromMarkdown bytes: Data, at url: URL, title: String, tables: TableReading?) throws -> String {
+        try plainText(of: readingContent(fromMarkdown: bytes, at: url, title: title, tables: tables).chapters)
     }
 
     /// `chapters` as plain text, as TextMouth reads them: each chapter's

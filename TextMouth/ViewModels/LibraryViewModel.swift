@@ -453,6 +453,12 @@ final class LibraryViewModel: ObservableObject {
     /// (`refreshOutdatedMetadata(access:then:)`); a second is refused
     /// meanwhile.
     var isRefreshingMetadata = false
+    /// Hears of each change of the Spreadsheets switch (FR58,
+    /// `observeColumnNamesSwitch()`).
+    var columnNamesObserver: PreferenceObserver?
+    /// The library's spreadsheets being read again as the switch says, while
+    /// they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
+    var columnNamesPass: Task<Void, Never>?
     /// Finished books' analysis summaries, on their way to `library`
     /// together: in one change and one save at most every half second, at
     /// the end of each pass, and at quit (TODO PERF12).
@@ -681,6 +687,8 @@ final class LibraryViewModel: ObservableObject {
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
         observeDownloadProgressRequests()
+        // The library's spreadsheets follow the Spreadsheets switch (FR58).
+        observeColumnNamesSwitch()
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -719,7 +727,11 @@ final class LibraryViewModel: ObservableObject {
     /// move holding the preparation back while it lasts. `preparation` is
     /// the app's unless a test gives its own; the app's prepares nothing in
     /// a process hosting tests.
+    ///
+    /// The spreadsheets the switch of FR58 has still to change are read again
+    /// now too: one turned while TextMouth was closed, or what a quit left.
     func startupMaintenanceDidEnd(preparation: LibrarySearchPreparation = .shared) {
+        followColumnNamesSwitch(atLaunch: true)
         preparation.libraryIsReady(
             books: { [weak self] in
                 self.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []

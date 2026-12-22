@@ -79,12 +79,8 @@ package enum LegacyExcelSheets {
             rowsFed += 1
         }
         // A sheet whose values passed the reader's own limit ends as a sheet
-        // cut at the row limit does. (The writer says so itself when the
-        // rows passed its limit first, and then takes no more rows.)
-        if sheet.isCutShort {
-            try writer.addRow([SheetBookWording.rowLimitNotice(rows: rowsFed)])
-        }
-        writer.endSheet()
+        // cut at the row limit does.
+        writer.endSheet(readerCutAfter: sheet.isCutShort ? rowsFed : nil)
     }
 
     /// `value` as the shared sheet model's cell: a number with the code of

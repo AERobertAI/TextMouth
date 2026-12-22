@@ -53,6 +53,11 @@ enum MarkdownCacheService {
         var author: String? = nil
         var pageRunFailed = false
         var guessedEncoding: String? = nil
+        /// How the content.md reads its tables (`GeneratedCache.tableReading`).
+        var tableReading: TableReading? = nil
+        /// For a spreadsheet read another way than its text on disk, the
+        /// extraction that kept its rows both ways (FR58).
+        var sheet: TableExtraction? = nil
     }
 
     /// What one successful cache generation produced: the book's reading
@@ -87,7 +92,8 @@ enum MarkdownCacheService {
         /// How the content.md just written read its tables (B26): `.commas`
         /// when it begins with the marker, as a generation that read a table
         /// with commas writes it, for the book to record
-        /// (`Book.tableReading`); nil when it read none so.
+        /// (`Book.tableReading`), and what a spreadsheet records, whose
+        /// content.md has no mark of it (FR58); nil when it read none so.
         var tableReading: TableReading? = nil
     }
 
@@ -364,6 +370,10 @@ enum MarkdownCacheService {
                 contentIndex: markdownContent.contentIndex.replacingFormat(book.format)
             )
         }
+        // A spreadsheet about to say its columns' names, or to stop, carries
+        // its places by its cells (FR58), found before anything is written:
+        // without them the places could only be guessed at.
+        let sheetCells = try extracted.sheet?.sheetCells(in: parsed)
         // Write exactly the bytes that are digested, as UTF-8 without a
         // byte-order mark, which is how a String's UTF-8 write stores them.
         let bytes = Data(extracted.markdown.utf8)
@@ -401,9 +411,10 @@ enum MarkdownCacheService {
         } else if dropsEdit {
             EditedTextTravel.noteDropped(in: book.tmbDirectory)
         }
-        let content = DocumentContent(
+        var content = DocumentContent(
             title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index
         )
+        content.sheetCells = sheetCells
         logIncompleteContent(extracted.report, of: book)
         // The places move from the copied old text to the text just written.
         let movedPlaces = snapshot.flatMap { $0.movePlaces(to: content, at: Date()) }
@@ -418,30 +429,37 @@ enum MarkdownCacheService {
             content: content, report: extracted.report, movedPlaces: movedPlaces,
             title: extracted.title, author: extracted.author,
             pageReaderVersion: pageReaderVersion, guessedEncoding: extracted.guessedEncoding,
-            tableReading: TableReading.recorded(in: extracted.markdown)
+            tableReading: extracted.tableReading
         )
     }
 
     /// Read the same table rule for both a rebuild and the launch comparison
-    /// (B26). Only a fresh import and Storage's Redo opt in
-    /// (`adoptingTableCommas`). Every other reading (an automatic repair, a
-    /// picture rewrite, an encoding change) reads a book's tables as the book
-    /// records (`Book.tableReading`), or as its content.md's marker says,
-    /// and a book that records neither as before B26. A read without pages,
-    /// which the launch compares with content.md to tell TextMouth's own
-    /// text from an edit (PG09, PG16), follows the same rule, so it gives
-    /// the text TextMouth wrote: a book read before B26 its spaces, and one
-    /// read since, whose run for its pages failed, its commas.
+    /// (B26). Only a fresh import, Storage's Redo, and a changed copy from
+    /// the web (B92) opt in (`adoptingTableCommas`). Every other reading (an
+    /// automatic repair, a picture rewrite, an encoding change) reads a
+    /// book's tables as the book records (`Book.tableReading`), or as its
+    /// content.md's marker says, and a book that records neither as before
+    /// B26. A read without pages, which the launch compares with content.md
+    /// to tell TextMouth's own text from an edit (PG09, PG16), follows the
+    /// same rule, so it gives the text TextMouth wrote: a book read before
+    /// B26 its spaces, and one read since, whose run for its pages failed,
+    /// its commas.
     private static func extractCache(
         for book: Book, includesPages: Bool, decidingEncoding: Bool = false,
-        adoptingTableCommas: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil
+        adoptingTableCommas: Bool = false, keepingSheetRows: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil
     ) throws -> ExtractedCache {
         // The book's own reading (B26) decides first: its row and record
         // keep it when content.md is lost, emptied, or only in the cloud,
         // where the marker cannot be read. The marker still counts, for a
         // row that lost the reading its text was written in.
-        let commas = adoptingTableCommas || book.tableReading == .commas || hasTableMarker(for: book)
-        let tables = commas ? TableExtraction() : nil
+        // A spreadsheet's cells are joined by commas whatever it records, and
+        // follow their columns' names when it records that (FR58).
+        let (reading, changesRows) = book.tableReadingForReading()
+        // The rows are kept both ways where a text read the other way is
+        // about to be replaced; a book just added has none yet.
+        let keepsRows = keepingSheetRows || (changesRows && cacheExists(for: book))
+        let asked = adoptingTableCommas || keepsRows || reading != nil || hasTableMarker(for: book)
+        let tables = asked ? TableExtraction(reading: reading ?? .commas, keepingSheetRows: keepsRows) : nil
         var result = try TableExtraction.$current.withValue(tables) {
             try extractCache(
                 from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
@@ -457,7 +475,21 @@ enum MarkdownCacheService {
                 result.markdown, mayContainPipeTables: book.format == .markdown || book.format == .docx
             )
         }
+        result.tableReading = book.format.isSpreadsheet ? reading : TableReading.recorded(in: result.markdown)
+        result.sheet = keepsRows ? tables : nil
         return result
+    }
+
+    /// The map to `content`, the text of the spreadsheet `book` here, from
+    /// the text its file reads as the other way, with its columns' names or
+    /// without them (FR58): for places saved in that text, by another device
+    /// (`PlaceRelocator.relocate(_:within:movedAt:cells:)`) or in the copy
+    /// this one replaces. Reads the book's file again. Nil for any other
+    /// book, for a file that can't be read now, and for a text that no
+    /// longer holds the file's rows, as one the listener edited may not.
+    static func sheetCells(of book: Book, in content: DocumentContent) -> SheetCellMap? {
+        guard book.format.isSpreadsheet else { return nil }
+        return try? extractCache(for: book, includesPages: false, keepingSheetRows: true).sheet?.sheetCells(in: content)
     }
 
     /// Read just the leading comment without fetching a cloud file. A
@@ -544,7 +576,7 @@ enum MarkdownCacheService {
             let oldBytes = try DatalessFiles.withoutDownloading { try Data(contentsOf: cacheURL) }
             guard oldBytes != newBytes else { return nil }
             let record = PlaceSnapshot.Record(
-                bookID: book.id, title: book.title, author: book.author,
+                bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReading,
                 places: book.relocatablePlaces, takenAt: Date()
             )
             return try PlaceSnapshot.keep(textAt: cacheURL, record: record)
@@ -617,8 +649,9 @@ enum MarkdownCacheService {
     /// which `book` takes, as it takes the encoding.
     /// A generation that read a table with commas, as an import, Redo Text
     /// Extraction, or a book that records them reads one, records them on
-    /// `book` (`Book.tableReading`, B26), so every later reading of it reads
-    /// its tables alike; one that read none leaves the book's own.
+    /// `book` (`Book.tableReading`, B26), as it records the reading a
+    /// spreadsheet was read in (FR58), so every later reading of it reads its
+    /// tables alike; one that read none leaves the book's own.
     /// - Returns: nil for a book with no text cache.
     /// - Throws: why no cache could be written; `book` is then unchanged.
     ///   `EditedTextKept` when content.md holds the user's edit and
@@ -657,7 +690,7 @@ enum MarkdownCacheService {
             // keeps its own.
             book.brailleFileCode = book.brailleFileCodeForReading()
         }
-        // Tables read with commas are the book's reading from now on (B26).
+        // How its tables were read is the book's reading from now on (B26, FR58).
         if let tableReading = generated.tableReading {
             book.tableReading = tableReading
         }
@@ -785,7 +818,7 @@ enum MarkdownCacheService {
         contentIndex: BookContentIndex? = nil
     ) throws -> DocumentContent {
         let url = cacheURL(for: book)
-        let markdown = try cacheText(from: Data(contentsOf: url), at: url)
+        let markdown = try cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
 
         return parseMultiChapterMarkdown(
             markdown,
@@ -855,8 +888,11 @@ enum MarkdownCacheService {
             // Read as text, never as SSML for the speech engine (see BookParser).
             markdown = try HTMLToMarkdownConverter.convert(SSMLReader.html(from: url), includesPages: includesPages)
         case .markdown:
-            // Already Markdown — use the decoded text as-is
-            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            // Already Markdown — use the decoded text as-is. Only a marker of
+            // ours that it begins with, as a copy of a content.md does, is left
+            // out: how the tables are read is the book's to say (B92).
+            var decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            decoded.text = ContentMarkdown.withoutTableMarker(decoded.text)
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = decoded.text
         case .webVTT, .subRip, .lrc, .ttml:
@@ -1005,9 +1041,9 @@ enum MarkdownCacheService {
         ContentMarkdown.chapterMarker(title: title)
     }
 
-    /// `ContentMarkdown.cacheText(from:at:)`.
-    static func cacheText(from bytes: Data, at url: URL) throws -> String {
-        try ContentMarkdown.cacheText(from: bytes, at: url)
+    /// `ContentMarkdown.cacheText(from:at:tables:)`.
+    static func cacheText(from bytes: Data, at url: URL, tables: TableReading?) throws -> String {
+        try ContentMarkdown.cacheText(from: bytes, at: url, tables: tables)
     }
 
     /// `ContentMarkdown.parseMultiChapterMarkdown(_:bookTitle:bookAuthor:contentIndex:)`.

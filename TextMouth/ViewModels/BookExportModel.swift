@@ -487,10 +487,13 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         let access = self.access
         let title = offer.book.title
+        let tables = offer.book.tableReading
         let headings = await OffMainWork.run { () -> [Heading]? in
             try? access.read(markdown) {
                 let bytes = try Data(contentsOf: markdown)
-                return try BookExportService.readingContent(fromMarkdown: bytes, at: markdown, title: title).allHeadings
+                return try BookExportService.readingContent(
+                    fromMarkdown: bytes, at: markdown, title: title, tables: tables
+                ).allHeadings
             }
         }
         guard let headings else { return nil }
@@ -905,6 +908,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         return SpeechExportRequest(
             bookID: book.id,
             bookTitle: book.title,
+            tableReading: book.tableReading,
             fileTitle: fileTitle,
             // A range is titled as its file is named, so that a player's list
             // tells it from the whole book and from the book's other ranges.

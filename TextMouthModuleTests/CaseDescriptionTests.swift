@@ -499,4 +499,9 @@ final class CaseDescriptionTests: XCTestCase {
         XCTAssertEqual(String(reflecting: plain), "TextMouthParsers.IWorkDamage.malformed")
     }
 
+    /// The one case of `SheetCellMap.Refusal`, which prints its name.
+    func testCasesOfSheetCellMapRefusal() {
+        assertText(SheetCellMap.Refusal.rowMissing, "rowMissing", "TextMouthParsers.SheetCellMap.Refusal")
+    }
+
 }

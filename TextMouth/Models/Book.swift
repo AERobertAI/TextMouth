@@ -565,15 +565,22 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     }
     /// How this book's tables are read (B26): `.commas` once a table in its
     /// text was read with each row's cells joined by a comma and a space, by
-    /// an import, by Redo Text Extraction, or on another device, whose
-    /// reading arrives as a shared value. Every later rebuild of its
-    /// content.md reads its tables so, one of a content.md that was lost,
-    /// emptied, or left in the cloud included (`MarkdownCacheService`). Nil
-    /// for every book that records none, which reads one space between
-    /// cells, as every book did before B26. Only such a reading sets it, and
-    /// nothing clears it but Replace Existing, whose new copy brings its own.
-    /// A value that cannot be read, as a later TextMouth's may be, counts as
-    /// none. Kept in the row and the record.
+    /// an import, by Redo Text Extraction, by a reload from the web, or on
+    /// another device, whose reading arrives as a shared value. Every later
+    /// rebuild of its content.md reads its tables so, one of a content.md
+    /// that was lost, emptied, or left in the cloud included
+    /// (`MarkdownCacheService`). Nil for every book that records none, which
+    /// reads one space between cells, as every book did before B26. Only such
+    /// a reading sets it, and nothing clears it but Replace Existing, whose
+    /// new copy brings its own.
+    ///
+    /// A spreadsheet's says whether each cell is read after its column's
+    /// name (`.columnNames`, FR58): its import sets it as the Spreadsheets
+    /// switch says, and a change of the switch, here or on another device,
+    /// reads the book again and sets it anew, to `.commas` when the names
+    /// go. Its cells are joined by commas whichever it records, and with
+    /// none. A value that cannot be read, as a later TextMouth's may be,
+    /// counts as none. Kept in the row and the record.
     var tableReading: TableReading? {
         get { storage.tableReading }
         set { makeUnique(); storage.tableReading = newValue; storage.unknownKeys.unreadable["tableReading"] = nil }
@@ -1733,12 +1740,32 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         return BrailleFileCodeRecord.standing(row: brailleFileCode, recorded: ownStoredMetadata()?.brailleFileCode)
     }
 
+    /// How a reading of this book's file reads its tables (B26, FR58): as its
+    /// row says, or, for a spreadsheet whose row records nothing, as its
+    /// package's record does, so a row an older index or build left without
+    /// its reading doesn't lose its columns' names. (Any other book's
+    /// content.md says the same of itself, `ContentMarkdown.tableMarker`.)
+    ///
+    /// `changesRows` is whether that reads a spreadsheet's rows another way
+    /// than its text now has them, which the record describes until the new
+    /// text is committed: the places then go by their cells (`SheetCellMap`).
+    func tableReadingForReading() -> (reading: TableReading?, changesRows: Bool) {
+        guard format.isSpreadsheet else { return (tableReading, false) }
+        let recorded = ownStoredMetadata()?.tableReading
+        let reading = tableReading ?? recorded
+        return (reading, (reading == .columnNames) != (recorded == .columnNames))
+    }
+
+    /// Whether this book is a spreadsheet read with each column's name
+    /// before its cells (FR58).
+    var saysColumnNames: Bool { format.isSpreadsheet && tableReadingForReading().reading == .columnNames }
+
     /// The metadata of the record now in this book's package when that
     /// record is this book's own (`ownStoredRecord()`): what
-    /// `recordedTextEncodingRecord()` and `recordedBrailleFileCode()` weigh
-    /// against the row. Such a record must never give this row another
-    /// book's encoding or braille file code, which every later reading of
-    /// this book would then use.
+    /// `recordedTextEncodingRecord()`, `recordedBrailleFileCode()`, and
+    /// `tableReadingForReading()` weigh against the row. Such a record must
+    /// never give this row another book's encoding, braille file code, or
+    /// table reading, which every later reading of this book would then use.
     private func ownStoredMetadata() -> BookMetadata? {
         ownStoredRecord()?.metadata
     }

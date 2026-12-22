@@ -1375,6 +1375,9 @@ enum FileImportService {
                 // page the reading it starts in, set before its text is
                 // read below, so the first reading is already that one (FR67).
                 htmlReading: format == .html || format == .webarchive ? web?.reading : nil,
+                // A spreadsheet says its columns' names when the switch is on
+                // (FR58), a locked one too, whose reading never changes after.
+                tableReading: SpreadsheetPreferences.tableReading(ofNew: format, in: TextMouthRuntime.current.preferences),
                 webSource: web?.source
             )
             // A book whose file has a password is added locked: nothing of it

@@ -82,6 +82,19 @@ final class TextExtractionProgress: ObservableObject {
     func end() {
         isExtracting = false
         message = ""
+        let waited = waiters
+        waiters = []
+        waited.forEach { $0.resume() }
+    }
+
+    /// Those waiting for the batch to end (`ended()`).
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Returns once no batch runs, at once when none does.
+    func ended() async {
+        while isExtracting {
+            await withCheckedContinuation { waiters.append($0) }
+        }
     }
 
     /// The overlay's line for a batch that has done `done` of `total`
