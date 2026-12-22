@@ -34,13 +34,18 @@ final class PhoneSpeakInfo {
     /// Speak Full Info.
     nonisolated static let details: [SummaryDetail] = [.brief, .full]
 
+    /// The Mac's command for `detail`, whose name and keys the phone's has.
+    nonisolated static func shortcut(of detail: SummaryDetail) -> ShortcutAction {
+        switch detail {
+        case .brief: return .speakInfo
+        case .full: return .speakFullInfo
+        }
+    }
+
     /// The command's name for `detail`, the Mac's own: "Speak Info" or
     /// "Speak Full Info".
     static func title(of detail: SummaryDetail) -> String {
-        switch detail {
-        case .brief: return ShortcutAction.speakInfo.title
-        case .full: return ShortcutAction.speakFullInfo.title
-        }
+        shortcut(of: detail).title
     }
 
     /// Whether VoiceOver runs now. True until the iPhone app says how to

@@ -50,8 +50,6 @@ final class KeyboardReachabilityTests: XCTestCase {
         "SyncWording.keepTitle": "A Library menu command, in the menu only while sync is on, that keeps the selected books on every device that syncs; it has no shortcut action and is reached from the menu bar.",
         "SyncWording.stopKeepingTitle": "A Library menu command, in the menu only while sync is on, that stops keeping the selected books on all devices; it has no shortcut action and is reached from the menu bar.",
         "LibraryCloudWording.removeDownloadTitle(count: 1, forSelection: false)": "A Library menu command, in the menu only while sync is on, that removes the selected books' downloads from this device while they stay in iCloud Drive; it has no shortcut action and is reached from the menu bar.",
-        "LibraryRemoveCommandWording.menuBarTitle(preferences: removal.preferences, selection: removalSelection)":
-            "A Library menu command whose title follows the selection and the removal preferences; its shortcut is Remove from Library's, which acts on the same selection.",
         "BookExportWording.commandTitle": "A File menu command that exports a book; it has no shortcut action and is reached from the menu bar.",
         "BookTextEditWording.editTitle": "A Book menu command that edits the book's text; it has no shortcut action and is reached from the menu bar.",
         "BookTextEditWording.editWithTitle": "A Book menu command that edits the book's text with another app; it has no shortcut action and is reached from the menu bar.",
@@ -85,9 +83,12 @@ final class KeyboardReachabilityTests: XCTestCase {
 
     // MARK: - Reading the Menu
 
-    /// One `Button(` of MenuCommands.swift.
+    /// One menu item of MenuCommands.swift: a `Button(` or a
+    /// `ShortcutMenuItem(`.
     struct MenuButton {
-        /// What stands between `Button(` and `) {`, exactly as written.
+        /// What stands between `Button(` and `) {`, exactly as written, or,
+        /// for a `ShortcutMenuItem(.addBookmark, …`, the title a button for
+        /// its action would have, `ShortcutAction.addBookmark.title`.
         let argument: String
         /// Its line in the file, from 1.
         let line: Int
@@ -102,30 +103,43 @@ final class KeyboardReachabilityTests: XCTestCase {
         case other
     }
 
-    /// The `Button(` lines of `text`, and the lines of any it cannot read.
+    /// The menu items of `text`, and the lines of any it cannot read.
     ///
     /// The extraction rules, which a reformatted file must keep: a menu
     /// command is a line that, trimmed, begins `Button(` and ends `) {`, the
-    /// argument being what stands between. A comment line (`//`) is skipped.
-    /// A line that merely contains `Button(` anywhere else, or a button whose
-    /// argument runs onto a second line, is reported as unreadable, so a
-    /// change of style never lets a command go unchecked.
+    /// argument being what stands between, or one that begins
+    /// `ShortcutMenuItem(.` with an action's name and ends `keys: keys)`. A
+    /// comment line (`//`) is skipped. A line that merely contains either
+    /// opening anywhere else, or an item whose arguments run onto a second
+    /// line, is reported as unreadable, so a change of style never lets a
+    /// command go unchecked.
     static func menuButtons(in text: String) -> (buttons: [MenuButton], unreadable: [Int]) {
         var buttons: [MenuButton] = []
         var unreadable: [Int] = []
-        for (index, untrimmed) in text.components(separatedBy: "\n").enumerated() where untrimmed.contains("Button(") {
+        for (index, untrimmed) in text.components(separatedBy: "\n").enumerated()
+        where untrimmed.contains("Button(") || untrimmed.contains("ShortcutMenuItem(") {
             let line = untrimmed.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("//") {
                 continue
             }
-            guard line.hasPrefix("Button("), line.hasSuffix(") {") else {
+            if let argument = menuItemArgument(in: line) {
+                buttons.append(MenuButton(argument: argument, line: index + 1))
+            } else {
                 unreadable.append(index + 1)
-                continue
             }
-            let argument = String(line.dropFirst("Button(".count).dropLast(") {".count))
-            buttons.append(MenuButton(argument: argument, line: index + 1))
         }
         return (buttons, unreadable)
+    }
+
+    /// The argument (`MenuButton.argument`) of the menu item the trimmed
+    /// `line` makes, by `menuButtons(in:)`'s rules, or nil for a line in
+    /// neither form.
+    private static func menuItemArgument(in line: String) -> String? {
+        if line.hasPrefix("Button("), line.hasSuffix(") {") {
+            return String(line.dropFirst("Button(".count).dropLast(") {".count))
+        }
+        guard line.hasPrefix("ShortcutMenuItem(."), line.hasSuffix(", keys: keys)") else { return nil }
+        return "ShortcutAction.\(line.dropFirst("ShortcutMenuItem(.".count).prefix { $0 != "," }).title"
     }
 
     /// `name` without an ellipsis at its end, written as one character or as
@@ -138,22 +152,11 @@ final class KeyboardReachabilityTests: XCTestCase {
         return name
     }
 
-    /// The menu's `MenuWording` titles that name a shortcut action with an
-    /// ellipsis its title lacks: the menu writes "Move to Folder..." where the
-    /// action is named "Move to Folder" (`withoutEllipsis(_:)`).
-    static let menuWordingActions: [String: ShortcutAction] = [
-        "MenuWording.moveToFolder": .moveToFolder,
-    ]
-
     /// What `argument` is: `ShortcutAction.<case>.title` or `.rawValue`, or a
     /// string literal equal to some action's raw value or title (an ellipsis at the
-    /// end counting for nothing, as `withoutEllipsis(_:)` says), or a
-    /// `MenuWording` title that names an action (`menuWordingActions`), or
-    /// else `.other`.
+    /// end counting for nothing, as `withoutEllipsis(_:)` says), or else
+    /// `.other`.
     static func source(ofMenuButton argument: String) -> MenuButtonSource {
-        if let action = menuWordingActions[argument] {
-            return .action(action)
-        }
         // ShortcutAction.<case>.title and ShortcutAction.<case>.rawValue.
         for ending in [".title", ".rawValue"] where argument.hasPrefix("ShortcutAction.") && argument.hasSuffix(ending) {
             let caseName = String(argument.dropFirst("ShortcutAction.".count).dropLast(ending.count))
@@ -173,9 +176,9 @@ final class KeyboardReachabilityTests: XCTestCase {
 
     /// Everything MenuCommands.swift's buttons tell, read from the source.
     struct MenuScan {
-        /// Every readable `Button(` in the file.
+        /// Every readable menu item in the file.
         let buttons: [MenuButton]
-        /// The lines of buttons it could not read.
+        /// The lines of items it could not read.
         let unreadable: [Int]
         /// The actions whose title or raw value some button carries: those
         /// with a menu item.
@@ -332,14 +335,14 @@ final class KeyboardReachabilityTests: XCTestCase {
 
     // MARK: - Every Menu Command Maps to an Action
 
-    /// Every `Button(` in MenuCommands.swift is a shortcut action's title or
-    /// raw value, or is on `standaloneMenuCommands`; no standalone entry is
-    /// stale or really an action; and the scan finds enough buttons to have
-    /// read the file.
+    /// Every menu item in MenuCommands.swift is a shortcut action's, by its
+    /// title or raw value, or is on `standaloneMenuCommands`; no standalone
+    /// entry is stale or really an action; and the scan finds enough items to
+    /// have read the file.
     func testEveryMenuCommandIsAnActionOrListed() throws {
         let scan = try scanMenu()
 
-        XCTAssertEqual(scan.unreadable, [], "MenuCommands.swift lines with a Button( this scan cannot read; see menuButtons(in:) for the rules.")
+        XCTAssertEqual(scan.unreadable, [], "MenuCommands.swift lines with a menu item this scan cannot read; see menuButtons(in:) for the rules.")
         XCTAssertGreaterThan(scan.buttons.count, 30, "a reformatted MenuCommands.swift would let this pass having checked nothing")
         var seen: Set<String> = []
         for button in scan.buttons {
@@ -361,7 +364,7 @@ final class KeyboardReachabilityTests: XCTestCase {
         }
     }
 
-    /// The scan reads each way a button names its action, and an ellipsis
+    /// The scan reads each way a menu item names its action, and an ellipsis
     /// written as three periods or one character.
     func testTheMenuScanReadsEachFormOfButton() {
         let text = """
@@ -374,16 +377,26 @@ final class KeyboardReachabilityTests: XCTestCase {
             Button(FeedWording.importCommand) {
             Button(
             SomeButton(x) {
+            ShortcutMenuItem(.nextHeading, keys: keys)
+            ShortcutMenuItem(.moveToFolder, titled: MenuWording.moveToFolder, keys: keys)
+                // ShortcutMenuItem(.commentedOut, keys: keys)
+            ShortcutMenuItem(action, keys: keys)
+            ShortcutMenuItem(
         """
         let (buttons, unreadable) = Self.menuButtons(in: text)
 
         XCTAssertEqual(buttons.map(\.argument), [
             "ShortcutAction.openBook.title", "\"Play / Pause\"", "\"Move to Folder...\"",
             "ShortcutAction.addBookmark.rawValue", "FeedWording.importCommand",
+            "ShortcutAction.nextHeading.title", "ShortcutAction.moveToFolder.title",
         ])
-        XCTAssertEqual(unreadable, [8, 9], "a button whose argument runs on, and a word ending in Button(")
+        XCTAssertEqual(
+            unreadable, [8, 9, 13, 14],
+            "a button whose argument runs on, a word ending in Button(, an item whose action is not named, and one that runs on"
+        )
         XCTAssertEqual(buttons.map { Self.source(ofMenuButton: $0.argument) }, [
             .action(.openBook), .action(.togglePlayback), .action(.moveToFolder), .action(.addBookmark), .other,
+            .action(.nextHeading), .action(.moveToFolder),
         ])
         XCTAssertEqual(Self.source(ofMenuButton: "\"Import Folder...\""), .action(.importDAISYFolder))
         XCTAssertEqual(Self.source(ofMenuButton: "\"play / pause\""), .other, "a literal must match an action's name letter for letter")

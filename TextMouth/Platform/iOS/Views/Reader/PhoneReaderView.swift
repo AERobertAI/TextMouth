@@ -321,10 +321,10 @@ struct PhoneReaderView: View {
     }
 
     /// The Book Actions menu's items (FR51), made as it opens: each is its
-    /// old button's label, and opens that button's sheet. No subtitle: the
-    /// sleep timer's status shows on its own control under Play while one
-    /// runs. Focus comes back to Book Actions when the sheet closes, since the
-    /// item's own button isn't on screen.
+    /// old button's label, and opens that button's sheet. Its second line is
+    /// the key that does the same, while a hardware keyboard is connected
+    /// (FR22). Focus comes back to Book Actions when the sheet closes, since
+    /// the item's own button isn't on screen.
     ///
     /// The commands that open no sheet of the reader's come last, each only
     /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
@@ -335,9 +335,10 @@ struct PhoneReaderView: View {
     /// in the Mac's order.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
+        let keys = readerShortcuts.namedKeys()
         var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
             guard let description = model.description(of: item) else { return nil }
-            let action = UIAction(title: description.label) { _ in
+            let action = UIAction(title: description.label, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: item))) { _ in
                 // On the next turn, once the menu has begun to close, so the
                 // sheet isn't presented over a menu still on its way out.
                 Task { @MainActor in
@@ -352,7 +353,7 @@ struct PhoneReaderView: View {
             // Which transcript commands the menu offers follows whether the book has a transcript now.
             let isTranscribed = TranscribedBooks.shared.contains(reader.book.id)
             items += PhoneBookActionCommand.commands(for: reader.book, isTranscribed: isTranscribed).map { command in
-                UIAction(title: command.title) { _ in
+                UIAction(title: command.title, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: command))) { _ in
                     // On the next turn, once the menu has begun to close.
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
                 }
@@ -367,9 +368,9 @@ struct PhoneReaderView: View {
             downloading: library.feedDownloadProgress.state.isRunning
         )
         items += progress.map { command in
-            UIAction(title: command.title) { _ in command.announceAfterMenu(in: library) }
+            UIAction(title: command.title, subtitle: keys.words(for: command.shortcut)) { _ in command.announceAfterMenu(in: library) }
         }
-        return items + speakInfoMenuItems()
+        return items + speakInfoMenuItems(namedWith: keys)
     }
 
     /// Does `command`, a command of the Book Actions menu that opens no sheet
@@ -423,11 +424,12 @@ struct PhoneReaderView: View {
 
     /// Speak Info and Speak Full Info as the Book Actions menu's last two
     /// items (FR86), in the Mac's order: each says the book's information
-    /// (`PhoneReaderModel.speakInfo(_:now:)`) and opens nothing.
-    private func speakInfoMenuItems() -> [UIMenuElement] {
+    /// (`PhoneReaderModel.speakInfo(_:now:)`) and opens nothing. `keys` are
+    /// the screen's, for the items' second lines.
+    private func speakInfoMenuItems(namedWith keys: ShortcutKeys) -> [UIMenuElement] {
         let model = model
         return PhoneSpeakInfo.details.map { detail in
-            UIAction(title: PhoneSpeakInfo.title(of: detail)) { _ in
+            UIAction(title: PhoneSpeakInfo.title(of: detail), subtitle: keys.words(for: PhoneSpeakInfo.shortcut(of: detail))) { _ in
                 // On the next turn, once the menu has begun to close; with
                 // VoiceOver on, the words then wait for its focus to return
                 // to Book Actions and for it to read the button (the repo's

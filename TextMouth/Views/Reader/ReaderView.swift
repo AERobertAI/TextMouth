@@ -71,6 +71,7 @@ struct ReaderView: View {
                     onUnlock: { viewModel.submitUnlock($0) },
                     onCancel: { dismissWindow() }
                 )
+                .keepsWindowKeys(KeyBinding.buttonKeys)
             } else if viewModel.isLoading {
                 ProgressView(ReaderViewWording.loadingBook)
                     .accessibilityLabel(ReaderViewWording.loading(title: viewModel.book.title))
@@ -296,9 +297,7 @@ struct ReaderWhereAmIToolbarButton: View {
             Label(Self.title, systemImage: "location.circle")
         }
         .accessibilityLabel(isSpeaking ? Self.stopLabel : Self.spokenLabel)
-        .accessibilityAction(named: Text(Self.fullSummaryActionName)) {
-            speakFullSummary()
-        }
+        .voiceOverActions([VoiceOverAction(Self.fullSummaryActionName, shortcut: .whereAmIFull, perform: speakFullSummary)])
     }
 
     /// What the VoiceOver action does: asks for the full summary, which
@@ -878,7 +877,8 @@ struct ReaderPanelCommands: ViewModifier {
 /// from the cloud (FR02): the download under way, whose progress bar
 /// VoiceOver lands on, or why the book isn't ready and what can be done.
 /// Every value is spoken as well as shown, and every button is labelled and
-/// reachable from the keyboard.
+/// reachable from the keyboard. The buttons' Return and Escape stay theirs,
+/// whatever shortcut has them elsewhere (B143).
 struct ReaderCloudPhaseView: View {
     /// What the view's buttons do.
     struct Actions {
@@ -985,6 +985,7 @@ struct ReaderDownloadProgressView: View {
                 .accessibilityHint(ReaderViewWording.cancelDownloadHint)
         }
         .frame(maxWidth: 420)
+        .keepsWindowKeys(KeyBinding.cancelButtonKeys)
     }
 }
 
@@ -1024,6 +1025,7 @@ struct ReaderCloudMessageView: View {
             }
         }
         .frame(maxWidth: 420)
+        .keepsWindowKeys(KeyBinding.buttonKeys)
     }
 }
 

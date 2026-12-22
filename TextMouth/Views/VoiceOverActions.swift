@@ -5,14 +5,19 @@ import SwiftUI
 /// One custom action a view offers VoiceOver: the name its Actions menu
 /// (VO-Command-Space) lists it by, and what choosing it does.
 struct VoiceOverAction {
-    /// What VoiceOver calls the action, such as "Go To".
+    /// What VoiceOver calls the action, such as "Go To", before any key.
     let name: String
+    /// The shortcut action that is the same command, whose keys in force
+    /// VoiceOver hears after the name (FR22); nil for a command no key can
+    /// run.
+    let shortcut: ShortcutAction?
     /// What choosing the action does.
     let perform: () -> Void
 
-    /// The action named `name`, doing `perform`.
-    init(_ name: String, perform: @escaping () -> Void) {
+    /// The action named `name`, doing `perform`, as `shortcut`'s keys do.
+    init(_ name: String, shortcut: ShortcutAction? = nil, perform: @escaping () -> Void) {
         self.name = name
+        self.shortcut = shortcut
         self.perform = perform
     }
 }
@@ -31,10 +36,29 @@ extension View {
     ///
     /// The actions are told apart by their places, never their names, so
     /// two kinds of command that share a name both stay.
+    ///
+    /// An action whose command has a key in force in the window
+    /// (`VoiceOverAction.shortcut`) says it after its name: "Move Up, Shift
+    /// + Command + Up Arrow" (FR22).
     func voiceOverActions(_ actions: [VoiceOverAction]) -> some View {
-        accessibilityActions {
+        modifier(OfferedVoiceOverActions(actions: actions))
+    }
+}
+
+/// Offers VoiceOver a view's custom actions, each named with its window's
+/// keys for it, read here so the names follow a changed key though the view
+/// is not drawn again.
+private struct OfferedVoiceOverActions: ViewModifier {
+    /// The actions, in the order VoiceOver lists them.
+    let actions: [VoiceOverAction]
+    /// The window's keys in force.
+    @Environment(\.shortcutKeys) private var keys
+
+    func body(content: Content) -> some View {
+        let _ = ViewBodyCounter.record("OfferedVoiceOverActions")
+        content.accessibilityActions {
             ForEach(Array(VoiceOverAction.definitionOrder(of: actions).enumerated()), id: \.offset) { _, action in
-                Button(action.name, action: action.perform)
+                Button(keys.title(action.name, naming: action.shortcut), action: action.perform)
             }
         }
     }

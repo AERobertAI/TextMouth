@@ -411,6 +411,7 @@ struct JumpFieldPanel: View {
         .padding(.horizontal)
         .padding(.vertical, 6)
         .background(Color.secondary.opacity(0.05))
+        .keepsWindowKeys(KeyBinding.buttonKeys)
         .onAppear {
             openingText = startingText()
             text = openingText

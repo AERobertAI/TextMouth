@@ -48,6 +48,9 @@ import TextMouthBase
 /// With `damagedIndexVariable`, the library starts with an index that can't be read, as a damaged one is (B98), so that
 /// a UI test meets the recovery sheet at launch and makes its choices.
 ///
+/// With `keyboardVariable`, the launch takes a hardware keyboard to be connected, so that its menus and VoiceOver actions
+/// name their keys (FR22). Without it, a sandboxed launch has none, whatever the simulator tells.
+///
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
 enum PhoneLaunchRequest {
@@ -101,6 +104,14 @@ enum PhoneLaunchRequest {
         guard runsInSandbox(environment), environment[damagedIndexVariable] == "1" else { return }
         try? FileManager.default.createDirectory(at: index.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data("{".utf8).write(to: index)
+    }
+
+    /// "1": the launch takes a hardware keyboard to be connected (FR22).
+    static let keyboardVariable = "TEXTMOUTH_UI_KEYBOARD"
+
+    /// Whether `environment` asks for a connected keyboard, in a sandbox alone.
+    static func hasAKeyboard(_ environment: [String: String]) -> Bool {
+        runsInSandbox(environment) && environment[keyboardVariable] == "1"
     }
 
     /// Whether `environment` asks for a sandbox, as the runtime decides it at

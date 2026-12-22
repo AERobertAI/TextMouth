@@ -106,15 +106,18 @@ final class FullSummaryActionTests: XCTestCase {
 
     /// The Playback menu offers Where Am I? Full Summary right after Where
     /// Am I?, and the Library menu Speak Full Info right after Speak Info,
-    /// named as the actions are, with no key equivalent shown, as their
-    /// neighbors show none, and enabled as their neighbors are.
+    /// named as the actions are, and enabled as their neighbors are. Each
+    /// says its double press in words while its menu shows, with that
+    /// menu's kind of window in front and the keyboard in it (FR22), and never
+    /// as a key equivalent, which one press would act on.
     func testTheMenusOfferEachFullSummaryAfterItsBriefOne() throws {
         let mainMenu = try XCTUnwrap(NSApp.mainMenu)
-        let pairs: [(menu: String, brief: String, full: String)] = [
-            ("Playback", "Where Am I?", ShortcutAction.whereAmIFull.title),
-            ("Library", ShortcutAction.speakInfo.title, ShortcutAction.speakFullInfo.title),
+        let front = FrontWindowKind.shared.kindWithKeyboard
+        let pairs: [(menu: String, kind: ShortcutWindowKind, brief: String, full: String, keys: String)] = [
+            ("Playback", .reader, "Where Am I?", ShortcutAction.whereAmIFull.title, "W twice"),
+            ("Library", .library, ShortcutAction.speakInfo.title, ShortcutAction.speakFullInfo.title, "Shift + Command + I twice"),
         ]
-        for (menuTitle, briefTitle, fullTitle) in pairs {
+        for (menuTitle, kind, briefTitle, fullTitle, keys) in pairs {
             let menu = try XCTUnwrap(mainMenu.items.first { $0.title == menuTitle }?.submenu, "no \(menuTitle) menu")
             let titles = menu.items.map(\.title).joined(separator: ", ")
             let briefIndex = try XCTUnwrap(menu.items.firstIndex { $0.title == briefTitle }, titles)
@@ -126,7 +129,7 @@ final class FullSummaryActionTests: XCTestCase {
             let full = menu.items[fullIndex]
             XCTAssertEqual(full.title, fullTitle, titles)
             XCTAssertEqual(full.keyEquivalent, "", "\(fullTitle) shows a key equivalent")
-            XCTAssertEqual(brief.keyEquivalent, "", "\(briefTitle) shows a key equivalent")
+            XCTAssertEqual(full.badge?.stringValue, front == kind ? keys : nil, "\(fullTitle) with \(String(describing: front)) in front")
             XCTAssertEqual(full.isEnabled, brief.isEnabled, "\(fullTitle) is not enabled as \(briefTitle) is")
             XCTAssertEqual(full.isHidden, brief.isHidden)
         }

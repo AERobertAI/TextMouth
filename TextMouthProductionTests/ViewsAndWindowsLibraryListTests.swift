@@ -110,25 +110,10 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
     /// other row as it was; a publish that changes nothing redraws no row.
     func testOneChangedBookRedrawsOneRow() throws {
         let model = LibraryViewModel(initializeServices: false)
-        model.library = ViewsAndWindowsFixtures.shapedLibrary()
-        let folder = ViewsAndWindowsFixtures.manualFolder
-        let location = LibraryLocation(category: .folders, folderPath: folder)
-        model.library.folderSortSettings[location.sortSettingsKey] = FolderSortSetting(sortField: .manual, sortAscending: true)
-        // The first book in the folder's order, on screen at the top.
-        let changing = try XCTUnwrap(model.displayedBooks(at: location).first?.id)
-        let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false)
-        let hosted = hostOffscreen(
-            LibraryView(
-                currentFolderPath: .constant(folder),
-                category: .constant(.folders),
-                showFileImporter: .constant(false),
-                showTextInput: .constant(false),
-                onOpenBook: { _ in }
-            )
-            .environmentObject(model)
-            .environmentObject(settings)
-        )
+        let hosted = hostTheManualFolder(of: model, naming: makeShortcuts())
         defer { takeDown(hosted.window) }
+        // The first book in the folder's order, on screen at the top.
+        let changing = try XCTUnwrap(model.displayedBooks(at: Self.manualFolder).first?.id)
         let watched = ["LibraryView.list", "LibraryBookListRow"]
         // The list's own opening work can draw it again whatever else happens: let it end first.
         settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: Self.listOwnDelay)
@@ -166,7 +151,87 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         XCTAssertEqual(republish["LibraryBookListRow"], 0, "A publish that changed nothing redrew rows")
     }
 
+    /// A changed shortcut draws neither the list nor any row of a 134-book folder again, and makes no row's context
+    /// menu, whose items are made as it opens (FR22). What follows the change is what VoiceOver is given for the rows
+    /// on screen: their actions are named again, with the new key, and no other row's are.
+    func testAChangedShortcutRedrawsNoRow() {
+        let shortcuts = makeShortcuts()
+        let hosted = hostTheManualFolder(of: LibraryViewModel(initializeServices: false), naming: shortcuts)
+        defer { takeDown(hosted.window) }
+        let drawn = ["LibraryView.list", "LibraryBookListRow", "BookRow", "MenuItemKeys"]
+        settleUntilQuiet(hosted.hostingView, watching: drawn, longerThan: Self.listOwnDelay)
+        XCTAssertGreaterThan(ViewBodyCounter.count(of: "BookRow"), 0, "No row was drawn, so none could be drawn again")
+
+        var changes = 0
+        /// Gives Move Up the other of two keys, Control-Command-R and
+        /// Control-Command-Y; returns what its key is called.
+        @discardableResult
+        func changeTheShortcut() -> String {
+            changes += 1
+            let key = KeyBinding(key: changes.isMultiple(of: 2) ? "y" : "r", command: true, control: true)
+            XCTAssertNil(shortcuts.updateBindings(for: .moveBookUp, to: [key]))
+            return key.accessibleDisplayString
+        }
+        publishUntilNoneDraws(of: drawn, in: hosted.hostingView) { changeTheShortcut() }
+        let runs = bodyRuns(of: drawn, in: hosted.hostingView, warmUps: 0) { _ in changeTheShortcut() }
+        XCTAssertEqual(runs, Dictionary(uniqueKeysWithValues: drawn.map { ($0, 0) }), "A changed shortcut drew the list again")
+
+        /// Fails unless VoiceOver comes to be given `key` after Move Up on
+        /// every row on screen that offers it.
+        func assertMoveUpNames(_ key: String, line: UInt = #line) {
+            /// Move Up's names now, as an assistive app is given them.
+            func names() -> Set<String> {
+                let actions = clientElements(in: hosted.hostingView).flatMap { $0.accessibilityCustomActions().map(\.name) }
+                return Set(actions.filter { $0.hasPrefix(LibraryManualMove.up.title) })
+            }
+            let expected: Set<String> = ["\(LibraryManualMove.up.title), \(key)"]
+            XCTAssertTrue(waitUntil(timeout: 10) { names() == expected }, "\(names()) in place of \(expected)", line: line)
+        }
+        assertMoveUpNames(changeTheShortcut())
+        let namedBefore = ViewBodyCounter.count(of: "OfferedVoiceOverActions")
+        assertMoveUpNames(changeTheShortcut())
+        let named = ViewBodyCounter.count(of: "OfferedVoiceOverActions") - namedBefore
+        XCTAssertGreaterThan(named, 0, "No row named its actions again")
+        XCTAssertLessThan(named, 134 / 2, "Rows off the screen named their actions again")
+    }
+
     // MARK: - Fixtures
+
+    /// Where the 134 books in manual order are (`ViewsAndWindowsFixtures`).
+    private static let manualFolder = LibraryLocation(category: .folders, folderPath: ViewsAndWindowsFixtures.manualFolder)
+
+    /// Hosts a Library window's view of `manualFolder`, `model` given a
+    /// library shaped like the user's, whose rows name the keys `shortcuts`
+    /// has in force, as the app's do.
+    private func hostTheManualFolder(
+        of model: LibraryViewModel, naming shortcuts: KeyboardShortcutManager
+    ) -> (window: NSWindow, hostingView: NSView) {
+        model.library = ViewsAndWindowsFixtures.shapedLibrary()
+        model.library.folderSortSettings[Self.manualFolder.sortSettingsKey] = FolderSortSetting(sortField: .manual, sortAscending: true)
+        return hostOffscreen(
+            LibraryView(
+                currentFolderPath: .constant(ViewsAndWindowsFixtures.manualFolder),
+                category: .constant(.folders),
+                showFileImporter: .constant(false),
+                showTextInput: .constant(false),
+                onOpenBook: { _ in }
+            )
+            .environmentObject(model)
+            .environmentObject(SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false))
+            .namesShortcutKeys(of: shortcuts, in: .library)
+        )
+    }
+
+    /// A shortcut manager with the default keys, from a preferences store of
+    /// the test's own, watching no key presses and posting where nothing
+    /// listens.
+    private func makeShortcuts() -> KeyboardShortcutManager {
+        KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("library-list-keys"),
+            installsEventMonitor: false,
+            notificationCenter: NotificationCenter()
+        )
+    }
 
     /// Actions that do nothing, for rows that are only compared.
     private static let noActions = LibraryBookRowActions(

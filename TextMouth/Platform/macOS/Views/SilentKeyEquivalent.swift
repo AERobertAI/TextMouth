@@ -63,6 +63,68 @@ struct WindowCloseKey: View {
 
     var body: some View {
         SilentKeyEquivalent(key: .escape, action: { dismiss() })
+            .keepsWindowKeys([KeyBinding(key: "escape")])
+    }
+}
+
+// MARK: - The Keys a Window Keeps
+
+extension View {
+    /// Keeps `keys` for the window this view is in, while it is there: no
+    /// shortcut takes them in that window, the listener's own included, so
+    /// they reach the button or view that answers them (B143). A sheet or an
+    /// alert keeps its buttons' keys without this
+    /// (`KeyboardShortcutManager.isDialog(_:)`); a view that offers such
+    /// buttons in an ordinary window says so here.
+    func keepsWindowKeys(_ keys: Set<KeyBinding>) -> some View {
+        background(KeptWindowKeys(keys: keys))
+    }
+}
+
+/// `View.keepsWindowKeys(_:)`'s mark in the window: it takes no space, draws
+/// nothing, and is no element to VoiceOver.
+private struct KeptWindowKeys: NSViewRepresentable {
+    /// The keys the window keeps.
+    let keys: Set<KeyBinding>
+
+    /// Builds the view that marks the window.
+    func makeNSView(context: Context) -> KeptWindowKeysView {
+        let view = KeptWindowKeysView(frame: .zero)
+        view.keys = keys
+        view.setAccessibilityElement(false)
+        return view
+    }
+
+    /// Keeps the view's keys current.
+    func updateNSView(_ view: KeptWindowKeysView, context: Context) {
+        view.keys = keys
+    }
+
+    /// No space at all, wherever the view is placed.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: KeptWindowKeysView, context: Context) -> CGSize? {
+        .zero
+    }
+}
+
+/// The view that marks its window as keeping `keys`, which the shortcut
+/// manager reads at each key press (`KeyboardShortcutManager.keysKept(by:)`).
+final class KeptWindowKeysView: NSView {
+    /// Every one of these views in a window, held weakly.
+    private static let placed = NSHashTable<KeptWindowKeysView>.weakObjects()
+
+    /// The keys its window keeps.
+    var keys: Set<KeyBinding> = []
+
+    /// The keys the views in `window` keep for it; none for no window.
+    static func keys(in window: NSWindow?) -> Set<KeyBinding> {
+        guard let window else { return [] }
+        return placed.allObjects.filter { $0.window === window }.reduce(into: []) { $0.formUnion($1.keys) }
+    }
+
+    /// Counts from the moment the view is in a window until it leaves.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { Self.placed.remove(self) } else { Self.placed.add(self) }
     }
 }
 
