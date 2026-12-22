@@ -638,7 +638,8 @@ extension LibraryViewModel {
     /// a reader opening it, and a quit all wait for it. When it ends,
     /// nothing may have changed under it: the question must still be the one
     /// being asked, the library must not be moving, the library's copy must
-    /// be the row the work was made from, and the copy must still be free
+    /// be the row and the sync version the work was made from
+    /// (`isUnchanged(_:since:)`), and the copy must still be free
     /// to replace (`replacementRefusal(of:)`). If any of that fails, the new
     /// copy is put back as its import published it, and the question stays,
     /// saying why.
@@ -671,7 +672,7 @@ extension LibraryViewModel {
                 putBack(prepared)
                 return .failure(DataDirectoryMoveWording.importAnswerRefusal)
             }
-            guard bookByID(existing.id) == existing else {
+            guard isUnchanged(existing, since: prepared) else {
                 putBack(prepared)
                 return .failure(DuplicateCopyWording.changedWhileReplacing(bookTitle: existing.title))
             }
@@ -745,7 +746,7 @@ extension LibraryViewModel {
         let prepared = await OffMainWork.run { Result { try prepare(current, copy) } }
         textRereads.end(existingID)
         // Back on the main actor, with the library as it is now.
-        guard bookByID(existingID) == current else {
+        guard isUnchanged(current, since: prepared) else {
             putBack(prepared)
             return givingUpCopy(.failure(WebSourceWording.changedWhileReloading(bookTitle: current.title)))
         }
@@ -825,6 +826,14 @@ extension LibraryViewModel {
         }
         analysisSummaries.flush()
         return .prepare(existing: bookByID(match.id) ?? match)
+    }
+
+    /// Whether the library's copy `existing` is still what `prepared` was made from: the same row, and a package of the
+    /// same sync version (`DuplicateReplacement.Preparation.isCurrent(for:)`).
+    private func isUnchanged(_ existing: Book, since prepared: Result<DuplicateReplacement.Preparation, Error>) -> Bool {
+        guard bookByID(existing.id) == existing else { return false }
+        guard case .success(let preparation) = prepared else { return true }
+        return preparation.isCurrent(for: existing)
     }
 
     /// Puts the new copy back as its import published it when its
@@ -961,7 +970,6 @@ extension LibraryViewModel {
         let written = try book.saveBookInfoThrowing(inPackageAt: book.tmbDirectory, notingMoveToLibraryAt: movedToLibrary)
         preparation.noteRecordWritten(written)
         try DuplicateQuestionMarker.remove(from: preparation.movedTo)
-        try StoreFetch.handOnNewerPointer(from: existing.tmbDirectory, to: preparation.movedTo)
         var replaced = library
         if let index = replaced.books.firstIndex(where: { $0.id == existing.id }) {
             replaced.books[index] = book

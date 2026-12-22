@@ -574,6 +574,37 @@ final class BrailleFileCodeReplaceTests: CloudMaintenanceTestCase {
         XCTAssertTrue(model.booksBeingReadAgain.isEmpty)
     }
 
+    /// The same when a sync changes the files of the library's copy
+    /// meanwhile, or records them: the new copy would delete another
+    /// device's latest files everywhere, unseen, or get the old ones back.
+    /// The next answer replaces the version that is there (B173).
+    func testACopyThatSyncsMeanwhileIsReplacedOnlyByTheNextAnswer() async throws {
+        let (model, existing, copy, questionID) = try await askedWhetherToReplace("Cartulary Synced")
+        let asImported = try textIndexAndRecord(in: copy.tmbDirectory)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        let outcome = await model.answerImportDecisionOffMain(questionID, with: .replaceExisting) { existing, copy in
+            let preparation = try LibraryViewModel.replacementPreparer(existing, copy)
+            try existing.writeSyncPointer(away: [], here: [existing.bookFileURL.lastPathComponent])
+            return preparation
+        }
+
+        XCTAssertEqual(outcome, .failure(DuplicateCopyWording.changedWhileReplacing(bookTitle: existing.title)))
+        XCTAssertEqual(try textIndexAndRecord(in: copy.tmbDirectory), asImported, "the new copy was not put back")
+        XCTAssertEqual(model.bookByID(existing.id), existing, "the library's copy was replaced")
+        XCTAssertEqual(model.importDecisions.current?.id, questionID, "the question went")
+
+        let version = try XCTUnwrap(StoreFetch.storedPointer(in: existing.tmbDirectory)?.manifest)
+        let next = await model.answerImportDecisionOffMain(questionID, with: .replaceExisting)
+
+        XCTAssertEqual(next, .success(nil))
+        let row = try XCTUnwrap(model.bookByID(existing.id))
+        XCTAssertEqual(row.tmbDirectoryName, copy.tmbDirectoryName)
+        XCTAssertEqual(StoreFetch.storedPointer(in: row.tmbDirectory)?.manifest, version, "the version was not handed on")
+    }
+
     /// A question withdrawn while its answer is carried out (its batch was
     /// cancelled) is not answered when the work ends: the new copy is put
     /// back as its import wrote it, the library's copy stays, and the answer
