@@ -150,6 +150,7 @@ The diagnostic logs.
 
 - Export and edited text:
   - BOOK_EXPORT and BOOK_EXPORT_FAILED, for how an export ended and each file it couldn't write;
+  - BOOK_EXPORT_PICTURES, for the pictures an EPUB was written without, each with why;
   - TEXT_EDIT_ADOPTED, TEXT_EDIT_REFUSED, TEXT_EDIT_SOURCE_CHANGED, and TEXT_EDIT_FAILED, for an edit taken, refused, left because the book's own file or its transcript changed too, or one that couldn't be read or committed;
   - TEXT_EDIT_HELD, for a rebuild refused over an edit not taken;
   - `TEXT_CACHE_FAILED`, with the title, the reason the text couldn't be made and, for a launch failure, when to retry;
