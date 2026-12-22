@@ -244,7 +244,7 @@ final class ImportStaging {
         for case let item as URL in items {
             let values = try? item.resourceValues(forKeys: Set(keys))
             guard values?.isSymbolicLink != true else { continue }
-            try? fileManager.setAttributes([.immutable: false], ofItemAtPath: item.path)
+            SavedFile.unlock(item)
             if values?.isDirectory == true {
                 chmod(item.path, 0o755)
             }

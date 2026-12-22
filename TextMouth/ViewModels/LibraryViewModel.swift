@@ -692,11 +692,12 @@ final class LibraryViewModel: ObservableObject {
         // enters recovery with a provisional library and saves nothing.
         loadLibraryIndex()
         saveIndexOfNewLibrary(madeIdentity: madeIdentity, hadIndex: hadIndex)
-        // Each package's plain copy a crash left while a password was being
-        // removed goes, and every book's file is looked at for a password,
-        // so the rows say "Locked" (FR41). Both go through the library's
-        // books, so they wait for the index: before it, the library has none.
-        sweepPasswordRemovalLeftovers()
+        // The copies a stop left in the packages while a password was being
+        // removed (FR41) or an EPUB's metadata saved (B182) go, and every
+        // book's file is looked at for a password, so the rows say "Locked"
+        // (FR41). Both go through the library's books, so they wait for the
+        // index: before it, the library has none.
+        sweepLeftoversOfStoppedSaves()
         lookForProtectedBooks()
         setupDataDirectoryChangeHandler()
         // Delete the originals of recordings and edited audiobooks whose

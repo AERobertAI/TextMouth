@@ -310,15 +310,38 @@ extension LibraryViewModel {
     }
 }
 
-// MARK: - Leftovers of a Password Removal
+// MARK: - Leftovers of Stopped Saves
 
 extension LibraryViewModel {
-    /// Deletes, in the background, the plain copies a crash left in a
-    /// package while a password was being removed (FR41).
-    func sweepPasswordRemovalLeftovers() {
-        let packages = library.books.filter { !$0.tmbDirectoryName.isEmpty }.map(\.tmbDirectory)
+    /// Deletes, in the background, the copies a stop left in the packages
+    /// while a book's file was being rewritten: one without the password
+    /// that was being removed (FR41), and one of an EPUB with new metadata
+    /// (B182). `completion` is given the number of these EPUBs, there.
+    ///
+    /// The library runs it at launch; tests give it a time of their own.
+    /// Such an EPUB that changed within the last hour stays: another
+    /// TextMouth may be saving, here or on a Mac that shares the library
+    /// (`AudioOriginalSweep.leftoverAge`). Looks at nothing in the cloud.
+    func sweepLeftoversOfStoppedSaves(now: Date = Date(), completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
+        // Only paths here: `bookFileURL` looks at the disk for each book.
+        let books = library.books.filter { !$0.tmbDirectoryName.isEmpty }
+            .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.filePath : nil) }
+        let limit = now.addingTimeInterval(-AudioOriginalSweep.leftoverAge)
         DispatchQueue.global(qos: .utility).async {
-            for package in packages { ProtectionRemoval.removeLeftovers(inPackageAt: package) }
+            var epubs = 0
+            DatalessFiles.withoutDownloading {
+                for book in books where !DatalessFiles.isDataless(book.package) {
+                    // One listing of the package serves both.
+                    guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
+                    ProtectionRemoval.removeLeftovers(among: names, inPackageAt: book.package)
+                    guard let epub = book.epub else { continue }
+                    epubs += EPUBParser.removeLeftovers(among: names, ofSavesOf: URL(fileURLWithPath: epub, isDirectory: false), changedBefore: limit).count
+                }
+            }
+            if epubs > 0 {
+                DiagnosticLog.event(.storage, "EPUB_SAVE_LEFTOVERS: deleted \(epubs) half-written EPUB(s) of stopped metadata saves") // l10n: no (debug log text)
+            }
+            completion?(epubs)
         }
     }
 

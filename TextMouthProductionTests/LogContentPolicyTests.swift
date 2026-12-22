@@ -314,6 +314,8 @@ final class LogContentPolicyTests: XCTestCase {
         // window's failures to open, save, or record; and the caches a crash left, removed at launch.
         "AUDIO_EDITS_FILE", "AUDIO_EDITS_SAVED", "AUDIO_ORIGINALS_SWEPT", "AUDIO_ORIGINAL_REMOVAL_FAILED",
         "AUDIO_FILTERS_FILE", "AUDIO_EDITOR", "AUDIO_EDIT_CACHES_SWEPT",
+        // The half-written EPUBs that stopped saves of a book's details left, deleted at launch (B182): their number.
+        "EPUB_SAVE_LEFTOVERS",
         // Cloud libraries (FR02): a book's download and the removal of its download, the library's
         // Download Now and Remove Download, Keep on This Mac and the downloads of kept books, the
         // reader's downloads and working copies, a maintenance pass leaving books in the cloud,

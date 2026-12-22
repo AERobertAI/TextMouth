@@ -540,6 +540,35 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertThrowsError(try AudioEditPackage.keepOriginal(ofAudioFile: "../Ferry.m4b", inPackage: package, at: moment(4)))
     }
 
+    /// A stop part way through the copy, which takes long where the file system can't clone, leaves no original (B182).
+    /// What it leaves has a hidden name beside the track, stays on this device, and goes with the next launch's sweep.
+    /// A track locked in the Finder has an original all the same, though a copy of it is locked too, and an old one's copy
+    /// doesn't pass for what a stop left long ago.
+    func testAnOriginalWhoseCopyWasStoppedIsNoOriginal() throws {
+        let package = try makePackage(), track = "audio/Disc 2/03.mp3", file = package.appendingPathComponent(track)
+        try FileManager.default.setAttributes([.modificationDate: moment(0)], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+        struct Stopped: Error {}
+        var half = package
+        XCTAssertThrowsError(try AudioEditPackage.keepOriginal(ofAudioFile: track, inPackage: package, at: moment(1), copyingBy: { _, copy in
+            half = copy
+            throw Stopped()
+        })) { XCTAssertTrue($0 is Stopped, "\($0)") }
+        try Data("half".utf8).write(to: half)
+        XCTAssertTrue(StoreBackup.isLeftOut(try XCTUnwrap(AudioEditPackage.path(of: half, in: package))))
+        XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audioEdits/originals/audio/Disc 2")), [])
+
+        XCTAssertEqual(AudioEditBookRender.removeLeftovers(beside: [track], inPackage: package, writtenBefore: .distantFuture), 1)
+        let original = try AudioEditPackage.keepOriginal(ofAudioFile: track, inPackage: package, at: moment(2))
+        XCTAssertEqual(original.file, "audioEdits/originals/\(track)")
+        let kept = package.appendingPathComponent(original.file)
+        XCTAssertEqual(try Data(contentsOf: kept), try Data(contentsOf: file), "an undo of every edit reaches this")
+        let written = try kept.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        XCTAssertGreaterThan(try XCTUnwrap(written), Date(timeIntervalSinceNow: -60))
+        XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audio/Disc 2")), ["03.mp3"])
+    }
+
     /// A take of 16-bit samples is kept as Apple Lossless, smaller and
     /// decoding to the very same samples.
     func testAnIntegerTakeIsKeptLosslesslyCompressed() throws {

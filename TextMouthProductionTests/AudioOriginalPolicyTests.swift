@@ -466,8 +466,10 @@ final class AudioOriginalPolicyTests: XCTestCase {
     /// folder, and nothing else goes with it. While the book is in use it stays: an edit may be writing it.
     func testWhatAStoppedEditLeftGoesOnceTheBookIsNotInUse() throws {
         let package = try makeEditedPackage(policy: .keep, rendered: true), disc = "audio/Disc 2"
+        // A book's own file can have such a name, imported from what a stop left.
+        let own = ".\(UUID().uuidString).editing.m4b"
         try AudioEditHistoryStore.update(package: package, bookFile: "Canal Survey.m4b") {
-            $0.setList(AudioEditList(audioFile: "\(disc)/03.mp3"))
+            for file in ["\(disc)/03.mp3", own] { $0.setList(AudioEditList(audioFile: file)) }
         }
         try FileManager.default.createDirectory(at: package.appendingPathComponent(disc), withIntermediateDirectories: true)
         let left = [".\(UUID().uuidString).editing.m4b", "\(disc)/.\(UUID().uuidString).editing.mp3"]
@@ -476,7 +478,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
             ".\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)",
             // Names that no render gives.
             "\(UUID().uuidString).editing.m4b", ".Canal Survey.editing.m4b", "\(disc)/03.mp3",
-            ".\(UUID().uuidString) my notes.editing.txt"
+            ".\(UUID().uuidString) my notes.editing.txt", own
         ]
         for path in left + others { try Data("audio".utf8).write(to: package.appendingPathComponent(path)) }
         // A folder is none of an edit's, whatever its name.
