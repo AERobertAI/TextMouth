@@ -1061,7 +1061,8 @@ class TextMouthUITestCase: XCTestCase {
     /// 1128-1206: captions, switch labels, and an unnamed finding), on rows the same screen passed in other trains; a text
     /// that truly clips clips in every attempt, so is still found. A finding is the same in two attempts when its kind, its
     /// element's type and label, and Apple's short description are (`findingKey`): not its frame, which a row may move by a
-    /// fraction of a point between attempts, and which would let a real clip escape. Only the audits of that test use it.
+    /// fraction of a point between attempts, and which would let a real clip escape. Only the audits of that test use it, and
+    /// that of the Headings sheet (run 50968448763).
     ///
     /// Each finding names its element with its type, label, value, identifier,
     /// and frame in points (`trace(of:named:)`), so that a finding can be found on
