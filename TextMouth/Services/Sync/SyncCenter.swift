@@ -963,6 +963,11 @@ struct SyncCenterEnvironment {
                     let next = queue.removeFirst()
                     // A book over what is left of the local budget waits, unless nothing is held: then it goes alone.
                     if held > 0, held + next.bytes > budget { break }
+                    // Replaced or moved since the scan: the next run looks at the book where it is then.
+                    guard await self.stillBackingUp(next.bookID, in: next.package, with: engine) else {
+                        await self.noteBackupDone(next.bookID)
+                        continue
+                    }
                     do {
                         // Another device's version of a changed book arrived since the scan: it is taken first,
                         // by the next apply, and the two go up together.
@@ -1155,7 +1160,7 @@ struct SyncCenterEnvironment {
         }
         // A removal can precede the recorder. Check the current row too, then
         // let the engine check for a removal or competing version in one step.
-        guard await stillBackingUp(id, with: engine),
+        guard await stillBackingUp(id, in: waiting.package, with: engine),
               (try? await engine.recordContent(
                   waiting.content, for: id, replacing: waiting.replaces, scanned: waiting.scanned, joining: waiting.joining
               )) == true else {
@@ -1168,9 +1173,12 @@ struct SyncCenterEnvironment {
         await self.bookBackedUp(id, isFirstCopy: waiting.replaces == nil)
     }
 
-    /// Only the library which started this scan can finish it.
-    private func stillBackingUp(_ id: UUID, with candidate: SyncEngine) -> Bool {
-        engine === candidate && host?.bookByID(id) != nil
+    /// Only the library which started this scan can finish it, and only while the book is still in `package`. Replace
+    /// Existing puts a new package in its place: a copy of the old files, recorded after that, would come back as the
+    /// book.
+    private func stillBackingUp(_ id: UUID, in package: URL, with candidate: SyncEngine) -> Bool {
+        guard engine === candidate, let host, let book = host.bookByID(id) else { return false }
+        return host.syncPackage(of: book).url == package
     }
 
     /// Stops awaiting the upload of the book `id`, whose copy is not recorded after all.
