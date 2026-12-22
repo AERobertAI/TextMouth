@@ -736,15 +736,15 @@ final class OnDiskContractTests: XCTestCase {
                 // Rich text and Word 97-2003 went to TextMouth's own readers (FMT47) at 1.1.0;
                 // rich text is at 1.2.0 (deleted text, a number in a cell, notes), DOCX at
                 // 1.1.0 (hidden text, text boxes once, notes), 1.2.0 (hidden text of
-                // table styles and document defaults), and 1.3.0 (symbols by font), and
-                // Word 6 to Word 2003 at 1.3.0
+                // table styles and document defaults), 1.3.0 (symbols by font), and 1.4.0 (a
+                // line break stays one, December 22, 2026, B159), and Word 6 to Word 2003 at 1.3.0
                 // (1.2.0: hidden text, piece formatting, list numbers, and text boxes; 1.3.0:
                 // Word 6 and Word 95). OpenDocument text and Word 2003 XML went to TextMouth's
                 // own readers at 1.1.0; Word 2003 XML is at 1.2.0 (a row marked hidden hides
                 // nothing of its own) and 1.3.0 (symbols by font).
                 let raised = [
                     "epub": "1.0.4", "html": "1.0.6", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
-                    "docx": "1.3.0", "odt": "1.1.0", "wordml": "1.3.0",
+                    "docx": "1.4.0", "odt": "1.1.0", "wordml": "1.3.0",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).

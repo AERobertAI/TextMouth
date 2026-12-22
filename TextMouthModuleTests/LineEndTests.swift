@@ -132,6 +132,24 @@ final class LineEndTests: XCTestCase {
         XCTAssertTrue(pictured.hasPrefix("那天晚上我们沿着河边走了很久 "), pictured)
     }
 
+    /// A text says whether any two of its lines run together, wherever they
+    /// stand in it: a Word document stored with plain line feeds is read again
+    /// only then.
+    func testATextSaysWhetherItsLinesRunTogether() {
+        func runTogether(_ markdown: String) -> Bool { MarkdownTree.read(markdown) { $0.runsLinesTogether } }
+        for paragraph in Self.unspaced {
+            let wrapped = paragraph.lines.joined(separator: "\n")
+            XCTAssertTrue(runTogether(wrapped))
+            XCTAssertTrue(runTogether("# Notes\n\nThe first\nof two.\n\n- One\n- *\(paragraph.lines.joined(separator: "\n  "))*\n"))
+            XCTAssertFalse(runTogether(paragraph.lines.joined(separator: "  \n")), "line breaks")
+            XCTAssertFalse(runTogether(paragraph.lines.joined(separator: "\n\n")), "paragraphs")
+        }
+        for paragraph in Self.spaced {
+            XCTAssertFalse(runTogether(paragraph.lines.joined(separator: "\n")), paragraph.read)
+        }
+        XCTAssertFalse(runTogether(""))
+    }
+
     /// A heading of two lines reads so too, its label in the list of
     /// headings as well as its words in the text, and its place stays at its
     /// first word.

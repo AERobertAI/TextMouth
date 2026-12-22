@@ -235,6 +235,19 @@ package struct MarkdownNode {
         lineText(.back).lineTakesSpace(before: lineText(.onward))
     }
 
+    /// Whether two lines under this node run together: a line ends there that
+    /// is not read as a space (`isReadAsSpace`). Found with cmark's iterator, as
+    /// `levels(stopAbove:)` counts, so on any stack.
+    package var runsLinesTogether: Bool {
+        guard let iterator = cmark_iter_new(pointer) else { return false }
+        defer { cmark_iter_free(iterator) }
+        while true {
+            let event = cmark_iter_next(iterator)
+            guard event != CMARK_EVENT_DONE, let node = cmark_iter_get_node(iterator) else { return false }
+            if cmark_node_get_type(node) == CMARK_NODE_SOFTBREAK, !MarkdownNode(node).isReadAsSpace { return true }
+        }
+    }
+
     /// The two ways along a line of text.
     private enum Direction {
         case back, onward

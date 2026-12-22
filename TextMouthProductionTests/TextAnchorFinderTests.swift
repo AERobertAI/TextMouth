@@ -304,16 +304,19 @@ final class TextAnchorFinderTests: XCTestCase {
         assertEveryWordLands(from: old, in: new) { $0...$0 }
     }
 
-    /// Japanese whose lines' ends an older version read as spaces (B159):
-    /// each place is found on its own character by its saved words alone,
-    /// and so is one saved in the new reading in a text still read the old
-    /// way, as another device may read it.
+    /// Japanese whose lines' ends an older version read as spaces, and this
+    /// one as nothing (B159) or, in a Word document, as line breaks: each
+    /// place is found on its own character by its saved words alone, and so
+    /// is one saved in the new reading in a text still read the old way, as
+    /// another device may read it.
     func testLineEndsTakenOutOfJapaneseEveryPlaceOnItsOwnCharacter() {
         let old = [FerryStory.text(joiningLinesBy: " ")]
-        let new = [FerryStory.text(joiningLinesBy: "")]
-        XCTAssertNotEqual(old, new)
-        assertEveryWordLands(from: old, in: new) { $0...$0 }
-        assertEveryWordLands(from: new, in: old) { $0...$0 }
+        for lineEnd in ["", "\n"] {
+            let new = [FerryStory.text(joiningLinesBy: lineEnd)]
+            XCTAssertNotEqual(old, new)
+            assertEveryWordLands(from: old, in: new) { $0...$0 }
+            assertEveryWordLands(from: new, in: old) { $0...$0 }
+        }
     }
 
     /// The nine characters many a sentence ends with ("it was said that")
