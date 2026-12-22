@@ -350,7 +350,7 @@ Going forward checks both ID and path so another folder at the same path cannot 
 A reader or Search Library above the list leaves the checks intact.
 `PhoneLibraryEdit` checks the selection again when a command runs, including the destination of a move and the reach of sync at removal.
 Reading progress alone cannot invalidate a selection.
-Export asks `checkedExport` before the sheet opens and, through `BookExportModel`'s `checkSelection`, again before it writes or shares.
+Export checks it once more before it writes or shares, through `BookExportModel`'s `checkSelection`.
 A sync command runs only if `checkedCloudCommand` finds the same kind for the same books after the menu has closed.
 `PhoneLibraryEdit.announceResult` says a command's result through `AnnouncementResults`, since VoiceOver's return from the menu cuts it off; over a playing book it says it once.
 `PhoneViewTarget` compares the definition and stored sort before using a menu command.

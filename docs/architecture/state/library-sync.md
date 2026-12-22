@@ -114,7 +114,7 @@ A null value is a removal mark; a book or folder is removed when its mark is lat
 A feed merges like a book: `SyncMerge.apply` returns a `SyncFeedApplication` beside the library's changes, and `FeedCenter.applySync` carries it out through the feed store and Delete Feed.
 Folders apply first, then books, then feeds, so a new feed's folder is there when it lands; a feed waits, keys unapplied, until its `address`, `subscribed`, and `folder` have arrived and its folder is live.
 Two feeds of one address (`FeedAddress.comparisonKey`) subscribed apart stay one on each device: a device adds no feed whose address it holds, and a Delete Feed reaches every copy of the address.
-A feed another device deleted is deleted here as Delete Feed does, with this device's Trash setting and `leavingLibraryFolder`, so the library folder follows its own keys.
+A feed another device deleted is deleted here as Delete Feed does, with this device's Trash setting, but leaves the feed's library folder alone, which follows its own keys.
 
 The reading list sorts by key, then ID.
 `withFeedItemsInPlace` keeps local feed items after the books they followed.
