@@ -395,15 +395,29 @@ final class ShortcutKeysTests: XCTestCase {
         XCTAssertTrue(rows.text.contains("PhoneMenuItem(command.title, shortcut: shortcut(of: command)"))
     }
 
-    /// The iPhone's audio editor hints each of its buttons with its screen's
-    /// keys, and dims a button outside that hint, so a dimmed one names none
-    /// (FR111). Only VoiceOver tells a test a hint there, in a run of
+    /// The iPhone's buttons whose hints name their keys take them from their
+    /// screen, and each is dimmed outside that hint, so a dimmed one names
+    /// none: the audio editor's (FR111) and New Recording's (B200). Only
+    /// VoiceOver tells a test a hint there, in a run of
     /// `ShortcutKeyNamesUITests` sent by hand, so this reads the app's source.
-    func testTheIPhonesAudioEditorHintsItsButtonsWithTheirKeys() throws {
-        let editor = try XCTUnwrap(try AppSourceFile.all().first { $0.path == "Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift" })
-        XCTAssertTrue(editor.text.contains(
-            ".accessibilityHint(button.hint, naming: button.action)\n        .disabled(!button.isEnabled)\n"
-        ))
+    func testTheIPhonesScreensHintTheirButtonsWithTheirKeys() throws {
+        let screens: [(file: String, hints: [String])] = [
+            ("AudioEditor/PhoneAudioEditorView.swift", [
+                ".accessibilityHint(button.hint, naming: button.action)\n        .disabled(!button.isEnabled)\n",
+            ]),
+            ("Recording/PhoneRecordSheet.swift", [
+                ".accessibilityHint(primary.hint, naming: primary.action)\n            .disabled(!primary.isEnabled)\n",
+                ".accessibilityHint(RecordingWording.stopHint(key: nil), naming: .recordingStop)\n            .disabled(!model.canStop)\n",
+                ".accessibilityHint(RecordingWording.addMarkerHint, naming: .recordingAddMarker)\n            .disabled(!model.canAddMarker)\n",
+            ]),
+        ]
+        let sources = try AppSourceFile.all()
+        for (file, hints) in screens {
+            let screen = try XCTUnwrap(sources.first { $0.path == "Platform/iOS/Views/\(file)" }, file)
+            for hint in hints {
+                XCTAssertTrue(screen.text.contains(hint), "\(file) has no \(hint)")
+            }
+        }
     }
 
     // MARK: - Helpers
