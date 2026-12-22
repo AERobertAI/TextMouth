@@ -315,7 +315,7 @@ final class SheetRowsTests: XCTestCase {
             let content = DocumentContent(
                 title: "Stock", author: "", chapters: [Chapter(title: "Stock", text: lines.joined(separator: "\n\n"))]
             )
-            XCTAssertThrowsError(try extraction.sheetCells(in: content), "\(lines)") { XCTAssertTrue($0 is SheetCellMap.RowMissing) }
+            XCTAssertThrowsError(try extraction.sheetCells(in: content), "\(lines)") { XCTAssertEqual($0 as? SheetCellMap.Refusal, .rowMissing) }
         }
     }
 }

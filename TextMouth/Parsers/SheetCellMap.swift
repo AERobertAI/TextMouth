@@ -37,16 +37,19 @@ package final class SheetCellMap: Sendable {
         let row: SheetRow
     }
 
-    /// Why a text has no map: a row it was made from is not a line of it, so
-    /// the places after that row could not be told from their neighbors.
-    package struct RowMissing: LogDescribing {
+    /// Why a text has no map.
+    package enum Refusal: String, LogDescribing, NamedCase {
+        /// A row it was made from is not a line of it, so the places after
+        /// that row could not be told from their neighbors.
+        case rowMissing
+
         package var logDescription: String { "a row of the sheet is not a line of its text, so no place could be carried" } // l10n: no (debug log)
     }
 
     /// The map to `content`, the text of a reading that kept the rows `kept`
     /// and that names the columns or not, as `namesColumns` says. Every row
     /// is a line of the text, in the order they were read.
-    /// - Throws: `RowMissing` when one is not.
+    /// - Throws: `Refusal.rowMissing` when one is not.
     package init(of kept: [SheetRow], in content: DocumentContent, namesColumns: Bool) throws {
         var remaining = kept[...]
         var rows: [[PlacedRow]] = []
@@ -87,7 +90,7 @@ package final class SheetCellMap: Sendable {
             rows.append(placed)
             chapters.append(Chapter(title: chapter.title, text: text, headings: headings))
         }
-        guard remaining.isEmpty else { throw RowMissing() }
+        guard remaining.isEmpty else { throw Refusal.rowMissing }
         self.rows = rows
         self.namesColumns = namesColumns
         former = DocumentContent(title: content.title, author: content.author, chapters: chapters)

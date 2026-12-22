@@ -46,7 +46,7 @@ package final class TableExtraction: Sendable {
     /// The map to `content`, the text this extraction gave a spreadsheet,
     /// from the text its file reads as the other way; nil when it kept no
     /// rows.
-    /// - Throws: `SheetCellMap.RowMissing` when a row is not in the text.
+    /// - Throws: `SheetCellMap.Refusal.rowMissing` when a row is not in the text.
     package func sheetCells(in content: DocumentContent) throws -> SheetCellMap? {
         try sheetRows.map { try SheetCellMap(of: $0, in: content, namesColumns: namesColumns) }
     }
