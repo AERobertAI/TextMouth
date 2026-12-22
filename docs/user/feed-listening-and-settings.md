@@ -102,6 +102,7 @@ The alert names each feed and what came, in the Library window in front, and a n
   There is no switch yet.
 - Transcript: TextMouth tries up to three of the episode's transcript links, in this order of format: WebVTT, Podcasting 2.0 JSON, then SubRip.
   A link to an HTML page or to plain text is never fetched, since it holds no times.
+  A transcript that times each word is gathered into sentences, in Chinese and Japanese too.
 - Chapters: a Podcasting 2.0 chapters file becomes the episode's headings when its audio has none of its own.
   A chapter's title is cut to 200 characters.
 - The episode then has text and headings at once.

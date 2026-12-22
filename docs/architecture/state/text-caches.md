@@ -59,20 +59,23 @@ A chapter the guard refuses throws, and the reader keeps it as written, with no 
 Tests: MarkdownNestingTests and MarkdownNestingCacheTests (the import area of Scripts/test/areas.conf).
 
 ## The content index
-<!-- id: content-index; keys: table of contents, outline, stale index, golden digests, audiobook layout, chapter list; src: TextMouth/Parsers/BookContentIndex.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TextPipelineFixtures.swift -->
+<!-- id: content-index; keys: table of contents, outline, stale index, golden digests, audiobook layout, chapter list; src: TextMouth/Parsers/BookContentIndex.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TextPipelineFixtures.swift, TextMouth/Parsers/WordTally.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/StoredWordCountTests.swift -->
 
 The content index (BookContentIndex): chapter starts and lengths, word counts, headings with their offsets, totals, and, for audiobooks, the media layout and timing, with every clip of a chapter that plays several.
 For a transcribed audiobook it also holds its transcript text's layer (BookContentIndex.transcript; see [Transcripts](package-records-places-and-files.md)).
 A segmented audiobook's sections restored from the index (restoredAudioSegments()) hold their clips alone: a section's heading level and the headings that begin with it live in its chapter's headings, and its name clips only in the book's manifest.json.
 - Owner: the package record, as its contentIndex.json (BookInfo.contentIndex), beside bookInfo.json.
   Its version is BookContentIndex.currentVersion ("1.0.0"). library.json keeps only the totals and contentIndexVersion, so launch never decodes every heading in the library.
-- Who may write it: BookContentAnalysisService builds it (BookContentIndex.build) from parsed content, its word counts counted as the runs of Characters that are not whitespace (Chapter.wordCount(of:), which reads a Character whole only around non-ASCII bytes and makes no substring per word).
+- Who may write it: BookContentAnalysisService builds it (BookContentIndex.build) from parsed content, its words counted by `Chapter.wordCount(of:)`.
+  That counts one for each run between white space, and by the average length of a word in the scripts that write no spaces (Chinese, Japanese, Thai, Lao, Khmer, and Burmese; `WordTally`).
   It is saved only through LibraryPersistenceService (saveContentAnalysis or saveBookInfo(for:contentIndex:)).
 - How others observe it: BookContentAnalysisService.load uses a saved index only when it passes validationFailure(for:audioBaseURL:) and, for a text book, alignmentFailure(with:countingWords:) against the parsed chapters.
   One that fails is logged as CONTENT_INDEX_REJECTED and replaced by a fresh index.
   The reader takes headings, chapter offsets, and totals from the index inside its DocumentContent.
 - Which version to change: a change to source extraction changes MarkdownCacheService.currentCacheVersion.
   A change only to how the reading text or the index is derived changes BookContentIndex.currentVersion instead, so existing Markdown is indexed again without converting every source.
+  A change to how words are counted raises `WordTally.rule`, which the index keeps as `wordRule`: a load then counts the words again and saves them, and nothing else of the book is read anew.
+  The launch's statistics pass does so beforehand for text books that hold few words for their length (`mayHoldOldWordCount(_:)`); a book kept only in the cloud waits for its download.
   Reading a Markdown table's rows as paragraphs, with one space between cells, changed neither version.
   The content.md is unchanged, and the change only adds breaks and spaces, so the saved index of every book it affects, a DOCX or Markdown book holding a Markdown table, no longer lines up with its reading text, fails the alignment check once (CONTENT_INDEX_REJECTED), and is rebuilt from the cache.
   Commas between cells changed neither either: a book keeps its reading through `Book.tableReading` and the content.md marker.

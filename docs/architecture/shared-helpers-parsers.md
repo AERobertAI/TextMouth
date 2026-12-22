@@ -174,9 +174,10 @@ Each gives exactly the answer of the plain walk it replaces (`utf8.contains`, `c
 Callers: the text decoders' ESC (0x1B) and carriage return (0x0D) tests, the plain text reader's form feed (0x0C) test, and the DOCX converter's split of each run.
 `splitAtLineFeeds()` relies on a line feed Character being a 0x0A byte that no carriage return precedes, so a string with no 0x0A byte is the one line it is.
 
-`String.forEachCharacter(_:)` (Parsers/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and says for each whether it is white space.
+`String.forEachCharacter(_:)` (Parsers/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and gives each one's first scalar and whether it is white space.
 An ASCII byte followed by another ASCII byte, or by the end, is a whole Character and is judged alone; CR LF is stepped as one; any other Character is read whole from its first byte.
-The word count of a book's text and the RTF heading census use it, and both give the count the Character split gives.
+The word count of a book's text and the RTF heading census use it.
+The census gives the count the Character split gives; the word count does so only in text with spaces between its words.
 `ByteSearchTests` and `ImportSpeedUpPinTests` compare each with the plain expression on random texts, and on the edge cases by name.
 
 ## BigEndianBytes and FileHandle.exactBytes

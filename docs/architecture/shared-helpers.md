@@ -85,6 +85,13 @@ A publisher puts soft hyphens inside words to say where a line may break.
 - Not decided: the EPUB reader keeps soft hyphens, and they do the same there.
   The EPUB samples hold none.
 
+## SentenceMarks
+<!-- id: sentence-marks; keys: end of a sentence, full stop, 。, closing quotation mark, isSentenceTerminal, isClosingMark, endsSentence, B96; src: TextMouth/Base/SentenceMarks.swift, TextMouthModuleTests/SentenceMarkTests.swift -->
+
+`SentenceMarks.swift` (in `TextMouth/Base/`) is the one list of what ends a sentence, in any script: `isSentenceTerminal`, `isClosingMark`, `endsSentence`, and `endsSentence(before:)`, which also asks what follows, so that "3.5" and "example.org" run on.
+Moving by sentence, the iPhone's Book content, podcast transcripts, caption books, and page pictures ask it.
+Ask it too, rather than listing marks again.
+
 ## TranscriptText
 <!-- id: transcripttext; keys: sentence index, time to place, transcript lookup; src: TextMouth/Parsers/TranscriptTextIndex.swift -->
 

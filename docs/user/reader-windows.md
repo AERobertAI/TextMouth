@@ -201,6 +201,20 @@ The data directory itself can't move while any book is open.
 The Playback menu holds Play / Pause, Skip Forward and Skip Backward, Cycle Forward Navigation Unit and Cycle Backward Navigation Unit, Increase Speed and Decrease Speed, Where Am I? and Where Am I?
 Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and [Search in Book](reader-search.md#search-in-book) (Command-F).
 
+## Skip by sentence, by paragraph, and by seconds
+<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
+
+With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
+Skip Backward pressed again within two seconds goes one further back, although the book has read on a few words by then.
+A skip out of the section says the heading there, or "Next section" or "Previous section" when no heading comes before the new place.
+
+- A sentence ends at a full stop, question mark, or exclamation mark of any script, such as "。" or "؟", with the quotation mark or bracket that closes it.
+- A period inside a number, a web address, or "U.S." ends none, and neither does the one-character ellipsis "…".
+  A period before a space does, even after "Mr.".
+- Thai marks no sentence's end, so a whole section counts as one sentence there: go by paragraph instead.
+- A number of seconds passes about the words the voice reads in that time, at the book's speed.
+  Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
+
 ## Speak Info
 <!-- id: reader-windows-speak-info; keys: summary, Shift-Command-I, SummaryPress, announcement, press twice; src: TextMouth/ViewModels/ReaderViewModel+SpeakInfo.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Models/LibraryInfoWording.swift -->
 

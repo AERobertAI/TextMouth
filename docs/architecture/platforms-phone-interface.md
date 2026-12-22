@@ -47,6 +47,10 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The search is `ReaderViewModel.nextSpeakableChapterIndex`, the same forward-only search that playback makes over silent chapters.
   - The Mac's Book content still shows nothing at such a chapter.
     Whether the Mac should do the same is an open question to the user.
+- `passage(in:at:maximumLength:)` begins at the start of the sentence at the place and holds up to 20,000 characters.
+  - Where that sentence is too long for the passage to reach the place, as in Thai, which marks no sentence's end, it begins at the place itself, or no page turn would get further.
+  - `pageTarget` begins the next page at the first word after this one, past the white space that belongs to its last sentence.
+  - The Sentences rotor finds the sentence before as a skip back does (`ReaderViewModel.previousStart(in:before:by:)`), past a paragraph break too.
 - `turnEffect(isPlaying:)` says what a page turn does.
   A page turn comes from the three-finger swipe or from VoiceOver's Read All.
   - Paused, it is `movesPlaceAndText`: the place moves to the new page, then the text shows it.
