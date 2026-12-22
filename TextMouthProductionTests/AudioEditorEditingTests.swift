@@ -212,6 +212,25 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertNil(model.clip?.cut, "a second Paste would move nothing")
     }
 
+    /// A hair past the cut's own place, where a step on and one back can
+    /// leave the cursor, is that place too: a Paste there puts the audio back
+    /// and hands it to the player, and is no move to where the audio already
+    /// is, which would be refused (B181).
+    func testAPasteAHairPastTheCutPutsTheAudioBack() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        for place in [3.000_01, 2.999_99] {
+            model.select(AudioTimeRange(start: 3, end: 5))
+            await model.cut()
+            model.move(to: place)
+            await model.paste()
+            XCTAssertEqual(harness.announcements.sentences.last, "Pasted 2 seconds back where they were cut.", "\(place)")
+            XCTAssertEqual(model.duration, 10, accuracy: 0.000_1, "\(place)")
+            XCTAssertEqual(harness.player.loadedFrames.last, 80_000, "the player kept the audio without what was put back")
+            XCTAssertFalse(model.session.canUndo, "\(place)")
+        }
+    }
+
     /// Cut refuses a selection of all the audio, as Trim to Selection does,
     /// before anything is kept for Paste: nothing is cut, and the selection
     /// stays. It is said in the interface's language (B181).
