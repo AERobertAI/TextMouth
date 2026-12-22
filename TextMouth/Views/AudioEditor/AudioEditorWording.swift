@@ -616,6 +616,12 @@ enum AudioEditorWording {
         ])
     }
 
+    /// Said by Cut when the selection is all of the audio.
+    static var cutIsEverything: String {
+        // Translators: Said by the audio editor's Cut when the selection is all of the audio, so that nothing would be left.
+        InterfaceText.line("audioEditor.cutIsEverything", "A cut can't remove all of the audio.")
+    }
+
     /// Said as Copy copies.
     static func copied(_ length: TimeInterval) -> String {
         // Translators: Said as the audio editor's Copy copies the selection. %@ is its length in words.

@@ -212,6 +212,42 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertNil(model.clip?.cut, "a second Paste would move nothing")
     }
 
+    /// Cut refuses a selection of all the audio, as Trim to Selection does,
+    /// before anything is kept for Paste: nothing is cut, and the selection
+    /// stays. It is said in the interface's language (B181).
+    func testCutRefusesAllOfTheAudio() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.selectAll()
+        await model.cut()
+        XCTAssertEqual(harness.announcements.sentences.last, "A cut can't remove all of the audio.")
+        XCTAssertNil(model.clip)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: model.clipFolder.path), "audio was rendered for a cut never made")
+        XCTAssertEqual(model.duration, 10, accuracy: 0.000_1)
+        XCTAssertFalse(model.session.canUndo)
+        XCTAssertNotNil(model.selection)
+        XCTAssertFalse(model.isWorking)
+        XCTAssertEqual(
+            InterfaceLanguage.withScope(language: "es", region: "ES") { AudioEditorWording.cutIsEverything },
+            "No se puede cortar todo el audio."
+        )
+
+        // Less at either end than an edit can tell is no audio left either.
+        model.select(AudioTimeRange(start: 0.000_2, end: 9.999_8))
+        await model.cut()
+        XCTAssertEqual(harness.announcements.sentences.last, "A cut can't remove all of the audio.")
+        XCTAssertFalse(model.session.canUndo)
+
+        // A cut that leaves audio on one side alone is made, whichever side.
+        for range in [AudioTimeRange(start: 0, end: 9.9), AudioTimeRange(start: 0.1, end: 10)] {
+            model.select(range)
+            await model.cut()
+            XCTAssertEqual(model.duration, 0.1, accuracy: 0.000_1, "\(range)")
+            await model.undo()
+            XCTAssertEqual(model.duration, 10, accuracy: 0.000_1, "\(range)")
+        }
+    }
+
     // MARK: - Trim, Silence, and Chapter Markers
 
     /// Trim to Selection keeps only the selection, as one step Undo and
