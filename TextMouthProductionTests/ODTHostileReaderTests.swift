@@ -287,7 +287,7 @@ final class ODTHostileReaderTests: XCTestCase {
         try setRecordedChecksum(of: "content.xml", in: url, to: 12345)
         XCTAssertNil(read(url, "a wrong checksum"))
         try setRecordedChecksum(of: "content.xml", in: url, to: 0)
-        XCTAssertEqual(read(url, "no checksum").map(odfBodyLines), ["<p>words</p>"])
+        XCTAssertEqual(read(url, "no checksum").map(odfBodyLines), [page1 + "<p>words</p>"])
     }
 
     /// Bytes flipped in the markup of a sample (and in the package around
