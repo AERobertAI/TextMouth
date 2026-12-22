@@ -458,6 +458,59 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: newer.appendingPathComponent(newerOriginal.file).path))
     }
 
+    // MARK: - What a Stopped Edit Leaves (B175)
+
+    /// The half-written file of an edit that TextMouth was stopped in goes with a later sweep, also beside a track in a
+    /// folder, and nothing else goes with it. While the book is in use it stays: an edit may be writing it.
+    func testWhatAStoppedEditLeftGoesOnceTheBookIsNotInUse() throws {
+        let package = try makeEditedPackage(policy: .keep, rendered: true), disc = "audio/Disc 2"
+        try AudioEditHistoryStore.update(package: package, bookFile: "Canal Survey.m4b") {
+            $0.setList(AudioEditList(audioFile: "\(disc)/03.mp3"))
+        }
+        try FileManager.default.createDirectory(at: package.appendingPathComponent(disc), withIntermediateDirectories: true)
+        let left = [".\(UUID().uuidString).editing.m4b", "\(disc)/.\(UUID().uuidString).editing.mp3"]
+        let others = [
+            // Another kind of half-written file, whose own sweep removes it.
+            ".\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)",
+            // Names that no render gives.
+            "\(UUID().uuidString).editing.m4b", ".Canal Survey.editing.m4b", "\(disc)/03.mp3",
+            ".\(UUID().uuidString) my notes.editing.txt"
+        ]
+        for path in left + others { try Data("audio".utf8).write(to: package.appendingPathComponent(path)) }
+        // A folder is none of an edit's, whatever its name.
+        let folder = ".\(UUID().uuidString).editing.m4b", notes = "\(folder)/notes.txt"
+        try FileManager.default.createDirectory(at: package.appendingPathComponent(folder), withIntermediateDirectories: true)
+        try Data("notes".utf8).write(to: package.appendingPathComponent(notes))
+        let later = Date().addingTimeInterval(2 * AudioOriginalSweep.leftoverAge)
+        /// Those of `paths` that are still there.
+        func here(_ paths: [String]) -> [String] {
+            paths.filter { FileManager.default.fileExists(atPath: package.appendingPathComponent($0).path) }
+        }
+
+        let busy = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: later, isInUse: { _ in true })
+        XCTAssertEqual(busy, AudioOriginalSweep.Result())
+        XCTAssertEqual(here(left + others), left + others)
+
+        let idle = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: later)
+        XCTAssertEqual(idle, AudioOriginalSweep.Result(leftovers: 2))
+        XCTAssertEqual(here(left + others + [notes]), others + [notes])
+        XCTAssertNotNil(try editList(in: package).original)
+    }
+
+    /// A half-written file of the last hour stays, though this TextMouth isn't writing it: another copy of the app may be,
+    /// here or on a Mac that shares the library, and its save would fail without the file.
+    func testAHalfWrittenFileOfTheLastHourStays() throws {
+        let package = try makeEditedPackage(policy: .keep, rendered: true)
+        let left = package.appendingPathComponent(".\(UUID().uuidString).editing.m4b")
+        try Data("half".utf8).write(to: left)
+        try FileManager.default.setAttributes([.modificationDate: Self.saved], ofItemAtPath: left.path)
+        for (age, leftovers) in [(0, 0), (AudioOriginalSweep.leftoverAge, 0), (AudioOriginalSweep.leftoverAge + 1, 1)] {
+            let swept = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: Self.saved.addingTimeInterval(age))
+            XCTAssertEqual(swept, AudioOriginalSweep.Result(leftovers: leftovers), "after \(age) seconds")
+            XCTAssertEqual(FileManager.default.fileExists(atPath: left.path), leftovers == 0, "after \(age) seconds")
+        }
+    }
+
     // MARK: - The Library
 
     /// The library sweeps its audiobooks in the background, as storage work,

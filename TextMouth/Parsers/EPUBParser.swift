@@ -563,6 +563,8 @@ package enum EPUBParser {
         // Hash the prepared archive while a failure still leaves the original
         // untouched; the replacement below installs these exact bytes.
         let newHash = try ContentChecksum.md5Hash(of: tempURL)
+        // A power cut must not leave the book's name over bytes never written (B174).
+        try SavedFile.flushAllToDisk(at: tempURL)
 
         // Replace in one filesystem operation. Both files are in the same
         // directory, allowing FileManager to perform an atomic swap instead of

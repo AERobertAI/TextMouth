@@ -7,7 +7,8 @@ import TextMouthParsers
 extension LibraryViewModel {
     /// Applies the original policy to every audiobook in the library
     /// (`AudioOriginalSweep`), at `now`, on a background queue as storage
-    /// work, and hands what it did to `completion` there. Does nothing while
+    /// work, and hands what it did to `completion` there. What a stopped edit
+    /// left half-written goes too (B175). Does nothing while
     /// the data directory can't be used. The library runs it at launch,
     /// after each recording is saved, after each edit is rendered, and after
     /// a book's own policy changes; tests call it with a clock of their own.

@@ -628,6 +628,136 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
     }
 
+    // MARK: - A file a power cut emptied (B174)
+
+    /// A file that a power cut left empty, or full of zeros, never goes up over the good copies, and neither does the
+    /// rest of the book without it. It counts as away, though not as deleted by anyone, so a download brings it back.
+    func testAFileAPowerCutEmptiedIsDownloadedAgain() async throws {
+        for cut in PowerCut.toNothing {
+            let sandbox = try makeSandboxDirectory("store-backup-emptied")
+            let package = try makePackage(in: sandbox), file = package.appendingPathComponent("book.epub")
+            try PowerCut.whole.write(to: file)
+            let (backup, drive) = makeBackup(sandbox)
+            let sent = try backUp(package, with: backup)
+            let copied = drive.copiedNames
+
+            try cut.strike(file)
+            try Data("{}".utf8).write(to: package.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+            XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
+            XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway, "\(cut): \($0)") }
+            XCTAssertEqual(drive.copiedNames, copied, "nothing went up: \(cut)")
+            XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), ["book.epub"], "\(cut)")
+            XCTAssertFalse(StoreFetch.wereFilesDeleted(in: package), "a device that keeps all books downloads it: \(cut)")
+
+            let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+            try await fetch.fetch(package: package)
+            XCTAssertEqual(try Data(contentsOf: file), PowerCut.whole, "\(cut)")
+            let next = try backUp(package, with: backup)
+            XCTAssertTrue(next.manifest.files.contains { $0.path == TextMouthPaths.pictureDescriptionsFileName }, "the other change follows: \(cut)")
+            XCTAssertEqual(look(at: package, after: next, with: backup), .unchanged)
+        }
+    }
+
+    /// A file that is empty by right goes up like any other: one that was so from the start, one added since, and one
+    /// that then gets its first words.
+    func testAFileThatIsEmptyByRightGoesUp() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-empty-by-right")
+        let package = try makePackage(in: sandbox), empty = package.appendingPathComponent("empty.txt")
+        let (backup, _) = makeBackup(sandbox)
+        try Data().write(to: empty)
+        XCTAssertEqual(try backUp(package, with: backup).manifest.files.filter { $0.size == 0 }.map(\.path), ["empty.txt"])
+
+        try Data().write(to: package.appendingPathComponent("later.txt"))
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: empty.path)
+        XCTAssertEqual(try backUp(package, with: backup).manifest.files.filter { $0.size == 0 }.map(\.path), ["empty.txt", "later.txt"])
+
+        try Data("Words".utf8).write(to: empty)
+        XCTAssertEqual(try backUp(package, with: backup).manifest.files.filter { $0.size == 0 }.map(\.path), ["later.txt"])
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+    }
+
+    /// A file that was only zeros when it went up, as raw silence is, is no emptied one. With another date alone it is the
+    /// same file: it stays here, and nothing goes up.
+    func testAFileOfOnlyZerosWithAnotherDateIsAsItWas() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-zeros-by-right")
+        let package = try makePackage(in: sandbox), silence = package.appendingPathComponent("audio/silence.pcm")
+        try FileManager.default.createDirectory(at: silence.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PowerCut.zeros.left.write(to: silence)
+        let (backup, drive) = makeBackup(sandbox)
+        let sent = try backUp(package, with: backup), copied = drive.copiedNames
+
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: silence.path)
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .changed)
+        XCTAssertEqual(try backUp(package, with: backup).manifestName, sent.manifestName)
+        XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+    }
+
+    /// A URL remembers the size it was asked for, and a file can be saved while the backup waits for another.
+    func testAFileIsAskedForItsSizeEachTime() throws {
+        let file = try makeSandboxDirectory("store-backup-size").appendingPathComponent("book.txt")
+        for size in [8_192, 5_000] {
+            try Data(count: size).write(to: file)
+            XCTAssertEqual(StoreBackup.size(of: file), Int64(size))
+        }
+    }
+
+    /// The text that a device reads out of the book for itself is only left out where a power cut emptied it: the
+    /// book is all here, and the device reads it again.
+    func testAnEmptiedTextOfTheDeviceItselfIsLeftOut() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-emptied-text")
+        let package = try makePackage(in: sandbox)
+        let (backup, _) = makeBackup(sandbox)
+        XCTAssertTrue(try backUp(package, with: backup).manifest.files.contains { $0.path == "content.md" })
+        try Data().write(to: package.appendingPathComponent("content.md"))
+        try Data("Chapter one, corrected.".utf8).write(to: package.appendingPathComponent("book.epub"))
+        XCTAssertEqual(try backUp(package, with: backup).manifest.files.map(\.path), ["book.epub", "bookInfo.json"])
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+    }
+
+    /// A replacement of another name that a power cut emptied doesn't take the good book from every device: the book
+    /// counts as away, and a download brings the former file back.
+    func testAnEmptiedReplacementOfAnotherNameNeverGoesUp() async throws {
+        let sandbox = try makeSandboxDirectory("store-backup-emptied-replacement")
+        let package = try makePackage(in: sandbox)
+        let (backup, drive) = makeBackup(sandbox)
+        _ = try backUp(package, with: backup)
+        let copied = drive.copiedNames
+        let replacement = sandbox.appendingPathComponent("New.tmb", isDirectory: true), file = replacement.appendingPathComponent("second edition.epub")
+        try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
+        try Data().write(to: file)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: package), to: replacement)
+
+        XCTAssertThrowsError(try backup.back(up: replacement, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+        XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
+        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+        let opens = try await fetch.fetch(package: replacement)
+        XCTAssertEqual(opens, "book.epub")
+
+        // The control: one with words in it is the book's next version.
+        try Data("Second edition.".utf8).write(to: file)
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: package), to: replacement)
+        try FileManager.default.removeItem(at: replacement.appendingPathComponent("book.epub"))
+        XCTAssertEqual(try backup.back(up: replacement, bookID: bookID).manifest.contentPath, "second edition.epub")
+    }
+
+    /// A book without a copy yet is passed by when none of its own files holds anything. One track of several does, and a
+    /// package that has none of its own is another matter.
+    func testABookIsEmptiedOnlyWhenNoneOfItsOwnFilesHoldsAnything() throws {
+        let package = try makePackage(in: makeSandboxDirectory("store-backup-emptied-first"))
+        let book = package.appendingPathComponent("book.epub"), disc = package.appendingPathComponent("audio")
+        XCTAssertFalse(StoreBackup.isEmptiedBook(package))
+        for cut in PowerCut.toNothing {
+            try cut.left.write(to: book)
+            XCTAssertTrue(StoreBackup.isEmptiedBook(package), "\(cut)")
+        }
+        try FileManager.default.createDirectory(at: disc, withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: disc.appendingPathComponent("01.mp3"))
+        XCTAssertFalse(StoreBackup.isEmptiedBook(package))
+        for own in [book, disc] { try FileManager.default.removeItem(at: own) }
+        XCTAssertFalse(StoreBackup.isEmptiedBook(package))
+    }
+
     /// A folder of the package that can't be read says nothing of the files in it. They aren't taken for deleted: no
     /// version goes up without them, which would delete them on every device, and the book isn't taken for one whose
     /// files are all gone. A folder that never goes up holds nothing back.
