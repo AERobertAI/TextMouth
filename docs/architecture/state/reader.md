@@ -214,7 +214,7 @@ Getting a book from the cloud: a reader's download, in a library in a cloud loca
   An open audiobook that became one ([its package was deleted](library-sync-store.md#a-book-whose-whole-package-is-gone)) downloads before its next chapter plays (`chapterHasFileOnlyInCloud`).
 
 ## Reading the saved text without the book's file
-<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
+<!-- id: reading-saved-text; keys: FR115, openSavedText, MissingBookFiles, savedTextNote, SavedTextRefusal, relocateForCertain, loadSavedText, missingFileRefusal; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Phone/PhoneReaderSnapshot.swift -->
 
 A text book whose file isn't on this device can be read from its content.md (FR115); an audiobook can't.
 What the person hears is in [A text book without its file](../../user/syncing-your-library.md#a-text-book-without-its-file).
@@ -229,6 +229,7 @@ What the person hears is in [A text book without its file](../../user/syncing-yo
   A reading position that only a guess would place throws `SavedTextRefusal.placeNotFound`, and the book stays closed.
 - How others observe it: `savedTextNote` is the reader's line on the Mac and, through `PhoneReaderSnapshot`, on the iPhone, and is spoken once after the book has opened.
   A watch of `BookCloudStates` takes it away when the files are here, and the reader keeps the text it holds, so no place moves.
+  For `.file` nothing watches, so a file put back by hand is noticed at the next opening (FU90).
 - A command that reads the file asks `MaintenanceFileAccess.missingFileRefusal(of:)`, which words why it can't go on: Download Now can bring the file, or nothing here can.
 
 ## The cloud working copy
