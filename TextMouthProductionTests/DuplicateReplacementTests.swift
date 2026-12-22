@@ -268,6 +268,27 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(unmoved, places)
     }
 
+    /// A copy imported before B188 can have a track under a misread name,
+    /// which also gave it another place in the order: a place in it follows
+    /// it to the same track's right name.
+    func testAudiobookPlacesFollowATrackWhoseNameWasMisread() {
+        let new = Self.audioIndex([("a.wav", 10), ("b.wav", 10), ("\u{C9}tude.wav", 10)])
+        let places = PlaceRelocator.Places(
+            position: ReadingPosition(chapterIndex: 0, characterOffset: 50),
+            bookmarks: [Bookmark(number: 1, chapterIndex: 1, characterOffset: 30, label: "Weir", dateCreated: Self.date)]
+        )
+
+        // With the accented letter as one character, and as two.
+        for misread in ["\u{251C}\u{EB}tude.wav", "E\u{2560}\u{FC}tude.wav"] {
+            let old = Self.audioIndex([(misread, 10), ("a.wav", 10), ("b.wav", 10)])
+            let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new, at: Self.date)
+
+            XCTAssertEqual(moved.position?.chapterIndex, 2, misread)
+            XCTAssertEqual(moved.position?.characterOffset, 50, misread)
+            XCTAssertEqual(moved.bookmarks.map(\.chapterIndex), [0], misread)
+        }
+    }
+
     /// Places a new text could not move, as a position at the very start of
     /// a book with no bookmark or skip, stay, and no text is read for them.
     func testPlacesNothingCouldMoveReadNoText() {
@@ -1120,6 +1141,51 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: kept.movedTo), .found(transcript))
         XCTAssertFalse(notKept.keptTranscript, "an archive with a track changed kept the transcript")
         XCTAssertEqual(TranscriptStore.read(from: notKept.movedTo), .missing)
+    }
+
+    /// The transcript of an audiobook whose track names were misread before
+    /// B188 goes with the same archive imported again, which brings the
+    /// tracks under their right names, and so does the transcript kept from
+    /// before its cleanup.
+    func testATranscriptFollowsTracksWhoseNamesWereMisread() throws {
+        let scene = try makeScene()
+        let sounds = try [1, 2].map { seconds in
+            let sound = scene.sources.appendingPathComponent("\(seconds).wav")
+            try AudioTestFixtures.writeSilence(to: sound, duration: Double(seconds))
+            return try Data(contentsOf: sound)
+        }
+        /// The audiobook of a ZIP with the two sounds under `names`, in `folder`.
+        func audiobook(tracks names: [String], archive: String, in folder: IntegrationLibraryFolder) throws -> Book {
+            let archive = try writeArchive(named: archive, in: scene, holding: zip(names, sounds).map { TestZIPEntry($0, $1) })
+            return try FileImportService.importAudioZipWithReport(from: archive, toFolder: folder.path).book
+        }
+        let names = ["01 Caf\u{E9}.wav", "02 F\u{E4}hre.wav"]
+
+        // What was read of names whose accented letters are one character each, and two.
+        for (number, misread) in [
+            ["01 Caf\u{251C}\u{2310}.wav", "02 F\u{251C}\u{F1}hre.wav"],
+            ["01 Cafe\u{2560}\u{FC}.wav", "02 Fa\u{2560}\u{EA}hre.wav"],
+        ].enumerated() {
+            let copy = try audiobook(tracks: names, archive: "Crossings \(number).zip", in: scene.imports)
+            var existing = try audiobook(tracks: misread, archive: "Crossings Before \(number).zip", in: scene.shelf)
+            // Both came from one archive, as the archive's hash says.
+            existing.md5Hash = copy.md5Hash
+            let transcript = try TranscriptFixtures.transcript(of: existing, sentences: [
+                misread[0]: [TranscriptFixtures.sentence("The ferry waits at the slip.", from: 0, to: 900)],
+            ])
+            XCTAssertEqual(transcript.files.map(\.path), misread)
+            try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+            try TranscriptStore.encoded(transcript).write(to: TextMouthPaths.transcriptBeforeCleanupPath(in: existing.tmbDirectory))
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+            var renamed = transcript
+            for index in names.indices { renamed.files[index].path = names[index] }
+            XCTAssertTrue(prepared.keptTranscript, "the transcript of \(misread) was dropped")
+            XCTAssertEqual(TranscriptStore.read(from: prepared.movedTo), .found(renamed))
+            let earlier = try Data(contentsOf: TextMouthPaths.transcriptBeforeCleanupPath(in: prepared.movedTo))
+            XCTAssertEqual(try TranscriptStore.decoded(earlier), renamed)
+        }
     }
 
     /// A ZIP archive named `name` in the scene's sources, holding `entries`.
