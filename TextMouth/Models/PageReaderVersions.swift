@@ -212,8 +212,14 @@ enum PageReaderVersions {
             // page reader and no version: its books read the new way
             // whenever their text is built again, by Redo Text Extraction or
             // a stale cache, and a Markdown file imported from now on reads
-            // so at once.)
-            return "1.0.1"
+            // so at once.) At "1.1.0" a short line is a heading only where
+            // most of its letters are capitals, so a text in Chinese, Arabic,
+            // or another script without any no longer has one at nearly every
+            // line; and a line that an ideographic space indents, or of
+            // Japanese speech, begins a paragraph (B198). Every plain text
+            // book is read again once more, one without such lines byte for
+            // byte as before.
+            return "1.1.0"
         case .mobi:
             // A Kindle book of the MOBI family has pages when it is in KF8
             // (FMT48): that format keeps the page-break elements of the EPUB

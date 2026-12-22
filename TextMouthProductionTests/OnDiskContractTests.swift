@@ -739,8 +739,12 @@ final class OnDiskContractTests: XCTestCase {
                 // own readers at 1.1.0; Word 2003 XML is at 1.2.0 (a row marked hidden hides
                 // nothing of its own) and 1.3.0 (symbols by font).
                 let raised = [
-                    "epub": "1.0.3", "html": "1.0.5", "txt": "1.0.1", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
+                    "epub": "1.0.3", "html": "1.0.5", "rtf": "1.2.0", "rtfd": "1.2.0", "doc": "1.3.0",
                     "docx": "1.3.0", "odt": "1.1.0", "wordml": "1.3.0",
+                    // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
+                    // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
+                    // heading (B198).
+                    "txt": "1.1.0",
                     // DAISY is at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
                     "daisy": "1.0.1",

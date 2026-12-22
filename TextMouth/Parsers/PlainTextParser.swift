@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Reads plain-text (.txt) books.
 ///
@@ -23,7 +24,8 @@ import Foundation
 ///   line, tabs included, is kept exactly.
 /// - Consecutive non-empty lines form a paragraph, read with one space where
 ///   each line ended. Empty lines separate paragraphs; a run of them is one
-///   separation.
+///   separation. Chinese and Japanese often put none, so there a line that an ideographic space (U+3000) indents
+///   begins a paragraph too, and so does a line of speech (`isSpeech(_:after:)`).
 /// - Paragraphs and headings are separated by exactly "\n\n", with nothing
 ///   before the first block or after the last.
 ///
@@ -161,7 +163,8 @@ package enum PlainTextParser {
     /// 2. Setext style: a non-empty line directly above an underline of three
     ///    or more `=` (level 1) or `-` (level 2) characters.
     /// 3. A short all-caps line: 3 to 80 characters, unchanged by uppercasing,
-    ///    containing letters, at least three of them (level 2).
+    ///    with at least three capitals, more than half of its letters
+    ///    (level 2).
     /// A line shaped like an underline is never a heading itself. Only the
     /// underline directly below a setext heading is dropped as heading syntax;
     /// any other one, like every other line, is read as written.
@@ -204,6 +207,7 @@ package enum PlainTextParser {
         // and the next of them to meet.
         let afterFormFeed = findingPages ? linesAfterFormFeeds(in: normalized) : []
         var nextFormFeed = afterFormFeed.startIndex
+        let indented = indentedLines(in: normalized)
 
         var blocks: [Block] = []
         var paragraph: [String] = []
@@ -256,6 +260,7 @@ package enum PlainTextParser {
             } else if line.isEmpty {
                 endParagraph()
             } else {
+                if indented.contains(index) || isSpeech(line, after: paragraph.last) { endParagraph() }
                 // The paragraph being collected becomes block `blocks.count`.
                 noteLineRead(block: blocks.count, line: paragraph.count)
                 paragraph.append(readable(line))
@@ -286,6 +291,34 @@ package enum PlainTextParser {
         return lines
     }
 
+    /// The indexes of the lines of `text`, cut in the same way, that an
+    /// ideographic space begins: the indent of a paragraph's first line in
+    /// Chinese and Japanese. Empty for a text without one, found without
+    /// counting its lines.
+    private static func indentedLines(in text: String) -> Set<Int> {
+        // The first byte of U+3000 (E3 80 80), and of kana.
+        guard text.containsUTF8Byte(0xE3) else { return [] }
+        var lines: Set<Int> = []
+        var lineIndex = 0
+        var isAtStart = true
+        for unit in text.utf16 {
+            if isAtStart, unit == 0x3000 { lines.insert(lineIndex) }
+            isAtStart = isLineEnding(unit)
+            if isAtStart { lineIndex += 1 }
+        }
+        return lines
+    }
+
+    /// Whether `line` is a paragraph of speech, `previous` being the line
+    /// before it in the paragraph so far: Japanese sets speech on a line of
+    /// its own, and leaves out the indent before its quotation mark. The line
+    /// before it has ended a sentence, or speech, whose last mark may be the
+    /// closing quotation mark alone.
+    private static func isSpeech(_ line: String, after previous: String?) -> Bool {
+        guard line.first == "「" || line.first == "『", let previous else { return false }
+        return previous.endsSentence || previous.last == "」" || previous.last == "』"
+    }
+
     /// Whether the UTF-16 unit `unit` is one of `CharacterSet.newlines`: LF,
     /// VT, FF, CR, NEL, LS, or PS.
     private static func isLineEnding(_ unit: UInt16) -> Bool {
@@ -305,7 +338,8 @@ package enum PlainTextParser {
 
     /// Apply the heading heuristics to one trimmed line. The rules and their
     /// order are the plain-text heading detection TextMouth has always used,
-    /// so existing books keep the same headings.
+    /// so existing books keep the same headings, but for the lines without
+    /// capitals that rule 3 took for some (`isMostlyCapitals(_:)`).
     private static func heading(at index: Int, in lines: [String], underlines: Set<Int>) -> HeadingLine? {
         let line = lines[index]
 
@@ -342,11 +376,21 @@ package enum PlainTextParser {
         if line.count >= 3 && line.count <= 80
             && line.uppercased() == line
             && line.rangeOfCharacter(from: .letters) != nil
-            && line.filter({ $0.isLetter }).count >= 3 {
+            && isMostlyCapitals(line) {
             return HeadingLine(level: 2, label: line, isUnderlined: false)
         }
 
         return nil
+    }
+
+    /// Whether `line` holds at least three capitals, and more of them than of
+    /// other letters ("CAPÍTULO Nº 3" has one other). Uppercasing changes no
+    /// letter of a script without capitals either, so without this nearly
+    /// every short line of Chinese, Arabic, or Korean was a heading (B198).
+    private static func isMostlyCapitals(_ line: String) -> Bool {
+        let letters = line.filter(\.isLetter)
+        let capitals = letters.filter(\.isUppercase).count
+        return capitals >= 3 && 2 * capitals > letters.count
     }
 
     /// Three or more `=`, or three or more `-`, and nothing else.
@@ -393,4 +437,5 @@ package enum PlainTextParser {
         }
         return (text, headings)
     }
+
 }

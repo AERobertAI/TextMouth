@@ -288,6 +288,39 @@ final class ParserContentFidelityTests: XCTestCase {
         XCTAssertEqual(chapter.headings.map(\.level), [1])
     }
 
+    /// A line in capitals is a heading only where most of its letters are
+    /// capitals. Uppercasing changes nothing in a script without any, so
+    /// each short line of one was a heading (B198). A heading in capitals may
+    /// hold a letter that has none ("º").
+    func testALineWithoutCapitalsIsNoHeading() {
+        let headings = ["CAPÍTULO Nº 3", "ΚΕΦΑΛΑΙΟ ΠΡΩΤΟ", "ГЛАВА ПЕРВАЯ", "ÉCOLE", "III", "AKB48"]
+        let prose = ["他终于明白了", "朝の駅は静かだった", "ＮＨＫ日本放送協会", "오늘의 날씨", "ฉันรักประเทศไทย", "مرحبا بالعالم", "שלום לכולם", "नमस्ते दुनिया"]
+        let chapter = assertPlainTextReadingsAgree((headings + prose).joined(separator: "\n\n"))
+        XCTAssertEqual(chapter.headings.map(\.text), headings)
+        XCTAssertEqual(chapter.text, (headings + prose).joined(separator: "\n\n"))
+    }
+
+    /// Chinese and Japanese begin a paragraph with an ideographic space, and
+    /// many of their texts put no empty line between paragraphs. A page that
+    /// a form feed begins at such a line begins at its paragraph.
+    func testAnIdeographicSpaceBeginsAParagraph() {
+        let chapter = assertPlainTextReadingsAgree("\u{3000}那天下着雨。\n\u{3000}他没有带伞，\n就这样走了。\n\u{3000}\u{3000}没人看见。")
+        XCTAssertEqual(chapter.text, "那天下着雨。\n\n他没有带伞， 就这样走了。\n\n没人看见。")
+        XCTAssertEqual(
+            PlainTextParser.pagedBlocks(in: "\u{3000}那天下着雨。\u{0C}\u{3000}他没有带伞。").pages,
+            [PlainTextParser.FormFeedPage(block: 1, line: 0)]
+        )
+    }
+
+    /// Japanese sets speech on a line of its own, without the indent. A line
+    /// that opens a quotation inside a sentence goes on from the line before.
+    func testALineOfJapaneseSpeechIsAParagraph() {
+        let chapter = assertPlainTextReadingsAgree(
+            "\u{3000}下人は戸口で振り返った。\n「どこへ行く」\n「駅まで」\n『急げ』\n\u{3000}窓の向こうで誰かがそう叫び、\n「早く」と続けた。"
+        )
+        XCTAssertEqual(chapter.text, "下人は戸口で振り返った。\n\n「どこへ行く」\n\n「駅まで」\n\n『急げ』\n\n窓の向こうで誰かがそう叫び、 「早く」と続けた。")
+    }
+
     /// Escapes apply per Unicode scalar: a quote, dash, or period followed by
     /// a combining mark is one Swift Character, yet the Markdown parser would
     /// still curl the quote or merge the dashes. A byte-order mark at the

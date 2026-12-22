@@ -33,7 +33,8 @@ final class PagesUpgradeTests: XCTestCase {
 
     /// The page reader's version each format with pages is at: EPUB at 1.0.3,
     /// HTML at 1.0.5 (reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and ISO-2022-JP
-    /// declarations), plain text at 1.0.1 (the same), rich text (.rtf and .rtfd), read by TextMouth's own reader
+    /// declarations), plain text at 1.1.0 (no heading at a line without capitals, B198; at 1.0.1 the same decoder),
+    /// rich text (.rtf and .rtfd), read by TextMouth's own reader
     /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
     /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
     /// with its table styles and document defaults, and its symbols by font,
@@ -48,7 +49,7 @@ final class PagesUpgradeTests: XCTestCase {
         switch format {
         case .epub: return "1.0.3"
         case .html: return "1.0.5"
-        case .txt: return "1.0.1"
+        case .txt: return "1.1.0"
         case .rtf, .rtfd: return "1.2.0"
         case .doc, .docx, .wordml: return "1.3.0"
         case .odt: return "1.1.0"
@@ -65,7 +66,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// and HTML, whose shared converter changed a heading's label, then
     /// stopped taking "Page" alone for a page's label, and then took a
     /// leading "Page" off every label, are at 1.0.3 (HTML went on to 1.0.4 and
-    /// plain text to 1.0.1 with the text decoder's new steps); the others have not
+    /// plain text to 1.0.1 with the text decoder's new steps, and each once more
+    /// since, `expectedVersion(of:)`); the others have not
     /// changed since they gained pages, except rich text and Word 97-2003, which
     /// went to TextMouth's own readers at 1.1.0.
     func testOnlyTheFormatsWithPagesHaveAPageReader() {
