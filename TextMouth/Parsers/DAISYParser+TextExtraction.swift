@@ -84,6 +84,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// Whether a `pagenum` becomes a page marker (`<!-- page: N -->`, never
     /// read) instead of the "[Page N]" line that cache format 3.0.7 wrote.
+    /// Without pages the Markdown is what that format wrote, byte for byte, so
+    /// what has been put right since is written only with them (B194).
     private let includesPages: Bool
 
     /// How deep inside a `pagenum` the reading is: 0 outside one, 1 inside
@@ -237,17 +239,22 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         // Links
         case "a":
             currentLinkHref = attributes["href"] ?? ""
-            markdown += "["
+            // One with no address is no link, and its bracket would be read (B194).
+            if !currentLinkHref.isEmpty || !includesPages {
+                markdown += "["
+            }
 
         // Images
         case "img":
             let alt = attributes["alt"] ?? ""
             let src = attributes["src"] ?? ""
-            // In a cell of a table read with commas, the form by which its
-            // row knows a picture (`TableRowMarkdown`).
-            markdown += openCells.isEmpty
-                ? "![" + alt + "](" + src + ")"
-                : PictureMarkdown.image(HTMLReadingText.collapsingWhitespace(alt), source: src)
+            // The form the HTML converter writes, by which a table's row knows
+            // a picture (`TableRowMarkdown`). A description that holds a
+            // bracket or an address that holds a space ends the plain form
+            // early, and all of it was read (B194).
+            markdown += includesPages
+                ? PictureMarkdown.image(HTMLReadingText.collapsingWhitespace(alt), source: src)
+                : "![" + alt + "](" + src + ")"
             // A picture's description is words of its cell; a picture with
             // none reads as nothing.
             if !openCells.isEmpty, alt.unicodeScalars.contains(where: { !$0.properties.isWhitespace }) {
@@ -434,12 +441,12 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             lastOutputWasBlock = true
 
         case "a":
-            // Close link with href if available, in a cell read with commas
-            // in the form of its pictures, which a link may hold.
+            // Its address as the HTML converter writes one, so it may hold
+            // spaces (B194).
             if !currentLinkHref.isEmpty {
-                let address = openCells.isEmpty ? currentLinkHref : MarkdownLiteral.destination(currentLinkHref)
+                let address = includesPages ? MarkdownLiteral.destination(currentLinkHref) : currentLinkHref
                 markdown += "](\(address))"
-            } else {
+            } else if !includesPages {
                 markdown += "]"
             }
             currentLinkHref = ""

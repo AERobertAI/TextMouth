@@ -1621,6 +1621,7 @@ targets:
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/ConfigServiceTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
+      - TextMouthProductionTests/DTBookPictureTests.swift
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
       - TextMouthProductionTests/DAISYPackageFixtures.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
