@@ -117,6 +117,35 @@ package enum WordScript: CaseIterable, Sendable {
         }
     }
 
+    /// The fewest characters a line of wrapped text has: the narrowest
+    /// columns of Japanese newspapers have ten. A shorter line, a verse's or
+    /// an address's, ended where its writer wanted it. (That no page is set
+    /// narrower is a guess; its lines would keep the space they have.)
+    package static let wrappedLineLength = 10
+
+    /// Whether a text is Chinese or Japanese at one end, by `scalars`, its
+    /// own from that end inwards: whether the first of them that tells is a
+    /// letter or a mark of theirs (or of Yi). Quotation marks, dashes, and
+    /// ellipses stand in any script, and an accent or a variation selector
+    /// belongs to the letter before it, so none of those tells.
+    fileprivate static func isUnspaced(goingIn scalars: some Sequence<Unicode.Scalar>) -> Bool {
+        guard let nearest = scalars.prefix(wrappedLineLength).first(where: { !standsInAnyScript($0) }) else { return false }
+        return switch script(of: nearest) {
+        case .thai, .lao, .khmer, .myanmar: false
+        case .han, .kana, nil: UnspacedWords.isOfTheirs(nearest)
+        }
+    }
+
+    /// Whether `scalar` is a mark of any script's (· — ― ‘ ’ “ ” ‥ …) or a
+    /// part of the letter before it.
+    private static func standsInAnyScript(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case ..<0xB7: false
+        case 0xB7, 0x2014, 0x2015, 0x2018, 0x2019, 0x201C, 0x201D, 0x2025, 0x2026: true
+        default: scalar.properties.isGraphemeExtend || scalar.properties.isDefaultIgnorableCodePoint
+        }
+    }
+
     /// A short phrase in just this script to load its dictionary.
     package var sample: String {
         switch self {
@@ -127,6 +156,26 @@ package enum WordScript: CaseIterable, Sendable {
         case .khmer: "ខ្ញុំស្រឡាញ់ប្រទេសកម្ពុជា" // l10n: no (dictionary sample)
         case .myanmar: "ကျွန်တော်မြန်မာစာဖတ်သည်" // l10n: no (dictionary sample)
         }
+    }
+}
+
+extension StringProtocol {
+    /// Whether this text takes a space before `next`, which goes on from it.
+    /// Chinese and Japanese put none between their words, so between two
+    /// characters of theirs it would stand inside a sentence, or a word.
+    /// Korean puts one between words, and Thai, Lao, Khmer, and Burmese
+    /// between phrases, so they take one, as every other script does.
+    package func takesSpace(before next: some StringProtocol) -> Bool {
+        !WordScript.isUnspaced(goingIn: unicodeScalars.lazy.reversed()) || !WordScript.isUnspaced(goingIn: next.unicodeScalars)
+    }
+
+    /// Whether a space is read where this line of a paragraph ends and
+    /// `next` begins (B159): as `takesSpace(before:)` says, and always after
+    /// a line too short to have been wrapped (`WordScript.wrappedLineLength`).
+    package func lineTakesSpace(before next: some StringProtocol) -> Bool {
+        let scalars = unicodeScalars
+        let isWrapped = scalars.index(scalars.startIndex, offsetBy: WordScript.wrappedLineLength, limitedBy: scalars.endIndex) != nil
+        return !isWrapped || takesSpace(before: next)
     }
 }
 
