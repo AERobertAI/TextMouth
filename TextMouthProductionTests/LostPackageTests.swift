@@ -81,6 +81,14 @@ final class LostPackageTests: XCTestCase {
         /// Where the package of `book` belongs.
         func package(of book: Book) -> URL { SyncPlaceholder.packageDirectory(of: book, in: libraryDirectory) }
 
+        /// Has every row name its file where another folder of the app was, as the rows of a restored iPhone do.
+        func nameFilesInAnEarlierFolder() {
+            for index in model.library.books.indices {
+                let path = model.library.books[index].filePath
+                model.library.books[index].filePath = path.replacingOccurrences(of: root.path, with: "/Users/reader/An Earlier Folder")
+            }
+        }
+
         /// Deletes the package of `book`, as Finder does, or as a restored iPhone comes without it.
         func lose(_ book: Book) throws { try FileManager.default.removeItem(at: package(of: book)) }
 
@@ -189,13 +197,33 @@ final class LostPackageTests: XCTestCase {
     func testARestoredBookNamesItsFileInTodaysFolder() async throws {
         let world = try makeWorld()
         let book = try world.addBook("Tidewrack Chronicle", in: "Travel", lost: true)
-        world.model.library.books[0].filePath = "/Users/reader/An Earlier Container/Library/Travel/\(book.tmbDirectoryName)/Pilot Notes.md"
+        world.nameFilesInAnEarlierFolder()
 
         await world.pass()
 
         let row = try XCTUnwrap(world.model.bookByID(book.id))
         XCTAssertEqual(row.filePath, book.filePath)
         XCTAssertNoThrow(try RecentlyDeleted(root: world.root).put(row, folderID: nil, retention: .month))
+    }
+
+    /// The books whose packages a restored iPhone does have follow the app's folder at launch: one that was imported there,
+    /// and one that isn't downloaded. Otherwise the first couldn't be played, were it an audiobook, and neither be deleted.
+    func testTheOtherBooksOfARestoredPhoneNameTheirFilesInTodaysFolder() async throws {
+        let world = try makeWorld()
+        _ = try world.addBook("Imported", in: "Travel")
+        let away = try world.addBook("Not Downloaded", lost: true)
+        await world.pass()
+        XCTAssertTrue(world.hasPlaceholder(away))
+        let paths = world.model.library.books.map(\.filePath)
+        world.nameFilesInAnEarlierFolder()
+        XCTAssertNotEqual(world.model.library.books.map(\.filePath), paths)
+
+        world.model.migrateOldBooksIfNeeded()
+
+        XCTAssertEqual(world.model.library.books.map(\.filePath), paths)
+        for book in world.model.library.books {
+            XCTAssertNoThrow(try FileImportService.managedPackageURLForDeletion(book), book.title)
+        }
     }
 
     /// The books of a restored iPhone come back together: as one change of the library, with two files for each, nothing

@@ -290,8 +290,10 @@ extension LibraryViewModel {
         return adopted + replacedIDs.count + shadowed > 0
     }
 
-    /// Fixes stale file paths: when a book's file is not at its recorded
-    /// path, look in the book's folder. Leave packages at the top of
+    /// Fixes stale file paths: a row whose file is not at its recorded path
+    /// names it in the book's package, wherever the library's folder was when
+    /// the row was saved. An iPhone's is elsewhere after a restore, and may be
+    /// after an update of TextMouth. Leave packages at the top of
     /// the library to relocateMisplacedTMBPackages, which checks whose
     /// package it is before moving it.
     /// Returns whether any row changed.
@@ -314,24 +316,17 @@ extension LibraryViewModel {
                 return found
             }
             guard presence(of: book.bookFileURL) == .absent else { continue }
+            var row = book
+            row.nameFile(in: book.tmbDirectory)
+            guard row.filePath != book.filePath else { continue }
             // A book another device has, not fetched yet, has no file to
-            // find (FR43): its package is where it is.
-            if SyncPlaceholder.isPlaceholder(package: book.tmbDirectory, contentFile: book.bookFileURL) { continue }
-            let fileName = book.bookFileURL.lastPathComponent
-
-            // First try the expected folder location
-            let tmbDir = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: book.tmbDirectoryName)
-            let correctPath = tmbDir.appendingPathComponent(fileName)
-            switch presence(of: correctPath) {
-            case .present:
-                library.books[i].filePath = correctPath.path
-                changed = true
-                continue
-            case .inCloud:
-                continue
-            case .absent:
-                break
-            }
+            // find (FR43). Its row names the file where the fetch will put
+            // it all the same: a book whose path leads out of its package
+            // can't be deleted.
+            guard presence(of: row.bookFileURL) == .present
+                || SyncPlaceholder.isPlaceholder(package: book.tmbDirectory, contentFile: row.bookFileURL) else { continue }
+            library.books[i] = row
+            changed = true
         }
         return changed
     }

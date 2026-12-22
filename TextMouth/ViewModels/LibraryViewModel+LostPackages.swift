@@ -131,7 +131,7 @@ private extension Book {
     /// included, as it does for a book that another device added (`EditedTextTravel`); a row that kept its edit could
     /// have that reading drop the edit everywhere. The place, the bookmarks, and the choices stay. The row names its file
     /// in `package`: a restored iPhone keeps the app's folder elsewhere than the one its rows were saved on, and launch
-    /// finds a file's new place only while the file is there.
+    /// names the file anew only for a book whose package is there.
     /// - Parameter books: The library's books: another one may have the content's checksum.
     func neverRead(at package: URL, holding content: SyncContent, among books: [Book]) -> Book {
         var row = self
