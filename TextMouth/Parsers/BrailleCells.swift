@@ -145,14 +145,10 @@ package enum BrailleBlock: Equatable, Sendable {
         }
     }
 
-    /// Whether the block is one line in the Markdown it is read into, never
-    /// split where a page begins inside it (`BrailleBookReader.PagedTranslation`):
-    /// a heading or a list item, where a paragraph may run over a page.
-    var isOneLine: Bool {
-        switch self {
-        case .heading, .listItem: return true
-        case .paragraph: return false
-        }
+    /// Whether the block is an item of a list.
+    var isListItem: Bool {
+        if case .listItem = self { return true }
+        return false
     }
 
     /// The same kind of block, at the same level or depth, holding `text`:
