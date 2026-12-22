@@ -198,6 +198,39 @@ final class PhoneShortcutKeysTests: XCTestCase {
         assertNames(["Where Am I? Full Summary", "Copy Reading Position"], "Without a keyboard")
     }
 
+    /// Command-Slash lists the shortcuts again once their list has left the
+    /// screen. One pressed while the list still closes is lost, as every key
+    /// is while a screen comes or goes, and must not cost the next (B168).
+    func testCommandSlashListsTheShortcutsAgainOnceTheListHasGone() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let former = scene.keyWindow
+        let window = MagicTapWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Color.clear.phoneShortcuts(screen(.library, [])))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            former?.makeKey()
+        }
+        XCTAssertTrue(waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The screen took no keys at first")
+        let library = try XCTUnwrap(window.shortcutHosts.anyObject)
+
+        /// The way out of the list, once the list has come to rest in front.
+        func wayOut() -> PhoneSheetEscapeHost? {
+            guard let front = window.frontController?.viewIfLoaded,
+                  let host = firstView(PhoneSheetEscapeHost.self, in: front), host.belongsToFrontScreen else { return nil }
+            return host
+        }
+        XCTAssertTrue(library.press(PhoneShortcuts.help, at: 1))
+        XCTAssertTrue(waitUntil(within: 20) { wayOut() != nil }, "Command-Slash listed nothing")
+
+        // Closed as its own Close button does it. No run-loop turn passes before the next press.
+        try XCTUnwrap(wayOut()?.action)()
+        XCTAssertFalse(library.press(PhoneShortcuts.help, at: 2), "The list was still on the screen")
+        XCTAssertTrue(waitUntil(within: 20) { library.acceptsKeys }, "The screen takes no keys after its list")
+        XCTAssertTrue(library.press(PhoneShortcuts.help, at: 3))
+        XCTAssertTrue(waitUntil(within: 20) { wayOut() != nil }, "The second Command-Slash listed nothing")
+    }
+
     // MARK: - Helpers
 
     /// A screen of `kind` that takes `actions`, in front, each doing nothing.
@@ -213,10 +246,19 @@ final class PhoneShortcutKeysTests: XCTestCase {
         )
     }
 
-    /// Runs the main run loop until `condition` holds, for at most 5 seconds;
-    /// returns whether it came to hold.
-    private func waitUntil(_ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(5)
+    /// The first view of `type` at or under `root`, or nil.
+    private func firstView<Found: UIView>(_ type: Found.Type, in root: UIView) -> Found? {
+        if let found = root as? Found { return found }
+        for view in root.subviews {
+            if let found = firstView(type, in: view) { return found }
+        }
+        return nil
+    }
+
+    /// Runs the main run loop until `condition` holds, for at most `limit`
+    /// seconds; returns whether it came to hold.
+    private func waitUntil(within limit: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(limit)
         while !condition() {
             guard Date() < deadline else { return false }
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
