@@ -26,7 +26,8 @@ A device that still has one can also bring back an earlier place in a book.
 - It reads two more kinds of [timed text](reads-text-files.md#caption-files-as-books): LRC (.lrc), used for song lyrics, and TTML (.ttml, .dfxp and .itt), used for streaming video.
   Add one with an audio file of the same name, or choose Attach Transcript…, and it becomes the transcript.
   On its own it becomes a book of its words, without the times.
-- An audiobook in an M4A, M4B, MP4 or MOV file that holds Opus or Vorbis sound is [converted](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays) when you first play it, even one you added long ago.
+- An audiobook in an M4A, M4B, MP4 or MOV file that holds Opus sound is converted as you add it, and one already in your library is [converted when you first play it](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays).
+  The iPhone converts Vorbis sound in such a file too.
   It keeps its name, your place and its chapters, and VoiceOver says when it is ready.
   On the iPhone, the Library shows how far the conversion has come. It pauses when you leave TextMouth and goes on when you return.
 - Book Information shows the genre and year of an M4B or M4A audiobook whose tags iTunes or a similar program wrote.
@@ -38,7 +39,7 @@ A device that still has one can also bring back an earlier place in a book.
 - A DAISY talking book is refused when one of its audio files is missing or damaged, and the file is named.
   Before, some damaged files were added and played as noise.
 - DAISY ZIPs with an audio file over 256 MB can be added.
-- EPUBs, DAISY books and comics whose ZIP holds accented file names are no longer refused.
+- EPUBs and DAISY books whose ZIP holds accented file names are no longer refused, and the pages of such a comic stay in order.
 - A Kindle book set, a Pages, Numbers or Keynote document, or a protected ZIP of several books that leaves one of its files out of its count is refused.
   Before, it was added without that file.
 - All of a DAISY book's audio files are kept, even when two names differ only in capitals.
@@ -59,7 +60,7 @@ A device that still has one can also bring back an earlier place in a book.
 
 ### Braille books
 
-- [Words divided at the end of a braille line](reads-daisy-and-braille.md#lists-and-divided-words) are whole again.
+- Most [words divided at the end of a braille line](reads-daisy-and-braille.md#lists-and-divided-words) are whole again.
 - Numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words) are read whole: "3.5" came back as "3.e".
 - [Contracted British books](reads-daisy-and-braille.md#contracted-british-braille) read far better: about 95 words in 100 right, up from 82.
   Those with a page number on their first line have their headings.
@@ -89,15 +90,15 @@ A device that still has one can also bring back an earlier place in a book.
 
 ### Moving through a book
 
-- [Previous Sentence and Previous Paragraph](reader-windows.md#skip-by-sentence-by-paragraph-and-by-seconds), pressed at the start of one, now go to the one before.
-  They jumped to the previous chapter.
+- [Skip Backward by sentence or paragraph](reader-windows.md#skip-by-sentence-by-paragraph-and-by-seconds), pressed at the start of one, now goes to the one before.
+  It jumped to the previous chapter.
   Presses in a row keep going back while the book plays.
-- While a book plays, Previous Heading, Subheading, Page and Bookmark go back past the one just reached.
-- Next Sentence from a heading no longer passes over the first sentence, and Go Back returns after a jump by subheading.
+- While a book plays, Skip Backward by heading, subheading, page or bookmark goes back past the one just reached, and so do Previous Heading and Previous Bookmark.
+- Skip Forward by sentence from a heading no longer passes over the first sentence, and Go Back returns after a jump by subheading.
 - Next Bookmark goes on past a bookmark at the end of its chapter.
   It used to say that one again and again.
 - On the iPhone, the Sentences rotor goes back past a paragraph break, and Book content turns its pages in a long chapter without full stops, such as a list or a book in Thai.
-- Next Sentence no longer stops inside 3.14, "U.S." or a web address, or before a closing quotation mark.
+- Skip Forward by sentence no longer stops inside 3.14, "U.S." or a web address, or before a closing quotation mark.
 - Moving by sentence works in Chinese, Japanese, Hindi, Arabic and other languages with full stops or question marks of their own.
   Chinese and Japanese podcast transcripts are divided into sentences.
 - Reading times, word counts and skips by seconds now fit books in Chinese, Japanese, Thai, Lao, Khmer and Burmese.
@@ -106,7 +107,7 @@ A device that still has one can also bring back an earlier place in a book.
 ### Keyboard and VoiceOver
 
 - Menus name their [keyboard shortcuts](settings-shortcuts.md#keys-that-menus-and-voiceover-name).
-  On the Mac, every item in the menu bar and in context menus whose command has a key shows it, and VoiceOver's actions say it after their names, as in "Move Up, Shift + Command + Up Arrow".
+  On the Mac, items in the menu bar and in context menus show their command's key while you can choose them, and VoiceOver's actions say it after their names, as in "Move Up, Shift + Command + Up Arrow".
   On the iPhone, menus and the Actions rotor do so while a hardware keyboard is connected.
   If you change or remove a key, the menus follow at once.
 - On the iPhone, the audio editor, New Recording, Add to Library and the empty Bookmarks list name their keys too while a keyboard is connected.
@@ -124,9 +125,8 @@ A device that still has one can also bring back an earlier place in a book.
 - On the iPhone, Command-Delete and the other keys for a row no longer act on the book you left last while VoiceOver is on Back, the title or a heading.
 - On the iPhone, Command-Delete on a downloaded episode's or article's row asks, then deletes its download, as on the Mac.
 
-### The iPhone's library tools and transcripts
+### Transcripts and imports on the iPhone
 
-- Settings has the Mac's tools for the whole library under Storage: Find Duplicate Books and Redo Text Extraction.
 - [Clean Up Transcript (Experimental)…](transcribing.md#clean-up-transcript-experimental) corrects a transcribed audiobook's transcript by your own rules, as on the Mac.
   Edit Rules… opens the rules in TextMouth's own editor, and Undo Cleanup puts the transcript back.
 - When your rules for Clean Up Transcript can't be used, TextMouth says which line is wrong, on the Mac and on the iPhone.
@@ -168,8 +168,9 @@ A device that still has one can also bring back an earlier place in a book.
 
 ### Syncing
 
-- A synced book whose files you deleted in Finder, or that an iPhone restored from its backup no longer has, says [In Cloud](syncing-your-library.md#books-on-each-device).
+- A synced book whose files you all deleted in Finder, or that an iPhone restored from its backup no longer has, says [In Cloud](syncing-your-library.md#books-on-each-device).
   Open it or choose Download Now, and it comes back.
+  If you delete only one of its audio files in Finder, that file is still deleted on your other devices too.
 - When a book's text changes, the place that moves with it keeps its date.
   It no longer undoes later reading on another device.
 - Closing a book that you paused on one device no longer undoes what you have read on another since.
@@ -182,8 +183,11 @@ A device that still has one can also bring back an earlier place in a book.
 - A file deleted from a book while the book uploads stays deleted on all your devices, and the book's later changes keep syncing.
 - A book's folder that can't be read, or a version that an older TextMouth sent without the book's files, no longer deletes them from your devices.
 - Replace Existing reaches your other devices even when the new file has the old one's name, size and date, or a name that starts with `content.md.`.
-  If two devices hold different copies, one stays in use and the other is in Kept Copies in Book Information on the iPhone.
 - Loading a book again just as its download ends no longer downloads it twice or fails offline.
+- Find Duplicate Books deletes nothing from a group when a sync has just taken away the copy you were keeping.
+  With the Mac's confirmation off, it could delete the last copy.
+- While sync is on, the iPhone's questions before it removes books name all your other devices, not only the Mac.
+- Same ISBN also compares synced EPUBs that you never opened on the device, and says how many books in the cloud it left out.
 - Compare Libraries says when it couldn't read some books of a copy.
 
 ## 0.6.10 (December 21, 2026)
