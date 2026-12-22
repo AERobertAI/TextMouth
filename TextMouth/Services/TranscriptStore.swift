@@ -186,31 +186,29 @@ enum TranscriptStore {
         }
         switch decodingError {
         case .typeMismatch(_, let context):
-            return "a value at \(path(of: context)) has the wrong type"  // l10n: no (a damage reason for the debug log, English by question 3)
+            return "a value at \(spelled(context.codingPath)) has the wrong type"  // l10n: no (a damage reason for the debug log, English by question 3)
         case .valueNotFound(_, let context):
-            return "a value at \(path(of: context)) is missing"  // l10n: no (a damage reason for the debug log, English by question 3)
+            return "a value at \(spelled(context.codingPath)) is missing"  // l10n: no (a damage reason for the debug log, English by question 3)
         case .keyNotFound(let key, let context):
-            return "\(path(of: context, appending: key)) is missing"  // l10n: no (a damage reason for the debug log, English by question 3)
+            return "\(spelled(context.codingPath + [key])) is missing"  // l10n: no (a damage reason for the debug log, English by question 3)
         case .dataCorrupted(let context):
             return context.codingPath.isEmpty
                 ? "it is not valid JSON"  // l10n: no (a damage reason for the debug log, English by question 3)
-                : "the value at \(path(of: context)) is not usable"  // l10n: no (a damage reason for the debug log, English by question 3)
+                : "the value at \(spelled(context.codingPath)) is not usable"  // l10n: no (a damage reason for the debug log, English by question 3)
         @unknown default:
             return "it could not be decoded"  // l10n: no (a damage reason for the debug log, English by question 3)
         }
     }
 
-    /// The coding path of `context`, with `key` after it when given, as
-    /// transcript.json's fields spell it ("files[2].sentences"); "the top"
-    /// for an empty path.
-    private static func path(of context: DecodingError.Context, appending key: CodingKey? = nil) -> String {
-        let keys = context.codingPath + (key.map { [$0] } ?? [])
-        guard !keys.isEmpty else { return "the top" }  // l10n: no (a damage reason for the debug log, English by question 3)
-        return keys.reduce("") { spelled, key in
+    /// `path`, the way to a value in a file, as the file's fields spell it
+    /// ("files[2].sentences"); "the top" for an empty path.
+    static func spelled(_ path: [any CodingKey]) -> String {
+        guard !path.isEmpty else { return "the top" }  // l10n: no (a damage reason for the debug log, English by question 3)
+        return path.reduce("") { text, key in
             if let index = key.intValue {
-                return spelled + "[\(index)]"
+                return text + "[\(index)]"
             }
-            return spelled.isEmpty ? key.stringValue : spelled + "." + key.stringValue
+            return text.isEmpty ? key.stringValue : text + "." + key.stringValue
         }
     }
 }

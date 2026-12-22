@@ -79,6 +79,15 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.discardTitle", "Discard your changes?")
     }
 
+    /// Why the cleanup's rules were not saved, when the text can't be used as
+    /// rules: what is wrong with it, and, when one line is at fault, which
+    /// (FR116).
+    static func cleanupRulesNotSaved(_ text: TranscriptCleanupRuleSet.Unusable) -> String {
+        guard let line = text.line else { return cleanupRulesNotSaved(reason: text.reason + ".") }
+        // Translators: Shown and spoken in the iPhone's editor when the rules that correct a transcript were not saved, because of one line of the text. The first %@ is the number of that line, an identifier written without digit grouping. The second is the reason, a short technical phrase in English, such as "it is not valid JSON".
+        return InterfaceText.line("phoneFileEditor.cleanupRulesNotSaved.atLine", "Couldn't save your rules file because of line \(String(line)): \(text.reason).")
+    }
+
     /// Why the cleanup's rules were not saved.
     static func cleanupRulesNotSaved(reason: String) -> String {
         // Translators: Shown and spoken in the iPhone's editor when the rules that correct a transcript were not saved. %@ is the reason: a short technical phrase in English, such as "it is not valid JSON.", or a sentence from the system.

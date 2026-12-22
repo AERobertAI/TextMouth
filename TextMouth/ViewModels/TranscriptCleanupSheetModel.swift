@@ -305,8 +305,8 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
             }
         case .inCloud:
             lines.append(TranscriptCleanupWording.userCopyInCloud)
-        case .unusable(let reason):
-            lines.append(TranscriptCleanupWording.userCopyUnusable(reason: reason))
+        case .unusable(let copy):
+            lines.append(TranscriptCleanupWording.userCopyUnusable(copy))
         }
         return lines + [editRulesNotice].compactMap { $0 }
     }

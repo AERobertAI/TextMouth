@@ -32,10 +32,10 @@ enum TranscriptCleanupRuleFile {
         /// It is only in the cloud, so it was not read: TextMouth's own rules
         /// stand in.
         case inCloud
-        /// It can't be used, for the reason given, which names the field at
-        /// fault: it was preserved beside itself, and TextMouth's own rules
-        /// stand in.
-        case unusable(String)
+        /// It can't be used, for the reason given, which names the field and
+        /// the line at fault: it was preserved beside itself, and TextMouth's
+        /// own rules stand in.
+        case unusable(TranscriptCleanupRuleSet.Unusable)
     }
 
     /// The rules to clean up with, and where they came from.
@@ -88,6 +88,13 @@ enum TranscriptCleanupRuleFile {
         func standIn(_ copy: UserCopy) -> Lookup {
             Lookup(rules: builtIn, source: .builtIn, userCopy: copy, builtInVersion: builtIn.version)
         }
+        /// TextMouth's own rules, standing in for a copy that can't be used,
+        /// which is kept beside itself first, holding `bytes` when they could
+        /// be read.
+        func standIn(for unusable: TranscriptCleanupRuleSet.Unusable, holding bytes: Data?) -> Lookup {
+            preserveUnusable(url, bytes: bytes, because: unusable)
+            return standIn(.unusable(unusable))
+        }
         // Nothing is read from a data directory the library found
         // unavailable; a copy there is not missing, but its books can't be
         // cleaned up either.
@@ -103,15 +110,13 @@ enum TranscriptCleanupRuleFile {
             )
             return standIn(.inCloud)
         case .unreadable(let reason):
-            preserveUnusable(url, bytes: nil, because: reason)
-            return standIn(.unusable(reason))
+            return standIn(for: TranscriptCleanupRuleSet.Unusable(reason: reason, line: nil), holding: nil)
         case .contents(let bytes):
             do {
                 let rules = try TranscriptCleanupRuleSet.decoded(bytes)
                 return Lookup(rules: rules, source: .user, userCopy: .used, builtInVersion: builtIn.version)
             } catch {
-                preserveUnusable(url, bytes: bytes, because: error.reason)
-                return standIn(.unusable(error.reason))
+                return standIn(for: error, holding: bytes)
             }
         }
     }
@@ -119,11 +124,11 @@ enum TranscriptCleanupRuleFile {
     /// Keeps a copy of the user's unusable copy at `url`, holding `bytes`
     /// when they could be read, with the one line that says so. The copy
     /// itself stays, for the user to mend: TextMouth never writes over it.
-    private static func preserveUnusable(_ url: URL, bytes: Data?, because reason: String) {
+    private static func preserveUnusable(_ url: URL, bytes: Data?, because unusable: TranscriptCleanupRuleSet.Unusable) {
         SavedFile.preserveUnusable(
             url,
             bytes: bytes,
-            because: reason,
+            because: unusable.line.map { "line \($0): \(unusable.reason)" } ?? unusable.reason,  // l10n: no (written to the debug log)
             logging: logTag,
             in: .storage,
             standIn: "TextMouth's own rules stand in"  // l10n: no (written to the debug log)

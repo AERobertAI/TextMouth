@@ -45,8 +45,8 @@ final class TranscriptCleanupTests: XCTestCase {
         XCTAssertEqual(names.cleaned("Bennetts and Lizzies.").text, "Bennetts and Lizzies.")
         XCTAssertEqual(small.cleaned("It's late, and it rang.").text, "It's late, and this rang.")
         XCTAssertEqual(
-            TranscriptCleanupFixtures.rule("Bennet", "Bennet's").validationFailure(),
-            "replacement holds the pattern itself, so every cleanup would change it again"
+            TranscriptCleanupFixtures.rule("Bennet", "Bennet's").validationFailure()?.words,
+            "holds the pattern itself, so every cleanup would change it again"
         )
     }
 
@@ -275,18 +275,65 @@ final class TranscriptCleanupTests: XCTestCase {
         XCTAssertEqual(reason("not json"), "it is not valid JSON")
     }
 
+    /// Why a rule file can't be used comes with the line of the file at fault
+    /// (FR116): the field's own, the one a rule begins on for a field the rule
+    /// lacks, and none for a field the whole file lacks. A version with a
+    /// fraction is a value at fault, not a file that is no JSON.
+    func testAnUnusableRuleFileNamesTheLineAtFault() {
+        let file = """
+        {
+          "version": 3,
+          "date": "2026-10-04",
+          "rules": [
+            {
+              "pattern": "quay",
+              "replacement": "key"
+            },
+            {
+              "pattern": "pier",
+              "replacement": "jetty"
+            }
+          ]
+        }
+        """
+        /// Why the file can't be used once `typed` stands where it has `written`.
+        func fault(typing typed: String, for written: String) -> TranscriptCleanupRuleSet.Unusable? {
+            unusable(file.replacingOccurrences(of: written, with: typed))
+        }
+
+        XCTAssertNil(unusable(file))
+        XCTAssertEqual(fault(typing: #""quay""#, for: #""quay","#), .init(reason: "it is not valid JSON", line: 6))
+        XCTAssertEqual(fault(typing: #"" ""#, for: #""pier""#), .init(reason: "rules[1].pattern is empty", line: 10))
+        XCTAssertEqual(
+            fault(typing: #""the pier""#, for: #""jetty""#),
+            .init(reason: "rules[1].replacement holds the pattern itself, so every cleanup would change it again", line: 11)
+        )
+        XCTAssertEqual(fault(typing: "", for: "\"pattern\": \"pier\",\n      "), .init(reason: "rules[1].pattern is missing", line: 9))
+        XCTAssertEqual(
+            fault(typing: #""version": 1.5"#, for: #""version": 3"#), .init(reason: "the value at version is not usable", line: 2)
+        )
+        XCTAssertEqual(fault(typing: "October", for: "2026-10-04"), .init(reason: "date is not a day written as 2026-10-04", line: 3))
+        XCTAssertEqual(fault(typing: "ruler", for: "rules"), .init(reason: "rules is missing", line: nil))
+    }
+
     // MARK: - Helpers
 
     /// A whole-word rule writing its replacement for its pattern.
     private let rule = TranscriptCleanupFixtures.rule
 
-    /// Why the rule file `json` can't be used, or nil when it can.
+    /// What is wrong with the rule file `json`, without the line, or nil when
+    /// it can be used.
     private func reason(_ json: String) -> String? {
+        unusable(json)?.reason
+    }
+
+    /// Why the rule file `json` can't be used, or nil when it can.
+    private func unusable(_ json: String) -> TranscriptCleanupRuleSet.Unusable? {
         do {
             _ = try TranscriptCleanupRuleSet.decoded(Data(json.utf8))
             return nil
         } catch {
-            return error.reason
+            return error
         }
     }
 }

@@ -44,7 +44,7 @@ extension TranscriptCleanupRule: Codable {
         pattern = Self.singleSpaced(try container.decode(String.self, forKey: .pattern))
         replacement = Self.singleSpaced(try container.decode(String.self, forKey: .replacement))
         wholeWord = try container.decodeIfPresent(Bool.self, forKey: .wholeWord) ?? true
-        evidence = try container.decodeIfPresent(Int.self, forKey: .evidence) ?? 0
+        evidence = try container.wholeNumber(forKey: .evidence) ?? 0
         note = try container.decodeIfPresent(String.self, forKey: .note)
     }
 
@@ -56,30 +56,30 @@ extension TranscriptCleanupRule: Codable {
 }
 
 extension TranscriptCleanupRule {
-    /// Why the rule can't be used, naming its field as the file spells it,
-    /// as in "replacement is empty"; nil when it can. A rule must have a
-    /// pattern holding a letter or a figure, each of whose words does when
-    /// it matches whole words; a replacement; and no pattern of its own in
-    /// its replacement, so that cleaning up a transcript again changes
-    /// nothing more.
-    func validationFailure() -> String? {
+    /// Why the rule can't be used: the field at fault, and what about it, in
+    /// words that go on from the field's name, as in "is empty"; nil when it
+    /// can. A rule must have a pattern holding a letter or a figure, each of
+    /// whose words does when it matches whole words; a replacement; and no
+    /// pattern of its own in its replacement, so that cleaning up a transcript
+    /// again changes nothing more.
+    func validationFailure() -> (field: CodingKeys, words: String)? {
         if pattern.isEmpty {
-            return "pattern is empty"  // l10n: no (a rule file's damage reason, English by question 3)
+            return (.pattern, "is empty")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         if !pattern.contains(where: { $0.isLetter || $0.isNumber }) {
-            return "pattern holds no letter or figure"  // l10n: no (a rule file's damage reason, English by question 3)
+            return (.pattern, "holds no letter or figure")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         if wholeWord, pattern.split(separator: " ").contains(where: { word in !word.contains { $0.isLetter || $0.isNumber } }) {
-            return "pattern holds a word with no letter or figure, which no whole word matches"  // l10n: no (a rule file's damage reason, English by question 3)
+            return (.pattern, "holds a word with no letter or figure, which no whole word matches")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         if replacement.isEmpty {
-            return "replacement is empty"  // l10n: no (a rule file's damage reason, English by question 3)
+            return (.replacement, "is empty")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         if evidence < 0 {
-            return "evidence is \(evidence), below 0"  // l10n: no (a rule file's damage reason, English by question 3)
+            return (.evidence, "is \(evidence), below 0")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         if TranscriptCleanup(rules: [self]).cleaned(replacement).corrections.first ?? 0 > 0 {
-            return "replacement holds the pattern itself, so every cleanup would change it again"  // l10n: no (a rule file's damage reason, English by question 3)
+            return (.replacement, "holds the pattern itself, so every cleanup would change it again")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         return nil
     }
@@ -126,8 +126,8 @@ struct TranscriptCleanupRuleSet: Codable, Equatable, Sendable {
     /// without `format` is of the first layout.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        format = try container.decodeIfPresent(Int.self, forKey: .format) ?? Self.currentFormat
-        version = try container.decode(Int.self, forKey: .version)
+        format = try container.wholeNumber(forKey: .format) ?? Self.currentFormat
+        version = try container.wholeNumber(forKey: .version) ?? container.decode(Int.self, forKey: .version)
         date = try container.decode(String.self, forKey: .date)
         about = try container.decodeIfPresent(String.self, forKey: .about)
         rules = try container.decode([TranscriptCleanupRule].self, forKey: .rules)
@@ -135,42 +135,46 @@ struct TranscriptCleanupRuleSet: Codable, Equatable, Sendable {
 
     /// The rules `bytes` hold, as transcript-cleanup.json writes them,
     /// valid.
-    /// - Throws: Why they can't be used.
+    /// - Throws: Why they can't be used, and the line to mend (FR116).
     static func decoded(_ bytes: Data) throws(Unusable) -> TranscriptCleanupRuleSet {
         let rules: TranscriptCleanupRuleSet
         do {
             rules = try JSONDecoder().decode(TranscriptCleanupRuleSet.self, from: bytes)
         } catch {
-            throw Unusable(reason: TranscriptStore.describe(error))
+            throw Unusable(reason: TranscriptStore.describe(error), line: JSONLines(bytes)?.lineToMend(after: error))
         }
-        if let reason = rules.validationFailure() {
-            throw Unusable(reason: reason)
+        if let (path, words) = rules.validationFailure() {
+            throw Unusable(reason: "\(TranscriptStore.spelled(path)) \(words)", line: JSONLines(bytes)?.line(ofValueAt: path))
         }
         return rules
     }
 
-    /// Why a rule file can't be used, in words naming the field at fault,
-    /// never quoting the rules.
+    /// Why a rule file can't be used, never quoting the rules, since a log
+    /// line may carry it.
     struct Unusable: Error, Equatable {
+        /// What is wrong, naming the field at fault as the file spells it, as
+        /// in "rules[2].replacement is empty".
         let reason: String
+        /// The line of the file to mend, counted from 1; nil when no one line
+        /// is at fault, as when the file can't be read or lacks its rules.
+        let line: Int?
     }
 
-    /// Why the rules can't be used, naming the first offending field as the
-    /// file spells it, as in "rules[2].replacement is empty"; nil when they
-    /// can. Never quotes a rule: a log line may carry the reason.
-    func validationFailure() -> String? {
+    /// Why the rules can't be used: the way to the first field at fault, and
+    /// what about it, in words that go on from its name; nil when they can.
+    func validationFailure() -> (path: [any CodingKey], words: String)? {
         if format != Self.currentFormat {
-            return "format \(format) is not the supported \(Self.currentFormat)"  // l10n: no (a rule file's damage reason, English by question 3)
+            return ([CodingKeys.format], "\(format) is not the supported \(Self.currentFormat)")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         if version < 1 {
-            return "version is \(version), below 1"  // l10n: no (a rule file's damage reason, English by question 3)
+            return ([CodingKeys.version], "is \(version), below 1")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         if Self.day(date) == nil {
-            return "date is not a day written as 2026-10-04"  // l10n: no (a rule file's damage reason, English by question 3)
+            return ([CodingKeys.date], "is not a day written as 2026-10-04")  // l10n: no (a rule file's damage reason, English by question 3)
         }
         for (number, rule) in rules.enumerated() {
             if let failure = rule.validationFailure() {
-                return "rules[\(number)].\(failure)"
+                return ([CodingKeys.rules, LibraryViewFileKey(number), failure.field], failure.words)
             }
         }
         return nil
@@ -199,5 +203,21 @@ struct TranscriptCleanupRuleSet: Codable, Equatable, Sendable {
         return day.formatted(Date.FormatStyle(
             date: .long, time: .omitted, locale: InterfaceLanguage.current.locale, timeZone: TimeZone(identifier: "UTC") ?? .gmt
         ))
+    }
+}
+
+// MARK: - Reading a File Written by Hand
+
+private extension KeyedDecodingContainer {
+    /// The whole number at `key`; nil when there is none. One with a fraction,
+    /// such as a version of 1.5, the decoder refuses with an error of its own
+    /// that doesn't say which value it is, and then calls the text no JSON
+    /// (measured on macOS 27.2): the refusal thrown here names the value.
+    func wholeNumber(forKey key: Key) throws -> Int? {
+        do {
+            return try decodeIfPresent(Int.self, forKey: key)
+        } catch where !(error is DecodingError) {
+            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "not a whole number")  // l10n: no (never shown: the refusal is described by its kind and place)
+        }
     }
 }
