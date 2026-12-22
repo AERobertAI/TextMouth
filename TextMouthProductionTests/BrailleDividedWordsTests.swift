@@ -10,7 +10,7 @@ import XCTest
 /// translated by itself, so that a word's two halves have the contractions
 /// a transcriber gives them (`rows(_:_:)`), or a word is translated whole and
 /// its cells are cut, as a program does that divides finished braille
-/// (`rows(_:cutting:after:_:_:)`). Both English codes read each book. The
+/// (`rows(_:cutting:after:_:_:)`). Each English code reads each book. The
 /// rules a book cannot show are tested on print made up here, with no
 /// translation (`BrailleDividedWords`).
 final class BrailleDividedWordsTests: XCTestCase {
@@ -18,6 +18,13 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// American Edition, the code of most older books.
     private let ueb = "en-ueb-g2.ctb"
     private let ebae = "en_US.tbl"
+    private let british = "en_GB.tbl"
+
+    /// The contracted English codes: these two, and British braille (B155),
+    /// whose table a Mac without VoiceOver's braille tables lacks.
+    private var codes: [String] {
+        [ueb, ebae, british].filter { BrailleTableCatalog.table(withID: $0) != nil }
+    }
 
     /// The folder the translations and the books are written in.
     private var work = URL(fileURLWithPath: "/var/empty", isDirectory: true)  // replaced in setUp
@@ -86,11 +93,11 @@ final class BrailleDividedWordsTests: XCTestCase {
     }
 
     /// Asserts that a paragraph of `lines`, in a book that also says
-    /// `elsewhere`, reads as `expected` in both English codes.
+    /// `elsewhere`, reads as `expected` in each English code.
     private func assertReads(
         _ lines: [String], as expected: String, elsewhere: [String]? = nil, file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        for table in [ueb, ebae] {
+        for table in codes {
             let reading = try firstParagraph(try rows(lines, table), elsewhere: elsewhere, table)
             XCTAssertEqual(reading, expected, table, file: file, line: line)
         }
@@ -182,7 +189,7 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// and "ac-" reads "according-". The word read whole tells that it is
     /// not, when the book has that word.
     func testAHalfThatIsAShortFormAloneReadsAsTheWordsLetters() throws {
-        for table in [ueb, ebae] {
+        for table in codes {
             let altar = try rows("Three candles stood upon the", cutting: EmphasizedText("altar"), after: 2, "at noon.", table)
             XCTAssertEqual(try firstParagraph(altar, table), "Three candles stood upon the altar at noon.", table)
             // Without it, the half stays as liblouis reads it.
@@ -202,7 +209,7 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// may begin a line in a divided word, and begin no word: a word goes on
     /// in one of them, whether or not the book has it elsewhere.
     func testAWordThatGoesOnInTheIngOrBleSignIsOneWord() throws {
-        for table in [ueb, ebae] {
+        for table in codes {
             let going = try rows("All of the family was", cutting: EmphasizedText("yodeling"), after: 5, "on the beach.", table)
             XCTAssertEqual(going.last?.first, "+", "the second row does not begin with the sign for ing; \(table)")
             XCTAssertEqual(try firstParagraph(going, table), "All of the family was yodeling on the beach.", table)
@@ -215,7 +222,7 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// A program can cut a word before a final-letter sign, which is a letter
     /// or a capital alone. The book's own words settle those.
     func testAWordCutBeforeAFinalLetterSignNeedsTheBooksWord() throws {
-        for table in [ueb, ebae] {
+        for table in codes {
             let rows = try rows("She read of a new", cutting: EmphasizedText("invention"), after: 3, "by the harbor.", table)
             XCTAssertEqual(rows.last?.first, ";", "the second row does not begin with the sign for tion; \(table)")
             XCTAssertEqual(
@@ -242,12 +249,14 @@ final class BrailleDividedWordsTests: XCTestCase {
 
     /// A long number is divided after a comma, with a hyphen added and no
     /// number sign on the next line, where its digits are letters alone (the
-    /// manual's own example, 2.6b).
+    /// EBAE manual's own example, 2.6b; British Braille 2004, 6.5.2).
     func testANumberDividedAfterACommaIsOneNumber() throws {
-        let rows = try rows("The bees were said to have made", cutting: EmphasizedText("7,350,500,000"), after: 7, "trips.", ebae)
-        XCTAssertTrue(rows.first?.hasSuffix(" #G1CEJ1-") ?? false, "\(rows)")
-        XCTAssertEqual(rows.last?.hasPrefix("EJJ1JJJ "), true, "\(rows)")
-        XCTAssertEqual(try firstParagraph(rows, ebae), "The bees were said to have made 7,350,500,000 trips.")
+        for (table, comma) in [(ebae, "1"), (british, "'")] where codes.contains(table) {
+            let rows = try rows("The bees were said to have made", cutting: EmphasizedText("7,350,500,000"), after: 7, "trips.", table)
+            XCTAssertTrue(rows.first?.hasSuffix(" #G\(comma)CEJ\(comma)-") ?? false, "\(rows)")
+            XCTAssertEqual(rows.last?.hasPrefix("EJJ\(comma)JJJ "), true, "\(rows)")
+            XCTAssertEqual(try firstParagraph(rows, table), "The bees were said to have made 7,350,500,000 trips.", table)
+        }
     }
 
     /// What may be no number is left to the book's words: "-bled" at a line's
@@ -265,7 +274,7 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// The sign for a word in capitals holds over the word's division, and
     /// liblouis ends it at the line's end: the joined word is all capitals.
     func testCapitalsGoOnOverTheDivision() throws {
-        for table in [ueb, ebae] {
+        for table in codes {
             let rows = try rows(
                 "The brass plate said", cutting: EmphasizedText("LIEUTENANT"), after: 6, "in worn letters.", table
             )
@@ -290,7 +299,7 @@ final class BrailleDividedWordsTests: XCTestCase {
     /// that word in the reader: no page begins inside a word, no word of the
     /// page is before it, and the text is the same with pages and without.
     func testAPageThatBeginsInADividedWordBeginsAtTheWord() throws {
-        for table in [ueb, ebae] {
+        for table in codes {
             let lines = try rows(["Nobody on the pier had expected the lieu-", "tenant to wave back at the ferry."], table)
             let url = try brf([[Array(lines.prefix(1))], [Array(lines.suffix(1)), try rows(elsewhere, table)]], goesOn: true)
             let paged = try BrailleBookReader.markdown(of: url, table: table, includesPages: true)

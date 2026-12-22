@@ -160,8 +160,8 @@ package struct BrailleDividedWords {
 
     /// The offsets in `print` of the hyphens that end a word before one
     /// space, as `BrailleCells.endsInWordHyphen(_:)` finds them in the cells:
-    /// the ASCII hyphen most tables write, or U+2010, which a few do (British
-    /// contracted braille's among them), after neither a space nor a hyphen.
+    /// the ASCII hyphen most tables write, or U+2010, which a few do, after
+    /// neither a space nor a hyphen.
     private static func wordHyphens(in print: [Unicode.Scalar]) -> [Int] {
         guard print.count > 2 else { return [] }
         return (1..<(print.count - 1)).filter { index in
