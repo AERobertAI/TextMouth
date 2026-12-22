@@ -510,9 +510,10 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         )
         // Dynamic Type is reported and not failed: the audit flags the
         // read-only rows at the bottom, "Last Opened" and "Word Count" and
-        // their values (see Settings).
+        // their values (see Settings). The sheet is longer than the screen,
+        // whose end cuts a row of the ISBN's section.
         let accepted: [Accepted] = [.navigationTitle("Book Information"), .barItem("Cancel"), .barItem("Save")] + Accepted.bookInformationFields
-        try audit(app, screen: "Book Information sheet", informing: .dynamicType, accepting: accepted)
+        try audit(app, screen: "Book Information sheet", informing: .dynamicType, accepting: accepted, acceptingTextCutByTheScroll: true)
     }
 
     /// Navigation unit's choice: the title, Cancel, then the Mac's units in
