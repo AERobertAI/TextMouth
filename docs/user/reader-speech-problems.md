@@ -163,7 +163,7 @@ On the iPhone, a sound is part of the book's audio:
 - None plays while you record, or as your headphones disconnect, when it would come from the iPhone's speaker.
 
 ## Audio that must be converted before it plays
-<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg, Opus, Vorbis, M4B, Play refused, ready to play, Not Enough Space, OggConversion; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg, Opus, Vorbis, M4B, Play refused, ready to play, Not Enough Space, OggConversion; status: incomplete; issues: FU81; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
 
 TextMouth never plays Ogg, Opus, or Vorbis sound as it is, whatever the file's name (see [Ogg audio](reads-audiobooks.md#ogg-audio)).
 An import converts it, and a book that came into your library before TextMouth looked for it is converted the first time you play it.
