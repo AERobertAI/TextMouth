@@ -72,8 +72,10 @@ struct BookExportFile: Equatable, Sendable {
         /// A file in the book's package, copied byte for byte.
         case copy(URL)
         /// The book's reading text, made from the text cache (content.md)
-        /// at the URL (`BookExportService.plainText(of:)`).
-        case readingText(fromMarkdown: URL)
+        /// at the URL (`BookExportService.plainText(of:)`), its tables read
+        /// as the book records them (`Book.tableReading`), nil for a book
+        /// that records nothing.
+        case readingText(fromMarkdown: URL, tables: TableReading? = nil)
         /// The text cache (content.md) at the URL, which a speech export reads
         /// (FMT43): what a book offers for "Text as spoken audio". It is a
         /// placeholder, planned only through a `.speech` conversion, which
@@ -91,7 +93,7 @@ struct BookExportFile: Equatable, Sendable {
         /// The package file whose bytes are read.
         var url: URL {
             switch self {
-            case .copy(let url), .readingText(let url), .spoken(let url), .converted(let url, _, _):
+            case .copy(let url), .readingText(let url, _), .spoken(let url), .converted(let url, _, _):
                 return url
             }
         }
@@ -439,7 +441,7 @@ enum BookExportService {
                 access: access
             ))
             let readingText = BookExportFile(
-                source: .readingText(fromMarkdown: markdown),
+                source: .readingText(fromMarkdown: markdown, tables: book.tableReading),
                 path: "\(stem) - Text.txt",
                 byteCount: byteCount(of: markdown)
             )
@@ -1344,14 +1346,12 @@ enum BookExportService {
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     try access.read(url) { try FileManager.default.copyItem(at: url, to: scratch) }
                 }
-            case .readingText(let markdown):
+            case .readingText(let markdown, let tables):
                 // The plain text is made of the whole of content.md in memory, as a conversion's walk is.
                 try memoryGuard?(plainTextGuardID, planned.file.byteCount)
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     let bytes = try access.read(markdown) { try Data(contentsOf: markdown) }
-                    let text = try plainText(
-                        fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: planned.book.tableReading
-                    )
+                    let text = try plainText(fromMarkdown: bytes, at: markdown, title: planned.book.title, tables: tables)
                     try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
                 }
             case .spoken:
