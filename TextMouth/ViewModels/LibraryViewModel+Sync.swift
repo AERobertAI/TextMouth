@@ -535,7 +535,8 @@ extension LibraryViewModel: SyncLibraryHost {
             // Looking for pointers is file work, so it is off the main thread.
             let (away, deleted) = await OffMainWork.run {
                 let away = books.filter { SyncPlaceholder.filesAreAway($0.tmbDirectory) }
-                return (away.map(\.id), away.filter { StoreFetch.wereFilesDeleted(in: $0.tmbDirectory) }.map(\.id))
+                let deleted = away.filter { StoreFetch.wereFilesDeleted(in: $0.tmbDirectory) }
+                return (away.map(\.id), deleted.map { (id: $0.id, arrived: SyncPlaceholder.arrivedAt($0.tmbDirectory) ?? .distantPast) })
             }
             Self.recordInCloud(away)
             // Before the downloads below, which would bring them back.
