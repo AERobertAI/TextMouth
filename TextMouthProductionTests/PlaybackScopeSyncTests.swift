@@ -203,6 +203,25 @@ final class PlaybackScopeSyncTests: XCTestCase {
         XCTAssertEqual(places.scopes(after: places.applying(.null, for: .speech)), [off, off, off])
     }
 
+    /// A folder's settings go into the library with the rows, by no
+    /// transition, which looks through the whole library on disk; a folder's
+    /// new name does take one.
+    func testAFoldersSettingsTakeNoTransition() {
+        let places = Places(nil), start = places.library
+        func moves(_ application: SyncApplication) -> SyncRowMerge.FolderMoves {
+            SyncRowMerge.folderMoves(applying: application, start: start, current: start, added: [])
+        }
+        let faster = places.applying(.object(["speed": .integer(300)]), for: .speech)
+        XCTAssertFalse(moves(faster).needTransition(from: start))
+        let merge = SyncRowMerge.make(applying: faster, start: start, current: start, added: [])
+        XCTAssertEqual(merge.library.folders.first?.playbackScope?.speech?.speed, 300)
+        XCTAssertTrue(merge.appliedKeys(of: faster, failed: []).contains(.folder(start.folders[0].id, .speechPlayback)))
+
+        let name = Fixtures.entry(.folder(start.folders[0].id, .name), .string("Talks"), wall: 5)
+        let renamed = SyncMerge.apply(Fixtures.registers([name]), to: start, voices: nil)
+        XCTAssertTrue(moves(renamed).needTransition(from: start))
+    }
+
     /// A choice this TextMouth can't read leaves the place's own and is
     /// offered again; one it can read, with something of a later TextMouth's
     /// beside it, is taken without that, and is then the same value.

@@ -174,6 +174,14 @@ struct SyncRowMerge: Equatable {
         var bookIDs: Set<UUID> = []
         /// Where the folders went, which the sort choices follow; nil when the library's own stay as they are.
         var sortPaths: FolderSortPaths?
+
+        /// Whether a folder, its sort choice, or a book's folder changes from `current`'s, which takes a transition of
+        /// the library: it looks through the library's folders on disk, on the main thread. A folder's own voice and
+        /// speed (FR23) take none, and go in with the rows (`make`).
+        func needTransition(from current: Library) -> Bool {
+            !bookIDs.isEmpty || library.folderSortSettings != current.folderSortSettings
+                || !library.folders.elementsEqual(current.folders) { $0.id == $1.id && $0.fullPath == $1.fullPath }
+        }
     }
 
     /// Works out what the merge's folders do to `current`, the library now, purely. No book is left in a folder that
@@ -464,7 +472,7 @@ extension LibraryViewModel: SyncLibraryHost {
     /// merge waits.
     private func applyFolderChanges(of application: SyncApplication, start: Library, added: [Book]) async -> Bool {
         let moves = SyncRowMerge.folderMoves(applying: application, start: start, current: library, added: added)
-        guard moves.library != library else { return true }
+        guard moves.needTransition(from: library) else { return true }
         do {
             try await performLibraryTransition(moves.library, affectedBookIDs: moves.bookIDs, sortPaths: moves.sortPaths)
             return true
