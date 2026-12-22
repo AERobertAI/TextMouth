@@ -156,8 +156,7 @@ enum AudioEditBookRender {
         let destination = newName == bookFileURL.lastPathComponent
             ? bookFileURL
             : freeURL(named: newName, in: folder)
-        // A stop of TextMouth leaves it there (`removeLeftovers(beside:inPackage:writtenBefore:)`).
-        let staged = folder.appendingPathComponent(".\(UUID().uuidString)\(stagedMark)\(format.fileExtension)")
+        let staged = stagedFile(beside: bookFileURL, extension: format.fileExtension)
         defer { try? FileManager.default.removeItem(at: staged) }
         let outcome = try await AudioEditRenderer.render(
             timeline,
@@ -219,6 +218,12 @@ enum AudioEditBookRender {
 
     /// What follows the UUID in the hidden name of the file that a render writes.
     private static let stagedMark = ".editing."
+
+    /// Where a render writes a file of the type `fileExtension` for the audio file at `url`: beside it, under a new
+    /// hidden name. A stop of TextMouth leaves it there (`removeLeftovers(beside:inPackage:writtenBefore:)`).
+    static func stagedFile(beside url: URL, extension fileExtension: String) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(stagedMark)\(fileExtension)")
+    }
 
     /// Deletes the files, last written before `limit`, that renders were writing beside the audio files `audioFiles` of
     /// the package at `package` when TextMouth was stopped (B175). Each can be as large as the book. Every other file

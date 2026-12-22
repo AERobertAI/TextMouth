@@ -94,9 +94,17 @@ enum AudioEditPackage {
     /// copy is a clone, which takes no space until the book's file is
     /// replaced. An earlier original whose record was lost (its history
     /// damaged) is never overwritten: this one takes the next free name.
+    ///
+    /// Elsewhere the copy takes as long as the book is large. So that a stop
+    /// never leaves half of it as an original (B182), it has the hidden name
+    /// of a render's file until it is whole and on the disk.
+    /// - Parameter copy: Makes the copy; a test can stop it part way.
     /// - Throws: `AudioEditError.fileOutsidePackage` for a path that could
     ///   reach elsewhere, or the copy's error.
-    static func keepOriginal(ofAudioFile audioFile: String, inPackage package: URL, at date: Date) throws -> AudioOriginal {
+    static func keepOriginal(
+        ofAudioFile audioFile: String, inPackage package: URL, at date: Date,
+        copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
+    ) throws -> AudioOriginal {
         guard let source = url(of: audioFile, in: package) else {
             throw AudioEditError.fileOutsidePackage
         }
@@ -106,7 +114,12 @@ enum AudioEditPackage {
             at: destination.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try FileManager.default.copyItem(at: source, to: destination)
+        let staged = AudioEditBookRender.stagedFile(beside: source, extension: source.pathExtension)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try copy(source, staged)
+        SavedFile.unlock(staged)
+        try SavedFile.flushAllToDisk(at: staged)
+        try FileManager.default.moveItem(at: staged, to: destination)
         return AudioOriginal(file: path, lastEditedAt: date)
     }
 
