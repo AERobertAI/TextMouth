@@ -79,9 +79,16 @@ struct StoreBackup: Sendable {
         // without its password: it never goes to the sync folder (FR41).
         return name == StorePointer.fileName || name == ".DS_Store" || SaveTemporaryNames.isTemporary(name)
             || top.hasPrefix(ProtectionRemoval.temporaryPrefix) || name.hasPrefix(ProtectionRemoval.temporaryPrefix)
+            || isHalfWritten(name)
             || top == TextMouthPaths.cachedAudioFolderName
             || top == TextMouthPaths.removedFromLibraryMarkerName
             || isDeviceCopy(relativePath, source: source)
+    }
+
+    /// Whether `name` is a hidden file named by a UUID, as TextMouth names the audio that an edit's render or a
+    /// conversion is still writing beside a track. A stop leaves it there, as large as the book.
+    private static func isHalfWritten(_ name: String) -> Bool {
+        name.hasPrefix(".") && UUID(uuidString: String(name.dropFirst().prefix(36))) != nil
     }
 
     /// Whether the file at `relativePath` is a copy this device keeps for itself beside a file of the
