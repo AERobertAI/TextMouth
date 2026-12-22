@@ -582,6 +582,14 @@ final class MenuKeyShortcutTests: XCTestCase {
         // Each item acts, with its key, only where its action works, as the
         // window in front of this run tells (FR12's branch E).
         let front = FrontWindowKind.shared.kind
+        // A test before this one may have put another window in front, which
+        // the menus take a moment to follow back.
+        _ = waitUntil(timeout: 5) {
+            shown.allSatisfy { menuTitle, action, _, _ in
+                Self.menu(titled: menuTitle).flatMap { Self.item(action.title, in: $0) }?.isEnabled
+                    == action.defaultScope.admitsMenuCommand(in: front)
+            }
+        }
         for (menuTitle, action, key, modifiers) in shown {
             let item = try XCTUnwrap(Self.menu(titled: menuTitle).flatMap { Self.item(action.title, in: $0) }, action.rawValue)
             let acts = action.defaultScope.admitsMenuCommand(in: front)
