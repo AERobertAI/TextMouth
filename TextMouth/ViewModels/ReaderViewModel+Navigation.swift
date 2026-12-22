@@ -579,7 +579,10 @@ extension ReaderViewModel {
     /// Find the next sentence start using the reader's persisted UTF-16 offsets.
     nonisolated static func nextSentenceStart(in text: String, after offset: Int) -> Int? {
         guard offset >= 0, offset < text.utf16Length else { return nil }
-        var position = text.index(after: text.index(atUTF16Offset: offset))
+        // In the white space after a sentence the cursor is past its end, so
+        // the search begins at the last character that isn't white space.
+        let last = text[...text.index(atUTF16Offset: offset)].lastIndex { !$0.isWhitespace }
+        var position = last.map(text.index(after:)) ?? text.startIndex
         while position < text.endIndex {
             if let start = sentenceStart(in: text, afterOneEndingAt: position) { return text.utf16Offset(of: start) }
             position = text.index(after: position)
@@ -602,14 +605,31 @@ extension ReaderViewModel {
     }
 
     /// Where the sentence after one that is over at `position` begins, past
-    /// the white space there. Nil when none is over there, by the rule that
-    /// transcripts are divided with (`endsSentence(before:)`), or when nothing
-    /// follows. An ellipsis ends no sentence here: in a book it is as often a
-    /// pause inside one.
+    /// the white space there. Nil when none is over there, or when nothing
+    /// follows.
+    ///
+    /// One is over at a mark that ends it, by the rule that transcripts are
+    /// divided with (`endsSentence(before:)`), but for an ellipsis, which in a
+    /// book is as often a pause inside one. A blank line ends one whatever
+    /// stands before it (B158): a heading, a line of verse, and a list's item
+    /// often have no such mark, and Thai has none at all.
     private nonisolated static func sentenceStart(in text: String, afterOneEndingAt position: String.Index) -> String.Index? {
-        let before = text[..<position]
-        guard before.endsSentence(before: text[position]), before.last(where: { !$0.isClosingMark }) != "…" else { return nil }
-        return text[position...].firstIndex { !$0.isWhitespace }
+        let before = text[..<position], next = text[position]
+        let isOver = before.endsSentence(before: next) && before.last(where: { !$0.isClosingMark }) != "…"
+        // Most places are inside a word. White space is looked at from its
+        // beginning alone, so that a long stretch of it is walked once.
+        guard isOver || (next.isWhitespace && before.last?.isWhitespace == false) else { return nil }
+        // Signs may follow the mark with no space: a note's number ("in
+        // 1950.[2]"), or the mark that ends italics ("_He wept._"). They are
+        // few, so a long line of signs isn't walked from each of them.
+        let signs = text[position...].prefix(40).prefix { !$0.isLetter && !$0.isWhitespace }
+        guard let start = text[signs.endIndex...].firstIndex(where: { !$0.isWhitespace }) else { return nil }
+        // Two line ends leave a blank line, even one that holds a space.
+        // Signs alone before it stay with the sentence they follow.
+        if text[signs.endIndex..<start].count(where: \.isNewline) > 1 { return start }
+        guard isOver else { return nil }
+        // Otherwise they begin the next sentence, as a dash does ("Oh no!--I").
+        return signs.isEmpty ? start : position
     }
 
     /// Find the next paragraph start after a double-newline boundary.

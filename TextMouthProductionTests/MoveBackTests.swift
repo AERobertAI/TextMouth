@@ -112,6 +112,22 @@ final class MoveBackTests: XCTestCase {
         }
     }
 
+    /// A heading without a full stop is a sentence of its own (B158): Next goes from it to the first sentence after it,
+    /// which it passed over, and Previous from there back to the heading.
+    func testNextFromAHeadingGoesToTheSentenceAfterIt() {
+        let reader = makeReader()
+        defer { reader.close() }
+        reader.content = DocumentContent(
+            title: "One Chapter",
+            author: "Tester",
+            chapters: [Chapter(title: "One", text: "Chapter One\n\nIt rained. He left.")]
+        )
+        put(reader, at: "0:0")
+        XCTAssertEqual((0..<4).map { press(.sentence, forward: $0 < 2, in: reader) }, [
+            "0:13 Next sentence", "0:24 Next sentence", "0:13 Previous sentence", "0:0 Previous sentence",
+        ])
+    }
+
     /// While a book plays, speech has moved on from where a press landed before the next one comes. One soon after goes
     /// on from there all the same, so each press in a row goes one further back, over a sentence already spoken whole
     /// too. A later one goes to the start of the sentence being read, as the first does.

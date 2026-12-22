@@ -4015,7 +4015,7 @@ extension ReaderViewModel {
         now.timeIntervalSince(lastStoppedAt) >= threshold
     }
 
-    /// Find the start of the current sentence by scanning backward for sentence-ending punctuation.
+    /// Find the start of the current sentence, as Previous Sentence does (`sentenceStart(in:before:)`).
     func findSentenceStart(in text: String, before offset: Int) -> Int {
         Self.sentenceStart(in: text, before: offset)
     }
