@@ -14,6 +14,114 @@ import os
 // that changes a layer itself, as glass that changes its shape does. When the
 // two meet, neither ever goes on.
 
+// MARK: - SwiftUI's Lock
+
+/// SwiftUI's lock, taken by a thread of the test's own as SwiftUI's drawing
+/// thread takes it, so that a test can ask whether the main thread waits for it.
+///
+/// There is one for the whole process, and nothing public takes it. So its
+/// functions are looked up by the names SwiftUI's library gives them on iOS 27.
+/// On an iOS with other names the tests fail and say so: without the lock they
+/// would find every view good.
+///
+/// With `thenCoreAnimations`, the thread asks for Core Animation's lock before
+/// it gives SwiftUI's back, as the drawing thread does in a frame that changes
+/// a layer itself. A main thread that has that lock meanwhile, and waits for
+/// SwiftUI's, never goes on.
+final class SwiftUILock: Sendable {
+    /// What the thread is called, in the list of a frozen process's threads.
+    static let threadName = "SwiftUILock"
+
+    /// One time that the thread keeps the lock.
+    final class Hold: Sendable {
+        /// The longest it lasts, in seconds. The main thread never waits longer
+        /// than this for SwiftUI's lock, so no test can hang here.
+        private static let longest: TimeInterval = 0.4
+
+        private let over = OSAllocatedUnfairLock(initialState: false)
+        private let release = DispatchSemaphore(value: 0)
+
+        /// Whether the thread has given the lock back, or is about to.
+        var isOver: Bool { over.withLock { $0 } }
+
+        /// Has the thread give the lock back.
+        func letGo() { release.signal() }
+
+        /// Waits on the thread until the lock is let go.
+        fileprivate func last() {
+            _ = release.wait(timeout: .now() + Self.longest)
+            over.withLock { $0 = true }
+        }
+    }
+
+    /// SwiftUI's two functions, each called on its lock.
+    private let lock, unlock: Function
+    private let thenCoreAnimations: Bool
+
+    init(thenCoreAnimations: Bool = false) throws {
+        self.thenCoreAnimations = thenCoreAnimations
+        let main = unsafeBitCast(
+            try Self.address(of: "$s7SwiftUI11UpdateGroupC4mainACvgZ"),
+            to: (@convention(c) () -> UnsafeMutableRawPointer).self
+        )
+        let group = Unmanaged<AnyObject>.fromOpaque(main()).takeRetainedValue()
+        lock = try Function("$s7SwiftUI11UpdateGroupC4lockyyF", on: group)
+        unlock = try Function("$s7SwiftUI11UpdateGroupC6unlockyyF", on: group)
+    }
+
+    /// Has the thread take the lock, and returns once it has it. Nil when it
+    /// couldn't within `limit` seconds, since the main thread has the lock itself.
+    func take(within limit: TimeInterval = 1) -> Hold? {
+        let hold = Hold(), taken = DispatchSemaphore(value: 0)
+        let thread = Thread { [self] in
+            lock.call()
+            taken.signal()
+            hold.last()
+            if thenCoreAnimations {
+                CATransaction.lock()
+                CATransaction.unlock()
+            }
+            unlock.call()
+        }
+        thread.name = Self.threadName
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        guard taken.wait(timeout: .now() + limit) == .success else {
+            // The thread still takes the lock some time, and then keeps it no longer.
+            hold.letGo()
+            return nil
+        }
+        return hold
+    }
+
+    /// A method of SwiftUI's lock, as a closure that calls it.
+    ///
+    /// A closure is a function's address and a context, and a call hands the
+    /// context over where a method expects its `self`. It is made within a
+    /// struct, since Swift would wrap a bare one.
+    private struct Function: Sendable {
+        let call: @Sendable () -> Void
+
+        /// The method with the mangled `name`, on `object`.
+        init(_ name: String, on object: AnyObject) throws {
+            self = unsafeBitCast((try SwiftUILock.address(of: name), object), to: Function.self)
+        }
+    }
+
+    /// Where the function with the mangled `name` is, in any library of the process.
+    private static func address(of name: String) throws -> UnsafeMutableRawPointer {
+        let everyLibrary = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let address = dlsym(everyLibrary, name) else { throw UnknownSwiftUILock(name: name) }
+        return address
+    }
+}
+
+/// SwiftUI's library has no function of the name the tests know.
+struct UnknownSwiftUILock: Error, CustomStringConvertible {
+    let name: String
+    var description: String { "SwiftUI has no \(name) here, so its lock can't be taken. The tests must learn the lock's new name." }
+}
+
 // MARK: - Holding SwiftUI's Lock
 
 /// Keeps SwiftUI's lock on SwiftUI's own drawing thread, so that a test can ask
@@ -194,9 +302,10 @@ enum ResponderChain {
     private static let mostSteps = 120
 
     /// The responders from `start` up to the app. Each is asked for the next
-    /// one while SwiftUI's drawing thread keeps its lock, by `hold`.
-    static func climb(from start: UIResponder, against hold: RendererHold) throws -> [ResponderStep] {
-        defer { hold.letGo() }
+    /// one while another thread has SwiftUI's `lock`.
+    static func climb(from start: UIResponder, against lock: SwiftUILock) throws -> [ResponderStep] {
+        var hold: SwiftUILock.Hold?
+        defer { hold?.letGo() }
         var steps: [ResponderStep] = []
         var current: UIResponder? = start
         while let responder = current, steps.count < mostSteps {
@@ -205,9 +314,10 @@ enum ResponderChain {
             // Asked again when the lock was let go meanwhile: a machine that
             // stood still for a moment does that once, a wait every time.
             for _ in 0..<3 where waits {
-                if !hold.isHeld { try hold.takeHoldBetweenTurns() }
+                if hold?.isOver != false { hold = lock.take() }
+                let held = try XCTUnwrap(hold, "The main thread has SwiftUI's lock itself")
                 next = responder.next
-                waits = !hold.isHeld
+                waits = held.isOver
             }
             steps.append(ResponderStep(
                 name: String(describing: type(of: responder)),
