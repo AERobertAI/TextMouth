@@ -263,6 +263,7 @@ It returns RecognizedTextLine values, each with a box as fractions of the pictur
 - **Long lines** (B56): Vision keeps a copy of its models for each program, in the program's Caches folder, and in some copies a table names the wrong network for lines of about 50 to 100 letters or more, which then come back empty.
   So long lost rows have sheets of their own, and one of which nothing is found is read once more in parts of about 40 letters (`LetterRow.partings(in:)`), joined into one line again.
   LONG_LINES_LOST says how many needed it.
+  A sheet is at most 3,600 pixels high, since Vision reads higher ones badly.
 - **Cancel** is asked before each sheet in a picture's or a comic's reading, and not in a PDF's, which finishes its book.
 
 Error codes that mean recognition cannot run in the process at all (unavailableCodes) are told apart from a failure on one picture.
