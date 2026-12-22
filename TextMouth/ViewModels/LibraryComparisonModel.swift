@@ -122,10 +122,9 @@ final class LibraryComparisonModel: ObservableObject {
         phase = .finished
         progressTask?.cancel()
         if case .compared(let comparison) = outcome {
-            let rowNote = comparison.totalUnreadableRowCount > 0 ? ", \(comparison.totalUnreadableRowCount) unreadable rows" : ""
             DiagnosticLog.event(
                 .storage,
-                "LIBRARY_COMPARED: \(comparison.differences.count) differences, \(comparison.unread.count) files not read\(rowNote)"
+                "LIBRARY_COMPARED: \(comparison.differences.count) differences, \(comparison.unread.count) files and \(comparison.totalUnreadableRowCount) index rows not read"
             )
         }
         announce(shown.heading)

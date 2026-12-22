@@ -425641,6 +425641,510 @@
         }
       }
     },
+    "libraryComparison.unreadableBooks" : {
+      "comment" : "Sentence of the results of Compare Libraries, and of Use This Library's account: the library index of one copy holds books this version of TextMouth can't read. %1$lld is how many books, a count; %2$@ names the copy, in lower case, such as \"this copy\", \"the other copy\" or \"the library in use\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %1$lld كتب في %2$@، لذا قد تفوت المقارنة بعض الفروق."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %1$lld كتابًا في %2$@، لذا قد تفوت المقارنة بعض الفروق."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %1$lld كتاب في %2$@، لذا قد تفوت المقارنة بعض الفروق."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %1$lld كتاب في %2$@، لذا قد تفوت المقارنة بعض الفروق."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %1$lld كتابين في %2$@، لذا قد تفوت المقارنة بعض الفروق."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت قراءة %1$lld كتب في %2$@، لذا قد تفوت المقارنة بعض الفروق."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@তে %1$lldটি বই পড়া যায়নি, তাই তুলনায় কিছু পার্থক্য বাদ পড়তে পারে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@তে %1$lldটি বই পড়া যায়নি, তাই তুলনায় কিছু পার্থক্য বাদ পড়তে পারে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld Buch, das %2$@ enthält, konnte nicht gelesen werden, daher fehlen im Vergleich möglicherweise Unterschiede."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld Bücher, die %2$@ enthält, konnten nicht gelesen werden, daher fehlen im Vergleich möglicherweise Unterschiede."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book in %@ couldn't be read, so the comparison may be missing differences."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books in %@ couldn't be read, so the comparison may be missing differences."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld de libros de %2$@ no se pudieron leer, así que la comparación podría omitir diferencias."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld libro de %2$@ no se pudo leer, así que la comparación podría omitir diferencias."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld libros de %2$@ no se pudieron leer, así que la comparación podría omitir diferencias."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld کتاب در %2$@ خوانده نشد، بنابراین ممکن است مقایسه برخی تفاوت‌ها را نشان ندهد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld کتاب در %2$@ خوانده نشد، بنابراین ممکن است مقایسه برخی تفاوت‌ها را نشان ندهد."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld de livres dans %2$@ n’ont pas pu être lus, la comparaison peut donc manquer des différences."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld livre dans %2$@ n’a pas pu être lu, la comparaison peut donc manquer des différences."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld livres dans %2$@ n’ont pas pu être lus, la comparaison peut donc manquer des différences."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא ספר אחד מתוך %2$@, ולכן ייתכן שההשוואה מחמיצה הבדלים."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא %1$lld ספרים מתוך %2$@, ולכן ייתכן שההשוואה מחמיצה הבדלים."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא %1$lld ספרים מתוך %2$@, ולכן ייתכן שההשוואה מחמיצה הבדלים."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@ में %1$lld पुस्तक पढ़ी नहीं जा सकी, इसलिए तुलना में कुछ अंतर छूट सकते हैं।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@ में %1$lld पुस्तकें पढ़ी नहीं जा सकीं, इसलिए तुलना में कुछ अंतर छूट सकते हैं।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld buku di %2$@ tidak dapat dibaca, sehingga perbandingan mungkin melewatkan beberapa perbedaan."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile leggere %1$lld di libri in %2$@, quindi nel confronto potrebbero mancare delle differenze."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile leggere %1$lld libro in %2$@, quindi nel confronto potrebbero mancare delle differenze."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile leggere %1$lld libri in %2$@, quindi nel confronto potrebbero mancare delle differenze."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@にある%1$lld冊のブックを読み込めなかったため、比較で相違が見つからない場合があります。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@의 책 %1$lld권을 읽을 수 없어 비교에서 차이가 누락되었을 수 있습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld boek in %2$@ kon niet worden gelezen, dus de vergelijking mist mogelijk verschillen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld boeken in %2$@ konden niet worden gelezen, dus de vergelijking mist mogelijk verschillen."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się odczytać %1$lld książek, które zawiera %2$@, więc w porównaniu może brakować różnic."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się odczytać %1$lld książek, które zawiera %2$@, więc w porównaniu może brakować różnic."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się odczytać %1$lld książki, którą zawiera %2$@, więc w porównaniu może brakować różnic."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się odczytać %1$lld książek, które zawiera %2$@, więc w porównaniu może brakować różnic."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld de livros que %2$@ contém não puderam ser lidos, então a comparação pode não mostrar algumas diferenças."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld livro que %2$@ contém não pôde ser lido, então a comparação pode não mostrar algumas diferenças."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld livros que %2$@ contém não puderam ser lidos, então a comparação pode não mostrar algumas diferenças."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книги, которые содержит %2$@, не удалось прочитать, поэтому в сравнении могут отсутствовать различия."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книг, которые содержит %2$@, не удалось прочитать, поэтому в сравнении могут отсутствовать различия."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книгу, которую содержит %2$@, не удалось прочитать, поэтому в сравнении могут отсутствовать различия."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книги, которые содержит %2$@, не удалось прочитать, поэтому в сравнении могут отсутствовать различия."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld bok i %2$@ kunde inte läsas, så jämförelsen kan ha missat skillnader."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld böcker i %2$@ kunde inte läsas, så jämförelsen kan ha missat skillnader."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "อ่านหนังสือ %1$lld เล่มใน %2$@ ไม่ได้ การเปรียบเทียบจึงอาจตกหล่นความแตกต่างบางรายการ"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld kitap %2$@ içinde okunamadı, bu yüzden karşılaştırmada eksik farklar olabilir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld kitap %2$@ içinde okunamadı, bu yüzden karşılaştırmada eksik farklar olabilir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книги, які містить %2$@, не вдалося прочитати, тож у порівнянні можуть бути пропущені відмінності."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книг, які містить %2$@, не вдалося прочитати, тож у порівнянні можуть бути пропущені відмінності."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книгу, яку містить %2$@, не вдалося прочитати, тож у порівнянні можуть бути пропущені відмінності."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld книги, які містить %2$@, не вдалося прочитати, тож у порівнянні можуть бути пропущені відмінності."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld کتاب پڑھی نہیں جا سکی (%2$@)، اس لیے ممکن ہے موازنے میں کچھ فرق شامل نہ ہوں۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld کتابیں پڑھی نہیں جا سکیں (%2$@)، اس لیے ممکن ہے موازنے میں کچھ فرق شامل نہ ہوں۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Không đọc được %1$lld sách trong %2$@, nên phép so sánh có thể bỏ sót một số khác biệt."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@ 中有 %1$lld 本图书无法读取，因此比较时可能漏掉一些差异。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$@ 中有 %1$lld 本書無法讀取，因此比較結果可能遺漏差異。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "libraryComparison.value" : {
       "comment" : "Second sentence of a position difference found by Compare Libraries. %1$@ is a copy of the library, capitalized, and %2$@ is the place it has saved, such as \"chapter 3, 41%\".\nSentence of Use This Library's account when neither copy is newer. %1$@ is a copy of the library, capitalized, and %2$@ lists what only it has, such as \"newer places in 3 books and 2 books the other lacks\".",
       "extractionState" : "manual",

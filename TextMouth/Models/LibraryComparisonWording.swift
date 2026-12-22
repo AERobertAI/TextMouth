@@ -95,59 +95,19 @@ enum LibraryComparisonWording {
             ? InterfaceText.line("libraryComparison.countSentence.noDifferences", "No differences between this library and the copy in \(folder).")
             // Translators: First sentence of the results of Compare Libraries. %1$lld is how many differences there are, a count; %2$@ is the other copy's folder path.
             : InterfaceText.line("libraryComparison.countSentence.differences", "\(number: differences) differences between this library and the copy in \(folder).")
-        var parts = [counted]
-        if let rowsSentence = unreadableRowsSentence(thisCopy: thisUnreadableRows, otherCopy: otherUnreadableRows) {
-            parts.append(rowsSentence)
-        }
-        if unread > 0 {
-            parts.append(unreadCountSentence(unread))
-        }
-        return SentenceWording.joined(parts)
+        return SentenceWording.joined([counted]
+            + unreadableBooksSentences(thisCopy: thisUnreadableRows, otherCopy: otherUnreadableRows)
+            + (unread > 0 ? [unreadCountSentence(unread)] : []))
     }
 
-    /// Plain sentence saying how many index rows in each copy could not be
-    /// read and that differences may be missing; nil when every row in both
-    /// copies could be read (B97).
-    static func unreadableRowsSentence(
-        thisCopy: Int,
-        otherCopy: Int,
-        names: Names = .sheet
-    ) -> String? {
-        switch (thisCopy > 0, otherCopy > 0) {
-        case (false, false):
-            return nil
-        case (true, false):
-            return unreadableRowsInOneCopySentence(count: thisCopy, copyName: names.this)
-        case (false, true):
-            return unreadableRowsInOneCopySentence(count: otherCopy, copyName: names.other)
-        case (true, true):
-            let first = unreadableRowsInOneCopyPhrase(count: thisCopy, copyName: names.this)
-            let second = unreadableRowsInOneCopyPhrase(count: otherCopy, copyName: names.other)
-            // Translators: Sentence of the results of Compare Libraries when index rows in both copies could not be read. %1$@ and %2$@ are phrases such as "1 row in this copy" and "3 rows in the other copy".
-            return InterfaceText.line("libraryComparison.unreadableRows.bothCopies", "\(first) and \(second) couldn't be read, so the comparison may be missing differences.")
+    /// One sentence for each copy whose index holds books this TextMouth can't
+    /// read, such as those a newer version added, with what that means for the
+    /// list. Empty when it could read them all (B97).
+    static func unreadableBooksSentences(thisCopy: Int, otherCopy: Int, names: Names = .sheet) -> [String] {
+        [(thisCopy, names.this), (otherCopy, names.other)].filter { $0.0 > 0 }.map { count, copyName in
+            // Translators: Sentence of the results of Compare Libraries, and of Use This Library's account: the library index of one copy holds books this version of TextMouth can't read. %1$lld is how many books, a count; %2$@ names the copy, in lower case, such as "this copy", "the other copy" or "the library in use".
+            InterfaceText.line("libraryComparison.unreadableBooks", "\(number: count) books in \(copyName) couldn't be read, so the comparison may be missing differences.")
         }
-    }
-
-    /// Sentence for unreadable index rows in one copy, with distinct singular
-    /// and plural forms so VoiceOver reads a plain sentence (B97).
-    private static func unreadableRowsInOneCopySentence(count: Int, copyName: String) -> String {
-        if count == 1 {
-            // Translators: Sentence of the results of Compare Libraries when 1 index row in one copy could not be read. %@ names the copy, in lower case, such as "this copy" or "the other copy".
-            return InterfaceText.line("libraryComparison.unreadableRows.oneInCopy", "1 row in \(copyName) couldn't be read, so the comparison may be missing differences.")
-        }
-        // Translators: Sentence of the results of Compare Libraries when several index rows in one copy could not be read. %1$lld is how many rows, a count; %2$@ names the copy, in lower case, such as "this copy" or "the other copy".
-        return InterfaceText.line("libraryComparison.unreadableRows.manyInCopy", "\(number: count) rows in \(copyName) couldn't be read, so the comparison may be missing differences.")
-    }
-
-    /// Count phrase for one copy inside the two-copy unreadable-rows sentence
-    /// ("1 row in this copy" or "3 rows in the other copy", B97).
-    private static func unreadableRowsInOneCopyPhrase(count: Int, copyName: String) -> String {
-        if count == 1 {
-            // Translators: Part of a sentence in Compare Libraries when both copies have unreadable index rows: 1 row in one copy. %@ names the copy, in lower case, such as "this copy" or "the other copy".
-            return InterfaceText.line("libraryComparison.unreadableRows.oneInCopyPhrase", "1 row in \(copyName)")
-        }
-        // Translators: Part of a sentence in Compare Libraries when both copies have unreadable index rows: several rows in one copy. %1$lld is how many rows, a count; %2$@ names the copy, in lower case, such as "this copy" or "the other copy".
-        return InterfaceText.line("libraryComparison.unreadableRows.manyInCopyPhrase", "\(number: count) rows in \(copyName)")
     }
 
     /// What the files not read mean for the list.
@@ -505,19 +465,13 @@ enum LibraryComparisonWording {
         }
         let here = changesOnly(in: .thisCopy, comparison)
         let there = changesOnly(in: .otherCopy, comparison)
-        // Sentences about unreadable rows or unread files are left out when everything was read.
-        var unread: [String] = []
-        if let rowsSentence = unreadableRowsSentence(
-            thisCopy: comparison.thisUnreadableRowCount,
-            otherCopy: comparison.otherUnreadableRowCount,
-            names: names
-        ) {
-            unread.append(rowsSentence)
-        }
-        if !comparison.unread.isEmpty {
+        // What could not be read, left out when everything was.
+        let unread = unreadableBooksSentences(
+            thisCopy: comparison.thisUnreadableRowCount, otherCopy: comparison.otherUnreadableRowCount, names: names
+        ) + (comparison.unread.isEmpty ? [] : [
             // Translators: Sentence of Use This Library's account: some files could not be read. %lld is how many files, a count.
-            unread.append(InterfaceText.line("libraryComparison.newerCopySentence.incomplete", "TextMouth couldn't read \(number: comparison.unread.count) files, so this may be incomplete."))
-        }
+            InterfaceText.line("libraryComparison.newerCopySentence.incomplete", "TextMouth couldn't read \(number: comparison.unread.count) files, so this may be incomplete."),
+        ])
         switch (here, there) {
         case (nil, nil) where comparison.differences.isEmpty:
             return SentenceWording.joined([lead,

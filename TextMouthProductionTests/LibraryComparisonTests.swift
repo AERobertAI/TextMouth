@@ -435,7 +435,7 @@ final class LibraryComparisonTests: XCTestCase {
 
         XCTAssertEqual(comparison.thisUnreadableRowCount, 0)
         XCTAssertEqual(comparison.otherUnreadableRowCount, 0)
-        XCTAssertNil(LibraryComparisonWording.unreadableRowsSentence(thisCopy: 0, otherCopy: 0))
+        XCTAssertEqual(LibraryComparisonWording.unreadableBooksSentences(thisCopy: 0, otherCopy: 0), [])
         XCTAssertEqual(
             LibraryComparisonModel.present(.compared(comparison), folder: "/Drive/TextMouthLibrary").heading,
             "No differences between this library and the copy in /Drive/TextMouthLibrary."
@@ -443,7 +443,7 @@ final class LibraryComparisonTests: XCTestCase {
     }
 
     /// One or several unreadable rows in either copy (or both) are counted in
-    /// the comparison and read as plain singular/plural sentences warning that
+    /// the comparison, and a sentence for each such copy warns that
     /// differences may be missing.
     func testUnreadableRowCountsUsePlainSingularAndPluralSentences() {
         let oneRow = [UnreadableLibraryRow(json: .object(["format": .string("future")]))]
@@ -463,7 +463,7 @@ final class LibraryComparisonTests: XCTestCase {
         XCTAssertEqual(
             LibraryComparisonModel.present(.compared(oneHere), folder: "/Drive/Library").heading,
             "No differences between this library and the copy in /Drive/Library. "
-                + "1 row in this copy couldn't be read, so the comparison may be missing differences."
+                + "1 book in this copy couldn't be read, so the comparison may be missing differences."
         )
 
         // Several unreadable rows in the other copy.
@@ -476,7 +476,7 @@ final class LibraryComparisonTests: XCTestCase {
         XCTAssertEqual(
             LibraryComparisonModel.present(.compared(threeThere), folder: "/Drive/Library").heading,
             "No differences between this library and the copy in /Drive/Library. "
-                + "3 rows in the other copy couldn't be read, so the comparison may be missing differences."
+                + "3 books in the other copy couldn't be read, so the comparison may be missing differences."
         )
 
         // Unreadable rows in both copies, and Use This Library's account carries the warning too.
@@ -487,14 +487,15 @@ final class LibraryComparisonTests: XCTestCase {
         XCTAssertEqual(
             LibraryComparisonModel.present(.compared(both), folder: "/Drive/Library").heading,
             "No differences between this library and the copy in /Drive/Library. "
-                + "1 row in this copy and 3 rows in the other copy couldn't be read, so the comparison may be missing differences."
+                + "1 book in this copy couldn't be read, so the comparison may be missing differences. "
+                + "3 books in the other copy couldn't be read, so the comparison may be missing differences."
         )
         XCTAssertEqual(
             LibraryComparisonWording.newerCopySentence(both, reason: nil),
             "This folder holds another copy of the library TextMouth is using. "
                 + "It has the same books, places, bookmarks, reading list, and folders. "
-                + "1 row in the library in use and 3 rows in the copy in this folder couldn't be read, "
-                + "so the comparison may be missing differences."
+                + "1 book in the library in use couldn't be read, so the comparison may be missing differences. "
+                + "3 books in the copy in this folder couldn't be read, so the comparison may be missing differences."
         )
     }
 
@@ -523,7 +524,8 @@ final class LibraryComparisonTests: XCTestCase {
         XCTAssertEqual(
             LibraryComparisonModel.present(.compared(comparison), folder: "/Drive/Library").heading,
             "1 difference between this library and the copy in /Drive/Library. "
-                + "1 row in this copy and 1 row in the other copy couldn't be read, so the comparison may be missing differences."
+                + "1 book in this copy couldn't be read, so the comparison may be missing differences. "
+                + "1 book in the other copy couldn't be read, so the comparison may be missing differences."
         )
     }
 
