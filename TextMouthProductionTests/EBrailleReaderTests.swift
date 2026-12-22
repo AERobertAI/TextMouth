@@ -369,7 +369,9 @@ final class EBrailleReaderTests: XCTestCase {
         XCTAssertFalse(plain.contains("<!-- page:"))
         XCTAssertEqual(paged.components(separatedBy: "<!-- page: ").count - 1, 3)
         XCTAssertTrue(paged.hasPrefix("<!-- page: 1 -->"), paged)
-        let markers = try NSRegularExpression(pattern: "<!-- page: [^>]* -->\\n*")
+        // A page that begins at an item of a list stands in the item (DR08), and the item's words follow on a line of
+        // their own, at the item's margin.
+        let markers = try NSRegularExpression(pattern: "<!-- page: [^>]* -->\\s*")
         let stripped = markers.stringByReplacingMatches(in: paged, range: NSRange(paged.startIndex..., in: paged), withTemplate: "")
         XCTAssertEqual(stripped, plain)
     }
