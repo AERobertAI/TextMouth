@@ -3,31 +3,35 @@ import SwiftUI
 
 // A list of hundreds or thousands of rows in a sheet of the Mac app (B221).
 //
-// SwiftUI makes an accessibility element for every row of a list whose rows are all kept alive, and for each row that can
-// take the keyboard's focus it searches the whole window. Headings of a book with 2,912 of them froze for over a minute
-// as VoiceOver asked for the first of them. A `LazyVStack` alone loses VoiceOver's place in long lists, and a `List` is a
-// table to VoiceOver. So a list this long draws only the rows in view, and gives VoiceOver one light element for every
-// row, drawn or not. The elements live as long as their rows do, and answer in no time.
+// Where a list keeps every row alive, SwiftUI makes an accessibility element for each row at VoiceOver's first question, and
+// for each control that can take the keyboard's focus it searches the whole window. So the time grows with the square of the
+// rows: the Headings of a book with 2,912 of them stood still for over a minute. The two obvious cures are no cures here. A
+// `LazyVStack` lets rows go as they leave the view, and VoiceOver loses its place with them; a `List` is a table to VoiceOver.
+//
+// A `LongList` draws only the rows in view and gives VoiceOver one light element for every row, drawn or not. An element lives
+// as long as its row is listed, and makes its words only when it is asked for them.
 
 /// Which lists are drawn as a `LongList`.
 enum LongListRule {
-    /// How many controls the rows of a list may hold together and still all be made at once, as a short list's are. Its
-    /// cost grows with the square of this: at 250 VoiceOver waits about 0.4 seconds, at 500 about 1.5 (measured with
-    /// made-up rows on macOS 27.2, December 22, 2026).
+    /// The most controls the rows of a list hold together for all of them to be made at once, as a short list's are. At 250
+    /// VoiceOver waits about 0.4 seconds for them, and at 500 about 1.5 (measured on macOS 27.2 with made-up rows).
     static let controlLimit = 250
 
-    /// Whether a list of `rows` rows, each holding `controlsInEach` controls, is one to draw as a `LongList`.
+    /// Whether a list of `rows` rows, each holding `controlsInEach` controls, is drawn as a `LongList`.
     static func applies(rows: Int, controlsInEach: Int) -> Bool {
         rows * controlsInEach > controlLimit
     }
 }
 
-/// What VoiceOver finds in one row of a `LongList`.
+/// One row of a `LongList`: what VoiceOver finds in it, and what the pointer and the keyboard do with it.
 struct LongListRow {
-    /// A button beside the row's own, such as a bookmark's Delete.
+    /// A button at the end of a row, beside the row's own, such as a bookmark's Delete.
     struct SideButton {
-        /// What VoiceOver calls it.
+        /// What VoiceOver calls the button.
         let label: String
+        /// Its picture, a system symbol, and what the pointer shows for it.
+        let systemImage: String
+        let help: String
         /// What pressing it does.
         let perform: () -> Void
     }
@@ -38,9 +42,10 @@ struct LongListRow {
     let hint: String
     /// Whether the row is the current one, such as the heading being read.
     var isSelected = false
-    /// VoiceOver's actions on the row, which its context menu lists too. The first is what pressing the row does.
+    /// The row's commands, which are VoiceOver's actions on it and its context menu. Pressing the row does the first.
     let actions: [VoiceOverAction]
-    /// The buttons beside the row's own. A row with any is a group named by `label`, holding its own button and these.
+    /// The buttons beside the row's own, as many in every row of a list. With any, the row is a group to VoiceOver, named by
+    /// `label`, that holds its own button and these.
     var sideButtons: [SideButton] = []
 }
 
@@ -56,35 +61,36 @@ struct LongListLanding<ID: Hashable> {
     var returnsVoiceOverOnClose = false
 }
 
-/// A list in a scroll view that draws only the rows in view, each on lines cut to one height, and that VoiceOver and the
-/// keyboard know whole. The keyboard has the list as one stop: Up and Down Arrow, Page Up and Page Down, Home, and End
-/// move through the rows, and Return or Space presses the one it is on.
+/// A list in a scroll view that draws only the rows in view, all of one height, while VoiceOver and the keyboard know the
+/// whole list. The keyboard has it as one stop: Up and Down Arrow, Page Up and Page Down, Home, and End move through the rows,
+/// and Return or Space presses the one it is on.
 struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
     /// What the list shows, in order.
     let items: [Item]
-    /// What tells an item from the others, for as long as it is listed.
+    /// What tells an item from the others for as long as it is listed.
     let id: KeyPath<Item, ID>
-    /// The height of each row, with the line under it.
+    /// The height of a row, with the line under it.
     let rowHeight: CGFloat
-    /// The row VoiceOver lands on.
+    /// Where VoiceOver lands.
     let landing: LongListLanding<ID>
-    /// The name of the rotor that lists the rows.
+    /// The name of the rotor that lists the rows, and what it calls an item.
     let rotorName: String
-    /// What the rotor calls an item.
     let rotorLabel: (Item) -> String
-    /// What VoiceOver finds in an item's row.
+    /// What an item's row says and does.
     let describe: (Item) -> LongListRow
-    /// An item's row, as it is drawn.
+    /// An item's row as it is drawn, but for its side buttons.
     @ViewBuilder let row: (Item) -> Row
 
     /// The row the keyboard is on, while the list has the keyboard.
     @State private var keyboardRow: ID?
     /// Reaches the view that holds the elements.
     @State private var elements = LongListElements()
+    /// The window's keys in force, which an action whose command has one names after its own name (FR22).
+    @Environment(\.shortcutKeys) private var keys
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(spacing: 0) {
                 ForEach(items, id: id) { item in drawnRow(item) }
             }
             // VoiceOver has the elements behind the rows instead.
@@ -94,38 +100,57 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
         .background(arrival.id(landing.request))
     }
 
-    /// Brings VoiceOver, and the keyboard where it is to come too, to the marked row once the list is in a window.
+    /// Brings VoiceOver, and the keyboard where it is to come too, to the marked element once the list is in a window.
     private var arrival: VoiceOverFocus {
         var arrival = VoiceOverFocus(returnsVoiceOverOnClose: landing.returnsVoiceOverOnClose)
         if landing.takesKeyboard { arrival.takesKeyboard = { [elements] in elements.view?.takeKeyboard() } }
         return arrival
     }
 
-    /// An item's row at the list's height, with the line under it, tinted while the keyboard is on it.
+    /// An item's row for the eye and the pointer, tinted while the keyboard is on it. Nothing in it takes the keyboard, whose
+    /// stop is the list.
     private func drawnRow(_ item: Item) -> some View {
-        VStack(spacing: 0) {
-            row(item)
-                .lineLimit(1)
-                // The list is the keyboard's one stop, not each control in it.
-                .focusable(false)
-                .frame(maxHeight: .infinity)
+        let content = describe(item)
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                row(item)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { content.actions.first?.perform() }
+                ForEach(Array(content.sideButtons.enumerated()), id: \.offset) { _, button in
+                    Image(systemName: button.systemImage)
+                        .frame(width: LongListElement.sideButtonWidth)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: button.perform)
+                        .help(button.help)
+                }
+            }
             Divider()
         }
         .frame(height: rowHeight)
         .background(Color.accentColor.opacity(item[keyPath: id] == keyboardRow ? 0.25 : 0))
+        .contextMenu {
+            ForEach(Array(content.actions.enumerated()), id: \.offset) { _, action in
+                Button(action.name, action: action.perform)
+            }
+        }
     }
 
     /// What the elements stand for, as the list is now.
     private var contents: LongListContents {
         LongListContents(
             ids: items.map { AnyHashable($0[keyPath: id]) },
+            sideButtonCount: items.first.map { describe($0).sideButtons.count } ?? 0,
             rowHeight: rowHeight,
-            landingRow: landing.row.map(AnyHashable.init),
+            landingIndex: landing.row.flatMap { row in items.firstIndex { $0[keyPath: id] == row } },
             landingRequest: landing.request,
             rotorName: rotorName,
             rotorLabel: { rotorLabel(items[$0]) },
             describe: { describe(items[$0]) },
-            keyboardMoved: { keyboardRow = $0.flatMap { $0.base as? ID } }
+            actionName: { keys.title($0.name, naming: $0.shortcut) },
+            keyboardMoved: { keyboardRow = $0?.base as? ID }
         )
     }
 }
@@ -134,16 +159,20 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
 struct LongListContents {
     /// Each row's identity, in order.
     let ids: [AnyHashable]
+    /// How many buttons each row has beside its own.
+    let sideButtonCount: Int
     /// The height of each row.
     let rowHeight: CGFloat
-    /// The row VoiceOver lands on, and the number of the request.
-    let landingRow: AnyHashable?
+    /// The index of the row VoiceOver lands on, if it is listed, and the number of the request for it.
+    let landingIndex: Int?
     let landingRequest: Int
     /// The rotor's name, and what it calls the row at an index.
     let rotorName: String
     let rotorLabel: (Int) -> String
-    /// What VoiceOver finds in the row at an index, asked for as VoiceOver asks.
+    /// What the row at an index says and does.
     let describe: (Int) -> LongListRow
+    /// What VoiceOver calls an action.
+    let actionName: (VoiceOverAction) -> String
     /// Told which row the keyboard is on, or nil once it has left the list.
     let keyboardMoved: (AnyHashable?) -> Void
 }
@@ -163,7 +192,6 @@ private struct LongListElementsHost: NSViewRepresentable {
     func makeNSView(context: Context) -> LongListElementsView {
         let view = LongListElementsView()
         elements.view = view
-        view.show(contents)
         return view
     }
 
@@ -176,15 +204,15 @@ private struct LongListElementsHost: NSViewRepresentable {
 
 /// Holds a `LongList`'s elements and takes the keyboard for it. It draws nothing, and the pointer goes past it to the rows.
 ///
-/// The scroll view around it answers for the elements itself. Asked through SwiftUI, macOS sorts them all by their
-/// places each time, which took 0.4 to 1 second at 2,912 rows, and every step of VoiceOver's waits for that.
+/// The elements are given to the scroll view around it. As children of a view inside SwiftUI's, macOS sorted them all by their
+/// places at every question, which took 0.4 seconds at 2,912 rows and a second at 6,000.
 final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomRotorItemSearchDelegate {
     /// What the list shows now.
     private(set) var contents: LongListContents?
-    /// The rows' elements, in order. Each stays with its row while other rows come and go, so VoiceOver keeps its place.
+    /// The rows' elements, in order. Each stays with its row while others come and go, so VoiceOver keeps its place.
     private(set) var elements: [LongListElement] = []
     /// The row the keyboard is on, or was on last.
-    private var keyboardIndex: Int?
+    private(set) var keyboardIndex: Int?
     /// The request whose row has been brought into view.
     private var shownRequest: Int?
 
@@ -193,45 +221,36 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     /// Shows `contents` from now on.
     func show(_ contents: LongListContents) {
-        let previous = self.contents
+        let previous = self.contents?.ids ?? []
         self.contents = contents
-        if previous?.ids != contents.ids {
-            renewElements(from: previous?.ids ?? [])
-        }
-        if previous?.landingRequest != contents.landingRequest { shownRequest = nil }
+        if previous != contents.ids { renewElements(from: previous) }
         giveElementsToScrollView()
         needsLayout = true
     }
 
-    /// Makes the elements of the rows that are new, and keeps those of the rows that were there, whose identities were
-    /// `previous`. The keyboard stays with its row, or, once that has gone, at its place.
+    /// Makes elements for the rows that are new, and keeps those of the rows that were listed, whose identities were
+    /// `previous`. The keyboard stays on its row, or at its place in the list once that row has gone.
     private func renewElements(from previous: [AnyHashable]) {
         let ids = contents?.ids ?? []
-        let keyboardID = keyboardIndex.flatMap { previous.indices.contains($0) ? previous[$0] : nil }
         var kept = Dictionary(zip(previous, elements)) { first, _ in first }
         elements = ids.enumerated().map { index, id in
-            let element = kept.removeValue(forKey: id) ?? LongListElement(list: self)
+            let element = kept.removeValue(forKey: id) ?? LongListElement(.row, in: self)
             element.index = index
             return element
         }
-        // What is left stands for no row any longer.
+        // The elements left over stand for no row any more.
         for element in kept.values { element.index = nil }
-        keyboardIndex = keyboardIndex.flatMap { place in
-            ids.isEmpty ? nil : keyboardID.flatMap(ids.firstIndex(of:)) ?? min(place, ids.count - 1)
+        if let place = keyboardIndex {
+            let stillThere = previous.indices.contains(place) ? ids.firstIndex(of: previous[place]) : nil
+            keyboardIndex = ids.isEmpty ? nil : stillThere ?? min(place, ids.count - 1)
         }
         if window != nil { NSAccessibility.post(element: accessibilityContainer, notification: .layoutChanged) }
     }
 
-    /// What VoiceOver finds in the row at `index`; nil once there is no such row.
-    func description(ofRow index: Int?) -> LongListRow? {
+    /// What the row at `index` says and does; nil when there is no such row.
+    func row(at index: Int?) -> LongListRow? {
         guard let contents, let index, contents.ids.indices.contains(index) else { return nil }
         return contents.describe(index)
-    }
-
-    /// Whether the row at `index` is the one VoiceOver is to land on.
-    func isLandingRow(_ index: Int?) -> Bool {
-        guard let contents, let index, contents.ids.indices.contains(index) else { return false }
-        return contents.ids[index] == contents.landingRow
     }
 
     // MARK: Places
@@ -248,7 +267,7 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         return window.convertToScreen(convert(frame(ofRow: index), to: nil))
     }
 
-    /// Scrolls just far enough to show the row at `index`; to the middle of the list with `centered`.
+    /// Scrolls just far enough to show the row at `index`, or, when `centered`, to the middle of the list.
     func scrollToRow(_ index: Int?, centered: Bool = false) {
         guard let index, elements.indices.contains(index) else { return }
         var place = frame(ofRow: index)
@@ -263,23 +282,24 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         giveElementsToScrollView()
     }
 
-    /// Brings the row VoiceOver lands on into view once the rows have their places, once for each request.
+    /// Once the rows have their places, brings the row VoiceOver lands on into view, once for each request.
     override func layout() {
         super.layout()
         guard let contents, shownRequest != contents.landingRequest, window != nil, bounds.height > 0 else { return }
         shownRequest = contents.landingRequest
-        scrollToRow(contents.landingRow.flatMap(contents.ids.firstIndex(of:)), centered: true)
+        scrollToRow(contents.landingIndex, centered: true)
     }
 
     // MARK: Accessibility
 
-    /// What holds the elements for VoiceOver: the scroll view, or this view where there is none.
+    /// What holds the elements for VoiceOver: the scroll view, or this view when it is in none.
     var accessibilityContainer: NSView { enclosingScrollView ?? self }
 
-    /// Has the scroll view answer with the elements, after which comes its scroll bar, as in any scroll view.
+    /// Has the scroll view answer with the elements, and after them its scroll bar, as any scroll view does.
     private func giveElementsToScrollView() {
         guard let scrollView = enclosingScrollView, let contents else { return }
-        scrollView.setAccessibilityChildren(elements + [scrollView.verticalScroller].compactMap { $0 })
+        let bars: [Any] = scrollView.verticalScroller.map { [$0] } ?? []
+        scrollView.setAccessibilityChildren(elements + bars)
         scrollView.setAccessibilityChildrenInNavigationOrder(elements)
         scrollView.setAccessibilityContents(elements)
         scrollView.setAccessibilityCustomRotors([NSAccessibilityCustomRotor(label: contents.rotorName, itemSearchDelegate: self)])
@@ -288,19 +308,18 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     override func isAccessibilityElement() -> Bool { false }
     override func accessibilityChildren() -> [Any]? { elements }
 
-    /// The next row in the direction VoiceOver's rotor goes whose name holds what the listener typed, if anything.
+    /// The next row in the direction the rotor goes whose name holds what the listener has typed, if anything.
     func rotor(
         _ rotor: NSAccessibilityCustomRotor, resultFor parameters: NSAccessibilityCustomRotor.SearchParameters
     ) -> NSAccessibilityCustomRotor.ItemResult? {
         guard let contents else { return nil }
         let step = parameters.searchDirection == .next ? 1 : -1
-        let filter = parameters.filterString
-        let current = (parameters.currentItem?.targetElement as? LongListControl)?.row?.index
+        let current = (parameters.currentItem?.targetElement as? LongListElement)?.index
         var index = current.map { $0 + step } ?? (step > 0 ? 0 : elements.count - 1)
         while elements.indices.contains(index) {
             let label = contents.rotorLabel(index)
-            if filter.isEmpty || label.localizedStandardContains(filter) {
-                let result = NSAccessibilityCustomRotor.ItemResult(targetElement: elements[index].landingControl)
+            if parameters.filterString.isEmpty || label.localizedStandardContains(parameters.filterString) {
+                let result = NSAccessibilityCustomRotor.ItemResult(targetElement: elements[index].mainButton)
                 result.customLabel = label
                 return result
             }
@@ -313,17 +332,16 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     override var acceptsFirstResponder: Bool { !elements.isEmpty }
 
-    /// Takes the keyboard at the row VoiceOver lands on.
+    /// Takes the keyboard, at the row VoiceOver lands on.
     func takeKeyboard() {
-        keyboardIndex = contents.flatMap { contents in contents.landingRow.flatMap(contents.ids.firstIndex(of:)) }
-        window?.makeFirstResponder(self)
+        keyboardIndex = contents?.landingIndex
+        if window?.firstResponder === self { moveKeyboard(to: keyboardIndex ?? 0) } else { window?.makeFirstResponder(self) }
     }
 
     /// Begins at the row the keyboard was on last, else at the one VoiceOver lands on, else at the first in view.
     override func becomeFirstResponder() -> Bool {
-        let landing = contents.flatMap { contents in contents.landingRow.flatMap(contents.ids.firstIndex(of:)) }
         let firstInView = contents.map { Int((visibleRect.minY / max($0.rowHeight, 1)).rounded(.up)) }
-        moveKeyboard(to: keyboardIndex ?? landing ?? firstInView ?? 0)
+        moveKeyboard(to: keyboardIndex ?? contents?.landingIndex ?? firstInView ?? 0)
         return true
     }
 
@@ -332,157 +350,209 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         return true
     }
 
-    /// Moves the keyboard to the row at `index`, or as far as the list goes, and VoiceOver with it, whose cursor follows
-    /// the keyboard's focus.
+    /// Moves the keyboard to the row at `index`, or as far as the list goes. VoiceOver's cursor follows the keyboard.
     private func moveKeyboard(to index: Int) {
         guard let contents, !elements.isEmpty else { return }
         let index = min(max(index, 0), elements.count - 1)
         keyboardIndex = index
         scrollToRow(index)
         contents.keyboardMoved(contents.ids[index])
-        NSAccessibility.post(element: elements[index].landingControl, notification: .focusedUIElementChanged)
+        NSAccessibility.post(element: elements[index].mainButton, notification: .focusedUIElementChanged)
     }
 
     override func keyDown(with event: NSEvent) {
-        guard let index = keyboardIndex, let contents, elements.indices.contains(index),
+        guard let contents, let index = keyboardIndex,
               event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return super.keyDown(with: event) }
-        let rowsInView = max(1, Int(visibleRect.height / max(contents.rowHeight, 1)) - 1)
+        let page = max(1, Int(visibleRect.height / max(contents.rowHeight, 1)) - 1)
         switch event.specialKey {
         case .upArrow?: moveKeyboard(to: index - 1)
         case .downArrow?: moveKeyboard(to: index + 1)
-        case .pageUp?: moveKeyboard(to: index - rowsInView)
-        case .pageDown?: moveKeyboard(to: index + rowsInView)
+        case .pageUp?: moveKeyboard(to: index - page)
+        case .pageDown?: moveKeyboard(to: index + page)
         case .home?: moveKeyboard(to: 0)
         case .end?: moveKeyboard(to: elements.count - 1)
-        case .carriageReturn?, .enter?: press(event)
-        default: event.charactersIgnoringModifiers == " " ? press(event) : super.keyDown(with: event)
+        case .carriageReturn?, .enter?: pressRow(with: event)
+        default: event.charactersIgnoringModifiers == " " ? pressRow(with: event) : super.keyDown(with: event)
         }
     }
 
     /// Presses the row the keyboard is on. A key held down presses it once.
-    private func press(_ event: NSEvent) {
-        if !event.isARepeat { description(ofRow: keyboardIndex)?.actions.first?.perform() }
-    }
-
-    /// What has the keyboard's focus in the list, for VoiceOver to follow.
-    nonisolated override var accessibilityFocusedUIElement: Any? {
-        onMain {
-            guard window?.firstResponder === self, let keyboardIndex, elements.indices.contains(keyboardIndex) else { return nil }
-            return elements[keyboardIndex].landingControl
-        }
+    private func pressRow(with event: NSEvent) {
+        if !event.isARepeat { row(at: keyboardIndex)?.actions.first?.perform() }
     }
 
     /// Whether the keyboard is on the row at `index`.
     func hasKeyboard(atRow index: Int?) -> Bool {
         index != nil && index == keyboardIndex && window?.firstResponder === self
     }
+
+    /// The element of the row the keyboard is on, while the list has the keyboard.
+    private var keyboardElement: LongListElement? {
+        guard let keyboardIndex, elements.indices.contains(keyboardIndex), hasKeyboard(atRow: keyboardIndex) else { return nil }
+        return elements[keyboardIndex].mainButton
+    }
+
+    /// That element, for VoiceOver to follow. AppKit asks on the main thread, but doesn't declare it.
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        MainActor.assumeIsolated { MainThreadBound(value: keyboardElement) }.value
+    }
 }
 
 // MARK: - The Elements
 
-/// Reads an answer for AppKit, which asks an accessibility element only on the main thread but doesn't declare it.
-private nonisolated func onMain<Answer>(_ read: @MainActor () -> Answer) -> Answer {
-    MainActor.assumeIsolated { MainThreadBound(value: read()) }.value
-}
-
-/// An element of a `LongList`: a row, or a button in one.
+/// A row of a `LongList` as VoiceOver finds it, or a button in one. It asks the list for its words each time, so nothing is
+/// made for the rows that VoiceOver never reads.
 @MainActor
-class LongListControl: NSAccessibilityElement, NSAccessibilityElementProtocol {
-    /// The row the element is, or is in.
-    var row: LongListElement? { nil }
-    /// The element's name, what pressing it does in words, and whether it carries the mark that VoiceOver lands on.
-    var words: (label: String, hint: String?)? { nil }
-    var isLandingControl: Bool { false }
-    /// Where the element is on the screen.
-    var place: NSRect { row?.list?.screenFrame(ofRow: row?.index) ?? .zero }
-    /// What pressing the element does; nil when it can't be pressed.
-    var press: (() -> Void)? { nil }
-
-    /// Brings the element's row into view, as VoiceOver lands on it.
-    func scrollIntoView() { row?.list?.scrollToRow(row?.index) }
-
-    nonisolated override func isAccessibilityElement() -> Bool { true }
-    nonisolated override func isAccessibilityEnabled() -> Bool { true }
-    nonisolated override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    nonisolated override func accessibilityWindow() -> Any? { onMain { row?.list?.window } }
-    nonisolated override func accessibilityTopLevelUIElement() -> Any? { accessibilityWindow() }
-    nonisolated override func accessibilityFrame() -> NSRect { onMain { place } }
-    nonisolated override func accessibilityLabel() -> String? { onMain { words?.label } }
-    nonisolated override func accessibilityHelp() -> String? { onMain { words?.hint } }
-
-    /// The mark `VoiceOverLanding` finds the element by.
-    nonisolated override func accessibilityIdentifier() -> String {
-        onMain { isLandingControl } ? voiceOverFocusID : ""
+final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProtocol {
+    /// What an element stands for.
+    enum Part: Equatable {
+        /// The whole row: a button, or a group in a list whose rows hold several.
+        case row
+        /// The row's own button in such a group.
+        case ownButton
+        /// The button beside it with this number, from 0.
+        case sideButton(Int)
     }
 
-    /// Presses the element once VoiceOver has its answer, since that may close the list.
-    nonisolated override func accessibilityPerformPress() -> Bool {
-        onMain {
-            guard press != nil else { return false }
-            DispatchQueue.main.async { [weak self] in self?.press?() }
-            return true
-        }
-    }
-}
+    /// How wide a button beside the row's own is drawn.
+    static let sideButtonWidth: CGFloat = 32
 
-/// A row of a `LongList` as VoiceOver finds it, whether it is drawn or not: a button, or, with buttons beside its own, a
-/// group of them all. It asks the list for its words each time, so nothing is made for the rows VoiceOver never reads.
-final class LongListElement: LongListControl {
     /// The list's view.
-    private(set) weak var list: LongListElementsView?
-    /// The row's place in the list; nil once it has left it.
-    fileprivate(set) var index: Int?
-    /// The buttons of a row with buttons beside its own, made when VoiceOver first asks for them.
-    private var buttons: [LongListButton] = []
+    private weak var list: LongListElementsView?
+    /// What the element stands for.
+    let part: Part
+    /// The row's place in the list; nil once the row has gone.
+    fileprivate(set) var index: Int? { didSet { for button in madeButtons { button.index = index } } }
+    /// The group a button is in.
+    private weak var group: LongListElement?
+    /// A group's buttons, made when they are first asked for.
+    private var madeButtons: [LongListElement] = []
 
-    fileprivate init(list: LongListElementsView) {
+    fileprivate init(_ part: Part, in list: LongListElementsView?, group: LongListElement? = nil) {
+        self.part = part
         self.list = list
+        self.group = group
+        index = group?.index
         super.init()
     }
 
-    /// What VoiceOver finds in the row now.
-    var contents: LongListRow? { list?.description(ofRow: index) }
-    /// Whether the row holds buttons beside its own.
-    private var isGroup: Bool { contents?.sideButtons.isEmpty == false }
-    /// The element VoiceOver lands on in the row: its own button.
-    var landingControl: LongListControl { controls.first ?? self }
-    /// The row's own button and those beside it, in that order; none when the row is itself the button.
-    private var controls: [LongListButton] {
-        let count = contents.map { $0.sideButtons.isEmpty ? 0 : $0.sideButtons.count + 1 } ?? 0
-        if buttons.count != count { buttons = (0..<count).map { LongListButton(in: self, at: $0) } }
-        return buttons
+    // MARK: What It Stands For
+
+    /// What the element's row says and does now.
+    private var row: LongListRow? { list?.row(at: index) }
+    /// Whether the element is a row that holds several buttons.
+    private var isGroup: Bool { part == .row && sideButtonCount > 0 }
+    private var sideButtonCount: Int { list?.contents?.sideButtonCount ?? 0 }
+    /// Whether the element is what a press of the row presses, where VoiceOver lands and the keyboard is.
+    private var isMainButton: Bool { part == .ownButton || (part == .row && !isGroup) }
+
+    /// A group's buttons: the row's own, then those beside it.
+    private var buttons: [LongListElement] {
+        guard isGroup else { return [] }
+        if madeButtons.count != sideButtonCount + 1 {
+            let parts = [Part.ownButton] + (0..<sideButtonCount).map(Part.sideButton)
+            madeButtons = parts.map { LongListElement($0, in: list, group: self) }
+        }
+        return madeButtons
     }
 
-    override var row: LongListElement? { self }
-    override var words: (label: String, hint: String?)? { contents.map { ($0.label, isGroup ? nil : $0.hint) } }
-    override var isLandingControl: Bool { !isGroup && list?.isLandingRow(index) == true }
-    override var press: (() -> Void)? { isGroup ? nil : contents?.actions.first?.perform }
+    /// The row's own button: the row itself, unless it is a group.
+    var mainButton: LongListElement { buttons.first ?? self }
 
-    nonisolated override func accessibilityParent() -> Any? { onMain { list?.accessibilityContainer } }
-    nonisolated override func accessibilityRole() -> NSAccessibility.Role? { onMain { isGroup } ? .group : .button }
-    nonisolated override func accessibilityChildren() -> [Any]? { onMain { controls } }
-    nonisolated override func isAccessibilitySelected() -> Bool { onMain { contents?.isSelected ?? false } }
-    nonisolated override func isAccessibilityFocused() -> Bool { onMain { list?.hasKeyboard(atRow: index) ?? false } }
+    /// The button beside the row's own that the element is, if it is one.
+    private var sideButton: LongListRow.SideButton? {
+        guard case .sideButton(let number) = part, let all = row?.sideButtons, all.indices.contains(number) else { return nil }
+        return all[number]
+    }
+
+    /// What VoiceOver offers as actions on the element, and in its menu: the row's commands, but for a button beside its own.
+    private var actions: [VoiceOverAction] { isGroup || isMainButton ? row?.actions ?? [] : [] }
+
+    /// What pressing the element does; nil for a group, and once the row has gone.
+    private var press: (() -> Void)? {
+        isMainButton ? row?.actions.first?.perform : sideButton?.perform
+    }
+
+    /// Where the element is on the screen.
+    private var place: NSRect {
+        var place = list?.screenFrame(ofRow: index) ?? .zero
+        let width = Self.sideButtonWidth
+        switch part {
+        case .row: break
+        case .ownButton: place.size.width -= CGFloat(sideButtonCount) * width
+        case .sideButton(let number):
+            place.origin.x = place.maxX - CGFloat(sideButtonCount - number) * width
+            place.size.width = width
+        }
+        return place
+    }
+
+    // MARK: What VoiceOver Asks
+
+    /// Reads an answer for AppKit, which asks an element on the main thread only, but doesn't declare it.
+    private nonisolated func answer<Answer>(_ read: @MainActor (LongListElement) -> Answer) -> Answer {
+        let element = MainThreadBound(value: self)
+        return MainActor.assumeIsolated { MainThreadBound(value: read(element.value)) }.value
+    }
+
+    nonisolated override func isAccessibilityElement() -> Bool { true }
+    nonisolated override func isAccessibilityEnabled() -> Bool { true }
+    nonisolated override func accessibilityParent() -> Any? { answer { $0.group ?? $0.list?.accessibilityContainer } }
+    nonisolated override func accessibilityWindow() -> Any? { answer { $0.list?.window } }
+    nonisolated override func accessibilityTopLevelUIElement() -> Any? { answer { $0.list?.window } }
+    nonisolated override func accessibilityChildren() -> [Any]? { answer { $0.buttons } }
+    nonisolated override func accessibilityRole() -> NSAccessibility.Role? { answer { $0.isGroup ? .group : .button } }
+    nonisolated override func accessibilityLabel() -> String? { answer { $0.sideButton?.label ?? $0.row?.label } }
+    nonisolated override func accessibilityHelp() -> String? { answer { $0.isMainButton ? $0.row?.hint : $0.sideButton?.help } }
+    nonisolated override func accessibilityFrame() -> NSRect { answer { $0.place } }
+    nonisolated override func isAccessibilitySelected() -> Bool { answer { $0.isMainButton && $0.row?.isSelected == true } }
+    nonisolated override func isAccessibilityFocused() -> Bool { answer { $0.isMainButton && $0.list?.hasKeyboard(atRow: $0.index) == true } }
+
+    /// The mark `VoiceOverLanding` finds its target by.
+    nonisolated override func accessibilityIdentifier() -> String {
+        answer { $0.isMainButton && $0.index != nil && $0.index == $0.list?.contents?.landingIndex ? voiceOverFocusID : "" }
+    }
 
     nonisolated override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        onMain {
-            contents?.actions.map { action in NSAccessibilityCustomAction(name: action.name) { action.perform(); return true } }
+        answer { element in
+            guard let name = element.list?.contents?.actionName else { return nil }
+            return element.actions.map { action in
+                NSAccessibilityCustomAction(name: name(action)) { action.perform(); return true }
+            }
         }
     }
 
-    /// Opens the row's context menu where the row is, once VoiceOver has its answer: the menu waits for a choice.
-    nonisolated override func accessibilityPerformShowMenu() -> Bool {
-        onMain {
-            guard contents?.actions.isEmpty == false else { return false }
-            DispatchQueue.main.async { [weak self] in self?.openMenu() }
+    /// Only what does something is offered: a group has no press, and a button beside the row's own no menu.
+    nonisolated override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(accessibilityPerformPress): answer { $0.press != nil }
+        case #selector(accessibilityPerformShowMenu): answer { !$0.actions.isEmpty }
+        default: super.isAccessibilitySelectorAllowed(selector)
+        }
+    }
+
+    /// Presses the element once VoiceOver has its answer, since a press may close the list.
+    nonisolated override func accessibilityPerformPress() -> Bool {
+        answer { element in
+            guard element.press != nil else { return false }
+            DispatchQueue.main.async { [weak element] in element?.press?() }
             return true
         }
     }
 
-    /// Opens the row's context menu.
+    /// Opens the row's context menu once VoiceOver has its answer, since the menu waits for a choice.
+    nonisolated override func accessibilityPerformShowMenu() -> Bool {
+        answer { element in
+            guard !element.actions.isEmpty else { return false }
+            DispatchQueue.main.async { [weak element] in element?.openMenu() }
+            return true
+        }
+    }
+
+    /// Opens the row's context menu at the row.
     private func openMenu() {
-        guard let list, let window = list.window, let actions = contents?.actions else { return }
-        scrollIntoView()
+        guard let list, let window = list.window else { return }
+        list.scrollToRow(index)
         let menu = NSMenu()
         for action in actions { menu.addItem(LongListMenuChoice(action).item) }
         let place = window.convertFromScreen(place)
@@ -490,59 +560,10 @@ final class LongListElement: LongListControl {
     }
 }
 
-/// A button in a row that has several: the row's own, at 0, or one beside it.
-final class LongListButton: LongListControl {
-    /// The row, which holds this button.
-    private weak var owner: LongListElement?
-    /// The button's number in the row.
-    private let number: Int
-
-    fileprivate init(in owner: LongListElement, at number: Int) {
-        self.owner = owner
-        self.number = number
-        super.init()
-    }
-
-    /// The button beside the row's own that this is; nil for the row's own.
-    private var sideButton: LongListRow.SideButton? {
-        guard number > 0, let buttons = owner?.contents?.sideButtons, buttons.indices.contains(number - 1) else { return nil }
-        return buttons[number - 1]
-    }
-
-    override var row: LongListElement? { owner }
-    override var isLandingControl: Bool { number == 0 && owner?.list?.isLandingRow(owner?.index) == true }
-    override var press: (() -> Void)? { number == 0 ? owner?.contents?.actions.first?.perform : sideButton?.perform }
-    override var words: (label: String, hint: String?)? {
-        number == 0 ? owner?.contents.map { ($0.label, $0.hint) } : sideButton.map { ($0.label, nil) }
-    }
-
-    /// The buttons beside the row's own are drawn at its end, each about as wide as the row is high.
-    override var place: NSRect {
-        var place = super.place
-        let beside = CGFloat(owner?.contents?.sideButtons.count ?? 0)
-        let width = min(place.height, 32)
-        if number == 0 {
-            place.size.width -= beside * width
-        } else {
-            place.origin.x = place.maxX - (beside - CGFloat(number) + 1) * width
-            place.size.width = width
-        }
-        return place
-    }
-
-    nonisolated override func accessibilityParent() -> Any? { onMain { owner } }
-    nonisolated override func isAccessibilityFocused() -> Bool {
-        onMain { number == 0 && owner?.isAccessibilityFocused() == true }
-    }
-    nonisolated override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        onMain { number == 0 ? owner?.accessibilityCustomActions() : nil }
-    }
-}
-
-/// What an item of a row's context menu does; the item keeps it.
+/// What an item of a row's context menu does. The item keeps it.
 @MainActor
 private final class LongListMenuChoice: NSObject {
-    /// One of the row's actions.
+    /// The row's action.
     private let action: VoiceOverAction
 
     init(_ action: VoiceOverAction) { self.action = action }
