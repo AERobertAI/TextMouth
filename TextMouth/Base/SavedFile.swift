@@ -63,9 +63,9 @@ package enum SavedFile {
     /// Puts the open file, and every file handed to its drive before, on the
     /// disk ahead of anything written later.
     private static func flush(_ descriptor: Int32) throws {
-        // fsync(2) alone leaves the drive free to write the rename first. A
-        // file system other than APFS or HFS+ has no barrier: emptying the
-        // drive's cache does as well there, and takes longer.
+        // fsync(2) alone leaves the drive free to write the rename first. FAT,
+        // ExFAT, HFS+, and APFS have a barrier. Where there is none, emptying
+        // the drive's cache does as well, and takes longer.
         if fcntl(descriptor, F_BARRIERFSYNC) == 0 || fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0 { return }
         throw lastError()
     }
