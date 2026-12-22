@@ -110,4 +110,4 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - A Roman numeral alone, up to 399, counts only when the book's names also hold the numeral before or after it (`genericNames(in:language:)` judges the whole list), so a glossary's "C" and a chapter called "Liv" are names.
 - Names, which stay: a number in words alone, an ordinal, a year, a date or time ("12/5", "10:30"), a label alone, and a number in words after a word that only says "number" ("No One").
 - The label words are English's always, the book's own language's among German, Spanish, French, Italian, Dutch, and Portuguese (`Words.byLanguage`, with three-letter codes mapped by `languageCode(of:)`), and the interface's (`DAISYAudioWording.untitledSection`).
-- What is heard is read more loosely (`isNumberOnly(heard:)`): labels, numbers, and joining words in any order, since a narrator reading "3" says "three".
+- What is heard is read more loosely (`isNumberOnly(_:words:heard:)`): labels, numbers, and joining words in any order, since a narrator reading "3" says "three".
