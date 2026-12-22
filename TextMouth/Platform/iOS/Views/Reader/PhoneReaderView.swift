@@ -654,6 +654,7 @@ struct PhoneReaderView: View {
                 sheet: shown,
                 reader: reader,
                 noteJumped: { [model] in model.noteJumped() },
+                playBook: { [model] in model.playScreenBookUnlessUnderWay(ifItIs: reader) },
                 library: session.library,
                 pauseBookForPreview: { [session] in session.pauseBookForPreview() },
                 beginHold: { [session] name in session.beginHold(name) }

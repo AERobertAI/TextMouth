@@ -121,6 +121,13 @@ final class PhoneImportCopier: ObservableObject {
         library.importProgress.isBookPlaying = { [weak session = model.session] in
             session?.isAnyBookPlaying == true
         }
+        // What imports have to tell waits while a recording runs, as it does
+        // while a book plays (`PhoneSession`), and comes as the last ends.
+        PhoneAudioSession.shared.$recordingHolds
+            .dropFirst()
+            .filter { $0 == 0 }
+            .sink { [weak library = library] _ in library?.bringWhatWaitsOnceClosed() }
+            .store(in: &subscriptions)
         // The library's own values, delivered on the main queue, a turn
         // after each change, as the team's rule asks.
         library.$isImporting

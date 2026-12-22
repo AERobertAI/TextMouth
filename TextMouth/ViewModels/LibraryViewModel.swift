@@ -954,16 +954,22 @@ final class LibraryViewModel: ObservableObject {
     // MARK: - What Imports Have Left to Tell
 
     /// Whether what imports have to tell must wait: for what they told before
-    /// to be said, for the listener to come back to TextMouth, or for the
-    /// question or the alert where they are to be gone. As one comes up or
-    /// goes VoiceOver moves, which cuts off words, and words would cut off
-    /// what it reads there.
+    /// to be said, for the listener to come back to TextMouth, for the book
+    /// playing to stop, or for the question or the alert where they are to be
+    /// gone. As one comes up or goes VoiceOver moves, which cuts off words,
+    /// and words would cut off what it reads there.
     private var wordsWait: Bool {
         sayingImport != nil || importsAreCovered
     }
 
     /// Check this again before each post, including after another result.
+    ///
+    /// Nothing is said over a book or a recording on the iPhone (B99), and
+    /// what came up then was dropped: a listener who had locked the phone with
+    /// a book playing, and came back to it, never heard that the naming of a
+    /// talking book's chapters had stopped (FU52). It waits for the pause.
     private var importsAreCovered: Bool {
+        guard !importResults.audioIsBusy else { return true }
         switch listenerPlace() {
         case .away: return true
         case .library: return isImportAsking || isAlertUp

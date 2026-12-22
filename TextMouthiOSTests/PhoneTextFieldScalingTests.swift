@@ -241,7 +241,7 @@ final class PhoneTextFieldScalingTests: XCTestCase {
     func testTheSleepTimerSheetsFieldGrowsWithTheTextSize() throws {
         let reader = makeReader()
         try assertEveryInputGrows("The Sleep Timer sheet", expected: 1) {
-            PhoneSleepTimerSheet(reader: reader, farewell: PhoneSheetFarewell())
+            PhoneSleepTimerSheet(reader: reader, farewell: PhoneSheetFarewell(), playBook: {})
         }
     }
 

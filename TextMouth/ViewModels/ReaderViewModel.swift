@@ -333,6 +333,10 @@ final class ReaderViewModel: ObservableObject {
     /// the request to play it: a later move from this reader cancels it
     /// within that span, as the last move wins (`cancelPendingMoves()`).
     var askedMove: AskedMove?
+    /// Whether the book has been started in this reader. Its first start is
+    /// the listener's choice of this book over any other (`claimPlayback()`),
+    /// unless a finished book went on to it (`claimAutoplayRequest()`).
+    var hasBeenStarted = false
     /// The sleep timer's expiry count as a move that carries a timer was
     /// announced (`SleepTimerService.expiryCount`), nil for a move that carries
     /// none: the ask drops the move if the timer ran out since.
@@ -2538,6 +2542,11 @@ final class ReaderViewModel: ObservableObject {
         nextEpisodeWait = nil
         // Nor does it look any further for a Search Library match that moved.
         cancelLibraryJumpSearch()
+        // Nor does the book play, when it is next opened, for a sleep timer
+        // set while it loaded here (B148). First, while the request is held:
+        // let go, one too old to be found could be held again by a later
+        // opening's download, and claimed.
+        withdrawPlayForSleepTimer()
         // A download the reader waits for is stopped, and the book's state
         // found afterwards recorded for the library list (FR02).
         endCloudWorkForClose()

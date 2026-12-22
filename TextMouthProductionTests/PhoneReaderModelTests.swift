@@ -376,7 +376,20 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted, [], "The caller says the words, once")
 
         XCTAssertNil(model.restartSleepTimerAfterShake(at: ended.advanced(by: .seconds(31))), "A running timer was restarted by a shake")
-        model.playScreenBookUnlessUnderWay()
+        model.playBookAfterShake()
+        XCTAssertEqual(plays, 1)
+    }
+
+    /// The Sleep Timer sheet's play, which comes once its words have been
+    /// said, starts the book the sheet was over and no other: another book may
+    /// have taken the screen by then (B148).
+    func testTheSleepTimerSheetsPlayStartsOnlyTheBookItWasOver() {
+        let (_, left) = makeModel()
+        let (model, reader) = makeModel()
+
+        model.playScreenBookUnlessUnderWay(ifItIs: left)
+        XCTAssertEqual(plays, 0)
+        model.playScreenBookUnlessUnderWay(ifItIs: reader)
         XCTAssertEqual(plays, 1)
     }
 

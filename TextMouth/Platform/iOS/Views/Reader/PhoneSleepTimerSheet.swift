@@ -17,6 +17,8 @@ struct PhoneSleepTimerSheet: View {
     let reader: ReaderViewModel
     /// What the sheet leaves to say, and to start, once it has closed.
     let farewell: PhoneSheetFarewell
+    /// Plays the reader's book, once it has loaded, unless it plays already.
+    let playBook: @MainActor () -> Void
 
     /// Whether a timer runs, republished only when that changes.
     @State private var isActive: Bool
@@ -31,10 +33,12 @@ struct PhoneSleepTimerSheet: View {
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
 
-    /// A sheet over `reader`, farewell words kept in `farewell`.
-    init(reader: ReaderViewModel, farewell: PhoneSheetFarewell) {
+    /// A sheet over `reader`, farewell words kept in `farewell`, whose timers
+    /// start the book by `playBook`.
+    init(reader: ReaderViewModel, farewell: PhoneSheetFarewell, playBook: @escaping @MainActor () -> Void) {
         self.reader = reader
         self.farewell = farewell
+        self.playBook = playBook
         _isActive = State(initialValue: reader.sleepTimerService.isActive)
         let minutes = PhoneSleepTimerModel.openingCustomMinutes(lastUsed: reader.sleepTimerService.lastUsedDuration)
         _customText = State(initialValue: String(minutes))
@@ -182,13 +186,12 @@ struct PhoneSleepTimerSheet: View {
             reader.startSleepTimer(duration: duration, startPlaybackIfNeeded: false)
         }
         let words = [PhoneSleepTimerModel.setAnnouncement(duration)] + said.map(\.message)
-        let startBook: @MainActor () -> Void = { [reader] in reader.playUnlessUnderWay() }
         if closesAfterSetting {
             farewell.keep(words)
-            farewell.keepStartingTheBook(startBook)
+            farewell.keepStartingTheBook(playBook)
             dismiss()
         } else {
-            PhoneSheetFarewell.say(words, thenRun: startBook)
+            PhoneSheetFarewell.say(words, thenRun: playBook)
         }
     }
 
@@ -197,7 +200,10 @@ struct PhoneSleepTimerSheet: View {
     /// "Timer reset: 15:00 remaining."
     private func reset() {
         let said = VoiceOverAnnouncer.collectingAnnouncements {
-            reader.restartSleepTimer(startPlaybackIfNeeded: true)
+            // The play is the session's, which knows the book heard behind this
+            // one, and leaves the timer with it when this one doesn't play.
+            reader.restartSleepTimer(startPlaybackIfNeeded: false)
+            playBook()
         }
         let words = [SleepTimerView.resetAnnouncement(status: service.spokenStatus)] + said.map(\.message)
         if closesAfterSetting {
