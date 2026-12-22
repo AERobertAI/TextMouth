@@ -876,12 +876,13 @@ private struct PhoneUnlockOverlay: View {
                     onUnlock: { reader.submitUnlock($0) },
                     onCancel: { dismiss() }
                 )
+                // Behind the keyboard too: it comes a moment after the space made for it, and lets what is behind it through.
+                .background { Color(.systemBackground).ignoresSafeArea() }
+                // Before the escape, whose empty view would be a modal one as well.
+                .accessibilityAddTraits(.isModal)
                 // This modal panel sits over the reader without a separate
                 // presentation. Its Cancel goes back to the Library.
                 .phoneSheetEscape { dismiss() }
-                // Behind the keyboard too: it comes a moment after the space made for it, and lets what is behind it through.
-                .background { Color(.systemBackground).ignoresSafeArea() }
-                .accessibilityAddTraits(.isModal)
             }
         }
         // The same reader keeps the same watch; the next book's is a new one.
