@@ -413,6 +413,7 @@ final class LostPackageTests: XCTestCase {
             ("its audio is edited", { model.audioEditActivity.beginUse(of: $0) }, { model.audioEditActivity.endUse(of: $0) }),
             ("it is transcribed", { TranscribedBooks.shared.setTranscribing($0) }, { _ in TranscribedBooks.shared.setTranscribing(nil) }),
             ("its download is removed", { model.booksBeingFreed.begin($0) }, { model.booksBeingFreed.end($0) }),
+            ("its audio is converted", { model.oggConversion.begin(bookID: $0, title: "", tracks: 1) }, { model.oggConversion.end(bookID: $0) }),
             ("it downloads", { states.record(.downloading(progress), for: $0) }, { states.record(.local, for: $0) }),
         ]
         for use in uses {
