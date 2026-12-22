@@ -91,7 +91,7 @@ A missing baseline also calls for the joining stamp.
 ## Keys, registers, and merging
 <!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
-A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, and `feed/<id>/<field>`.
+A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, `feed/<id>/<field>`, and `feedSeen/<address>/<item>`.
 - A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
 - `source` (`SyncSourceValue`) holds the address and the reload hours (`WebSource.reloadHours`), nothing a server said of a copy.
   A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
@@ -103,6 +103,8 @@ A `SyncKey` is one register of the shared state, written as a line of text: `boo
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   A refresh's reading (title, items, fetch state) is no key, so a refresh records nothing.
   Downloads stay on each device, and a device lacking the feed makes its record from `address`, `subscribed`, and `folder`.
+- A folder, a feed, and the Reading List have `speechPlayback` and `audioPlayback` too, [a voice, speed, and pitch of their own](voices.md#a-places-own-voice-speed-and-pitch) (FR23).
+- `feedSeen` holds the digests of a feed's address and of an item a device has seen in it, never a title, so that no other device tells of it as new (FR99).
 - Left out: feed items and their places, the global feed settings, a folder's listening options, `Library.unreadableRows`, the manual order, playback times, and what a device keeps for itself.
 
 `SyncRegisters.merge` keeps each key's highest `SyncEntry`: a `byHand` entry (`HandEdits`) first, then the later stamp, then the values' text, so every device picks the same one.
