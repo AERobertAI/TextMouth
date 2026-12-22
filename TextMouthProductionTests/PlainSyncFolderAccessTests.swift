@@ -102,17 +102,18 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         } catch { XCTAssertEqual(error as? SyncProblem, .folderMissing) }
     }
 
-    /// The shared helper sweeps old half-made files and leaves recent ones and every other file.
+    /// The shared helper sweeps old half-made files and leaves every other file, and a recent half-made copy too, whose
+    /// content has the date of the old file it copies (FU87). No file can be given an old date of its making.
     func testSweepingPartialFiles() throws {
         let (access, folder) = try makeAccess()
-        let old = folder.appendingPathComponent(".partial-old")
-        let recent = folder.appendingPathComponent(".partial-recent")
+        let partial = folder.appendingPathComponent(".partial-copy")
         let kept = folder.appendingPathComponent("a.json")
-        for url in [old, recent, kept] { try Data("x".utf8).write(to: url) }
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -7_200)], ofItemAtPath: old.path)
-        access.sweepPartialFiles(in: folder, olderThan: 3_600)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: recent.path))
+        for url in [partial, kept] { try Data("x".utf8).write(to: url) }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -7_200)], ofItemAtPath: partial.path)
+        access.sweepPartialFiles(in: folder)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: partial.path))
+        access.sweepPartialFiles(in: folder, olderThan: 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
     }
 

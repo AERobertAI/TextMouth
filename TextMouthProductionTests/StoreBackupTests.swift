@@ -969,6 +969,14 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertTrue(Set(try everyName(in: bookFolder)).isSuperset(of: first.uploadNames + second.uploadNames))
     }
 
+    /// A backup clears the book's folder of what a crash left half-made there, once that is an hour old (FU87).
+    func testABackupSweepsTheBooksFolder() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-sweep")
+        let (backup, drive) = makeBackup(sandbox)
+        _ = try backup.back(up: makePackage(in: sandbox), bookID: bookID)
+        XCTAssertEqual(drive.sweptFolders, [SyncNames.id(bookID): 3_600])
+    }
+
     /// Uploaded once the drive says so, uploading while any file is, failed with its reason; evicted after.
     func testUploadStatesAndEviction() throws {
         let sandbox = try makeSandboxDirectory("store-backup-upload")

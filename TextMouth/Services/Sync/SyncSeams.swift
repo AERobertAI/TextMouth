@@ -50,6 +50,9 @@ extension SyncFolderAccess {
     /// An access that stages nothing has nothing to sweep.
     func sweepPartialFiles(in folder: URL, olderThan age: TimeInterval) {}
 
+    /// Removes the half-made files a crash left in `folder` an hour ago or longer: a later one may still be in the making.
+    func sweepPartialFiles(in folder: URL) { sweepPartialFiles(in: folder, olderThan: 3_600) }
+
     /// The default fetch: reads the file whole, then writes it. An access that can copy by streaming overrides this.
     func fetch(_ file: URL, to destination: URL, within limit: Duration) async throws {
         let data = try await read(file, within: limit)

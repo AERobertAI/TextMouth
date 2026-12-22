@@ -347,6 +347,8 @@ struct StoreBackup: Sendable {
             throw FilesAreAway()
         }
         let bookFolder = folder.bookFolder(bookID)
+        // Half-made blobs that a crash left beside the book's own are cleared (FU87).
+        folder.access.sweepPartialFiles(in: bookFolder)
         let present = Set(((try? folder.access.list(bookFolder)) ?? []).map(\.name))
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 

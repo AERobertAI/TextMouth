@@ -647,7 +647,7 @@ actor SyncEngine {
         }
         try await publishDevice(in: folder)
         // Half-made files a crash left beside this device's own are cleared.
-        folder.access.sweepPartialFiles(in: folder.deviceFolder(outbox.device.deviceID), olderThan: 3_600)
+        folder.access.sweepPartialFiles(in: folder.deviceFolder(outbox.device.deviceID))
         try appendSnapshotIfDue()
         var deviceFolder = folder.deviceFolder(outbox.device.deviceID)
         do {
