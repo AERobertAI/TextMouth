@@ -126,6 +126,12 @@ struct TextAnchorFinder: Sendable {
 
     // MARK: - The Rules' Numbers
 
+    /// How many characters of Chinese or Japanese count as one word in the
+    /// numbers below, since one says less than a word (`Quote.wordsInOne`).
+    /// Measured on three texts, two found every place whose words were still
+    /// there, as three does. But of 3,000 places whose paragraph was gone,
+    /// two put 1,152 on words that only look like theirs, and three 782.
+    static let charactersInAWord = 3
     /// How many words in a row, just after the place or just before it, a
     /// candidate spot must hold.
     static let seedWords = 4
@@ -216,7 +222,7 @@ struct TextAnchorFinder: Sendable {
         let expected = anchor.fraction * Double(words.totalLength)
         switch search(quote, expected: expected) {
         case .found(let spot):
-            return Result(place: landing(beforeWord: spot.word, quote), finding: .found(.savedWords(score: spot.score)))
+            return Result(place: landing(beforeWord: spot.word, quote), finding: .found(.savedWords(score: quote.points(spot.score))))
         case .guessed(let word, let guess):
             return Result(place: landing(beforeWord: word, quote), finding: .guessed(guess))
         case .notFound:
@@ -268,7 +274,7 @@ struct TextAnchorFinder: Sendable {
     func onlyBestSpot(for anchor: TextAnchor) -> (place: TextPlace, word: Int)? {
         let quote = Quote(anchor)
         let spots = candidateSpots(quote)
-        guard let best = spots.map(\.score).max(), best >= Self.minimumScore else { return nil }
+        guard let best = spots.map(\.score).max(), best >= quote.counted(Self.minimumScore) else { return nil }
         let top = spots.filter { $0.score == best }
         guard top.count == 1, let only = top.first, !quote.after.isEmpty, agrees(quote.after.prefix(1), at: only.word) else { return nil }
         return (landing(beforeWord: only.word, quote), only.word)
@@ -324,7 +330,7 @@ struct TextAnchorFinder: Sendable {
             return nil
         }
         let savedWordsScore = score(at: words.word(at: place(of: named)), quote)
-        return HeadingResult(heading: named, finding: .found(.savedWords(score: savedWordsScore)))
+        return HeadingResult(heading: named, finding: .found(.savedWords(score: quote.points(savedWordsScore))))
     }
 
     /// Whether `heading` opens the skipped heading's section, by `quote`, the
@@ -338,7 +344,7 @@ struct TextAnchorFinder: Sendable {
     private func opensItsSection(_ quote: Quote, at heading: Heading, skippedLabel: [UInt64]) -> Bool {
         let after = quote.after
         let labelWords = max(Self.leadingRun(of: skippedLabel, in: after), Self.leadingRun(of: FineWords.keys(in: heading.text), in: after))
-        guard after.count - labelWords >= Self.sectionProofWords,
+        guard after.count - labelWords >= quote.counted(Self.sectionProofWords),
               heading.chapterIndex >= 0, heading.chapterIndex < words.chapterCount
         else { return false }
         let start = words.word(at: place(of: heading))
@@ -359,7 +365,8 @@ struct TextAnchorFinder: Sendable {
     /// cut falls in may be partial: the first run between spaces of the
     /// quote before, and the last of the quote after, are left out unless
     /// a space bounds them, as the measured rule does (a whole word may go
-    /// with them; the rule doesn't know which). A place inside a word (as a
+    /// with them; the rule doesn't know which: `FineWords.startOfWholeWords(in:)`
+    /// and `endOfWholeWords(in:)`). A place inside a word (as a
     /// bookmark nudged clear of another can be) reads that whole word as
     /// the first word after it, its own, and remembers how far into it the
     /// place was: the measured rule read the word as two halves the book
@@ -373,6 +380,9 @@ struct TextAnchorFinder: Sendable {
         /// The key of the word the place stands inside, and how many UTF-16
         /// units into it the place is; nil for a place between words.
         var inside: (key: UInt64, offset: Int)?
+        /// How many of its words count as one of the rules' words: 1, but
+        /// `charactersInAWord` for a quote mostly in Chinese or Japanese.
+        let wordsInOne: Int
 
         /// Reads `anchor`'s quotes.
         init(_ anchor: TextAnchor) {
@@ -381,16 +391,10 @@ struct TextAnchorFinder: Sendable {
             let units = Array(joined.utf16)
             // Words of the first run between spaces end before this, when
             // the quote before may have cut into it.
-            var cutBefore = 0
-            if boundary > 0, let first = units.first, !FineWords.isSpace(first) {
-                cutBefore = units.firstIndex(where: FineWords.isSpace) ?? units.count
-            }
+            let cutBefore = boundary > 0 ? FineWords.startOfWholeWords(in: units) : 0
             // Words of the last run between spaces end after this, when the
             // quote after may have cut into it.
-            var cutAfter = units.count
-            if boundary < units.count, let last = units.last, !FineWords.isSpace(last) {
-                cutAfter = units.lastIndex(where: FineWords.isSpace).map { $0 + 1 } ?? 0
-            }
+            let cutAfter = boundary < units.count ? FineWords.endOfWholeWords(in: units) : units.count
             var before: [UInt64] = []
             var after: [UInt64] = []
             var inside: (key: UInt64, offset: Int)?
@@ -405,10 +409,21 @@ struct TextAnchorFinder: Sendable {
             self.before = Array(before.suffix(TextAnchorFinder.maximumQuoteWords))
             self.after = Array(after.prefix(TextAnchorFinder.maximumQuoteWords))
             self.inside = inside
+            let characters = joined.unicodeScalars.filter { FineWords.kind(of: $0) == .character }.count
+            wordsInOne = 2 * characters > before.count + after.count ? TextAnchorFinder.charactersInAWord : 1
         }
 
         /// The words before the place and after it, as one run.
         var words: [UInt64] { before + after }
+
+        /// `number`, one of the rules' numbers of words or of points for
+        /// words, counted in this quote's words.
+        func counted(_ number: Int) -> Int { number * wordsInOne }
+
+        /// `score`, the points this quote's words made, as the rules' words
+        /// would have made them: what a caller compares
+        /// (`PlaceRelocator.strongScore`).
+        func points(_ score: Int) -> Int { score / wordsInOne }
     }
 
     /// A spot the saved words point to: the word the place stands before
@@ -436,9 +451,13 @@ struct TextAnchorFinder: Sendable {
     /// book), where a copy the book prints twice can stand while the
     /// place's own copy was edited.
     private func search(_ quote: Quote, expected: Double) -> Search {
-        let first = choose(among: candidateSpots(quote), minimum: Self.minimumScore, localMinimum: Self.minimumScore, expected: expected).search
+        let minimum = quote.counted(Self.minimumScore)
+        let first = choose(among: candidateSpots(quote), minimum: minimum, localMinimum: minimum, expected: expected).search
         if case .found(let spot) = first, isNear(spot.word, expected) { return first }
-        let tolerant = choose(among: tolerantSpots(quote), minimum: Self.tolerantMinimumScore, localMinimum: Self.tolerantLocalScore, expected: expected)
+        let tolerant = choose(
+            among: tolerantSpots(quote), minimum: quote.counted(Self.tolerantMinimumScore),
+            localMinimum: quote.counted(Self.tolerantLocalScore), expected: expected
+        )
         switch first {
         case .found:
             // The words were found far from where the place was: a spot near
@@ -456,7 +475,7 @@ struct TextAnchorFinder: Sendable {
     /// where the last `seedWords` words before it end, each with its score,
     /// in the book's order.
     private func candidateSpots(_ quote: Quote) -> [Spot] {
-        let seed = Self.seedWords
+        let seed = quote.counted(Self.seedWords)
         var scores: [Int: Int] = [:]
         if quote.after.count >= seed, let starts = positions[quote.after[0]] {
             for start in starts where agrees(quote.after.prefix(seed), at: start) {
@@ -478,7 +497,8 @@ struct TextAnchorFinder: Sendable {
     private func tolerantSpots(_ quote: Quote) -> [Spot] {
         let quoteWords = quote.words
         let placeIndex = quote.before.count
-        let seed = Self.tolerantSeedWords
+        let seed = quote.counted(Self.tolerantSeedWords)
+        let margin = quote.counted(Self.tolerantMargin)
         guard quoteWords.count >= seed else { return [] }
         // Where the place would be, by each run of the quote's words found
         // in the book.
@@ -495,10 +515,10 @@ struct TextAnchorFinder: Sendable {
         var stretchesSeen = Set<Int>()
         var table: [Int32] = []
         for estimate in estimates.sortedStably() {
-            let low = max(0, estimate - placeIndex - Self.tolerantMargin)
-            let high = min(words.count, estimate + (quoteWords.count - placeIndex) + Self.tolerantMargin)
-            guard low < high, stretchesSeen.insert(low / 4).inserted else { continue }
-            if let spot = alignment(of: quoteWords, placeIndex: placeIndex, with: low..<high, table: &table) {
+            let low = max(0, estimate - placeIndex - margin)
+            let high = min(words.count, estimate + (quoteWords.count - placeIndex) + margin)
+            guard low < high, stretchesSeen.insert(low / quote.counted(4)).inserted else { continue }
+            if let spot = alignment(of: quote, with: low..<high, table: &table) {
                 best[spot.word] = max(best[spot.word] ?? 0, spot.score)
             }
         }
@@ -513,7 +533,9 @@ struct TextAnchorFinder: Sendable {
     /// place, else just past the partner of the last word before it that
     /// has one, else the partner of the first word after it that has one.
     /// `table` is scratch space, reused from one stretch to the next.
-    private func alignment(of quoteWords: [UInt64], placeIndex: Int, with stretch: Range<Int>, table: inout [Int32]) -> Spot? {
+    private func alignment(of quote: Quote, with stretch: Range<Int>, table: inout [Int32]) -> Spot? {
+        let quoteWords = quote.words
+        let placeIndex = quote.before.count
         let n = quoteWords.count
         let m = stretch.count
         let width = m + 1
@@ -552,7 +574,7 @@ struct TextAnchorFinder: Sendable {
             }
             var runEnd = runStart + 1
             while runEnd < n, partner[runEnd] >= 0, partner[runEnd] == partner[runEnd - 1] + 1 { runEnd += 1 }
-            if runEnd - runStart >= Self.tolerantMinimumRun {
+            if runEnd - runStart >= quote.counted(Self.tolerantMinimumRun) {
                 for k in runStart..<runEnd { score += k >= placeIndex ? 2 : 1 }
             }
             runStart = runEnd

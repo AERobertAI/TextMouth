@@ -86,6 +86,18 @@ final class FormattedTextAlignmentTests: XCTestCase {
         XCTAssertEqual(result.blocks.count, 3)
     }
 
+    /// Chinese lines up character by character, the last of a heading too,
+    /// and through a line's end of the document's file (B159).
+    func testChineseLinesUpCharacterByCharacter() {
+        let chapter = "第一章\n\n他终于明白了。"
+        let page = makePage([("第一章", 0), ("他终于", 1), ("\n明白了。", 1)])
+        let result = Alignment.align(chapter: chapter, page: page)
+
+        let characters = "第一章他终于明白了".map { [String($0), String($0)] }
+        XCTAssertEqual(pairs(result, chapter: chapter, page: page), characters)
+        XCTAssertEqual(result.blocks.map(\.range), [0..<3, 5..<11])
+    }
+
     /// Words of the reading text that the document does not hold (a
     /// picture's description the app wrote) line up with nothing, and
     /// words of the document the reading text leaves out are passed over.

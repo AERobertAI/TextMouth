@@ -187,6 +187,19 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         XCTAssertTrue(findings.allSatisfy { $0 == .unchanged || $0 == .movedByTheDiff(.linedUp) }, "\(Set(findings.map { "\($0)" }))")
     }
 
+    // MARK: - False Headings
+
+    /// A Japanese text file read with each of its lines as a heading, and
+    /// then as the paragraphs it has (B198, B159): every place stays on its
+    /// own character.
+    func testFalseHeadingsMadeParagraphsEveryPlaceOnItsOwnCharacter() {
+        let old = [FerryStory.text(joiningLinesBy: "\n\n")]
+        let new = [FerryStory.text(joiningLinesBy: "")]
+        let oldWords = BookWords(texts: old), newWords = BookWords(texts: new)
+        XCTAssertEqual(oldWords.count, newWords.count)
+        assertEveryWordLands(from: old, to: new, exactly { newWords.start(ofWord: oldWords.word(at: $0)) })
+    }
+
     // MARK: - Link Text Written Twice
 
     /// Link text an older extraction wrote twice ("the granary wall the
