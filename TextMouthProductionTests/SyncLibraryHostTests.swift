@@ -466,6 +466,22 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
     }
 
+    /// A book whose package is gone, and that the sync folder doesn't hold either, keeps no merge that renames its folder
+    /// from landing (B173): the merge lands whole or not at all, so nothing of the other devices would arrive here again.
+    func testABookWithoutItsPackageHoldsNoMergeBack() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let folder = BookFolder(name: "Before \(UUID().uuidString.prefix(6))"), name = "After \(UUID().uuidString.prefix(6))"
+        for directory in [folder.name, name] { expectDirectory(named: directory) }
+        let lost = makeBook("Lost", folderPath: folder.name)
+        var start = Library(books: [lost])
+        start.folders = [folder]
+        let rename = SyncTestFixtures.entry(.folder(folder.id, .name), .string(name), wall: 5)
+        model.library = start
+        _ = await model.applySync(SyncMerge.apply(SyncTestFixtures.registers([rename]), to: start, voices: nil), from: start)
+        XCTAssertEqual(model.library.folders.map(\.name), [name])
+        XCTAssertEqual(model.bookByID(lost.id)?.folderPath, name)
+    }
+
     /// The library is moved to another place while a merge's new book gets its package. The library there takes nothing
     /// of the merge: the package stays behind, so the row would name one that isn't there.
     func testALibraryMovedMeanwhileTakesNothingOfTheMerge() async throws {

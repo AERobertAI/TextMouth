@@ -2710,10 +2710,10 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * - Right after a number any letters have it (Rule II.12.a(1), "22B" ⠼⠃⠃⠰⠠⠃),
  *   but not before a capital sign in British braille (5.6.8, "25B" ⠼⠃⠑⠠⠃), nor
  *   an ending, "4th" or "911ed" (`is_ending`). liblouis leaves it out before
- *   the words that begin with "a" ("10am"), a capital A, I, or O, an o in
- *   British braille ("8oz"), and, uncontracted, a letter with a full stop
- *   after it; and it takes the first letters of others for an ending: "1This"
- *   came out as ⠼⠁⠰⠹⠊⠎, "1?is", and "3stage" as 3/175.
+ *   the words that begin with "a" ("10am"), a capital A, I, or O, an o or an s
+ *   in British braille ("8oz", "10sec"), and, uncontracted, a letter with a
+ *   full stop after it; and it takes the first letters of others for an
+ *   ending: "1This" came out as ⠼⠁⠰⠹⠊⠎, "1?is", and "3stage" as 3/175.
  * - "Neither the hyphen nor the slash terminates the effect of the number
  *   indicator" (the manual, 12.3b), nor does a comma or a colon (17.5a). So a
  *   letter or a group of letters has the sign there too, "4-H" and "46-TH"
@@ -2803,16 +2803,27 @@ cell_after_number(const widechar *print, int i, const cell_list *out) {
 	return has_mark ? cells[n - 1] : CELL_3456;
 }
 
+/* Whether `word` is an ordinal's ending in print, "st", "nd", "rd", or "th", in capitals too. */
+static int
+is_ordinal_ending(const widechar *print, print_piece word) {
+	static const widechar endings[][2] = {{'s', 't'}, {'n', 'd'}, {'r', 'd'}, {'t', 'h'}};
+	if (word.next - word.i != 2) return 0;
+	for (size_t k = 0; k < sizeof endings / sizeof endings[0]; k++)
+		if ((print[word.i] | 0x20) == endings[k][0] && (print[word.i + 1] | 0x20) == endings[k][1]) return 1;
+	return 0;
+}
+
 /*
- * Whether the word `cells[start..stop)`, right after a number, stays as
- * liblouis wrote it: one contraction alone or with an s, as in "4th", "911ed"
- * and "10ers" (Rule VII.29; the manual, 6.1g), or letters that it gave no
- * sign and that are no digits, "2nd", "3rd", and in British braille "1930s"
- * (4.1.2). No cells at all are a word that a sign of emphasis parts from the
- * number.
+ * Whether `word`, the cells `cells[word.start..stop)` right after a number,
+ * stays as liblouis wrote it: one contraction alone or with an s, as in "4th",
+ * "911ed" and "10ers" (Rule VII.29; the manual, 6.1g), or letters that it gave
+ * no sign, "2nd", "3rd", and in British braille the s of "1930s" (4.1.2), but
+ * not that of "10sec". No cells at all are a word that a sign of emphasis
+ * parts from the number.
  */
 static int
-is_ending(const widechar *cells, int start, int stop) {
+is_ending(const widechar *print, print_piece word, const widechar *cells, int stop) {
+	int start = word.start;
 	int is_signed = start < stop && cells[start] == CELL_56;
 	widechar first;
 	start += is_signed;
@@ -2820,7 +2831,8 @@ is_ending(const widechar *cells, int start, int stop) {
 	first = cells[start];
 	/* "in" is the unit, and never contracted: "6in" ⠼⠋⠰⠊⠝ (the manual, 13.2c). */
 	if (first == CELL_6 || first == CELL_35) return 0;
-	if (is_letter_cell(first)) return !is_signed && !is_digit_cell(first) && first != letter_cell('o');
+	if (is_letter_cell(first))
+		return !is_signed && ((stop - start == 1 && first == letter_cell('s')) || is_ordinal_ending(print, word));
 	return stop - start == 1 || (stop - start == 2 && cells[start + 1] == letter_cell('s'));
 }
 
@@ -2894,16 +2906,6 @@ capitals_when_spelled(const widechar *print, int count, const translation *t, pr
 	return capitals == letters ? 2 : -1;
 }
 
-/* Whether `word` is an ordinal's ending in print, "st", "nd", "rd", or "th", in capitals too. */
-static int
-is_ordinal_ending(const widechar *print, print_piece word) {
-	static const widechar endings[][2] = {{'s', 't'}, {'n', 'd'}, {'r', 'd'}, {'t', 'h'}};
-	if (word.next - word.i != 2) return 0;
-	for (size_t k = 0; k < sizeof endings / sizeof endings[0]; k++)
-		if ((print[word.i] | 0x20) == endings[k][0] && (print[word.i + 1] | 0x20) == endings[k][1]) return 1;
-	return 0;
-}
-
 /*
  * Writes `word` to `out` with a letter sign, and spelled out, where it follows
  * a number and its cells could be misread; `after` tells how it follows
@@ -2923,7 +2925,7 @@ put_signed_word(int rules, const widechar *print, int count, const translation *
 	while (stop < word.end && cells[stop] != CELL_BLANK) stop++;
 	capitals = stop == word.end ? capitals_when_spelled(print, count, t, word) : -1;
 	for (int k = word.i - 2; k >= 0 && is_print_digit(print[k]); k--) digits++;
-	if (is_joined ? capitals <= 0 && is_ending(cells, word.start, stop)
+	if (is_joined ? capitals <= 0 && is_ending(print, word, cells, stop)
 				  : !needs_sign_after_mark(rules, after, digits, cells, word.start, stop, is_group))
 		return 0;
 	if (capitals < 0) {

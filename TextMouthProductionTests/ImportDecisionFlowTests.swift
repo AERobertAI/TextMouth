@@ -756,10 +756,10 @@ final class ImportDecisionFlowTests: XCTestCase {
         let id = atlas.existing.id
         scene.model.openBookIDs = [id]
         var toldToClose: [UUID] = []
-        var closes = false
+        let closes = LockedValue(false)
         scene.model.readerCloser = { [weak model = scene.model] bookID in
             toldToClose.append(bookID)
-            guard closes else { return }
+            guard closes.value else { return }
             // The start of "Atlas", in both copies' text.
             model?.updateBook(id: bookID) { $0.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 15) }
             model?.openBookIDs = []
@@ -780,7 +780,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(toldToClose, [id])
         XCTAssertEqual(scene.model.library.books, [atlas.existing])
 
-        closes = true
+        closes.value = true
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
         XCTAssertEqual(toldToClose, [id, id])
         let replaced = try XCTUnwrap(scene.model.bookByID(id))
