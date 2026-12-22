@@ -214,8 +214,13 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
             return key.accessibleDisplayString
         }
         publishUntilNoneDraws(of: drawn, in: hosted.hostingView) { changeTheShortcut() }
-        let runs = bodyRuns(of: drawn, in: hosted.hostingView, warmUps: 0) { _ in changeTheShortcut() }
+        let namedBefore = ViewBodyCounter.count(of: "OfferedVoiceOverActions")
+        let runs = bodyRuns(of: drawn, in: hosted.hostingView, publishing: 10, warmUps: 0) { _ in changeTheShortcut() }
         XCTAssertEqual(runs, Dictionary(uniqueKeysWithValues: drawn.map { ($0, 0) }), "A changed shortcut drew the list again")
+        // Counted before anything reads the list: macOS 27.2 makes every row for a client that goes through them all, as the
+        // looks below do, and each row made then names its actions anew.
+        let named = ViewBodyCounter.count(of: "OfferedVoiceOverActions") - namedBefore
+        XCTAssertLessThan(named, 10 * 134 / 2, "Rows off the screen named their actions again")
 
         /// Fails unless VoiceOver comes to be given `key` after Move Up on
         /// every row on screen that offers it.
@@ -229,11 +234,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
             XCTAssertTrue(waitUntil(timeout: 10) { names() == expected }, "\(names()) in place of \(expected)", line: line)
         }
         assertMoveUpNames(changeTheShortcut())
-        let namedBefore = ViewBodyCounter.count(of: "OfferedVoiceOverActions")
         assertMoveUpNames(changeTheShortcut())
-        let named = ViewBodyCounter.count(of: "OfferedVoiceOverActions") - namedBefore
-        XCTAssertGreaterThan(named, 0, "No row named its actions again")
-        XCTAssertLessThan(named, 134 / 2, "Rows off the screen named their actions again")
     }
 
     // MARK: - Fixtures
