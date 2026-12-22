@@ -371,6 +371,31 @@ final class HeadingFilterWordingTests: XCTestCase {
         }
     }
 
+    /// Six levels are wider than the sheet as a row of choices, so there the
+    /// filter is a pop-up button of the same name (B231), inside the sheet and
+    /// on one line with Current Heading.
+    func testTheFilterIsAPopUpButtonWhereItsChoicesDoNotFit() throws {
+        let names = ["One", "Two", "Three", "Four", "Five", "Six"]
+        let text = names.joined(separator: ". ")
+        let headings = names.enumerated().map { index, name in
+            Heading(level: index + 1, text: name, characterOffset: (text as NSString).range(of: name).location)
+        }
+        let reader = makeA10TextReader(content: DocumentContent(
+            title: "Filter", author: "Tester", chapters: [Chapter(title: "One", text: text, headings: headings)]
+        ))
+        defer { reader.close() }
+        try withA10HostedControls(HeadingNavigatorView(viewModel: reader)) { controls in
+            let said = "\(controls.map { "\($0.role.rawValue) \($0.label)" })"
+            let filter = try XCTUnwrap(controls.first { $0.role == .popUpButton && $0.label == HeadingNavigatorView.levelFilterLabel }, said)
+            let button = try XCTUnwrap(controls.first { $0.label == HeadingNavigatorView.currentHeadingTitle }, said)
+            XCTAssertEqual(controls.filter { $0.role == .radioGroup }.map(\.label), ["Heading info display mode"])
+            let (left, right) = (filter.element.frame, button.element.frame)
+            XCTAssertEqual(left.midY, right.midY, accuracy: 3)
+            XCTAssertLessThan(left.maxX, right.minX)
+            XCTAssertLessThan(right.maxX - left.minX, 550)
+        }
+    }
+
     /// The titles the filter offers a book whose headings are at `levels`.
     private func offeredTitles(forLevels levels: [Int]) -> [String] {
         HeadingNavigatorView.filterLevels(for: levels).map { HeadingNavigatorView.filterChoiceTitle(maximumLevel: $0) }

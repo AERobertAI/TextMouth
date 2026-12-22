@@ -417,15 +417,21 @@ struct HeadingNavigatorView: View {
             .padding()
 
             if !shown.value.headings.isEmpty {
-                // On one line, or on two where many levels leave no room.
+                // The filter grows with the book's levels: the button goes under it where it leaves no room beside it, and where
+                // it is wider than the sheet itself, its choices are in a menu (B231).
                 ViewThatFits(in: .horizontal) {
                     HStack {
-                        levelFilter
+                        levelFilter()
                         Spacer(minLength: 0)
                         currentHeadingButton
                     }
                     VStack(alignment: .leading) {
-                        levelFilter
+                        levelFilter()
+                        currentHeadingButton
+                    }
+                    HStack {
+                        levelFilter(asMenu: true)
+                        Spacer(minLength: 0)
                         currentHeadingButton
                     }
                 }
@@ -502,7 +508,7 @@ struct HeadingNavigatorView: View {
     /// title, "Max level", showed as a second label beside the caption (TODO
     /// A10). A segmented picker's label view never reaches VoiceOver, so the
     /// name is its accessibility label, and the caption is for the eye.
-    @ViewBuilder private var levelFilter: some View {
+    @ViewBuilder private func levelFilter(asMenu: Bool = false) -> some View {
         if headingLevelsPresent.count > 1 {
             HStack(spacing: 8) {
                 Text(Self.levelFilterCaption)
@@ -510,7 +516,7 @@ struct HeadingNavigatorView: View {
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)
 
-                Picker(selection: $maxHeadingLevel) {
+                let picker = Picker(selection: $maxHeadingLevel) {
                     ForEach(Self.filterLevels(for: headingLevelsPresent), id: \.self) { level in
                         Text(Self.filterChoiceTitle(maximumLevel: level)).tag(level)
                     }
@@ -518,7 +524,13 @@ struct HeadingNavigatorView: View {
                 } label: {
                     EmptyView()
                 }
-                .pickerStyle(.segmented)
+                Group {
+                    if asMenu {
+                        picker.pickerStyle(.menu).fixedSize()
+                    } else {
+                        picker.pickerStyle(.segmented)
+                    }
+                }
                 .labelsHidden()
                 .accessibilityLabel(Self.levelFilterLabel)
                 .accessibilityHint(Self.levelFilterHint)
