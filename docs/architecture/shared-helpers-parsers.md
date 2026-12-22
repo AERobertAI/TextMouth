@@ -245,9 +245,9 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 
 
 ## VisionTextRecognition
-<!-- id: vision-text-recognition; keys: Vision, OCR, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest, LostRows, letters touch, LOST_ROWS_NOT_READ; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
+<!-- id: vision-text-recognition; keys: Vision, OCR, RecognizedTextLine, scanned PDF, VNRecognizeTextRequest, LostRows, letters touch, LOST_ROWS_NOT_READ; status: incomplete; issues: T10; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
 
-VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction, in the languages Vision reads when none are named.
+VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction, in English, which Vision reads when no language is named (T10).
 A scanned PDF's pages (VisionPDFTextRecognizer) and pictures of pages (PageImageReader) both read through it, so both read text in the same order.
 It returns RecognizedTextLine values, each with a box as fractions of the picture, the origin at the bottom left.
 
