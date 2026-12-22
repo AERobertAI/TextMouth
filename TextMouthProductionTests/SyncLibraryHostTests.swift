@@ -698,7 +698,11 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(BookCloudStates.shared.state(of: stopped.id), .inCloud)
         XCTAssertEqual([oneLeft, stopped, noneLeft].filter { freed.isHeld($0) }.map(\.title), ["One Track Left", "No Track Left"])
 
-        try Data("01.mp3".utf8).write(to: noneLeft.bookFileURL.appendingPathComponent("01.mp3"))
+        // One of the two is not enough (B203).
+        for name in ["01.mp3", "02.mp3"] {
+            XCTAssertEqual(StoreFetch.pointer(in: noneLeft.tmbDirectory)?.files.filter { !$0.onThisDevice }.isEmpty, false, "before \(name)")
+            try Data(name.utf8).write(to: noneLeft.bookFileURL.appendingPathComponent(name))
+        }
         model.syncDidApply(keptBookIDs: [], mayDownload: false)
         await waitUntil(BookCloudStates.shared, records: .local, for: noneLeft.id)
     }
