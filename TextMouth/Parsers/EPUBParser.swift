@@ -420,7 +420,9 @@ package enum EPUBParser {
                 language: language,
                 identifier: mainIdentifier,
                 epubVersion: version,
-                hasMediaOverlays: index.elements(named: "item").contains { $0.attribute(forName: mediaOverlayAttribute) != nil }
+                hasMediaOverlays: index.elements(named: "item").contains {
+                    $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false
+                }
             )
         }
     }

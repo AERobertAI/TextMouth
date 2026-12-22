@@ -63,8 +63,10 @@ final class EPUBMediaOverlayTests: XCTestCase {
     func testThePackageDocumentTellsOfItsOverlays() throws {
         let cases: [(pars: [Par]?, narrated: Bool)] = [([Par("one.xhtml#a", 0, 1)], true), (nil, false)]
         for (pars, narrated) in cases {
-            let book = try NarratedEPUBFixture(documents: [Document("one", "<p id=\"a\">A</p>", pars: pars)]).write(in: self)
-            XCTAssertEqual(try EPUBParser.readMetadata(url: book).hasMediaOverlays, narrated)
+            var fixture = NarratedEPUBFixture(documents: [Document("one", "<p id=\"a\">A</p>", pars: pars)])
+            // An attribute that names nothing is no overlay.
+            fixture.items = "<item id=\"two\" href=\"two.xhtml\" media-type=\"application/xhtml+xml\" media-overlay=\"\"/>"
+            XCTAssertEqual(try EPUBParser.readMetadata(url: fixture.write(in: self)).hasMediaOverlays, narrated)
         }
     }
 

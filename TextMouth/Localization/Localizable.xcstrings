@@ -535934,7 +535934,7 @@
       }
     },
     "narrationImport.notUsed" : {
-      "comment" : "Notice after an EPUB book with a recorded narration was imported as an ordinary text book, since the recording failed to import. %@ is the book's title. A sentence that says why follows.",
+      "comment" : "Notice after an EPUB book with a recorded narration was imported as an ordinary text book, since the recording is missing or failed to import. %@ is the book's title. A sentence that says why may follow.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

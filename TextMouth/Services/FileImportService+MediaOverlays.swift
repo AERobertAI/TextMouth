@@ -54,7 +54,9 @@ extension FileImportService {
                 + "\(narration.narratedLetters) letters read, \(narration.unnarratedLetters) not" // l10n: no (debug log)
             guard narration.readsTheBook else {
                 DiagnosticLog.event(.import, "EPUB_NARRATION_UNUSED: \(title): \(counts)")
-                return .text(notice: NarrationImportWording.readsTooLittle(bookTitle: title))
+                // Without a phrase, the book lacks the audio its overlays name.
+                return .text(notice: narration.phrases.isEmpty
+                    ? NarrationImportWording.notUsed(bookTitle: title) : NarrationImportWording.readsTooLittle(bookTitle: title))
             }
             var imported = try publishAudiobook(of: narration, from: epub, run: &run)
             DiagnosticLog.event(.import, "EPUB_NARRATION: \(title): \(counts)")
@@ -143,9 +145,10 @@ extension FileImportService {
 
 /// What the listener is told of a narrated EPUB's import (FMT46).
 enum NarrationImportWording {
-    /// Said when the narration failed, before the sentence that says why.
+    /// Said when the narration failed, before the sentence that says why, or
+    /// alone when the book holds none of its audio.
     static func notUsed(bookTitle: String) -> String {
-        // Translators: Notice after an EPUB book with a recorded narration was imported as an ordinary text book, since the recording failed to import. %@ is the book's title. A sentence that says why follows.
+        // Translators: Notice after an EPUB book with a recorded narration was imported as an ordinary text book, since the recording is missing or failed to import. %@ is the book's title. A sentence that says why may follow.
         InterfaceText.line("narrationImport.notUsed", "“\(bookTitle)” was imported as text, because its recorded narration couldn't be used.")
     }
 

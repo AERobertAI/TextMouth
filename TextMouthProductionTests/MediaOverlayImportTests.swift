@@ -172,9 +172,9 @@ final class MediaOverlayImportTests: XCTestCase {
         XCTAssertEqual(debugLogLines(containing: title).filter { $0.contains("EPUB_NARRATION") }, [])
     }
 
-    /// A narration of a sample of the book leaves it its text, and one that
-    /// leaves out a good deal still makes an audiobook; the listener is told
-    /// of both.
+    /// A narration of a sample of the book leaves it its text, and so does
+    /// one whose sound file the book lacks; one that leaves out a good deal
+    /// still makes an audiobook. The listener is told of each.
     func testTheListenerIsToldWhatANarrationLeavesOut() throws {
         let long = String(repeating: "word ", count: 1_300)
         /// The import of a book whose narration reads `words`, and not the
@@ -190,6 +190,14 @@ final class MediaOverlayImportTests: XCTestCase {
         XCTAssertEqual(
             sample.notice,
             "“The Narrated Book” was imported as text, because its recorded narration reads less than half of it."
+        )
+
+        var silent = narratedBook(Document("one", "<p id=\"a\">Words.</p>", pars: [Par("one.xhtml#a", 0, 1)]))
+        silent.audio = [:]
+        let unheard = try importBook(silent.write(in: self))
+        XCTAssertEqual(unheard.book.format, .epub)
+        XCTAssertEqual(
+            unheard.notice, "“The Narrated Book” was imported as text, because its recorded narration couldn't be used."
         )
 
         let most = try imported(reading: long + long)
