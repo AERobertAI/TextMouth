@@ -522,6 +522,22 @@ final class BrailleEbaeFixesTests: XCTestCase {
         XCTAssertEqual(try read("A##D_/E", contracted).text, "able4/5")
     }
 
+    /// An ordinal in capitals has the "st" and "th" contractions too, in both
+    /// grades (Rule VII.29); "21ST" had read "21/", and "5TH" "5?" uncontracted.
+    func testOrdinalsInCapitals() throws {
+        let samples = [
+            (",,! #BA,,/ ,,C5TURY", ",,THE #BA,,/ ,,CENTURY", "THE 21ST CENTURY"), ("#A,,/", "#A,,/", "1ST"),
+            ("7#CA,,/7", "7#CA,,/7", "(31ST)"), ("#BA,,/-,,C5TURY", "#BA,,/-,,CENTURY", "21ST-CENTURY"),
+            ("#AI,,?1 S", "#AI,,?1 SO", "19TH, so"), ("#B,,ND", "#B,,ND", "2ND"), ("#BC,,RD4", "#BC,,RD4", "23RD."),
+        ]
+        XCTAssertEqual(try readings(samples.map(\.0), contracted).map(\.text), samples.map(\.2))
+        XCTAssertEqual(try readings(samples.map(\.1), uncontracted).map(\.text), samples.map(\.2))
+        for table in [contracted, uncontracted] {
+            XCTAssertNotEqual(try read("#BA,,/", table, liblouisAlone: true).text, "21ST", "liblouis alone, \(table)")
+        }
+        XCTAssertNotEqual(try read("#E,,?", uncontracted, liblouisAlone: true).text, "5TH", "liblouis alone")
+    }
+
     /// The number after a hyphen is one before a symbol too (the manual, 13.1b).
     /// "café" ⠉⠁⠋⠈⠑ is a word, though its other letters could be digits.
     func testANumberAfterAHyphenHasItsSymbol() throws {

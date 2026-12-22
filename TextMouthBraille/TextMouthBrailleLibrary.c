@@ -2031,6 +2031,15 @@ spells_capitals(const widechar *cells, int i, int end) {
 	return only_trailing_marks(cells, i, end) || is_number_at(cells, i, end);
 }
 
+/* Whether the ending of an ordinal in capitals is at `cells[i]`, after a
+   number: "21ST" ⠼⠃⠁⠠⠠⠌ and "5TH" ⠼⠑⠠⠠⠹, whose endings are one cell in both
+   grades (Rule VII.29). */
+static int
+is_capital_ordinal_ending(const widechar *cells, int i, int end) {
+	return i + 2 < end && cells[i] == CELL_6 && cells[i + 1] == CELL_6 &&
+			(cells[i + 2] == CELL_34 || cells[i + 2] == CELL_1456);
+}
+
 /*
  * Writes the word `cells[start..end)` to `out`, each number in it, and the
  * symbols and marks beside it, as liblouis reads them right (`put_number`).
@@ -2040,7 +2049,8 @@ spells_capitals(const widechar *cells, int i, int end) {
  * of the letter sign before capitals (`spells_capitals`), after which
  * liblouis reads only the first as a capital: "7Up" for "7UP". The letters
  * after a cell of TextMouth's own and an apostrophe, "M.P.'s", get a letter
- * sign, without which ⠎ is "so" there.
+ * sign, without which ⠎ is "so" there. The "ST" and "TH" of an ordinal are
+ * spelled out, where liblouis would read "/" and, uncontracted, "?".
  */
 static void
 sign_numbers(const widechar *cells, int start, int end, int n, int contracted, cell_list *out) {
@@ -2058,6 +2068,12 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 			i = put_number(cells, i, end, contracted, out);
 			numbers.number_end = numbers.marks_end = i;
 			memset(&part, 0, sizeof part);
+			continue;
+		}
+		if (i == numbers.number_end && is_capital_ordinal_ending(cells, i, end)) {
+			put_cells(out, cells, i, i + 2);
+			put_letters(out, cells[i + 2] == CELL_34 ? "st" : "th");
+			i += 3;
 			continue;
 		}
 		/* ⠇ is £ only where nothing says that it is a letter. */
