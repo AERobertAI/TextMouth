@@ -89,6 +89,25 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         try assertReachedAboveTheKeyboard(switches + [removal] + ["Cancel", "Unlock"].map { app.buttons[$0] }, in: app)
     }
 
+    /// Writes what the question does when VoiceOver moves to a control that the keyboard covers, as KEYBOARDSCROLL lines.
+    /// XCTest asks the app to scroll to such a control before it taps it, and VoiceOver's request goes the same way. Neither
+    /// control does anything else that matters here: Unlock waits for a password. It holds nothing yet, but the log says it.
+    func testWhatACoveredControlDoesWhenItIsAskedForAtTheLargestText() throws {
+        let app = try launchSendingAProtectedBook(textSize: Self.largestText)
+        let room = try roomAboveTheKeyboard(in: app)
+        continueAfterFailure = true
+        let remember = app.switches["Remember this password"]
+        for control in [remember, app.buttons["Unlock"], remember] {
+            let before = control.frame
+            XCTExpectFailure("The list doesn't scroll to a covered control", strict: false) { control.tap() }
+            try waitUntilStill(app)
+            let keyboard = app.keyboards.firstMatch.exists ? "up" : "gone"
+            print("KEYBOARDSCROLL \(control) from \(before) to \(control.frame), hittable \(control.isHittable), "
+                + "keyboard \(keyboard), room \(room)")
+        }
+        keepScreenshot(of: app, named: "A covered control asked for at the largest text")
+    }
+
     /// What was typed is still there, as dots, after another app was in front. A wrong password keeps the question, with the
     /// reason beside the field and in its name, and the right one closes it and opens the book.
     func testAPasswordSurvivesLeavingTheAppAndAWrongOneSaysWhy() throws {

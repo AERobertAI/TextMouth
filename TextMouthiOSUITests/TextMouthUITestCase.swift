@@ -467,7 +467,7 @@ class TextMouthUITestCase: XCTestCase {
 
     /// The part of the window above the keyboard, once it is up, without its one-time page, and the screen is still. The bar
     /// of suggestions counts as the keyboard's where XCUITest lists it.
-    private func roomAboveTheKeyboard(in app: XCUIApplication) throws -> CGRect {
+    func roomAboveTheKeyboard(in app: XCUIApplication) throws -> CGRect {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.appears(within: Self.patience), "No keyboard came up:\n\(app.debugDescription)")
         dismissKeyboardIntroduction(in: app)
