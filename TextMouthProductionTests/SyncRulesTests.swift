@@ -252,6 +252,32 @@ final class SyncRulesTests: XCTestCase {
         XCTAssertEqual(merged.applied, [])
     }
 
+    // MARK: - The Names of Several Versions
+
+    /// The line above the rules names each rule once, as its first version
+    /// there is named, and no rule of which one version is left. A text rule is
+    /// called by its name, or else its pattern, and a cleanup rule by its
+    /// pattern.
+    func testEachRuleInSeveralVersionsIsNamedOnce() throws {
+        let doctors = ["Doc", "Physician"].map { SubstitutionRule(name: "Dr.", pattern: "Dr", replacement: $0) }
+        let towns = ["Bray", "Bry", "Brie"].map { Self.rule("Bree", $0) }
+        let versions = [doctors, towns].map { $0.map(Self.id(of:)).sorted() }
+
+        XCTAssertEqual(SyncRules.namesOfVersions(versions, among: Self.standard + doctors + towns), ["Dr.", "Bree"])
+        XCTAssertEqual(SyncRules.namesOfVersions(versions, among: doctors + towns.dropLast(2)), ["Dr."])
+        XCTAssertEqual(SyncRules.namesOfVersions(versions, among: Self.standard), [])
+        XCTAssertEqual(SyncRules.namesOfVersions([], among: doctors), [])
+
+        let set = try TranscriptCleanupRuleSet.decoded(Data(#"""
+        {"version": 1, "date": "2026-12-21", "rules": [
+          {"pattern": "Froddo", "replacement": "Frodo"}, {"pattern": "Froddo", "replacement": "Frodo Baggins"}
+        ]}
+        """#.utf8))
+        let ids = try XCTUnwrap(SyncRules(cleanup: JSONEncoder().encode(set))).rules.map(\.id)
+        XCTAssertEqual(SyncRules.namesOfVersions([ids], among: set.rules), ["Froddo"])
+        XCTAssertEqual(SyncRules.namesOfVersions([ids], among: Array(set.rules.prefix(1))), [])
+    }
+
     // MARK: - The Cleanup Rules
 
     /// The cleanup rules merge as the text rules do. The file keeps its other

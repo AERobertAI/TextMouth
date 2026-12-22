@@ -53,6 +53,20 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(SyncWording.announceMovedToPlace(from: "iPhone"), "Moved to the place saved on iPhone.")
     }
 
+    /// The line above the rules that several devices changed before they synced (FR117). The names are in quotation
+    /// marks, since most of the standard rules' end with a period.
+    func testTheRulesChangedOnSeveralDevicesAreNamed() {
+        XCTAssertNil(SyncWording.rulesChangedApart([]))
+        XCTAssertEqual(
+            SyncWording.rulesChangedApart(["Dr."]),
+            "Changed on more than one device before they synced: “Dr.”. TextMouth keeps every version among your rules until you delete or change one."
+        )
+        XCTAssertEqual(
+            SyncWording.rulesChangedApart(["Dr.", "Bree"]),
+            "Changed on more than one device before they synced: “Dr.” and “Bree”. TextMouth keeps every version among your rules until you delete or change one."
+        )
+    }
+
     /// What VoiceOver hears when a sync replaced text edited here, with where it was kept, and why what
     /// would rewrite a book's text waits while it takes text edited on another device (FU26).
     func testTheEditedTextSentences() {

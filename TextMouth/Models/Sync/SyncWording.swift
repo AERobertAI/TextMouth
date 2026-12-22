@@ -306,8 +306,9 @@ enum SyncWording {
     /// sheet; nil for none.
     static func rulesChangedApart(_ names: [String]) -> String? {
         guard !names.isEmpty else { return nil }
-        let list = names.formatted(.list(type: .and, width: .narrow).locale(InterfaceLanguage.current.locale))
-        // Translators: A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name, such as "Dr.", or the names of several such rules, separated by commas.
+        // In quotation marks, since most of the standard rules' names end with a period of their own.
+        let list = CountWording.list(names.map(RemovalText.quoted))
+        // Translators: A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name in quotation marks, such as “Dr.”, or a list of several such names.
         return InterfaceText.line("sync.rulesChangedApart", "Changed on more than one device before they synced: \(list). TextMouth keeps every version among your rules until you delete or change one.")
     }
 

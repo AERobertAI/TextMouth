@@ -39,6 +39,9 @@ struct TranscriptCleanupServices {
     /// Asks the same for what a cleanup or its undo did, said as the sheet
     /// closes; nil where `announce` serves for that too.
     var announceResult: (@MainActor (String, PlatformWindow?) -> Void)?
+    /// The rules in the user's copy that stand in several devices' versions
+    /// (FR117, `SyncRules.versions(of:in:)`).
+    var ruleVersions: @MainActor () -> [[String]] = { SyncCenter.shared.ruleVersions[.cleanup] ?? [] }
 
     /// The app's own: the rule file in the bundle and the data directory,
     /// the user's default text editor or the iPhone's own, the app's
@@ -304,9 +307,9 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
             if rules.builtInVersion > rules.rules.version {
                 lines.append(TranscriptCleanupWording.newerBuiltInRules(version: rules.builtInVersion))
             }
-            // A rule that several devices changed before they synced (FR117).
-            let versions = SyncCenter.shared.ruleVersions[.cleanup] ?? []
-            lines += [SyncWording.rulesChangedApart(SyncRules.namesOfVersions(versions, among: rules.rules.rules))].compactMap { $0 }
+            // Rules that several devices changed before they synced (FR117).
+            let names = SyncRules.namesOfVersions(services.ruleVersions(), among: rules.rules.rules)
+            lines += [SyncWording.rulesChangedApart(names)].compactMap { $0 }
         case .inCloud:
             lines.append(TranscriptCleanupWording.userCopyInCloud)
         case .unusable(let copy):

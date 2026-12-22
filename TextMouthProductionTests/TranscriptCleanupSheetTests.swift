@@ -191,6 +191,31 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(users.rulesNoticeLines, ["Your copy of the rules is empty. Edit Rules… opens it to add some."])
     }
 
+    /// A rule of the user's copy that several devices changed before they
+    /// synced is named in the sheet for as long as more than one of its
+    /// versions stands there (FR117).
+    func testARuleInSeveralDevicesVersionsIsNamed() async throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Versions")
+        let book = try transcribedBook(in: world)
+        let both = TranscriptCleanupRuleSet(version: 1, date: "2026-12-21", rules: [rule("quillwort", "quill-wort"), rule("quillwort", "quill wort")])
+        let versions = try XCTUnwrap(SyncRules(cleanup: JSONEncoder().encode(both))).rules.map(\.id)
+        let supply = RulesSupply(TranscriptCleanupRuleFile.Lookup(rules: both, source: .user, userCopy: .used, builtInVersion: 1))
+        var services = makeCleanupServices(supply: supply)
+        services.ruleVersions = { [versions] }
+        let model = TranscriptCleanupSheetModel(book: book, library: world.library, services: services)
+
+        await model.load()
+
+        let line = try XCTUnwrap(SyncWording.rulesChangedApart(["quillwort"]))
+        XCTAssertEqual(model.rulesNoticeLines, [line])
+        XCTAssertTrue(model.readyLines.contains(line), "VoiceOver does not hear the line")
+
+        let one = TranscriptCleanupRuleSet(version: 1, date: "2026-12-21", rules: Array(both.rules.prefix(1)))
+        supply.lookup = TranscriptCleanupRuleFile.Lookup(rules: one, source: .user, userCopy: .used, builtInVersion: 1)
+        await model.refresh()
+        XCTAssertEqual(model.rulesNoticeLines, [])
+    }
+
     /// Coming back to TextMouth reads the rules again: when they changed, as
     /// after Edit Rules…, the sheet shows what they would change now and
     /// VoiceOver hears its lines; when nothing changed, it stays quiet.

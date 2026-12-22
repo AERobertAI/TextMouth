@@ -259,7 +259,7 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// The lists of rules the sync records and merges (FR117).
-    var syncRules: SyncRuleFiles { SyncRuleHost.files() }
+    var syncRules: SyncRuleFiles { SyncRuleHost().files() }
 
     /// Tells the sync when a feed's synced values change (FR56), as the
     /// library's `didSet` does for its own: a subscription added or deleted, or
@@ -440,7 +440,7 @@ extension LibraryViewModel: SyncLibraryHost {
         waitingFeeds.formUnion(feeds.store.unsavedFeedIDs)
 
         // 7. The rules (FR117), which need nothing of the library.
-        let waitingRules = SyncRuleHost.apply(application.rules)
+        let waitingRules = SyncRuleHost().apply(application.rules)
         return applied.filter { key in
             key.feedID.map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
         }
