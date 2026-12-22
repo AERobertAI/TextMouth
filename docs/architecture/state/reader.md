@@ -67,7 +67,7 @@ A listener of its own on the settings model (objectWillChange) rebuilds only if 
 One file's chapter marks are not on the clock as marked: the content index keeps no mark's own start, so each chapter there starts at the sum of the placeholders before it, up to a tenth of a second per chapter before its mark, which the Headings sheet's times and Next Heading follow.
 Mending it needs the parser to keep mark starts and chaptered books analyzed again.
 With SettingsViewModel.includeSpeedWithTimes on, namedListeningSpeed (a ReaderTimeWording.ListeningSpeed) names the speed beside the status row's time left and total, Where Am I?'s time left and total, and Copy Reading Position's time left.
-It also names it beside the Headings sheet's durations (shownSpeed(_:), spokenSpeed(_:)), and an audiobook at 1x names none.
+It also names it beside the Headings sheet's durations (ReaderTimeWording.shown(_:speed:) and spoken(_:speed:)), and an audiobook at 1x names none.
 The Search in Book sheet (BookSearchView) lists at most BookSearchEngine.resultLimit, 500, matches, and keeps every result row alive in a VStack, as the headings and bookmarks panels do, so VoiceOver's cursor is not sent back up a long list.
 A kept row costs about half a millisecond and a tenth of a megabyte to draw.
 Find Duplicate Books' list (DuplicateGroupList) keeps every row of the page it shows the same way, and shows a scan's groups in pages of whole groups listing at most 40 books (DuplicateGroupPages).
@@ -117,7 +117,7 @@ A reader's copy of its book.
 
 A book's pages (PG01 to PG04): where each page of the book begins, and the reader's moves by page.
 
-- Owner: DocumentContent.pages, a BookPages built once in DocumentContent.init from the chapters' pages (Chapter.pages, which MarkdownParser reads from content.md's page markers: [Page markers in content.md](text-caches.md)) and never assigned afterwards, so it cannot go stale.
+- Owner: DocumentContent.pages, a BookPages built once in DocumentContent.init from the chapters' pages (Chapter.pages, which MarkdownParser reads from content.md's page markers: [Page markers in content.md](page-markers.md)) and never assigned afterwards, so it cannot go stale.
   A text edit or a rebuild gives the reader new content, and with it new pages.
   BookPages holds the PageBreaks (a label, the chapter's index, and the UTF-16 offset of the page's first whole word), sorted by chapter, offset, and the order given, and total, the N of "Page 12 of N": the largest label that is a whole number, else the number of pages.
   DocumentContent moves a page that a marker puts after its chapter's last word to the first word of the next chapter that has words, since the reader never rests at a chapter's end; after the book's last word such a page stays, a page without words.

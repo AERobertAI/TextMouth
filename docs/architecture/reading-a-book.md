@@ -63,7 +63,8 @@ The chapter's text goes through the playback pipeline (ChapterSpeechInputs.prepa
 
 A position anywhere inside a rewritten run maps into the words that replaced it, and back.
 When nothing speakable remains, the book ends at once through its end-of-book behavior.
-Otherwise the reader claims the media controls through its NowPlayingSession, plays the play sound, records when playback started (for rewind on resume), starts a listening session in ReadingStatsService, resumes the sleep timer's countdown if this reader owns a paused one, and starts speaking.
+Otherwise the reader claims playback (claimPlayback()): the media controls, through its NowPlayingSession, and, on the iPhone, the other open book's sleep timer (B68).
+It plays the play sound, records when playback started (for rewind on resume), starts a listening session in ReadingStatsService, resumes the sleep timer's countdown if this reader owns a paused one, and starts speaking.
 
 Code that asks where Play will start must not prepare speech to find out: Play's own waiting path exists so that a long chapter is never prepared on the main actor.
 

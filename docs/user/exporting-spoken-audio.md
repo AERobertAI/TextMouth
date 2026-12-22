@@ -39,7 +39,7 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
   The options say "This book has no headings, so all of it is exported."
 - The options have no group of their own.
   VoiceOver reaches them one after another, right after the checkbox, as it does the braille options (see [Exporting braille files](exporting-braille.md)).
-- The voice, speed, and pitch start from what the book is read with.
+- The voice, speed, and pitch start from what the book is read with: its own, [its feed's or its folder's](own-voice-and-speed.md), or the global ones.
 
 ## MP3 and chapters
 <!-- id: export-spoken-audio-mp3-chapters; keys: 255 chapters, ID3 chapters, M4B; src: TextMouth/Models/SpeechExportWording.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift -->

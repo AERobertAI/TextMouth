@@ -38,6 +38,7 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
   - the newest-N rule and the move to the List and download choice ([List and download choice, newest-N rule](feeds-interface.md)),
   - and Move to Library…, which marks an item In Library ([Feed items](library-index-reading-feeds.md)).
   Each durable change is written atomically on the store's serial queue, as storage work (StorageWork.savingFeeds), so a data-directory move waits for it; a download's progress is never written, an item downloading or waiting to being written as not downloaded (FeedRecord.durable).
+  A change of a feed's own voice, speed, or pitch is written once none has come for half a second (`update(_:onceSettled:_:)`), since a record can be megabytes; `writeWhatSettles()` begins that write at once, for a flush and a quit.
   While the data directory is unavailable, or after a write fails (FEED_RECORD_SAVE_FAILED), the change waits in memory, written with the feed's next change or once the data directory is back.
   A failed write is reported to PersistenceFailureCenter under feed subscriptions (feedRecords, keyed by the feed).
   Retry runs the current change on the serial queue after earlier writes, waiting out held storage work ([saving failures](saving-failures.md)).

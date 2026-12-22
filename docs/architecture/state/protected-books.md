@@ -22,7 +22,7 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-books-detection; keys: ProtectionDetector, central directory, isLocked, isLockedForDisplay, caches; src: TextMouth/Archives/EncryptedArchive.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
 
 - A record keeps no marker and no secret: `ProtectionDetector` looks at the file (a ZIP's central directory, a PDF's lock, a compound file's encrypted-package stream), so an older TextMouth reads every record as before.
-- The ZIP password scan checks for Cancel at entry boundaries about every 256 KiB of the central directory.
+- The ZIP password scan checks for Cancel at entry boundaries about every 256 KiB of the central directory, and before each further megabyte of a search for the end record.
   `EPUBParser` clears the cancellation flag for this scan so an EPUB finishes as promised.
   An eBraille book uses the same scan but has its own cancellation checks.
 - Each answer is kept by path, size, and date in this Mac's caches (`ProtectionLooks.json`), so a library is looked at once.
@@ -53,12 +53,15 @@ A book whose own file has a password opens through the person's password, from m
   A copy of a `Secret` keeps its own bytes until it is wiped too.
 
 ## Adding a protected book
-<!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+<!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook, waitingProtectedImports, waitingReaders; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
 
 - On both apps, one panel asks for the password of every protected file in the chosen list, with Unlock and Import Locked.
   A password is tried against each book still waiting, remembered under the checksum the import will know the book by, and a password that fits only some says so.
-  The Mac adds a second selection locked while the first waits.
-  The phone queues it and presents the next question after dismissal.
+  With only one protected file, `ImportPasswordRequest.heading` names the book, by its file's name.
+  A later selection waits in `waitingProtectedImports` until the question on screen ends.
+  The iPhone's sheet then closes and another opens.
+  The Mac's sheet turns to the next question, and VoiceOver hears how the last one ended and what the next one asks in one announcement (`tellQuestionEnded(unlocked:)`).
+- On the Mac, a reader that an import opens waits until no password is asked for (`openReader(afterImportOf:)`), since its window would cover the question.
   A wrong password leaves the form open, and leaving the foreground masks a visible password.
 - Either way the book is added by `publishLockedBook`: nothing is read, its record holds an empty index, and its title is its file's name until it is unlocked and refreshed.
 

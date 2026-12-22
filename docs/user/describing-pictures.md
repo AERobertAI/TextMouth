@@ -60,6 +60,7 @@ The Playback tab of Settings (Pictures on the iPhone's Settings page) has two co
 
 A description is part of the book's text: speech, the text view, search, braille, and exports all carry it with its mark, "Image, described by the computer:", in words.
 Exports have no switch for it.
+In an exported EPUB that keeps the picture, they are the picture's alternative text (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
 An author's description has no mark.
 
 ## Editing a description

@@ -49,6 +49,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   A URL keeps the resource values first read through it, so a key read through one would keep a changed book's old map.
 - A map read is marked as used, and one unused for 30 days (`lifetime`, an estimate) is removed when another is stored.
 - Nothing depends on the file: a map that cannot be written or read is found again at the next use.
+- An EPUB export asks for the same map when a picture's source names several files ([An EPUB's pictures](state/exports-writers.md#an-epubs-pictures)).
 
 ## Loading a chapter's own document
 <!-- id: formatted-text-own-load; keys: OwnMarkup, OwnPage, prepareOwnPage, finishOwnPage, refuseOwnPage, ownRefused, waitSource, showsBookColors; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift -->

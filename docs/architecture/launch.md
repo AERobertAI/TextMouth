@@ -264,4 +264,5 @@ Two AppKit facts, shown by probes in real AppKit (Scripts/test/quit-while-held.p
 <!-- id: ogg-conversion-at-launch; keys: Ogg, Vorbis, audio conversion, once per library; src: TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift -->
 
 convertOggBooksOnce runs beside the launch passes, once per library (preference `library.oggAudioConvertedVersion.<identity>`), a book at a time through OggConversionProgress.enqueue, each committed on the manifest sessions' queue (B06).
+It goes by the files' names (`ImportAudioConverter.isOgg(_:)`): any other file that holds Opus or Vorbis waits for its book's first Play (see [A library book's audio converted](state/imports-audio-temporary-names.md#a-library-books-audio-converted)).
 

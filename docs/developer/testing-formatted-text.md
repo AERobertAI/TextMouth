@@ -75,7 +75,7 @@ The page marks the spoken paragraph only while the book rests ([Following the sp
 ## Tests of the book's structure
 <!-- id: formatted-text-tests-structure; keys: FormattedMarkdownWriterTests, FormattedTextFixtures, assertInvariant, blockTexts, FR78 phase 3, FORMATTED_WALK_MISMATCH; src: TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/FormattedTextTestSupport.swift, TextMouthProductionTests/FormattedChapterWriterTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, Scripts/test/areas.conf -->
 
-`FormattedMarkdownWriterTests` (26 tests, in the areas `formatted` and `reader-text`) holds FR78's phase 3; see [the page](../architecture/formatted-text.md#the-books-structure).
+`FormattedMarkdownWriterTests` (in the areas `formatted` and `reader-text`) holds FR78's phase 3; see [the page](../architecture/formatted-text.md#the-books-structure).
 Most of it checks markup as text, with no web view; the last tests load a page through the coordinator in a hosted web view, with made-up chapters, so no reader is made and nothing speaks.
 
 - The observer changes nothing: every chapter of every text book in `TestData/` reads the same with the observer as without (text, headings, pages, pictures), its structure fits the reader's chapter whole and in a window, and the invariant holds.
@@ -139,7 +139,7 @@ Nothing here reads the user's library: every book is made by the test or is in `
 - `FormattedTextAlignmentTests` (16 tests, no web view, on both apps): the alignment and its scores, and a shared document's chapters lined up together.
   It also holds the path rule against `..`, escaped dots, slashes, and backslashes, and other schemes and hosts; the content types; the second policy's text; and the navigation rule for a document.
   And TextMouth's style sheet for one, whose text size rule is the iPhone's alone, and the map cache's key, read fresh.
-- `FormattedBookSourceTests` (8 tests, no web view): each format's map and files, a folder that serves nothing outside it, the DAISY 2.02 pairing by name, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
+- `FormattedBookSourceTests` (no web view): each format's map and files, a folder that serves nothing outside it, the DAISY 2.02 pairing by name, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
   That last test prints a `FORMATTED_OWN_FIXTURE` line for each book with documents (chapters, chapters shown, lowest score, slowest alignment), for whoever sets the floors.
 - `FormattedTextOwnMarkupTests` (15 tests) hosts the EPUB, folder DAISY 2.02 books, and a shared document in a real web view:
   - the document shown and painted, its pictures named, its footnote link said, and nothing loaded but the book's files, its script never run;

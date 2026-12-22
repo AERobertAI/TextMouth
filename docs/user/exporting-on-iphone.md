@@ -87,6 +87,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - Locking the screen does not cut a file off: TextMouth asks the phone for time to finish.
 - The sheet stays open at the end, where the Mac's dialog closes, so what was said can be read again.
   Cancel becomes Close, and the end is the Mac's sentence, as in "Exported 3 items to Downloads.", or "Couldn't export Moby-Dick - Text.brf: TextMouth could not translate this braille."
+  It names the pictures left out of an EPUB too (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
 - A book whose text is too large for the memory the phone has left is refused before it is converted, with the file's name and this sentence:
   "The iPhone has too little memory free to convert this book now.
   Close other apps, then export again."

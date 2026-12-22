@@ -124,7 +124,7 @@ An MP3 file TextMouth writes (FR04): an MP3 book's save, or an export.
   Outcome.chapterMarkersLeftOut is true only when there were markers and the write failed; the file stays whole without them and AUDIO_MARKERS_NOT_WRITTEN says why, naming no folder.
 - AudioRenderFormat.holdsChapterMarkers is true for every format the editor writes (isMPEG4, MP3, isPCM), so AudioEditorWording.chaptersLeftOut never shows now.
   It stays for a format that would not hold them.
-  A saved WAVE, AIFF, or CAF book's markers read back as its chapters, a CAF's from its own bytes by CAFMarkerReader (see Chapters in WAVE, AIFF, FLAC, Ogg, and CAF files in [Imports: audio](imports-audio.md)), so a save in place says nothing of them.
+  A saved WAVE, AIFF, or CAF book's markers read back as its chapters, a CAF's from its own bytes by CAFMarkerReader (see [Imports: chapters in audio files](imports-audio-chapters.md)), so a save in place says nothing of them.
   Core Audio reports an AIFF's marker list 8 bytes short (120 of 128), so AudioMarkerList counts it by the bytes allocated.
 - Export Audio's checkbox (AudioEditorModel.exportsLabels, off until checked, for the window's life) also writes AudioEditorModel.labelEntries as an Audacity label file (AudacityLabels.text(of:)) beside the audio.
   The entries are each chapter marker and each marker, in time order.

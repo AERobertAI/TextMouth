@@ -23,7 +23,11 @@ Both ways, each device keeping the latest change of each thing:
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
-- your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
+- your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
+- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own.
+
+A device with TextMouth 0.6.10 or older ignores that voice, speed, and pitch, and switches none of them off elsewhere.
+Once updated, it gets them within about a day of use.
 
 Each device keeps its own downloads and reads the feed itself.
 An episode or article on its Reading List follows the nearest book above it that stays on the list, or goes to the top if none stays.
@@ -32,6 +36,9 @@ Delete Feed… on one device deletes the feed on the other, including a copy tha
 
 A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
+
+### When a book changes later
+<!-- id: sync-book-changes-later; keys: changed book, transcript, Edit Text, encoding choice, column names, own copy, Wi-Fi, reload from web; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/BookSharedValues.swift -->
 
 A change to a book you added earlier travels too.
 This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or a Book Information save into the library's copy of an EPUB file, from the Mac or the iPhone.
@@ -193,7 +200,8 @@ The book stays in the library with its place, bookmarks, and details, and its ro
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
 
 With sync on, even Remove from Library Only keeps the files on this Mac alone.
-The Mac's question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+On the Mac and the iPhone, the question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+When downloads of episodes or articles go with the books, it says "books you remove here" instead, since the other devices keep those downloads.
 The same warning ends the second question after Delete Folder… when you choose Move Everything to Trash or Delete Everything Permanently.
 
 A download is removed only when the TextMouth Sync folder holds every file of the book.
@@ -277,7 +285,8 @@ A TextMouth that finds a folder made by a later one leaves it alone and says "A 
 Update TextMouth to use it."
 
 A caption book (a .vtt or .srt file added as a book, see [Caption files as books](reads-text-files.md#caption-files-as-books)) needs 0.6.10 on every device.
-An older TextMouth hides it and syncs without it.
+An LRC or TTML one, and a FictionBook, need 0.6.11.
+An older TextMouth hides such a book and syncs without it.
 After you go back to an older version, sync can drop the book from the Reading List.
 
 ## What isn't synced yet

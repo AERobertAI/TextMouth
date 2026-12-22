@@ -122,7 +122,7 @@ It runs when BrailleTablePickers takes a choice (verdictOffTheMainThread, in a T
   Its reason is the words of each, and BrailleSettingsWording.refusal(ofTableNamed:because:) makes the sentence the pop-ups announce.
 - Limits: a usable table's TableNeeds raise the limits of its runs to at least twice the memory and four times the time its check measured, and never lower one.
 - Verdicts: Verdicts keeps each for the session (the task-local verdicts, which tests bind to their own), except couldNotCheck and tooSlow, which the next choice or import measures again.
-- Each book is decided at its export: an eight-dot cell a table makes from an ordinary character fails that book's export (see [Exports](exports.md)).
+- Each book is decided at its export: an eight-dot cell a table makes from an ordinary character fails that book's export (see [Exports](exports-writers.md#braille-writers)).
 - The helper ends with TextMouth through WatchedProcess's reaper and terminateAll().
   No launch sweep looks for it, and the textutil folder sweep (OrphanedConversionSweep+Textutil) covers its working folders.
 

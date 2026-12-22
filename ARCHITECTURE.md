@@ -30,6 +30,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Audio edits](docs/architecture/state/audio-edits.md)
 - [Picture descriptions](docs/architecture/state/picture-descriptions.md): the evidence, the model sentence, descriptions.json, and the marker.
 - [Text caches and content indexes](docs/architecture/state/text-caches.md)
+  - [Page markers and the page reader's version](docs/architecture/state/page-markers.md)
   - [Kept texts, re-reads, and edited text](docs/architecture/state/text-caches-rereads-edits.md)
 - [The data directory](docs/architecture/state/data-directory.md)
 - [Cloud state](docs/architecture/state/cloud-state.md)
@@ -47,7 +48,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Speech starts after a stop or a pause](docs/architecture/state/media-playback-speech-stops.md)
   - [The speech engine's queue](docs/architecture/state/media-playback-engine-queue.md)
   - [Audiobook playback, failures, and pitch](docs/architecture/state/media-playback-audio-pitch.md)
-  - [Voices](docs/architecture/state/voices.md)
+  - [Voices](docs/architecture/state/voices.md), and a feed's or folder's own speed
 - [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
   - [Web links and a text of its own](docs/architecture/formatted-text-links.md)
   - [A book's own document](docs/architecture/formatted-text-own.md)
@@ -62,13 +63,15 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 
 ### Imports
 
-- [Imports](docs/architecture/state/imports.md): the import itself, its progress, and folders.
+- [Imports](docs/architecture/state/imports.md): the import itself, its progress, and pictures.
+  - [Folders](docs/architecture/state/imports-folders.md): tracks, unpacked books, room, and originals.
   - [Duplicates](docs/architecture/state/imports-duplicates.md): import questions, duplicates, and Replace Existing.
   - [Web sources](docs/architecture/state/web-sources.md): Add from URL, Reload from Web, and reader mode.
-  - [DAISY 3 books](docs/architecture/state/imports-daisy.md): several DTBook files, and SMIL clocks.
-  - [Audio](docs/architecture/state/imports-audio.md): manifests, conversion, playlists, Ogg, and chapters.
+  - [DAISY 3 books](docs/architecture/state/imports-daisy.md): DTBook files, SMIL clocks, and narrated EPUBs.
+  - [Audio](docs/architecture/state/imports-audio.md): manifests, conversion, playlists, and Ogg.
+  - [Chapters in audio files](docs/architecture/state/imports-audio-chapters.md): lists, markers, cue sheets, and labels.
   - [Audio only FFmpeg reads](docs/architecture/state/imports-audio-ffmpeg.md): the helper, its sandbox, and its limits.
-  - [Temporary names of audio conversions](docs/architecture/state/imports-audio-temporary-names.md): the hidden names, and the final one.
+  - [Library books converted](docs/architecture/state/imports-audio-temporary-names.md): a conversion's hidden files, and its commit.
   - [Documents textutil reads](docs/architecture/state/imports-textutil.md): web archives, SSML, and DTBooks.
   - [Rich text and Word](docs/architecture/state/imports-rtf-and-word.md): the RTF, Word 97-2003, and Word 6 readers.
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.
@@ -78,7 +81,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Tar archives](docs/architecture/state/imports-tar.md): tar, gzip, bzip2, xz, and Zstandard, and their stand-in paths.
   - [Zstandard](docs/architecture/state/imports-zstd.md): the decoder, its memory bound, its callers, and what it refuses.
   - [Password-protected books](docs/architecture/state/protected-books.md): detecting, unlocking, and never writing their text.
-  - [Kindle books](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, and KF8.
+  - [Kindle books and FictionBook](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, KF8, and FB2.
   - [Braille files](docs/architecture/state/imports-braille.md): BRF, BRL, PEF, and BARD braille books, and their records.
   - [Braille layout](docs/architecture/state/braille-layout.md): headings, paragraphs, page numbers, and running heads.
   - [Braille tables](docs/architecture/state/imports-braille-tables.md): the translator helper, the table check, and the guess.
@@ -97,6 +100,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Transcription](docs/architecture/state/transcription.md)
   - [Clean Up Transcript](docs/architecture/state/transcript-cleanup.md): the sheet, and the rules' file.
 - [Exports](docs/architecture/state/exports.md)
+  - [Exports: the text's formats](docs/architecture/state/exports-writers.md): the walk, and each format's writer.
   - [A chapter nested too deeply](docs/architecture/state/exports-deep-chapter.md): the question, and the lines as written.
   - [Exports on the iPhone](docs/architecture/state/exports-iphone.md): the delivery seam, kept folder, memory check.
 - [Logs](docs/architecture/state/logs.md)

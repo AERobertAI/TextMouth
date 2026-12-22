@@ -30,7 +30,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
 #### The steps of a re-read
 <!-- id: re-read-steps; keys: readTextAgain, rereadText, rereadFiles, validatedChoice, rollback, announcement; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Services/TranscriptInstallation.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
-- Who may write it: LibraryViewModel.readTextAgain(bookID:as:access:) (ViewModels/LibraryViewModel+TextEncoding.swift), on the main actor, in this order.
+- Who may write it: LibraryViewModel.readTextAgain(bookID:choosing:quietly:access:) (ViewModels/LibraryViewModel+TextEncoding.swift), on the main actor, in this order.
   1. It refuses a book that has left the library (TextEncodingWording.bookGoneRefusal) and one that no longer offers the choice (failedRefusal).
      It then refuses whatever textEncodingChangeRefusal(of:) says, which the pop-up asked too before it confirmed:
      - another operation holding the storage work (StorageBoundary.shared.heldFor, worded by StorageBusyError, as Replace Existing words it),
@@ -71,7 +71,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
 ### Braille file characters and tables
 <!-- id: braille-file-characters-tables; keys: liblouis, braille tables, BRF code, table choice; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/Models/Book.swift -->
 
-- Other kinds of re-read: readTextAgain(bookID:choosing:access:) takes a TextRereadChoice (ViewModels/LibraryViewModel+TextEncoding.swift), one of .textEncoding, .brailleFileCode, .brailleTable, and .brailleFileCodeAndTable.
+- Other kinds of re-read: readTextAgain(bookID:choosing:access:) takes a TextRereadChoice (ViewModels/LibraryViewModel+TextEncoding.swift): .textEncoding, .brailleFileCode, .brailleTable, .brailleFileCodeAndTable, .htmlReading, .tableReading (FR58), and .reloadedFile (Reload from Web).
   The .brailleFileCode choice is a BRF or BRL book's file characters.
   The .brailleTable choice is a braille book's braille code (FMT21), from the Braille Code pop-up, on any braille book that is not a feed's item (Book.offersBrailleTableChoice).
   The .brailleFileCodeAndTable choice is both in one re-read, which Replace Existing uses when the listener chose both for the old copy.
@@ -90,7 +90,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
 - How others observe it: readingAgainRefusal(of:) says "TextMouth is reading “TITLE” again in another encoding.
   Try again when that finishes."
   (TextEncodingWording.readingAgainRefusal(bookTitle:)) for a book in booksBeingReadAgain, or, with no ID, for any, and names the work under way.
-  TextRereads.begin(_:for:) records a TextRereadWork for each book (.encoding, .brailleFileCode, .brailleCode, or .replacement, TextRereads.works, forgotten once the book leaves bookIDs).
+  TextRereads.begin(_:for:) records a TextRereadWork for each book (.encoding, .brailleFileCode, .brailleCode, .replacement, .webPage, .tableReading, or .travelingEdit for a text edited on another device; TextRereads.works, forgotten once the book leaves bookIDs).
   Its refusal(bookTitle:) is the encoding's sentence, "TextMouth is reading “TITLE” again with other braille file characters.
   Try again when that finishes.", "TextMouth is reading “TITLE” again with another braille code.
   Try again when that finishes.", or, for Replace Existing, "TextMouth is replacing “TITLE” with the new copy.

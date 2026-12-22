@@ -14,7 +14,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
 - **Where the commands are.**
   Transcribe Audio… is among the actions of an audiobook's row in the Library, in VoiceOver's Actions rotor and the row's menu, and in an open audiobook's Book Actions.
   Once the book has a transcript, Retranscribe Audio…, Clean Up Transcript (Experimental)…, and Delete Transcript… are there in its place.
-  Attach Transcript… is in Book Actions, and opens the Files app's picker for a .vtt or .srt file.
+  Attach Transcript… is in Book Actions, and opens the Files app's picker for a transcript file.
 - **The sheet.**
   It reads its title, Cancel and Transcribe, then the lines of the Mac's sheet, and "Choose the language in Settings, Transcription."
   A speech model not yet on the iPhone is offered as the Download button, and nothing downloads until you press it.
@@ -37,7 +37,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
   Save makes your copy, and refuses rules that can't be used, saying why and, when one line is wrong, which.
   To go back to TextMouth's own rules, delete all the text and save.
   Your rules stay on this iPhone; a cleaned-up transcript and its Undo Cleanup sync with the book.
-- TextMouth declares the .vtt and .srt types for the Files picker; whether it offers every .srt file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
+- TextMouth declares the types of transcript files for the Files picker; whether it offers every such file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
 
 ## Transcribe Audio…
 <!-- id: transcribe-audio; keys: transcribe command, speech to text, Book menu, context menu; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/App/MenuCommands.swift -->
@@ -137,6 +137,8 @@ Download the book, then try again." and "The book's text has changes TextMouth c
 Undo Cleanup, in the sheet while the transcript is cleaned up, puts back the transcript from before the last cleanup, with its text, and removes the copy.
 Only the last cleanup can be undone: the next replaces the copy with the transcript it cleans.
 Undo Cleanup also undoes the edits you made since the cleanup, as the sheet says first.
+When the transcript changed after the sheet showed it, as by an edit you saved since or one that sync brought, nothing is undone.
+Open the sheet again: it tells of that edit, and Undo Cleanup undoes it too.
 A cleanup, its undo, Delete Transcript, and transcribing again each take first an edit you saved that TextMouth had not yet checked, then end the book's Edit Text session; if the change fails, the session begins again, so your later saves are still taken.
 After a cleanup, an undo, or a new transcription, choose Edit Text again to edit the new text, since an edit saved in an editor opened before counts as one made outside Edit Text (see [Editing a book's text](editing-book-text.md)).
 ## A feed episode's transcript
@@ -233,11 +235,15 @@ On the iPhone, Settings has a Transcription section, after Pictures, which choos
 - It makes no transcript: the book has none afterwards, and Transcribe Audio… still offers one.
 
 ## Transcripts that come from a file
-<!-- id: transcripts-that-come-from-file; keys: captions, subtitles, sidecar file, TranscriptSource; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Parsers/TimedText.swift -->
+<!-- id: transcripts-that-come-from-file; keys: captions, subtitles, sidecar file, TranscriptSource; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Parsers/TimedText.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
 Part of version 0.4.2.
 A transcript need not be made by recognition.
-An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any macOS, and nothing is transcribed.
+An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfxp, .itt), or LRC (.lrc) file, on any macOS, and nothing is transcribed.
+
+- An LRC file, used for lyrics, says only when each line begins, so a line lasts until the next, and the last one for 5 seconds.
+- A TTML file may be a streaming video's captions, a song's lyrics in Apple's form, or a transcript Apple Podcasts made.
+  Its speakers' names are kept.
 
 ### Attach Transcript…
 <!-- id: attach-transcript; keys: TranscriptAttachments, Open panel, 100 hours, cue limits; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptAttachments.swift, TextMouth/Parsers/TimedText.swift -->
@@ -245,7 +251,9 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 - Attach Transcript… is in an open audiobook's Book menu, and on the iPhone in its Book Actions, where the Files app's picker takes the Open panel's place.
   It is offered for the audiobooks that Transcribe Audio… is offered for: an audiobook in a package of its own.
 - It opens an Open panel.
-  The panel says "Choose a WebVTT (.vtt) or SubRip (.srt) transcript of Moby-Dick, timed from the start of its audio." and its button is Attach.
+  The panel says "Choose a transcript of Moby-Dick, timed from the start of its audio."
+  It goes on "TextMouth attaches WebVTT (.vtt), SubRip (.srt), TTML (.ttml), and LRC (.lrc) files."
+  Its button is Attach.
 - A book of several tracks takes one file for the whole book, whose times run on across the tracks.
 - While the file is saved, VoiceOver hears "Attaching “lecture.vtt” to Moby-Dick."
   When it is done, VoiceOver hears "Attached “lecture.vtt” to Moby-Dick: 7,077 words."
@@ -274,7 +282,7 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 <!-- id: when-attach-transcript-does-nothing; keys: attach alert, error message, named pipe, unreadable file; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Parsers/TimedText.swift -->
 
 - Each reason is said in an alert titled Attach Transcript.
-- The file is neither .vtt nor .srt: "TextMouth attaches WebVTT (.vtt) and SubRip (.srt) files."
+- The file is of another kind: "TextMouth attaches WebVTT (.vtt), SubRip (.srt), TTML (.ttml), and LRC (.lrc) files."
 - The item is not a plain file, such as a named pipe: "That item isn't a plain file TextMouth can read."
 - The file can't be used: "“lecture.vtt” wasn't attached to Moby-Dick:" and the reason, such as "The file isn't a WebVTT transcript TextMouth can read."
 - The book is being transcribed: "Moby-Dick is being transcribed.
@@ -296,7 +304,7 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 - To read captions without the audio, [add the caption file alone](reads-text-files.md#caption-files-as-books).
 - When you import an audiobook, TextMouth looks for a transcript file named as a track is: lecture.vtt beside lecture.m4a, or 03.vtt beside 03.mp3.
   It looks in a single file's folder, a folder of tracks, a ZIP, or a playlist's folder.
-- WebVTT is preferred when both a .vtt and an .srt are there.
+- Of several files for one track, TextMouth takes the first in this order: WebVTT, SubRip, TTML, LRC.
   Each track takes its own file, and the times run on across tracks.
 - The file becomes the book's transcript.
   No transcription is offered for that book afterwards, and its row says Transcribed as soon as it is listed.
@@ -315,9 +323,10 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 - Made by recognition: "Transcribed on DATE, in English (United States)."
 - Attached: "Attached from “lecture.vtt” on DATE."
   With several files, or a file whose name isn't known, it says "Attached from a WebVTT file on …" or "Attached from a file on …".
-- Found at import: "Attached from “lecture.vtt” when the book was imported, on DATE."
-- Found at import in files of more than one format, such as 01.vtt beside the first track and 02.srt beside the second: "Attached from WebVTT and SubRip files when the book was imported, on DATE."
+- Found at import: "Attached from “lecture.vtt” at import, on DATE."
+- Found at import in files of more than one format, such as 01.vtt beside the first track and 02.srt beside the second: "Attached from WebVTT and SubRip files at import, on DATE."
 - A podcast's own: "The podcast's own transcript, downloaded with the episode on DATE."
+- The text of an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration): "The book's own text, imported with its narration on DATE."
 - If you edited it or cleaned it up, the line goes on with "You edited it on …" and "You cleaned it up on …".
 - A transcript only in the cloud: "The transcript is only in the cloud.
   Its details appear once the book is downloaded."

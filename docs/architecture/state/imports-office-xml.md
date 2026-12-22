@@ -96,6 +96,16 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
   A picture, formula, or chart (draw:frame, draw:object) is its svg:desc, else svg:title, as a paragraph after the anchor's paragraph.
   Automatic numbers (text:number) are not words.
   Pages: a style's fo:break-before and fo:break-after, a master page named on a paragraph or table (a paragraph naming one breaks every time), and text:soft-page-break, labelled 1 to N; a soft break between letters adds no space, and one at the start of a paragraph begins a page.
+
+### Flat OpenDocument text
+<!-- id: flat-opendocument-text; keys: .fodt, FMT59, com.textmouth.fodt, beginsAsMarkup, hasTextBody; src: TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Services/FileImportService.swift, TextMouth/Resources/Info.plist, Scripts/make-xml-book-samples.py -->
+
+- A `.fodt` (FMT59) is a book of the format `.odt`: the package's markup in one XML file.
+  `TextutilSourceCheck.beginsAsMarkup` tells the two apart by their first bytes, never by the name.
+- `ODTDocumentReader.html(ofFlatDocument:includesPages:)` reads it in one pass, since the metadata and the styles stand before the body.
+- Damage anywhere refuses it, and so does a file with no text document's body (`hasTextBody`), such as a flat spreadsheet under this name: both are `unreadable(.odt)`.
+- macOS declares no type for the extension, so Info.plist imports `com.textmouth.fodt`, and Open Book offers beside it any type an office suite here declares (`importedXMLTypes`).
+
 ### The Word 2003 XML reader
 <!-- id: word-2003-xml-reader; keys: wordml, w:wordDocument, Word.Insertion, WordMLSectionScanner, hidden row, symbols; src: TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/WordMLStyles.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/TextutilConverter.swift -->
 
@@ -107,4 +117,4 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
   Word.Deletion annotations, w:delText, w:del, and w:moveFrom are not read, only Word.Insertion; comments and other annotations are skipped; w:txbxContent is read after its paragraph, and w:pict in a hidden run is skipped.
   A list by paragraph style is a list; a row marked w:trPr/w:hidden hides nothing of its own (the hidden row rule of DOCXHiding: ECMA-376 §17.4.20 says Word shows a row any part of which is visible, so the words in it are read unless their runs hide them).
   Pages: w:br of the page type, w:pageBreakBefore, and next-page sections (WordMLSectionScanner, a first pass).
-- Refusals (TextutilConverter.Failure.unreadable(.odt) and (.wordml)): not a ZIP; a media type of another document; no content.xml; a part damaged, cut off, with a document type declaration, nested past 200 elements, or with more than 100,000 styles; a wordml with another root.
+- Refusals (TextutilConverter.Failure.unreadable(.odt) and (.wordml)): no ZIP or flat document; a media type of another document; no content.xml; a part damaged, cut off, with a document type declaration, nested past 200 elements, or with more than 100,000 styles; a wordml with another root.

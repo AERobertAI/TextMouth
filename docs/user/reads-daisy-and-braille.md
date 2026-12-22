@@ -5,12 +5,15 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## DAISY books
-<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
+<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/AudioBookParser.swift -->
 
 - TextMouth reads DAISY books, versions 2.02 and 3: a book's folder, its navigation or package file (ncc.html or a .opf file), or a ZIP holding the book.
-- If TextMouth can't unpack a text or SMIL file it needs for the words or audio, it refuses the book and names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
+- If TextMouth can't unpack a text, SMIL or audio file of the book, or an audio file doesn't match the ZIP's checksum, it refuses the book.
+  It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
-  A missing file or a link that leads to no file is skipped, except a DAISY 3 book's text file, without which the book is refused.
+- A missing file or a link that leads to no file is skipped, with two exceptions:
+  - Without a DAISY 3 book's text file, the book is refused.
+  - Without an audio file that a section plays, a talking book is refused with "An audio section refers to a missing file or an invalid time range.", which names no file.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
@@ -146,6 +149,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
   A compound that the book has elsewhere with its hyphen keeps the hyphen, as "self-control" does.
 - When the book has the word both ways, or neither way, it stays as the lines have it, with its hyphen and a space, as in "pumper- nickel", and a search for the whole word misses it there.
 - A number divided at a line's end is one number again, as in "1960-62".
+- A web address divided after its own hyphen keeps the hyphen and loses only the space.
 
 ### Braille emphasis
 <!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c; status: incomplete; issues: DR10 -->

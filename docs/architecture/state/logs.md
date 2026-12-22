@@ -42,6 +42,8 @@ The diagnostic logs.
   - name a feed by its host, never its whole address, which can carry a private feed's token,
   - and give book titles only in event lines.
 
+  A line is English in every interface language: a count or a number is written plainly (`CountWording.englishSeconds(_:)`), never as the interface writes it, and only an error's own description is logged as it comes.
+
   LogContentPolicyTests scans the source, read through AppSourceFile (TextMouthProductionTests/SourceScanTestSupport.swift) as UncheckedConcurrencyPolicyTests reads it, for calls that break these rules, and fails when
   - any file but DiagnosticLog.swift calls TextMouthPaths.appendLog,
   - or any file but TextMouthPaths.swift calls LogWriter.shared.append.
@@ -148,6 +150,7 @@ The diagnostic logs.
 
 - Export and edited text:
   - BOOK_EXPORT and BOOK_EXPORT_FAILED, for how an export ended and each file it couldn't write;
+  - BOOK_EXPORT_PICTURES, for the pictures an EPUB was written without, each with why;
   - TEXT_EDIT_ADOPTED, TEXT_EDIT_REFUSED, TEXT_EDIT_SOURCE_CHANGED, and TEXT_EDIT_FAILED, for an edit taken, refused, left because the book's own file or its transcript changed too, or one that couldn't be read or committed;
   - TEXT_EDIT_HELD, for a rebuild refused over an edit not taken;
   - `TEXT_CACHE_FAILED`, with the title, the reason the text couldn't be made and, for a launch failure, when to retry;
