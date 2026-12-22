@@ -571,6 +571,35 @@ final class LostPackageTests: XCTestCase {
         XCTAssertEqual(world.model.library, library)
     }
 
+    /// Put Back in Finder replaces a placeholder with the old package, and the book is whole again. A text edited just before
+    /// the deletion, which no other device has, is still known for an edit once a place is saved: a record that forgot it
+    /// would let the next reading write over the text.
+    func testAPackagePutBackOverItsPlaceholderKeepsItsEditedText() async throws {
+        let world = try makeWorld()
+        var book = try world.addBook("From The Trash", in: "Travel")
+        let package = world.package(of: book), trash = world.root.appendingPathComponent("Trash.tmb"), text = "The buoy off the point is red."
+        try Data(text.utf8).write(to: MarkdownCacheService.cacheURL(for: book))
+        book.editedText = EditedText(cacheDigest: FingerprintHasher.md5.digestOfData(Data(text.utf8)), takenAt: Date(timeIntervalSince1970: 1_795_000_100))
+        world.model.library.books = [book]
+        try book.saveBookInfoThrowing(
+            contentIndex: BookContentIndex.build(fromChapters: [Chapter(title: "Pilot Notes", text: text)], format: book.format), inPackageAt: package
+        )
+        try FileManager.default.moveItem(at: package, to: trash)
+        await world.pass(deletedInFinder: true)
+        XCTAssertTrue(world.hasPlaceholder(book))
+
+        try world.lose(book)
+        try FileManager.default.moveItem(at: trash, to: package)
+        world.model.library.books[0].readingPosition = ReadingPosition(characterOffset: 240, globalCharacterOffset: 240)
+        let row = world.model.library.books[0]
+        LibraryPersistenceService.saveBookInfo(for: row)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+
+        XCTAssertTrue(BookTextEditSessions.holdsTakenEdit(row, access: .live))
+        XCTAssertEqual(try BookInfo.load(from: package).state.readingPosition?.characterOffset, 240)
+        XCTAssertEqual(world.booksAtTheNextLaunch(), [row])
+    }
+
     /// A book deleted meanwhile isn't brought back, now or at the next launch.
     func testABookDeletedMeanwhileStaysDeleted() throws {
         let world = try makeWorld()
