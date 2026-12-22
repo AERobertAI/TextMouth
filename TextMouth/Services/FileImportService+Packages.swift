@@ -550,13 +550,13 @@ extension FileImportService {
     /// The book's own content in a package whose record is gone: the one
     /// entry that is neither hidden nor package metadata (see
     /// `isPackageContentName`). What a stopped save left beside the book is
-    /// passed over (`PackageFileNames.isStrayEPUB`).
+    /// passed over (`EPUBParser.withoutStrays`).
     /// - Throws: when the package has no such entry, or more than one, since
     ///   nothing then says which one is the book.
     static func retainedContentURL(in package: URL) throws -> URL {
         let contents = try FileManager.default.contentsOfDirectory(atPath: package.path)
             .filter(isPackageContentName)
-        let names = contents.filter { !PackageFileNames.isStrayEPUB($0, among: contents) }
+        let names = EPUBParser.withoutStrays(contents, in: package)
         guard names.count == 1, let name = names.first else {
             throw TMBPackageImportError.invalidPackage(
                 names.isEmpty

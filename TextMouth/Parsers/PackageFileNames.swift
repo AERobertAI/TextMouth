@@ -211,9 +211,10 @@ package enum PackageFileNames {
             .contains { (String($0) as NSString).pathExtension.lowercased() == "tmb" }
     }
 
-    /// Whether `name`, one of the book's files `names`, is the EPUB that a TextMouth before 0.6.11 was writing there with
-    /// new metadata when it was stopped (B182): a UUID and ".epub", beside an EPUB of another name. It is never the
-    /// book's file. A listener's own file can have such a name too, so the name alone is no reason to delete one.
+    /// Whether `name`, one of the book's files `names`, is named like the EPUB that a TextMouth before 0.6.11 was writing
+    /// there with new metadata when it was stopped (B182): a UUID and ".epub", beside an EPUB of another name. A
+    /// listener's own file can have such a name too, so the name alone is no reason to delete one, nor to pass it over
+    /// where the file is here (`EPUBParser.withoutStrays(_:in:)`).
     package static func isStrayEPUB(_ name: String, among names: [String]) -> Bool {
         /// Whether `name` is one that such a save gave.
         func isGiven(_ name: String) -> Bool {

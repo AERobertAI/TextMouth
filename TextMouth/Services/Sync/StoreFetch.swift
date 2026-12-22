@@ -121,7 +121,7 @@ extension StorePointer {
         /// Whether the package holds `name`.
         func isHere(_ name: String) -> Bool { FileManager.default.fileExists(atPath: package.appendingPathComponent(name).path) }
         guard let source, files.contains(where: { $0.path == source && $0.role == "content" }) || !isHere(source) else { return nil }
-        let names = contents.rowNames
+        let names = contents.rowNames(in: package)
         guard !names.contains(where: { PackageFileNames.isSource($0, of: source) }) else { return nil }
         return names.min().flatMap { isHere($0) ? $0 : nil }
     }
@@ -148,23 +148,24 @@ extension StorePointer {
 
 extension StoreManifest {
     /// The first of the book's own files, by path.
-    var contentPath: String? { bookPaths.min() }
+    var contentPath: String? { bookPaths().min() }
 
     /// What a library row can name to open the book, the first of them after a fetch or an update: one of its own files
     /// at the top of the package, or the folder there that holds them, as an audiobook's tracks or an RTFD document's
     /// files lie in one. Of a DAISY book kept as loose files, only a file that stands for the whole book.
-    var rowNames: Set<String> {
-        let names = Set(bookPaths.map(PackageFileNames.topLevelName))
+    /// - Parameter package: The package that holds these files, or is to hold them.
+    func rowNames(in package: URL) -> Set<String> {
+        let names = Set(bookPaths(in: package).map(PackageFileNames.topLevelName))
         let entries = names.filter(DAISYParser.isPackageEntryName)
         return entries.isEmpty ? names : entries
     }
 
     /// The paths of the book's own files. Older backups marked a Kindle page file as content too, and Harbour.apnx sorts
     /// before Harbour.mobi: both are fetched, but a row never names the pages. Nor does it name the half-written EPUB
-    /// that a stopped save left beside the book (B182).
-    private var bookPaths: [String] {
+    /// that a stopped save left beside the book (B182), which what it holds tells best, once it is in `package`.
+    private func bookPaths(in package: URL? = nil) -> [String] {
         let paths = files.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }.map(\.path)
-        return paths.filter { !PackageFileNames.isStrayEPUB($0, among: paths) }
+        return EPUBParser.withoutStrays(paths, in: package)
     }
 }
 
@@ -470,7 +471,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.rowNames.min()
+        return manifest.rowNames(in: package).min()
     }
 
     // MARK: The steps a fetch and an update share

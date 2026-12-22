@@ -324,6 +324,42 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.library.books[row].bookFileURL.lastPathComponent, book)
     }
 
+    /// A listener's own edition can be named as such a copy is. Here it takes the book's place on the Mac, as Replace
+    /// Existing does, while a change made on the iPhone brings the old file back beside it. What the two hold tells that
+    /// both are books, so every device opens the edition, one that downloads the book later too.
+    func testAnEditionNamedLikeSuchACopyIsStillOpened() async throws {
+        let old = "Harbour.epub", edition = "0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A11.epub"
+        /// An EPUB whose one chapter says `text`.
+        func epub(saying text: String) throws -> Data {
+            let container = "<container><rootfiles><rootfile full-path=\"book.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>"
+            let file = try makeTemporaryZip(prefix: "sync-content", entries: [
+                "META-INF/container.xml": Data(container.utf8), "book.opf": Data("<package/>".utf8), "chapter.xhtml": Data(text.utf8)
+            ])
+            defer { try? FileManager.default.removeItem(at: file) }
+            return try Data(contentsOf: file)
+        }
+        let world = try await makeWorld(source: old, content: epub(saying: "The first edition."))
+        let own = world.macPackage.appendingPathComponent(edition), theirs = try epub(saying: "The first edition, mended on the iPhone.")
+        try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(old))
+        try epub(saying: "The second edition.").write(to: own)
+        world.mac.host.library.books[0].filePath = own.path
+        try theirs.write(to: world.phonePackage.appendingPathComponent(old))
+        for _ in 0..<2 {
+            await sync(world.mac)
+            await sync(world.phone)
+        }
+        let drive = world.folder.deletingLastPathComponent()
+        let later = try makeDevice("Another Mac", in: drive.deletingLastPathComponent(), drive: drive)
+        try await later.center.join(world.folder)
+        await later.center.waitUntilIdle()
+        await sync(later)
+        let laterPackage = try await download(world.bookID, on: later, from: world.folder)
+        for (device, package) in [(world.mac, world.macPackage), (world.phone, world.phonePackage), (later, laterPackage)] {
+            XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(old)), theirs)
+            XCTAssertEqual(device.host.library.books.map(\.bookFileURL.lastPathComponent), [edition])
+        }
+    }
+
     /// Redo Text Extraction, a re-read in another encoding, and a saved place change only the text and the
     /// record, which each device keeps for itself: nothing is uploaded, and nothing is fetched or read again.
     func testATextCacheOrRecordChangeUploadsNothing() async throws {

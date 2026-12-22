@@ -402,7 +402,7 @@ extension StoreFetch {
         let original = source ?? StoredBookRecord.sourceName(in: package)
         let incoming = try await readManifest(named: manifestName, for: pointer, in: package, source: original)
         let manifest = incoming.manifest
-        var outcome = StoreUpdateOutcome(contentPath: manifest.rowNames.min())
+        var outcome = StoreUpdateOutcome()
         // Only a bare placeholder has no earlier paths to reconcile.
         // A stopped first fetch can have installed its first file before
         // recording it, leaving every entry marked away.
@@ -421,6 +421,7 @@ extension StoreFetch {
             pointer.uploaded = nil
             pointer.files = own.map { $0.pointerEntry(here: false) }
             try Self.write(pointer, in: package)
+            outcome.contentPath = manifest.rowNames(in: package).min()
             outcome.changedContent = true
             return outcome
         }
@@ -516,6 +517,7 @@ extension StoreFetch {
         if let retired { pointer.files.removeAll { $0.path == retired } }
         try Self.write(pointer, in: package)
 
+        outcome.contentPath = manifest.rowNames(in: package).min()
         outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
         outcome.changedContent = plan.changedContent || retired != nil
         outcome.keptLocalChanges = plan.keptLocalChanges

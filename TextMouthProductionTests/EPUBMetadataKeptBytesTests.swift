@@ -684,6 +684,33 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         }
     }
 
+    /// Which file is the book's own, for the sync and for a removed book added again. An older save's copy is told by its
+    /// name, until it is here: a listener's own edition can have such a name, and it stays the book's.
+    func testOnlyACopyIsPassedOver() throws {
+        let file = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+        let folder = file.deletingLastPathComponent(), copy = folder.appendingPathComponent(Self.olderName)
+        let both = [Self.olderName, "book.epub"], chapter = Self.damagedChapter
+        XCTAssertEqual(EPUBParser.withoutStrays(both, in: nil), ["book.epub"])
+        XCTAssertEqual(EPUBParser.withoutStrays(both, in: folder), ["book.epub"], "neither is here yet")
+        XCTAssertEqual(EPUBParser.withoutStrays([Self.olderName], in: folder), [Self.olderName], "the only one")
+
+        let whole = try Data(contentsOf: file)
+        let states: [(what: String, own: [String], change: () throws -> Void)] = [
+            ("a copy as it was", ["book.epub"], {}),
+            ("a copy with new metadata", ["book.epub"], { _ = try EPUBParser.writeMetadata(try self.listingMetadata(), to: copy) }),
+            ("half a copy", ["book.epub"], { try whole.prefix(400).write(to: copy) }),
+            ("a copy damaged in the middle", ["book.epub"], { try damageHeader(.local, of: chapter, in: copy) }),
+            ("another edition", both, { try setRecordedChecksum(of: chapter, in: copy, to: 1) }),
+            ("a copy of a book that is damaged", both, { try whole.prefix(400).write(to: file) })
+        ]
+        for (what, own, change) in states {
+            try whole.write(to: copy)
+            try change()
+            XCTAssertEqual(EPUBParser.withoutStrays(both, in: folder), own, what)
+            try whole.write(to: file)
+        }
+    }
+
     // MARK: - EPUB's Validator (the Mac)
 
 #if os(macOS)

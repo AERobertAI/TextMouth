@@ -654,6 +654,33 @@ package enum EPUBParser {
         return listsAll(copied, at: copy) && holdsAll(of: copied, book)
     }
 
+    /// `names`, the files of a book in the package at `package`, without the
+    /// EPUBs that stopped saves left beside the book before 0.6.11 (B182).
+    /// Their names tell them (`PackageFileNames.isStrayEPUB(_:among:)`). One
+    /// that is in the package says more: it is no such copy if it holds
+    /// another book or edition than the EPUBs beside it. Nothing is
+    /// downloaded.
+    package static func withoutStrays(_ names: [String], in package: URL?) -> [String] {
+        names.filter { name in
+            guard PackageFileNames.isStrayEPUB(name, among: names) else { return true }
+            guard let package else { return false }
+            return DatalessFiles.withoutDownloading {
+                names.filter { PackageFileNames.isStrayEPUB(name, among: [$0]) }.allSatisfy { book in
+                    isAnotherBook(package.appendingPathComponent(name), than: package.appendingPathComponent(book))
+                }
+            }
+        }
+    }
+
+    /// Whether the EPUB at `url` can be opened and holds a file that the one
+    /// at `book` doesn't hold the same (`holdsAll(of:_:)`). True as well for
+    /// one that is only in the cloud, which can't be told.
+    private static func isAnotherBook(_ url: URL, than book: URL) -> Bool {
+        guard let archive = try? openArchive(at: url) else { return DatalessFiles.isDataless(url) }
+        guard let other = try? openArchive(at: book) else { return true }
+        return !holdsAll(of: IndexedArchive(archive), IndexedArchive(other))
+    }
+
     /// Whether `book` records every file that the EPUB `copy` lists, with the
     /// same size and checksum. Only the package document, which a save of the
     /// metadata writes anew, may differ.
