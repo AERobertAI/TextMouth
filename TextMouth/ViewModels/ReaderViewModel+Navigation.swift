@@ -320,13 +320,7 @@ extension ReaderViewModel {
     func previousSubheading() {
         guard content != nil else { return }
         let allHeadings = headings
-        if let prevIndex = allHeadings.lastIndex(where: {
-            $0.level >= 2 && (
-                $0.chapterIndex < currentChapterIndex ||
-                ($0.chapterIndex == currentChapterIndex && $0.characterOffset < currentCharacterOffset - 10)
-            )
-        }) {
-            let heading = allHeadings[prevIndex]
+        if let heading = headingToMoveBackTo(in: allHeadings.filter { $0.level >= 2 }) {
             navigateTo(chapterIndex: heading.chapterIndex, characterOffset: heading.characterOffset)
             announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
         }
@@ -475,13 +469,33 @@ extension ReaderViewModel {
     /// Counted from the landing it goes one further, as it does in a paused
     /// book, and as an audio player's Previous button does. So does a move
     /// back soon after a move forward, or any other jump.
-    func targetOfMoveBack<Target>(within window: TimeInterval, before find: (TextPlace) -> Target?) -> Target? {
+    ///
+    /// `find` is also given the grace zone of the place it is asked about
+    /// (`moveBackGraceZone`). A landing has none, so that a heading or a page
+    /// of a word or two is not passed over.
+    func targetOfMoveBack<Target>(
+        within window: TimeInterval,
+        before find: (_ place: TextPlace, _ graceZone: Int) -> Target?
+    ) -> Target? {
         let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
         if let last = lastJump, last.place == place || Date().timeIntervalSince(last.time) < window,
-           let target = find(last.place) {
+           let target = find(last.place, 0) {
             return target
         }
-        return find(place)
+        return find(place, Self.moveBackGraceZone)
+    }
+
+    /// The one of `headings`, all of the book's or only its subheadings, that
+    /// a move back goes to (`targetOfMoveBack(within:before:)`).
+    private func headingToMoveBackTo(in headings: [Heading]) -> Heading? {
+        targetOfMoveBack(within: Self.headingMoveBackWindow) { place, graceZone in
+            Self.previousHeading(
+                in: headings,
+                chapterIndex: place.chapter,
+                characterOffset: place.offset,
+                graceZone: graceZone
+            )
+        }
     }
 
     /// Jump backward by sentence or paragraph, whose start `startOf` finds,
@@ -490,7 +504,7 @@ extension ReaderViewModel {
     /// goes on from where the first landed (`targetOfMoveBack(within:before:)`).
     private func moveBack(by startOf: (String, Int) -> Int, saying announcement: String) {
         let chapter = currentChapterIndex
-        let target = targetOfMoveBack(within: Self.sentenceMoveBackWindow) { place in
+        let target = targetOfMoveBack(within: Self.sentenceMoveBackWindow) { place, _ in
             previousPlace(before: place, by: startOf)
         }
         guard let target else { return }
@@ -911,11 +925,7 @@ extension ReaderViewModel {
     func previousHeading() {
         guard content != nil else { return }
         let allHeadings = headings
-        if let heading = Self.previousHeading(
-            in: allHeadings,
-            chapterIndex: currentChapterIndex,
-            characterOffset: currentCharacterOffset
-        ) {
+        if let heading = headingToMoveBackTo(in: allHeadings) {
             navigatePreservingReturnPosition(
                 chapterIndex: heading.chapterIndex,
                 characterOffset: heading.characterOffset
@@ -1182,7 +1192,7 @@ extension ReaderViewModel {
         in headings: [Heading],
         chapterIndex: Int,
         characterOffset: Int,
-        graceZone: Int = 10
+        graceZone: Int = moveBackGraceZone
     ) -> Heading? {
         headings.last(where: {
             $0.chapterIndex < chapterIndex ||

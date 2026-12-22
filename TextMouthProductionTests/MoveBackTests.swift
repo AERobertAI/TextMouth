@@ -4,8 +4,9 @@ import XCTest
 
 /// Previous Sentence and Previous Paragraph (B154): from inside one to its own start, from its start to the one before,
 /// and out of the chapter only from the chapter's start. From a start, both went to the chapter before, or in the first
-/// chapter nowhere. The reader plays nothing, so its place stays where a press left it, as it does while a book plays
-/// until speech reaches the next word.
+/// chapter nowhere. And every command that moves back, pressed again soon while the book plays on (B157). The reader
+/// plays nothing, so its place stays where a press left it, as it does while a book plays until speech reaches the next
+/// word, unless a test speaks on (`speak`).
 @MainActor
 final class MoveBackTests: XCTestCase {
     /// Where the sentences of `makeReader()`'s book start, and its paragraphs.
@@ -23,6 +24,29 @@ final class MoveBackTests: XCTestCase {
                 Chapter(title: "Picture", text: " \n"),
                 Chapter(title: "Two", text: "Five. Six.\n\nSeven. Eight."),
             ]
+        )
+        return reader
+    }
+
+    /// The places of `makeMarkedReader()`'s book that a heading stands at, and its level.
+    private let marks: [(chapter: Int, offset: Int, level: Int)] = [(0, 0, 1), (0, 50, 2), (0, 150, 2), (1, 0, 1), (1, 60, 2)]
+
+    /// A stopped reader of two chapters of plain words, with a heading at each of `marks`.
+    private func makeMarkedReader() -> ReaderViewModel {
+        let reader = makePagedReader(pages: [])
+        reader.content = DocumentContent(
+            title: "Marked Book",
+            author: "Tester",
+            chapters: [0, 1].map { chapter in
+                let own = marks.filter { $0.chapter == chapter }
+                return Chapter(
+                    title: "Part \(chapter + 1)",
+                    text: String(repeating: "word ", count: 40),
+                    headings: own.map {
+                        Heading(level: $0.level, text: "At \($0.offset)", chapterIndex: chapter, characterOffset: $0.offset)
+                    }
+                )
+            }
         )
         return reader
     }
@@ -106,6 +130,54 @@ final class MoveBackTests: XCTestCase {
             XCTAssertEqual(press(.sentence, in: reader), "0:0 Previous sentence")
             speak(2, in: reader)
         }
+    }
+
+    /// By heading and subheading too, in a text book and in an audiobook (B157). Each press in a row goes one further
+    /// back while the book plays on, and one after the first goes to its start again. Previous soon after Next goes to
+    /// the one before. A press much later goes to the start of the one being read.
+    func testPressesInARowGoOnBackByHeadingWhileTheBookPlays() {
+        for format in [BookFormat.txt, .audio] {
+            let reader = makeMarkedReader()
+            defer { reader.close() }
+            reader.book.format = format
+            for unit in [SkipUnit.heading, .subheading] {
+                let starts = marks.filter { unit != .subheading || $0.level > 1 }.map { "\($0.chapter):\($0.offset)" }
+                put(reader, at: "1:95")
+                for start in starts.reversed() + [starts[0]] {
+                    XCTAssertTrue(press(unit, in: reader).hasPrefix("\(start) "), "\(format), \(unit) to \(start)")
+                    speak(30, in: reader)
+                }
+
+                XCTAssertTrue(press(unit, forward: true, in: reader).hasPrefix("\(starts[1]) "), "\(format), next \(unit)")
+                speak(30, in: reader)
+                XCTAssertTrue(press(unit, in: reader).hasPrefix("\(starts[0]) "), "\(format), \(unit) after next")
+
+                put(reader, at: starts[1])
+                speak(30, soon: false, in: reader)
+                XCTAssertTrue(press(unit, in: reader).hasPrefix("\(starts[1]) "), "\(format), \(unit), a later press")
+            }
+        }
+    }
+
+    /// Headings of a word or two follow each other within a few characters, "Part One" and then "Chapter 1". Previous
+    /// from the second goes to the first, not past it.
+    func testAShortHeadingIsNotPassedOver() {
+        let reader = makeReader()
+        defer { reader.close() }
+        reader.content = DocumentContent(
+            title: "Short Headings",
+            author: "Tester",
+            chapters: [
+                Chapter(title: "Preface", text: "Preface\n\nWords.", headings: [Heading(level: 1, text: "Preface")]),
+                Chapter(title: "Part One", text: "Part One\n\nChapter 1\n\nWords.", headings: [
+                    Heading(level: 1, text: "Part One"), Heading(level: 2, text: "Chapter 1", characterOffset: 10),
+                ]),
+            ]
+        )
+        put(reader, at: "0:12")
+        XCTAssertEqual((0..<3).map { press(.heading, forward: $0 < 2, in: reader) }, [
+            "1:0 Heading: Part One", "1:10 Heading: Chapter 1", "1:0 Heading: Part One",
+        ])
     }
 
     /// A move of another kind between two presses is where the second goes on from.
