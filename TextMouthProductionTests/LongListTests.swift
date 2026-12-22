@@ -153,7 +153,7 @@ final class LongListTests: XCTestCase {
             let rotor = try XCTUnwrap(view.enclosingScrollView?.accessibilityCustomRotors().first)
             XCTAssertEqual(rotor.label, HeadingNavigatorView.levelsRotorName)
             /// The row the rotor goes to from the row at `index`, or from none, among those whose name holds `typed`.
-            func step(_ direction: NSAccessibilityCustomRotor.SearchDirection, from index: Int?, typed: String = "") -> Int? {
+            @MainActor func step(_ direction: NSAccessibilityCustomRotor.SearchDirection, from index: Int?, typed: String = "") -> Int? {
                 let search = NSAccessibilityCustomRotor.SearchParameters()
                 search.searchDirection = direction
                 search.filterString = typed
