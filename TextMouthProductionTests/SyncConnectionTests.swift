@@ -23,10 +23,7 @@ final class SyncConnectionTests: XCTestCase {
     private static let cellularLowData = NetworkPathReport(isSatisfied: true, isExpensive: true, isConstrained: true)
 
     override func tearDown() async throws {
-        // The shared flags go back to a device that has heard nothing of its network.
-        SyncActivity.setPath(nil)
-        SyncActivity.setWasAsked(false)
-        SyncActivity.setUsesAnyConnection(false)
+        SyncActivity.reset()
         try await super.tearDown()
     }
 

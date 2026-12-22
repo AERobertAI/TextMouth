@@ -2,6 +2,18 @@ import Foundation
 import XCTest
 @testable import TextMouth
 
+extension SyncActivity {
+    /// Puts sync's flags back to those of a device that never had sync on and has heard nothing of its network. The whole
+    /// app shares them, so a class that makes sync centers ends each test with this: a center left on in one leaves sync on
+    /// for every class after it.
+    static func reset() {
+        set(false)
+        setPath(nil)
+        setWasAsked(false)
+        setUsesAnyConnection(false)
+    }
+}
+
 /// A stand-in for iCloud Drive's sync folder (FR43, section 11): a real
 /// folder in the test's sandbox, with the cloud's behaviours put in the
 /// test's hands. Offline, an upload held, failed, or unreported, a file
