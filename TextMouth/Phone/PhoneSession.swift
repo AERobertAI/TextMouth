@@ -3,8 +3,8 @@ import Foundation
 import TextMouthBase
 
 /// The owner of the iPhone's open readers, above the navigation: leaving a
-/// reader's screen never closes a book by itself, as a Mac window's closing
-/// does, so a book plays on in the Library and with the screen locked.
+/// reader's screen closes no book that has more to play, as a Mac window's
+/// closing does, so a book plays on in the Library and with the screen locked.
 ///
 /// Two readers at most, by the user's review (finding 3): opening book B while
 /// book A is open makes B and leaves A alone, playing or not. B is the reader
@@ -29,6 +29,9 @@ final class PhoneSession: ObservableObject {
     nonisolated static let reopenShowsReaderKey = "phone.reopenShowsReader"
     /// Whether that book was being read from the Reading List.
     nonisolated static let reopenFromReadingListKey = "phone.reopenFromReadingList"
+    /// The finished books that are to leave the Reading List once their readers
+    /// close (`LibraryViewModel.finishedBooksAwaitingRelease`, B216).
+    nonisolated static let finishedInReadingListKey = "phone.finishedInReadingList"
     /// The book whose reader is being made and loaded. Written before the
     /// reader is made and removed once its load ends: still there at launch, it
     /// says the app ended while opening that book, which is then not opened by
@@ -122,6 +125,11 @@ final class PhoneSession: ObservableObject {
     private var listening: OpenReader?
     /// The press of Play that waits for `current`'s load (`playWhenLoaded`).
     private var waitingPlay: WaitingPlay?
+    /// The book that the Reading List goes on to from the finished one closed
+    /// last, or nil. With no reader open, Play from anywhere plays it, as it
+    /// did in that reader: off the list, the finished book would follow its own
+    /// end rule instead (B216).
+    private var nextInReadingList: UUID?
     /// The app-wide requests to open a book, heard while the session lasts.
     private var booksAskedForSubscription: AnyCancellable?
 
@@ -213,6 +221,14 @@ final class PhoneSession: ObservableObject {
         // heard last too, once nothing is left to hear of it (B206).
         library.finishedReaderCloser = { [weak self] bookID in
             self?.closeFinishedBook(id: bookID)
+        }
+        // iOS ends the app with its readers open, often after a book that ended
+        // at night: the book leaves the Reading List all the same, as its
+        // reader closes in a later launch, or at the launch (B216).
+        let kept = preferences.stringArray(forKey: Self.finishedInReadingListKey) ?? []
+        library.finishedBooksAwaitingRelease = Set(kept.compactMap(UUID.init(uuidString:)))
+        library.keepFinishedBooksAwaitingRelease = { bookIDs in
+            preferences.set(bookIDs.map(\.uuidString), forKey: Self.finishedInReadingListKey)
         }
         // The question before that deletion says that the book stops playing.
         library.playingBookID = { [weak self] in self?.playingBookID }
@@ -500,13 +516,15 @@ final class PhoneSession: ObservableObject {
     ///   move from a paused book, or was set here, and closing its book
     ///   would stop it without a word.
     ///
-    /// The book then left on screen closes as well when it is an episode that
-    /// has ended and whose download is due to go: the listener leaves it here
-    /// as they close its window on the Mac, and its download goes (B206).
+    /// The book then left on screen closes as well when it has ended and waits
+    /// only for its reader to go: an episode's download is due (B206), or the
+    /// Reading List drops its finished books (B216). The listener leaves it
+    /// here as they close its window on the Mac.
     func leaveReader() {
         defer {
-            if let current, library.feeds.downloadIsDue(ofBook: current.bookID) {
-                library.closeFinishedReader(of: current.bookID)
+            if let bookID = current?.bookID,
+               library.finishedBooksAwaitingRelease.contains(bookID) || library.feeds.downloadIsDue(ofBook: bookID) {
+                library.closeFinishedReader(of: bookID)
             }
         }
         guard let current, !current.hasPlayed, !isAboutToPlay(current) else { return }
@@ -602,8 +620,9 @@ final class PhoneSession: ObservableObject {
     /// Closes the reader of the book `bookID` as `closeBook(id:)` does, but
     /// only with nothing left to hear (`ReaderViewModel.hasNothingLeftToHear`)
     /// or to see in it: the book whose screen shows stays, and so does one
-    /// about to play. For the rule that deletes played episodes' downloads
-    /// (`LibraryViewModel.closeFinishedReader(of:)`, B206).
+    /// about to play. For the rule that deletes played episodes' downloads, and
+    /// for the Reading List's Remove books when finished
+    /// (`LibraryViewModel.closeFinishedReader(of:)`, B206, B216).
     private func closeFinishedBook(id bookID: UUID) {
         guard let opened = [current, listening].compactMap({ $0 }).first(where: { $0.bookID == bookID }),
               !(readerScreenShows && opened === current), !isAboutToPlay(opened),
@@ -625,6 +644,10 @@ final class PhoneSession: ObservableObject {
         opened.stopFollowing()
         endOpening(opened)
         if let staying { leaveSleepTimer(of: opened, to: staying) }
+        // Asked first: as its reader closes the finished book may leave the
+        // list, which answers only for a book it holds.
+        nextInReadingList = opened.reader.holdsFinishedBookOnReadingList
+            ? library.readingListContinuation(after: opened.bookID)?.id : nil
         opened.reader.close()
         // Followed no more, it is not heard to stop (`readerChanged`).
         if opened.latest.isHeard { library.bringWhatWaitsOnceClosed() }
@@ -811,7 +834,9 @@ final class PhoneSession: ObservableObject {
     /// and played once it has loaded, as a press of Play would, so a finished
     /// book says what Play says of it. A book read from the Reading List when
     /// the app was last left is read from it again, as a launch reopens it
-    /// (`takeReopeningAtLaunch`), and so plays at the list's own speed.
+    /// (`takeReopeningAtLaunch`), and so plays at the list's own speed. After a
+    /// finished book read from the list, the list's next book plays, announced
+    /// as at a book's end (`nextInReadingList`).
     ///
     /// - Returns: False when there is no book to play, so that the system's
     ///   own fallback runs.
@@ -824,16 +849,18 @@ final class PhoneSession: ObservableObject {
             togglePlayPause()
             return true
         }
-        guard let book = bookInReach else { return false }
+        let next = nextInReadingList.flatMap { library.bookByID($0) }
+        guard let book = next ?? bookInReach else { return false }
         // A Play that wakes a killed app opens the book in the background; the
         // app is held until it has loaded, as a hand-over's is (`goOn`).
         let endHold = beginHold("Playing from the lock screen") // l10n: no (a background task's name, in the system's diagnostics only)
         let wasReadFromReadingList = preferences.string(forKey: Self.reopenBookKey) == book.id.uuidString
             && preferences.bool(forKey: Self.reopenFromReadingListKey)
-        guard let opened = open(book, readFromReadingList: wasReadFromReadingList) else {
+        guard let opened = open(book, readFromReadingList: next != nil || wasReadFromReadingList) else {
             endHold()
             return false
         }
+        if next != nil { opened.announceToVoiceOver(EndOfBookWording.starting(book.title)) }
         if opened.isLoading, let holder = current {
             holder.holdUntilLoaded(endHold)
             playOnceLoaded()
@@ -1053,6 +1080,17 @@ final class PhoneSession: ObservableObject {
             showsReaderScreen: preferences.bool(forKey: Self.reopenShowsReaderKey),
             readFromReadingList: preferences.bool(forKey: Self.reopenFromReadingListKey)
         ))
+    }
+
+    /// Lets each book that ended in an earlier launch, and that this one has not
+    /// opened again, leave the Reading List as its reader's closing would have
+    /// (B216). One the listener has gone back over stays.
+    func releaseFinishedBooksLeftOpen() {
+        for bookID in library.finishedBooksAwaitingRelease
+        where library.readingListHoldCounts[bookID] == nil && library.bookByID(bookID)?.restsAtEnd == true {
+            nextInReadingList = library.readingListContinuation(after: bookID)?.id
+            library.releaseFinishedBookFromReadingList(bookID)
+        }
     }
 
     /// Keeps nothing to reopen.

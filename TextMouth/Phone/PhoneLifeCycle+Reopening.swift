@@ -50,6 +50,8 @@ extension PhoneLifeCycle {
     ///   opened: the Library opens, and the download goes (B206).
     /// - After an end while opening a book, that book is not opened, and the
     ///   crash guard's sentence is said.
+    /// - A finished book that waited for its reader to close to leave the
+    ///   Reading List leaves it now, unless it is opened again (B216).
     ///
     /// - Parameters:
     ///   - model: The app's model, whose session opens the book and whose path
@@ -61,6 +63,7 @@ extension PhoneLifeCycle {
         readingListRequests: ReadingListOpenRequests = .shared
     ) -> LaunchReopened {
         let session = model.session
+        defer { session.releaseFinishedBooksLeftOpen() }
         let isUnderWay = session.reader != nil || session.listeningReader != nil || !model.path.isEmpty
         switch session.takeReopeningAtLaunch(fileOpened: filesOpenedAtLaunch || isUnderWay) {
         case .nothing:

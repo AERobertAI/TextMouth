@@ -321,11 +321,12 @@ extension LibraryViewModel: FeedLibraryHost {
         return refusal(for: feedBookUses)
     }
 
-    /// Closes the reader resting at the end of the played download `bookID`
-    /// (`finishedReaderCloser`, B206). One being transcribed, exported, or
-    /// edited with Edit Text keeps its reader too, since the rule waits for
-    /// that work whether or not the book is open.
-    /// - Returns: Whether nothing holds the download any more.
+    /// Closes the reader resting at the end of the book `bookID`, a played
+    /// download or one that the reading list drops (`finishedReaderCloser`,
+    /// B206, B216). A book being transcribed, exported, or edited with Edit
+    /// Text keeps its reader too, since the rule for downloads waits for that
+    /// work whether or not the book is open.
+    /// - Returns: Whether nothing holds the book any more.
     @discardableResult
     func closeFinishedReader(of bookID: UUID) -> Bool {
         guard feedBookWork(on: bookID) == nil, !textEditSessions.isEditing(bookID) else { return false }
