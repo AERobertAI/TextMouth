@@ -74,7 +74,7 @@ A device that still has one can also bring back an earlier place in a book.
 - [Contracted British books](reads-daisy-and-braille.md#contracted-british-braille) read far better: about 95 words in 100 right, up from 82.
   Those with a page number on their first line have their headings.
 - Lists in BRF and PEF books are lists, nested ones too, and numbered sections are whole paragraphs.
-- Books in contracted American and [Unified English Braille](reads-daisy-and-braille.md#contracted-unified-english-braille-words) read many more words right: "a.m." and "word(s)", which came back as "a.more." and "word(so)" from Unified English Braille.
+- Books in contracted American and [Unified English Braille](reads-daisy-and-braille.md#contracted-unified-english-braille-words) read many more words right: "a.m." came back as "a.more." from Unified English Braille, and "word(s)" as "wordggs)" from American braille.
 - Books in American braille read initials and numerals as letters, as in "M. Waldman" and "Chapter V", and "friend's" whole.
   Web and mail addresses in them are read sign by sign.
 - Exporting as American braille writes the letter after a number ("5a"), the pound sign and the full stops of "a.m." right.
