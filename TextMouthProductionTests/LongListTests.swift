@@ -524,6 +524,28 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// The Mac's key for a context menu opens the one of the row the keyboard is on. Tab comes to no button beside a row, so
+    /// the keyboard alone deletes a bookmark by it.
+    func testTheKeyForMenusOpensTheRowsOwn() throws {
+        guard #available(macOS 15, *) else { throw XCTSkip("This macOS has no key for context menus") }
+        let reader = makeReader(bookmarks: 400)
+        defer { reader.close() }
+        let delete = try XCTUnwrap(BookmarkCommand.allCases.firstIndex(of: .delete)), menus = shownMenus(choosing: delete)
+        defer { menus.end() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            view.showContextMenuForSelection(nil)
+            XCTAssertEqual(menus.titles, [], "The keyboard is on no row yet")
+
+            XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
+            hostingView.window?.sendEvent(try XCTUnwrap(keyDown(.downArrow, in: XCTUnwrap(hostingView.window))))
+            let chosen = reader.bookmarks[1]
+            view.showContextMenuForSelection(nil)
+            XCTAssertEqual(menus.titles, [BookmarkCommand.allCases.map(\.title)])
+            XCTAssertEqual(reader.bookmarks.count, 399)
+            XCTAssertFalse(reader.bookmarks.contains { $0.id == chosen.id })
+        }
+    }
+
     // MARK: - Helpers
 
     /// Catches the menus that rows open from now on, until its `end()`, so that none is seen: each is open while `meanwhile`

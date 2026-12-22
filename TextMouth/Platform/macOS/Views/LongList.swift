@@ -101,7 +101,7 @@ struct LongListLanding<ID: Hashable> {
 
 /// A list in a scroll view that draws only the rows in view, all of one height, while VoiceOver and the keyboard know the
 /// whole list. The keyboard has it as one stop: Up and Down Arrow, Page Up and Page Down, Home, and End move through the rows,
-/// and Return or Space presses the one it is on.
+/// Return or Space presses the one it is on, and Control-Return opens its menu.
 struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
     /// What the list shows, in order.
     let items: [Item]
@@ -507,6 +507,11 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         if !event.isARepeat { row(at: keyboardIndex)?.press?() }
     }
 
+    /// The Mac's key for a context menu, Control-Return, opens the one of the row the keyboard is on. Tab never comes to the
+    /// buttons beside a row here, so without VoiceOver or the pointer this is the way to what they do.
+    @available(macOS 15, *)
+    override func showContextMenuForSelection(_ sender: Any?) { keyboardElement?.openMenu() }
+
     /// Whether the keyboard is on the row at `index`.
     func hasKeyboard(atRow index: Int?) -> Bool {
         index != nil && index == keyboardIndex && window?.firstResponder === self
@@ -685,7 +690,7 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     static var showMenu: @MainActor (NSMenu, NSPoint, NSView) -> Void = { $0.popUp(positioning: nil, at: $1, in: $2) }
 
     /// Opens the row's context menu at the row.
-    @objc private func openMenu() {
+    @objc fileprivate func openMenu() {
         guard let list, let window = list.window else { return }
         list.scrollToRow(index)
         let menu = NSMenu()
