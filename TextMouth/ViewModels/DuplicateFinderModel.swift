@@ -105,7 +105,6 @@ final class DuplicateFinderModel: ObservableObject {
         let books = library.booksForDuplicateScan
         let toRead = activeFilters.contains(.isbn) ? isbnCache.booksToRead(in: books) : []
         guard !toRead.isEmpty else {
-            isbnCache.update(keeping: books, read: [], isbns: [:])
             skippedInCloud = 0
             runScan()
             return
@@ -132,6 +131,7 @@ final class DuplicateFinderModel: ObservableObject {
     private func runScan(afterRemoval: Bool = false) {
         let headingGroupID = afterRemoval ? shownGroups.first?.id : nil
         let books = library.booksForDuplicateScan
+        isbnCache.update(keeping: books)
         let isbns = isbnCache.isbns
         scanResults = DuplicateFinderEngine.findDuplicates(books: books, filters: activeFilters, isbnCache: isbns)
         comparedBooks = books.contains {
@@ -171,10 +171,10 @@ final class DuplicateFinderModel: ObservableObject {
     }
 
     /// The ISBN of `book`, an EPUB whose row has none: the one in its record,
-    /// while that is of the same file, or else in its file, the only place that names it for a synced book
-    /// this device never opened (FR91). It is "" when there is none or the
-    /// file can't be read, and nil when the file is in the cloud, since
-    /// nothing is downloaded for a scan.
+    /// while that is of the same file, or else the one in its file, the only
+    /// place that names it for a synced book this device never opened (FR91).
+    /// It is "" when there is none or the file can't be read, and nil when
+    /// the file is in the cloud, since nothing is downloaded for a scan.
     nonisolated private static func readISBN(of book: Book) -> String? {
         DatalessFiles.withoutDownloading {
             let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)

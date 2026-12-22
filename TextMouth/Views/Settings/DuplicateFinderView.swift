@@ -286,14 +286,16 @@ struct DuplicateISBNCache {
     }
 
     /// Keeps what `read` found (`isbns`, by book; a book read without one
-    /// is remembered as having none) and drops every book no longer among
-    /// `books`, the library the reads were chosen from.
-    mutating func update(keeping books: [Book], read: [Book], isbns: [UUID: String]) {
-        let present = Set(books.map(\.id))
-        entries = entries.filter { present.contains($0.key) }
+    /// is remembered as having none). Drops every book no longer among
+    /// `books`, the library as it is, and every one whose file a sync has
+    /// replaced since its read: the old file's ISBN would make the new
+    /// edition a copy of a book it isn't.
+    mutating func update(keeping books: [Book], read: [Book] = [], isbns: [UUID: String] = [:]) {
         for book in read {
             entries[book.id] = Entry(book: book, isbn: isbns[book.id])
         }
+        let files = Dictionary(books.map { ($0.id, $0.md5Hash) }, uniquingKeysWith: { first, _ in first })
+        entries = entries.filter { files[$0.key] == $0.value.book.md5Hash }
     }
 }
 
