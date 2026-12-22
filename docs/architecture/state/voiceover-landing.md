@@ -113,4 +113,4 @@ The button (FR119) counts up `LongListLanding.request`, the list brings the row 
 VoiceOver says nothing of a move to the row it is on, so markedElementAppeared then has the row's name announced.
 In a short list the marked row and the others have one shape (InitialVoiceOverFocusModifier): a row that is marked, or no longer is, stays the element VoiceOver may be on.
 A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
-On the iPhone PhoneListFocus asks for the row anew each time.
+On the iPhone `PhoneListFocus.focus(_:named:state:)` asks for the row, and says its name if VoiceOver ends on the element it began on.
