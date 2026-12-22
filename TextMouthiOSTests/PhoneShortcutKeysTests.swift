@@ -228,7 +228,14 @@ final class PhoneShortcutKeysTests: XCTestCase {
             window.isHidden = true
             former?.makeKey()
         }
-        XCTAssertTrue(waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The screen took no keys at first")
+        /// What decides whether a screen takes keys, for a failure's words.
+        func state() -> String {
+            let isActive = scene.activationState == .foregroundActive
+            return "scene active \(isActive), key window \(window.isKeyWindow), in front \(String(describing: window.frontController))"
+        }
+        XCTAssertTrue(
+            waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The screen took no keys at first: \(state())"
+        )
         let library = try XCTUnwrap(window.shortcutHosts.anyObject)
 
         /// The way out of the list, once the list has come to rest in front.
@@ -243,7 +250,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
         // Closed as its own Close button does it. No run-loop turn passes before the next press.
         try XCTUnwrap(wayOut()?.action)()
         XCTAssertFalse(library.press(PhoneShortcuts.help, at: 2), "The list was still on the screen")
-        XCTAssertTrue(waitUntil(within: 20) { library.acceptsKeys }, "The screen takes no keys after its list")
+        XCTAssertTrue(waitUntil(within: 20) { library.acceptsKeys }, "The screen takes no keys after its list: \(state())")
         XCTAssertTrue(library.press(PhoneShortcuts.help, at: 3))
         XCTAssertTrue(waitUntil(within: 20) { wayOut() != nil }, "The second Command-Slash listed nothing")
     }
