@@ -120,7 +120,8 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
   It also holds sinceImport, whether the record has been kept since the book's import, so that it names every hand edit.
   A nil record means nothing was recorded: every row saved before the record existed, and every book since that the file import did not make, until an editor's save begins its record.
   library.json decodes it leniently (LenientFields.optionalValue), a record that can't be read counting as none.
-  A field name a later TextMouth writes is dropped, and a record without sinceImport reads as begun by an edit. makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:) carry it both ways, and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
+  A field name a later TextMouth writes is kept and written back, though 0.6.9 and earlier drop one they don't know (B119), and a record without sinceImport reads as begun by an edit.
+  The record passes both ways between the row and bookInfo.json (makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:)), and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
 - Who may write it: LibraryViewModel.updateBookMetadata(_:of:contentHash:), the one save every metadata editor goes through.
   The editors that call it are the Book Info sheet of a plain text, Markdown, or HTML book (LibraryBookInfoSheet), the EPUB editor, and the audio editor.
   The EPUB editor is the library's and the reader's (ReaderViewModel.saveEPUBMetadata(_:openedAs:writeToFile:writer:)), through LibraryViewModel.saveEPUBMetadata(_:openedAs:for:writingToFile:writer:).
@@ -197,5 +198,5 @@ A key a later TextMouth adds is read with its object, held beside its fields as 
 - Each hand-written encoder is held to the bytes and field list of a plain struct's, so a file with no unknown keys is written exactly as before.
 - Merges carry them (bookInfo(replacing:), the standing reading state, Move to Library's note, config's save and merge); Replace Existing keeps the old row's, not the old package record's.
 - StoredKeyScan looks through a file's bytes first for a name its schema lacks, and only a file that may hold one is decoded key by key (about 5 ms for 2.4 MB, against 14 ms on a 22 ms decode); it answers "may hold" whenever unsure.
-- Not kept: feed records (Feeds/ID.json), substitutions.json, config.json's keyboard-shortcut and sound-assignment maps, removedFromLibrary.json, and Book.HandEdits' field names.
+- Not kept: feed records (Feeds/ID.json), substitutions.json, config.json's keyboard-shortcut and sound-assignment maps, and removedFromLibrary.json.
 - UnknownKeysTests loads TestData/stored-v0.4.11 (files written by v0.4.11's own writers) and saves them byte for byte; a setting added since goes in its settingsAddedSince0411.
