@@ -137,6 +137,8 @@ Download the book, then try again." and "The book's text has changes TextMouth c
 Undo Cleanup, in the sheet while the transcript is cleaned up, puts back the transcript from before the last cleanup, with its text, and removes the copy.
 Only the last cleanup can be undone: the next replaces the copy with the transcript it cleans.
 Undo Cleanup also undoes the edits you made since the cleanup, as the sheet says first.
+When the transcript changed after the sheet showed it, as by an edit you saved since or one that sync brought, nothing is undone.
+Open the sheet again: it tells of that edit, and Undo Cleanup undoes it too.
 A cleanup, its undo, Delete Transcript, and transcribing again each take first an edit you saved that TextMouth had not yet checked, then end the book's Edit Text session; if the change fails, the session begins again, so your later saves are still taken.
 After a cleanup, an undo, or a new transcription, choose Edit Text again to edit the new text, since an edit saved in an editor opened before counts as one made outside Edit Text (see [Editing a book's text](editing-book-text.md)).
 ## A feed episode's transcript
