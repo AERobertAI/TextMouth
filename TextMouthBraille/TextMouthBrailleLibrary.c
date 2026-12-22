@@ -2508,7 +2508,13 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  *   ⠼⠓⠤⠉⠁⠃), but before 2004 it did, so TextMouth reads one or two such
  *   letters, or no more than the number has digits, as a number
  *   (`BritishBraille`). Those have the sign, and longer words don't.
+ *
+ * The pound sign in American braille (`put_pound`): liblouis writes the
+ * number sign for it, so "£5" was ⠼⠼⠑, "#5", and "the £" ended in "ble".
  */
+
+/* "£" in print. */
+#define POUND_SIGN 0xA3
 
 /* A word of print, or one other character, `print[i..next)`, and the cells
    `chars[start..end)` that liblouis wrote for it. */
@@ -2704,6 +2710,24 @@ put_word(int rules, const widechar *print, int count, const translation *t, prin
 }
 
 /*
+ * Writes the cells of the pound sign `pound` to `out`, with EBAE's own in
+ * place of liblouis's ⠼: ⠇ right before a number, "£25" ⠇⠼⠃⠑ (the manual,
+ * 13.1b), and ⠈⠇ alone or beside a word (13.1e), also between letters or
+ * digits and a number, "US£5", where ⠇ would be a letter.
+ */
+static void
+put_pound(const widechar *print, const translation *t, print_piece pound, cell_list *out) {
+	int is_inside = pound.i > 0 && (is_print_letter(print[pound.i - 1]) || is_print_digit(print[pound.i - 1]));
+	/* The ⠼ of a second pound sign is no number's. */
+	int is_before_number = pound.end < t->length && t->chars[pound.end] == CELL_3456 && print[pound.next] != POUND_SIGN;
+	for (int k = pound.start; k < pound.end; k++) {
+		int is_sign = t->chars[k] == CELL_3456;
+		if (is_sign && (is_inside || !is_before_number)) put_cell(out, CELL_4);
+		put_cell(out, is_sign ? letter_cell('l') : t->chars[k]);
+	}
+}
+
+/*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
  * table of `rules`, not RULES_OTHER, as the comment above says. The places in
  * `t->input_pos` no longer fit then; nothing reads them after this. Returns
@@ -2711,9 +2735,10 @@ put_word(int rules, const widechar *print, int count, const translation *t, prin
  */
 static int
 mend_cells(int rules, const widechar *print, int count, translation *t) {
-	/* Room for liblouis's cells and, for each character, a letter and two
-	   signs: a word of one letter has no more, ⠰ and ⠠. */
-	cell_list out = {malloc(((size_t)t->length + 3 * (size_t)count) * sizeof(widechar)), 0};
+	/* Room for two cells in place of each of liblouis's, as `put_pound` may
+	   write, and, for each character, a letter and two signs: a word of one
+	   letter has no more, ⠰ and ⠠. */
+	cell_list out = {malloc((2 * (size_t)t->length + 3 * (size_t)count) * sizeof(widechar)), 0};
 	print_piece piece = {0, 0, 0, 0};
 	if (out.cells == NULL) {
 		free_translation(t);
@@ -2725,6 +2750,8 @@ mend_cells(int rules, const widechar *print, int count, translation *t) {
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
 		if (is_word)
 			put_word(rules, print, count, t, piece, &out);
+		else if (rules == RULES_AMERICAN && print[piece.i] == POUND_SIGN)
+			put_pound(print, t, piece, &out);
 		else
 			put_cells(&out, t->chars, piece.start, piece.end);
 	}
