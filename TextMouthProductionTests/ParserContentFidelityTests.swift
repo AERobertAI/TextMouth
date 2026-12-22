@@ -349,12 +349,14 @@ final class ParserContentFidelityTests: XCTestCase {
         var book = Array(repeating: "The ferry was late again, and the harbour master had long gone home.", count: 40)
         book.insert(Self.wideLine, at: 20)
         let address = "https://example.org/" + String(repeating: "timetable/", count: 30)
-        // 200 columns of Chinese, and no more.
+        // 199 columns of English and 200 of Chinese, and no more.
+        let english = Array(repeating: "harbour", count: 25).joined(separator: " ")
         let chinese = String(repeating: "船慢慢地离开了岸边，", count: 10)
         let texts: [[String]] = [
             book,
             ["The boats of the summer are listed at", address, "and the last one leaves at six."],
             ["Bread", "Two lemons", "Rope for the boat"],
+            [english, english],
             [chinese, "谁也没有说话。"],
             // No line follows it to tell anything.
             [Self.wideLine],
