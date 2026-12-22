@@ -72,7 +72,7 @@ The three rebuild paths of MarkdownCacheService and BookContentAnalysisService u
    It joins the blocks with a blank line.
    It writes the emphasis the helper read from the braille's indicators as Markdown's own (markdownLine(of:)).
    BrailleEmphasis.markdownStyle maps italic, underline, script, and the transcriber typefaces to Markdown's italic, bold to its bold, and both to both, through MarkdownEmphasis.markdown, whose delimiters CommonMark always pairs, so none is spoken.
-   Keeping emphasis changes no word by itself, since Markdown's delimiters are never text (BrailleImportTests pins it), and the helper's pass for EBAE's signs ([The EBAE fix pass](imports-braille-tables.md)) keeps every word liblouis reads alone.
+   Keeping emphasis changes no word by itself, since Markdown's delimiters are never text (BrailleImportTests pins it), and the helper's pass for EBAE's signs ([The reading passes](braille-reading-passes.md)) keeps every word liblouis reads alone.
    Only its pass for UEB's emphasis terminators changes words, where liblouis misread them, so a book's text can change with the better reading, by its emphasis or, in contracted UEB, by a word.
    No cache version was raised: a braille book imported before keeps its content.md until something rebuilds it, which braille's page reader line does once at the next launch (V07, in [Text caches](text-caches.md)).
    PG16's compare then keeps a copy of the old text of a book whose new reading differs, even by emphasis alone, and its saved places move with the text.
@@ -165,7 +165,7 @@ The running heads, the Roman change lines, and the chapter rows change what a br
 1.1.2 reads every braille book once more, for the stray long lines a width leaves out (FMT56).
 1.2.0 reads every braille book once more, for the braille page numbers of a book with no print pages, its Roman numerals, and its left-off numbers (B25, Braille page numbers and print page numbers, above).
 A book with none of those reads byte for byte as before (PagesUpgradeTests, OnDiskContractTests.testThePageReaderVersions).
-The braille helper's EBAE fixes ([The EBAE fix pass](imports-braille-tables.md)) ride on this bump and raise no version of their own.
+The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on this bump and raise no version of their own.
 
 ### Braille page numbers and print page numbers
 <!-- id: braille-page-numbers; keys: B25, TopLineTally, fillImpliedLabels, pageNumberAtRight, two-sided, interpoint, Roman numeral, BF 2016; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Models/PageReaderVersions.swift, research/BRAILLE-PAGE-NUMBERS-2026-11-30.md -->
