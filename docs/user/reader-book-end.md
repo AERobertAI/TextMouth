@@ -173,8 +173,11 @@ A book that ends at Stop, or at the end of the list, stays on the list while its
 On the iPhone, a book opened by its row at the Reading List is read from the list in the same way, and one opened from the Continue row or any other view reads as before.
 Its screen is titled "Reading List: Moby-Dick", and has Previous in Reading List and Next in Reading List (see [The reader on the iPhone](reader-on-iphone.md#moving-to-another-book)).
 The book that follows always shows in place of the book that ended, since an iPhone has one reader's screen.
-A book's reader stays open there after Back, until another book plays, so with Remove books when finished a book that ended at Stop leaves the list when another book plays.
-An ended episode's reader closes sooner, once [its download is due to go](feed-listening-and-settings.md#episodes-and-articles), and the episode leaves the list then.
+A book's reader stays open there after Back, until another book plays.
+With Remove books when finished, though, Back from a book that ended at Stop or at the end of the list closes it, and the book leaves the list, unless a sleep timer is set or you went back over the end.
+The two-finger double tap in the Library, or Play on the AirPods, then goes on with the list's next book.
+A book that ends while you are in the Library leaves the list when another book plays, or at the next launch.
+An ended episode's reader closes as well, once [its download is due to go](feed-listening-and-settings.md#episodes-and-articles).
 
 ## Next in Folder and Previous in Folder
 <!-- id: reader-next-folder-previous-folder; keys: Next in Folder, Previous in Folder, folder navigation, Navigation shortcuts, next item of a feed; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/Models/FolderNavigationHistory.swift -->

@@ -138,8 +138,12 @@ A new error alert or a Speech Stopped report set aside for another sheet can sup
   Two such books stay open:
   - one about to play (`isAboutToPlay(_:)`): a press of Play waits for its load, or a request to play it waits, as after "Starting: Dune";
   - one a running sleep timer goes with (`ReaderViewModel.carriesSleepTimerOnAMove`), with no book open behind it, since closing the reader that owns the phone's one timer stops it without a word.
-- `leaveReader()` also closes an ended episode whose download is due (`FeedCenter.downloadIsDue(ofBook:)`, B206), unless something is left to hear in it.
-  The sweep then deletes the download, and VoiceOver, back in the Library, follows the episode to the row it takes (`PhoneFeedFocusRequest.heir(in:)`).
+- `leaveReader()` also closes a book that has ended and waits only for its reader to go, unless something is left to hear in it (`ReaderViewModel.hasNothingLeftToHear`):
+  - an episode whose download is due (`FeedCenter.downloadIsDue(ofBook:)`, B206), which the sweep then deletes, while VoiceOver follows the episode to the row it takes (`PhoneFeedFocusRequest.heir(in:)`);
+  - a book that the Reading List is to drop (`LibraryViewModel.finishedBooksAwaitingRelease`, B216).
+- iOS often ends the app with its readers open, so the books still to leave the Reading List are kept for the next launch (`phone.finishedInReadingList`).
+  `releaseFinishedBooksLeftOpen()` drops there each one that the launch doesn't open again.
+- After such a closing, Play from anywhere goes on with the list's next book (`nextInReadingList`), since the finished one, off the list, would follow its own end rule.
 - A feed's or folder's Open the next book in, and the global one, change nothing here: for a reader that cannot switch its window, `NextBookWindowRule.action` always answers `.openANewWindow`, which is the notification, and the session shows the book in place.
 - `PhoneListeningFlowTests` cover each of these on the Mac's test host, with a load a test can hold for the cases that turn on a book still loading.
 
