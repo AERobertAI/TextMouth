@@ -7,7 +7,7 @@ The design is in [Library sync: the folder, the outbox, and the merge](../archit
 No test touches the user's drive or library: every file is made up, in the test's own sandbox.
 
 ## The sync area
-<!-- id: sync-test-area; keys: [sync], areas.conf, run-area, test classes, hosted tests; src: Scripts/test/areas.conf, Scripts/test/run-area.py, TextMouthProductionTests/SyncFeedTests.swift, TextMouthProductionTests/SyncFeedHostTests.swift -->
+<!-- id: sync-test-area; keys: [sync], areas.conf, run-area, test classes, hosted tests; src: Scripts/test/areas.conf, Scripts/test/run-area.py, TextMouthProductionTests/SyncFeedTests.swift, TextMouthProductionTests/SyncFeedHostTests.swift, TextMouthProductionTests/LostPackageTests.swift -->
 
 The `[sync]` area of `Scripts/test/areas.conf` holds every class of FR43.
 Run it with `python3 Scripts/test/run-area.py sync`, or `make test-area AREAS=sync`; see [Reusable test tools](testing-tools.md).
@@ -17,8 +17,9 @@ By part, in `TextMouthProductionTests`:
 - Stamps, registers, and the merge, which are pure: `SyncStampTests`, `SyncRegistersTests`, `SyncMergePropertyTests` (random orders of merging give one result, and merging twice changes nothing), `SyncProjectionTests`, `SyncApplyTests`, `SyncBaselineTests`, `SyncOrderKeyTests`, `SyncReviewFixTests`.
 - The stored formats and the words: `SyncFormatTests`, `OnDiskContractTests` (the names and key sets), `FileDigestTests`, `SyncWordingTests`, `SyncStatusLineTests`.
 - The engine and the folder: `SyncEngineTests`, `SyncOutboxTests`, `SyncFolderTests`, `SyncFolderIOTests`, `PlainSyncFolderAccessTests`, `SyncCenterTests`, `SyncSchedulerTests`.
-- Books: `StoreBackupTests`, `StoreFetchTests`, `StoreUpdateTests`, `SyncChangedContentTests`, `SyncPlaceholderTests`, `SyncOpenAndRemoveTests`, `SyncLibraryHostTests`, `SyncReaderPlaceTests`, `SyncOlderVersionsTests`.
+- Books: `StoreBackupTests`, `StoreFetchTests`, `StoreUpdateTests`, `SyncChangedContentTests`, `SyncPlaceholderTests`, `SyncOpenAndRemoveTests`, `SyncLibraryHostTests`, `SyncReaderPlaceTests`, `SyncOlderVersionsTests`, `LostPackageTests`.
   - `StoreUpdateTests` covers the update plan and `StoreFetch.update`, including a file changed on both devices.
+  - `LostPackageTests`, shared with the iPhone's unit bundle, takes whole packages away and looks at each reason to wait or to leave a book alone (B173).
   - `SyncChangedContentTests` runs two devices over one drive: changed descriptions, a transcript, a book file, text-cache changes that upload nothing, a book in use, both devices changing, an upgraded device, and a restored library.
 - Feeds: `SyncFeedTests` (keys, projection, merge, duplicates of one address, folds, the launch, an older TextMouth's reading), `SyncFeedTwoDeviceTests` (two real engines over one drive), and `SyncFeedHostTests` (`FeedCenter.applySync` against a real feed store).
 - The interface: `SyncSettingsSectionTests` (the Mac), and `PhoneSyncSettingsTests`, `PhoneSyncLifeCycleTests`, and `PhoneReaderCloudPhaseTests` (the phone's decisions, run on the Mac's host).
