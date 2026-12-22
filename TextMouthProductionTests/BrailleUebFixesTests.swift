@@ -117,6 +117,13 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         try assertFixed([
             ("\"<N 8\"> H\\SE", "(not his) house"), (",HE IS .<0.>2 !Y >E .<7.>4", "He is [was]; they are [were]."),
             ("\"<,7 \"! _M8\">", "(Were there many?)"), ("\"<5 = #B\">4", "(enough for 2)."), ("5,-M", "enough—more"), (",7 X S1", "Were it so,"),
+            ("\"<0 X \"!8\">", "(was it there?)"), ("8\"<,8 HAT\">0", "\"(His hat)\""), ("8\"<8\">0", "\"(his)\""),
+            ("\"<8\">8", "(his)?"), ("\"<8\">0", "(his)\""),
+        ])
+        // A bracket alone in quotation marks has the other mark beside it, and no word.
+        try assertUnchanged([
+            ("TYPE 8\"<0 F/", "type \"(\" first"), ("8.<0 & 8.>01", "\"[\" and \"]\","), ("8\"<8", "\"(\""),
+            ("\"<8\"<0\">4", "(\"(\")."), ("\"<8\">0\">", "(\")\")"), (",7\"<,7", "\"(\""),
         ])
         // Beside any other mark they are spelled out, and the cells are the marks; and
         // ⠠⠶ in brackets is the mark for inches.

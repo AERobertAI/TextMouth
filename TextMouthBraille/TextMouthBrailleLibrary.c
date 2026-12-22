@@ -3490,6 +3490,43 @@ fix_ueb_part(const char *table, const widechar *cells, int part, int stop, int i
 	}
 }
 
+/*
+ * Whether the word `cells[start..end)` is a bracket alone in quotation marks, with or
+ * without brackets around them and marks after them: `type "(" first`, `(")").` The
+ * lower sign beside such a bracket is the other quotation mark, and not the "was",
+ * "his", or "were" of the same cells, as it is in `"(his)"` and `(his)?`. liblouis
+ * writes the mark after an opening bracket as an opening one, ⠦.
+ */
+static int
+is_quoted_ueb_bracket(const widechar *cells, int start, int end) {
+	int i = start;
+	int around = 0;
+	int length;
+	int has_prefix;
+	int bracket;
+	int closes;
+	widechar quote;
+	for (; (length = ueb_bracket_at(cells, i, end, 0)) > 0; i += length) around++;
+	/* ⠠ is before both marks or neither: ⠠⠦ and ⠠⠴, or ⠠⠶ twice. */
+	has_prefix = i < end && cells[i] == CELL_6;
+	bracket = i + has_prefix + 1;
+	if (bracket >= end) return 0;
+	quote = cells[bracket - 1];
+	if (quote != CELL_236 && !(has_prefix && quote == CELL_2356)) return 0;
+	closes = ueb_bracket_at(cells, bracket, end, 1) > 0;
+	for (i = bracket; (length = ueb_bracket_at(cells, i, end, closes)) > 0;) i += length;
+	if (i == bracket || i + has_prefix >= end || (has_prefix && cells[i] != CELL_6)) return 0;
+	i += has_prefix;
+	if (cells[i] != (quote == CELL_236 ? CELL_356 : quote) && (closes || cells[i] != quote)) return 0;
+	for (i++; i < end; i += length) {
+		length = ueb_bracket_at(cells, i, end, 1);
+		if (length > 0 ? --around < 0 : !is_trailing_mark(cells[i])) return 0;
+		if (length == 0) length = 1;
+	}
+	/* A closing bracket with one open before the marks closes that one: `(his)"`. */
+	return !closes || around == 0;
+}
+
 /* Writes the word `cells[start..end)` part by part (`fix_ueb_part`): between hyphens
    ⠤, dashes ⠠⠤, and long dashes ⠐⠠⠤, beside which a word stands alone too (2.6.1). */
 static void
@@ -3498,7 +3535,7 @@ fix_ueb_word(const char *table, const widechar *cells, int start, int end, cell_
 	int has_sign = 0;
 	/* ⠬ alone is no "ing", which begins no word (10.4.3), but the visible space (6.2). */
 	for (hyphen = start; hyphen < end && cells[hyphen] == CELL_346;) hyphen++;
-	if (hyphen == end) {
+	if (hyphen == end || is_quoted_ueb_bracket(cells, start, end)) {
 		put_cells(out, cells, start, end);
 		return;
 	}
