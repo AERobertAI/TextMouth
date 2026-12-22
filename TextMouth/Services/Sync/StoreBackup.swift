@@ -337,7 +337,7 @@ struct StoreBackup: Sendable {
         }
         // Of a package that went since the scan, not even the pointer is left to say so, and its placeholder may come back
         // at this very moment. It would then name a version without a file, and no download could bring the book back (B173).
-        if files.allSatisfy({ $0.role == "record" }) { throw FilesAreAway() }
+        if files.isEmpty { throw FilesAreAway() }
         let bookFolder = folder.bookFolder(bookID)
         let present = Set(((try? folder.access.list(bookFolder)) ?? []).map(\.name))
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
