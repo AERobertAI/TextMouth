@@ -321,6 +321,23 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// A Roman numeral in capitals has no letter sign (VII.30), so "Chapter V" read
+    /// "Chapter Very", and "Chapter X" "Chapter It" (DR12).
+    func testARomanNumeralAfterAChapterIsNoWord() throws {
+        try assertFixed([
+            (",*APT] ,V", "Chapter V"), (",,*APT] ,X4", "CHAPTER X."), (",*APT] ,L3 ,! ,5D", "Chapter L: The End"), (",*APT] ,X ,9 :", "Chapter X In which"),
+            ("7SEE *APT] ,V7", "(see chapter V)"), (",*APT] ,V--,! ,/ORM", "Chapter V -- The Storm"), (",\"P ,X", "Part X"),
+            ("9 ,BOOK ,X ( !", "in Book X of the"), (",ACT ,V1 ,SC5E ,,II", "Act V, Scene II"), (",ACT ,V ,SC5E ,X3", "Act V Scene X:"),
+            (",SEC;N ,V 9 ,VOLUME ,X4", "Section V in Volume X."), (",*APT]S ,V-,X", "Chapters V-X"),
+        ])
+        // "I" is the same cell either way, and "It" may stand in a title.
+        try assertUnchanged([
+            (",\"P ,I", "Part I"), (",*APT] ;,V", "Chapter V"), (",*APT] ,,XV4", "Chapter XV."), ("! \"P X PLAY$", "the part it played"),
+            (",! ,\"P ,X ,PLAY$", "The Part It Played"), (",ACT ,L A ,LADY", "Act Like a Lady"), (",SC5E ,X8", "Scene It?"),
+            (",! *APT]4 ,X IS", "The chapter. It is"), (",! ,WAY ,X", "The Way It"), (",*APT] ,V--,X IS", "Chapter Very -- It is"),
+        ])
+    }
+
     /// The same cells are the word where a sentence ends with it, or it is a sentence.
     func testAWordsignBeforeAFullStopIsStillAWord() throws {
         try assertUnchanged([

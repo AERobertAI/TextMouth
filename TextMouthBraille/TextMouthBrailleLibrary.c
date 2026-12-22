@@ -2340,7 +2340,8 @@ reads_signed_numbers(const char *table) {
  *   rest of a shortform that begins with it.
  * - A letter with a full stop: the table reads the word that the letter stands for,
  *   "to M. Waldman" as "to More. Waldman". Where the words around it say that it
- *   is a letter (`is_initial`), it gets a letter sign.
+ *   is a letter (`is_initial`), it gets a letter sign; and so does a Roman
+ *   numeral, "Chapter V" (`is_numeral`), which the table reads as "Chapter Very".
  * - A contraction before an apostrophe, "friend's" ⠋⠗⠄⠎: the table reads its
  *   letters, "fr's". It is spelled out (`spell_before_apostrophe`). In capitals
  *   liblouis writes the ending so that it reads it as a word: "KING'S" as
@@ -2667,6 +2668,39 @@ put_capital_ending(const widechar *cells, int lead, int i, int end, int is_spell
 }
 
 /*
+ * Whether the word `cells[start..end)` of `cells[0..n)` is a Roman numeral of one
+ * letter by the word before it, "Chapter V", and not the word that the letter stands
+ * for. A numeral in capitals has no letter sign (VII.30), so "V" and "Very" are the
+ * same cells. After "chapter" each such letter is a numeral. After the parts of other
+ * books and of plays V is one, and so is X but where "It" could stand in a title,
+ * before a capitalized word, a question mark, or an exclamation mark: "The Part It
+ * Played". L is none there: "Act Like a Lady".
+ */
+static int
+is_numeral(const widechar *cells, int start, int end, int n) {
+	static const char *const divisions[] = {"*apt]", "\"p", "book", "act", "sc5e", "sec;n", "volume"};
+	size_t count = sizeof divisions / sizeof divisions[0];
+	size_t k = 0;
+	int last_end;
+	int last = word_before(cells, start, &last_end);
+	int next = word_after(cells, end, n);
+	widechar mark = start + 2 < end ? (widechar)(cells[start + 2] & ~OWN_DOTS) : CELL_BLANK;
+	if (start + 1 >= end || cells[start] != CELL_6 || (start + 2 < end && !is_closing_mark(mark))) return 0;
+	while (last < last_end && cells[last] == CELL_6) last++;
+	/* "Chapters V and X". */
+	if (last_end - last > 1 && cells[last_end - 1] == letter_cell('s')) last_end--;
+	while (k < count && !spells(cells, last, last_end, divisions[k])) k++;
+	/* "V-X" are two numerals, and "V--It" is one and a word. */
+	if (k == count || (reaches_a_wordsign(cells, start + 2, end) &&
+			!(start + 4 < end && mark == CELL_36 && cells[start + 3] == CELL_6)))
+		return 0;
+	if (k == 0) return is_one_of(cells[start + 1], "vxlc");
+	return cells[start + 1] == letter_cell('v') ||
+			(cells[start + 1] == letter_cell('x') && mark != CELL_235 && mark != CELL_236 &&
+					(mark != CELL_BLANK || next >= n || cells[next] != CELL_6));
+}
+
+/*
  * Whether ⠆⠋ before `cells[after]` is "before" in a compound: "beforementioned", or
  * "beforetime" ⠆⠋⠐⠞. "be" and "f" go on with a vowel, "l", or "r", or a contraction
  * that begins with a vowel: "befall", "befriend", "befinger" ⠆⠋⠬⠻.
@@ -2836,7 +2870,8 @@ fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_s
 	while (lead < end && is_leading_mark(cells[lead])) lead++;
 	if (split_word_signs(cells, start, lead, end, out)) return;
 	letter = lead + joined_word(cells, lead, end);
-	if (has_letter_sign && !(lead > start && cells[lead - 1] == CELL_456) && is_initial(cells, start, lead, letter, end, n)) {
+	if (has_letter_sign && !(lead > start && cells[lead - 1] == CELL_456) &&
+			(is_initial(cells, start, lead, letter, end, n) || (lead == start && is_numeral(cells, start, end, n)))) {
 		put_cells(out, cells, start, letter);
 		put_cell(out, CELL_56);
 		put_cells(out, cells, letter, end);
