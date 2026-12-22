@@ -584,6 +584,13 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
             _ = try EPUBParser.writeMetadata(try listingMetadata(), to: copy)
         })
         XCTAssertFalse(try removes(Self.olderName, besideBookAt: file, changedBefore: Self.anHourAgo), "another TextMouth may be saving")
+
+        // Names with accents are read by the same rule on both sides, however the book's maker stored them (B188).
+        for naming in ZIPNaming.allCases {
+            let accented = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: ["OPS/café.xhtml", "OPS/nav.xhtml"])
+            try naming.repack(accented)
+            XCTAssertTrue(try removes(Self.olderName, besideBookAt: accented), "\(naming)")
+        }
     }
 
     /// A listener's own file can have such a name, so one that holds anything the book doesn't stays, and one that can't

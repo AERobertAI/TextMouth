@@ -657,7 +657,7 @@ package enum EPUBParser {
     private static func holdsAll(of copy: IndexedArchive, _ book: IndexedArchive) -> Bool {
         guard let container = try? extractString(archive: book, path: containerPath),
               let packageDocument = try? parseContainerForOPFPath(container).lowercased() else { return false }
-        return copy.archive.allSatisfy { entry in
+        return copy.entries.allSatisfy { entry in
             if entry.path.lowercased() == packageDocument { return true }
             guard let same = book[entry.path] else { return false }
             return same.checksum == entry.checksum && same.uncompressedSize == entry.uncompressedSize
