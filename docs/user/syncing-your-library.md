@@ -172,6 +172,8 @@ A book you delete here while its files are arriving stays deleted; the arriving 
 If you delete all of a book's own files from inside its package in Finder, that does what Remove Download does: after the next sync the row says In Cloud, and opening the book or Download Now brings them back.
 If you delete only some of them, such as one track of an audiobook, the next sync deletes those from your other devices too.
 If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
+If a power cut or a forced restart damages a book's file on one device, the damaged file isn't sent to the others, and the good copy comes back from iCloud Drive.
+It comes back by itself when the file was cut short, and with the next download when it is empty: the book's row then says In Cloud.
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
 
 Your Mac copies its books into the TextMouth Sync folder in the background: text books first, smaller ones first.
@@ -297,7 +299,7 @@ Nothing is deleted, on this Mac or in iCloud Drive."
 When some books are only in iCloud Drive, it adds "12 books: only in iCloud Drive.
 Keep the TextMouth Sync folder to open them."
 Those books won't open without that folder.
-Cancel is first and the default, so Return keeps sync on.
+Cancel is first, and Return and Escape both press it, so either keeps sync on.
 Stopping forgets the folder, cancels [book removals still held](#a-large-removal-is-held) and says "Sync is off."
 It leaves your books and the TextMouth Sync folder where they are.
 To use the folder again, choose Join Sync Folder….
