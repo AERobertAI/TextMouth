@@ -229,6 +229,19 @@ final class OggHeaderReaderTests: XCTestCase {
         OggHeaderReader.parse(head: stream, tail: stream)
     }
 
+    /// The series and the narrator the comments name (FR110, FR114), a
+    /// comment given twice counting twice. ARTIST is the author, and the
+    /// PERFORMER of an audiobook "the actor who did the reading".
+    func testTheCommentsNameTheSeriesAndTheNarrators() throws {
+        let comments = ["ARTIST=Odile Banerjee", "Performer=Ute Halvorsen", "PERFORMER=Benedikt Vandersloot", "GENRE=Audiobook",
+                        "SERIES=Harbour Notices", "SERIES-PART=2"]
+        for stream in [Builder.vorbisStream(comments: comments), Builder.opusStream(comments: comments)] {
+            let tags = try XCTUnwrap(parse(stream)).tags
+            XCTAssertEqual(tags.artist, "Odile Banerjee")
+            XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Ute Halvorsen", "Benedikt Vandersloot"]))
+        }
+    }
+
     /// The two audio pages that end a Vorbis stream at 2 seconds.
     private func endPages(firstSequence: UInt32 = 9, granule: Int64 = 44_100) -> [UInt8] {
         Builder.audioPages(serial: 1, firstSequence: firstSequence, granule: granule).flatMap { $0 }

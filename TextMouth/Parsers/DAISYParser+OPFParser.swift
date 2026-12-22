@@ -28,6 +28,8 @@ package struct DAISYOPFResult {
     /// The `<meta name="…" content="…"/>` elements, by name in lowercase,
     /// the first of a name kept. A BARD package's `brl:` series is here.
     package var metas: [String: String] = [:]
+    /// Every `dtb:narrator`, in the order the package lists them (FR114).
+    package var narrators: [String] = []
 }
 
 /// A single item from the OPF manifest
@@ -79,8 +81,9 @@ package class DAISYOPFParser: DAISYSAXParser {
             // A named value, as the x-metadata of a BARD braille package
             // holds them; a meta element with no name or no content is none.
             if let name = attributes["name"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-               !name.isEmpty, let content = attributes["content"], result.metas[name] == nil {
-                result.metas[name] = content.trimmingCharacters(in: .whitespacesAndNewlines)
+               !name.isEmpty, let content = attributes["content"]?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                if result.metas[name] == nil { result.metas[name] = content }
+                if name == "dtb:narrator" { result.narrators.append(content) }
             }
         default:
             break

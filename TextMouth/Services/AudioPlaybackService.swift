@@ -2023,6 +2023,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 result.album = header.tags.album
                 result.genre = header.tags.genre
                 result.year = header.tags.date
+                result.details = header.tags.details
                 result.duration = durationString(header.duration)
             } else {
                 return await ffmpegMetadata(of: url, container: nil, using: ffmpeg, fallback: result)
@@ -2057,6 +2058,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         } catch {
             // Metadata extraction failed; fields stay empty
         }
+        result.details = await AudiobookTags.details(ofAsset: asset, author: result.artist, fileExtension: url.pathExtension)
 
         // Extract duration separately (always available even if metadata tags are missing)
         do {
@@ -2080,7 +2082,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         guard let probed = await FFmpegAudioConverter.tags(of: url, using: tool, container: container) else { return fallback }
         let tags = probed.tags
         return AudioMetadata(title: tags.title, artist: tags.artist, album: tags.album, genre: tags.genre,
-                             year: tags.date, duration: probed.duration.map(durationString) ?? "", fileFormat: fallback.fileFormat)
+                             year: tags.date, details: tags.details,
+                             duration: probed.duration.map(durationString) ?? "", fileFormat: fallback.fileFormat)
     }
 
     /// `seconds` as the library shows a length: `h:mm:ss` from an hour on,

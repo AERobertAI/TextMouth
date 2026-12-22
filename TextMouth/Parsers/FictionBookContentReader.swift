@@ -232,6 +232,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         guard name == "sequence", path[2] == "title-info", let title = attributes["name"].map(Self.tidy), !title.isEmpty
         else { return }
         let number = Self.tidy(attributes["number"] ?? "")
+        // The library keeps one series, the first (FR110).
+        if series.isEmpty { metadata.details = NamedDetails(series: title, number: number) }
         series.append(number.isEmpty ? title : "\(title), \(number)")
     }
 

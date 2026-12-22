@@ -15,11 +15,9 @@ import Foundation
 ///   `opf:role="nrt"` (OPF 2.0.1, 2.2.6).
 /// - FictionBook: `sequence`, with its name and number.
 /// - ComicInfo.xml: `Series` and `Number`.
-/// - DAISY 2.02: `ncc:narrator`; DAISY 3: `dtb:narrator`; NLS BARD: its own
-///   series entries.
+/// - DAISY 2.02: `ncc:narrator`; DAISY 3: `dtb:narrator`. Neither has a
+///   place for a series.
 /// - Audio files: see `AudiobookTags`.
-/// - Audiobook manifests: `readBy` (W3C) and `narrator` (Readium), and
-///   Readium's `belongsTo` series.
 package struct NamedDetails: Codable, Equatable, Sendable {
     /// The name of the series, such as "Harbour Tales".
     package var series = ""

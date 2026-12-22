@@ -125,10 +125,12 @@ final class FictionBookReaderTests: XCTestCase {
     /// book's number in it, and a series inside another after it.
     func testTheOpeningChapterNamesTheSeries() throws {
         let series = "<sequence name=\"Deck\" number=\"3\"><sequence name=\"Night Watch\"/></sequence><sequence number=\"1\"/>"
-        let book = try read(fictionBook(
+        let text = fictionBook(
             titleInfo: "<book-title>Ropes</book-title>\(series)",
-            "<body><title><p>Ropes</p></title><epigraph><p>Haul.</p></epigraph>\(section("Low Water", "<p>One</p>"))</body>"))
-        XCTAssertEqual(lines(of: book), [["Ropes", "Deck, 3", "Night Watch", "Haul."], ["Low Water", "One"]])
+            "<body><title><p>Ropes</p></title><epigraph><p>Haul.</p></epigraph>\(section("Low Water", "<p>One</p>"))</body>")
+        XCTAssertEqual(lines(of: try read(text)), [["Ropes", "Deck, 3", "Night Watch", "Haul."], ["Low Water", "One"]])
+        // The library lists it in the first (FR110).
+        XCTAssertEqual(try FictionBookParser.readMetadata(url: file(Data(text.utf8))).details, NamedDetails(series: "Deck", number: "3"))
     }
 
     // MARK: - Chapters and Headings
