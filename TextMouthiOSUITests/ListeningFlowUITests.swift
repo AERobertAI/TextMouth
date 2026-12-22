@@ -123,10 +123,14 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
 
         tap(settings, until: sheet, in: app, what: "Folder Settings")
-        try scrollToTheRun(from: audio, through: audio, in: app)
+        // The switch and both sliders at once: they are seen to be back before they are seen to go.
+        let sliders = [adjustable("Audio speed", in: app), adjustable("Audio pitch", in: app)]
+        try scrollToTheRun(from: audio, through: sliders[1], in: app)
         XCTAssertEqual(audio.value as? String, "1", "The switch was not kept")
         press(switch: audio, expecting: false, in: app)
-        XCTAssertTrue(app.sliders["Audio speed"].waitForNonExistence(timeout: Self.patience), "The slider outlived its switch")
+        for slider in sliders {
+            XCTAssertTrue(slider.waitForNonExistence(timeout: Self.patience), "A slider outlived its switch:\n\(app.debugDescription)")
+        }
         app.buttons["Done"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
     }
@@ -151,9 +155,10 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         press(switch: own, expecting: true, in: app)
         try assertTheSlidersFollowTheGlobalSettings("Speed", "Pitch", in: app)
         keepScreenshot(of: app, named: "Reading List Options sheet, settings of its own")
+        // The sheet is scrolled to its end, so a row crosses under its bar.
         try audit(
             app, screen: "Reading List Options sheet, settings of its own", informing: .dynamicType,
-            accepting: [.navigationTitle(title), .barItem("Done"), .scrolledPastTheEdge]
+            accepting: [.navigationTitle(title), .barItem("Done"), .scrolledPastTheEdge], acceptingTextCutByTheScroll: true
         )
         app.buttons["Done"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
@@ -329,10 +334,19 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         return row
     }
 
+    /// The speed or pitch named `label` among a place's own settings, as
+    /// VoiceOver is given it: one adjustable element with the row's name and
+    /// value (`PhoneSteppedAdjustment`). XCUITest counts such an element as
+    /// `Other`; the slider inside it has no name, so `sliders[label]` finds
+    /// nothing, whether the row shows or not (train 1221-1947).
+    private func adjustable(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.otherElements[label]
+    }
+
     /// Checks that the sliders `speed` and `pitch` show, and that each says
     /// its value and that it is the global setting's.
     private func assertTheSlidersFollowTheGlobalSettings(_ speed: String, _ pitch: String, in app: XCUIApplication) throws {
-        let sliders = [app.sliders[speed], app.sliders[pitch]]
+        let sliders = [adjustable(speed, in: app), adjustable(pitch, in: app)]
         try scrollToTheRun(from: sliders[0], through: sliders[1], in: app)
         for slider in sliders {
             let value = slider.value as? String ?? ""
