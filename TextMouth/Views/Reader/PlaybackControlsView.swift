@@ -85,7 +85,7 @@ struct PlaybackControlsView: View {
                         .frame(minWidth: 50)
                         .accessibilityLabel(AudioSpeed.spokenLabel(for: viewModel.audioSpeed))
                 } else {
-                    Text(verbatim: "\(Int(viewModel.currentWPM))")
+                    Text(verbatim: Int(viewModel.currentWPM).interfaceFormatted())
                         .font(.system(.body, design: .monospaced))
                         .frame(width: 40)
                         .accessibilityLabel(PlaybackControlsWording.wordsPerMinute(Int(viewModel.currentWPM)))
