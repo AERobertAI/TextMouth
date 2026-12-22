@@ -175,10 +175,10 @@ package class CachingFileProvider: DAISYFileProvider {
 /// (TODO I05).
 package class ArchiveFileProvider: DAISYFileProvider {
     package let archive: Archive
-    /// Whether each file is held to the size the archive records for it, as
-    /// a reader must whose archive was admitted by those sizes: by an
-    /// import's budget (`ArchiveBudget`), or by the package guard
-    /// (`PackageGuard`).
+    /// Whether each file that is read whole is held to the size the archive
+    /// records for it, as a copied one always is. A reader must do so whose
+    /// archive was admitted by those sizes: by an import's budget
+    /// (`ArchiveBudget`), or by the package guard (`PackageGuard`).
     private let holdsToDeclaredSizes: Bool
     /// The archive's entries by path, read once: a book's every navigation,
     /// SMIL, text, and audio file is looked up by path (PERF20).
