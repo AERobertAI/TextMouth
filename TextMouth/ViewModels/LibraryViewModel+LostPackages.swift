@@ -192,10 +192,11 @@ extension LibraryViewModel {
         }
         DiagnosticLog.event(.storage, "SYNC_RUN: \(returned.count) of \(packages.count) books without their packages are in the cloud again") // l10n: no (debug log text)
         guard !returned.isEmpty else { return }
-        // One change of the list and one save, however many came back. Only a row that changed while its placeholder was
-        // made has its record written again.
+        // One change of the list and one save, however many came back. It is on disk at once: were a row still to record its
+        // reading after a stop, the first reading after the download would drop a text edited here. Only a row that changed
+        // while its placeholder was made has its record written again.
         library.books = books
-        save()
+        LibraryPersistenceService.saveAndWait(library)
         for book in changedSince { LibraryPersistenceService.saveBookInfo(for: book) }
         Self.recordInCloud(returned)
         if deletedInFinder { cloudCommands.leaveInCloud(returned.map { (id: $0, arrived: Date()) }) }

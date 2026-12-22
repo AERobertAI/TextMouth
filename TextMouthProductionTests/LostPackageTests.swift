@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -159,13 +160,19 @@ final class LostPackageTests: XCTestCase {
     // MARK: - A Lost Book
 
     /// A lost book gets the record and the pointer, says In Cloud, and keeps its place, its bookmarks, and its settings.
-    /// Row and record say that nothing was read here. The book beside it stays, and the next launch finds just the two.
+    /// Row and record say that nothing was read here, on disk too, and a reader that has it open hears of it. The book
+    /// beside it stays, and the next launch finds just the two.
     func testALostBookIsInTheCloudAgainAndKeepsItsPlace() async throws {
         let world = try makeWorld()
         let book = try world.addBook("Tidewrack Chronicle", in: "Travel/Coast"), whole = try world.addBook("Saltmarsh Almanac")
         try world.lose(book)
+        var cameBack: [UUID] = []
+        world.model.bookUpdates.watch(book)
+        let readers = world.model.bookUpdates.events(for: book.id).sink { if case .packageCameBack(let id) = $0 { cameBack.append(id) } }
+        defer { readers.cancel() }
 
         await world.pass()
+        XCTAssertEqual(cameBack, [book.id])
 
         let package = world.package(of: book)
         XCTAssertTrue(world.hasPlaceholder(book), "\(world.files(at: package).map { Array($0.keys) } ?? [])")
@@ -183,6 +190,7 @@ final class LostPackageTests: XCTestCase {
         let row = try XCTUnwrap(world.model.bookByID(book.id))
         XCTAssertEqual(row, expected)
         XCTAssertTrue(EditedTextTravel.hasNoReadingHere(row, access: .live), "the record still holds the reading that is gone")
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.recordsNoReadingHere), [true, false], "not saved yet")
         let record = try BookInfo.load(from: package)
         XCTAssertEqual(record.metadata.bookID, book.id)
         XCTAssertEqual(record.state.readingPosition?.characterOffset, 120)
