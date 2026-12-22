@@ -33,6 +33,13 @@ final class MoveBackTests: XCTestCase {
         reader.navigateTo(chapterIndex: numbers.first ?? 0, characterOffset: numbers.last ?? 0)
     }
 
+    /// The book speaks `characters` on from where the last press landed. The next press comes soon after that one, or,
+    /// with `soon` false, much later, however slow the machine.
+    private func speak(_ characters: Int, soon: Bool = true, in reader: ReaderViewModel) {
+        reader.currentCharacterOffset += characters
+        reader.lastJump?.time = soon ? .distantFuture : .distantPast
+    }
+
     /// Press the skip of `unit` once; where it leads, and what it says, if anything.
     private func press(_ unit: SkipUnit, forward: Bool = false, in reader: ReaderViewModel) -> String {
         reader.lastAnnouncement = nil
@@ -61,15 +68,18 @@ final class MoveBackTests: XCTestCase {
     }
 
     /// Next and then Previous comes back to where Next was pressed: within a paragraph, over a paragraph break, and
-    /// over a chapter's end.
+    /// over a chapter's end. In a book that plays, too, where a word or two of the next one has been spoken.
     func testPreviousAfterNextComesBack() {
         let reader = makeReader()
         defer { reader.close() }
         for (unit, starts) in [(SkipUnit.sentence, sentences), (.paragraph, paragraphs)] {
             for (start, next) in zip(starts, starts.dropFirst()) {
-                put(reader, at: start)
-                XCTAssertTrue(press(unit, forward: true, in: reader).hasPrefix("\(next) Next "), "\(unit) from \(start)")
-                XCTAssertTrue(press(unit, in: reader).hasPrefix("\(start) Previous "), "\(unit) back to \(start)")
+                for spoken in [0, 2] {
+                    put(reader, at: start)
+                    XCTAssertTrue(press(unit, forward: true, in: reader).hasPrefix("\(next) Next "), "\(unit) from \(start)")
+                    speak(spoken, in: reader)
+                    XCTAssertTrue(press(unit, in: reader).hasPrefix("\(start) Previous "), "\(unit) to \(start), \(spoken) spoken")
+                }
             }
         }
     }
@@ -83,22 +93,18 @@ final class MoveBackTests: XCTestCase {
         put(reader, at: "2:21")
         XCTAssertEqual(press(.sentence, in: reader), "2:19 Previous sentence")
         for (spoken, next) in [(2, "2:12"), (7, "2:6"), (3, "2:0"), (6, "0:18"), (1, "0:11")] {
-            reader.currentCharacterOffset += spoken
-            // Soon after, however slow the machine.
-            reader.lastMoveBack?.time = .distantFuture
+            speak(spoken, in: reader)
             XCTAssertTrue(press(.sentence, in: reader).hasPrefix("\(next) Previous "), "\(next), after \(spoken) more characters")
         }
 
-        reader.currentCharacterOffset += 2
-        reader.lastMoveBack?.time = .distantPast
+        speak(2, soon: false, in: reader)
         XCTAssertEqual(press(.sentence, in: reader), "0:11 Previous sentence", "a later press")
 
         // Nothing comes before the book's first sentence, so a press soon after goes to its start again.
         put(reader, at: "0:3")
         for _ in 0..<2 {
             XCTAssertEqual(press(.sentence, in: reader), "0:0 Previous sentence")
-            reader.currentCharacterOffset += 2
-            reader.lastMoveBack?.time = .distantFuture
+            speak(2, in: reader)
         }
     }
 

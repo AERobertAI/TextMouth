@@ -255,8 +255,8 @@ extension ReaderViewModel {
         case .bookmark:
             if forward { goToNextBookmark() } else { goToPreviousBookmark() }
         default:
-            // The next move back starts from here (`moveBack(by:saying:)`).
-            lastMoveBack = nil
+            // The next move back counts from where this skip leads.
+            lastJump = nil
             // Time-based skip: calculate character delta from the same formula used
             // for the time display so the displayed time change is always consistent.
             // Time display uses: timeRemaining = totalTime * (remainingChars / totalChars)
@@ -464,23 +464,38 @@ extension ReaderViewModel {
 
     // MARK: - Moving Back
 
+    /// Where a move back goes, by whatever `find` looks for before a place:
+    /// to the one before the last jump's landing, while that jump is younger
+    /// than `window` or the place still stands where it landed. Otherwise, or
+    /// with none before the landing, to the one before the place being read.
+    ///
+    /// A book that plays reads on from where a jump landed. A second move
+    /// back counted from the place being read would only go back over the
+    /// words spoken since, to where the first one landed (B154, B157).
+    /// Counted from the landing it goes one further, as it does in a paused
+    /// book, and as an audio player's Previous button does. So does a move
+    /// back soon after a move forward, or any other jump.
+    func targetOfMoveBack<Target>(within window: TimeInterval, before find: (TextPlace) -> Target?) -> Target? {
+        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        if let last = lastJump, last.place == place || Date().timeIntervalSince(last.time) < window,
+           let target = find(last.place) {
+            return target
+        }
+        return find(place)
+    }
+
     /// Jump backward by sentence or paragraph, whose start `startOf` finds,
     /// and say `announcement`, or the section when the jump leaves the
-    /// chapter. At the book's start it does nothing.
-    ///
-    /// A jump soon after the last goes on from where that one landed: a book
-    /// that plays has spoken a word or two from there by the second press,
-    /// which would otherwise only go back over them.
+    /// chapter. At the book's start it does nothing. A second one soon after
+    /// goes on from where the first landed (`targetOfMoveBack(within:before:)`).
     private func moveBack(by startOf: (String, Int) -> Int, saying announcement: String) {
-        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
-        var target = previousPlace(before: place, by: startOf)
-        if let last = lastMoveBack, Date().timeIntervalSince(last.time) < Self.repeatedMoveBackWindow {
-            target = previousPlace(before: last.place, by: startOf) ?? target
+        let chapter = currentChapterIndex
+        let target = targetOfMoveBack(within: Self.sentenceMoveBackWindow) { place in
+            previousPlace(before: place, by: startOf)
         }
         guard let target else { return }
         navigateTo(chapterIndex: target.chapter, characterOffset: target.offset)
-        lastMoveBack = (target, Date())
-        if target.chapter == place.chapter {
+        if target.chapter == chapter {
             announceToVoiceOver(announcement)
         } else {
             announceSectionCrossing(forward: false)
@@ -947,8 +962,6 @@ extension ReaderViewModel {
         // listener who jumps to the end asked to hear it.
         hasFinishedBook = false
         replaysFinishedEnd = false
-        // The next move back starts from here (`moveBack(by:saying:)`).
-        lastMoveBack = nil
 
         let clampedPosition = Self.clampedNavigationPosition(
             in: content,
@@ -957,6 +970,10 @@ extension ReaderViewModel {
         )
         let chapterIndex = clampedPosition.chapterIndex
         let characterOffset = clampedPosition.characterOffset
+        // The next move back may count from here (`targetOfMoveBack(within:before:)`).
+        // Timed as the jump is done: a long chapter's speech takes a moment
+        // to start.
+        defer { lastJump = (TextPlace(chapter: chapterIndex, offset: characterOffset), Date()) }
 
         if isAudioBook {
             // During the pause between two chapters nothing plays, so a jump
