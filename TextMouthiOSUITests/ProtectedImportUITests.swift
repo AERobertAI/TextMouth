@@ -146,11 +146,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     func testVoiceOverHearsTheQuestionAndTheRefusal() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "protected-import")
-        // A new simulator's keyboard comes up under a page of its own, which a tap closes only while VoiceOver is off.
-        let before = try launchSendingAProtectedBook()
-        try type("m", into: before.secureTextFields[Self.field], named: "password field", in: before)
-        try turnOn(service, record: record)
-        let app = try launchSendingAProtectedBook()
+        let app = try launchUnderVoiceOver(service, record: record)
         let atTheQuestion = listen(service, record: record, after: "the question came up", for: 8)
         // The field has the keyboard, so nothing is tapped, and the keys go to it wherever VoiceOver is.
         try type("mizzen\n", into: app.secureTextFields[Self.field], named: "password field", in: app)
@@ -187,7 +183,32 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertFalse(heard.contains { words in behind.contains { words.hasPrefix($0) } }, "VoiceOver left the question:\n\(lines)")
     }
 
+    /// With VoiceOver on, a book opened locked puts VoiceOver in its password field as the keyboard comes up, where the app
+    /// once froze (B145), so a braille display shows the field: the next element is the one after it.
+    func testVoiceOverLandsInTheLockedReadersField() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "locked-reader-opening")
+        let app = try launchUnderVoiceOver(service, record: record)
+        try pressUnderVoiceOver(
+            app.buttons["Import Locked"], called: "Import Locked", until: { app.staticTexts[Self.readersHeading].exists },
+            service: service, record: record
+        )
+        _ = listen(service, record: record, after: "the locked book opened", for: 8)
+        let next = record.speech("moveForward") { try service.moveForward() }
+        XCTAssertEqual(next?.hasPrefix("Show password"), true, "VoiceOver was not in the field:\n\(record.lines.joined(separator: "\n"))")
+    }
+
     // MARK: - Helpers
+
+    /// Launches with the question up and VoiceOver on. A new simulator's keyboard comes up under a page of its own, which a
+    /// tap closes only while VoiceOver is off, so a launch before it closes that page.
+    @available(iOS 27.0, *)
+    private func launchUnderVoiceOver(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws -> XCUIApplication {
+        let before = try launchSendingAProtectedBook()
+        try type("m", into: before.secureTextFields[Self.field], named: "password field", in: before)
+        try turnOn(service, record: record)
+        return try launchSendingAProtectedBook()
+    }
 
     /// Launches the app, sending it the protected book as another app would, and waits for the question about it.
     private func launchSendingAProtectedBook(textSize: String? = nil) throws -> XCUIApplication {
