@@ -287,12 +287,25 @@ extension LibraryViewModel: FeedLibraryHost {
         feedBookUses.first { $0.bookIDs.contains(bookID) }?.use
     }
 
-    /// The transcription or export under way on the book `bookID`, whether
-    /// or not a reader has it open too, or nil: what a deletion would lose
-    /// even where it closes the reader itself, as on the iPhone
-    /// (`readerCloser`).
-    func feedBookWork(on bookID: UUID) -> FeedBookUse? {
-        feedBookUses.first { $0.use != .openInReader && $0.bookIDs.contains(bookID) }?.use
+    /// Readies the downloads `books` for a deletion (B184). A transcription
+    /// or an export of any of them refuses it first, with every reader left
+    /// open. Then the listener's own deletion closes their readers through
+    /// `readerCloser`, which does nothing on the Mac, so a book open there
+    /// still refuses; so does one for a deletion another device made
+    /// (`fromSync`), which stops nothing the listener hears.
+    /// - Returns: The refusal for the first book still in use, or nil.
+    func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError? {
+        /// The refusal for the first of `books` in use in one of the ways `uses` lists.
+        func refusal(for uses: [(use: FeedBookUse, bookIDs: Set<UUID>)]) -> FeedDownloadInUseError? {
+            books.lazy.compactMap { book in
+                uses.first { $0.bookIDs.contains(book.id) }.map { FeedDownloadInUseError(title: book.title, use: $0.use) }
+            }.first
+        }
+        if !fromSync {
+            if let work = refusal(for: feedBookUses.filter { $0.use != .openInReader }) { return work }
+            books.forEach { readerCloser($0.id) }
+        }
+        return refusal(for: feedBookUses)
     }
 
     /// Each way a book can be in use that the listener's own deletions

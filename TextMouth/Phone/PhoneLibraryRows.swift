@@ -122,12 +122,12 @@ final class PhoneLibraryRows: ObservableObject {
         )
     }
 
-    /// Check the live reader and transcription stores before closing any
+    /// Check the live transcription and export stores before closing any
     /// reader. Their published row notes may still be a turn behind.
     func fileRefusal(for books: [Book], moving: Bool) -> String? {
         PhoneLibraryEdit.fileRefusal(
             for: books, moving: moving, transcribing: transcribedBooks.transcribingBookID,
-            exporting: BookExportModel.booksBeingExported, open: library.openBookIDsNow,
+            exporting: BookExportModel.booksBeingExported,
             cloud: { BookCloudStates.shared.listedState(of: $0) }
         )
     }

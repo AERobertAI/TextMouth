@@ -188,7 +188,9 @@ extension LibraryViewModel {
             }
             return true
         }
-        allowed.forEach { readerCloser($0.id) }
+        // The feeds' own deletion, below, closes an episode's, once it has
+        // found it neither being transcribed nor exported (B184).
+        for book in allowed where !book.isFeedItem { readerCloser(book.id) }
         for book in allowed.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the

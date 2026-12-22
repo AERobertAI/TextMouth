@@ -447,8 +447,8 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// An open episode keeps its protection even when a removal path closes
-    /// readers automatically. Moving ordinary books leaves the download
+    /// An open episode goes with the books checked beside it, since its
+    /// reader closes first (B184). Moving ordinary books leaves the download
     /// selected and reports it. A later conversion needs a fresh question.
     func testMixedMoveAndDownloadInUse() async throws {
         var episode = PhoneLibraryFixture.audiobook("Discussion")
@@ -468,11 +468,13 @@ extension PhoneLibraryEditTests {
         library.openBookIDs = [episode.id, own.id]
         defer { library.openBookIDs = [] }
         let request = rows.removalQuestion(for: books, syncIsOn: false)
-        let outcome = rows.removeConfirmed(request, syncIsOn: false) { _ in
-            XCTFail("Deleted an open episode")
-            return .success(nil)
+        var removed: [UUID] = []
+        // A failure leaves the checks for the move below.
+        let outcome = rows.removeConfirmed(request, syncIsOn: false) { chosen in
+            removed = chosen.map(\.id)
+            return .failure("stayed")
         }
-        XCTAssertEqual(outcome.failureMessage, FeedDownloadInUseError(title: episode.title, use: .openInReader).sentence)
+        XCTAssertEqual(removed, books.map(\.id), outcome.failureMessage ?? "")
         jobs.setTranscribing(own.id)
         XCTAssertNotNil(rows.fileRefusal(for: books, moving: true))
         jobs.setTranscribing(nil)
