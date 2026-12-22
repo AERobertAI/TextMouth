@@ -293,6 +293,7 @@ final class WindowSleepTimerTests: XCTestCase {
             XCTAssertEqual(window.sleepTimer.ownerID, next.readerID, "\(cell): the next book did not take the timer", file: file, line: line)
             XCTAssertEqual(window.sleepTimer.duration, timer.duration, "\(cell)", file: file, line: line)
             XCTAssertFalse(window.sleepTimer.isHolding, "\(cell): the hold outlived the take", file: file, line: line)
+            assertTimerShows(in: next, cell, file: file, line: line)
             if timer.plays {
                 XCTAssertTrue(
                     eventually { next.isPlaybackUnderWay },
@@ -330,6 +331,18 @@ final class WindowSleepTimerTests: XCTestCase {
             }
             next.stop()
         }
+    }
+
+    /// Checks that `reader`'s window shows its running timer, in the words
+    /// VoiceOver is given in the status row and the playback bar
+    /// (`SleepTimerStatusLabel`): the time left, or the place it waits for.
+    private func assertTimerShows(
+        in reader: ReaderViewModel, _ context: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let timer = reader.sleepTimerService
+        XCTAssertTrue(timer.isActive, "\(context): the window shows no timer", file: file, line: line)
+        let state = timer.duration?.spokenStop ?? "\(timer.formattedRemaining) remaining"
+        XCTAssertEqual(timer.spokenLabel, "Sleep timer: \(state)", context, file: file, line: line)
     }
 
     /// The second heading of `reader`'s book in book order: the end of the
@@ -370,6 +383,7 @@ final class WindowSleepTimerTests: XCTestCase {
 
         XCTAssertEqual(newWindow.sleepTimer.ownerID, next.readerID, "The new window's reader did not take the timer")
         XCTAssertEqual(newWindow.sleepTimer.duration, .minutes(30))
+        assertTimerShows(in: next, "the new window")
         XCTAssertFalse(oldWindow.sleepTimer.isActive, "The old window still shows the timer")
         XCTAssertEqual(oldWindow.sleepTimer.spokenLabel, "")
         XCTAssertNil(registry.timer(heldForBook: second.id), "The hold outlived the take")
@@ -408,6 +422,7 @@ final class WindowSleepTimerTests: XCTestCase {
         )
 
         XCTAssertEqual(otherWindow.sleepTimer.ownerID, other.readerID)
+        assertTimerShows(in: other, "the window brought forward")
         XCTAssertLessThanOrEqual(otherWindow.sleepTimer.remainingSeconds, 1000)
         XCTAssertFalse(oldWindow.sleepTimer.isActive, "The old window still shows the timer")
         XCTAssertTrue(oldWindow.switchedTo.isEmpty, "The old window switched to a book open elsewhere")
@@ -433,6 +448,7 @@ final class WindowSleepTimerTests: XCTestCase {
         XCTAssertTrue(eventually { otherWindow.sleepTimer.isActive }, "The book's open window never took the timer")
 
         XCTAssertEqual(otherWindow.sleepTimer.ownerID, other.readerID)
+        assertTimerShows(in: other, "the window whose book plays")
         XCTAssertTrue(other.isPlaybackUnderWay, "The move paused the book it went to")
         let left = otherWindow.sleepTimer.remainingSeconds
         tick(otherWindow, 1)

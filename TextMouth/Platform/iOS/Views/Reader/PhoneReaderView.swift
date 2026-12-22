@@ -499,9 +499,7 @@ struct PhoneReaderView: View {
                                    source: .command)
             }
         case .copyReadingPosition: return { model.copyReadingPosition() }
-        case .restartSleepTimer:
-            guard reader.sleepTimerService.isActive else { return nil }
-            return { model.restartSleepTimer() }
+        case .restartSleepTimer: return { model.restartOrStartLastSleepTimer() }
         case .speakInfo, .speakFullInfo: return { _ = model.speakInfo(command == .speakInfo ? .brief : .full) }
         case .releaseMediaControls:
             guard reader.canReleaseMediaControls else { return nil }

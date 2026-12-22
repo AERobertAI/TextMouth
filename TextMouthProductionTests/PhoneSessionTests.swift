@@ -855,6 +855,7 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertTrue(timer.isActive, "Closing the old reader stopped the timer")
         XCTAssertEqual(timer.ownerID, second.readerID, "The new reader did not take the timer")
         XCTAssertEqual(timer.duration, .minutes(30))
+        assertSleepTimerShows(on: second, in: session, "the next book")
     }
 
     /// A request for the book already open leaves its reader to claim it.
@@ -1213,9 +1214,10 @@ final class PhoneSessionTests: XCTestCase {
 
     /// A sleep timer goes with the listening: the book on screen, played over
     /// the one behind, takes the timer with the time it has left, counting,
-    /// whether the book behind was playing or paused, and nothing is said. As
-    /// it runs out it pauses the book heard. The book behind once closed with
-    /// the timer, without a word, and the other book played all night.
+    /// whether the book behind was playing or paused, and nothing is said. Its
+    /// screen shows the timer. As it runs out it pauses the book heard. The
+    /// book behind once closed with the timer, without a word, and the other
+    /// book played all night.
     func testASleepTimerGoesWithTheOtherBookAsItPlays() throws {
         preserveSleepTimers()
         for isPaused in [false, true] {
@@ -1231,11 +1233,41 @@ final class PhoneSessionTests: XCTestCase {
 
             XCTAssertEqual(played.announcements.map(\.message), [], context)
             assertTimer(timer, isOf: pair.second, context)
+            assertSleepTimerShows(on: pair.second, in: pair.session, context)
             let ranOut = recordingAnnouncements { timer._expireForTesting() }
             XCTAssertEqual(ranOut.announcements.map(\.message), [ReaderViewModel.sleepTimerExpiredAnnouncement], context)
             XCTAssertFalse(pair.second.isPlaybackUnderWay, "\(context): the book heard played on past the timer's end")
             pair.session.closeReader()
         }
+    }
+
+    /// The Sleep Timer stays under Play all the while its timer goes with the
+    /// other book. Gone for an instant, it would send VoiceOver's focus from
+    /// itself to Play. No reader of the first book is left to show it, and
+    /// once the timer has run out it goes, its value Off.
+    func testTheSleepTimerStaysOnTheScreenAsItGoesWithTheOtherBook() throws {
+        preserveSleepTimers()
+        let pair = try makePlayingPair("PhoneTimerStays")
+        let timer = startTimer(in: pair.first)
+        // The screen's own watch on the timer, with VoiceOver on the control.
+        var focusMoves: [PhoneControlKind] = []
+        let watcher = PhoneSleepTimerWatcher(isFocusedOnTimer: { true }, requestFocus: { kind, _ in focusMoves.append(kind) })
+        watcher.watch(pair.session.reader?.sleepTimerService)
+        var shown: [Bool] = []
+        watcher.$runs.sink { shown.append($0) }.store(in: &subscriptions)
+
+        pair.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed }, "The second never took over")
+
+        XCTAssertEqual(shown, [true], "The Sleep Timer left the screen on the way")
+        XCTAssertEqual(focusMoves, [], "VoiceOver was sent off the Sleep Timer")
+        XCTAssertNil(pair.session.listeningReader, "A reader of the first book is left")
+        assertSleepTimerShows(on: pair.second, in: pair.session, "once the other book plays")
+
+        timer._expireForTesting()
+        XCTAssertFalse(watcher.runs, "The Sleep Timer stayed on the screen after its timer ran out")
+        XCTAssertEqual(focusMoves, [.play])
+        XCTAssertEqual(PhoneReaderModel(session: pair.session).description(of: .sleepTimer)?.value, "Off")
     }
 
     /// A book opened over the one that plays, and left without being played,

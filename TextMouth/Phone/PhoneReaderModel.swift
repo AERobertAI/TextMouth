@@ -504,6 +504,33 @@ final class PhoneReaderModel {
         announceLater([reset] + said)
     }
 
+    /// Restart Sleep Timer from a keyboard (FR92): a running timer starts
+    /// again, as its Reset Timer starts it. With none running, the one last
+    /// used starts again in the book on the screen, which plays, and "Timer
+    /// restarted: 30 minutes." is said, as the Mac's command does; with none
+    /// ever set, the Mac's words say that. It once did nothing after a timer
+    /// had ended.
+    func restartOrStartLastSleepTimer() {
+        guard let reader, !reader.sleepTimerService.isActive else { return restartSleepTimer() }
+        guard let last = reader.sleepTimerService.lastUsedDuration else {
+            return answer { $0.restartOrStartLastSleepTimer() }
+        }
+        let words = startAgain(last, in: reader)
+        playUnlessUnderWay(reader)
+        announceLater(words)
+    }
+
+    /// Starts the timer last used, `last`, again in `reader`'s book, which it
+    /// leaves to its caller to play, and returns what to say: "Timer
+    /// restarted: 30 minutes.", then what the start itself said.
+    private func startAgain(_ last: SleepTimerDuration, in reader: ReaderViewModel) -> [VoiceOverAnnouncement] {
+        let said = collect {
+            reader.startSleepTimer(duration: last, startPlaybackIfNeeded: false)
+        }
+        invalidate()
+        return [VoiceOverAnnouncement(message: ReaderViewModel.sleepTimerRestartedAnnouncement(last), priority: .high)] + said
+    }
+
     /// The Sleep Timer's Cancel Timer action (FR55): the timer stops, as
     /// the Mac's Cancel Timer does, and the Mac's "Sleep timer cancelled." is
     /// said once. The control leaves the screen with the timer, and focus goes
@@ -544,11 +571,7 @@ final class PhoneReaderModel {
             endedAt: timer.endedByItselfAt,
             now: now
         ), let last = timer.lastUsedDuration else { return nil }
-        let said = collect {
-            reader.startSleepTimer(duration: last, startPlaybackIfNeeded: false)
-        }
-        invalidate()
-        return PhoneAnnouncer.joined([ReaderViewModel.sleepTimerRestartedAnnouncement(last)] + said.map(\.message))
+        return PhoneAnnouncer.joined(startAgain(last, in: reader).map(\.message))
     }
 
     /// Plays the book a shake has restarted the timer of, once the words have

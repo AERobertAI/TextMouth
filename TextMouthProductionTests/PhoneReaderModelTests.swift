@@ -335,6 +335,44 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(plays, 0)
     }
 
+    /// Restart Sleep Timer from a keyboard, once the timer has ended, starts
+    /// the one last used again, plays the book, and says which timer it is, as
+    /// on the Mac. It did nothing then. While a timer runs it is Reset Timer.
+    func testRestartSleepTimerStartsTheLastTimerAgainOnceItHasEnded() {
+        let (model, reader) = makeModel()
+        reader.startSleepTimer(duration: .minutes(10))
+        reader.cancelSleepTimer()
+        defer { reader.sleepTimerService.stop() }
+
+        model.restartOrStartLastSleepTimer()
+
+        XCTAssertTrue(reader.sleepTimerService.isActive, "No timer runs")
+        XCTAssertEqual(reader.sleepTimerService.duration, .minutes(10))
+        XCTAssertEqual(plays, 1, "The book plays, as on the Mac")
+        XCTAssertEqual(posted, [VoiceOverAnnouncement(message: "Timer restarted: 10 minutes.", priority: .high)])
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay])
+
+        posted = []
+        reader.sleepTimerService.remainingSeconds = 30
+        model.restartOrStartLastSleepTimer()
+        XCTAssertEqual(reader.sleepTimerService.remainingSeconds, 600)
+        XCTAssertEqual(posted.map(\.message), ["Timer reset: 10:00 remaining."])
+    }
+
+    /// With no timer ever set, Restart Sleep Timer says so, in the Mac's
+    /// words, and neither starts one nor plays the book.
+    func testRestartSleepTimerWithNoneEverSetSaysSo() {
+        preserveSleepTimers()
+        let (model, reader) = makeModel()
+        reader.sleepTimerService._resetForTesting()
+
+        model.restartOrStartLastSleepTimer()
+
+        XCTAssertEqual(posted.map(\.message), ["No previous sleep timer to restart."])
+        XCTAssertFalse(reader.sleepTimerService.isActive)
+        XCTAssertEqual(plays, 0)
+    }
+
     // MARK: - Focus on the Sleep Timer Under Play (FR55)
 
     /// Reset Timer, picked on the running Sleep Timer's Actions rotor, starts
