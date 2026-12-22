@@ -187,7 +187,8 @@ struct FFmpegReport: Equatable, Sendable {
     }
 
     /// `text` cut to at most `limit` bytes of UTF-8, at a character's
-    /// boundary.
+    /// boundary: the cut a file's name gets (`fileNamePrefix(within:)`),
+    /// here with no limit but the bytes.
     static func cut(_ text: String, toBytes limit: Int) -> String {
         guard text.utf8.count > limit else { return text }
         return text.fileNamePrefix(within: FileNameLength(bytes: limit, units: .max))
