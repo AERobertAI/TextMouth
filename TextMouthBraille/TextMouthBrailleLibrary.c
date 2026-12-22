@@ -23,7 +23,9 @@
  * terminators it finds itself, before liblouis reads the braille
  * (`read_braille`, October 24, 2026). `forward` carries only the classes
  * liblouis reads back exactly with the table (`check_readable`), and `back`
- * reports those and the EBAE signs it reads itself. Braille, in and out, is
+ * reports those and the EBAE signs it reads itself. With the American and
+ * British tables `forward` puts right what liblouis writes wrongly
+ * (`mend_cells`, December 21, 2026). Braille, in and out, is
  * Unicode braille patterns (U+2800 to U+28FF), the blank cell U+2800
  * included; a space is never braille. `back-liblouis`, which only tests ask
  * for, reads as `back` does, but by liblouis alone, without the reading
@@ -2499,11 +2501,12 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  *   came out as ⠼⠁⠰⠹⠊⠎, "1?is", and "3stage" as 3/175.
  * - "Neither the hyphen nor the slash terminates the effect of the number
  *   indicator" (the manual, 12.3b), nor does a comma or a colon (17.5a). So a
- *   single letter has the sign there too, and any letters after a slash
- *   (12.1d(3), "24/DPS"), but a word after a hyphen only when "all of the
- *   letters of the word could be misread as a number" (12.3c): "300-cab"
- *   ⠼⠉⠚⠚⠤⠰⠉⠁⠃, not "40-acre". "12-can" is ⠼⠁⠃⠤⠉⠁⠝, for its wordsign ⠉ would be a 3
- *   and ⠰⠉ a "c". liblouis signs only some single letters there.
+ *   letter or a group of letters has the sign there too, "4-H" and "46-TH"
+ *   (`is_letter_group`), and any letters after a slash (12.1d(3), "24/DPS"),
+ *   but a word after a hyphen only when "all of the letters of the word could
+ *   be misread as a number" (12.3c): "300-cab" ⠼⠉⠚⠚⠤⠰⠉⠁⠃, not "40-acre".
+ *   "12-can" is ⠼⠁⠃⠤⠉⠁⠝, for its wordsign ⠉ would be a 3 and ⠰⠉ a "c".
+ *   liblouis signs only some single letters there.
  * - British braille's number sign holds over no hyphen (6.1.3, "8-cab"
  *   ⠼⠓⠤⠉⠁⠃), but before 2004 it did, so TextMouth reads one or two such
  *   letters, or no more than the number has digits, as a number
@@ -2598,29 +2601,46 @@ is_ending(const widechar *cells, int start, int stop) {
 	start += is_signed;
 	if (start == stop) return 1;
 	first = cells[start];
-	if (first == CELL_6) return 0;
+	/* "in" is the unit, and never contracted: "6in" ⠼⠋⠰⠊⠝ (the manual, 13.2). */
+	if (first == CELL_6 || first == CELL_35) return 0;
 	if (is_letter_cell(first)) return !is_signed && !is_digit_cell(first) && first != letter_cell('o');
 	return stop - start == 1 || (stop - start == 2 && cells[start + 1] == letter_cell('s'));
 }
 
 /*
- * Whether the word `cells[start..stop)`, of `letters` characters in print,
- * needs a letter sign after the mark whose last cell is `mark` and a number
- * that ends in `digits` digits, by the comment above. What reads a word after
- * a hyphen back, `reads_as_number`, tells whether it could be a number.
+ * Whether `word` is one letter, or in American braille a group of letters that
+ * is no word, for it has no vowel: "46-TH", "78-stp", "35-mm" (the manual,
+ * 12.3b). British braille's number sign ends at a hyphen, and only a single
+ * letter has the sign there (5.6.2).
  */
 static int
-needs_sign_after_mark(int rules, widechar mark, int digits, const widechar *cells, int start, int stop, int letters) {
+is_letter_group(int rules, const widechar *print, print_piece word) {
+	static const char vowels[] = "aeiouy";
+	if (word.next - word.i == 1) return 1;
+	for (int k = word.i; k < word.next; k++)
+		if (!is_apostrophe(print[k]) && (print[k] > 'z' || strchr(vowels, (int)(print[k] | 0x20)) != NULL)) return 0;
+	return rules == RULES_AMERICAN;
+}
+
+/*
+ * Whether the word `cells[start..stop)` needs a letter sign after the mark
+ * whose last cell is `mark` and a number that ends in `digits` digits, by the
+ * comment above; `is_group` says that it is no word (`is_letter_group`). What
+ * reads a word after a hyphen back, `reads_as_number`, tells whether it could
+ * be a number.
+ */
+static int
+needs_sign_after_mark(int rules, widechar mark, int digits, const widechar *cells, int start, int stop, int is_group) {
 	int is_british = rules == RULES_BRITISH;
 	int first = start;
 	int digit_cells = 0;
 	while (first < stop && cells[first] == CELL_6) first++;
-	/* A contraction can't be misread, and liblouis's own sign is enough. */
-	if (first == stop || !is_letter_cell(cells[first]) || (is_british && first > start)) return 0;
+	/* No contraction that begins a word can be misread, nor what has liblouis's own sign. */
+	if (first == stop || (!is_group && !is_letter_cell(cells[first])) || (is_british && first > start)) return 0;
 	switch (mark) {
 	case CELL_2:
 	case CELL_25:
-		return letters == 1 || is_digit_cell(cells[start]);
+		return is_group || is_digit_cell(cells[start]);
 	case CELL_34:
 		if (!is_british) return 1;
 		break;
@@ -2631,7 +2651,7 @@ needs_sign_after_mark(int rules, widechar mark, int digits, const widechar *cell
 	default:
 		return 0;
 	}
-	return letters == 1 || reads_as_number(cells, start, stop, 1);
+	return is_group || reads_as_number(cells, start, stop, 1);
 }
 
 /*
@@ -2668,53 +2688,62 @@ is_ordinal_ending(const widechar *print, print_piece word) {
 }
 
 /*
- * Writes the cells of `word` to `out`, and where it follows a number and they
- * could be misread, a letter sign and the word spelled out.
+ * Writes `word` to `out` with a letter sign, and spelled out, where it follows
+ * a number and its cells could be misread; `after` tells how it follows
+ * (`cell_after_number`). Returns 0, with nothing written, for a word that
+ * stays as liblouis wrote it.
  */
-static void
-put_word(int rules, const widechar *print, int count, const translation *t, print_piece word, cell_list *out) {
-	widechar after = cell_after_number(print, word.i, out);
-	int letters = word.next - word.i;
+static int
+put_signed_word(int rules, const widechar *print, int count, const translation *t, print_piece word, widechar after, cell_list *out) {
+	const widechar *cells = t->chars;
+	int is_group = is_letter_group(rules, print, word);
+	int is_joined = after == CELL_3456;
 	int sign = out->count;
 	int stop = word.start;
 	int digits = 0;
-	int capitals;
-	int has_sign;
+	int capitals, has_sign;
 	/* Signs of emphasis stand between blanks, before the word or after it. */
-	while (stop < word.end && t->chars[stop] != CELL_BLANK) stop++;
+	while (stop < word.end && cells[stop] != CELL_BLANK) stop++;
+	capitals = stop == word.end ? capitals_when_spelled(print, count, t, word) : -1;
 	for (int k = word.i - 2; k >= 0 && is_print_digit(print[k]); k--) digits++;
-	capitals = after != CELL_BLANK && stop == word.end ? capitals_when_spelled(print, count, t, word) : -1;
-	if (after == CELL_BLANK ||
-			(after == CELL_3456 ? capitals <= 0 && is_ending(t->chars, word.start, stop)
-								: !needs_sign_after_mark(rules, after, digits, t->chars, word.start, stop, letters))) {
-		put_cells(out, t->chars, word.start, word.end);
-		return;
-	}
-	if (after == CELL_3456 && capitals == 2 && is_ordinal_ending(print, word)) {
-		/* "5TH" is ⠼⠑⠠⠠⠹, where liblouis writes ⠼⠑⠰⠠⠹, "5Th". */
-		while (t->chars[word.start] == CELL_56 || t->chars[word.start] == CELL_6) word.start++;
-		put_cell(out, CELL_6);
-		put_cell(out, CELL_6);
-		put_cells(out, t->chars, word.start, word.end);
-		return;
-	}
-	has_sign = rules == RULES_AMERICAN || (capitals < 0 ? t->chars[word.start] != CELL_6 : capitals == 0);
+	if (is_joined ? capitals <= 0 && is_ending(cells, word.start, stop)
+				  : !needs_sign_after_mark(rules, after, digits, cells, word.start, stop, is_group))
+		return 0;
 	if (capitals < 0) {
-		/* An accent, "McD", or emphasis: the cells stay, and a wordsign, which would be a letter, has no sign. */
-		if (has_sign && t->chars[word.start] != CELL_56 && (after == CELL_3456 || stop - word.start >= letters))
-			put_cell(out, CELL_56);
-		put_cells(out, t->chars, word.start, word.end);
-		return;
+		/* An accent, "McD", or emphasis: the cells stay. A sign would make a letter of a wordsign. */
+		int is_wordsign = !is_joined && stop - word.start < word.next - word.i;
+		int is_capital = rules == RULES_BRITISH && cells[word.start] == CELL_6;
+		if (cells[word.start] != CELL_56 && !is_capital && !is_wordsign) put_cell(out, CELL_56);
+		put_cells(out, cells, word.start, word.end);
+		return 1;
 	}
+	if (is_joined && capitals == 2 && is_ordinal_ending(print, word)) {
+		/* "5TH" is ⠼⠑⠠⠠⠹, where liblouis writes ⠼⠑⠰⠠⠹, "5Th". */
+		while (cells[word.start] == CELL_56 || cells[word.start] == CELL_6) word.start++;
+		put_cell(out, CELL_6);
+		put_cell(out, CELL_6);
+		put_cells(out, cells, word.start, word.end);
+		return 1;
+	}
+	has_sign = rules == RULES_AMERICAN || capitals == 0;
 	if (has_sign) put_cell(out, CELL_56);
 	for (int k = 0; k < capitals; k++) put_cell(out, CELL_6);
 	for (int k = word.i; k < word.next; k++)
 		put_cell(out, is_apostrophe(print[k]) ? CELL_3 : letter_cell((char)(print[k] | 0x20)));
 	/* "can" needs no sign once it is spelled. */
-	if (after != CELL_3456 && !needs_sign_after_mark(rules, after, digits, out->cells, sign + 1, out->count, letters)) {
+	if (has_sign && !is_joined && !needs_sign_after_mark(rules, after, digits, out->cells, sign + 1, out->count, is_group)) {
 		out->count--;
 		memmove(out->cells + sign, out->cells + sign + 1, (size_t)(out->count - sign) * sizeof(widechar));
 	}
+	return 1;
+}
+
+/* Writes the cells of `word` to `out`, put right where it follows a number (`put_signed_word`). */
+static void
+put_word(int rules, const widechar *print, int count, const translation *t, print_piece word, cell_list *out) {
+	widechar after = cell_after_number(print, word.i, out);
+	if (after == CELL_BLANK || !put_signed_word(rules, print, count, t, word, after, out))
+		put_cells(out, t->chars, word.start, word.end);
 }
 
 /*
