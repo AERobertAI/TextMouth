@@ -263,22 +263,26 @@ struct StoreFetch: Sendable {
         return !isHere && MaintenanceFileAccess.live.isGone(package.appendingPathComponent(path))
     }
 
-    /// What TextMouth deleted in each package since the book's last copy began, by the package's path, as
-    /// `StorePointer.deleted` has it. The pointer has it too, but not for a file that only the copy on its way up lists,
-    /// and a pointer read before the deletion can be written after it (B38).
+    /// What TextMouth deleted in each package, by the package's path, as `StorePointer.deleted` has it, until the book's
+    /// next copy begins. The pointer has it too, but not for a file that only the copy on its way up lists, and a pointer
+    /// read before the deletion can be written after it (B38).
     private static let justDeleted = OSAllocatedUnfairLock<[String: [String: String]]>(initialState: [:])
 
     /// Notes that TextMouth itself deleted the files at `paths` in the package at `package`, which it calls right after,
     /// wherever it does so. Only a file noted here goes from the listener's other devices too, with the book's next
     /// version (B203). A stop before the note leaves one that comes back. A file that is still there isn't noted.
-    /// - Parameter other: The path of the file that took their place, if one did.
+    /// - Parameter other: The path of the file that took their place, if one did, and that of any file they had replaced.
     static func noteDeleted(_ paths: [String], replacedBy other: String = "", in package: URL) {
         let gone = Set(paths.filter { isGone($0, in: package) })
         guard !gone.isEmpty else { return }
         justDeleted.withLock { noted in
-            for path in gone { noted[package.standardizedFileURL.path, default: [:]][path] = other }
-            guard let pointer = storedPointer(in: package), pointer.files.contains(where: { gone.contains($0.path) }) else { return }
-            try? write(pointer, in: package, noting: &noted)
+            let key = package.standardizedFileURL.path, pointer = storedPointer(in: package)
+            let notes = (pointer?.deleted ?? [:])
+                .merging(noted[key] ?? [:]) { _, new in new }
+                .mapValues { gone.contains($0) ? other : $0 }
+                .merging(gone.map { ($0, other) }) { _, new in new }
+            noted[key] = notes
+            if let pointer, pointer.files.contains(where: { notes[$0.path] != nil }) { try? write(pointer, in: package, noting: &noted) }
         }
     }
 

@@ -1616,15 +1616,18 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(look(), .unchanged)
     }
 
-    /// A track that an edit replaced stays deleted only while the file that took its place is there. With that gone as
-    /// well, no device would have the track in either form: the old one is away, and a download brings it back (B203).
+    /// A track that an edit replaced, and the next edit again, stays deleted only while the file that took its place is
+    /// there. With that gone as well, no device would have the track in any form: the old one is away, and a download
+    /// brings it back (B203).
     func testAReplacedTrackComesBackWhenItsReplacementIsGone() async throws {
-        let old = "audio/02.mp3", new = "audio/02.m4a"
+        let old = "audio/02.flac", next = "audio/02.caf", new = "audio/02.m4a"
         let (package, backup, _, _) = try makeBook(of: ["audio/01.mp3", old])
-        try Data("The words of \(old), edited".utf8).write(to: package.appendingPathComponent(new))
-        try deleteInTextMouth([old], replacedBy: new, in: package)
-        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [old: new])
-        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        for (replaced, name) in [(old, next), (next, new)] {
+            try Data("The words of \(replaced), edited".utf8).write(to: package.appendingPathComponent(name))
+            try deleteInTextMouth([replaced], replacedBy: name, in: package)
+            XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [old: name])
+            XCTAssertFalse(StoreFetch.isMissingFiles(package), "\(name) is there")
+        }
 
         try FileManager.default.removeItem(at: package.appendingPathComponent(new))
         XCTAssertTrue(StoreFetch.isMissingFiles(package))
