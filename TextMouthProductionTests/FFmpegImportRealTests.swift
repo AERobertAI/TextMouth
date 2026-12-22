@@ -97,7 +97,9 @@ final class FFmpegImportRealTests: XCTestCase {
     /// Mac, afinfo must agree with that reading, so the reader the iPhone
     /// relies on is checked against Apple's own tool. And as each is whole,
     /// its import has nothing to tell, and After Importing a Book decides
-    /// about its original as it always did (B165).
+    /// about its original as it always did (B165). That holds for
+    /// tones-2tracks.mka too, though its book has only the first of its two
+    /// tracks: what the import does today, not a decision about such files.
     func testEverySampleImportsWithItsChaptersAndTags() throws {
         let tool = try bundledFFmpegTool()
         var mismatches: [String] = []
