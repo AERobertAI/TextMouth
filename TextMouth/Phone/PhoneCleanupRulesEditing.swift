@@ -35,18 +35,14 @@ enum PhoneCleanupRulesEditing {
             return .failure(PhoneFileEditorRefusal(TranscriptCleanupError.libraryUnavailable.localizedDescription))
         }
         return await OffMainWork.run { opening(of: SavedFile.read(url, using: reader), orElse: builtInBytes) }.map { opening in
-            // The text in the editor replaces the whole file, so no other device's rules may arrive in it meanwhile.
-            SyncRuleHost.isCleanupBeingEdited = true
-            return PhoneFileEditorDocument(
+            PhoneFileEditorDocument(
                 kind: .cleanupRules,
                 title: PhoneFileEditorWording.cleanupRulesTitle,
                 text: opening.text,
                 notice: opening.notice,
                 save: { text in await OffMainWork.run { save(text, at: url) } },
-                close: {
-                    SyncRuleHost.isCleanupBeingEdited = false
-                    SyncCenter.shared.libraryDidChange()
-                }
+                // The rules saved go to the other devices, and theirs may come in again (FR117).
+                close: { SyncCenter.shared.libraryDidChange() }
             )
         }
     }

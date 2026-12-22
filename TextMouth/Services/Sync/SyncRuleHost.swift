@@ -10,11 +10,6 @@ import TextMouthParsers
 /// is; a file only in the cloud is never waited for.
 @MainActor
 enum SyncRuleHost {
-    /// Whether the cleanup rules are open in TextMouth's own editor (the
-    /// iPhone's). Its Save writes the whole file, so nothing is read from it
-    /// or written to it until the editor closes.
-    static var isCleanupBeingEdited = false
-
     /// Both lists as they are now.
     static func files() -> SyncRuleFiles {
         let service = TextSubstitutionService.shared
@@ -22,10 +17,11 @@ enum SyncRuleHost {
     }
 
     /// The user's copy of the cleanup rules, no bytes for no copy; nil while
-    /// it can't be read or is being edited. An empty file is no list either: a
-    /// write cut short leaves one, and it would delete every rule elsewhere.
+    /// it can't be read, or is open in TextMouth's own editor (the iPhone's).
+    /// An empty file is no list either: a write cut short leaves one, and it
+    /// would delete every rule elsewhere.
     private static func cleanupCopy() -> Data? {
-        guard !isCleanupBeingEdited, !TextMouthPaths.isDataDirectoryUnavailable else { return nil }
+        guard !PhoneFileEditorHub.shared.holdsCleanupRules, !TextMouthPaths.isDataDirectoryUnavailable else { return nil }
         switch SavedFile.read(TextMouthPaths.transcriptCleanupRulesFile, using: SavedFile.readWithoutDownloading) {
         case .missing: return Data()
         case .contents(let bytes) where !bytes.isEmpty: return bytes
