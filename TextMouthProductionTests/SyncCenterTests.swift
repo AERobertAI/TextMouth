@@ -753,9 +753,11 @@ final class SyncCenterTests: XCTestCase {
     func testTheCenterTellsWhichRulesStandInSeveralVersions() async throws {
         /// The standard text rules, with "Dr." read as `replacement`.
         func rules(doctor replacement: String) -> SyncRuleFiles {
-            var rules = TextSubstitutionService.defaultRules
-            rules[2].replacement = replacement
-            return SyncRuleFiles(text: rules)
+            SyncRuleFiles(text: TextSubstitutionService.defaultRules.map { rule in
+                var rule = rule
+                if rule.name == "Dr." { rule.replacement = replacement }
+                return rule
+            })
         }
         let world = try makeWorld()
         world.host.syncRules = rules(doctor: "Doc")

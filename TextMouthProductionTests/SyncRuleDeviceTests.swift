@@ -37,6 +37,12 @@ final class SyncRuleDeviceTests: XCTestCase {
         /// The text rules' service.
         var service: TextSubstitutionService { host.service }
 
+        /// The text rules called `name`, in the list's order: one, unless it stands there in several versions.
+        func rules(_ name: String) -> [SubstitutionRule] { service.rules.filter { $0.name == name } }
+
+        /// The first text rule called `name`.
+        func rule(_ name: String) throws -> SubstitutionRule { try XCTUnwrap(rules(name).first, name) }
+
         /// The patterns of the text rules that are no standard ones, in the list's order.
         var added: [String] {
             let standard = Set(TextSubstitutionService.defaultRules.map(\.pattern))
@@ -131,17 +137,17 @@ final class SyncRuleDeviceTests: XCTestCase {
     func testListsMadeBeforeTheFirstSyncArePutTogether() async throws {
         let (world, mac, phone) = try makeDevices()
         mac.service.addRule(bree)
-        mac.service.removeRule(id: mac.service.rules[1].id)
+        mac.service.removeRule(id: try mac.rule("Mrs.").id)
         try mac.saveCleanup(["Froddo": "Frodo"])
         phone.service.addRule(hobbiton)
-        phone.service.toggleRule(id: phone.service.rules[2].id)
+        phone.service.toggleRule(id: try phone.rule("Dr.").id)
         try phone.saveCleanup(["Sam wise": "Samwise"])
         for device in [mac, phone, mac] { try await device.sync(in: world.folder) }
 
         for device in [mac, phone] {
             XCTAssertEqual(Set(device.added), ["Bree", "Hobbiton"])
-            XCTAssertEqual(device.service.rules.contains { $0.name == "Mrs." }, false)
-            XCTAssertEqual(device.service.rules.first { $0.name == "Dr." }?.isEnabled, false)
+            XCTAssertEqual(device.rules("Mrs."), [])
+            XCTAssertEqual(device.rules("Dr.").map(\.isEnabled), [false])
             XCTAssertEqual(Set(device.cleanup ?? []), ["Froddo", "Sam wise"])
         }
     }
@@ -151,8 +157,8 @@ final class SyncRuleDeviceTests: XCTestCase {
     func testAResetReachesTheOtherDevice() async throws {
         let (world, mac, phone) = try makeDevices()
         mac.service.addRule(bree)
-        mac.service.removeRule(id: mac.service.rules[1].id)
-        mac.service.toggleRule(id: mac.service.rules[3].id)
+        mac.service.removeRule(id: try mac.rule("Mrs.").id)
+        mac.service.toggleRule(id: try mac.rule("Prof.").id)
         for device in [mac, phone] { try await device.sync(in: world.folder) }
         XCTAssertFalse(SyncRules(text: phone.service.rules).isStandard)
 
@@ -168,21 +174,21 @@ final class SyncRuleDeviceTests: XCTestCase {
     func testTheSameRuleChangedOnBothIsNamedOnBoth() async throws {
         let (world, mac, phone) = try makeDevices()
         for (device, replacement) in [(mac, "Doc"), (phone, "Physician")] {
-            var doctor = device.service.rules[2]
+            var doctor = try device.rule("Dr.")
             doctor.replacement = replacement
             device.service.updateRule(doctor)
         }
         for device in [mac, phone, mac] { try await device.sync(in: world.folder) }
         for device in [mac, phone] {
-            XCTAssertEqual(Set(device.service.rules[2...3].map(\.replacement)), ["Doc", "Physician"])
+            XCTAssertEqual(Set(device.rules("Dr.").map(\.replacement)), ["Doc", "Physician"])
             let names = await device.namesOfVersions()
             XCTAssertEqual(names, ["Dr."])
         }
 
-        phone.service.removeRule(id: phone.service.rules[3].id)
+        phone.service.removeRule(id: try phone.rule("Dr.").id)
         for device in [phone, mac] { try await device.sync(in: world.folder) }
         for device in [mac, phone] {
-            XCTAssertEqual(device.service.rules.count, 15)
+            XCTAssertEqual(device.rules("Dr.").count, 1)
             let names = await device.namesOfVersions()
             XCTAssertEqual(names, [])
         }
