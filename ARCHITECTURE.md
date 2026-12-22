@@ -80,6 +80,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Password-protected books](docs/architecture/state/protected-books.md): detecting, unlocking, and never writing their text.
   - [Kindle books](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, and KF8.
   - [Braille files](docs/architecture/state/imports-braille.md): BRF, BRL, PEF, and BARD braille books, and their records.
+  - [Braille layout](docs/architecture/state/braille-layout.md): headings, paragraphs, page numbers, and running heads.
   - [Braille tables](docs/architecture/state/imports-braille-tables.md): the translator helper, the table check, and the guess.
   - [Braille reading passes](docs/architecture/state/braille-reading-passes.md): emphasis, and what liblouis misreads.
   - [eBraille books](docs/architecture/state/imports-ebraille.md): the eBraille reader and its import.
