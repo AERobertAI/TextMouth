@@ -59,7 +59,7 @@ From the list to sound: previewing, saving, and exporting edited audio.
   The decoded floats are handed to MP3Encoder buffer by buffer (AudioEditRenderer.renderMP3, along an MP3Route), or, should LAME fail to start, rendered to float PCM and encoded by an installed ffmpeg (FFmpeg.encodeMP3).
   The AVAssetWriter path and LAME's share readStretches.
 - Who may write it: AudioEditSession, on the main actor, is the edit session the editor window's model works through (the editor window, below).
-  It changes the list only through the history store, off the main thread, checking each edit against the audio first (AudioEditError.invalidEdit, a sentence saying why), and holds a use of its book while it is open.
+  It changes the list only through the history store, off the main thread, checking each edit against the audio first (AudioEditError.editDoesNotFit, whose English reason is for the log), and holds a use of its book while it is open.
   LibraryViewModel.saveAudioEdits refuses a book open in a reader and runs AudioEditBookRender as storage work (StorageWork.audioEditing) under a use of the book.
   Under the history's lock, an imported file never rendered into has its original kept first, a clone, unless the policy keeps none.
   The edits are rendered into a hidden file beside the book's file, in its own format where TextMouth can write it (AudioRenderFormat.inPlace), and read back and checked for length.
@@ -230,7 +230,8 @@ The editor window (FR04): one audio file of a book, open for editing.
   Tests: AudioEditorWindowTests hosts the prompt sheets and the rename row, puts the keyboard in the field (windowWithKeyboardInField), and sends keys through window.sendEvent (press), which includes AppKit's key-equivalent pass, proving that one Return runs a command once.
   Its testARowsWordsAreReadOnce skips without an assistive app.
 - How others observe it: the window shows and speaks its state: Position, Status, and Last message, which repeats the last announcement made through VoiceOverAnnouncer for a braille display.
-  AUDIO_EDITOR lines tell of a book the editor couldn't open, of a save or an export it couldn't finish, and of markers it couldn't keep, naming an error by its kind, never by a path.
+  AUDIO_EDITOR lines tell of a book the editor couldn't open, of a command it couldn't carry out (`announceFailure(_:)`), of a save or an export it couldn't finish, and of markers it couldn't keep.
+  They name an error by its kind, never by a path, and for an edit that doesn't fit they add why, in times alone.
   The editor's two settings are AudioEditorPreferences ([Preferences](preferences.md), Editor, library, feed, and transcription preferences).
   Its tests play through FakeAudioEditorPlayer, which only notes what it was asked, and record through FakeCaptureBackend, so they make no sound and need no microphone.
 
