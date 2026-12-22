@@ -321,6 +321,55 @@ final class ParserContentFidelityTests: XCTestCase {
         XCTAssertEqual(chapter.text, "下人は戸口で振り返った。\n\n「どこへ行く」\n\n「駅まで」\n\n『急げ』\n\n窓の向こうで誰かがそう叫び、 「早く」と続けた。")
     }
 
+    /// Most programs write plain text with a whole paragraph on each line, and
+    /// one line in 20 too wide for any page shows it (B210), so a story of
+    /// short speech keeps its paragraphs. The title between two of them is one
+    /// too, and no heading, since only a line in capitals is. A page that a
+    /// form feed begins there begins at its paragraph.
+    func testATextWithAParagraphOnEachLineHasThemAll() {
+        let speech = "“Not before the tide turns,” said the ferryman."
+        let lines = Array(repeating: speech, count: 9) + [Self.wideLine, "Chapter 2", "THE FERRY"] + Array(repeating: speech, count: 9)
+        let chapter = assertPlainTextReadingsAgree(lines.joined(separator: "\n"))
+        XCTAssertEqual(chapter.text, lines.joined(separator: "\n\n"))
+        XCTAssertEqual(chapter.headings.map(\.text), ["THE FERRY"])
+        XCTAssertEqual(
+            PlainTextParser.pagedBlocks(in: "\(Self.wideLine)\u{0C}\(speech)").pages,
+            [PlainTextParser.FormFeedPage(block: 1, line: 0)]
+        )
+
+        // Chinese is two columns wide: a line past 100 characters shows it.
+        let chinese = ["第一章 渡口", String(repeating: "船慢慢地离开了岸边，", count: 11), "“你来了？”他问。"]
+        XCTAssertEqual(assertPlainTextReadingsAgree(chinese.joined(separator: "\n")).text, chinese.joined(separator: "\n\n"))
+    }
+
+    /// A wrapped text stays one, whatever few lines of it are wide: a table's
+    /// in a book, or a web address in a letter, which no page breaks. So does
+    /// a text of short lines alone, which could be either.
+    func testAWrappedTextWithAFewWideLinesStaysWrapped() {
+        var book = Array(repeating: "The ferry was late again, and the harbour master had long gone home.", count: 40)
+        book.insert(Self.wideLine, at: 20)
+        let address = "https://example.org/" + String(repeating: "timetable/", count: 30)
+        // 200 columns of Chinese, and no more.
+        let chinese = String(repeating: "船慢慢地离开了岸边，", count: 10)
+        let texts: [[String]] = [
+            book,
+            ["The boats of the summer are listed at", address, "and the last one leaves at six."],
+            ["Bread", "Two lemons", "Rope for the boat"],
+            [chinese, "谁也没有说话。"],
+            // No line follows it to tell anything.
+            [Self.wideLine],
+        ]
+        for lines in texts {
+            let text = lines.joined(separator: "\n")
+            XCTAssertEqual(PlainTextParser.blocks(in: text), [.paragraph(lines: lines)])
+            assertPlainTextReadingsAgree(text)
+        }
+        XCTAssertEqual(PlainTextParser.blocks(in: ""), [])
+    }
+
+    /// A line of 239 columns.
+    private static let wideLine = Array(repeating: "harbour", count: 30).joined(separator: " ")
+
     /// Escapes apply per Unicode scalar: a quote, dash, or period followed by
     /// a combining mark is one Swift Character, yet the Markdown parser would
     /// still curl the quote or merge the dashes. A byte-order mark at the

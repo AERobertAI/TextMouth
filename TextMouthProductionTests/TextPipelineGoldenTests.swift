@@ -596,6 +596,9 @@ final class TextPipelineGoldenTests: XCTestCase {
             "# Heading #", "###", "####### seven", "## ", "===", "---", "--", "=====", "-----", "", "   ", "\t",
             String(repeating: "A", count: 80), String(repeating: "A", count: 81), "A\u{0}BC", "\u{0}",
             "PART \u{2160}: THE \u{C6}THER", "ONE\u{2028}TWO", "x", "plain prose of an ordinary line",
+            // Lines that begin a paragraph (B198), and one wider than a page (B210).
+            "\u{3000}\u{65E5}\u{672C}\u{3002}", "\u{300C}\u{65E5}\u{672C}\u{300D}",
+            Array(repeating: "prose", count: 40).joined(separator: " "),
         ]
         let separators = ["\n", "\n", "\n", "\r\n", "\r", "\u{2028}", "\u{85}", "\n\n"]
         var random = SeededGenerator(state: seed)

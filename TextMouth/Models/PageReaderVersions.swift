@@ -215,10 +215,11 @@ enum PageReaderVersions {
             // so at once.) At "1.1.0" a short line is a heading only where
             // most of its letters are capitals, so a text in Chinese, Arabic,
             // or another script without any no longer has one at nearly every
-            // line; and a line that an ideographic space indents, or of
-            // Japanese speech, begins a paragraph (B198). Every plain text
-            // book is read again once more, one without such lines byte for
-            // byte as before.
+            // line; a line that an ideographic space indents, or of Japanese
+            // speech, begins a paragraph (B198); and so does every line of a
+            // text with a paragraph on each (B210). Every plain text book is
+            // read again once more, one without such lines byte for byte as
+            // before.
             return "1.1.0"
         case .mobi:
             // A Kindle book of the MOBI family has pages when it is in KF8

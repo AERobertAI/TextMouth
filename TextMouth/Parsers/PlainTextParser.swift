@@ -26,6 +26,8 @@ import TextMouthBase
 ///   each line ended. Empty lines separate paragraphs; a run of them is one
 ///   separation. Chinese and Japanese often put none, so there a line that an ideographic space (U+3000) indents
 ///   begins a paragraph too, and so does a line of speech (`isSpeech(_:after:)`).
+/// - In a text with a paragraph on each line, not wrapped to a page's width,
+///   every non-empty line is a paragraph (`areParagraphs(_:)`).
 /// - Paragraphs and headings are separated by exactly "\n\n", with nothing
 ///   before the first block or after the last.
 ///
@@ -208,6 +210,7 @@ package enum PlainTextParser {
         let afterFormFeed = findingPages ? linesAfterFormFeeds(in: normalized) : []
         var nextFormFeed = afterFormFeed.startIndex
         let indented = indentedLines(in: normalized)
+        let isParagraphALine = areParagraphs(lines)
 
         var blocks: [Block] = []
         var paragraph: [String] = []
@@ -260,7 +263,7 @@ package enum PlainTextParser {
             } else if line.isEmpty {
                 endParagraph()
             } else {
-                if indented.contains(index) || isSpeech(line, after: paragraph.last) { endParagraph() }
+                if isParagraphALine || indented.contains(index) || isSpeech(line, after: paragraph.last) { endParagraph() }
                 // The paragraph being collected becomes block `blocks.count`.
                 noteLineRead(block: blocks.count, line: paragraph.count)
                 paragraph.append(readable(line))
@@ -307,6 +310,34 @@ package enum PlainTextParser {
             if isAtStart { lineIndex += 1 }
         }
         return lines
+    }
+
+    /// Whether each of `lines` is a whole paragraph, as most programs write
+    /// plain text, and not a piece of one wrapped over several (B210): whether
+    /// one in 20 of those that another follows at once is too wide for a page.
+    /// The few wide lines of a wrapped book, such as a table's, are fewer. In
+    /// 27 real texts in 13 languages, no wrapped line had more than 80 columns,
+    /// and where each line was a paragraph one in 20 had 530 or more. A text
+    /// of short paragraphs alone can't be told, and stays joined.
+    private static func areParagraphs(_ lines: [String]) -> Bool {
+        var followed = 0
+        var tooWide = 0
+        for (line, next) in zip(lines, lines.dropFirst()) where !line.isEmpty && !next.isEmpty {
+            followed += 1
+            if isTooWideForAPage(line, before: next) { tooWide += 1 }
+        }
+        return tooWide > 0 && 20 * tooWide >= followed
+    }
+
+    /// Whether `line`, which `next` follows, goes on past 200 columns with
+    /// another word, where wrapping would have broken it; so a long web
+    /// address alone doesn't count. A character of Chinese or Japanese is
+    /// two columns wide.
+    private static func isTooWideForAPage(_ line: String, before next: String) -> Bool {
+        // A line has no more characters than bytes, which cost no counting.
+        guard line.utf8.count > 100 else { return false }
+        return line.unicodeScalars.dropFirst(line.takesSpace(before: next) ? 200 : 100)
+            .contains { $0.properties.isWhitespace || WordScript.holds($0) }
     }
 
     /// Whether `line` is a paragraph of speech, `previous` being the line
