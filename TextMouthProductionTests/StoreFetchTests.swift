@@ -472,7 +472,7 @@ final class StoreFetchTests: XCTestCase {
         let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
                         md5Hash: "notes", tmbDirectoryName: replacement.lastPathComponent)
         try book.makeBookInfo().saveRecord(to: replacement)
-        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.original), to: replacement)
+        try handOn(StoreFetch.pointer(in: world.original), to: replacement)
         let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
         let result = try backup.back(up: replacement, bookID: bookID, source: newName)
         try backup.markUploaded(package: replacement, bookID: bookID, result: result)
@@ -537,7 +537,7 @@ final class StoreFetchTests: XCTestCase {
             let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
                             md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
             try book.makeBookInfo().saveRecord(to: package)
-            try StoreFetch.carryPointer(pointer, to: package)
+            try handOn(pointer, to: package)
             _ = try await world.fetch.update(package: package, to: theirs.manifestName, takesDerivedText: false, source: name)
             XCTAssertEqual(try Data(contentsOf: file), edition, removed ? "after Remove Download" : "a whole book")
             let next = try backup.back(up: package, bookID: bookID, source: name)
@@ -556,6 +556,7 @@ final class StoreFetchTests: XCTestCase {
         let kept = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: old))
         let staged = FileImportService.stagedFileName(for: old)
         try FileManager.default.moveItem(at: old, to: world.original.appendingPathComponent(staged))
+        StoreFetch.noteDeleted([name], replacedBy: staged, in: world.original)
         let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
         let next = try backup.back(up: world.original, bookID: bookID, source: staged)
         let peer = world.placeholder
@@ -585,11 +586,10 @@ final class StoreFetchTests: XCTestCase {
             let name = "content.md.notes.txt"
             let world = try makeWorld(named: name)
             let package = world.original
-            let old = package.appendingPathComponent(name)
             let file = package.appendingPathComponent(newName)
             let replacement = Data("The replacement already shared.".utf8)
-            try FileManager.default.moveItem(at: old, to: file)
             try replacement.write(to: file)
+            try deleteInTextMouth([name], replacedBy: newName, in: package)
             let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
                             md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
             try book.makeBookInfo().saveRecord(to: package)
@@ -637,7 +637,7 @@ final class StoreFetchTests: XCTestCase {
         let book = Book(id: bookID, title: "Minutes", format: .epub, filePath: file.path,
                         md5Hash: "minutes", tmbDirectoryName: package.lastPathComponent)
         try book.makeBookInfo().saveRecord(to: package)
-        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.original), to: package)
+        try handOn(StoreFetch.pointer(in: world.original), to: package)
         let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
         let first = try backup.back(up: package, bookID: bookID)
         try backup.markUploaded(package: package, bookID: bookID, result: first)
@@ -736,8 +736,8 @@ final class StoreFetchTests: XCTestCase {
             let revised = Data("The new edition.".utf8)
             let file = world.original.appendingPathComponent(newName), former = world.original.appendingPathComponent(name)
             let earlier = try Data(contentsOf: former), digest = try FileDigest.sha256(of: former)
-            try FileManager.default.removeItem(at: former)
             try revised.write(to: file)
+            try deleteInTextMouth([name], replacedBy: newName, in: world.original)
             try saveRecord(naming: file)
             let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
             let next = try backup.back(up: world.original, bookID: bookID, source: newName)
@@ -1245,7 +1245,7 @@ final class StoreFetchTests: XCTestCase {
                 if isOlderPointer { try await downloadWithOlderVersion(world) } else { try await world.fetch.fetch(package: world.placeholder) }
                 try cut.strike(world.placeholder.appendingPathComponent(old))
 
-                try FileManager.default.removeItem(at: world.original.appendingPathComponent(old))
+                try deleteInTextMouth([old], replacedBy: new, in: world.original)
                 try text.write(to: world.original.appendingPathComponent(new))
                 try Data("Descriptions".utf8).write(to: world.original.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
                 let next = try backup(of: world).back(up: world.original, bookID: bookID, source: new)
@@ -1572,25 +1572,31 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(storage.state(of: book), .local)
     }
 
-    /// A track deleted from a book that has another left is a deletion, which the next backup uploads (B38). With no
-    /// track left the book is one not downloaded, though the folder that held them stays, and a download brings all.
-    /// One that stops after the first track leaves the other away: it must never go up as deleted.
-    func testABookOfTracksIsAwayOnlyOnceNoTrackIsLeft() async throws {
+    /// A track that is gone from a book's package, when TextMouth didn't delete it, is away: the row says In Cloud, no
+    /// version goes up without it, and a download brings it back, and nothing else (B203). With no track left, though the
+    /// folder that held them stays, a download brings all. One that stops after the first track leaves the other away: it
+    /// must never go up as deleted.
+    func testATrackThatWentMissingIsAwayAndNeverDeleted() async throws {
         let first = "audio/01.mp3", second = "audio/02.mp3"
         let (package, backup, sent, drive) = try makeBook(of: [first, second])
         /// What the next backup's scan finds.
         func look() -> StoreBackupLook {
             StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: sent.manifestName, held: sent.manifestName)
         }
+        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
         try FileManager.default.removeItem(at: package.appendingPathComponent(first))
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), [first])
+        XCTAssertEqual(StoreFetch.bytesToFetch(package), Int64("The words of \(first)".utf8.count))
+        XCTAssertEqual(look(), .unchanged)
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+        try await fetch.fetch(package: package)
+        XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(first)), Data("The words of \(first)".utf8))
         XCTAssertFalse(StoreFetch.isMissingFiles(package))
-        XCTAssertEqual(look(), .changed)
 
-        try FileManager.default.removeItem(at: package.appendingPathComponent(second))
+        for track in [first, second] { try FileManager.default.removeItem(at: package.appendingPathComponent(track)) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent("audio").path))
         XCTAssertTrue(StoreFetch.isMissingFiles(package))
         XCTAssertEqual(look(), .unchanged)
-        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
         let blob = try XCTUnwrap(sent.manifest.files.first { $0.path == second }?.blob)
         drive.setNotDownloaded(blob)
         do {
@@ -1608,6 +1614,59 @@ final class StoreFetchTests: XCTestCase {
         }
         XCTAssertFalse(StoreFetch.isMissingFiles(package))
         XCTAssertEqual(look(), .unchanged)
+    }
+
+    /// A track that an edit replaced, and the next edit again, stays deleted only while the file that took its place is
+    /// there. With that gone as well, no device would have the track in any form: the old one is away, and a download
+    /// brings it back (B203).
+    func testAReplacedTrackComesBackWhenItsReplacementIsGone() async throws {
+        let old = "audio/02.flac", next = "audio/02.caf", new = "audio/02.m4a"
+        let (package, backup, _, _) = try makeBook(of: ["audio/01.mp3", old])
+        for (replaced, name) in [(old, next), (next, new)] {
+            try Data("The words of \(replaced), edited".utf8).write(to: package.appendingPathComponent(name))
+            try deleteInTextMouth([replaced], replacedBy: name, in: package)
+            XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [old: name])
+            XCTAssertFalse(StoreFetch.isMissingFiles(package), "\(name) is there")
+        }
+
+        try FileManager.default.removeItem(at: package.appendingPathComponent(new))
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+        try await StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging).fetch(package: package)
+        XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(old)), Data("The words of \(old)".utf8))
+        XCTAssertNil(StoreFetch.pointer(in: package)?.deleted)
+    }
+
+    /// TextMouth deletes a transcript while the book's tracks arrive. The download goes on to its end, and the
+    /// transcript stays deleted and goes up so.
+    func testADeletionDuringADownloadStays() async throws {
+        let tracks = ["audio/01.mp3", "audio/02.mp3"], transcript = TextMouthPaths.transcriptFileName
+        let (package, backup, sent, _) = try makeBook(of: tracks + [transcript])
+        try FileManager.default.removeItem(at: package.appendingPathComponent("audio"))
+        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+        try await fetch.fetch(package: package) { _, _, _, _ in
+            // After the first track. After the second there is none left to delete.
+            try? deleteInTextMouth([transcript], in: package)
+        }
+        XCTAssertTrue(tracks.allSatisfy { FileManager.default.fileExists(atPath: package.appendingPathComponent($0).path) })
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        XCTAssertEqual(
+            StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: sent.manifestName, held: sent.manifestName), .changed
+        )
+        XCTAssertEqual(try backup.back(up: package, bookID: bookID).manifest.files.filter(\.travels).map(\.path), tracks)
+    }
+
+    /// An older TextMouth sent what a stopped edit or save had left in the package. This one never does, and tidies such
+    /// files away without a word: one that is gone is no file to wait for or to download.
+    func testAGoneFileThatNoLongerTravelsIsNotAway() throws {
+        let leftover = ".\(UUID().uuidString)-chapter.m4a"
+        let (package, _, _, _) = try makeBook(of: ["audio/01.mp3"])
+        XCTAssertTrue(StoreBackup.isLeftOut(leftover))
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        pointer.files.append(StorePointer.File(path: leftover, sha256: "0", size: 1, modified: 1, onThisDevice: true))
+        try StoreFetch.write(pointer, in: package)
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        XCTAssertFalse(StoreFetch.wereFilesDeleted(in: package))
     }
 
     /// Deleting all that is here of a book in Finder or the Files app does what Remove Download does: the book is one
@@ -1638,9 +1697,10 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
-    /// Only files someone deleted outside TextMouth keep a book in the cloud as Remove Download does (B149). A book that
-    /// is whole, that lost one track of two, or that is away for another reason is none of those: Remove Download freed
-    /// it, its download stopped part way, it was never fetched, or the folder that holds it is away or can't be read.
+    /// Only files someone deleted outside TextMouth, all of a book's or one track of two, keep it in the cloud as Remove
+    /// Download does (B149, B203). A book that is whole, that TextMouth deleted a track from, or that is away for another
+    /// reason is none of those: Remove Download freed it, its download stopped part way, it was never fetched, or the
+    /// folder that holds it is away or can't be read.
     func testOnlyFilesDeletedOutsideTextMouthCountAsDeleted() async throws {
         let first = "audio/01.mp3", second = "audio/02.mp3"
         let (package, backup, sent, drive) = try makeBook(of: [first, second])
@@ -1656,8 +1716,13 @@ final class StoreFetchTests: XCTestCase {
         assertNotDeleted("the folder can't be read")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: audio.path)
 
-        try FileManager.default.removeItem(at: package.appendingPathComponent(first))
-        assertNotDeleted("one track is left")
+        let track = package.appendingPathComponent(first), bytes = try Data(contentsOf: track)
+        try deleteInTextMouth([first], in: package)
+        assertNotDeleted("TextMouth deleted the track")
+        try bytes.write(to: track)
+        StoreFetch.forgetUndoneDeletions(in: package)
+        try FileManager.default.removeItem(at: track)
+        XCTAssertTrue(StoreFetch.wereFilesDeleted(in: package), "one track is left")
         try FileManager.default.removeItem(at: audio)
         XCTAssertTrue(StoreFetch.wereFilesDeleted(in: package))
 
@@ -1734,9 +1799,9 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
-    /// Every read of a pointer looks whether the book's files are there. A book whose first file is costs that one look,
-    /// however many tracks it has. Only one whose first file is gone has its package listed, once.
-    func testABookWhoseFirstFileIsHereCostsOneLook() throws {
+    /// Every read of a pointer looks whether the book's files are there: once for each file listed as here, and never for
+    /// one that is away. Only a book that lacks one of its own has its package listed, once.
+    func testAReadOfThePointerLooksOnceForEachFile() throws {
         let tracks = (1...200).map { "audio/\($0).mp3" }
         let whole = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: bookID, manifest: "m", uploaded: "m",
@@ -1747,29 +1812,28 @@ final class StoreFetchTests: XCTestCase {
         /// Reads `pointer` with only the files `here` in the package: the pointer, the looks, and the listings.
         func read(_ pointer: StorePointer, here: [String]) -> (pointer: StorePointer, looks: Int, listings: Int) {
             var looks = 0, listings = 0
-            let read = pointer.markingDeletedBookAway(
+            let read = pointer.markingMissingFilesAway(
                 isGone: { looks += 1; return !here.contains($0) },
                 holdsBookFile: { listings += 1; return !here.isEmpty }
             )
             return (read, looks, listings)
         }
-        // The last case holds a file under a name the pointer doesn't know.
-        for (here, listings) in [(tracks, 0), (Array(tracks.dropFirst()), 1), (["audio/new.mp3"], 1)] {
+        let transcript = TextMouthPaths.transcriptFileName
+        // The last case holds a file under a name the pointer doesn't know, and nothing it does know.
+        for (here, away, listings) in [
+            (tracks + [transcript], [], 0), (tracks, [transcript], 0),
+            (Array(tracks.dropFirst()) + [transcript], [tracks[0]], 1), (["audio/new.mp3"], tracks + [transcript], 1)
+        ] {
             let look = read(whole, here: here)
-            XCTAssertEqual(look.pointer, whole)
-            XCTAssertEqual(look.looks, 1)
+            XCTAssertEqual(look.pointer.files.filter { !$0.onThisDevice }.map(\.path), away)
+            XCTAssertEqual(look.looks, 201)
             XCTAssertEqual(look.listings, listings)
         }
-        // The transcript is looked for once no track is left.
-        let deleted = read(whole, here: [])
-        XCTAssertEqual(deleted.pointer.files.filter(\.onThisDevice), [])
-        XCTAssertEqual(deleted.looks, 2)
-        XCTAssertEqual(deleted.listings, 1)
-        // Now the tracks are away, as Remove Download leaves them: nothing is looked for.
-        let away = read(deleted.pointer, here: [])
-        XCTAssertEqual(away.pointer, deleted.pointer)
-        XCTAssertEqual(away.looks, 0)
-        XCTAssertEqual(away.listings, 0)
+        // All away, as Remove Download leaves them: nothing is looked for.
+        let nothing = read(whole, here: []).pointer, again = read(nothing, here: [])
+        XCTAssertEqual(again.pointer, nothing)
+        XCTAssertEqual(again.looks, 0)
+        XCTAssertEqual(again.listings, 0)
     }
 
     /// A fetch stopped part way still reads as missing files, goes on from where it stopped, and fetches only the rest;

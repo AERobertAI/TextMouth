@@ -385,16 +385,17 @@ extension LibraryViewModel {
             Result { try Self.commitTracks(conversions, of: book, folder: folder) }
         }
         let edit: BookManifestEdit
+        let named: [ImportAudioConverter.Conversion]
         switch result {
         case let .success(committed?):
-            edit = committed
+            (edit, named) = committed
         case .success(nil):
             return .waiting(.bookChanged)
         case let .failure(error):
             return .waiting(.failed(Self.loggable(error)))
         }
         commitManifestEdit(edit)
-        await retireSources(of: conversions, from: folder, book: book)
+        await retireSources(of: named, from: folder, book: book)
         return .converted(tracks: conversions.count)
     }
 
@@ -410,15 +411,24 @@ extension LibraryViewModel {
 
     /// Takes the files `conversions` were made from, in the folder `base` of
     /// `book`, out of the way as an import does, now that the book plays
-    /// their converted ones: kept in its package (`originalsToKeep(of:)`),
-    /// else deleted.
+    /// their converted ones, which have their final names: kept in its
+    /// package (`originalsToKeep(of:)`), else deleted. Either way each is
+    /// gone from its place, so a sync takes it from the listener's other
+    /// devices as well.
     private func retireSources(of conversions: [ImportAudioConverter.Conversion], from base: URL, book: Book) async {
         let keepsOriginal = originalsToKeep(of: book)
+        let package = book.tmbDirectory
         await OffMainWork.run {
             // Each on its own, so one that can't go keeps no other.
             for conversion in conversions {
+                let sources = [conversion.source, OwnAudioConverter.companion(of: conversion.source)].compactMap { file in
+                    file.flatMap { AudioEditPackage.path(of: $0, in: package) }
+                }
                 try? FileImportService.disposeOfSources(
-                    of: [conversion], from: base, inPackage: book.tmbDirectory, keepingOriginals: keepsOriginal(conversion)
+                    of: [conversion], from: base, inPackage: package, keepingOriginals: keepsOriginal(conversion)
+                )
+                StoreFetch.noteDeleted(
+                    sources, replacedBy: AudioEditPackage.path(of: conversion.converted, in: package) ?? "", in: package
                 )
             }
         }
@@ -501,13 +511,14 @@ extension LibraryViewModel {
     /// rename them, and the edit an open reader takes is returned. Should
     /// any step fail, the manifest's names are put back and the converted
     /// files removed, so the book is as it was.
-    /// - Returns: The edit; nil when the record could not take it now (it
-    ///   is only in the cloud, or the book moved meanwhile).
+    /// - Returns: The edit, and the conversions with their final names; nil
+    ///   when the record could not take it now (it is only in the cloud, or
+    ///   the book moved meanwhile).
     nonisolated static func commitTracks(
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
         folder: URL
-    ) throws -> BookManifestEdit? {
+    ) throws -> (edit: BookManifestEdit, named: [ImportAudioConverter.Conversion])? {
         // The index as the book plays it now, read before any file is
         // named, so it names the Ogg files.
         let current: BookContentIndex
@@ -540,13 +551,14 @@ extension LibraryViewModel {
                 ImportAudioConverter.discard(named)
                 return nil
             }
-            return BookManifestEdit(
+            let edit = BookManifestEdit(
                 committed: committed,
                 index: index,
                 pauses: ChapterPauses.betweenTracks(of: index, inAudioFolder: folder),
                 title: nil,
                 author: nil
             )
+            return (edit, named)
         } catch {
             try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
             ImportAudioConverter.discard(named)
@@ -588,7 +600,7 @@ extension LibraryViewModel {
         let updated = library.books[row]
         save()
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analyzed.index)
-        await retireSources(of: [conversion], from: conversion.source.deletingLastPathComponent(), book: updated)
+        await retireSources(of: [analyzed.named], from: conversion.source.deletingLastPathComponent(), book: updated)
         return .converted(tracks: 1)
     }
 

@@ -529,9 +529,8 @@ struct StorePointer: Codable, Equatable, Sendable {
     struct File: Codable, Equatable, Sendable {
         var path, sha256: String
         var size, modified: Int64
-        /// False for a file that is away: only the sync folder has it, and a download brings it. True for a file that
-        /// is gone from the package is a deletion made here, which the book's next version uploads (B38), unless none of
-        /// the book's own files is left (`StorePointer.markingDeletedBookAway`).
+        /// False for a file that is away: only the sync folder has it, and a download brings it. A file that is gone from
+        /// the package counts as away too (`StorePointer.markingMissingFilesAway`), unless TextMouth itself deleted it.
         var onThisDevice: Bool
         /// Only for a content file with a reserved spelling. The local
         /// record can still name a placeholder during a stopped fetch.
@@ -546,5 +545,9 @@ struct StorePointer: Codable, Equatable, Sendable {
     var manifest: String
     var uploaded: String?
     var files: [File]
+    /// The files listed as here that TextMouth itself deleted, such as a track that an edit replaced: each one's path, with
+    /// the path of the file that took its place, or "". They stay listed until the book's next version, which lacks them,
+    /// has gone up (B38). Nothing else that makes a file go missing here deletes it on another device (B203).
+    var deleted: [String: String]?
     static let fileName = ".storeCopy.json"
 }

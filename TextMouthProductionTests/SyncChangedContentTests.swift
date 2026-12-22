@@ -416,7 +416,7 @@ final class SyncChangedContentTests: XCTestCase {
             let new = mac.host.libraryDirectory.appendingPathComponent("Replaced \(id.uuidString).tmb", isDirectory: true)
             try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
             try write("Another edition.", as: edition, in: new)
-            try StoreFetch.carryPointer(StoreFetch.pointer(in: old), to: new)
+            try handOn(StoreFetch.pointer(in: old), to: new)
             try FileManager.default.removeItem(at: old)
             let index = try XCTUnwrap(mac.host.library.books.firstIndex { $0.id == id })
             mac.host.library.books[index].tmbDirectoryName = new.lastPathComponent
@@ -487,6 +487,64 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described)
         XCTAssertNil(text(of: Name.transcript, in: world.phonePackage))
+    }
+
+    /// A track and the picture descriptions go missing on the Mac, as when someone deletes them in Finder or a restore
+    /// leaves them out. The iPhone keeps both: no version goes up without them, not even with another change. The Mac's
+    /// book isn't fully downloaded meanwhile, and a download brings them back (B203).
+    func testAFileThatGoesMissingStaysOnTheOtherDevice() async throws {
+        let world = try await makeWorld(), track = "second part.txt", transcript = "{\"segments\":[\"written on the Mac\"]}"
+        try write("The second part.", as: track, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        for name in [track, Name.descriptions] { try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(name)) }
+        try write(transcript, as: Name.transcript, in: world.macPackage)
+        for _ in 0..<2 {
+            await sync(world.mac)
+            await sync(world.phone)
+        }
+        XCTAssertEqual(manifests(world).count, 2, "nothing went up")
+        XCTAssertEqual(world.mac.host.booksAway.last, 1, "the library finds a book that isn't fully downloaded")
+
+        _ = try await download(world.bookID, on: world.mac, from: world.folder)
+        await sync(world.mac)
+        await sync(world.phone)
+        for package in [world.macPackage, world.phonePackage] {
+            XCTAssertEqual(text(of: track, in: package), "The second part.")
+            XCTAssertEqual(text(of: Name.descriptions, in: package), "{\"pictures\":1}")
+            XCTAssertEqual(text(of: Name.transcript, in: package), transcript, "the other change follows")
+        }
+    }
+
+    /// What TextMouth itself deletes goes from the other device too, also when the book's copy is on its way up just then
+    /// (B38). A track that went missing beside it comes back all the same (B203).
+    func testWhatTextMouthDeletesGoesFromTheOtherDevice() async throws {
+        for isOnItsWay in [false, true] {
+            let world = try await makeWorld(), told = "on its way: \(isOnItsWay)"
+            let (mac, folder) = try restartMac(of: world)
+            for track in ["2.txt", "3.txt"] { try write(track, as: track, in: world.macPackage) }
+            if isOnItsWay { folder.setUpload(.uploading) }
+            await sync(mac)
+            await sync(world.phone)
+            XCTAssertEqual(text(of: "2.txt", in: world.phonePackage), isOnItsWay ? nil : "2.txt")
+
+            try write("2, edited", as: "2 edited.txt", in: world.macPackage)
+            try deleteInTextMouth(["2.txt"], replacedBy: "2 edited.txt", in: world.macPackage)
+            try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent("3.txt"))
+            folder.setUpload(.uploaded)
+            await sync(mac)
+            await sync(world.phone)
+            XCTAssertEqual(text(of: "3.txt", in: world.phonePackage), "3.txt", told)
+
+            _ = try await download(world.bookID, on: mac, from: world.folder)
+            await sync(mac)
+            await sync(world.phone)
+            for package in [world.macPackage, world.phonePackage] {
+                XCTAssertNil(text(of: "2.txt", in: package), told)
+                XCTAssertEqual(text(of: "2 edited.txt", in: package), "2, edited", told)
+                XCTAssertEqual(text(of: "3.txt", in: package), "3.txt", told)
+            }
+        }
     }
 
     /// A power cut on the iPhone leaves the book's file empty (B174). It never goes up, where it took the place of the

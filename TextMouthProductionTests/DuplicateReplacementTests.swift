@@ -598,6 +598,28 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: existing.tmbDirectory), pointer)
     }
 
+    /// What the new copy lacks of the old one was replaced with it: the
+    /// file, under another name here, and the picture descriptions. A sync
+    /// deletes those on the user's other devices, where anything else that
+    /// is gone from a package would only come back (B203).
+    func testWhatTheNewCopyLacksIsNotedAsDeleted() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let gone = [existing.bookFileURL.lastPathComponent, TextMouthPaths.pictureDescriptionsFileName]
+        try Data("{}".utf8).write(to: existing.tmbDirectory.appendingPathComponent(gone[1]))
+        try existing.writeSyncPointer(away: [], here: gone)
+
+        let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertEqual(StoreFetch.pointer(in: prepared.movedTo)?.deleted, [gone[0]: "", gone[1]: ""])
+        XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+        prepared.undo()
+        XCTAssertNil(StoreFetch.pointer(in: existing.tmbDirectory)?.deleted)
+    }
+
     /// Another version can arrive while originals are being copied. Never
     /// give a new copy that unchecked version, or let a failed write leave
     /// it with no version to back up against (FU76).

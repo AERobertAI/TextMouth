@@ -189,7 +189,7 @@ struct StoreBackup: Sendable {
     }
 
     /// Some of the book's files are not on this device, so it is not backed up from here now: the package's pointer
-    /// says so, none of the book's own files is left, or one went as it was about to be copied.
+    /// says so, one is gone that TextMouth didn't delete, or one went as it was about to be copied.
     struct FilesAreAway: Error, Equatable {}
 
     // MARK: Listing a package
@@ -327,15 +327,19 @@ struct StoreBackup: Sendable {
     /// copy uploads, and when another device's version wins the race to the registers, the pointer is what
     /// an update (`StoreFetch.update`) tells this device's own changes by.
     func back(up package: URL, bookID: UUID, source: String? = nil, budget: Int64 = .max) throws -> StoreBackupResult {
+        // Every file listed below is copied, or the copy isn't made. What TextMouth deletes from here on, this copy may
+        // list all the same, so its pointer has to say so (B38), and only that.
+        StoreFetch.forgetUndoneDeletions(in: package)
+        let files = try Self.files(of: package, source: source)
         // A book whose pointer says a file is away has a copy already, and what is here is not the whole book: a
         // manifest made from it would leave out the file that is away, and be taken for the book's copy everywhere.
+        // Asked after the listing, so one that went missing before it is found missing here (B203).
         if StoreFetch.isMissingFiles(package) { throw FilesAreAway() }
         // An older device may have taken only the manifest's name.
         // Never stamp its stale digest as a change made here, even if
         // the package was swapped between the scan and this copy.
         let pointer = StoreFetch.pointer(in: package).flatMap { $0.storeID == storeID && $0.bookID == bookID ? $0 : nil }
         if pointer?.needsSourceCheck(in: package, source: source) == true { throw FilesAreAway() }
-        let files = try Self.files(of: package, source: source)
         // Never publish an omission as a deletion on a 0.6.9 peer.
         // An unavailable legacy source must wait for a complete listing.
         if let source, PackageFileNames.isKeptCopy(source) || Self.couldBeCacheNamedSource(source),
@@ -576,10 +580,10 @@ struct StoreBackup: Sendable {
     /// Writes `.storeCopy.json` in the package, atomically: the manifest it
     /// names and which files are on this device (those in `files`).
     ///
-    /// A file of the manifest that isn't found was deleted here while the copy uploaded, and is still listed as on
-    /// this device: that is how the next look finds the deletion and uploads it (`looksChanged`). Listed as away, it
-    /// would hold back every upload of the book, and the next download would bring it back (B38). Only a file that is
-    /// away already stays so: one Remove Download took, or a book's own when none of them is left.
+    /// A file of the manifest that isn't found went while the copy uploaded, and is still listed as on this device. If
+    /// TextMouth deleted it, the pointer notes that (`StoreFetch.write`), so the next look finds the deletion and uploads
+    /// it (`looksChanged`, B38). Any other counts as away (`StorePointer.markingMissingFilesAway`). One that is away
+    /// already, as after Remove Download, stays so.
     /// - Parameter times: each file's modification time in milliseconds when it was copied, which tells a later
     ///   edit from the copy made; a file with none is read again at the next look.
     private func writePointer(
@@ -601,7 +605,7 @@ struct StoreBackup: Sendable {
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained
         )
-        try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
+        try StoreFetch.write(pointer, in: package)
     }
 
     // MARK: Uploads and eviction

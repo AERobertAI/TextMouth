@@ -225,10 +225,11 @@ final class AudioOriginalPolicyTests: XCTestCase {
     /// An imported audiobook's original, a copy of its file from before its
     /// first edit, is deleted when its day comes, once the book's audio
     /// holds its edits: the history then keeps the edits for reference, and
-    /// says undo stops at them.
+    /// says undo stops at them. A sync deletes it on the other devices (B203).
     func testAnEditedBooksOriginalIsDeletedWhenItsDayComes() throws {
         let package = try makeEditedPackage(policy: nil, rendered: true)
         let original = try XCTUnwrap(editList(in: package).original)
+        try writeStorePointer(here: ["Canal Survey.m4b", original.file], in: package)
 
         let early = sweep([package], bookFile: "Canal Survey.m4b", global: .standard, now: Self.saved.addingTimeInterval(Self.day - 1))
         XCTAssertEqual(early.removed, 0)
@@ -237,6 +238,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
 
         XCTAssertEqual(due.removed, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent(original.file).path))
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [original.file: ""])
         let list = try editList(in: package)
         XCTAssertNil(list.original)
         XCTAssertEqual(list.originalDeletedAt, Self.saved.addingTimeInterval(Self.day))

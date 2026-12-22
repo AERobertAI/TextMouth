@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TextMouthBase
 import TextMouthParsers
 
@@ -87,22 +88,34 @@ extension StorePointer {
         return !FileManager.default.fileExists(atPath: package.appendingPathComponent(original).path)
     }
 
-    /// This pointer with the book's files away, when none is left of the book's own that it says are here. Someone
-    /// deleted them outside TextMouth, which does what Remove Download does: a download brings them back (B149). So it
-    /// is for a book that was only partly here, as after a stopped download, and for whatever else went with them, such
-    /// as a transcript. While one of the book's own is left, a file that is gone is a deletion, which the book's next
-    /// version uploads (B38).
+    /// This pointer with each file away that it says is here and that is gone. Someone deleted it outside TextMouth, or
+    /// the disk lost it: as after Remove Download, a download brings it back, and no version goes up without it (B203).
     ///
-    /// Every read of a pointer asks, so a book whose first file is there costs that one look, however many it has.
+    /// What TextMouth itself deleted stays deleted (`deleted`), but not while the file that took its place is gone too.
+    /// Nor does it once nothing is left of the book's own, since TextMouth never leaves a book so (B149).
+    ///
+    /// Every read of a pointer asks, so a book that is whole costs one look for each of its files, and no more.
     /// - Parameters:
-    ///   - isGone: Whether the package certainly lacks the file at a path. Asked of the first of the book's own that
-    ///     should be here, and of the other files only once none of the book's own is left.
+    ///   - isGone: Whether the package certainly lacks the file at a path.
     ///   - holdsBookFile: Whether the package holds any file of the book's own, also one this pointer doesn't name, as
-    ///     after Replace Existing. Asked only when the first is gone.
-    func markingDeletedBookAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool) -> StorePointer {
-        guard let first = files.first(where: { $0.role == "content" && $0.onThisDevice }), isGone(first.path), !holdsBookFile() else { return self }
+    ///     after Replace Existing. Asked only when one it names is gone.
+    func markingMissingFilesAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool) -> StorePointer {
+        let missing = Set(files.indices.filter { index in
+            let file = files[index]
+            guard file.onThisDevice, isGone(file.path), file.travels else { return false }
+            // One that TextMouth no longer sends, such as a stopped conversion's, goes with the next version.
+            return file.reservedContent == true || !StoreBackup.isLeftOut(file.path)
+        })
+        guard !missing.isEmpty else { return self }
+        let isBookless = missing.contains { files[$0].role == "content" } && !holdsBookFile()
         var pointer = self
-        for (index, file) in files.enumerated() where file.role == "content" || (file.travels && isGone(file.path)) {
+        for (index, file) in files.enumerated() {
+            if isBookless {
+                guard file.role == "content" || missing.contains(index) else { continue }
+            } else {
+                guard missing.contains(index) else { continue }
+                if let other = deleted?[file.path], other.isEmpty || !isGone(other) { continue }
+            }
             pointer.files[index].onThisDevice = false
         }
         return pointer
@@ -202,16 +215,15 @@ struct StoreFetch: Sendable {
     }
 
     /// The pointer in the package at `package`, or nil for a book that has none, corrected for what is there: a kept
-    /// copy is no file of the book, and the book's own files are away when none of them is left
-    /// (`StorePointer.markingDeletedBookAway`).
+    /// copy is no file of the book, and a file that is gone is away (`StorePointer.markingMissingFilesAway`).
     static func pointer(in package: URL) -> StorePointer? { correctedPointer(in: package)?.pointer }
 
-    /// Whether the files of the book at `package` are away because someone deleted them outside TextMouth, and no
+    /// Whether files of the book at `package`, some or all, are away because they went missing outside TextMouth, and no
     /// download has begun to bring them back. Not so for a book Remove Download freed, one never fetched, a download
     /// that stopped part way, or a package that can't be read.
     static func wereFilesDeleted(in package: URL) -> Bool { correctedPointer(in: package)?.filesWereDeleted == true }
 
-    /// What `pointer(in:)` answers, and whether its last correction, for deleted files, changed it.
+    /// What `pointer(in:)` answers, and whether its last correction, for missing files, changed it.
     private static func correctedPointer(in package: URL) -> (pointer: StorePointer, filesWereDeleted: Bool)? {
         guard var pointer = storedPointer(in: package) else { return nil }
         // An older upload or interrupted fetch can list a kept text as
@@ -224,8 +236,8 @@ struct StoreFetch: Sendable {
             file.reservedContent != true && isNamedAsKeptHere(file.path)
                 && PackageFileNames.isKeptCopy(file.path, source: source)
         }
-        let corrected = pointer.markingDeletedBookAway(
-            isGone: { MaintenanceFileAccess.live.isGone(package.appendingPathComponent($0)) },
+        let corrected = pointer.markingMissingFilesAway(
+            isGone: { isGone($0, in: package) },
             holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
         )
         return (corrected, corrected != pointer)
@@ -244,8 +256,64 @@ struct StoreFetch: Sendable {
         return file.isCacheNamedSource || PackageFileNames.isKeptCopy(name) ? name : recorded
     }
 
-    /// Writes `pointer` atomically in the package at `package`.
+    /// Whether the package at `package` certainly lacks the file at `path`. One look is enough for a file that is there,
+    /// as nearly all of a book's are, and it can have thousands.
+    private static func isGone(_ path: String, in package: URL) -> Bool {
+        let isHere = DatalessFiles.withoutDownloading { access(package.path + "/" + path, F_OK) == 0 }
+        return !isHere && MaintenanceFileAccess.live.isGone(package.appendingPathComponent(path))
+    }
+
+    /// What TextMouth deleted in each package, by the package's path, as `StorePointer.deleted` has it, until the book's
+    /// next copy begins. The pointer has it too, but not for a file that only the copy on its way up lists, and a pointer
+    /// read before the deletion can be written after it (B38).
+    private static let justDeleted = OSAllocatedUnfairLock<[String: [String: String]]>(initialState: [:])
+
+    /// Notes that TextMouth itself deleted the files at `paths` in the package at `package`, which it calls right after,
+    /// wherever it does so. Only a file noted here goes from the listener's other devices too, with the book's next
+    /// version (B203). A stop before the note leaves one that comes back. A file that is still there isn't noted.
+    /// - Parameter other: The path of the file that took their place, if one did, and that of any file they had replaced.
+    static func noteDeleted(_ paths: [String], replacedBy other: String = "", in package: URL) {
+        let gone = Set(paths.filter { isGone($0, in: package) })
+        guard !gone.isEmpty else { return }
+        justDeleted.withLock { noted in
+            let key = package.standardizedFileURL.path, pointer = storedPointer(in: package)
+            let notes = (pointer?.deleted ?? [:])
+                .merging(noted[key] ?? [:]) { _, new in new }
+                .mapValues { gone.contains($0) ? other : $0 }
+                .merging(gone.map { ($0, other) }) { _, new in new }
+            noted[key] = notes
+            if let pointer, pointer.files.contains(where: { notes[$0.path] != nil }) { try? write(pointer, in: package, noting: &noted) }
+        }
+    }
+
+    /// Forgets each deletion noted in the package at `package` whose file is there again. Its files are about to be listed
+    /// for a new copy, and from then on such a file can go missing like any other.
+    static func forgetUndoneDeletions(in package: URL) {
+        justDeleted.withLock { noted in
+            noted[package.standardizedFileURL.path] = nil
+            guard let pointer = storedPointer(in: package), let deleted = pointer.deleted,
+                  !deleted.keys.allSatisfy({ isGone($0, in: package) }) else { return }
+            try? write(pointer, in: package, noting: &noted)
+        }
+    }
+
+    /// Writes `pointer` atomically in the package at `package`, with what TextMouth has deleted there meanwhile.
     static func write(_ pointer: StorePointer, in package: URL) throws {
+        try justDeleted.withLock { try write(pointer, in: package, noting: &$0) }
+    }
+
+    /// Does what `write(_:in:)` says, one pointer at a time. A deletion stays noted while the pointer lists the file as
+    /// here and it is gone: one that another version brought back, or that was made again, can go missing like any other.
+    private static func write(_ pointer: StorePointer, in package: URL, noting noted: inout [String: [String: String]]) throws {
+        let key = package.standardizedFileURL.path
+        noted[key] = noted[key]?.filter { isGone($0.key, in: package) }
+        var pointer = pointer
+        var deleted = (pointer.deleted ?? [:]).merging(noted[key] ?? [:]) { _, new in new }
+        if !deleted.isEmpty {
+            let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path))
+            deleted = deleted.filter { here.contains($0.key) && isGone($0.key, in: package) }
+        }
+        pointer.deleted = deleted.isEmpty ? nil : deleted
         try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
     }
 
@@ -480,8 +548,15 @@ struct StoreFetch: Sendable {
     /// After waiting, a directory at the old path can belong to a
     /// different book, or hold a newer pointer. Leave either alone.
     static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
-        guard let current = Self.pointer(in: package) else { throw PackageGone() }
-        guard current == pointer else { throw UpdateDeferred() }
+        guard let stored = storedPointer(in: package) else { throw PackageGone() }
+        /// Whether `current` is the pointer in hand, whatever TextMouth deleted meanwhile, which `write` keeps.
+        func isInHand(_ current: StorePointer?) -> Bool {
+            var current = current
+            current?.deleted = pointer.deleted
+            return current == pointer
+        }
+        // As it is stored first, for which no file is looked at.
+        guard isInHand(stored) || isInHand(Self.pointer(in: package)) else { throw UpdateDeferred() }
     }
 
     /// Puts back each file of the book at `package` that a power cut cut short, or left zeros in, before it passes for a

@@ -190,6 +190,19 @@ enum PowerCut: CaseIterable {
     }
 }
 
+/// Deletes the files at `paths` of `package` as TextMouth's own commands do, which note it (B203). When `other` is given,
+/// the file there took their place.
+func deleteInTextMouth(_ paths: [String], replacedBy other: String = "", in package: URL) throws {
+    for path in paths { try FileManager.default.removeItem(at: package.appendingPathComponent(path)) }
+    StoreFetch.noteDeleted(paths, replacedBy: other, in: package)
+}
+
+/// Hands `pointer`, the replaced copy's, on to the new copy at `package`, whose files are there, as Replace Existing does.
+func handOn(_ pointer: StorePointer?, to package: URL) throws {
+    try StoreFetch.carryPointer(pointer, to: package)
+    StoreFetch.noteDeleted(pointer?.files.map(\.path) ?? [], in: package)
+}
+
 /// The library's cloud commands over a stand-in drive that holds a copy of some books. Their Remove Download is the app's
 /// own to the end (`StoreRemoval`): it proves the copy, asks the library last (`FreeingCheck`), and only then deletes.
 @MainActor

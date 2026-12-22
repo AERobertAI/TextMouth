@@ -219,7 +219,7 @@ final class StoreBackupTests: XCTestCase {
         let package = try makePackage(in: sandbox), name = "content.md.notes.epub"
         let first = try backup.back(up: package, bookID: bookID)
         try backup.markUploaded(package: package, bookID: bookID, result: first)
-        try FileManager.default.removeItem(at: package.appendingPathComponent("book.epub"))
+        try deleteInTextMouth(["book.epub"], replacedBy: name, in: package)
         let locked = try makeProtectedPackage(in: sandbox).appendingPathComponent("book.epub")
         try FileManager.default.moveItem(at: locked, to: package.appendingPathComponent(name))
 
@@ -478,9 +478,9 @@ final class StoreBackupTests: XCTestCase {
         StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: sent.manifestName, held: sent.manifestName)
     }
 
-    /// A file deleted while the book's copy uploads is a deletion made here, as at any other time: the book's next
-    /// version goes up without it. Taken for a file that is away, it held back every upload of the book, and the
-    /// next download brought it back.
+    /// A file that TextMouth deletes while the book's copy uploads is a deletion made here, as at any other time: the
+    /// book's next version goes up without it. Taken for a file that is away, it held back every upload of the book, and
+    /// the next download brought it back.
     func testAFileDeletedWhileTheCopyUploadsIsDeletedInTheNextVersion() throws {
         let sandbox = try makeSandboxDirectory("store-backup-deleted-meanwhile")
         let package = try makePackage(in: sandbox)
@@ -489,16 +489,49 @@ final class StoreBackupTests: XCTestCase {
         let names = [TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName, "second.epub"]
         for name in names { try Data(name.utf8).write(to: package.appendingPathComponent(name)) }
         for name in names {
-            let sent = try backUp(package, with: backup) {
-                try FileManager.default.removeItem(at: package.appendingPathComponent(name))
-            }
+            let sent = try backUp(package, with: backup) { try deleteInTextMouth([name], in: package) }
             XCTAssertTrue(sent.manifest.files.contains { $0.path == name }, "\(name) went up before it was deleted")
             XCTAssertFalse(StoreFetch.isMissingFiles(package), "\(name) is deleted, not away")
             XCTAssertEqual(look(at: package, after: sent, with: backup), .changed, name)
             let next = try backUp(package, with: backup)
             XCTAssertFalse(next.manifest.files.contains { $0.path == name }, "\(name) is still in the next version")
             XCTAssertEqual(look(at: package, after: next, with: backup), .unchanged, name)
+            XCTAssertNil(StoreFetch.pointer(in: package)?.deleted, "\(name) is sent, so its note has done its work")
         }
+    }
+
+    /// A track that TextMouth failed to delete is still there and isn't noted, even while only the copy on its way up lists
+    /// it. Should it go missing after that, it is away, and not deleted (B203).
+    func testATrackThatCouldNotBeDeletedIsNotNoted() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-failed-deletion")
+        let package = try makePackage(in: sandbox), track = package.appendingPathComponent("second.epub")
+        let (backup, _) = makeBackup(sandbox)
+        _ = try backUp(package, with: backup)
+        try Data("Chapter two.".utf8).write(to: track)
+        _ = try backUp(package, with: backup) {
+            StoreFetch.noteDeleted(["second.epub"], in: package)
+            try FileManager.default.removeItem(at: track)
+        }
+        XCTAssertNil(StoreFetch.pointer(in: package)?.deleted)
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
+    }
+
+    /// A track that TextMouth deleted, and that is there again when the next copy begins, can go missing like any other
+    /// while that copy uploads: it is away then, and not deleted (B203).
+    func testADeletionThatWasUndoneIsForgotten() async throws {
+        let sandbox = try makeSandboxDirectory("store-backup-undone-deletion")
+        let package = try makePackage(in: sandbox), track = package.appendingPathComponent("second.epub")
+        let (backup, _) = makeBackup(sandbox)
+        try Data("Chapter two.".utf8).write(to: track)
+        _ = try backUp(package, with: backup)
+        try deleteInTextMouth(["second.epub"], in: package)
+        let edited = Data("Chapter two, edited.".utf8)
+        try edited.write(to: track)
+        _ = try backUp(package, with: backup) { try FileManager.default.removeItem(at: track) }
+        XCTAssertNil(StoreFetch.pointer(in: package)?.deleted)
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
+        try await StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging).fetch(package: package)
+        XCTAssertEqual(try? Data(contentsOf: track), edited)
     }
 
     /// The text read out of the book is deleted and written again by Redo Text Extraction. A copy recorded in
@@ -526,7 +559,7 @@ final class StoreBackupTests: XCTestCase {
             let sent = try backup.back(up: package, bookID: bookID, source: old)
             XCTAssertEqual(sent.manifest.contentPath, old)
             try Data("Chapter one, edited.".utf8).write(to: second)
-            try FileManager.default.removeItem(at: first)
+            try deleteInTextMouth([old], replacedBy: new, in: package)
             try backup.markUploaded(package: package, bookID: bookID, result: sent)
             XCTAssertFalse(StoreFetch.isMissingFiles(package), "\(old) was replaced, and is not away")
             XCTAssertEqual(
@@ -623,7 +656,7 @@ final class StoreBackupTests: XCTestCase {
         pointer.files.sort { $0.path < $1.path }
         try StoreFetch.write(pointer, in: package)
         try FileManager.default.removeItem(at: file)
-        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
         XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
         XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
     }
@@ -726,7 +759,7 @@ final class StoreBackupTests: XCTestCase {
         let replacement = sandbox.appendingPathComponent("New.tmb", isDirectory: true), file = replacement.appendingPathComponent("second edition.epub")
         try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: true)
         try Data().write(to: file)
-        try StoreFetch.carryPointer(StoreFetch.pointer(in: package), to: replacement)
+        try handOn(StoreFetch.pointer(in: package), to: replacement)
 
         XCTAssertThrowsError(try backup.back(up: replacement, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
         XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
@@ -736,8 +769,8 @@ final class StoreBackupTests: XCTestCase {
 
         // The control: one with words in it is the book's next version.
         try Data("Second edition.".utf8).write(to: file)
-        try StoreFetch.carryPointer(StoreFetch.pointer(in: package), to: replacement)
         try FileManager.default.removeItem(at: replacement.appendingPathComponent("book.epub"))
+        try handOn(StoreFetch.pointer(in: package), to: replacement)
         XCTAssertEqual(try backup.back(up: replacement, bookID: bookID).manifest.contentPath, "second edition.epub")
     }
 
@@ -759,8 +792,8 @@ final class StoreBackupTests: XCTestCase {
     }
 
     /// A folder of the package that can't be read says nothing of the files in it. They aren't taken for deleted: no
-    /// version goes up without them, which would delete them on every device, and the book isn't taken for one whose
-    /// files are all gone. A folder that never goes up holds nothing back.
+    /// version goes up without them, which would delete them on every device, and they don't count as gone where others
+    /// are. A folder that never goes up holds nothing back.
     func testFilesInAFolderThatCannotBeReadAreNotTakenForDeleted() throws {
         let sandbox = try makeSandboxDirectory("store-backup-unreadable-folder")
         let files = FileManager.default, package = try makePackage(in: sandbox)
@@ -783,7 +816,8 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertThrowsError(try backup.back(up: package, bookID: bookID))
         XCTAssertEqual(drive.copiedNames, copied, "nothing went up")
         for gone in [first, package.appendingPathComponent("book.epub")] { try files.removeItem(at: gone) }
-        XCTAssertFalse(StoreFetch.isMissingFiles(package), "the second disc may be whole")
+        let away = StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path)
+        XCTAssertEqual(away, ["audio/disc 1/01.mp3", "book.epub"], "the second disc may be whole")
     }
 
     /// A file deleted after the backup looked at the package and before it copied that file: nothing goes up, nothing
@@ -826,7 +860,7 @@ final class StoreBackupTests: XCTestCase {
         let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == "book.epub" })
         XCTAssertTrue(StoreBackup.isAsRecorded(second.appendingPathComponent("book.epub"), by: pointer.files[index]), "the two files differ in more than their bytes")
         if recovered { pointer.files[index].cacheNamedSource = false }
-        try StoreFetch.carryPointer(pointer, to: second)
+        try handOn(pointer, to: second)
         return (sent, second)
     }
 

@@ -270,6 +270,18 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(list.takesInUse, ["takes/two.caf"], "the rendered audio holds the first take")
     }
 
+    /// A take that no edit uses any more is deleted, and noted, so that a
+    /// sync deletes it on the user's other devices too (B203).
+    func testATakeNoLongerInUseIsDeletedOnTheOtherDevicesToo() throws {
+        let package = try makeSandboxDirectory("unused-take"), take = "\(AudioEditPackage.takesFolder)/one.caf"
+        let file = package.appendingPathComponent(take)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("take".utf8).write(to: file)
+        try writeStorePointer(here: [take], in: package)
+        XCTAssertEqual(AudioEditPackage.removeUnusedTakes(of: AudioEditHistory(), inPackage: package), 1)
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [take: ""])
+    }
+
     // MARK: - The History File
 
     /// A history is written as edits.json in the package's audioEdits folder

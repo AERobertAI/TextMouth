@@ -51,7 +51,8 @@ final class TranscriptDeletionTests: XCTestCase {
 
     /// Deleting removes transcript.json, content.md, the index's transcript
     /// layer and the record's note of it, and the reading text this Mac
-    /// kept; the audio index, the position, and the bookmarks stay.
+    /// kept; the audio index, the position, and the bookmarks stay. A sync
+    /// deletes the transcript on the user's other devices too (B203).
     func testDeletingRemovesTheTranscriptItsTextAndItsLayer() throws {
         let world = try makeIntegrationWorld("Transcript Deletion")
         let book = try world.makeSilentAudioBook(
@@ -67,10 +68,12 @@ final class TranscriptDeletionTests: XCTestCase {
         try FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("kept reading text".utf8).write(to: kept)
         addTeardownBlock { ReadingTextCache.shared.remove(bookID: book.id) }
+        try book.writeSyncPointer(away: [], here: [TextMouthPaths.transcriptFileName])
 
         try TranscriptStore.delete(for: book)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: book.tmbDirectory).path))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, [TextMouthPaths.transcriptFileName: ""])
         XCTAssertFalse(FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: book).path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path), "the kept reading text stayed")
         let record = try BookInfo.load(from: book.tmbDirectory)

@@ -98,16 +98,20 @@ final class TranscriptCleanupStoreTests: XCTestCase {
     // MARK: - Undoing
 
     /// Undo Cleanup puts back the transcript from before, its text and its
-    /// layer, and removes the copy; there is then nothing more to undo.
+    /// layer, and removes the copy, as a sync then does on the user's other
+    /// devices (B203); there is then nothing more to undo.
     func testUndoPutsBackTheTranscriptFromBefore() throws {
         let world = try makeIntegrationWorld("Transcript Cleanup Undone")
         let (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
         try TranscriptStore.cleanUp(book, expecting: transcript, with: Self.rules, from: .builtIn)
+        let copy = copyURL(of: book).lastPathComponent
+        try book.writeSyncPointer(away: [], here: [TextMouthPaths.transcriptFileName, copy])
 
         let installation = try undoCleanup(of: book)
 
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
         XCTAssertFalse(TranscriptStore.hasTranscriptBeforeCleanup(of: book))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, [copy: ""])
         let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
         XCTAssertTrue(markdown.contains("pier") && !markdown.contains("jetty"), markdown)
         XCTAssertTrue(installation.text.chapterText(0)?.contains("pier") == true)
@@ -171,10 +175,12 @@ final class TranscriptCleanupStoreTests: XCTestCase {
         XCTAssertEqual(name, "transcript.json.before-cleanup")
         XCTAssertTrue(TextMouthPaths.isTranscriptFile(name))
         XCTAssertFalse(FileImportService.isPackageContentName(name))
+        try book.writeSyncPointer(away: [], here: [name])
 
         try TranscriptStore.delete(for: book)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: copyURL(of: book).path))
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, [name: ""])
     }
 
     // MARK: - Fixtures
