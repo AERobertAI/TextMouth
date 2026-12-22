@@ -1054,6 +1054,19 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertTrue(uitests.ios_ui_tests.swift_files(ROOT / "TextMouthiOSTests"), "the unit tests are not where the test looks")
         self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {}, "a unit test names something that makes sound")
 
+    def test_a_file_that_may_name_a_player_still_may_not_play(self):
+        """Each entry of the names-only list is needed (the rule refuses the file under another name), its file passes, and
+        a call that plays is refused in that file too."""
+        files = {path.name: path for path in uitests.ios_ui_tests.unit_source_files(ROOT)}
+        for name, word in uitests.ios_ui_tests.NAMES_ONLY.items():
+            with self.subTest(name):
+                text = files[name].read_text(encoding="utf-8")
+                self.assertRegex(text, rf"\b{word}\b", "the file no longer uses the word: take the entry out")
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, name), "")
+                self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(text, "OtherTests.swift"), "")
+                loud = text + "\nfunc loud() { player.play() }\n"
+                self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(loud, name), "")
+
     def test_every_file_the_unit_target_lists_by_path_is_a_file_that_exists_and_is_read(self):
         """A path in project.yml that names no file is a mistake the check would otherwise not see. The list is read by
         the one reader every tool reads it with (project_sources, TL61)."""
