@@ -1607,29 +1607,37 @@ ends_in_symbol(const widechar *cells, int i, int stop) {
  * digits has a letter sign before it (Rule II.12.a(1); the manual, 12.3c), so
  * they are a number when only digits stand before a mark, a letter sign
  * ("1960-70s"), a symbol ("5-10%", `ends_in_symbol`), an ordinal's ending, or
- * the word's end. liblouis writes no letter sign there, and two kinds of word
- * are still told apart without it: "a" between two hyphens ("5-a-day"), and
- * contracted EBAE's "ea", the comma's cell ("40-head" is ⠼⠙⠚⠤⠓⠂⠙), so that a
- * comma there needs exactly three digits after it.
+ * the word's end, and with a mark inside them (`is_number_mark`) before all but a
+ * letter or a contraction: "10-1/2*", but "3-festival" is no "3-65/9val".
+ * liblouis writes no letter sign there, and two kinds of word are still told
+ * apart without it: "a" between two hyphens ("5-a-day"), and contracted EBAE's
+ * "ea", the comma's cell ("40-head" is ⠼⠙⠚⠤⠓⠂⠙), so that a comma there needs
+ * exactly three digits after it.
  */
 static int
 reads_as_number(const widechar *cells, int i, int end, int contracted) {
-	int first = i;
-	int stop;
-	while (is_digit_at(cells, i, end)) i++;
-	if (i == first) return 0;
-	stop = i;
+	int stop = i;
+	int has_mark = 0;
 	while (stop < end && joint_length(cells, stop, end) == 0) stop++;
-	if (i - first == 1 && cells[first] == CELL_A && cells[first - 1] == CELL_36 &&
-			stop + 1 < end && cells[i] == CELL_36)
-		return cells[stop + 1] == CELL_36 || cells[stop + 1] == CELL_3456 || is_digit_at(cells, stop + 1, end);
-	if (only_trailing_marks(cells, i, stop) || cells[i] == CELL_56 || cells[i] == CELL_3) return 1;
-	if (contracted && cells[i] == CELL_2) {
-		int group = i + 1;
-		while (is_digit_at(cells, group, end)) group++;
-		return group - i - 1 == 3;
+	for (;;) {
+		int first = i;
+		while (is_digit_at(cells, i, end)) i++;
+		if (i == first) return 0;
+		if (i - first == 1 && cells[first] == CELL_A && cells[first - 1] == CELL_36 &&
+				stop + 1 < end && cells[i] == CELL_36)
+			return cells[stop + 1] == CELL_36 || cells[stop + 1] == CELL_3456 || is_digit_at(cells, stop + 1, end);
+		if (only_trailing_marks(cells, i, stop) || cells[i] == CELL_56 || cells[i] == CELL_3) return 1;
+		if (contracted && cells[i] == CELL_2) {
+			int group = i + 1;
+			while (is_digit_at(cells, group, end)) group++;
+			return group - i - 1 == 3;
+		}
+		if (!is_number_mark(cells, i, end))
+			return (has_mark && !is_upper_sign(cells[i])) || ends_ordinal(cells, first, i, stop) ||
+					ends_in_symbol(cells, i, stop);
+		has_mark = 1;
+		i++;
 	}
-	return is_number_mark(cells, i, end) || ends_ordinal(cells, first, i, stop) || ends_in_symbol(cells, i, stop);
 }
 
 /*

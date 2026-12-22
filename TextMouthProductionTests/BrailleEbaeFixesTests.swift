@@ -310,7 +310,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             try assertComeBack(["40-acre", "10-year-old", "5-a-day", "4-H", "5-bath", "40-best", "5th-grade"], table, alone: true)
             try assertComeBack(["5-6th", "17-18th", "20-21st", "2-3rd", "21-22nd"], table, alone: false)
         }
-        try assertComeBack(["40-head", "40-and-a-half"], contracted, alone: true)
+        try assertComeBack(["40-head", "40-and-a-half", "3-festival"], contracted, alone: true)
+        try assertFixed([("#AJ-A/B99", "10-1/2*"), ("7#AJ-A/B7'''& S ON", "(10-1/2). . .and so on")])
+        try assertComeBack(["5-1/16th"], contracted, alone: false)
     }
 
     /// The letters after a number, with a letter sign or as an ordinal's
