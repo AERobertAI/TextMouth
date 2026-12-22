@@ -1143,6 +1143,10 @@ struct SyncCenterEnvironment {
                             continue
                         }
                         tracked = true
+                    } else if StoreBackup.isEmptiedBook(row.package) {
+                        // A power cut emptied it before its first copy. Recorded as the book's copy, it would keep
+                        // another device's good one from ever going up (B174).
+                        continue
                     }
                 }
                 found.append((row, StoreBackup.bytes(of: row.package, source: row.source), tracked))

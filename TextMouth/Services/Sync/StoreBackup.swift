@@ -271,6 +271,15 @@ struct StoreBackup: Sendable {
         return files.contains { $0.role == "content" && (try? isRemnant($0.url)) != true }
     }
 
+    /// Whether the book at `package` has files of its own, by their names, and none holds anything (B174). No import
+    /// makes such a book of a text: a power cut left it so. Nothing is downloaded to look.
+    static func isEmptiedBook(_ package: URL) -> Bool {
+        DatalessFiles.withoutDownloading {
+            let own = ((try? listedFiles(of: package, source: nil)) ?? []).filter { $0.role == "content" }
+            return !own.isEmpty && own.allSatisfy { (try? isRemnant($0.url)) == true }
+        }
+    }
+
     /// The names of a package's files that hold a book's words in plain text.
     private static let derivedTextNames: Set<String> = [TextMouthPaths.contentIndexFileName, "content.md"]
 

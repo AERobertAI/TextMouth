@@ -491,6 +491,20 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: world.macPackage.appendingPathComponent(Name.book)), PowerCut.whole)
     }
 
+    /// A book that a power cut emptied before its first copy doesn't go up: recorded as the book's copy, it would keep
+    /// another device's good one from ever going up. With its file back, it goes up as any book does.
+    func testABookEmptiedBeforeItsFirstCopyWaitsForItsFile() async throws {
+        let world = try await makeWorld()
+        let package = try package(of: importBook("A book imported a moment ago.", on: world.mac), on: world.mac)
+        let file = package.appendingPathComponent(Name.book), whole = try Data(contentsOf: file)
+        try PowerCut.emptied.strike(file)
+        await sync(world.mac)
+        XCTAssertNil(StoreFetch.pointer(in: package), "nothing of it went up")
+        try whole.write(to: file)
+        await sync(world.mac)
+        XCTAssertNotNil(StoreFetch.pointer(in: package))
+    }
+
     /// One cut short is whole again after a sync, and nothing goes up. While the book is open, or was opened as the
     /// good copy came, it waits.
     func testAFileAPowerCutCutShortIsPutBackByTheSync() async throws {

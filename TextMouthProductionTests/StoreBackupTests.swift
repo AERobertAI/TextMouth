@@ -715,6 +715,23 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(try backup.back(up: replacement, bookID: bookID).manifest.contentPath, "second edition.epub")
     }
 
+    /// A book without a copy yet is passed by when none of its own files holds anything. One track of several does, and a
+    /// package that has none of its own is another matter.
+    func testABookIsEmptiedOnlyWhenNoneOfItsOwnFilesHoldsAnything() throws {
+        let package = try makePackage(in: makeSandboxDirectory("store-backup-emptied-first"))
+        let book = package.appendingPathComponent("book.epub"), disc = package.appendingPathComponent("audio")
+        XCTAssertFalse(StoreBackup.isEmptiedBook(package))
+        for cut in PowerCut.toNothing {
+            try cut.left.write(to: book)
+            XCTAssertTrue(StoreBackup.isEmptiedBook(package), "\(cut)")
+        }
+        try FileManager.default.createDirectory(at: disc, withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: disc.appendingPathComponent("01.mp3"))
+        XCTAssertFalse(StoreBackup.isEmptiedBook(package))
+        for own in [book, disc] { try FileManager.default.removeItem(at: own) }
+        XCTAssertFalse(StoreBackup.isEmptiedBook(package))
+    }
+
     /// A folder of the package that can't be read says nothing of the files in it. They aren't taken for deleted: no
     /// version goes up without them, which would delete them on every device, and the book isn't taken for one whose
     /// files are all gone. A folder that never goes up holds nothing back.
