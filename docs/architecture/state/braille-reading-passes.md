@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 What TextMouth's braille helper does to a book's cells around liblouis's own reading; the helper itself is in [Braille tables and the translator](imports-braille-tables.md).
 
 ## The reading passes
-<!-- id: braille-reading-passes; keys: emphasis reading, italic, bold, typeform, terminator, liblouis misreading; src: TextMouthBraille/main.c, TextMouth/Parsers/BrailleEmphasis.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift -->
+<!-- id: braille-reading-passes; keys: emphasis reading, italic, bold, typeform, terminator, liblouis misreading; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 The reading passes: read_braille reads a record's braille through the pass of the code the table writes its emphasis in (uses_code, found by translating a probe as the writing side finds it, never by the table's name), and through liblouis alone for any other table.
 Braille with no sign of the code reads byte for byte as liblouis alone reads it.
@@ -32,7 +32,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   So the words stay those liblouis read before the pass and only emphasis is added.
   A sign before a to j, k, or m is left, and is the period, the "=", or the "µ" it always was, though a passage's last sign there still ends the passage.
   BANA's EBAE has no sign for bold italic, and liblouis's, bold's sign before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
-  A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/main.c), and "and", "for", "of", "the", "with", and "a" to one another.
+  A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/TextMouthBrailleLibrary.c), and "and", "for", "of", "the", "with", and "a" to one another.
   It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">"; but in contracted EBAE ⠨⠅ ends an open italic passage as its last word, "knowledge").
   It also leaves to liblouis computer braille between ⠸⠬ and ⠸⠱ (a web or mail address, whose ⠨ is a period).
   It runs only for a table that reads ⠨ alone as punctuation (reads_cell_as_punctuation, in detect_codes): the Bharati tables, which also write italic as ⠨ before a word but read it as a letter, are read as before.
@@ -41,7 +41,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Double capitals are found anywhere in a word, and the termination sign is kept for liblouis, which reads it as nothing and keeps a word's parts apart.
 
 ## The UEB reading pass
-<!-- id: braille-ueb-reading-pass; keys: read_ueb, terminator, whole-word contraction, emphasis terminator, review E1; src: TextMouthBraille/main.c, TextMouthProductionTests/BrailleEmphasisReadingTests.swift -->
+<!-- id: braille-ueb-reading-pass; keys: read_ueb, terminator, whole-word contraction, emphasis terminator, review E1; src: TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 - read_ueb: liblouis reads UEB's indicators and their emphasis, but reads the cells just before a terminator (an indicator's prefix and ⠄, as ⠨⠄ for italic, after a cell that is not blank) as if they could not end a word.
   So a whole-word contraction there came back as the letter or sign its cell also is: "people" (⠏) as "p", "Knowledge" as "K", "can" as "c", "his" (⠦) as a double quotation mark, "were" as a prime, and "enough" as "en" (review E1).
@@ -51,7 +51,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   The indicators that begin emphasis stay for the second reading, which takes them as indicators as the first did.
 
 ## The EBAE fix pass
-<!-- id: ebae-fix-pass; keys: en_US.tbl, word signs, initials, still, before, micro sign, spacing fix; src: TextMouthBraille/main.c, TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift -->
+<!-- id: ebae-fix-pass; keys: en_US.tbl, word signs, initials, still, before, micro sign, spacing fix; src: TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 - The EBAE fix pass (`fix_ebae_cells`): what contracted EBAE's table (liblouis's en-us-g2.ctb) misreads in a book set in it, as the user's Life of Pi BRF showed, is fixed in TextMouth's own pass over the cells before liblouis reads them.
   So the fix holds for any table that reads EBAE, the bundled or this Mac's, which TextMouth never edits.
@@ -59,9 +59,9 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Measured on the Life of Pi's text through en_US.tbl, the words that did not match the print fell from 2.21 percent to 0.68 percent.
   - The gate: read_braille runs it, as its first step, only when uses_code(emphasis, CODE_EBAE) holds, the table writes EBAE's emphasis signs (found by translating a probe, never by the table's name), and table_emphasis.contracted does.
     It is set by reads_word_signs when the table reads each of the six cells ⠯ ⠿ ⠷ ⠮ ⠾ ⠁ alone as "and", "for", "of", "the", "with", and "a".
-    So uncontracted EBAE, UEB, and every other table are read as before; with no memory the cells are read unfixed.
+    So uncontracted EBAE gets the numbers' rewriting alone (below), and UEB and every other table are read as before; with no memory the cells are read unfixed.
     The result goes to read_ebae and its safety net (keep_liblouis_words), which read it as given.
-  - How it goes: words are the cells between blanks, and fix_ebae_word gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
+  - How it goes: the numbers are rewritten first; words are the cells between blanks, and fix_ebae_word gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
     A word that begins inside computer braille, holds its indicators ⠸⠬ and ⠸⠱, or lies between them is left as it is (touches_computer_braille), since no cell there is a contraction.
     A word grows at most five times (a lone ⠌⠲ is spelled in seven cells from two), so the output buffer's 6 * n + 16 cells is room for any input.
   - split_word_signs: a run of two or more of the word signs ⠯ ⠿ ⠷ ⠮ ⠾ ⠁, each with the capital sign it may have, at least one of them not "a", and nothing but the marks that may end a word, is spaced into words.
@@ -85,8 +85,32 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - Tests: BrailleEbaeFixesTests tests each rewrite, and each also reads the cells with liblouis alone and requires a different answer.
     BrailleEmphasisReadingTests' seeded BANA test treats µ and m alike and leaves out the sentences liblouis alone misreads with "±", and its symbol sentences do not glue µ to a letter.
 
+## EBAE's numbers
+<!-- id: ebae-numbers; keys: sign_numbers, number sign, decimal, OWN_CELLS, dots 7 and 8, place_own_cells, reads_signed_numbers, B147; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEbaeFixesTests.swift -->
+
+In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule VII.28.a), and liblouis writes numbers so but reads the digits after a mark as letters: 4,500.25 came back "4,ejj.be" (B147).
+
+- `sign_numbers` rewrites each word's cells before liblouis reads them, in contracted and uncontracted EBAE: the number sign again after each mark, and the mark itself as a cell of TextMouth's own, its dots with dots 7 and 8 (`OWN_CELLS`).
+  liblouis gives such a cell back as its dots ("\278/"), and `place_own_cells` puts the mark in that notation's place.
+- After a hyphen or a slash a word is told from a number by the letter sign the rules ask for, and by its cells: "40-acre", "$20/hour".
+- In contracted EBAE ⠼ is "ble" too: `is_number_after_letters` takes it for a number sign after a letter sign, after consonants alone ("MP3"), and where nothing but a number follows, unless the word ends in "bled", "bledness", or "blebee".
+- `symbol_beside_number` reads the signs of money and of inches, which are letters in braille; `mark_beside_number` reads the brackets and marks beside a number, which are digits or contractions too ("47(1)", "-5"); and two numbers with nothing between them are a chapter and its verse ("6:9").
+- It runs only for a table that reads EBAE's signs and reads back a number so rewritten (`reads_signed_numbers`), which leaves out grade 3 and Tamil, and not for a record that has dots 7 or 8 of its own.
+- Of 102 numbers and phrases that liblouis wrote, 96 read back right in contracted EBAE and 94 in uncontracted, where 44 did before.
+
+## Contracted British braille
+<!-- id: contracted-british-reading; keys: BritishBraille, inEBAE, isContractedBritish, en_GB.tbl, bauk, ITALIC_BEGINS, British Braille 2004, B155; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BritishBrailleTests.swift -->
+
+liblouis's contracted British table (`en_GB.tbl`, system bauk) writes British braille and reads it badly: 82 words in 100 of three novels came back right (B155).
+The code shares its contractions, punctuation, and letter sign with EBAE, so `BrailleTranslator.translate` reads it with the contracted EBAE table, once `BritishBraille.inEBAE(_:)` has rewritten what the two write differently, by the rules of *British Braille* (2004): 99.9 in 100 are right so.
+
+- Rewritten: the comma, decimal point, groups, and fractions of numbers; the signs for degrees, per cent, feet, and inches; passages in capitals; and italics, which become two cells the helper knows as its own (`ITALIC_BEGINS`, `ITALIC_ENDS`).
+- A number sign right after a number begins the print's next group of digits, whatever stood between them, so 10:30 reads "10 30".
+- It is for reading alone, and for a book whose table is British: print is written with the British table, and a British book that was guessed as EBAE is read as EBAE, since the guess can't tell the two apart.
+- Still misread: "friend's" as "fr's", accented letters, a closing quotation mark after a dash as "was", "hereafter", "besieged", and at times "1;" as "1/2".
+
 ## Measurements and limits of the passes
-<!-- id: braille-passes-measurements; keys: measurements, fuzzing, sanitizer, random sentences, limits, accuracy; src: TextMouthBraille/main.c, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift -->
+<!-- id: braille-passes-measurements; keys: measurements, fuzzing, sanitizer, random sentences, limits, accuracy; src: TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 - Measured with random sentences read back from the braille liblouis wrote: contracted UEB changed words in 25 of 549 emphasized sentences before its pass and in none after it.
   The EBAE pass
@@ -97,5 +121,5 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - an emphasized word that starts with a to j or k keeps liblouis's period or "=" and loses its emphasis, and one that starts with m does as well in uncontracted EBAE.
     (in contracted EBAE it is read as emphasis, except where it follows a number or is a unit written with a sign, the micro sign above);
   - liblouis writes a period before a word as ⠨ wherever the word begins and reads it back as nothing before a capital or a letter past j, as it reads a sign there, so such a period is read as a sign (".NET" is italic "NET", the words being liblouis's, which lose the period too);
-  - liblouis's own readings of EBAE that are no emphasis sign are kept with their faults, such as "3.e" for 3.5; and
+  - liblouis's other misreadings of contracted EBAE are kept (DR12); and
   - a passage that crosses the 4,000-scalar cut still comes back plain after it.
