@@ -86,12 +86,13 @@ Tests that act as a person does find what tests of the parts miss.
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
   The tests that play, type, or move the audio editor's cursor need permission to make sound, and some classes have tests that turn VoiceOver on (see [VoiceOver tests on GitHub](testing-voiceover.md)).
   - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
-  - `ReaderUITests` (7 tests): the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
+  - `ReaderUITests`: the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
+    A book whose file is gone says so in a line after the last control, and every control stays (FR115).
   - `LibraryUITests` covers order, audits, the card of a book being converted, and recovery from an unreadable index.
   - `ScreenOrderUITests` checks order and audits in Add to Library, Transcribe Audio, Settings, Feeds, Bookmarks, Headings, Go To, Sleep Timer, Voice, Book Information and the navigation unit picker, while `BookInfoRereadUITests` (2 tests) checks the rows that read a book again.
   - `KeptCopiesUITests` (1 test, typed) puts a kept text back and deletes the copies, from a list that must stay open until Done.
   - `ScreenOpeningUITests` opens and leaves the screens no other test opens: Shortcuts with a command's own screen, Original audio, the menu of a view, "Search in", Export for checked books, and the list of shortcuts a hardware keyboard's Command-slash shows.
-    Its other tests press Escape, which closes the front sheet alone and asks before it discards typed text.
+    Its other tests press Escape, which closes the front sheet alone and asks before it discards typed text, and the keys that the empty Bookmarks list and Add to Library name (B200).
     A new screen needs a test here, or in a class of its own, before it is called done.
   - `CleanUpTranscriptUITests` (FR96) has Clean Up Transcript (Experimental)… over the reader: its order and audit, its rules, Escape from each, a typed rule applied and undone, and a cleanup that fails.
   - `LargeTextUITests`: see [LargeTextUITests](testing-iphone-audit.md#largetextuitests).
@@ -115,13 +116,14 @@ Tests that act as a person does find what tests of the parts miss.
 For what is heard after each change, see [VoiceOver tests](testing-voiceover.md#recovery-storage-and-reader-commands).
 
 ## Tests of feeds and the reader's round 2
-<!-- id: iphone-feed-reader-tests; keys: FR53, FR54, FR55, PhoneFeedRowsTests, PhoneFeedsHubTests, FeedUITests, FeedInfoUITests, stand-in server; src: TextMouthProductionTests/PhoneFeedRowsTests.swift, TextMouthProductionTests/PhoneFeedCommandsTests.swift, TextMouthProductionTests/PhoneFeedInfoTests.swift, TextMouthProductionTests/PhoneFeedInfoWordingTests.swift, TextMouthProductionTests/PhoneFeedFocusTests.swift, TextMouthProductionTests/PhoneFolderSheetModelTests.swift, TextMouthiOSTests/PhoneFeedsHubTests.swift, TextMouthiOSUITests/FeedUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift, TextMouthiOSUITests/FeedUITestSupport.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: iphone-feed-reader-tests; keys: FR53, FR54, FR55, PhoneFeedRowsTests, PhoneFeedsHubTests, FeedUITests, FeedInfoUITests, stand-in server; src: TextMouthProductionTests/PhoneFeedRowsTests.swift, TextMouthProductionTests/PhoneFeedCommandsTests.swift, TextMouthProductionTests/PhoneFeedInfoTests.swift, TextMouthProductionTests/PhoneFeedInfoWordingTests.swift, TextMouthProductionTests/PhoneFeedFocusTests.swift, TextMouthProductionTests/PhoneFolderSheetModelTests.swift, TextMouthiOSTests/PhoneFeedsHubTests.swift, TextMouthiOSUITests/FeedUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift, TextMouthiOSUITests/FeedUITestSupport.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift, TextMouthProductionTests/PhoneFeedDeletionTests.swift -->
 
 Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-phone-feeds.md)):
-- `PhoneFeedRowsTests` (21 tests, the Mac's host): the rows, the commands offered, the Mac's words reused, "this iPhone" in every sentence that names the device, and Delete Feed…'s question naming Move to Library….
-- `PhoneFeedFocusTests` (7 tests, shared with the iPhone's unit bundle): the focus request of a command that takes its row away, Move to Library…'s wait for its sheet to close, and a cancelled sheet forgetting the request.
+- `PhoneFeedRowsTests` (the Mac's host): the rows, the commands offered, the Mac's words reused, "this iPhone" in every sentence that names the device, and Delete Feed…'s question naming Move to Library….
+- `PhoneFeedFocusTests` (shared with the iPhone's unit bundle): the focus request of a command that takes its row away, Move to Library…'s wait for its sheet to close, and a cancelled sheet forgetting the request.
 - `PhoneFeedCommandsTests` (11 tests, the Mac's host): the OPML seam, a refresh asked for said twice and one nobody asked for never, and Move to Library… through the phone's folder sheet model.
   The seam's cases are a chosen file, a damaged one, one that is no list, an empty one, one too large (sparse, 64 MB, never read whole), a cancelled picker, a file of feeds subscribed to already, and what an export holds and says.
+- `PhoneFeedDeletionTests` (the Mac's host, B162, B184): each way of deleting an episode that a reader has open closes the reader, and each question says that the playing episode stops; one being transcribed or exported is refused.
 - `PhoneFeedInfoTests` (3 tests, the Mac's host): the folder row, and what each control does to `FeedInfoModel`.
   `PhoneFeedInfoWordingTests` (7 tests, shared with the iPhone's unit bundle) checks the global switches, a feed's choices, the wording for its items, the folder row and punctuation after Unsubscribe.
   `PhoneFolderSheetModelTests` has Move to Library…'s words and its move.
@@ -129,7 +131,8 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
 - `PhoneFeedsHubTests` (18 tests, `TextMouthiOSTests`): that Add Feed… opens its sheet once the Add to Library sheet has closed, with the feed's folder going in the folder the Library showed.
   It also has the iPhone's halves of Refresh All Feeds Now, Import OPML…, and Export OPML… (the refusals in the Mac's words, a cancelled and a failed picker, an export's words through `PhoneAnnouncer`), each closing of Move to Library…'s sheet, and the debug-only stand-in server.
 - No unit test runs the SwiftUI views themselves: the pickers' bindings in `PhoneFeedCommandRows`, `PhoneOPMLImportSheet`, `PhoneFeedInfoSheet`, and `PhoneSettingRows` are read only by the interface tests.
-- `FeedUITests` (2 tests, `TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
+- `FeedUITests` (`TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
+  Its third test presses Delete Download on the row of the episode playing behind the Library, which then plays nothing (B184).
 - `FeedInfoUITests` (5 tests, `TextMouthiOSUITests`), each after a subscription to the stand-in feed where it needs one:
   - Feed Info's order, audit, folders and each detail's static text role with the value spoken once;
   - Move to Library… from the episode row and from Book Actions, checking In Library and that the reader stays open,
