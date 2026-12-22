@@ -142,6 +142,24 @@ final class DTBookTextTests: XCTestCase {
         }
     }
 
+    /// A line break is one, as in a web page or an EPUB, wherever the file
+    /// breaks its own lines. Two in a row end the paragraph, and one with no
+    /// words before or after it is nothing.
+    func testALineBreakIsALineBreak() throws {
+        for (body, expected) in [
+            ("<p>Low<br/>water</p>", "Low\nwater"),
+            ("<p>\n  Low <br/>\n  <em>water</em>\n</p>", "Low\nwater"),
+            ("<p>春は曙<br/>やうやう白く</p>", "春は曙\nやうやう白く"),
+            ("<p>Low<br/> <br/>water</p>", "Low\n\nwater"),
+            ("<p><br/>Low water<br/></p><p>Ebb</p>", "Low water\n\nEbb"),
+            ("<list type=\"ul\"><li>Low<br/>water</li></list>", "Low\nwater"),
+            ("<blockquote>Low<br/>water</blockquote>", "Low\nwater"),
+            ("<table><tr><td>Low<br/>water</td><td>noon</td></tr></table>", "Low\nwater noon"),
+        ] {
+            XCTAssertEqual(try reading(body), expected, body)
+        }
+    }
+
     /// A quotation holds all of its paragraphs and lists.
     func testAQuotationHoldsItsParagraphs() throws {
         let body = "<p>Ahead</p>\n  <blockquote>\n    <p>- Low</p>\n    <list type=\"ul\"><li>water</li></list>\n  </blockquote>\n  <p>Astern</p>"
@@ -162,7 +180,7 @@ final class DTBookTextTests: XCTestCase {
             ("<h2>\n  <pagenum>4</pagenum>\n  The tide</h2>", "The tide"),
             ("<list type=\"ol\"><li>\n  <pagenum>4</pagenum>\n  The tide</li> <pagenum>5</pagenum> <li>turns</li></list>", "The tide\n\nturns"),
             ("<blockquote><pagenum>4</pagenum><p>The tide</p></blockquote>", "The tide"),
-            ("<p>The tide<br/> <pagenum>4</pagenum> <em>turns</em></p>", "The tide turns"),
+            ("<p>The tide<br/> <pagenum>4</pagenum> <em>turns</em></p>", "The tide\nturns"),
         ] {
             let chapter = try chapter(body)
 

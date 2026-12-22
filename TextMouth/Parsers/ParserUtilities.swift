@@ -159,6 +159,9 @@ package enum ParserUtilities {
     /// - Collapse 3+ consecutive blank lines down to 2
     /// - Trim leading/trailing whitespace from the whole string
     ///
+    /// With `keepingBreaks` two spaces that end a line stay: they are
+    /// Markdown's line break, which otherwise becomes a space between words.
+    ///
     /// A line ends at each line feed. Its trailing whitespace is the run of
     /// Unicode White_Space scalars that ends it: exactly what the regular
     /// expression `\s+$` once removed line by line, since `\s` matches
@@ -166,7 +169,7 @@ package enum ParserUtilities {
     /// end is one of them. One pass over the text replaces a regular
     /// expression and a new string for every line (PERF25: 50 ms and 11 MB
     /// of memory per MB of Markdown).
-    package static func normalizeMarkdownWhitespace(_ text: String) -> String {
+    package static func normalizeMarkdownWhitespace(_ text: String, keepingBreaks: Bool = false) -> String {
         let scalars = text.unicodeScalars
         var result = ""
         result.reserveCapacity(text.utf8.count)
@@ -188,6 +191,9 @@ package enum ParserUtilities {
             if blankCount <= 2 {
                 if wroteLine { result.append("\n") }
                 result.append(contentsOf: Substring(scalars[lineStart..<contentEnd]))
+                if keepingBreaks, blankCount == 0, scalars[contentEnd..<lineEnd].suffix(2).elementsEqual("  ".unicodeScalars) {
+                    result.append("  ")
+                }
                 wroteLine = true
             }
             guard lineEnd < scalars.endIndex else { break }

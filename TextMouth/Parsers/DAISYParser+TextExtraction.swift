@@ -276,7 +276,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
         // Line break
         case "br":
-            endLine()
+            breakLine()
 
         // Horizontal rule
         case "hr" where headingDepth == 0:
@@ -470,7 +470,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             }
 
         case "line":
-            endLine()
+            if !includesPages { markdown += "\n" }
 
         default:
             break
@@ -698,20 +698,26 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         }
     }
 
-    /// Ensure the output ends with at least one newline
+    /// Without pages, ensure that the next text begins a line. With pages a
+    /// blank line stands at a block's edge already (`separateAtEdge(of:)`).
     private func ensureNewline() {
-        if markdown.isEmpty { return }
-        if !markdown.hasSuffix("\n") {
-            endLine()
+        if !includesPages, !markdown.isEmpty, !markdown.hasSuffix("\n") {
+            markdown += "\n"
         }
     }
 
-    /// End the line, or inside a heading, which is one line, the word.
-    private func endLine() {
-        if headingDepth > 0 {
-            separateWords()
-        } else {
+    /// Break the line, as the HTML converter does, or inside a heading, which
+    /// is one line, end the word. Two breaks in a row end the paragraph, and
+    /// one before a paragraph's words is nothing.
+    private func breakLine() {
+        if !includesPages {
             markdown += "\n"
+        } else if headingDepth > 0 {
+            separateWords()
+        } else if markdown.hasSuffix("\n") {
+            ensureBlankLine()
+        } else if !markdown.isEmpty {
+            markdown += "  \n"
         }
     }
 
@@ -748,8 +754,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         return MarkdownLiteral.escaped(words)
     }
 
-    /// Clean up excessive blank lines and trailing whitespace
+    /// Clean up excessive blank lines and trailing whitespace. Without pages
+    /// that takes a line break too, as it did in that format.
     private func normalizeWhitespace(_ text: String) -> String {
-        ParserUtilities.normalizeMarkdownWhitespace(text)
+        ParserUtilities.normalizeMarkdownWhitespace(text, keepingBreaks: includesPages)
     }
 }
