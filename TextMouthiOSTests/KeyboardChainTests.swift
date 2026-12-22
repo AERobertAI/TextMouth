@@ -11,9 +11,9 @@ import XCTest
 /// SwiftUI's lock to answer can stop the app for good, since the thread that
 /// draws SwiftUI's animations holds that lock and may be waiting for Core
 /// Animation's. The freeze itself comes too seldom to test for. What makes it
-/// possible is there every time: a view that waits for the drawing thread. So
-/// these tests ask each view around a field for its next responder while the
-/// drawing thread keeps the lock (`RendererHold`), and note which ones wait.
+/// possible is there every time: a view that waits for SwiftUI's lock. So these
+/// tests ask each view around a field for its next responder while another
+/// thread has that lock (`SwiftUILock`), and note which ones wait.
 ///
 /// `make lint-tests` keeps the fields of the iPhone's screens out of SwiftUI's
 /// `ScrollView` (Scripts/test/scroll_fields.py); what it lets pass is held to
@@ -23,7 +23,6 @@ import XCTest
 @MainActor
 final class KeyboardChainTests: XCTestCase {
     private let windows = PhoneTestWindows()
-    private let hold = RendererHold()
 
     override func tearDown() async throws {
         windows.closeAll()
@@ -34,7 +33,6 @@ final class KeyboardChainTests: XCTestCase {
     /// container, which the password panel and the audio editor's question are
     /// in, never wait.
     func testNoContainerOfTheAppsFieldsWaitsForTheDrawingThread() throws {
-        try windows.showPulsingMark(hold)
         try assertAWaitIsSeen()
         for container in FieldContainer.allCases where container != .scrollView {
             let waiting = try waitingViews(around: container)
@@ -42,17 +40,19 @@ final class KeyboardChainTests: XCTestCase {
         }
     }
 
-    /// SwiftUI's `ScrollView` still waits. On an iOS where it no longer does,
-    /// this is skipped, and says so: once that is the oldest iOS the app runs
-    /// on, `PhoneFieldScrollView` and the lint can go.
+    /// SwiftUI's `ScrollView` does wait, so these tests see what freezes the
+    /// app. The newest iOS it was seen to freeze on is 27.2. On a newer one this
+    /// is skipped when no wait is seen, and the probe has to tell whether Apple
+    /// has cured it: once the oldest iOS the app runs on is one that is cured,
+    /// `PhoneFieldScrollView` and the lint can go.
     func testAScrollViewStillWaitsForTheDrawingThread() throws {
-        try windows.showPulsingMark(hold)
         try assertAWaitIsSeen()
-        let waiting = try waitingViews(around: .scrollView)
-        try XCTSkipIf(
-            waiting.isEmpty,
-            "SwiftUI's ScrollView no longer waits on iOS \(UIDevice.current.systemVersion): Apple has cured FB22832280 there (B145)"
-        )
+        guard try waitingViews(around: .scrollView).isEmpty else { return }
+        let seen = "No view around a field in SwiftUI's ScrollView was seen to wait on iOS \(UIDevice.current.systemVersion)"
+        if #available(iOS 27.3, *) {
+            throw XCTSkip("\(seen). Whether the keyboard can still freeze the app there, only KeyboardFreezeProbeTests shows (B145)")
+        }
+        XCTFail("\(seen), where the keyboard is known to freeze the app: these tests no longer see what they are for")
     }
 
     /// The app's two questions scroll in a list's row, a hosting view of its own. Command-Period still presses Cancel from
@@ -73,18 +73,24 @@ final class KeyboardChainTests: XCTestCase {
     // MARK: - Helpers
 
     /// Shows `container` and returns the views on the way from its field to the
-    /// app that wait for the drawing thread, by class.
+    /// app that wait for SwiftUI's lock, by class.
     private func waitingViews(around container: FieldContainer) throws -> [String] {
         let window = try XCTUnwrap(windows.show(container.view()).view.window)
         defer { windows.closeLast() }
-        var field: UIView?
+        var found: UIView?
         // A sheet takes a moment to come up over its window's screen.
         _ = runMainLoop(for: 10) {
-            field = ResponderChain.textInputs(under: window).first
-            return field != nil
+            found = ResponderChain.textInputs(under: window).first
+            return found != nil
         }
-        let steps = try ResponderChain.climb(from: XCTUnwrap(field, "\(container) shows no text field"), against: hold)
-        print("KEYBOARDCHAIN \(container): \(steps.map(\.description).joined(separator: " > "))")
+        let field = try XCTUnwrap(found, "\(container) shows no text field")
+        // SwiftUI makes its own responders of a screen only once it needs them,
+        // for a touch or for a field's focus, and its scroll view waits only
+        // from then on. So iOS is asked what a touch on the field would meet.
+        let touched = window.hitTest(field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: window), with: nil)
+        let steps = try ResponderChain.climb(from: field, against: SwiftUILock())
+        print("KEYBOARDCHAIN \(container), touched at \(touched.map { "\(type(of: $0))" } ?? "nothing"): "
+            + steps.map(\.description).joined(separator: " > "))
         XCTAssertTrue(
             steps.contains { $0.name == String(describing: type(of: UIApplication.shared)) },
             "The way from the field in \(container) ends before the app: \(steps)"
@@ -95,7 +101,7 @@ final class KeyboardChainTests: XCTestCase {
     /// Fails unless a view that needs SwiftUI's lock to answer is seen to wait,
     /// without which no answer here would mean anything.
     private func assertAWaitIsSeen() throws {
-        let steps = try ResponderChain.climb(from: WaitingView(), against: hold)
+        let steps = try ResponderChain.climb(from: WaitingView(), against: SwiftUILock())
         XCTAssertEqual(steps.map(\.waitsForSwiftUI), [true], "A view that needs SwiftUI's lock was not seen to wait: \(steps)")
     }
 }

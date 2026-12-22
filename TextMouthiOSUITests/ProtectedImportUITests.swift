@@ -17,9 +17,11 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     private static let password = "halyard"
     /// The question's heading, which names the only protected book being added (Q30).
     private static let heading = "Add “\(title)”"
+    /// What a wrong password is answered with.
+    private static let refusal = "Wrong password. Try again."
     /// The field as VoiceOver names it when it lands there, and after a wrong password.
     private static let field = "\(heading), Password"
-    private static let refusedField = "Wrong password. Try again. Password"
+    private static let refusedField = "\(refusal) Password"
     /// The heading and the field of the question a reader asks about a book that came in locked.
     private static let readersHeading = "Unlock “\(title)”"
     private static let readersField = "Password"
@@ -93,7 +95,8 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     /// reading or soon in the next: the TREE lines in the log tell how long it was missing.
     func testTheLockedReadersQuestionIsReadAsTheKeyboardComes() throws {
         let app = try launchSendingAProtectedBook()
-        importLocked(in: app)
+        // The tap alone, not importLocked(in:): nothing may wait for the keyboard before the first reading.
+        tap(app.buttons["Import Locked"], until: app.staticTexts[Self.readersHeading], in: app, what: "Import Locked")
         let end = Date().addingTimeInterval(8)
         while Date() < end {
             let labels = try elementsInOrder(of: app, holding: Self.readersHeading).map(\.label)
@@ -120,7 +123,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         try type("\n", into: field, named: "password field", in: app)
         let refused = app.secureTextFields[Self.refusedField]
         XCTAssertTrue(refused.appears(within: Self.patience), "The field doesn't say why:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Wrong password. Try again."].exists, "No line says why:\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts[Self.refusal].exists, "No line says why:\n\(app.debugDescription)")
         keepScreenshot(of: app, named: "A protected book's question after a wrong password")
 
         try type(Self.password + "\n", into: refused, named: "password field", in: app)
@@ -141,12 +144,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         let (service, record) = try voiceOver(place: "protected-import")
         let app = try launchUnderVoiceOver(service, record: record)
         let atTheQuestion = listen(service, record: record, after: "the question came up", for: 8)
-        // The field has the keyboard, so nothing is tapped, and the keys go to it wherever VoiceOver is.
-        try type("mizzen\n", into: app.secureTextFields[Self.field], named: "password field", in: app)
-        XCTAssertTrue(
-            app.staticTexts["Wrong password. Try again."].appears(within: Self.patience),
-            "The wrong password was not refused:\n\(app.debugDescription)"
-        )
+        try typeAWrongPassword(into: app.secureTextFields[Self.field], in: app)
         let atTheRefusal = listen(service, record: record, after: "the refusal", for: 8)
         try type(Self.password + "\n", into: app.secureTextFields[Self.refusedField], named: "password field", in: app)
         // What is heard as the sheet closes and the book opens is only written, for B104, but for one thing: the first
@@ -177,7 +175,8 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     }
 
     /// With VoiceOver on, a book opened locked puts VoiceOver in its password field as the keyboard comes up, where the app
-    /// once froze (B145), so a braille display shows the field: the next element is the one after it.
+    /// once froze (B145), so a braille display shows the field: the next element is the one after it. A wrong password is heard
+    /// to be refused there, and leaves VoiceOver in the field: the line that says so is the next element then.
     func testVoiceOverLandsInTheLockedReadersField() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "locked-reader-opening")
@@ -187,8 +186,16 @@ final class ProtectedImportUITests: TextMouthUITestCase {
             service: service, record: record
         )
         _ = listen(service, record: record, after: "the locked book opened", for: 8)
-        let next = record.speech("moveForward") { try service.moveForward() }
-        XCTAssertEqual(next?.hasPrefix("Show password"), true, "VoiceOver was not in the field:\n\(record.lines.joined(separator: "\n"))")
+        let afterTheField = record.speech("moveForward") { try service.moveForward() }
+        record.speech("moveBackward to the field") { try service.moveBackward() }
+        try typeAWrongPassword(into: app.secureTextFields[Self.readersField], in: app)
+        let atTheRefusal = listen(service, record: record, after: "the refusal", for: 8)
+        let afterTheRefusal = record.speech("moveForward after the refusal") { try service.moveForward() }
+
+        let lines = record.lines.joined(separator: "\n")
+        XCTAssertEqual(afterTheField?.hasPrefix("Show password"), true, "VoiceOver was not in the field:\n\(lines)")
+        XCTAssertTrue(atTheRefusal.contains { $0.contains(Self.refusal) }, "The refusal was not heard:\n\(lines)")
+        XCTAssertEqual(afterTheRefusal?.hasPrefix(Self.refusal), true, "The refusal took VoiceOver out of the field:\n\(lines)")
     }
 
     // MARK: - Helpers
@@ -220,6 +227,15 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertFalse(app.staticTexts[Self.heading].exists, "The question is still up:\n\(app.debugDescription)")
         XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The reader's question raised no keyboard")
         XCTAssertNoThrow(try waitUntilStill(app))
+    }
+
+    /// Types a wrong password into `field` and waits for the line that refuses it. The field has the keyboard, so nothing is
+    /// tapped, and the keys go to it wherever VoiceOver is.
+    private func typeAWrongPassword(into field: XCUIElement, in app: XCUIApplication) throws {
+        try type("mizzen\n", into: field, named: "password field", in: app)
+        XCTAssertTrue(
+            app.staticTexts[Self.refusal].appears(within: Self.patience), "The wrong password was not refused:\n\(app.debugDescription)"
+        )
     }
 
     /// Writes a PDF of one page that opens with `password` alone, and returns its path.
