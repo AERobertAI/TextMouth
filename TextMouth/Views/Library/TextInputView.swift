@@ -455,12 +455,16 @@ struct TextInputView: View {
         .navigationTitle(TextInputWording.windowTitle)
         // A reason that no longer applies is never read beside new input.
         .clearingFailure($failureMessage, whenChanged: model.text)
-        .alert(NewFromTextModel.discardTitle, isPresented: $isAskingToDiscard) {
-            // Cancel is first, so Return presses the safe choice.
-            Button(LibraryWindowWording.cancel, role: .cancel) {}
-                .keyboardShortcut(.defaultAction)
-            Button(AudioEditorWording.discardButton, role: .destructive, action: closeOnCancel)
-        }
+        #if os(macOS)
+        // Return and Escape both keep the text (Q30).
+        .alertWithSafeKeys(
+            NewFromTextModel.discardTitle,
+            isPresented: $isAskingToDiscard,
+            cancel: LibraryWindowWording.cancel,
+            answer: AudioEditorWording.discardButton,
+            action: closeOnCancel
+        )
+        #endif
     }
 
     // MARK: - Actions

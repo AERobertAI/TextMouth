@@ -278,10 +278,9 @@ struct LibraryWindowView: View {
         // Import questions: replace or keep a duplicate, delete an original
         // file, put a ZIP archive's books in a folder. They wait in one queue
         // and are asked one at a time, each in the window its import started
-        // in (TODO I01).
-        .importDecisionSheet(for: libraryViewModel, in: hostWindow, router: libraryWindowRouter)
-        .importPasswordSheet(for: libraryViewModel)
-        .modifier(TextDraftPresentation(library: libraryViewModel, hub: textHub, window: hostWindow))
+        // in (TODO I01). With them the passwords of protected books, and New
+        // from Text.
+        .modifier(LibraryWindowSheets(library: libraryViewModel, texts: textHub, window: hostWindow, router: libraryWindowRouter))
         // While the library moves, its progress and Cancel, in a sheet that
         // keeps this window's library from changing until the move ends
         // (FR02). It closes by itself when the move does.
