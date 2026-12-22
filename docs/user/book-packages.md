@@ -158,13 +158,23 @@ A transcribed audiobook's content.md holds its transcript's text instead (see tr
 
 The first launch of version 0.2.2 reads every braille, plain text, EPUB, and HTML book again, once, in the way just described.
 Braille and plain text books gain their pages.
-Every braille book is read again once more with braille page reader 1.2.0, which names a book's pages by the braille page numbers it shows where its layout puts them.
-It also gives a page whose number the book left off the number its place gives it; a book that ends every page with its braille page number reads as before.
 An EPUB or HTML book loses the number of a page break from the name of any heading that held one.
-A braille book is read with that version's better reading of emphasis and of some words (see [What TextMouth reads](reads-daisy-and-braille.md) and [Reader windows](reader-windows.md)).
-A braille book whose new reading differs from its text, by its words or by its emphasis alone, as one whose braille holds emphasis signs may, keeps a copy of its old text beside it, as any book whose content.md differs from what its file gives does.
-An EPUB or HTML book that has its pages already is read again without that comparison, and keeps no copy.
+A book whose pages TextMouth has read already is read again without the comparison above, and keeps no copy of its old text.
 A book's places follow its words in every case.
+
+### Braille books read again
+<!-- id: braille-books-read-again; keys: braille page reader, 1.3.0, divided words, lists, numbers, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+Every braille book is read again once more at the first launch with a newer braille page reader, and so gains what that reader finds:
+
+- 1.2.0 names a book's pages by the braille page numbers it shows where its layout puts them, and gives a page whose number the book left off the number its place gives it;
+- 1.3.0 reads
+  - [lists, and words divided at a line's end](reads-daisy-and-braille.md#lists-and-divided-words),
+  - numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words), and
+  - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille).
+
+Its places follow their words, and in a contracted British book, where one word in five changes, a place may land a few words off.
+It keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
 
 ### DAISY books read again
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->

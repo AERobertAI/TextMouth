@@ -46,17 +46,19 @@ The three rebuild paths of MarkdownCacheService and BookContentAnalysisService u
 3. BraillePageAnalyzer.structure(of:) finds the blocks ([Braille: a page's layout](braille-layout.md)).
 
 ### Translating a braille file and marking its pages
-<!-- id: braille-translating-pages; keys: markdown, emphasis, includesPages, page marker, PagedTranslation, form feed, Markdown literal; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Parsers/MarkdownEmphasis.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouthProductionTests/BrailleBookPageTests.swift, TextMouthProductionTests/BrailleImportTests.swift -->
+<!-- id: braille-translating-pages; keys: markdown, emphasis, includesPages, page marker, PagedTranslation, form feed, Markdown literal; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Parsers/MarkdownEmphasis.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouthProductionTests/BrailleBookPageTests.swift, TextMouthProductionTests/BrailleImportTests.swift, TextMouth/Parsers/BrailleDividedWords.swift -->
 
 4. BrailleTranslator.translate turns each block's cells into print ([The translator and the helper](imports-braille-tables.md)).
-   BrailleBookReader.markdown(of:table:recordedVersion:) then trims each translation, writes a heading as an ATX heading of its level and every other block as a paragraph, each as a Markdown literal (MarkdownLiteral.escaped) so text that looks like Markdown reads as written.
+   BrailleBookReader.markdown(of:table:recordedVersion:) then trims each translation, writes a heading as an ATX heading of its level, a list's item as a bullet ([Lists](braille-layout.md#lists)), and every other block as a paragraph.
+   Each is a Markdown literal (MarkdownLiteral.escaped), so text that looks like Markdown reads as written.
    It joins the blocks with a blank line.
    It writes the emphasis the helper read from the braille's indicators as Markdown's own (markdownLine(of:)).
    BrailleEmphasis.markdownStyle maps italic, underline, script, and the transcriber typefaces to Markdown's italic, bold to its bold, and both to both, through MarkdownEmphasis.markdown, whose delimiters CommonMark always pairs, so none is spoken.
    Keeping emphasis changes no word by itself, since Markdown's delimiters are never text (BrailleImportTests pins it), and the helper's pass for EBAE's signs ([The reading passes](braille-reading-passes.md)) keeps every word liblouis reads alone.
-   Only its pass for UEB's emphasis terminators changes words, where liblouis misread them, so a book's text can change with the better reading, by its emphasis or, in contracted UEB, by a word.
-   No cache version was raised: a braille book imported before keeps its content.md until something rebuilds it, which braille's page reader line does once at the next launch (V07, in [Text caches](text-caches.md)).
-   PG16's compare then keeps a copy of the old text of a book whose new reading differs, even by emphasis alone, and its saved places move with the text.
+   What does change words, where liblouis misreads them, is the pass for UEB's emphasis terminators and, before the EBAE pass, the fixes for EBAE's numbers and words.
+   [Words divided between two lines](braille-layout.md#words-divided-between-two-lines) are joined in the print.
+   No change to the reading raises the cache version: braille's page reader version does, below, and has each book read again once at the next launch (V07, in [Text caches](text-caches.md)).
+   Only a book with no page reader stamp, or one that notes a failure, is then compared with its file and keeps a copy of a text that differs (PG16); the saved places move with the text in every case.
    A book with no blocks or no print text throws FileImportError.noTextToRead.
 5. With includesPages, which only MarkdownCacheService asks for (it is false otherwise, so the direct parse reads the text alone), each braille page of a file that marks its pages is a page marker (BrailleBookReader+Pages.swift, PG12).
    BrailleBookReader.marksItsPages(_:_:) says which files do: a PEF by its page elements, a BRF by the form feeds between its braille text, or, in a BRF with none, braille page numbers that end more than half of its 25-row pieces.
@@ -64,9 +66,10 @@ The three rebuild paths of MarkdownCacheService and BookContentAnalysisService u
    A BRL has none.
    BrailleBookReader.pageStarts(of:) leaves out a page with neither text nor a braille page number, such as the blank back of a two-sided page or the empty page a form feed leaves at a file's start or end.
    It labels the others by BraillePageNumbers.braillePageLabel or, without one, by their place among the pages kept, so a book without numbers reads from 1 up to the number of pages kept.
-   BrailleBookReader.PagedTranslation puts the markers between block lines, never inside one, writing the markers that share a place at once and looking each page's cut up, so many pages cost linear time.
+   BrailleBookReader.PagedTranslation puts the markers between block lines, writing the markers that share a place at once and looking each page's cut up, so many pages cost linear time.
    A page that begins a block, or begins inside a heading, is a marker of its own before it.
-   One that begins inside a paragraph splits the paragraph's Markdown into lines there, each its own literal with its own emphasis, the marker after the words of the line before, so the lines read as one paragraph.
+   One that begins inside a paragraph splits the paragraph's Markdown into lines there, each its own literal with its own emphasis, the marker after the words of the line before, so the lines read as one paragraph; one that begins inside a list's item does the same.
+   One that begins at an item of a list already begun stands in the item, after its bullet, since a marker at the margin would end the list.
    Every block is still translated whole, so pages change no word.
    Each paragraph a page begins inside is also sent in pieces cut at those pages' first cells, in the same run of the helper.
    BrailleBookReader.places(ofCutsIn:pieces:) finds each page in the whole paragraph's print, from the start and then from the end, or else places it at the last place found before it, never after its first word.
@@ -110,7 +113,7 @@ BraillePageAnalyzer.printLabel(of:) reads a page number's cells through SevenBit
 The version: Book.brailleTableVersion, kept the same three ways, is the liblouis version the book's table was read with on the platform that read it (BrailleTableCatalog.versionToRecord(forTable:), from liblouisVersionRead(forTable:)).
 - A table read from this Mac's folder, a "mac:" value or a bare one only VoiceOver has, records the Mac's version (the OpenSourceVersion of the property list beside the Mac's tables).
 - Any other table the iPhone reads records BrailleTableCatalog.bundledLiblouisVersion, a "mac:" value the iPhone reads with its own table included.
-- Nil for a table both apps carry (tablesOfEveryPack), for a bundled table on the Mac, and when the Mac's tables name none.
+- Nil for a table both apps carry (tablesOfEveryPack), for a bundled table on the Mac, when the Mac's tables name none, and for a contracted British table, whoever's it is (isContractedBritish), since its books are read with [EBAE's table](braille-reading-passes.md#contracted-british-braille).
 
 A rebuild reads through BrailleBookReader.requireUnchangedTable(_:recordedVersion:), which BookParser.parse and MarkdownCacheService.extractCache reach through markdown(of:table:recordedVersion:).
 It compares the recorded version with the one this platform reads the table with now, and throws Failure.changedTable when they differ, or when the Mac's names none; the old content.md stays.
@@ -139,14 +142,16 @@ A braille row is stamped with ImportedFileMetadata.brailleReaderVersion, "1.1.0"
 The refresh (refreshedValues(of:from:)) replaces, as for every format, any unedited value of a row whose hand edits have been recorded since its import, and in any other row only an author at the placeholder, and never a field edited by hand.
 
 ### The reader version
-<!-- id: reader-version; keys: page reader version, launch re-read, version bump, re-read once, stamp; src: TextMouth/Models/PageReaderVersions.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->
+<!-- id: reader-version; keys: page reader version, launch re-read, version bump, re-read once, stamp; src: TextMouth/Models/PageReaderVersions.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouth/Parsers/BritishBraille.swift -->
 
-The reader version: PageReaderVersions.current(for:) names "1.2.0" for braille ("1.1.2", which shipped in 0.5.11, "1.1.1", which shipped in 0.4.9, "1.1.0", which shipped in 0.4.8, and "1.0.0" before).
+The reader version: PageReaderVersions.current(for:) names "1.3.0" for braille ("1.2.0", which shipped in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before).
 The running heads, the Roman change lines, and the chapter rows change what a braille book's pages and text are, so every braille book is read again once at the launch re-read, and once more for 1.1.1 (the heads keyed without their numbers).
 1.1.2 reads every braille book once more, for the stray long lines a width leaves out (FMT56).
 1.2.0 reads every braille book once more, for the braille page numbers of a book with no print pages, its Roman numerals, and its left-off numbers (B25, [Braille page numbers and print page numbers](braille-layout.md#braille-page-numbers-and-print-page-numbers)).
+1.3.0 reads every braille book once more, for lists (DR08), divided words (DR07), EBAE's numbers (B147), and contracted British books (B155), eBraille's nested lists included.
+Of 33,383 places in three British novels, where one word in five changes, four in five land on their own word and none more than 20 words from it.
 A book with none of those reads byte for byte as before (PagesUpgradeTests, OnDiskContractTests.testThePageReaderVersions).
-The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on this bump and raise no version of their own.
+The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on these bumps and raise no version of their own.
 
 ### Suggesting English Braille, American Edition
 <!-- id: suggesting-english-braille-american; keys: EBAE detection, wrong table, suggestion, hint text, announcement; src: TextMouth/Parsers/BrailleCodeDetector.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Services/StorageDestinationAssessment.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/BrailleCodeBookInfoTests.swift -->
