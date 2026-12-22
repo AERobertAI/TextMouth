@@ -94,8 +94,10 @@ final class PlaybackScopeTimeLeftTests: XCTestCase {
     /// A feed's item whose file went says the time left after its kept place
     /// at the feed's speed, and the Mac's Library, which shows it beside
     /// books of its own, is drawn again when only the feed changed.
-    func testAFeedsKeptItemFollowsTheFeedsSpeed() throws {
+    func testAFeedsKeptItemFollowsTheFeedsSpeed() async throws {
         let world = try FeedTestWorld(self, label: "PlaybackScopeTimeLeftFeed")
+        // The engine has its library from here on.
+        await world.start()
         let record = FeedRecordTests.record(itemCount: 1, folderID: world.bookFolder.id)
         world.center.store.add(record)
         let item = record.items[0]
