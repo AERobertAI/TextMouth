@@ -399,6 +399,23 @@ final class EPUBMediaOverlayTests: XCTestCase {
         }
     }
 
+    /// A sound file that can't be unpacked stops the copy, and is named as
+    /// an EPUB's damaged files are, so the listener is told which it is.
+    func testADamagedSoundFileStopsTheCopy() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">Words</p>", pars: [Par("one.xhtml#a", 0, 1)]),
+        ])
+        fixture.compression = .deflate
+        let book = try fixture.write(in: self)
+        let narration = try EPUBNarration(ofBookAt: book, title: "")
+        try damageData(of: "OEBPS/audio/voice.wav", in: book)
+        let folder = try makeSandboxDirectory("NarrationAudio")
+        XCTAssertThrowsError(try narration.copyAudio(ofBookAt: book, to: folder)) { error in
+            guard case EPUBParserError.damagedFile("OEBPS/audio/voice.wav", _) = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertEqual(namesOfFiles(in: folder), [])
+    }
+
     // MARK: SMIL
 
     /// Every clip of a `par` is given the text the `par` names, wherever in

@@ -740,7 +740,7 @@ package enum DAISYAudioConverter {
     }
 
     /// Copy a clip's file once and reuse the name for its other clips.
-    static func copyAudioFile(
+    private static func copyAudioFile(
         from sourcePath: String,
         provider: DAISYFileProvider,
         toDirectory audioDir: URL,
@@ -784,7 +784,7 @@ package enum DAISYAudioConverter {
     /// `usedFileNames` holds the names given so far in lower case: most
     /// disks take "A.mp3" and "a.mp3" for one file, and the second would
     /// play the first's audio.
-    private static func uniqueAudioFileName(
+    static func uniqueAudioFileName(
         for baseName: String,
         usedFileNames: Set<String>
     ) -> String {

@@ -284,11 +284,15 @@ package struct EPUBNarration {
         var names: [String: String] = [:]
         var usedNames: Set<String> = []
         do {
-            for phrase in phrases {
-                _ = try DAISYAudioConverter.copyAudioFile(
-                    from: phrase.clip.audioPath, provider: provider, toDirectory: directory,
-                    fileNamesBySourcePath: &names, usedFileNames: &usedNames, fileManager: .default
+            // Unlike a DAISY book's (`DAISYAudioConverter`), a track that
+            // fails stops the copy: the book has its text to fall back on.
+            for path in phrases.lazy.map(\.clip.audioPath) where names[path] == nil {
+                let name = DAISYAudioConverter.uniqueAudioFileName(
+                    for: (path as NSString).lastPathComponent, usedFileNames: usedNames
                 )
+                usedNames.insert(name.lowercased())
+                names[path] = name
+                try provider.copyFile(at: path, to: directory.appendingPathComponent(name))
             }
         } catch DAISYParserError.malformedXML(let file, let reason) {
             // The provider names damage as a DAISY book's.

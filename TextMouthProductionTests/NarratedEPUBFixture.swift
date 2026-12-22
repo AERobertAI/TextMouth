@@ -1,4 +1,5 @@
 import XCTest
+import ZIPFoundation
 
 /// A small EPUB 3 with Media Overlays, written for a test: the documents of
 /// its reading order, what each one's overlay reads, and its navigation.
@@ -61,6 +62,9 @@ struct NarratedEPUBFixture {
     /// Any other files, by their paths in the archive, which take the place
     /// of the ones written here.
     var files: [String: Data] = [:]
+    /// How the archive holds its files: as they are, unless a test says
+    /// otherwise.
+    var compression = CompressionMethod.none
 
     /// The XHTML document whose body is `body`.
     static func xhtml(_ body: String) -> String {
@@ -105,7 +109,8 @@ struct NarratedEPUBFixture {
         let mimetype = TestZIPEntry("mimetype", Data("application/epub+zip".utf8))
         let zip = try makeTemporaryZip(
             prefix: "TextMouthNarrated",
-            orderedEntries: [mimetype] + members.sorted { $0.key < $1.key }.map { TestZIPEntry($0.key, $0.value) }
+            orderedEntries: [mimetype] + members.sorted { $0.key < $1.key }.map { TestZIPEntry($0.key, $0.value) },
+            compressionMethod: compression
         )
         let epub = try test.makeSandboxDirectory("NarratedEPUB").appendingPathComponent(name)
         try FileManager.default.moveItem(at: zip, to: epub)
