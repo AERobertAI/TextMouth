@@ -84,13 +84,14 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 
 - `FileImportService.importFileWithReport` asks `importNarration(of:run:)` first for an EPUB whose package document names Media Overlays, and imports the text when it answers `.text`.
   Only `ImportCancelled` is thrown: any other failure is logged (`EPUB_NARRATION_UNUSED`) and told with the text's import.
+  What the failed narration's conversion noted in the run (`lacksSound`, `audioNotice`) is dropped, since the text's package holds the whole EPUB (B165).
   Overlays that name no recording, written for a synthesized voice, are no narration, and nothing is told.
 - `EPUBNarration` reads the overlays with `DAISYAudioSMILParser` into phrases: a clip, and the words of the element it reads (`EPUBNarratedDocument`).
   A reference out of the book fails the narration, and a clip of a file the book lacks, or holds encrypted, is passed over, its words counted as left out.
 - `readsTheBook` wants half the letters, or no more than 5,000 left out, which is a guess at what title and copyright pages hold.
 - A heading of the navigation starts a section at the first phrase that reads from its place on; one that leads to text nobody reads is left out.
   `joiningContinuousClips(_:acrossPausesUpTo:)` joins clips that are up to 2 seconds apart.
-- The book is an audio folder with a manifest, as a DAISY audio ZIP's is.
+- The book is an audio folder with a manifest, as a DAISY audio ZIP's is, and `publishReadableBook` converts its audio, as it does theirs.
   A clip that ends past its file's end plays to that end, as the standard asks (`endClipsWithTheirFiles`), but a phrase that begins past it fails the narration.
 - `NarrationTranscript.attach` writes the transcript into the staged package.
   Each paragraph is cut into sentences by itself, and a sentence that begins inside a phrase gets the time its share of the letters gives, an estimate.
