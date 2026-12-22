@@ -326,7 +326,7 @@ final class PlaceRelocatorAtLoadTests: XCTestCase {
     /// put in before every one of its places.
     private var twice: (old: [String], new: [String]) {
         let noted = Self.editorsNote + MillBook.stones
-        return ([MillBook.millrace, MillBook.stones, MillBook.stones], [rained[0], noted, noted])
+        return ([MillBook.millrace, MillBook.stones, MillBook.stones], Array(rained.prefix(1)) + [noted, noted])
     }
 
     /// In a saved text that may be of another version, a position found by
