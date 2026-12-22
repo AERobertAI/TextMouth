@@ -28,10 +28,10 @@ final class MoveBackTests: XCTestCase {
         return reader
     }
 
-    /// The places of `makeMarkedReader()`'s book that a heading and a page begin at, and the heading's level.
+    /// The places of `makeMarkedReader()`'s book that hold a heading, a page's start and a bookmark, and the heading's level.
     private let marks: [(chapter: Int, offset: Int, level: Int)] = [(0, 0, 1), (0, 50, 2), (0, 150, 2), (1, 0, 1), (1, 60, 2)]
 
-    /// A stopped reader of two chapters of plain words, with a heading and a page at each of `marks`.
+    /// A stopped reader of two chapters of plain words, with a heading, a page and a bookmark at each of `marks`.
     private func makeMarkedReader() -> ReaderViewModel {
         let reader = makePagedReader(pages: [])
         reader.content = DocumentContent(
@@ -49,6 +49,9 @@ final class MoveBackTests: XCTestCase {
                 )
             }
         )
+        reader.bookmarks = marks.enumerated().map {
+            Bookmark(number: $0.offset + 1, chapterIndex: $0.element.chapter, characterOffset: $0.element.offset)
+        }
         return reader
     }
 
@@ -133,15 +136,15 @@ final class MoveBackTests: XCTestCase {
         }
     }
 
-    /// By heading, subheading and page too, in a text book and in an audiobook (B157). Each press in a row goes one
-    /// further back while the book plays on, and one after the first goes to its start again. Previous soon after Next
-    /// goes to the one before. A press much later goes to the start of the one being read.
-    func testPressesInARowGoOnBackByHeadingAndPageWhileTheBookPlays() {
+    /// By heading, subheading, page and bookmark too, in a text book and in an audiobook (B157). Each press in a row
+    /// goes one further back while the book plays on, and one after the first goes to its start again. Previous soon
+    /// after Next goes to the one before. A press much later goes to the start of the one being read.
+    func testPressesInARowGoOnBackByHeadingPageAndBookmarkWhileTheBookPlays() {
         for format in [BookFormat.txt, .audio] {
             let reader = makeMarkedReader()
             defer { reader.close() }
             reader.book.format = format
-            for unit in [SkipUnit.heading, .subheading, .page] {
+            for unit in [SkipUnit.heading, .subheading, .page, .bookmark] {
                 let starts = marks.filter { unit != .subheading || $0.level > 1 }.map { "\($0.chapter):\($0.offset)" }
                 put(reader, at: "1:95")
                 for start in starts.reversed() + [starts[0]] {

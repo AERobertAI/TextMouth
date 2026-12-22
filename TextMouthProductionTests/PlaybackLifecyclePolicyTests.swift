@@ -735,8 +735,10 @@ final class PlaybackLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(places, ["0:100", "0:700", "1:50", "1:50"], "Next Bookmark did not go in the book's order")
         XCTAssertEqual(forward.announcements.map(\.message), ["Bookmark 2", "Bookmark 1", "Bookmark 3"])
 
-        reader.currentChapterIndex = 1
-        reader.currentCharacterOffset = 200
+        // A jump to the last word: a cursor only set there would count as the
+        // book having read on from Bookmark 3 this soon, and Previous Bookmark
+        // then goes to the one before that (B157).
+        reader.navigateTo(chapterIndex: 1, characterOffset: 199)
         places = []
         let backward = recordingAnnouncements {
             for _ in 0..<4 {
