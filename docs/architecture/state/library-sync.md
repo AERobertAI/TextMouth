@@ -205,7 +205,7 @@ Stop Syncing discards the held book receipts.
 Joining the same store again lets the merge put back books still available there.
 
 ## Recording and applying
-<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
+<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; status: incomplete; issues: B214; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
 
 Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCenter.libraryDidChange`, so no writer is wired by hand and both platforms are covered.
 `SyncRecorder` runs `SyncEngine.record` 2 seconds after the last change (a burst of checkpoints is one recording), before each merge, as the iPhone goes to the background, and as the Mac quits.
@@ -232,7 +232,7 @@ Applying a merge, on the main actor:
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
 4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
-   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, and leaves a place whose words it can't find for certain to the next opening (`takeSyncedReadingState(_:)`).
+   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`), as it does bookmarks without a later place (known wrong: B214).
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
 7. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
