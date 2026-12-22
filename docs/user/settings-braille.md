@@ -168,7 +168,7 @@ This Mac's braille tables, in the Braille tab and in Export's braille options, a
   - "it translates too slowly, under 50 KB a second"
 - A check that could not run says nothing of the table: "TextMouth could not check this Mac's table “Greek braille”: the braille helper failed.
   Choose it again to retry."
-  The reason after the colon is "the braille helper failed", "TextMouth could not make a folder to check it in", or "the braille helper was stopped because" and the watchdog's reason, in the words listed in [Adding books](adding-books.md).
+  The reason after the colon is "the braille helper failed", "TextMouth could not make a folder to check it in", or "the braille helper was stopped because" and the watchdog's reason, in [the words for converted audio](adding-audio.md#importing-audio-that-textmouth-converts).
   At an import or an export the sentence is "TextMouth could not check this Mac's braille table “mac:el.ctb”: the braille helper failed.
   Try again."
 

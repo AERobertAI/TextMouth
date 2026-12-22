@@ -265,6 +265,42 @@ extension XCTestCase {
         pressKey(.return, in: hostingView)
     }
 
+    /// Checks that `question`, which `alertWithSafeKeys` asks over
+    /// `hostingView`'s window each time `ask` runs, does what `isDone` looks
+    /// for only when `answer` is clicked: Escape and Return both close it with
+    /// nothing done. It runs on a GitHub runner only, since the alert opens on
+    /// screen.
+    @MainActor
+    func assertOnlyTheAnswerActs(
+        _ answer: String, to question: String, over hostingView: NSView, isDone: () -> Bool, ask: () throws -> Void
+    ) throws {
+        try TestMachine.skipUnlessGitHubRunner("The question's alert opens on screen")
+        let window = try XCTUnwrap(hostingView.window)
+        window.orderFrontRegardless()
+        /// Asks once the view has taken the last answer, and returns what the
+        /// alert shows.
+        @MainActor func alertAfterAsking() throws -> NSView {
+            settleHostedView(hostingView)
+            try ask()
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "No alert asked: \(question)")
+            let alert = try XCTUnwrap(window.attachedSheet?.contentView)
+            let words = descendants(of: alert, as: NSTextField.self).map(\.stringValue)
+            XCTAssertTrue(words.contains(question), "The alert says \(words)")
+            return alert
+        }
+
+        for (name, key) in [("Escape", KeyEquivalent.escape), ("Return", KeyEquivalent.return)] {
+            let alert = try alertAfterAsking()
+            let keys = descendants(of: alert, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
+            _ = pressKey(key, in: alert)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "\(name) left the question up: \(keys)")
+            XCTAssertFalse(isDone(), "\(name) pressed \(answer): \(keys)")
+        }
+        let button = descendants(of: try alertAfterAsking(), as: NSButton.self).first { $0.title == answer }
+        try XCTUnwrap(button, "The question has no \(answer)").performClick(nil)
+        XCTAssertTrue(waitUntil(timeout: 10, isDone), "\(answer) did nothing")
+    }
+
     /// Gives `field` keyboard focus and makes `text` its whole text,
     /// through the window's field editor as the keyboard does, so the
     /// field's binding follows; empty `text` clears the field. Skips where

@@ -10,6 +10,14 @@ package struct DAISYAudioClip {
     package var startTime: Double   // seconds
     package var endTime: Double     // seconds; 0 when the SMIL gives no end (play to the end of the file)
     package var parID: String       // ID of the parent <par> element (for fragment lookup)
+    /// Where the words the clip reads are: the source of the `text` element
+    /// in its `par`, as the SMIL file writes it ("chapter1.xhtml#p3"), which
+    /// an EPUB's narration takes its transcript from (FMT46); empty when the
+    /// `par` names none.
+    package var textSource = ""
+    /// Whether the SMIL file ends the clip where it begins, or before. One
+    /// that ends at 0 has the times of a clip that plays on to its file's end.
+    package var hasNoLength = false
 }
 
 extension DAISYAudioClip {
@@ -29,6 +37,8 @@ extension DAISYAudioClip {
             endTime: end.map(DAISYAudioSMILParser.parseTime) ?? 0,
             parID: parID
         )
+        // An end without a number, such as an empty one, is no end.
+        hasNoLength = end?.contains(where: \.isNumber) == true && endTime <= startTime
     }
 }
 
@@ -55,6 +65,12 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     /// `par` play together, so each starts where the `par` does; the
     /// children of any other element play one after another.
     private var openElements: [(isPar: Bool, clipPosition: Int)] = []
+
+    /// The `par` elements open at this point of the parse, innermost last:
+    /// where the clips read inside each begin in `audioClips`, and the
+    /// source of its `text`, once read. A `par` may name its text after its
+    /// audio, so its clips are given the text as it closes.
+    private var openPars: [(firstClip: Int, textSource: String)] = []
 
     /// Parse the file's audio clips in playback order.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
@@ -108,15 +124,29 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
             }
         }
 
-        if localName == "audio",
-           let clip = DAISYAudioClip(audioAttributes: attributes, parID: currentParID) {
-            audioClips.append(clip)
+        switch localName {
+        case "par":
+            openPars.append((firstClip: audioClips.count, textSource: ""))
+        case "text":
+            if let source = attributes["src"], let par = openPars.indices.last {
+                openPars[par].textSource = source
+            }
+        case "audio":
+            if let clip = DAISYAudioClip(audioAttributes: attributes, parID: currentParID) {
+                audioClips.append(clip)
+            }
+        default:
+            break
         }
     }
 
     package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
-        _ = openElements.popLast()
+        guard openElements.popLast()?.isPar == true, let par = openPars.popLast() else { return }
+        // A clip of a `par` inside this one has its own text already.
+        for clip in par.firstClip..<audioClips.count where audioClips[clip].textSource.isEmpty {
+            audioClips[clip].textSource = par.textSource
+        }
     }
 
     /// The metrics of a SMIL timecount (a number and the unit it counts in) and
@@ -132,6 +162,8 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     ///   DAISY 3:    "H:MM:SS.mmm" (e.g. "0:02:43.650")
     ///   SMIL timecounts, a number and a metric: "500ms", "38.228s", "2min",
     ///   "1h"; a number alone is in seconds.
+    /// Text that names no place in a recording is 0, as "soon", "-5", and the
+    /// "inf", "nan", and "1e999" that Swift reads as numbers do.
     /// Kept as a pure internal operation so timing syntax can be regression
     /// tested without constructing XML that obscures which value was parsed.
     package nonisolated static func parseTime(_ timeStr: String) -> Double {
@@ -148,7 +180,7 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
         let lowered = cleaned.lowercased()
         for (suffix, seconds) in timecountMetrics where lowered.hasSuffix(suffix) {
             let count = String(cleaned.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
-            if let value = Double(count) { return value * seconds }
+            if let value = Double(count) { return placeInRecording(value * seconds) }
             break
         }
         if lowered.hasSuffix("s") {
@@ -157,7 +189,7 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
 
         // Try parsing as plain seconds first (e.g. "38.228")
         if let seconds = Double(cleaned) {
-            return seconds
+            return placeInRecording(seconds)
         }
 
         // Parse H:MM:SS.mmm format
@@ -176,10 +208,16 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
                 seconds = Double(parts[1]) ?? 0
             }
 
-            return hours * 3600 + minutes * 60 + seconds
+            return placeInRecording(hours * 3600 + minutes * 60 + seconds)
         }
 
         return 0
+    }
+
+    /// `seconds`, or 0 when no recording has such a place: it is negative,
+    /// infinite, or no number, and a manifest could not hold the last two.
+    private nonisolated static func placeInRecording(_ seconds: Double) -> Double {
+        seconds.isFinite && seconds > 0 ? seconds : 0
     }
 }
 
@@ -421,9 +459,6 @@ package enum DAISYAudioConverter {
             toDirectory: audioDir
         )
 
-        // Also copy any remaining audio files not yet copied
-        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
-
         return DAISYAudioConversion(
             manifest: AudioManifest(
                 title: opfResult.title.isEmpty ? nil : opfResult.title,
@@ -474,9 +509,6 @@ package enum DAISYAudioConverter {
             toDirectory: audioDir
         )
 
-        // Copy remaining audio files
-        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
-
         return DAISYAudioConversion(
             manifest: AudioManifest(
                 title: nccResult.title.isEmpty ? nil : nccResult.title,
@@ -493,7 +525,7 @@ package enum DAISYAudioConverter {
     /// with every clip it plays up to the next heading in playback order
     /// (see `DAISYPlaybackSequence`). Each clip's audio file is copied into
     /// `audioDir` once, under its own name, or a numbered one when another
-    /// file had that name.
+    /// file had that name. The book's other audio files are copied after them.
     ///
     /// A heading that starts where a later one in the navigation starts,
     /// such as a part's heading followed at once by its first chapter's,
@@ -509,7 +541,8 @@ package enum DAISYAudioConverter {
     ///   read, such as a DAISY 3 spine. Used when it names every SMIL file
     ///   a heading starts in, so files no heading names play in their place;
     ///   otherwise, or when empty, the headings' own order is used.
-    /// - Throws: `DAISYParserError.malformedXML` for a damaged SMIL file.
+    /// - Throws: `DAISYParserError.malformedXML` naming a damaged SMIL file, or
+    ///   an audio file that a section plays and the book lacks (B189).
     package static func sectionSegments(
         for references: [DAISYNavigationReference],
         readingOrder: [String],
@@ -629,6 +662,17 @@ package enum DAISYAudioConverter {
                 segments.append(segment)
             }
         }
+
+        // A track that isn't where the book says may still be found here by its
+        // name, so only now is it known which the book lacks. The first of them
+        // in the order of their paths is named, the same at every import.
+        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
+        let missing = copiedAudioFileNamesByPath.filter { _, name in
+            !FileManager.default.fileExists(atPath: audioDir.appendingPathComponent(name).path)
+        }
+        if let path = missing.keys.min() {
+            throw DAISYParserError.malformedXML(file: path, reason: PackageDamage.missingFile)
+        }
         return segments
     }
 
@@ -646,14 +690,28 @@ package enum DAISYAudioConverter {
     /// file, within `continuityTolerance`, joined into one clip, so a
     /// section plays each stretch of a file in one go rather than phrase by
     /// phrase. A clip that plays to the end of its file continues into
-    /// nothing.
-    package static func joiningContinuousClips(_ clips: [DAISYPlaybackSequence.Clip]) -> [DAISYPlaybackSequence.Clip] {
+    /// nothing. With a `pause`, in seconds, a clip that starts no more than
+    /// that after the one before it ends continues it too, and the pause
+    /// between them is heard; and so does one that starts as shortly before
+    /// that end and plays on past it, and what the two share is heard once.
+    package static func joiningContinuousClips(
+        _ clips: [DAISYPlaybackSequence.Clip], acrossPausesUpTo pause: TimeInterval = 0
+    ) -> [DAISYPlaybackSequence.Clip] {
+        let longest = max(continuityTolerance, pause)
+        /// The longest overlap `clip` may have with `last` and continue it:
+        /// more than the tolerance only when all of it was heard in `last`,
+        /// and `clip` plays on past it.
+        func longestOverlap(of clip: DAISYPlaybackSequence.Clip, with last: DAISYPlaybackSequence.Clip) -> TimeInterval {
+            let playsOn = clip.endTime == 0 || clip.endTime > last.endTime
+            return playsOn && clip.startTime >= last.startTime ? longest : continuityTolerance
+        }
+
         var joined: [DAISYPlaybackSequence.Clip] = []
         for clip in clips {
             if var last = joined.last,
                last.audioPath == clip.audioPath,
                last.endTime != 0,
-               abs(clip.startTime - last.endTime) <= continuityTolerance {
+               (-longestOverlap(of: clip, with: last)...longest).contains(clip.startTime - last.endTime) {
                 last.endTime = clip.endTime
                 joined[joined.count - 1] = last
             } else {
@@ -709,16 +767,20 @@ package enum DAISYAudioConverter {
             for: (sourcePath as NSString).lastPathComponent,
             usedFileNames: usedFileNames
         )
-        usedFileNames.insert(fileName)
+        usedFileNames.insert(fileName.lowercased())
         fileNamesBySourcePath[sourcePath] = fileName
 
         try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
         return fileName
     }
 
-    /// A missing track need not stop the rest of a talking book. Cancel
-    /// and a full disk must stop both the named and the remaining tracks,
-    /// before the manifest can point to audio we could not write.
+    /// Copies the audio file at `path` to `destination`, unless a file is
+    /// there already. A track that isn't at `path` is passed over here, since
+    /// `copyRemainingAudioFiles` may still find a file of its name in another
+    /// folder; `sectionSegments` then refuses a book that lacks it. Anything
+    /// else that keeps a track from being copied, whether a heading plays it
+    /// or not, stops the conversion here and is told as what it is: a damaged
+    /// track (B86), Cancel, or a full disk (B78).
     private static func copyIfNeeded(
         _ path: String, from provider: DAISYFileProvider, to destination: URL, fileManager: FileManager
     ) throws {
@@ -726,18 +788,20 @@ package enum DAISYAudioConverter {
         try ImportCancellation.throwIfCancelled()
         do {
             try provider.copyFile(at: path, to: destination)
-        } catch where error is ImportCancelled || error is ArchiveBudgetError || ErrorLogDescription.isOutOfSpace(error) {
-            throw error
-        } catch {
-            print("Warning: Failed to copy audio file \(path): \(error.localizedDescription)")
+        } catch DAISYParserError.missingContent {
+            // Looked for once more when every file is copied.
         }
     }
 
-    private static func uniqueAudioFileName(
+    /// `baseName`, or the first numbered form of it that no other file has.
+    /// `usedFileNames` holds the names given so far in lower case: most
+    /// disks take "A.mp3" and "a.mp3" for one file, and the second would
+    /// play the first's audio.
+    static func uniqueAudioFileName(
         for baseName: String,
         usedFileNames: Set<String>
     ) -> String {
-        guard usedFileNames.contains(baseName) else { return baseName }
+        guard usedFileNames.contains(baseName.lowercased()) else { return baseName }
 
         let nsBase = baseName as NSString
         let stem = nsBase.deletingPathExtension
@@ -746,7 +810,7 @@ package enum DAISYAudioConverter {
         var index = 2
         while true {
             let candidate = ext.isEmpty ? "\(stem)-\(index)" : "\(stem)-\(index).\(ext)"
-            if !usedFileNames.contains(candidate) {
+            if !usedFileNames.contains(candidate.lowercased()) {
                 return candidate
             }
             index += 1

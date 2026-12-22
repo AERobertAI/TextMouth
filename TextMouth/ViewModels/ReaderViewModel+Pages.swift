@@ -75,7 +75,7 @@ extension ReaderViewModel {
         in pages: BookPages,
         chapterIndex: Int,
         characterOffset: Int,
-        graceZone: Int = 10,
+        graceZone: Int = moveBackGraceZone,
         isPassedOver: (PageBreak) -> Bool
     ) -> PageBreak? {
         // The last page at or before the place's grace-zone edge; every page
@@ -198,19 +198,23 @@ extension ReaderViewModel {
     }
 
     /// Move to the start of the page being read, or of the one before when
-    /// the place is already at a page's start, and say its label. Without
+    /// the place is already at a page's start or a jump has just landed
+    /// there (`targetOfMoveBack(within:before:)`), and say its label. Without
     /// pages it says so and moves nothing (while the book loads, it does
     /// nothing); before the first page it does nothing.
     func previousPage() {
         guard pageCommandHasPages() else { return }
         let pages = bookPages
         let page = withPassedOverCheck { isPassedOver in
-            Self.previousPage(
-                in: pages,
-                chapterIndex: currentChapterIndex,
-                characterOffset: currentCharacterOffset,
-                isPassedOver: isPassedOver
-            )
+            targetOfMoveBack(within: Self.headingMoveBackWindow) { place, graceZone in
+                Self.previousPage(
+                    in: pages,
+                    chapterIndex: place.chapter,
+                    characterOffset: place.offset,
+                    graceZone: graceZone,
+                    isPassedOver: isPassedOver
+                )
+            }
         }
         if let page { go(to: page) }
     }

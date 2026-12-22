@@ -21,7 +21,8 @@ import UniformTypeIdentifiers
 ///
 /// A Content-Type that says nothing certain (`uninformativeTypes`) is
 /// passed over at step 1; `text/plain` that nothing else explains is plain
-/// text after all.
+/// text after all, and `text/xml` or `application/xml` that nothing else
+/// explains stays `"xml"` (B156).
 enum WebContentType {
     /// The extension of each MIME type a book may come as, besides the
     /// audio and video types an episode may come as
@@ -49,11 +50,24 @@ enum WebContentType {
         "application/x-tar": "tar", "application/gzip": "gz", "application/x-gzip": "gz",
     ]
 
-    /// The types a server gives a file it knows nothing about, which name
-    /// no kind: the answer's name and bytes decide instead.
+    /// Generic XML MIME types that say only that the file is XML without
+    /// naming which document format it holds (B156).
+    static let xmlTypes: Set<String> = ["text/xml", "application/xml"]
+
+    /// Extensions of XML-based formats TextMouth imports that may override a
+    /// generic `text/xml` or `application/xml` Content-Type (B156). Non-XML
+    /// extensions such as `.html` are excluded so an RSS or Atom feed at a
+    /// `.html` address is never misread as a web page.
+    private static let xmlImportableExtensions: Set<String> = [
+        "ttml", "dfxp", "itt", "ssml", "pef", "fb2", "opf", "bopf", "fodt", "fodp", "fods", "xhtml", "xml",
+    ]
+
+    /// The types a server gives a file it knows nothing about, or that only
+    /// say plain text or XML without naming a specific format: the answer's
+    /// name and bytes decide instead (B156).
     static let uninformativeTypes: Set<String> = [
         "application/octet-stream", "binary/octet-stream", "application/x-download", "application/force-download",
-        "application/download", "text/plain",
+        "application/download", "text/plain", "text/xml", "application/xml",
     ]
 
     /// Extensions of an address that name the program that made the page,
@@ -100,8 +114,19 @@ enum WebContentType {
         guard let bare = bareType(mimeType), !uninformativeTypes.contains(bare) else { return nil }
         let named = documentExtensionsByMIMEType[bare]
             ?? FeedEpisodeImporter.extensionsByMIMEType[bare]
+            ?? fictionBookExtension(ofType: bare)
             ?? UTType(mimeType: bare)?.preferredFilenameExtension
         return named.flatMap { isImportable($0) ? $0.lowercased() : nil }
+    }
+
+    /// The extension a FictionBook's type names, plain or zipped (FMT26);
+    /// nil for any other type. Servers agree on no one name for it:
+    /// "application/x-fictionbook+xml", "application/fb2+xml", and, zipped,
+    /// "application/fictionbook2+zip" are all in use. So any type that says
+    /// FB2 is one, but not FictionBook 3, which is another format.
+    private static func fictionBookExtension(ofType bare: String) -> String? {
+        guard ["fb2", "x-fictionbook", "fictionbook2"].contains(where: bare.contains) else { return nil }
+        return bare.contains("zip") ? "zip" : "fb2"
     }
 
     /// The file name a Content-Disposition header gives (RFC 6266): its
@@ -139,14 +164,18 @@ enum WebContentType {
         if let fromType = extensionFromType(headers.mimeType) {
             return fromType
         }
+        let isGenericXML = bareType(headers.mimeType).map { xmlTypes.contains($0) } ?? false
+        func accepts(_ ext: String) -> Bool {
+            isImportable(ext) && (!isGenericXML || xmlImportableExtensions.contains(ext))
+        }
         if let named = dispositionFilename(headers.contentDisposition) {
             let fromName = (named as NSString).pathExtension.lowercased()
-            if isImportable(fromName) {
+            if accepts(fromName) {
                 return fromName
             }
         }
         let fromAddress = headers.finalURL.pathExtension.lowercased()
-        if !programExtensions.contains(fromAddress), isImportable(fromAddress) {
+        if !programExtensions.contains(fromAddress), accepts(fromAddress) {
             return fromAddress
         }
         return nil
@@ -179,6 +208,9 @@ enum WebContentType {
         if bytes.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
             return "doc"
         }
+        if let xml = xmlExtension(of: bytes) {
+            return xml
+        }
         if looksLikeHTML(bytes) {
             return "html"
         }
@@ -203,6 +235,12 @@ enum WebContentType {
         }
         // Only an answer whose type says nothing certain is read by its bytes.
         guard !isKnownUnreadable(headers) else { return nil }
+        // A generic XML type names no specific format: let the XML root
+        // element decide, and fall back to "xml" so DAISY, PEF, WordML, OPML,
+        // and feeds sent as text/xml or application/xml behave as before (B156).
+        if let bare = bareType(headers.mimeType), xmlTypes.contains(bare) {
+            return xmlExtension(of: bytes) ?? "xml"
+        }
         if let sniffed = sniffedExtension(of: bytes) {
             return sniffed
         }
@@ -243,6 +281,19 @@ enum WebContentType {
             return fileExtension
         }
         return "zip"
+    }
+
+    /// The extension an XML document's root element names (`XMLDocumentSniffer`,
+    /// B156): `"ttml"` for TTML, `"ssml"` for SSML, `"xml"` for DTBook, WordML,
+    /// and PEF (which `BookFormat.detect(from:)` opens as `.xml`), and nil for
+    /// any other XML or non-XML bytes.
+    private static func xmlExtension(of bytes: [UInt8]) -> String? {
+        switch XMLDocumentSniffer.rootKind(of: Data(bytes)) {
+        case .ttml: return "ttml"
+        case .ssml: return "ssml"
+        case .dtbook, .wordML, .pef: return "xml"
+        case .other: return nil
+        }
     }
 
     /// Whether `bytes` begin, after a byte-order mark and white space, as a

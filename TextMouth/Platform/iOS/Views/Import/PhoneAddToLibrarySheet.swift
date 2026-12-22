@@ -74,6 +74,7 @@ struct PhoneAddToLibrarySheet: View {
                     addFromURLRow
                 }
             }
+            .phoneShortcuts(Self.shortcuts(available: { !isPickerPresented }, choose: choose))
             .voiceOverLands(on: $isOpenBookFocused, enabled: request.shortcut == nil)
             .phoneSheetEscape { dismiss() }
             .navigationTitle(AddToLibraryWording.sheetTitle)
@@ -94,6 +95,15 @@ struct PhoneAddToLibrarySheet: View {
             // dismissal sequence as a tap. Do not refocus behind the picker.
             if let shortcut = request.shortcut { choose(shortcut) }
         }
+    }
+
+    /// The Library's keys for the choices, which work here too, as on the
+    /// Mac, where a sheet takes its window's keys (B200): each row's hint
+    /// names its own, and a press must then do as it says.
+    static func shortcuts(
+        available: @escaping () -> Bool, choose: @escaping @MainActor (ShortcutAction) -> Void
+    ) -> PhoneShortcuts {
+        PhoneShortcuts(kind: .library, actions: PhoneShortcuts.imports, available: available) { action in { choose(action) } }
     }
 
     /// The row of `choice`: the Mac's title as its label, and the Mac's
@@ -130,10 +140,18 @@ struct PhoneAddToLibrarySheet: View {
             PhoneAddFromURLHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
         default: return
         }
+        closeForChoice()
+    }
+
+    /// Closes the sheet after a choice, which takes VoiceOver on. Closed any
+    /// other way, the sheet returns it to the button that opened it (FR109).
+    private func closeForChoice() {
+        copier.choseInAddToLibrary()
         dismiss()
     }
 
-    /// A choice and its summary, in the order VoiceOver reads them.
+    /// A choice and its summary, in the order VoiceOver reads them, and last
+    /// the keys that choose it.
     private func row(for choice: AddToLibraryChoice, action: @escaping () -> Void) -> some View {
         let summary = AddToLibraryWording.summary(choice)
         return Button(action: action) {
@@ -145,7 +163,7 @@ struct PhoneAddToLibrarySheet: View {
             }
         }
         .accessibilityLabel(choice.title)
-        .accessibilityHint(summary)
+        .accessibilityHint(summary, naming: choice.action)
     }
 
     /// Takes what the picker returned: the sheet closes, then the files go
@@ -155,7 +173,7 @@ struct PhoneAddToLibrarySheet: View {
         switch result {
         case .success(let urls):
             guard !urls.isEmpty else { return }
-            dismiss()
+            closeForChoice()
             copier.addPicked(urls, for: request)
         case .failure(let error):
             guard !error.isUserCancellation else { return }

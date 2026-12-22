@@ -187,12 +187,20 @@ enum SyncActivity {
     /// (the iPhone's Recently Deleted, FR103). Returns whether any is in the library now: the merge is then made
     /// again, from its row.
     func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool
+    /// Gives each book of `contents`, the synced books' files, whose whole package is gone from this device its
+    /// placeholder again (B173): it then reads as not downloaded.
+    /// - Parameters:
+    ///   - storeID: The sync folder's store, which the placeholders name.
+    ///   - staging: Where the placeholders are made.
+    ///   - deletedInFinder: Whether only a deletion by hand can have taken the packages: the books then stay in the
+    ///     cloud until they are opened or downloaded, as after Remove Download.
+    func returnLostPackages(of contents: [UUID: SyncContent], storeID: UUID, staging: URL, deletedInFinder: Bool) async
     /// Called after each run with the books kept on all devices; `mayDownload` is true on a satisfied
     /// path that is neither expensive nor constrained (section 16).
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool)
-    /// Called after a placeholder's files were fetched: `contentPath` is the content file's path in the package
-    /// as the store names it (the name it had where it was backed up), which the host sets as the row's
-    /// `filePath` if that differs. Nil when the manifest names no content file.
+    /// Called after a placeholder's files were fetched: `contentPath` is the name in the package that opens the
+    /// book, as the store has it (`StoreManifest.rowNames`: the name it had where it was backed up), which the host
+    /// sets as the row's `filePath` if that differs. Nil when the manifest names no content file.
     func syncDidFetch(bookID: UUID, contentPath: String?)
     /// The IDs of the voices this device has, or nil for all: a voice a device lacks isn't applied to a row.
     var availableVoiceIDs: Set<String>? { get }
@@ -235,6 +243,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps no removed books has none to put back.
     func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool { false }
+
+    /// A host that keeps no packages can't have lost one.
+    func returnLostPackages(of contents: [UUID: SyncContent], storeID: UUID, staging: URL, deletedInFinder: Bool) async {}
 
     /// A host that keeps the row's file name as it made it has nothing to do.
     func syncDidFetch(bookID: UUID, contentPath: String?) {}

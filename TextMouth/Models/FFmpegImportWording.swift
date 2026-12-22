@@ -214,27 +214,6 @@ enum FFmpegImportWording {
         InterfaceText.line("ffmpegImport.formChanged", "TextMouth can't convert “\(fileName)”: its sound changes rate or channels partway through, by more than it can follow.")
     }
 
-    /// Why the iPhone stopped a conversion because the app's memory grew
-    /// past what it keeps free (the FMT54 review's finding 4), by more than
-    /// `megabytes` MB since the conversion began, other conversions of the
-    /// import counted with it: the end of "Converting tones.wma was stopped
-    /// because the app's memory grew by more than 1700 MB while it ran."
-    /// A reason in English, as `WatchedProcess.KillReason.words` words every
-    /// reason: the debug log writes it too.
-    static func memoryGrew(megabytes: Int64) -> String {
-        "the app's memory grew by more than \(megabytes) MB while it ran" // l10n: no (a kill reason, in English like KillReason.words, which the debug log writes too)
-    }
-
-    /// Why the iPhone stopped a conversion it began with less than 1 GB of
-    /// memory free, `freeMegabytes` MB, half of which it keeps free (the
-    /// check of the FMT54 review's fixes, item 2): the end of "Converting
-    /// tones.wma was stopped because the iPhone had only 400 MB of memory free
-    /// when it began, and TextMouth keeps half of that free." English, like
-    /// `memoryGrew(megabytes:)`.
-    static func beganShortOfMemory(freeMegabytes: Int64) -> String {
-        "the iPhone had only \(freeMegabytes) MB of memory free when it began, and TextMouth keeps half of that free" // l10n: no (a kill reason, in English like KillReason.words, which the debug log writes too)
-    }
-
     /// Why a file was not imported one frame of whose sound holds more
     /// samples than TextMouth decodes at once (16,777,216 over its channels,
     /// almost three minutes of 48 kHz stereo in one piece), where a good file
@@ -284,13 +263,6 @@ enum FFmpegImportWording {
         return SentenceWording.joined([why, reinstallAdvice()])
     }
 
-    /// Why the converter was stopped when FFmpeg asked for more memory than
-    /// it may use at once, as the end of the sentence every stopped
-    /// conversion says (`ImportAudioConverter.Failure.killed`): "Converting
-    /// Lecture.wma was stopped because it needed more memory than it may use."
-    /// English, like every kill reason (`WatchedProcess.KillReason.words`).
-    static let neededTooMuchMemory = "it needed more memory than it may use" // l10n: no (a kill reason, in English like KillReason.words, which the debug log writes too)
-
     /// Why a converted file failed its check when its source said no length
     /// and the file lasts no time at all, as the end of the sentence every
     /// failed check says (`ImportAudioConverter.Failure.checkFailed`): "The
@@ -300,52 +272,56 @@ enum FFmpegImportWording {
         InterfaceText.line("ffmpegImport.convertedFileIsSilent", "it lasts no time")
     }
 
+    /// Why a converted file failed its check when it lasts `seconds` and its
+    /// source `duration`, as the end of the same sentence: "The audio
+    /// converted from Talk.webm failed its check: it lasts 3.5 seconds, not
+    /// 4.0."
+    static func convertedFileLasts(_ seconds: TimeInterval, not duration: TimeInterval) -> String {
+        let (lasts, expected) = (seconds.interfaceFormatted(fractionDigits: 1), duration.interfaceFormatted(fractionDigits: 1))
+        // Translators: The reason inside "The audio converted from <file> failed its check: <reason>.": the converted file is shorter or longer than the file it was made from. %1$@ is how long it lasts and %2$@ how long it should last, both numbers of seconds with one decimal, such as 3.5. Starts with a lowercase letter and has no full stop, which the sentence adds.
+        return InterfaceText.line("ffmpegImport.convertedFileLasts", "it lasts \(lasts) seconds, not \(expected)")
+    }
+
     /// What the iPhone's FFmpeg engine names its work by in its two sentences
     /// (FMT54, `InProcessEngineWording`), for a call abandoned past its time
     /// and for every one refused after it: "TextMouth stopped the audio
     /// conversion because it ran longer than 62 seconds, and won't try again
     /// until TextMouth is closed and opened again."
-    static let inAppWork = "the audio conversion" // l10n: no (inside InProcessEngineWording's English sentences until that area converts)
+    static var inAppWork: String {
+        // Translators: The work of the iPhone's audio converter, as the object of "TextMouth stopped": "TextMouth stopped the audio conversion because it ran longer than 62 seconds, and won't try again until TextMouth is closed and opened again."
+        InterfaceText.line("ffmpegImport.inAppWork", "the audio conversion")
+    }
 
     // MARK: - Sound the Decoder Refused
 
     /// What an import tells of `names`, the files whose sound the decoder
     /// refused in part (FU03), which the book keeps as silence so its length
     /// and chapters hold: "Part of “Lecture.wma” could not be decoded and is
-    /// kept as silence." Nil for no names.
-    static func partlyDecodedNotice(_ names: [String]) -> String? {
+    /// kept as silence." Of files whose refused sound left no silence, with
+    /// `keptAsSilence` false, it says only the first half (B165). Nil for no
+    /// names.
+    static func partlyDecodedNotice(_ names: [String], keptAsSilence: Bool = true) -> String? {
         guard !names.isEmpty else { return nil }
+        guard keptAsSilence else {
+            // Translators: Notice that part of the sound of one or more files could not be decoded, so the book lacks it. %@ is their names in curly quotes, listed as a sentence lists them, such as "“a.wma”" or "“a.wma”, “b.wma”, and 3 more".
+            return InterfaceText.line("ffmpegImport.partlyDecodedNotice.part", "Part of \(CountWording.quotedNames(names)) could not be decoded.")
+        }
         // One file is named alone; several are counted and listed, set off by commas.
         if names.count == 1 {
             // Translators: Notice that part of one file's sound could not be decoded and the book keeps it as silence. %@ is the file's name in curly quotes.
             return InterfaceText.line("ffmpegImport.partlyDecodedNotice.silence", "Part of \(leftOutFiles(names)) could not be decoded and is kept as silence.")
         }
         // Translators: Notice that part of several files' sound could not be decoded and the book keeps it as silence. %1$lld is the number of files and %2$@ their names in curly quotes, listed as a sentence lists them.
-        return InterfaceText.line("ffmpegImport.partlyDecodedNotice.files", "Part of \(number: names.count) files, \(leftOutList(names)), could not be decoded and is kept as silence.")
+        return InterfaceText.line("ffmpegImport.partlyDecodedNotice.files", "Part of \(number: names.count) files, \(CountWording.quotedNames(names)), could not be decoded and is kept as silence.")
     }
 
     // MARK: - Tracks Left Out of a Book
 
-    /// The most left-out files a notice names; "and 3 more" counts the rest.
-    static let leftOutNamedLimit = 5
-
-    /// `names` in curly quotes, at most `leftOutNamedLimit` of them, then
-    /// the count of the rest, listed as a sentence lists them: "“a.avi” and
-    /// “b.wmv”", "“1.wmv”, “2.wmv”, and 2 more".
-    private static func leftOutList(_ names: [String]) -> String {
-        let named = names.prefix(leftOutNamedLimit).map { "“\($0)”" }
-        let more = names.count > named.count
-            // Translators: Last item of a list of the files a book left out, counting the files not named. %lld is how many more there are.
-            ? [InterfaceText.line("common.countMore", "\(number: names.count - named.count) more")]
-            : []
-        return CountWording.list(named + more)
-    }
-
     /// `names`, files a book left out, as its notice names them: "“Trailer.avi”",
     /// or, for several, their count first, "2 files, “Trailer.avi” and
-    /// “Intro.wmv”", with at most `leftOutNamedLimit` named.
+    /// “Intro.wmv”", with a few of them named (`CountWording.quotedNames`).
     static func leftOutFiles(_ names: [String]) -> String {
-        let listed = leftOutList(names)
+        let listed = CountWording.quotedNames(names)
         guard names.count != 1 else { return listed }
         // Translators: The files a book left out, counted and named, inside a sentence: the count, a comma, then their names. %1$lld is the number of files and %2$@ their names in curly quotes, listed as a sentence lists them.
         return InterfaceText.line("ffmpegImport.leftOutFiles", "\(number: names.count) files, \(listed)")

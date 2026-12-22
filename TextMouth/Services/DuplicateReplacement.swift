@@ -19,7 +19,7 @@ import TextMouthParsers
 ///   (`PlaceRelocator`) where the two texts differ. An audiobook's places
 ///   count time in its recording (P08): where the two chapter lists differ,
 ///   they follow their tracks, or their times, to the new chapters
-///   (`movedAudioPlaces(_:from:to:at:)`);
+///   (`movedAudioPlaces(_:from:to:)`);
 /// - own settings (`Book.hasOwnSettings`): voice, speed, pitch, what happens
 ///   at its end, and the units of its skips;
 /// - metadata the user edited by hand (`Book.HandEdits`);
@@ -73,14 +73,9 @@ import TextMouthParsers
 enum DuplicateReplacement {
     /// The name of the button that answers a duplicate question by replacing
     /// the library's copy, as the question's sheet shows it. The sentences
-    /// below name it by this, so they agree with the button. It stays English
-    /// until the import area converts `ImportDecisionSheet`, whose literal it
-    /// copies.
-    static let replaceExistingName = "Replace Existing" // l10n: no (the button's English name in ImportDecisionSheet until the import area converts)
-
-    /// What a refusal asks the user to do once its cause is gone, as
-    /// `FeedBookUse`'s English sentences end with it.
-    static let retry = "choose \(replaceExistingName) again" // l10n: no (inside FeedBookUse's English sentences until the feeds area converts)
+    /// below name it by this, so they agree with the button in every
+    /// language.
+    static var replaceExistingName: String { ImportDecisionChoiceWording.replaceExisting.title }
 
     // MARK: Refusals
 
@@ -125,7 +120,11 @@ enum DuplicateReplacement {
             case .readingAgain(let sentence), .copyNotReadAgain(let sentence):
                 return sentence
             case .inUse(let use, let title):
-                return use.refusal(of: "“\(title)”", doing: "replacing it", retry: DuplicateReplacement.retry) // l10n: no (inside FeedBookUse's English sentences until the feeds area converts)
+                return use.refusal(
+                    of: RemovalText.quoted(title),
+                    doing: FeedBookUse.replacingIt,
+                    retry: FeedBookUse.chooseAgain(DuplicateReplacement.replaceExistingName)
+                )
             case .audioBeingEdited(let title):
                 // Translators: Why Replace Existing waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
                 return InterfaceText.line("refusal.sentence.audioBeingEdited", "The audio of “\(title)” is being edited. Close the audio editor or wait for it to save, then choose \(DuplicateReplacement.replaceExistingName) again.")
@@ -320,7 +319,7 @@ enum DuplicateReplacement {
 
     /// `existing`'s places as the new copy `copy` keeps them: for two text
     /// books, moved from the old copy's text to the new copy's by the words
-    /// they were saved by (`PlaceRelocator.relocate(_:from:to:movedAt:)`),
+    /// they were saved by (`PlaceRelocator.relocate(_:from:to:)`),
     /// which parses the old text only when some place does not stand in the
     /// new one; for two audiobooks, moved by time; otherwise, as they are.
     /// Nothing is said or shown; when any text place moved, the debug log
@@ -334,11 +333,11 @@ enum DuplicateReplacement {
     /// - With no old text to read (`oldText` throws: it is gone, or only in
     ///   the cloud), the places are found in the new text by their words
     ///   alone, as a reader's load finds them
-    ///   (`PlaceRelocator.relocate(_:within:movedAt:)`), and a place nothing
+    ///   (`PlaceRelocator.relocate(_:within:cells:)`), and a place nothing
     ///   finds stays as it was saved.
     /// - An audiobook's places count time in its recording (P08): they move
     ///   to the new copy's chapters when its chapter list differs from the
-    ///   old copy's (`movedAudioPlaces(_:from:to:at:)`), read from the two
+    ///   old copy's (`movedAudioPlaces(_:from:to:)`), read from the two
     ///   copies' indexes (`oldIndex`, `newIndex`), and stay as they were
     ///   saved when either index cannot be read.
     static func carriedPlaces(
@@ -347,23 +346,22 @@ enum DuplicateReplacement {
         oldText: () throws -> DocumentContent,
         newText: () -> DocumentContent?,
         oldIndex: () -> BookContentIndex? = { nil },
-        newIndex: () -> BookContentIndex? = { nil },
-        movedAt date: Date
+        newIndex: () -> BookContentIndex? = { nil }
     ) -> PlaceRelocator.Places {
         let saved = existing.relocatablePlaces
         guard areSameKind(existing, copy) else { return saved }
         if copy.format.isAudio {
             guard let old = oldIndex(), let new = newIndex() else { return saved }
-            return movedAudioPlaces(saved, from: old, to: new, at: date)
+            return movedAudioPlaces(saved, from: old, to: new)
         }
         guard existing.holdsPlacesToMove, let newText = newText() else {
             return saved
         }
         let outcome: PlaceRelocator.Outcome?
         do {
-            outcome = try PlaceRelocator.relocate(saved, from: oldText, to: newText, movedAt: date)
+            outcome = try PlaceRelocator.relocate(saved, from: oldText, to: newText)
         } catch {
-            outcome = PlaceRelocator.relocate(saved, within: newText, movedAt: date)
+            outcome = PlaceRelocator.relocate(saved, within: newText) { newText.sheetCells }
         }
         guard let outcome else { return saved }
         if outcome.counts.anythingMoved {
@@ -373,8 +371,8 @@ enum DuplicateReplacement {
     }
 
     /// An audiobook's `places`, saved on the old copy's chapters (`old`, its
-    /// index), moved to the new copy's (`new`), as of `date` (ST04 review,
-    /// finding 2). An audiobook's place is a chapter and the time into it,
+    /// index), moved to the new copy's (`new`) (ST04 review, finding 2). An
+    /// audiobook's place is a chapter and the time into it,
     /// and the reader holds an offset past its chapter's end at that end, so
     /// a place kept as it was on another chapter list would land wrong: a
     /// position three hours into a book read as one chapter, opened on the
@@ -396,14 +394,13 @@ enum DuplicateReplacement {
     static func movedAudioPlaces(
         _ places: PlaceRelocator.Places,
         from old: BookContentIndex,
-        to new: BookContentIndex,
-        at date: Date
+        to new: BookContentIndex
     ) -> PlaceRelocator.Places {
         guard chapterLayout(of: old) != chapterLayout(of: new) else { return places }
         let oldTracks = old.chapters.compactMap(\.audioFilePath)
         if playsOneTrackPerChapter(old), playsOneTrackPerChapter(new),
            Set(oldTracks).isSubset(of: Set(new.chapters.compactMap(\.audioFilePath))) {
-            return TrackPlaces.moved(places, from: old, to: new, at: date)
+            return TrackPlaces.moved(places, from: old, to: new)
         }
         let oldClock = PlaceClock.recording(of: old)
         let newClock = PlaceClock.recording(of: new)
@@ -419,7 +416,7 @@ enum DuplicateReplacement {
             if place.chapterIndex != position.chapterIndex || place.characterOffset != position.characterOffset {
                 position.chapterIndex = place.chapterIndex
                 position.characterOffset = place.characterOffset
-                position.lastUpdated = date
+                position.lastUpdated = position.dateOnceMoved
                 if position.globalCharacterOffset != nil {
                     position.globalCharacterOffset = new.chapterStartOffset(place.chapterIndex) + place.characterOffset
                 }
@@ -784,14 +781,13 @@ enum DuplicateReplacement {
                 // (`BookTextEditSessions.movedPlaces`): from a save no edit
                 // took, they are found in the new text by their words alone.
                 guard let oldTextBytes, oldTextIsWritten else { throw CocoaError(.fileReadCorruptFile) }
-                return try parsedText(oldTextBytes, at: oldTextURL, title: existing.title, author: existing.author)
+                return try parsedText(oldTextBytes, at: oldTextURL, of: existing)
             },
             newText: { newText(of: copy, carrying: existing) },
             // An index only in the cloud, or unreadable, moves no place: the
             // places then stay as they were saved.
             oldIndex: { try? old.read(old.package) { try BookInfo.load(from: old.package) }.contentIndex },
-            newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex },
-            movedAt: now
+            newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex }
         )
         // An edit that traveled is the old copy's text, which the new copy replaces on every device.
         if EditedTextTravel.holdsTravelingText(in: old.package) {
@@ -981,6 +977,11 @@ enum DuplicateReplacement {
         /// Nothing to choose: the new copy brought no transcript, the old copy
         /// has none, or either is not an audiobook. The old copy's
         /// transcript, if any, is kept when the audio is the same, as ever.
+        /// Nor is there when the new copy is made of a narrated EPUB (FMT46),
+        /// whose transcript is the book's own text, not a file beside it: it
+        /// takes the place of an old one from outside that the listener never
+        /// touched, as a corrected edition's must, and any other is kept when
+        /// the audio is the same.
         case asBefore
         /// The old copy's transcript is kept when the audio is the same, and
         /// the transcript the new copy brought is not used: recognition made
@@ -994,12 +995,13 @@ enum DuplicateReplacement {
     }
 
     /// What Replace Existing does with the transcripts of `existing`, the
-    /// library's copy, and `copy`, the new one (`TranscriptOutcome`): a look
-    /// at the new package, and a read of the old transcript's provenance
-    /// without its sentences, downloading nothing (`TranscriptStore.provenance`).
+    /// library's copy, and `copy`, the new one (`TranscriptOutcome`): a read
+    /// of each transcript's provenance without its sentences, downloading
+    /// nothing (`TranscriptStore.provenance`).
     static func transcriptOutcome(replacing existing: Book, with copy: Book) -> TranscriptOutcome {
         guard existing.format.isAudio, copy.format.isAudio,
-              TranscriptStore.hasTranscript(of: copy), TranscriptStore.hasTranscript(of: existing) else { return .asBefore }
+              TranscriptStore.hasTranscript(of: copy), TranscriptStore.hasTranscript(of: existing),
+              TranscriptStore.provenance(in: copy.tmbDirectory)?.source?.knownOrigin != .narration else { return .asBefore }
         guard let provenance = TranscriptStore.provenance(in: existing.tmbDirectory), provenance.isOfThisLayout,
               givesWayToABroughtTranscript(source: provenance.source, isTouched: provenance.isTouched) else {
             return .keepsExisting
@@ -1205,21 +1207,26 @@ enum DuplicateReplacement {
 
     /// The new copy's text, as a reader reads its content.md, with the title
     /// and author it will be listed under; nil for a copy without one, as an
-    /// audiobook, or whose content.md cannot be read.
+    /// audiobook, or whose content.md cannot be read. A spreadsheet that says
+    /// its columns' names where the old copy didn't, or the other way round,
+    /// brings the map that carries the places by their cells (FR58).
     private static func newText(of copy: Book, carrying existing: Book) -> DocumentContent? {
         guard !copy.format.isAudio else { return nil }
         let url = TextMouthPaths.contentMarkdownPath(in: copy.tmbDirectory)
         guard let bytes = try? Data(contentsOf: url) else { return nil }
         var listed = copy
         listed.keepHandEditedMetadata(of: existing)
-        return try? parsedText(bytes, at: url, title: listed.title, author: listed.author)
+        guard var text = try? parsedText(bytes, at: url, of: listed) else { return nil }
+        if existing.format.isSpreadsheet, existing.saysColumnNames != copy.saysColumnNames {
+            text.sheetCells = MarkdownCacheService.sheetCells(of: copy, in: text)
+        }
+        return text
     }
 
-    /// The content.md `bytes`, read from `url`, as a reader reads them for
-    /// the book titled `title` by `author`.
-    private static func parsedText(_ bytes: Data, at url: URL, title: String, author: String) throws -> DocumentContent {
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url)
-        return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: author)
+    /// The content.md `bytes`, read from `url`, as a reader reads them for `book`.
+    private static func parsedText(_ bytes: Data, at url: URL, of book: Book) throws -> DocumentContent {
+        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: url, tables: book.tableReading)
+        return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: book.author)
     }
 
     /// Writes `carried` into the new package at `package`: the copies kept
@@ -1518,7 +1525,7 @@ enum DuplicateReplacement {
             of: copy, as: choice, access: access, isOpenInReader: { _ in false }
         )
         switch reread {
-        case .refused(let sentence):
+        case .refused(let sentence, _):
             throw Refusal.copyNotReadAgain(sentence)
         case let .readAgain(update, _, keptCopy):
             for line in LibraryViewModel.rereadLogLines(title: copy.title, choice: choice, update: update, keptCopy: keptCopy) {

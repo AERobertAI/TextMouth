@@ -358,6 +358,63 @@ final class StoreRemovalTests: XCTestCase {
         XCTAssertTrue(StoreFetch.isMissingFiles(world.package))
     }
 
+    /// A transcript deleted here, whose deletion has yet to go up, stays deleted when the book's download is removed and
+    /// brought back, and then goes up. Marked away with the files a removal takes, it came back (B38).
+    func testATranscriptDeletedHereStaysDeletedThroughARemovalAndADownload() async throws {
+        let transcript = TextMouthPaths.transcriptFileName
+        let world = try makeWorld(content: ["book.txt": text, transcript: Data("{}".utf8), "bookInfo.json": Data("{\"title\":\"Mine\"}".utf8)])
+        try FileManager.default.removeItem(at: world.file(transcript))
+        _ = try await world.removal.removeDownload(of: world.package, bookID: bookID, mayDownload: true)
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.package), "the row says In Cloud")
+
+        world.letTheCopyArrive()
+        let fetch = StoreFetch(folder: world.folder, storeID: world.storeID, staging: world.staging)
+        try await fetch.fetch(package: world.package)
+        XCTAssertEqual(try Data(contentsOf: world.file("book.txt")), text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: world.file(transcript).path), "it came back")
+        XCTAssertTrue(StoreBackup.looksChanged(world.package, since: try XCTUnwrap(StoreFetch.pointer(in: world.package))))
+        let backup = StoreBackup(folder: world.folder, storeID: world.storeID, staging: world.staging)
+        let next = try backup.back(up: world.package, bookID: bookID)
+        XCTAssertEqual(next.manifest.files.map(\.path), ["book.txt", "bookInfo.json"])
+    }
+
+    /// A track deleted here is a change the copy lacks, so the download stays until the deletion has gone up, and then
+    /// the track stays deleted. With every track away, nothing would tell the deletion from a deleted download. The
+    /// track is the first, where the look for the book's files begins.
+    func testADownloadStaysUntilTheDeletionOfATrackHasGoneUp() async throws {
+        let gone = "audio/01.mp3", left = "audio/02.mp3"
+        let world = try makeWorld(content: [gone: Data("the first track".utf8), left: text])
+        try FileManager.default.removeItem(at: world.file(gone))
+        try await assertRefused(.changedHere(gone), in: world)
+
+        let backup = StoreBackup(folder: world.folder, storeID: world.storeID, staging: world.staging)
+        let next = try backup.back(up: world.package, bookID: bookID)
+        try backup.markUploaded(package: world.package, bookID: bookID, result: next)
+        _ = try await world.removal.removeDownload(of: world.package, bookID: bookID, mayDownload: true)
+        for name in next.uploadNames { world.drive.setNotDownloaded(name, false) }
+        let fetch = StoreFetch(folder: world.folder, storeID: world.storeID, staging: world.staging)
+        try await fetch.fetch(package: world.package)
+        XCTAssertEqual(try Data(contentsOf: world.file(left)), text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: world.file(gone).path), "it came back")
+    }
+
+    /// A book that isn't wholly here sends no version, so a track deleted from it can't go up and never keeps the rest
+    /// on the device: the removal takes them, and a download brings the book as the sync folder has it.
+    func testADeletedTrackOfABookPartlyHereDoesNotKeepTheRest() async throws {
+        let tracks = ["audio/01.mp3", "audio/02.mp3", "audio/03.mp3"]
+        let world = try makeWorld(content: Dictionary(uniqueKeysWithValues: tracks.map { ($0, Data($0.utf8)) }))
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.package))
+        for index in pointer.files.indices where pointer.files[index].path == tracks[2] { pointer.files[index].onThisDevice = false }
+        try StoreFetch.write(pointer, in: world.package)
+        for path in [tracks[0], tracks[2]] { try FileManager.default.removeItem(at: world.file(path)) }
+
+        _ = try await world.removal.removeDownload(of: world.package, bookID: bookID, mayDownload: true)
+        world.letTheCopyArrive()
+        let fetch = StoreFetch(folder: world.folder, storeID: world.storeID, staging: world.staging)
+        try await fetch.fetch(package: world.package)
+        for path in tracks { XCTAssertEqual(try? Data(contentsOf: world.file(path)), Data(path.utf8), path) }
+    }
+
     /// A book the backup still has queued, or whose upload is awaited, or that the registers do not hold, is not freed.
     func testTheBackupsStateForbidsFreeing() {
         let id = UUID()
@@ -458,6 +515,20 @@ final class StoreRemovalTests: XCTestCase {
             try edited.write(to: world.file("book.txt"))
             try await assertRefused(.changedHere("book.txt"), in: world)
         }
+    }
+
+    /// A file that a power cut filled with zeros can have the size and date it should, so no backup looks at it (B174).
+    /// It is no change either: Remove Download takes it, and the next download brings the book back.
+    func testAFileOfOnlyZerosIsRemovedAndDownloadedAgain() async throws {
+        let world = try makeWorld(), file = world.file("book.txt")
+        let date = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
+        try Data(count: text.count).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        _ = try await world.removal.removeDownload(of: world.package, bookID: bookID, mayDownload: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        for blob in world.backup.manifest.files.map(\.blob) + [world.backup.manifestName] { world.drive.setNotDownloaded(blob, false) }
+        try await StoreFetch(folder: world.folder, storeID: world.storeID, staging: world.staging).fetch(package: world.package)
+        XCTAssertEqual(try Data(contentsOf: file), text)
     }
 
     /// A symbolic link in the package is never followed: the book stays.

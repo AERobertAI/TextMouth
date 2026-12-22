@@ -12,6 +12,7 @@ Autoplay requests: Continue to Next Book.
   The store keeps at most one request per book, keyed by the book, claimed at most once (consume(for:)).
   A request is thrown away once older than ReaderRequestStore.lifetime, 30 seconds, unless its book's reader holds its requests (hold(for:) and release(for:)).
   Each is told as it is made (requestsMade), and dropped by discard(for:).
+  A sleep timer set during a load asks for its own book ([its section](timers-and-statistics.md#a-timer-set-before-its-book-can-play)).
   ReaderAutoplayRequests and ReadingListOpenRequests are the store's two kinds, each with its shared store and its request(…) in a constrained extension.
 - Who may write it: a reader whose book ends with Continue to Next Book, or with a feed's or folder's choice to play the book below or above (EndOfBookRule, below), asks LibraryViewModel.succession(after:going:skippingFinished:) what follows.
   It goes the rule's way and acts on the answer (goOnPastThisBook, below).
@@ -266,8 +267,7 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
   - The Mac's sheet hands a chosen result to goToSearchResult(chapterIndex:characterOffset:inTranscript:) (ReaderView.swift, searchSheet), which chooses between navigateToTranscriptSearchResult for a transcript and navigateToSearchResult for any other book.
     It is the one place that decides, so the phone's sheet moves the same way.
   - BookSearchWording (Search/BookSearchWording.swift) now holds the sentences of the Mac's search that the phone shares, with their values unchanged: the search field's label and hints, the regular-expression switch's label and hint, the results label, and Back to Book's hint.
-  - noTextToSearch(bookTitle:canTranscribe:hasTranscript:withheld:offersTranscription:) and announceNoTextToSearch(hasTranscript:offersTranscription:) take offersTranscription, true by default.
-    The Mac passes nothing and says what it said.
-    With false, no sentence names Transcribe Audio or tells the listener to transcribe again: "TITLE has no transcript to search." and the stale transcript's reason alone.
+  - noTextToSearch(bookTitle:canTranscribe:hasTranscript:withheld:isPhone:) and announceNoTextToSearch(hasTranscript:isPhone:) name Transcribe Audio on both apps, which is in Book Actions on the iPhone (DR27).
+    A book outside a package of its own can't be transcribed, so nothing is named: "TITLE has no transcript to search."
   - BookSearchModel takes a debounceInterval, init(corpus:debounceInterval:announce:).
     Its default, BookSearchModel.debounceInterval, is the Mac's 250 milliseconds, and the Mac's one call (BookSearchView) passes none.

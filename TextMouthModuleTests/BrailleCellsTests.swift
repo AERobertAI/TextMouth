@@ -72,6 +72,27 @@ final class BrailleCellsTests: XCTestCase {
         XCTAssertEqual(BrailleCells.spaced("⠠⠮\u{2800}⠃⠕⠽"), "⠠⠮ ⠃⠕⠽")
     }
 
+    // MARK: - A Word's Hyphen
+
+    /// A word's hyphen is ⠤ after a letter, a digit, a contraction, or a
+    /// mark (DR07). ⠤ alone or after a blank cell is none, nor is the second
+    /// one of a dash, nor the last cell of Unified English Braille's dash
+    /// (⠠⠤), low line (⠨⠤), and minus sign (⠐⠤).
+    func testAWordsHyphenIsToldFromADashAndAnOtherSign() {
+        /// Whether the braille ASCII `ascii` ends in a word's hyphen.
+        func endsInWordHyphen(_ ascii: String) -> Bool {
+            BrailleCells.endsInWordHyphen(ascii.utf8.compactMap { byte in
+                BrailleCells.cell(forASCII: byte).map { UInt8(truncatingIfNeeded: $0.value) }
+            })
+        }
+        for ascii in ["LIEU-", "A-", "#AIFJ-", "#D1EJJ1-", "YODEL+-", "WELL-", "9-", "X4-"] {
+            XCTAssertTrue(endsInWordHyphen(ascii), ascii)
+        }
+        for ascii in ["", "-", "A -", "A", "A--", "A----", "A,-", "A.-", "#C\"-", "A- ", "LIEU-T"] {
+            XCTAssertFalse(endsInWordHyphen(ascii), ascii)
+        }
+    }
+
     // MARK: - The Samples
 
     /// The BRF sample, converted line by line, is the PEF sample row by

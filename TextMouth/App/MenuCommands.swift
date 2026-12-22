@@ -184,6 +184,33 @@ extension FocusedValues {
     }
 }
 
+// MARK: - A Window's Menu
+
+/// A menu of the menu bar whose commands act on the window in front, a
+/// Library window or a reader (`MenuVisibilityManager`). While an Open or
+/// Save panel or an alert has the keyboard, every item is dimmed, and so has
+/// no key: nothing acts on the window behind it (B170).
+struct WindowMenu<Items: View>: Commands {
+    /// The window in front, observed so the items follow it.
+    @ObservedObject private var front = FrontWindowKind.shared
+    /// The menu's title.
+    private let title: String
+    /// Makes the menu's items.
+    private let items: () -> Items
+
+    /// The menu named `title`, of `items`.
+    init(_ title: String, @ViewBuilder items: @escaping () -> Items) {
+        self.title = title
+        self.items = items
+    }
+
+    var body: some Commands {
+        CommandMenu(title) {
+            items().disabled(front.kind == .panelOrAlert)
+        }
+    }
+}
+
 // MARK: - Menu Commands
 
 /// The File menu's commands beside New Window (Command-N): Open Book…, New
@@ -275,11 +302,12 @@ struct PlaybackCommands: Commands {
     /// The interface language, observed so the menu bar's titles are read again after a switch (FR39).
     @ObservedObject private var language = InterfaceLanguage.observer
     @FocusedValue(\.canReleaseMediaControls) var canReleaseMediaControls
-    /// The shortcuts, observed so Copy Reading Position's and Search in
-    /// Book's key equivalents follow a change at once (FR12's branch D).
+    /// The shortcuts, observed so each item's key follows a change at once
+    /// (FR12's branch D, FR22).
     @ObservedObject var shortcuts: KeyboardShortcutManager
-    /// The window in front, observed so those items act only where their
-    /// commands work (FR12's branch E).
+    /// The window in front, observed so Copy Reading Position and Search in
+    /// Book act only where they work (FR12's branch E), and every other item
+    /// shows its key only while this menu does.
     @ObservedObject private var front = FrontWindowKind.shared
 
     /// The Playback menu, its keys in force those of `shortcuts`.
@@ -288,62 +316,40 @@ struct PlaybackCommands: Commands {
     }
 
     var body: some Commands {
-        CommandMenu(MenuWording.playback) {
-            Button(ShortcutAction.togglePlayback.title) {
-                NotificationCenter.default.post(name: .togglePlayback, object: nil)
-            }
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
+        WindowMenu(MenuWording.playback) {
+            ShortcutMenuItem(.togglePlayback, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.skipForward.title) {
-                NotificationCenter.default.post(name: .skipForward, object: nil)
-            }
+            ShortcutMenuItem(.skipForward, keys: keys)
 
-            Button(ShortcutAction.skipBackward.title) {
-                NotificationCenter.default.post(name: .skipBackward, object: nil)
-            }
+            ShortcutMenuItem(.skipBackward, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.cycleForwardNavigationUnit.title) {
-                NotificationCenter.default.post(name: .cycleForwardNavigationUnit, object: nil)
-            }
-            // Customizable shortcuts are handled by KeyboardShortcutManager.
-            // A SwiftUI keyboardShortcut here would post an untargeted duplicate.
+            ShortcutMenuItem(.cycleForwardNavigationUnit, keys: keys)
 
-            Button(ShortcutAction.cycleBackwardNavigationUnit.title) {
-                NotificationCenter.default.post(name: .cycleBackwardNavigationUnit, object: nil)
-            }
+            ShortcutMenuItem(.cycleBackwardNavigationUnit, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.increaseSpeed.title) {
-                NotificationCenter.default.post(name: .increaseSpeed, object: nil)
-            }
+            ShortcutMenuItem(.increaseSpeed, keys: keys)
 
-            Button(ShortcutAction.decreaseSpeed.title) {
-                NotificationCenter.default.post(name: .decreaseSpeed, object: nil)
-            }
+            ShortcutMenuItem(.decreaseSpeed, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.whereAmI.title) {
-                NotificationCenter.default.post(name: .whereAmI, object: nil)
-            }
+            ShortcutMenuItem(.whereAmI, keys: keys)
 
-            // The full announcement (FR12, question 8). Its key, W twice
-            // unless changed, is handled by KeyboardShortcutManager for
-            // window targeting, and no menu can show a double press.
-            Button(ShortcutAction.whereAmIFull.title) {
-                NotificationCenter.default.post(name: .whereAmIFull, object: nil)
-            }
+            // The full announcement (FR12, question 8), W twice unless
+            // changed.
+            ShortcutMenuItem(.whereAmIFull, keys: keys)
 
             if canReleaseMediaControls == true {
                 Divider()
 
-                Button(ShortcutAction.releaseMediaControls.title) {
-                    NotificationCenter.default.post(name: .releaseMediaControls, object: nil)
-                }
+                ShortcutMenuItem(.releaseMediaControls, keys: keys)
             }
 
             Divider()
@@ -373,6 +379,9 @@ struct ViewCommands: Commands {
     @ObservedObject private var settings: SettingsViewModel
     /// Whether the key reader shows a text book.
     @FocusedValue(\.readerShowsBookText) var readerShowsBookText
+    /// The window in front, observed so the menu is dimmed while a panel or
+    /// an alert over the reader has the keyboard (B170).
+    @ObservedObject private var front = FrontWindowKind.shared
 
     /// The View menu's commands, for the choice `settings` keeps.
     init(settings: SettingsViewModel) {
@@ -386,7 +395,7 @@ struct ViewCommands: Commands {
                     Text(BookContentWording.menuTitle(for: mode)).tag(mode)
                 }
             }
-            .disabled(readerShowsBookText != true)
+            .disabled(readerShowsBookText != true || front.kind == .panelOrAlert)
         }
     }
 
@@ -417,96 +426,73 @@ struct NavigationCommands: Commands {
     /// Whether the key window is a reader, so Next in Folder and Previous in
     /// Folder are offered in a reader window alone.
     @FocusedValue(\.isReaderWindow) var isReaderWindow
+    /// The shortcuts, observed so each item's key follows a change at once
+    /// (FR22).
+    @ObservedObject var shortcuts: KeyboardShortcutManager
+    /// The window in front, observed so the items show their keys only while
+    /// this menu shows.
+    @ObservedObject private var front = FrontWindowKind.shared
+
+    /// The Navigate menu, its keys in force those of `shortcuts`.
+    init(shortcuts: KeyboardShortcutManager) {
+        _shortcuts = ObservedObject(wrappedValue: shortcuts)
+    }
 
     var body: some Commands {
-        CommandMenu(MenuWording.navigate) {
-            Button(ShortcutAction.goToLibrary.title) {
-                NotificationCenter.default.post(name: .goToLibrary, object: nil)
-            }
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
+        WindowMenu(MenuWording.navigate) {
+            ShortcutMenuItem(.goToLibrary, keys: keys)
 
-            Button(ShortcutAction.goBack.title) {
-                NotificationCenter.default.post(name: .goBack, object: nil)
-            }
+            ShortcutMenuItem(.goBack, keys: keys)
 
-            Button(ShortcutAction.goForward.title) {
-                NotificationCenter.default.post(name: .goForward, object: nil)
-            }
+            ShortcutMenuItem(.goForward, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.nextHeading.title) {
-                NotificationCenter.default.post(name: .nextHeading, object: nil)
-            }
+            ShortcutMenuItem(.nextHeading, keys: keys)
 
-            Button(ShortcutAction.previousHeading.title) {
-                NotificationCenter.default.post(name: .previousHeading, object: nil)
-            }
+            ShortcutMenuItem(.previousHeading, keys: keys)
 
             // Go to Page… (PG03): available while the key reader's book has
-            // more than one page. Its key is the manager's, as the headings'
-            // are, and in any other book it says why it opens nothing. Moving
-            // from page to page is the Page navigation unit's (PG02).
-            Button(ShortcutAction.goToPage.title) {
-                NotificationCenter.default.post(name: .goToPage, object: nil)
-            }
-            .disabled(readerHasPages != true)
+            // more than one page. Its key works in any other book too, where
+            // it says why it opens nothing. Moving from page to page is the
+            // Page navigation unit's (PG02).
+            ShortcutMenuItem(.goToPage, keys: keys)
+                .disabled(readerHasPages != true)
 
             // Go to Spoken Passage (FR78): in a reader showing formatted
             // text it moves focus to the paragraph being spoken, and in any
-            // other it says where it works. It has no key until the user
-            // gives it one, which the manager handles.
-            Button(ShortcutAction.goToSpokenPassage.title) {
-                NotificationCenter.default.post(name: .goToSpokenPassage, object: nil)
-            }
-            .disabled(isReaderWindow != true)
+            // other it says where it works.
+            ShortcutMenuItem(.goToSpokenPassage, keys: keys)
+                .disabled(isReaderWindow != true)
 
             Divider()
 
             // The book below or above this one in the reading list (FR09),
             // available while the key reader reads its book from the list.
-            // They have no keys until the user gives them some, which
-            // KeyboardShortcutManager handles for window targeting.
-            Button(ShortcutAction.nextInReadingList.title) {
-                NotificationCenter.default.post(name: .nextInReadingList, object: nil)
-            }
-            .disabled(readsFromReadingList != true)
+            ShortcutMenuItem(.nextInReadingList, keys: keys)
+                .disabled(readsFromReadingList != true)
 
-            Button(ShortcutAction.previousInReadingList.title) {
-                NotificationCenter.default.post(name: .previousInReadingList, object: nil)
-            }
-            .disabled(readsFromReadingList != true)
+            ShortcutMenuItem(.previousInReadingList, keys: keys)
+                .disabled(readsFromReadingList != true)
 
             // The item below or above this book in its folder or feed
-            // (0.2.5), available in a reader window. They have no keys until
-            // the user gives them some, as the reading list's commands.
-            Button(ShortcutAction.nextInFolder.title) {
-                NotificationCenter.default.post(name: .nextInFolder, object: nil)
-            }
-            .disabled(isReaderWindow != true)
+            // (0.2.5), available in a reader window.
+            ShortcutMenuItem(.nextInFolder, keys: keys)
+                .disabled(isReaderWindow != true)
 
-            Button(ShortcutAction.previousInFolder.title) {
-                NotificationCenter.default.post(name: .previousInFolder, object: nil)
-            }
-            .disabled(isReaderWindow != true)
+            ShortcutMenuItem(.previousInFolder, keys: keys)
+                .disabled(isReaderWindow != true)
 
             Divider()
 
-            Button(ShortcutAction.showHeadingList.title) {
-                NotificationCenter.default.post(name: .showHeadingList, object: nil)
-            }
+            ShortcutMenuItem(.showHeadingList, keys: keys)
 
-            Button(ShortcutAction.showSleepTimer.title) {
-                NotificationCenter.default.post(name: .showSleepTimer, object: nil)
-            }
+            ShortcutMenuItem(.showSleepTimer, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.showBookInfo.title) {
-                NotificationCenter.default.post(name: .showBookInfo, object: nil)
-            }
-            // Cmd+I is handled by KeyboardShortcutManager which includes window focus
-            // info in the notification. Adding .keyboardShortcut here would cause
-            // a second notification without focus info, opening dialogs in every window.
+            ShortcutMenuItem(.showBookInfo, keys: keys)
         }
     }
 }
@@ -523,11 +509,12 @@ struct LibraryCommands: Commands {
     /// The names of the views the key Library window offers, which the Go
     /// to View submenu lists; nil while no Library window is in front.
     @FocusedValue(\.libraryOfferedViewNames) private var offeredViewNames
-    /// The shortcuts, observed so Import Folder's and Add Feed's key
-    /// equivalents follow a change at once (FR12's branch D).
+    /// The shortcuts, observed so each item's key follows a change at once
+    /// (FR12's branch D, FR22).
     @ObservedObject var shortcuts: KeyboardShortcutManager
-    /// The window in front, observed so those items act only where their
-    /// commands work (FR12's branch E).
+    /// The window in front, observed so Import Folder, Add Feed, and Sync
+    /// Now act only where they work (FR12's branch E), and every other item
+    /// shows its key only while this menu does.
     @ObservedObject private var front = FrontWindowKind.shared
     /// Whether sync is on, observed so Sync Now is in the menu only then (FR43, R1).
     @ObservedObject private var sync = SyncCenter.shared
@@ -545,7 +532,8 @@ struct LibraryCommands: Commands {
     }
 
     var body: some Commands {
-        CommandMenu(MenuWording.library) {
+        let keys = shortcuts.menuKeys(in: .library, front: front.kind)
+        WindowMenu(MenuWording.library) {
             // Chooses DAISY books kept as loose files by their folders, in a
             // folder-only panel the Library window presents (TODO I02). The
             // Open Book… panel stays file-only, so Return on a folder there
@@ -556,27 +544,21 @@ struct LibraryCommands: Commands {
             .menuCommandKey(.importDAISYFolder, shortcuts: shortcuts, frontKind: front.kind)
 
             // VoiceOver speaks how the imports under way have got (FR10).
-            // It has no key until the user gives it one in Settings, which
-            // KeyboardShortcutManager then handles from any window.
-            Button(ShortcutAction.speakImportProgress.title) {
-                NotificationCenter.default.post(name: .speakImportProgress, object: nil)
-            }
+            ShortcutMenuItem(.speakImportProgress, keys: keys)
 
             // VoiceOver speaks how the feed downloads under way have got,
             // as the Library window's feed downloads section says it, or that
             // none is under way, with those waiting for a network or for room
-            // (FR10's feed half). No key until the user gives it one, as
-            // above.
-            Button(ShortcutAction.speakDownloadProgress.title) {
-                NotificationCenter.default.post(name: .speakDownloadProgress, object: nil)
-            }
+            // (FR10's feed half).
+            ShortcutMenuItem(.speakDownloadProgress, keys: keys)
 
-            // Records from a microphone into a new audiobook (FR04); File >
-            // New Recording… carries the shortcut. Named by its action, as
-            // the File menu's item is.
+            // Records from a microphone into a new audiobook (FR04). Named
+            // by its action, as File > New Recording… is, whose item answers
+            // the key, so this one says it in words.
             Button(ShortcutAction.newRecording.title) {
                 RecordingWindowController.shared.show()
             }
+            .menuKey(.newRecording, in: keys)
 
             Divider()
 
@@ -589,12 +571,8 @@ struct LibraryCommands: Commands {
             .menuCommandKey(.addFeed, shortcuts: shortcuts, frontKind: front.kind)
 
             // Adds a book or a web page from its web address (FR67): the
-            // key Library window opens the Add from URL sheet. It has no
-            // key until the user gives it one in Settings, which
-            // KeyboardShortcutManager then handles.
-            Button(ShortcutAction.addFromURL.title) {
-                NotificationCenter.default.post(name: .addFromURL, object: nil)
-            }
+            // key Library window opens the Add from URL sheet.
+            ShortcutMenuItem(.addFromURL, keys: keys)
 
             // Checks every feed now; the key Library window says what came.
             Button(FeedWording.refreshAllCommand) {
@@ -617,39 +595,23 @@ struct LibraryCommands: Commands {
 
             // Speaks the selected book's, folder's, or feed's information
             // with the app's own voice, as Where Am I? speaks a position
-            // in a reader. Its key, Shift-Command-I, is handled by
-            // KeyboardShortcutManager for window targeting; Book Info
-            // (Command-I) is the Navigate menu's, and from a feed's row it
-            // opens Feed Info.
-            Button(ShortcutAction.speakInfo.title) {
-                NotificationCenter.default.post(name: .speakInfo, object: nil)
-            }
+            // in a reader. Book Info (Command-I) is the Navigate menu's, and
+            // from a feed's row it opens Feed Info.
+            ShortcutMenuItem(.speakInfo, keys: keys)
 
             // The selected row's full summary (FR12, question 8),
-            // Shift-Command-I twice unless changed, likewise handled by
-            // KeyboardShortcutManager.
-            Button(ShortcutAction.speakFullInfo.title) {
-                NotificationCenter.default.post(name: .speakFullInfo, object: nil)
-            }
+            // Shift-Command-I twice unless changed.
+            ShortcutMenuItem(.speakFullInfo, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.toggleEditMode.title) {
-                NotificationCenter.default.post(name: .toggleEditMode, object: nil)
-            }
-            // Cmd+E handled by KeyboardShortcutManager for window targeting
+            ShortcutMenuItem(.toggleEditMode, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.newFolder.title) {
-                NotificationCenter.default.post(name: .newFolder, object: nil)
-            }
-            // Cmd+Shift+N handled by KeyboardShortcutManager for window targeting
+            ShortcutMenuItem(.newFolder, keys: keys)
 
-            Button(MenuWording.moveToFolder) {
-                NotificationCenter.default.post(name: .moveToFolder, object: nil)
-            }
-            // Cmd+Shift+M handled by KeyboardShortcutManager for window targeting
+            ShortcutMenuItem(.moveToFolder, titled: MenuWording.moveToFolder, keys: keys)
 
             // Syncs the library with the iPhone now, and says what came of
             // it (FR43). Not in the menu until a sync folder is set up.
@@ -665,46 +627,31 @@ struct LibraryCommands: Commands {
             // Only a Library window takes these two, and says what it did or
             // why it could not, so they are dimmed in any other window,
             // where nothing would answer.
-            Button(ShortcutAction.moveBookUp.title) {
-                NotificationCenter.default.post(name: .moveBookUp, object: nil)
-            }
-            .disabled(!libraryWindowCanTakeCommands)
-            // Cmd+Shift+Up handled by KeyboardShortcutManager
+            ShortcutMenuItem(.moveBookUp, keys: keys)
+                .disabled(!libraryWindowCanTakeCommands)
 
-            Button(ShortcutAction.moveBookDown.title) {
-                NotificationCenter.default.post(name: .moveBookDown, object: nil)
-            }
-            .disabled(!libraryWindowCanTakeCommands)
-            // Cmd+Shift+Down handled by KeyboardShortcutManager
+            ShortcutMenuItem(.moveBookDown, keys: keys)
+                .disabled(!libraryWindowCanTakeCommands)
 
             Divider()
 
             // Adds the selected books to the end of the reading list, or
             // takes them off it (FR09): the key Library window acts on its
-            // selection and says what it did, or why nothing changed. They
-            // have no keys until the user gives them some in Settings,
-            // which KeyboardShortcutManager handles for window targeting.
-            Button(ShortcutAction.addToReadingList.title) {
-                NotificationCenter.default.post(name: .addToReadingList, object: nil)
-            }
+            // selection and says what it did, or why nothing changed.
+            ShortcutMenuItem(.addToReadingList, keys: keys)
 
-            Button(ShortcutAction.removeFromReadingList.title) {
-                NotificationCenter.default.post(name: .removeFromReadingList, object: nil)
-            }
+            ShortcutMenuItem(.removeFromReadingList, keys: keys)
 
             // Opens the settings of the folder the Library window shows
-            // (FR19), the toolbar button's command; it has no key until the
-            // user gives it one in Settings.
-            Button(ShortcutAction.folderOrFeedSettings.title) {
-                NotificationCenter.default.post(name: .showFolderOrFeedSettings, object: nil)
-            }
+            // (FR19), the toolbar button's command.
+            ShortcutMenuItem(.folderOrFeedSettings, keys: keys)
 
             // Shows one of the views the key Library window offers (design
             // section 6), each item titled by its view's name, the first
             // nine with Go to View 1 to Go to View 9's keys; while no
             // Library window is in front, one dimmed item says so.
             Menu(LibraryViewPickerWording.goToViewMenuTitle) {
-                goToViewItems
+                goToViewItems(keys: keys)
             }
 
             Divider()
@@ -745,26 +692,24 @@ struct LibraryCommands: Commands {
             // off it deletes at once, so it says "Move to Trash" or
             // "Delete Permanently"; with feed items alone selected, it is
             // their Delete Download, and says so (REV11 F2).
-            Button(LibraryRemoveCommandWording.menuBarTitle(preferences: removal.preferences, selection: removalSelection)) {
-                NotificationCenter.default.post(name: .removeFromLibrary, object: nil)
-            }
-            // Cmd+Delete handled by KeyboardShortcutManager for window targeting
+            let removeTitle = LibraryRemoveCommandWording.menuBarTitle(preferences: removal.preferences, selection: removalSelection)
+            ShortcutMenuItem(.removeFromLibrary, titled: removeTitle, keys: keys)
         }
     }
 
     /// The Go to View submenu's items (design section 6): one for each view
     /// the key Library window offers, titled by its name, asking the window
     /// for the view by its number (`ShortcutAction.goToViewUserInfo(number:)`),
-    /// the first nine showing Go to View 1 to Go to View 9's keys; or, while
-    /// no Library window is in front, one dimmed item saying so.
+    /// the first nine showing Go to View 1 to Go to View 9's keys of `keys`;
+    /// or, while no Library window is in front, one dimmed item saying so.
     @ViewBuilder
-    private var goToViewItems: some View {
+    private func goToViewItems(keys: ShortcutKeys) -> some View {
         if let names = offeredViewNames {
             ForEach(Array(names.enumerated()), id: \.offset) { index, viewName in
                 Button(viewName) {
                     NotificationCenter.default.post(name: .goToLibraryView, object: nil, userInfo: ShortcutAction.goToViewUserInfo(number: index + 1))
                 }
-                .goToViewKey(number: index + 1, shortcuts: shortcuts, frontKind: front.kind)
+                .menuKey(ShortcutAction.goToView(number: index + 1), in: keys)
             }
         } else {
             Button(LibraryViewPickerWording.noLibraryWindow) {
@@ -781,25 +726,30 @@ struct LibraryCommands: Commands {
 struct BookmarkCommands: Commands {
     /// The interface language, observed so the menu bar's titles are read again after a switch (FR39).
     @ObservedObject private var language = InterfaceLanguage.observer
-    var body: some Commands {
-        CommandMenu(MenuWording.bookmarks) {
-            Button(ShortcutAction.addBookmark.title) {
-                NotificationCenter.default.post(name: .addBookmark, object: nil)
-            }
+    /// The shortcuts, observed so each item's key follows a change at once
+    /// (FR22).
+    @ObservedObject var shortcuts: KeyboardShortcutManager
+    /// The window in front, observed so the items show their keys only while
+    /// this menu shows.
+    @ObservedObject private var front = FrontWindowKind.shared
 
-            Button(ShortcutAction.showBookmarkList.title) {
-                NotificationCenter.default.post(name: .showBookmarkList, object: nil)
-            }
+    /// The Bookmarks menu, its keys in force those of `shortcuts`.
+    init(shortcuts: KeyboardShortcutManager) {
+        _shortcuts = ObservedObject(wrappedValue: shortcuts)
+    }
+
+    var body: some Commands {
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
+        WindowMenu(MenuWording.bookmarks) {
+            ShortcutMenuItem(.addBookmark, keys: keys)
+
+            ShortcutMenuItem(.showBookmarkList, keys: keys)
 
             Divider()
 
-            Button(ShortcutAction.nextBookmark.title) {
-                NotificationCenter.default.post(name: .nextBookmark, object: nil)
-            }
+            ShortcutMenuItem(.nextBookmark, keys: keys)
 
-            Button(ShortcutAction.previousBookmark.title) {
-                NotificationCenter.default.post(name: .previousBookmark, object: nil)
-            }
+            ShortcutMenuItem(.previousBookmark, keys: keys)
         }
     }
 }
@@ -897,7 +847,7 @@ extension FocusedValues {
 /// decides for itself through `WindowCommandRouting`. The reader's Book
 /// menu opens its book's text in the user's own editor, and transcribes an
 /// audiobook's audio (Retranscribe Audio… once it has a transcript),
-/// attaches a WebVTT or SubRip file as its transcript instead (Attach
+/// attaches a transcript file instead (Attach
 /// Transcript…, FMT23), cleans up its transcript, or deletes it, and Edit
 /// Audio… opens an audiobook in the audio editor (FR04);
 /// MenuVisibilityManager shows it only while a reader is in front. Edit
@@ -923,17 +873,30 @@ struct BookCommands: Commands {
     @FocusedValue(\.canMoveBookToLibrary) var canMoveBookToLibrary
     @FocusedValue(\.canDescribeBookPictures) var canDescribeBookPictures
     @FocusedValue(\.canReloadBookFromWeb) var canReloadBookFromWeb
+    /// The shortcuts, observed so an item's key follows a change at once
+    /// (FR22).
+    @ObservedObject var shortcuts: KeyboardShortcutManager
+    /// The window in front, observed so the Book menu's items show their
+    /// keys only while the menu shows.
+    @ObservedObject private var front = FrontWindowKind.shared
+
+    /// Export… and the Book menu, its keys in force those of `shortcuts`.
+    init(shortcuts: KeyboardShortcutManager) {
+        _shortcuts = ObservedObject(wrappedValue: shortcuts)
+    }
 
     var body: some Commands {
+        let keys = shortcuts.menuKeys(in: .reader, front: front.kind)
         CommandGroup(after: .importExport) {
             Button(BookExportWording.commandTitle) {
                 // The window in front exports, or VoiceOver hears why
                 // nothing can be exported, as when only Settings is open.
                 ExportCommandRouting.exportFromWindowInFront()
             }
+            .disabled(front.kind == .panelOrAlert)
         }
 
-        CommandMenu(MenuWording.book) {
+        WindowMenu(MenuWording.book) {
             Button(BookTextEditWording.editTitle) {
                 NotificationCenter.default.post(name: .editBookText, object: nil)
             }
@@ -966,7 +929,7 @@ struct BookCommands: Commands {
             }
             .disabled(canTranscribeBookAudio != true)
 
-            // A WebVTT or SubRip file as the audiobook's transcript, in
+            // A file as the audiobook's transcript, in
             // place of transcribing it (FMT23); dimmed while one is being
             // attached to the book.
             Button(TranscriptionWording.attachCommandTitle) {
@@ -1005,24 +968,16 @@ struct BookCommands: Commands {
             Divider()
 
             // An episode or article out of its feed into a folder of the
-            // library, as a book of its own (FR11, branch D). It has no key
-            // until the user gives it one in Settings, which
-            // KeyboardShortcutManager handles for window targeting.
-            Button(ShortcutAction.moveToLibrary.title) {
-                NotificationCenter.default.post(name: .moveToLibrary, object: nil)
-            }
-            .disabled(canMoveBookToLibrary != true)
+            // library, as a book of its own (FR11, branch D).
+            ShortcutMenuItem(.moveToLibrary, keys: keys)
+                .disabled(canMoveBookToLibrary != true)
 
             Divider()
 
             // A book added from a web address, reloaded from it (FR69): the
             // key reader's book, or the key Library window's selected book.
-            // It has no key until the user gives it one in Settings, which
-            // KeyboardShortcutManager handles for window targeting.
-            Button(ShortcutAction.reloadFromWeb.title) {
-                NotificationCenter.default.post(name: .reloadFromWeb, object: nil)
-            }
-            .disabled(canReloadBookFromWeb != true)
+            ShortcutMenuItem(.reloadFromWeb, keys: keys)
+                .disabled(canReloadBookFromWeb != true)
         }
     }
 }
@@ -1071,18 +1026,6 @@ extension View {
         return keyboardShortcut(acts ? shortcuts.keyboardShortcut(for: action) : nil)
             .disabled(!acts)
     }
-
-    /// The Go to View submenu's item for the `number`th view (design
-    /// section 6 of LIBRARY-VIEWS-RESEARCH-2026-10-30.md): it shows the key
-    /// of the action going to that view, Go to View 1 to Go to View 9, as
-    /// `shortcuts` has it in force (`menuShownKey(for:frontKind:)`), so
-    /// VoiceOver says the key beside the view's name; an item past the ninth
-    /// shows none. The shortcut manager takes these keys itself, for the
-    /// window they are pressed in, and meets a key before the menus do, so
-    /// the item never acts on its key a second time: only choosing it acts.
-    func goToViewKey(number: Int, shortcuts: KeyboardShortcutManager, frontKind: ShortcutWindowKind?) -> some View {
-        keyboardShortcut(ShortcutAction.goToView(number: number).flatMap { shortcuts.menuShownKey(for: $0, frontKind: frontKind) })
-    }
 }
 
 // MARK: - Key Equivalents in Force (FR12's Branch D)
@@ -1095,15 +1038,14 @@ extension KeyboardShortcutManager {
         keyEquivalent(for: action)?.keyboardShortcut
     }
 
-    /// The key a menu item shows for `action`, whose keys this manager
-    /// takes rather than a menu item (design section 6, Go to View): its
-    /// first key in force that a menu item can show
-    /// (`KeyBinding.keyboardShortcut`), while its keys work in windows of
-    /// `frontKind`; nil otherwise, as with no window in front, so the item
-    /// never shows a key that does something else there.
-    func menuShownKey(for action: ShortcutAction, frontKind: ShortcutWindowKind?) -> KeyboardShortcut? {
-        guard let frontKind, scope(of: action).reaches(frontKind) else { return nil }
-        return bindingsFor(action).lazy.compactMap(\.keyboardShortcut).first
+    /// The keys the items of a menu show that the menu bar has only while a
+    /// window of `kind` is in front: those in force there while one is
+    /// (`front`, `FrontWindowKind.kind`), and none otherwise. The items of a
+    /// hidden menu still answer their key equivalents, as a shown menu's do
+    /// from an alert or a panel, so a key kept on one would act, or beep, in
+    /// a window that uses the key for something else or for nothing.
+    func menuKeys(in kind: ShortcutWindowKind, front: ShortcutWindowKind?) -> ShortcutKeys {
+        front == kind ? keys(in: kind) : ShortcutKeys()
     }
 }
 
@@ -1111,6 +1053,12 @@ extension KeyBinding {
     /// The binding as SwiftUI's key equivalent, for a menu item or a button:
     /// its key with its modifiers; nil for a binding that cannot be a key
     /// equivalent (`canBeKeyEquivalent`), a double press among them.
+    ///
+    /// The key is the one the binding names on every keyboard and in every
+    /// language (`.custom`). Left to itself, macOS shows, and answers,
+    /// another key for one the keyboard cannot type, and mirrors Command-[
+    /// as Command-] in a right-to-left language, where Go Back would then
+    /// name Go Forward's key.
     var keyboardShortcut: KeyboardShortcut? {
         guard canBeKeyEquivalent, let key = keyEquivalent else { return nil }
         var modifiers: EventModifiers = []
@@ -1118,7 +1066,7 @@ extension KeyBinding {
         if option { modifiers.insert(.option) }
         if shift { modifiers.insert(.shift) }
         if control { modifiers.insert(.control) }
-        return KeyboardShortcut(key, modifiers: modifiers)
+        return KeyboardShortcut(key, modifiers: modifiers, localization: .custom)
     }
 
     /// The key as SwiftUI names it: Space, Tab, Return, and Escape by name,
@@ -1295,7 +1243,7 @@ extension Notification.Name {
     /// Transcribe Audio sheet for its audiobook.
     static let transcribeBookAudio = Notification.Name("transcribeBookAudio")
     /// Posted by Book > Attach Transcript… (FMT23): the key reader asks for
-    /// a WebVTT or SubRip file to make its audiobook's transcript.
+    /// a file to make its audiobook's transcript.
     static let attachBookTranscript = Notification.Name("attachBookTranscript")
     /// Posted by Book > Delete Transcript… (FR05): the key reader asks to
     /// delete its audiobook's transcript.

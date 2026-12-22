@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Editing in the audio editor (FR04), on generated audio through the real
 /// edit session, with a player that makes no sound and a recorder that
@@ -211,6 +212,75 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertNil(model.clip?.cut, "a second Paste would move nothing")
     }
 
+    /// A hair past the cut's own place, where a step on and one back can
+    /// leave the cursor, is that place too: a Paste there puts the audio back
+    /// and hands it to the player, and is no move to where the audio already
+    /// is, which would be refused (B181).
+    func testAPasteAHairPastTheCutPutsTheAudioBack() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        for place in [3.000_01, 2.999_99] {
+            model.select(AudioTimeRange(start: 3, end: 5))
+            await model.cut()
+            model.move(to: place)
+            await model.paste()
+            XCTAssertEqual(harness.announcements.sentences.last, "Pasted 2 seconds back where they were cut.", "\(place)")
+            XCTAssertEqual(model.duration, 10, accuracy: 0.000_1, "\(place)")
+            XCTAssertEqual(harness.player.loadedFrames.last, 80_000, "the player kept the audio without what was put back")
+            XCTAssertFalse(model.session.canUndo, "\(place)")
+        }
+    }
+
+    /// Cut refuses a selection of all the audio, as Trim to Selection does,
+    /// before anything is kept for Paste: nothing is cut, and the selection
+    /// stays. It is said in the interface's language (B181).
+    func testCutRefusesAllOfTheAudio() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.selectAll()
+        await model.cut()
+        XCTAssertEqual(harness.announcements.sentences.last, "A cut can't remove all of the audio.")
+        XCTAssertNil(model.clip)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: model.clipFolder.path), "audio was rendered for a cut never made")
+        XCTAssertEqual(model.duration, 10, accuracy: 0.000_1)
+        XCTAssertFalse(model.session.canUndo)
+        XCTAssertNotNil(model.selection)
+        XCTAssertFalse(model.isWorking)
+        XCTAssertEqual(
+            InterfaceLanguage.withScope(language: "es", region: "ES") { AudioEditorWording.cutIsEverything },
+            "No se puede cortar todo el audio."
+        )
+
+        // Less at either end than an edit can tell is no audio left either.
+        model.select(AudioTimeRange(start: 0.000_2, end: 9.999_8))
+        await model.cut()
+        XCTAssertEqual(harness.announcements.sentences.last, "A cut can't remove all of the audio.")
+        XCTAssertFalse(model.session.canUndo)
+
+        // A cut that leaves audio on one side alone is made, whichever side.
+        for range in [AudioTimeRange(start: 0, end: 9.9), AudioTimeRange(start: 0.1, end: 10)] {
+            model.select(range)
+            await model.cut()
+            XCTAssertEqual(model.duration, 0.1, accuracy: 0.000_1, "\(range)")
+            await model.undo()
+            XCTAssertEqual(model.duration, 10, accuracy: 0.000_1, "\(range)")
+        }
+    }
+
+    /// A command that couldn't be carried out is said in the listener's own
+    /// words, and noted in the debug log with the reason those leave out,
+    /// which names no file (B181).
+    func testWhatACommandCouldntDoIsSaidAndNoted() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let misfit = AudioEditError.editDoesNotFit("That time is after the end of the audio, at 10.0 seconds.")
+        let lines = logLines(in: .debug) { harness.model.announceFailure(misfit) }
+        XCTAssertEqual(harness.announcements.sentences.last, "An edit doesn't fit the audio.")
+        XCTAssertEqual(harness.model.lastMessage, "An edit doesn't fit the audio.")
+        let noted = "AUDIO_EDITOR: Harbour Survey: a command couldn't be carried out "
+            + "(editDoesNotFit: That time is after the end of the audio, at 10.0 seconds.)"
+        XCTAssertEqual(lines.filter { $0.contains(noted) }.count, 1, "\(lines)")
+    }
+
     // MARK: - Trim, Silence, and Chapter Markers
 
     /// Trim to Selection keeps only the selection, as one step Undo and
@@ -249,7 +319,11 @@ final class AudioEditorEditingTests: XCTestCase {
         model.perform(.editorInsertSilence)
         XCTAssertEqual(model.prompt, .insertSilence)
         XCTAssertEqual(model.initialText(for: .insertSilence), "1")
+        // In the digits the sheet writes its examples with (B94).
+        XCTAssertEqual(InterfaceLanguage.withScope(language: "ar", region: "EG") { model.initialText(for: .insertSilence) }, "١")
         XCTAssertEqual(model.answer(.insertSilence, with: "0"), "Silence must be longer than zero.")
+        // Less than one sample, at 8,000 a second, is no silence either (B181).
+        XCTAssertEqual(model.answer(.insertSilence, with: "0.00005"), "Silence must be longer than zero.")
         XCTAssertEqual(model.answer(.insertSilence, with: "48:00:00"), "Silence can last at most a day.")
 
         XCTAssertNil(model.answer(.insertSilence, with: "1.5"))
@@ -288,6 +362,35 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.undoName, "Remove Chapter Marker")
         await model.undo()
         XCTAssertEqual(model.chapters.map(\.title), ["Harbour"])
+    }
+
+    /// Where the audio ends there is no sound for a chapter. Insert Chapter
+    /// Marker says so before it asks for a title, and again when the audio,
+    /// playing on behind the sheet, has come to its end meanwhile; the sheet
+    /// then stays, with the title typed (B181).
+    func testAChapterMarkerIsRefusedAtTheVeryEnd() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        let refusal = "A chapter marker can't be at the very end of the audio."
+        model.goToEnd()
+        model.perform(.editorInsertChapter)
+        XCTAssertNil(model.sheet, "a title was asked for that no marker could take")
+        XCTAssertEqual(harness.announcements.sentences.last, refusal)
+
+        model.move(to: 9)
+        model.togglePlay()
+        model.perform(.editorInsertChapter)
+        XCTAssertEqual(model.prompt, .insertChapter)
+        harness.player.finishPlaying(at: 10)
+        XCTAssertEqual(model.answer(.insertChapter, with: "Quay"), refusal)
+        XCTAssertEqual(harness.announcements.sentences.last, refusal)
+        XCTAssertEqual(model.prompt, .insertChapter, "the sheet closed on a title that wasn't taken")
+        XCTAssertTrue(model.chapters.isEmpty)
+        XCTAssertFalse(model.session.canUndo)
+        XCTAssertEqual(
+            InterfaceLanguage.withScope(language: "de", region: "DE") { model.answer(.insertChapter, with: "Hafen") },
+            "Eine Kapitelmarke kann nicht ganz am Ende des Audios stehen."
+        )
     }
 
     /// Markers follow the sound through an edit and back through its undo.

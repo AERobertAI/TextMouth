@@ -344,6 +344,12 @@ struct HeadingNavigatorView: View {
         // Translators: Navigation title of the headings sheet. %@ is the book's title.
         InterfaceText.line("headingNavigatorView.navigationTitle", "Headings: \(bookTitle)")
     }
+    /// How far into the book a heading begins, which its row says after the
+    /// name and level in the Time In display: "1 hour, 2 minutes in".
+    nonisolated static func timeIn(_ start: TimeInterval) -> String {
+        // Translators: Detail VoiceOver says after a heading's name and level in the headings list, while the list shows when each heading begins. %@ is the time from the start of the book, in words, such as "1 hour, 2 minutes".
+        InterfaceText.line("headingNavigatorView.timeIn", "\(TimeFormatting.spoken(start)) in")
+    }
     /// What VoiceOver says for the mark on a skipped heading.
     nonisolated static var skippedMarkLabel: String {
         // Translators: What VoiceOver says for the mark on a heading the user skipped.
@@ -647,15 +653,15 @@ struct HeadingNavigatorView: View {
                     heading: heading,
                     isSkipped: isSkipped,
                     infoText: TimeFormatting.format(start),
-                    accessibilitySuffix: "\(TimeFormatting.spoken(start)) in"
+                    accessibilitySuffix: timeIn(start)
                 )
             case .percentage:
                 let percent = min(Double(globalOffset) / Double(totalCharacterCount) * 100.0, 100.0)
                 return HeadingListItem(
                     heading: heading,
                     isSkipped: isSkipped,
-                    infoText: String(format: "%.1f%%", percent),
-                    accessibilitySuffix: String(format: "%.1f percent", percent)
+                    infoText: ReaderTimeWording.shownPercent(percent, fractionDigits: 1),
+                    accessibilitySuffix: ReaderTimeWording.spokenPercent(percent, fractionDigits: 1)
                 )
             }
         }

@@ -122,6 +122,7 @@ final class SyncFeedHostTests: XCTestCase {
         var theirs = show
         theirs.deleteDownloadsDaysAfterPlayedOverride = 5
         theirs.listeningOptions = ListeningOptions(skipsFinished: false)
+        theirs.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
         theirs.itemPolicyOverride = FeedItemPolicy(choice: .everyListedDownloadsByHand, newestCount: 4)
         theirs.unsubscribedDate = Date(timeIntervalSince1970: 1_790_000_000)
         let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [theirs]))
@@ -129,6 +130,7 @@ final class SyncFeedHostTests: XCTestCase {
         let changed = try XCTUnwrap(world.center.store.record(of: show.id)?.feed)
         XCTAssertEqual(changed.deleteDownloadsDaysAfterPlayedOverride, 5)
         XCTAssertEqual(changed.listeningOptions, theirs.listeningOptions)
+        XCTAssertEqual(changed.playbackScope, theirs.playbackScope)
         XCTAssertEqual(changed.itemPolicyOverride, theirs.itemPolicyOverride)
         // The other device's date, so every device holds one value.
         XCTAssertEqual(changed.unsubscribedDate, theirs.unsubscribedDate)

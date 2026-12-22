@@ -8,7 +8,7 @@ import TextMouthParsers
 /// A book's old text, copied aside with the book's saved places as they were
 /// (T06's branch D). A rebuild of the book's text takes one just before it
 /// replaces content.md, writes the new text, and moves the places from the
-/// snapshot's text to the new one (`movePlaces(to:at:)`). The moved places
+/// snapshot's text to the new one (`movePlaces(to:)`). The moved places
 /// are committed to the book's record with its analysis, and the snapshot is
 /// then discarded. A snapshot a crash or a quit left between the write and
 /// the commit is found at the next launch (`leftovers(in:)`) and finished;
@@ -44,6 +44,10 @@ struct PlaceSnapshot: Equatable, Sendable {
         var title: String
         /// The book's author, which the old text is read with.
         var author: String
+        /// How the book recorded that the old text's tables are read, which
+        /// it is read with again, in case it lost its marker (B92). Nil in a
+        /// record an earlier version wrote.
+        var tableReading: TableReading? = nil
         /// The book's places as they were when the old text was copied aside.
         var places: PlaceRelocator.Places
         /// When the old text was copied aside.
@@ -195,7 +199,7 @@ struct PlaceSnapshot: Equatable, Sendable {
     }
 
     /// The snapshot's old text as this build reads a content.md: the file's
-    /// bytes decoded (`MarkdownCacheService.cacheText(from:at:)`) and parsed
+    /// bytes decoded (`MarkdownCacheService.cacheText(from:at:tables:)`) and parsed
     /// with the book's title and author.
     func oldText() throws -> DocumentContent {
         try oldText(from: try textBytes())
@@ -205,7 +209,7 @@ struct PlaceSnapshot: Equatable, Sendable {
     /// read (`textBytes()`), exactly as `oldText()` parses it: a caller that
     /// has checked the bytes reads them once.
     func oldText(from bytes: Data) throws -> DocumentContent {
-        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: textURL)
+        let markdown = try MarkdownCacheService.cacheText(from: bytes, at: textURL, tables: record.tableReading)
         return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: record.title, bookAuthor: record.author)
     }
 
@@ -227,7 +231,7 @@ struct PlaceSnapshot: Equatable, Sendable {
     }
 
     /// Moves the book's places from the snapshot's old text to `new`, the
-    /// text that replaced it, as of `date`.
+    /// text that replaced it.
     ///
     /// - When the old text cannot be read the copy is no use: it is
     ///   discarded, the debug log gets one `PLACES_NOT_MOVED` line, and the
@@ -241,10 +245,10 @@ struct PlaceSnapshot: Equatable, Sendable {
     ///   changed, and those must still be written.
     /// - Otherwise the result holds both sets of places and the snapshot,
     ///   which stays until the book's record holds the moved places.
-    func movePlaces(to new: DocumentContent, at date: Date) -> MovedPlaces? {
+    func movePlaces(to new: DocumentContent) -> MovedPlaces? {
         let outcome: PlaceRelocator.Outcome
         do {
-            outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new, movedAt: date)
+            outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new)
         } catch {
             discard()
             DiagnosticLog.event(.storage, "PLACES_NOT_MOVED: \(record.title): \(error.localizedDescription)")
@@ -286,10 +290,9 @@ struct MovedPlaces: Equatable, Sendable {
     /// holds it after the save, took: each move the record did not take is
     /// put back to its original, so a writer taking the result changes only
     /// what the record changed. A record refuses a move where another Mac
-    /// (or the listener) saved the place meanwhile; a row that took that
-    /// move anyway would hold a stale place dated at the move, which later
-    /// looks newer than the other Mac's save. Places are compared as the
-    /// record's file stores them (`Book.isAsStored`).
+    /// (or the listener) saved the place meanwhile, and the row must not hold
+    /// a stale place its record doesn't. Places are compared as the record's
+    /// file stores them (`Book.isAsStored`).
     ///
     /// - The position moves when the record holds the moved one.
     /// - Each bookmark moves when the record holds the moved bookmark of

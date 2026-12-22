@@ -46,7 +46,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
         let text = Data(String(repeating: "Keep the chain clean and lightly oiled. ", count: 200).utf8)
         for method in [CompressionMethod.none, .deflate] {
             let archive = try openArchive(["notes.txt": text], compression: method)
-            let entry = try XCTUnwrap(archive["notes.txt"])
+            let entry = try XCTUnwrap(archive.file(at: "notes.txt"))
 
             let read = try ArchiveEntryReader.read(entry, in: archive, limit: Int64(text.count))
 
@@ -60,7 +60,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     /// damage report uses.
     func testEntryDeclaringMoreThanTheLimitIsRefused() throws {
         let archive = try openArchive(["Spokes/lacing.xhtml": Data(repeating: 0x41, count: 2_000)])
-        let entry = try XCTUnwrap(archive["Spokes/lacing.xhtml"])
+        let entry = try XCTUnwrap(archive.file(at: "Spokes/lacing.xhtml"))
 
         XCTAssertThrowsError(try ArchiveEntryReader.read(entry, in: archive, limit: 1_000)) { error in
             XCTAssertEqual(error as? ArchiveEntryOverflow, .pastLimit(path: "Spokes/lacing.xhtml", limit: 1_000))
@@ -79,9 +79,9 @@ final class ArchiveEntryReaderTests: XCTestCase {
         let archive = try openArchive(["track.mp3": Data(count: 300), "page.xhtml": Data(count: 300)])
 
         try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 400, text: 200)) {
-            let track = try XCTUnwrap(archive["track.mp3"])
+            let track = try XCTUnwrap(archive.file(at: "track.mp3"))
             XCTAssertEqual(try ArchiveEntryReader.read(track, in: archive).data.count, 300)
-            let page = try XCTUnwrap(archive["page.xhtml"])
+            let page = try XCTUnwrap(archive.file(at: "page.xhtml"))
             XCTAssertThrowsError(try ArchiveEntryReader.read(page, in: archive)) { error in
                 XCTAssertEqual(error as? ArchiveEntryOverflow, .pastLimit(path: "page.xhtml", limit: 200))
             }
@@ -92,7 +92,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     /// inflated, stops at the reader's limit instead of being read whole.
     func testLyingEntryStopsAtTheLimit() throws {
         let archive = try openLyingArchive(member: "flood.xhtml", actualSize: 200_000, recordedSize: 10)
-        let entry = try XCTUnwrap(archive["flood.xhtml"])
+        let entry = try XCTUnwrap(archive.file(at: "flood.xhtml"))
         XCTAssertEqual(entry.uncompressedSize, 10, "the fixture must lie about its size")
 
         XCTAssertThrowsError(try ArchiveEntryReader.read(entry, in: archive, limit: 50_000)) { error in
@@ -104,7 +104,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     /// lying entry is refused, naming that size, however generous the limit.
     func testImportHoldsAnEntryToItsRecordedSize() throws {
         let archive = try openLyingArchive(member: "flood.xhtml", actualSize: 200_000, recordedSize: 10)
-        let entry = try XCTUnwrap(archive["flood.xhtml"])
+        let entry = try XCTUnwrap(archive.file(at: "flood.xhtml"))
 
         XCTAssertThrowsError(try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)) { error in
             XCTAssertEqual(error as? ArchiveEntryOverflow, .pastDeclaredSize(path: "flood.xhtml", declared: 10))
@@ -123,7 +123,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     /// what fits, then the stream stops with the entry named.
     func testStreamHandsOnNothingPastTheRecordedSize() throws {
         let archive = try openLyingArchive(member: "flood.txt", actualSize: 200_000, recordedSize: 20_000)
-        let entry = try XCTUnwrap(archive["flood.txt"])
+        let entry = try XCTUnwrap(archive.file(at: "flood.txt"))
         var received = 0
 
         XCTAssertThrowsError(try ArchiveEntryReader.stream(entry, in: archive) { received += $0.count }) { error in
@@ -137,7 +137,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     func testStreamOfAnHonestEntryDeliversEveryByte() throws {
         let text = Data(String(repeating: "True the wheel a quarter turn at a time. ", count: 2_000).utf8)
         let archive = try openArchive(["truing.txt": text], compression: .deflate)
-        let entry = try XCTUnwrap(archive["truing.txt"])
+        let entry = try XCTUnwrap(archive.file(at: "truing.txt"))
         var received = Data()
 
         let checksum = try ArchiveEntryReader.stream(entry, in: archive) { received.append($0) }
@@ -156,7 +156,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
         // The container fits; the larger package document does not.
         let limit = Int64(Data(Self.epubContainer.utf8).count)
         let archive = try Archive(url: epub, accessMode: .read)
-        let opf = try XCTUnwrap(archive["OEBPS/content.opf"])
+        let opf = try XCTUnwrap(archive.file(at: "OEBPS/content.opf"))
         XCTAssertGreaterThan(Int64(opf.uncompressedSize), limit, "the fixture's package document must pass the limit")
 
         try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: limit, text: limit)) {
@@ -307,7 +307,7 @@ final class ArchiveEntryReaderTests: XCTestCase {
     func testDAISYFilePastTheTextLimitIsNamedAsDamaged() throws {
         let book = try requireFile("daisy202_test.zip")
         let archive = try Archive(url: book, accessMode: .read)
-        let ncc = try XCTUnwrap(archive["ncc.html"])
+        let ncc = try XCTUnwrap(archive.file(at: "ncc.html"))
         // Every other file in the book is smaller than its navigation file.
         let limit = Int64(ncc.uncompressedSize) - 1
 
@@ -320,6 +320,54 @@ final class ArchiveEntryReaderTests: XCTestCase {
                         + "Get a fresh copy of the book, then import it again."
                 )
             }
+        }
+    }
+
+    /// A DAISY book kept as loose files is held to the limits of one in an
+    /// archive: its navigation, SMIL, or text file past the text limit is
+    /// refused by name before it is read, by the reader and by the list of
+    /// the book's files that an import makes first. A file exactly at the
+    /// limit reads, and audio, which is copied and never read, is held to
+    /// none (B86).
+    func testALooseDAISYFilePastTheTextLimitIsNamedAsDamaged() throws {
+        let folder = try makeSandboxDirectory("LooseDAISYLimits")
+        for (index, path) in ["ncc.html", "smil/part1.smil", "text/splices.html"].enumerated() {
+            // Padded until every other file of the book is smaller.
+            var files = DAISYPackageFixtures.navigationBook
+            files[path, default: ""] += String(repeating: "\n", count: 5_000)
+            let book = try DAISYPackageFixtures.writeFolder(files, named: "Book \(index)", in: folder)
+            let size = Int64(files[path, default: ""].utf8.count)
+
+            for limit in [size - 1, size] {
+                try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 1, text: limit)) {
+                    let readings: [(String, () throws -> Void)] = [
+                        ("reader", { _ = try DAISYParser.extractMarkdown(from: book) }),
+                        ("inventory", { _ = try DAISYPackageInventory.make(for: book) })
+                    ]
+                    for (name, read) in readings {
+                        guard limit < size else {
+                            XCTAssertNoThrow(try read(), "\(name): \(path) at the limit")
+                            continue
+                        }
+                        XCTAssertThrowsError(try read(), "\(name): \(path)") { error in
+                            XCTAssertEqual(
+                                error.localizedDescription,
+                                "The file “\(path)” in this book is damaged or incomplete: it holds more than "
+                                    + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
+                                    + "Get a fresh copy of the book, then import it again.",
+                                name
+                            )
+                        }
+                    }
+                }
+            }
+
+            let provider = EntryFirstFileProvider(entry: "ncc.html", wrapping: DirectoryFileProvider(baseURL: book))
+            let copy = folder.appendingPathComponent("Copy \(index).mp3")
+            try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: 1, text: 1)) {
+                try provider.copyFile(at: "audio/part1.mp3", to: copy)
+            }
+            XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), files["audio/part1.mp3"])
         }
     }
 

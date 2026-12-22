@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Regression coverage for partial ZIP import reporting.
@@ -30,6 +31,13 @@ final class ZIPImportTests: XCTestCase {
     @MainActor
     func testImportWithBookMissingChaptersKeepsOriginalArchive() throws {
         try verifyOriginalHandling(hasFailure: false, hasBook: true, hasIncompleteBook: true, shouldDelete: false)
+    }
+
+    /// Books that came in whole but without some of their sound leave the
+    /// archive as the only copy of it: keep it (B165).
+    @MainActor
+    func testImportWithBookLackingSoundKeepsOriginalArchive() throws {
+        try verifyOriginalHandling(hasFailure: false, hasBook: true, lacksSound: true, shouldDelete: false)
     }
 
     /// ZIP books use the same Replace/Keep Both/Cancel flow as documents.
@@ -119,6 +127,7 @@ final class ZIPImportTests: XCTestCase {
         hasFailure: Bool,
         hasBook: Bool,
         hasIncompleteBook: Bool = false,
+        lacksSound: Bool = false,
         shouldDelete: Bool
     ) throws {
         let original = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).zip")
@@ -139,6 +148,10 @@ final class ZIPImportTests: XCTestCase {
         let result = ZipImportResult(
             books: hasBook ? [book] : [],
             failures: hasFailure ? [ZipImportFailure(fileName: "failed.epub", message: "unreadable")] : [],
+            notices: lacksSound
+                ? [ImportedBookNotice(bookID: book.id, name: "accepted.wma", title: book.title, text: "Part of “accepted.wma” is missing.")]
+                : [],
+            lacksSound: lacksSound,
             incompleteBooks: hasIncompleteBook ? [ZipImportFailure(fileName: "accepted.epub", message: "missing")] : []
         )
 
@@ -153,7 +166,7 @@ final class ZIPImportTests: XCTestCase {
         // A failure or a book missing chapters raises an error; a batch
         // that imported nothing, and lost nothing, says so under its own
         // title.
-        XCTAssertEqual(viewModel.showError, hasFailure || hasIncompleteBook || !hasBook)
+        XCTAssertEqual(viewModel.showError, hasFailure || hasIncompleteBook || lacksSound || !hasBook)
         // The alert is never the untitled "Error": it is titled by what
         // the batch brought in and what it left out.
         let expectedTitle: String?
@@ -161,7 +174,7 @@ final class ZIPImportTests: XCTestCase {
             expectedTitle = "Nothing Imported"
         } else if hasFailure {
             expectedTitle = "Some Files Not Imported"
-        } else if hasIncompleteBook {
+        } else if hasIncompleteBook || lacksSound {
             expectedTitle = "Book Imported"
         } else {
             expectedTitle = nil
@@ -256,6 +269,31 @@ final class ZIPImportTests: XCTestCase {
         ])
     }
 
+    /// A batch that Cancel stops, between two books or within one, still
+    /// tells what the imports before it had to say (B166), and that the
+    /// archive holds the only copy of some sound (B165).
+    func testACancelledBatchStillTellsOfTheBooksBeforeIt() {
+        let files = ["1.wma", "2.wma"].map { URL(fileURLWithPath: "/nonexistent/\($0)") }
+        for stopsWithinABook in [false, true] {
+            let cancellation = ImportCancellation()
+            let result = FileImportService.importSupportedFiles(
+                files,
+                toFolder: "",
+                isCancelled: cancellation.check,
+                checksum: { $0.lastPathComponent },
+                importer: { file, _, _, _ in
+                    if file.lastPathComponent == "2.wma" { throw ImportCancelled() }
+                    if !stopsWithinABook { cancellation.cancel() }
+                    let book = Book(title: "One", format: .audio, filePath: file.path, md5Hash: "1")
+                    return ImportedBook(book: book, notice: "Part of “1.wma” is missing.", lacksSound: true)
+                }
+            )
+            XCTAssertNotNil(result.cancellation, "within a book: \(stopsWithinABook)")
+            XCTAssertEqual(result.notices.map(\.text), ["Part of “1.wma” is missing."], "within a book: \(stopsWithinABook)")
+            XCTAssertTrue(result.lacksSound, "within a book: \(stopsWithinABook)")
+        }
+    }
+
     func testFailureSummaryNamesEveryFailedFile() throws {
         let result = ZipImportResult(
             books: [],
@@ -308,6 +346,28 @@ final class ZIPImportTests: XCTestCase {
             result.failureSummary,
             "Imported 1 book, but 2 books are missing chapters:\none.epub: Missing one.\ntwo.epub: Missing two.\n"
                 + "The original file was kept."
+        )
+    }
+
+    /// Books that lost only pictures, or their contents list, are counted
+    /// apart from those missing chapters and those missing pages (B103).
+    func testFailureSummaryCountsBooksMissingOtherPartsApart() {
+        let result = ZipImportResult(
+            books: [Book(title: "Partial", format: .epub, filePath: "/tmp/partial.epub", md5Hash: "b")],
+            failures: [],
+            incompleteBooks: [
+                ZipImportFailure(fileName: "one.epub", message: "Missing one.", missing: .otherParts),
+                ZipImportFailure(fileName: "two.pdf", message: "Missing two.", missing: .pages),
+                ZipImportFailure(fileName: "three.epub", message: "Missing three."),
+                ZipImportFailure(fileName: "four.epub", message: "Missing four.", missing: .otherParts)
+            ]
+        )
+
+        XCTAssertEqual(
+            result.failureSummary,
+            "Imported 1 book, but 1 book is missing chapters:\nthree.epub: Missing three.\n"
+                + "2 books are incomplete:\none.epub: Missing one.\nfour.epub: Missing four.\n"
+                + "1 book has pages that could not be read:\ntwo.pdf: Missing two.\nThe original file was kept."
         )
     }
 

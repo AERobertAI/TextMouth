@@ -150,8 +150,11 @@ final class ImportStaging {
     /// Renames the staged package to its destination, which publishes the
     /// book. It never replaces anything: an item already at the destination
     /// makes it throw, and the staged package then stays for `discard()`.
+    /// Its files are on the disk first, so a power cut leaves no book of
+    /// empty files, which the sync would send to every device (B174).
     func publish() throws {
         guard !isPublished else { return }
+        try SavedFile.flushAllToDisk(at: directory)
         try FileManager.default.moveItem(at: directory, to: destination)
         isPublished = true
         Self.inUse.remove(name)

@@ -383,7 +383,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: zip) }
         try damageData(of: "text.html", in: zip)
 
-        try assertDAISY202ArchiveRefusedAsDamaged(
+        try assertDAISYArchiveRefusedAsDamaged(
             at: zip,
             naming: "text.html",
             reason: "its compressed data could not be decoded",
@@ -409,7 +409,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
             for member in damagedMembers {
                 try damageData(of: member, in: zip)
             }
-            try assertDAISY202ArchiveRefusedAsDamaged(
+            try assertDAISYArchiveRefusedAsDamaged(
                 at: zip,
                 naming: "part1.smil",
                 reason: "its compressed data could not be decoded",
@@ -524,7 +524,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: uncompressedZip) }
             try setRecordedZIP64Values(sizes: [member: 1 << 63], in: uncompressedZip)
             let limitReason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
-            try assertDAISY202ArchiveRefusedAsDamaged(
+            try assertDAISYArchiveRefusedAsDamaged(
                 at: uncompressedZip,
                 naming: member,
                 reason: limitReason,
@@ -538,7 +538,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
             )
             defer { try? FileManager.default.removeItem(at: compressedZip) }
             try setRecordedZIP64Values(compressed: [member: 1 << 63], in: compressedZip)
-            try assertDAISY202ArchiveRefusedAsDamaged(
+            try assertDAISYArchiveRefusedAsDamaged(
                 at: compressedZip,
                 naming: member,
                 reason: "its compressed data could not be decoded",
@@ -547,11 +547,11 @@ final class DAISYMalformedXMLTests: XCTestCase {
         }
     }
 
-    /// Checks that the DAISY 2.02 archive at `zip` is refused as damaged,
-    /// naming `member` with `expectedReason`, both by `DAISYParser.extractMarkdown`
+    /// Checks that the DAISY archive at `zip` is refused as damaged, naming
+    /// `member` with `expectedReason`, both by `DAISYParser.extractMarkdown`
     /// and by `FileImportService.importFileWithReport`, leaving nothing in
-    /// the library folder rather than importing the book as NCC headings.
-    private func assertDAISY202ArchiveRefusedAsDamaged(
+    /// the library folder, such as a DAISY 2.02 book of its NCC's headings.
+    private func assertDAISYArchiveRefusedAsDamaged(
         at zip: URL,
         naming member: String,
         reason expectedReason: String,
@@ -642,7 +642,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: zip) }
         let archive = try Archive(url: zip, accessMode: .read)
         let provider = ArchiveFileProvider(archive: archive)
-        let entry = try XCTUnwrap(archive["text.html"], "the fixture has no text.html")
+        let entry = try XCTUnwrap(archive.file(at: "text.html"), "the fixture has no text.html")
 
         // A write that fails: the error comes out as it went in.
         XCTAssertThrowsError(
@@ -664,8 +664,8 @@ final class DAISYMalformedXMLTests: XCTestCase {
         }
         XCTAssertEqual(
             thrown?.localizedDescription,
-            "The file “\(marker)” in this book is damaged or incomplete: its compressed data could not be decoded. "
-                + "Get a fresh copy of the book, then import it again."
+            "The file “\(marker)” in this book is damaged or incomplete: its contents do not match the checksum stored "
+                + "with them. Get a fresh copy of the book, then import it again."
         )
         XCTAssertEqual(
             lines.filter { $0.contains("DAISY_ZIP_ERROR: \(marker): invalidCRC32") }.count, 1,
@@ -904,6 +904,45 @@ final class DAISYMalformedXMLTests: XCTestCase {
 
         malformedXMLReason(naming: "book/book.xml") { try DAISYParser.extractMarkdown(from: packaged) }
         malformedXMLReason(naming: "book.xml") { try DAISYParser.extractMarkdown(from: standalone) }
+    }
+
+    /// A DTBook whose compressed data will not inflate is named in the damage
+    /// sentence, never called absent: in a book with no package file, and in
+    /// one whose package file lists no DTBook. Beside a sound DTBook it is
+    /// passed over, as a file that is not the book's text (B86).
+    func testADTBookThatWillNotInflateIsNamedNotCalledAbsent() throws {
+        /// A `.daisy` archive of `files`, in their order, with the data of
+        /// `damaged.xml` spoiled; removed when the test ends.
+        func book(_ files: KeyValuePairs<String, String>) throws -> URL {
+            let zip = try makeTemporaryZip(
+                prefix: "TextMouthDAISYTest",
+                orderedEntries: files.map { TestZIPEntry($0.key, Data($0.value.utf8)) },
+                compressionMethod: .deflate
+            )
+            let book = zip.deletingPathExtension().appendingPathExtension("daisy")
+            try FileManager.default.moveItem(at: zip, to: book)
+            addTeardownBlock { try? FileManager.default.removeItem(at: book) }
+            try damageData(of: "damaged.xml", in: book)
+            return book
+        }
+        let listsNoDTBook = Self.opf.replacingOccurrences(of: "application/x-dtbook+xml", with: "text/xml")
+        XCTAssertNotEqual(listsNoDTBook, Self.opf, "the fixture's package file does not list its DTBook as this test expects")
+
+        for (label, damaged) in [
+            ("no package file", try book(["damaged.xml": Self.dtbook])),
+            ("a package file listing no DTBook", try book(["package.opf": listsNoDTBook, "damaged.xml": Self.dtbook]))
+        ] {
+            try assertDAISYArchiveRefusedAsDamaged(
+                at: damaged, naming: "damaged.xml", reason: "its compressed data could not be decoded", label
+            )
+        }
+        for sound in [
+            try book(["damaged.xml": Self.dtbook, "sound.xml": Self.dtbook]),
+            try book(["sound.xml": Self.dtbook, "damaged.xml": Self.dtbook])
+        ] {
+            let spoken = try Self.spokenText(of: DAISYParser.extractMarkdown(from: sound))
+            XCTAssertTrue(spoken.contains("The second sounding struck gravel near the breakwater."), spoken)
+        }
     }
 
     /// With no reporter supplied, as when the Markdown cache is built, the

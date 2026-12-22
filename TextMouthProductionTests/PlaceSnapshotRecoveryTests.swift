@@ -119,9 +119,7 @@ final class PlaceSnapshotRecoveryTests: CloudMaintenanceTestCase {
     /// The record refuses a move of a place another Mac saved after the old
     /// text was copied aside, and the row takes only the moves its record
     /// took: it keeps its own position, unmoved, and moves the bookmark and
-    /// the skip, which the record took. Otherwise the row would hold a stale
-    /// position dated at the move, which later looks newer than the other
-    /// Mac's save.
+    /// the skip, which the record took.
     @MainActor
     func testARowTakesOnlyTheMovesItsRecordTook() async throws {
         let fixture = try makeBookInAnOlderText(title: "Refused \(UUID().uuidString)")

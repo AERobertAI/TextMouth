@@ -91,7 +91,7 @@ A missing baseline also calls for the joining stamp.
 ## Keys, registers, and merging
 <!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
-A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, and `feed/<id>/<field>`.
+A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, `feed/<id>/<field>`, and `feedSeen/<address>/<item>`.
 - A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
 - `source` (`SyncSourceValue`) holds the address and the reload hours (`WebSource.reloadHours`), nothing a server said of a copy.
   A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
@@ -103,6 +103,8 @@ A `SyncKey` is one register of the shared state, written as a line of text: `boo
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   A refresh's reading (title, items, fetch state) is no key, so a refresh records nothing.
   Downloads stay on each device, and a device lacking the feed makes its record from `address`, `subscribed`, and `folder`.
+- A folder, a feed, and the Reading List have `speechPlayback` and `audioPlayback` too, [a voice, speed, and pitch of their own](voices.md#a-places-own-voice-speed-and-pitch) (FR23).
+- `feedSeen` holds the digests of a feed's address and of an item a device has seen in it, never a title, so that no other device tells of it as new (FR99).
 - Left out: feed items and their places, the global feed settings, a folder's listening options, `Library.unreadableRows`, the manual order, playback times, and what a device keeps for itself.
 
 `SyncRegisters.merge` keeps each key's highest `SyncEntry`: a `byHand` entry (`HandEdits`) first, then the later stamp, then the values' text, so every device picks the same one.
@@ -112,7 +114,7 @@ A null value is a removal mark; a book or folder is removed when its mark is lat
 A feed merges like a book: `SyncMerge.apply` returns a `SyncFeedApplication` beside the library's changes, and `FeedCenter.applySync` carries it out through the feed store and Delete Feed.
 Folders apply first, then books, then feeds, so a new feed's folder is there when it lands; a feed waits, keys unapplied, until its `address`, `subscribed`, and `folder` have arrived and its folder is live.
 Two feeds of one address (`FeedAddress.comparisonKey`) subscribed apart stay one on each device: a device adds no feed whose address it holds, and a Delete Feed reaches every copy of the address.
-A feed another device deleted is deleted here as Delete Feed does, with this device's Trash setting and `leavingLibraryFolder`, so the library folder follows its own keys.
+A feed another device deleted is deleted here as Delete Feed does, with this device's Trash setting, but leaves the feed's library folder alone, which follows its own keys.
 
 The reading list sorts by key, then ID.
 `withFeedItemsInPlace` keeps local feed items after the books they followed.
@@ -136,6 +138,7 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
   A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
 - A book new to a device takes the winners as its first reading (`setSharedValues`).
   A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
+  A spreadsheet's column names never replace a text edited on this device, and a book being edited waits (FR58).
   The key is applied only once the book follows it, and a busy book is tried at the next sync.
   A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
@@ -201,7 +204,7 @@ Stop Syncing discards the held book receipts.
 Joining the same store again lets the merge put back books still available there.
 
 ## Recording and applying
-<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
 
 Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCenter.libraryDidChange`, so no writer is wired by hand and both platforms are covered.
 `SyncRecorder` runs `SyncEngine.record` 2 seconds after the last change (a burst of checkpoints is one recording), before each merge, as the iPhone goes to the background, and as the Mac quits.
@@ -215,6 +218,8 @@ Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded
 
 `record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps changes to send.
 At launch and after an index reread, `SyncLaunchHold` protects missing books, folders and feeds ([R7](library-sync-store.md#the-rules-r1-to-r9)).
+It holds [a place's own voice, speed, and pitch](voices.md#a-places-own-voice-speed-and-pitch) in the same way (`SyncProjection.holdsPlaceWithout(_:)`).
+An index or a feed's record that an older TextMouth saved lacks them, and they would go out as switched off.
 
 `changesOfAMerge` keeps a crash after an index save but before a baseline write from turning applied changes into new edits.
 `leavesListAlone` protects unreadable Reading List data, and starting a new list over unreadable data sends no deletions.
@@ -226,7 +231,7 @@ Applying a merge, on the main actor:
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
 4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
-   Then the readers of books whose place changed hear of it (`syncedReadingStates`).
+   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, and leaves a place whose words it can't find for certain to the next opening (`takeSyncedReadingState(_:)`).
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
 7. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
@@ -234,7 +239,9 @@ Applying a merge, on the main actor:
    The baseline uses `ownValues` for local differences such as a missing voice so the device won't send them back as edits.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
-A voice this device lacks isn't applied (`availableVoiceIDs`).
+A book's voice that this device lacks isn't applied (`availableVoiceIDs`).
+A place's voice, speed, and pitch for one kind of playback travel as one value, so the later change wins whole, a voice missing here included.
+An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
 Nothing syncs while `maySyncNow` is false: storage work held, the library unavailable or recovering, or its data directory moving.
 
 ## Reading other devices' files

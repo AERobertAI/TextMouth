@@ -39,6 +39,8 @@ struct TextMouthApp: App {
                 .environmentObject(shortcutManager)
                 .environmentObject(soundEffectService)
                 .environmentObject(libraryWindowRouter)
+                // Its context menus and VoiceOver actions name their keys (FR22).
+                .namesShortcutKeys(of: shortcutManager, in: .library)
                 // The window follows the interface language: formatters, and layout direction (FR39).
                 .followsInterfaceLanguage()
                 .onAppear {
@@ -62,10 +64,10 @@ struct TextMouthApp: App {
             PlaybackCommands(shortcuts: shortcutManager)
             // View > Show Text As (FR78).
             ViewCommands(settings: settingsViewModel)
-            NavigationCommands()
+            NavigationCommands(shortcuts: shortcutManager)
             LibraryCommands(shortcuts: shortcutManager)
-            BookmarkCommands()
-            BookCommands()
+            BookmarkCommands(shortcuts: shortcutManager)
+            BookCommands(shortcuts: shortcutManager)
         }
 
         // Book reader windows — opened programmatically via openWindow(id:value:)
@@ -83,6 +85,7 @@ struct TextMouthApp: App {
             .environmentObject(settingsViewModel)
             .environmentObject(shortcutManager)
             .environmentObject(soundEffectService)
+            .namesShortcutKeys(of: shortcutManager, in: .reader)
             .followsInterfaceLanguage()
         }
         // Without this, SwiftUI adds File > New > New Book Reader Window,

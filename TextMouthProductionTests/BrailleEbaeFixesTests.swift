@@ -2,9 +2,10 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// The braille helper's fixes of what contracted EBAE's table misreads (November
-/// 13, 2026, `fix_ebae_cells` in `TextMouthBraille/TextMouthBrailleLibrary.c`): found reading a
-/// 2003 transcription of a novel in the old code with liblouis's tables. Every
+/// The braille helper's fixes of what EBAE's tables misread (`fix_ebae_cells` in
+/// `TextMouthBraille/TextMouthBrailleLibrary.c`): the words of contracted EBAE
+/// (November 13, 2026), found reading a 2003 transcription of a novel in the old
+/// code with liblouis's tables, and the numbers of both (B147, December 21, 2026). Every
 /// sample is braille ASCII invented for the test, not a line of any book. Each
 /// test also reads the same cells by liblouis alone (the helper's
 /// `back-liblouis`), where the sample reads wrong, so that a test that passes
@@ -28,24 +29,28 @@ final class BrailleEbaeFixesTests: XCTestCase {
     /// The braille `ascii` (braille ASCII, a space for the blank cell) read
     /// back to print with `table`, by the helper, as a braille book's paragraph.
     private func read(_ ascii: String, _ table: String, liblouisAlone: Bool = false) throws -> EmphasizedText {
+        try XCTUnwrap(readings([ascii], table, liblouisAlone: liblouisAlone).first, "\(table): \(ascii)")
+    }
+
+    /// Each of `paragraphs` as `read` reads it, all in one run of the helper.
+    private func readings(_ paragraphs: [String], _ table: String, liblouisAlone: Bool = false) throws -> [EmphasizedText] {
         let reading = {
             try BrailleTranslator.translate(
-                [EmphasizedText(self.brailleCells(ascii))], table: table, direction: .brailleToPrint, workingIn: self.work
+                paragraphs.map { EmphasizedText(self.brailleCells($0)) }, table: table, direction: .brailleToPrint, workingIn: self.work
             )
         }
         #if os(iOS)
         // The iPhone's library reads by liblouis alone when a test asks; it
         // runs no helper for a stand-in tool to change (DR34).
-        let print = try BrailleTranslator.$readsByLiblouisAlone.withValue(liblouisAlone, operation: reading)
+        return try BrailleTranslator.$readsByLiblouisAlone.withValue(liblouisAlone, operation: reading)
         #else
         let helper = BrailleTranslator.Tool.helper
         var tool = helper
         tool.command = { mode, table, input, output in
             try helper.command(liblouisAlone && mode == "back" ? "back-liblouis" : mode, table, input, output)
         }
-        let print = try BrailleTranslator.$tool.withValue(tool, operation: reading)
+        return try BrailleTranslator.$tool.withValue(tool, operation: reading)
         #endif
-        return try XCTUnwrap(print.first, "\(table): \(ascii)")
     }
 
     /// Asserts that each braille sample reads as its print with contracted
@@ -128,17 +133,134 @@ final class BrailleEbaeFixesTests: XCTestCase {
         try assertUnchanged([("MOV+", "moving"), ("MOV+ IN", "moving in")])
     }
 
-    // MARK: - Initials
+    // MARK: - Marks between letters
 
-    /// A period (⠲) between single letters read "dd"; initials read with
-    /// their periods, each letter a word of its own so that "p" is no "people".
-    func testPeriodsBetweenInitialsAreNotDD() throws {
-        try assertFixed([("P4B4U4H4", "p. b. u. h."), (",L4,A4", "L. A."), ("E4G4", "e. g.")])
+    /// A full stop (⠲) between letters read "dd" in contracted EBAE. It is one in
+    /// initials, before a capital sign or an apostrophe, which "dd" is never beside
+    /// (Instruction Manual for Braille Transcribing, 2009, 8.2a), after a letter
+    /// sign, and after consonants alone.
+    func testAFullStopBetweenLettersIsNotDD() throws {
+        try assertFixed([
+            ("P4B4U4H4", "p.b.u.h."), (",L4,A4", "L.A."), ("E4G41", "e.g.,"), ("#AJ3CJ A4M4", "10:30 a.m."), (",E4G41 NO", "E.g., no"),
+            ("A4S4A4P4", "a.s.a.p."), ("P4O4S4", "p.o.s."), (",PH4,D4", "Ph.D."), (",B4,SC4", "B.Sc."), (",J4,P4,MORGAN", "J.P.Morgan"),
+            (",M4,P4'S", "M.P.'s"), ("#BG SQ4FT4", "27 sq.ft."), ("#G;A4M4", "7a.m."), ("A4M4-P4M4", "a.m.-p.m."), ("7,U4,S4,A47", "(U.S.A.)"),
+        ])
+        // liblouis reads it right between a contraction and a capital "com" or "con".
+        try assertUnchanged([(",(F]4,-M&", "Offer.Command"), (",LI/4,3T5TS", "List.Contents")])
     }
 
-    /// Words that hold "dd" between letters are not initials.
+    /// Words with "dd" between letters are not initials, also when one letter
+    /// and a full stop follow it: "against all odds." had read "o. s.".
     func testDDInsideWordsStays() throws {
-        try assertUnchanged([("A4RESS", "address"), (",A4Y", "Addy"), ("LA4ER", "ladder")])
+        try assertUnchanged([
+            ("A4RESS", "address"), (",A4Y", "Addy"), ("LA4ER", "ladder"), ("AG/ ALL O4S4", "against all odds."), (",HE A4S4", "He adds."),
+            ("AN E4Y4", "an eddy."), ("8,E4Y40", "\"Eddy.\""), (",E4A4", "Edda."), (",I4O4", "Iddo."), ("KI4O4", "kiddo."), ("O4;S4", "oddness."),
+            ("W94OG", "winddog"),
+        ])
+    }
+
+    /// The other marks between letters are the signs for "ea", "bb", "cc",
+    /// and "ff" in contracted EBAE, but for a word with a letter sign, where
+    /// nothing is contracted: "x,y" had read "xeaity".
+    func testMarksAfterALetterSignAreMarks() throws {
+        try assertFixed([(";X1;Y", "x,y"), (";X3;Y", "x:y"), (";A6;B", "a!b")])
+        try assertUnchanged([("T1SE", "tease"), ("RU2+", "rubbing"), ("O3UPY", "occupy"), ("PU6Y", "puffy"), ("/I6;S", "stiffness")])
+        // The "st" of an ordinal and liblouis's "ff" are contractions after one.
+        try assertUnchanged([("#BA;/4--! S", "21st. -- the so"), (";,U@+,,F6D1", "U+FFFD,")])
+    }
+
+    /// Uncontracted EBAE has no "ea" or "gg", and every number has its sign, so
+    /// a mark between letters is always the mark (EBAE, Rule I). liblouis read
+    /// the lowered digit there: "a4m.", "word7s)", "yes1no".
+    func testMarksBetweenLettersInUncontractedBraille() throws {
+        let samples = [
+            ("A4M4", "a.m."), (",U4,S4", "U.S."), (",J4,K4 ,ROWLING", "J.K. Rowling"), (",PH4,D4'S", "Ph.D.'s"), ("#E;A4M4", "5a.m."),
+            ("YES1NO", "yes,no"), (";X2;Y", "x;y"), ("X3Y", "x:y"), ("NO6YES", "no!yes"), ("WHAT8HE", "what?he"), ("WHAT68NO", "what!?no"),
+            ("WORD7S7", "word(s)"), ("U7NI7FORM", "u(ni)form"), ("7UN7HAPPY", "(un)happy"), ("7OLD WORD7S77", "(old word(s))"),
+            ("7OLD WORD7--OLD", "(old word) -- old"), ("7OLD WORD7_/OLD", "(old word)/old"), ("WORD7S7-OLD", "word(s)-old"),
+        ]
+        XCTAssertEqual(try readings(samples.map(\.0), uncontracted).map(\.text), samples.map(\.1))
+        for (braille, print) in samples where !braille.contains(" ") {
+            XCTAssertNotEqual(try read(braille, uncontracted, liblouisAlone: true).text, print, "liblouis alone: \(braille)")
+        }
+        // Computer braille, between ⠸⠬ and ⠸⠱, stays as liblouis reads it, and so
+        // does its "½", whose cells look like marks after the "th" ⠹.
+        let others = ["_+www4old4org_:", "?1/2#1--THE", "7?1/2#7@1", "87?1/2#7--THE"]
+        XCTAssertEqual(try readings(others, uncontracted).map(\.text), try readings(others, uncontracted, liblouisAlone: true).map(\.text))
+    }
+
+    /// ⠶ between letters is "gg" in contracted EBAE, and a bracket where the
+    /// word has one more to close than earlier words opened: "u(ni)form", as
+    /// EBAE itself writes it (Rule I.3.a), had read "uggniggform".
+    func testBracketsAmongLettersAreNotGG() throws {
+        try assertFixed([
+            ("U7NI7=M", "u(ni)form"), ("CEM757T", "cem(en)t"), ("DECI7SION7", "deci(sion)"), ("! LR7S7 9", "the letter(s) in"),
+            ("7! LR7S77", "(the letter(s))"), ("7! 5D7 ! LR7S71", "(the end) the letter(s),"), ("^W7S7-LI/", "word(s)-list"),
+            ("LU7AGE7S7", "luggage(s)"), ("797JURY", "(in)jury"), (",7! LR7S77'", "[the letter(s)]"), ("7! LR7S7 & X7", "(the letter(s) and it)"),
+            ("7! U7NI7=M7", "(the u(ni)form)"), ("7UN7HAPPY", "(un)happy"), ("7UN7HAPPY ,7SIC7'", "(un)happy [sic]"),
+            ("7X 7N X7 LR7S77", "(it (not it) letter(s))"),
+            ("WI7LE-WA7LE7S7", "wiggle-waggle(s)"), ("7! LR7S7-TYPE7", "(the letter(s)-type)"), ("SK7I4+L7;Y", "sk(iddingl)y"),
+            // "gg" never touches a hyphen.
+            ("7PRE-7W>", "(pre-)war"), ("A 7RE-7R1D+", "a (re-)reading"), ("7! PRE-7W>", "(the pre-)war"), ("CAT-7DOG7", "cat-(dog)"),
+            ("CAT-7DOG & X7", "cat-(dog and it)"), ("7! CAT-7DOG77", "(the cat-(dog))"), ("PRO-7ANTI-7SLAV]Y", "pro-(anti-)slavery"),
+            ("-7E7S", "-(e)s"),
+        ])
+        try assertUnchanged([
+            ("7TWO E7S7", "(two eggs)"), ("7E7S7", "(eggs)"), (",7TWO E7S7'", "[two eggs]"), ("7SEE ! E7S & ! BI7] E7S7", "(see the eggs and the bigger eggs)"),
+            ("WI7LE-WA7LE", "wiggle-waggle"), ("7? 7 E7S7", "(this were eggs)"), ("E7S1 7LU7AGE & S7", "eggs, (luggage and so)"),
+            ("7TWO E7S7 & 7HAM7", "(two eggs) and (ham)"), ("7E7S & HAM7", "(eggs and ham)"), ("7E7S 7N HAM7 & A7", "(eggs (not ham) and a)"),
+            ("7PRE-7 W>", "(pre-) war"), ("CAT--7DOG7", "cat -- (dog)"), ("7E7S-&-HAM7", "(eggs-and-ham)"), ("7WI7LE-WA7LE7", "(wiggle-waggle)"),
+            // liblouis writes ⠈ before a mark that it takes for a word.
+            ("7?1/2#7@1", "(½),"), ("7?1/2#7@1--! S", "(½), -- the so"),
+        ])
+        let afterHyphens = ["(pre-)war", "a (re-)reading", "(the pre-)war", "cat-(dog)", "pro-(anti-)slavery", "-(e)s"]
+        XCTAssertEqual(try readings(try written(afterHyphens, uncontracted), uncontracted).map(\.text), afterHyphens)
+    }
+
+    /// liblouis has a brace of its own in the two cells of ");" and of "(be",
+    /// "the country} and" and "}can it". It stays where one was opened.
+    func testABracketWithASemicolonOrBeAfterItIsNoBrace() throws {
+        try assertFixed([
+            ("! C.TRY72 &", "the country); and"), ("7#A72", "(1);"), ("7A72", "(a);"), ("8,YES 7N[720", "\"Yes (now);\""), ("7YES72--&", "(yes); -- and"),
+            ("72C X", "(because it"), ("72F7", "(before)"), ("72H1", "(behind,"), ("72L4", "(below."), ("72N X", "(beneath it"), ("72S X", "(beside it"),
+            ("72SS", "(besides"), ("872T !M70", "\"(between them)\""), ("72Y7", "(beyond)"), ("72G9N+7", "(beginning)"), ("72LOV$", "(beloved"),
+            ("72FUDDL$", "(befuddled"), ("72FH&", "(beforehand"), ("72F-MADE", "(before-made"), ("YES--72C X", "yes -- (because it"),
+            (";7X72 & 7YES72", "{it} and (yes);"),
+        ])
+        for (braille, print) in [("THE COUNTRY72 AND", "the country); and"), ("7YES72 7NO72", "(yes); (no);")] {
+            XCTAssertEqual(try read(braille, uncontracted).text, print)
+            XCTAssertNotEqual(try read(braille, uncontracted, liblouisAlone: true).text, print, "liblouis alone: \(braille)")
+        }
+        try assertUnchanged([
+            (";7A72", "{a}"), ("7,2F7", "(Before)"), ("2F1", "before,"), ("7BE X", "(be it"), (",72F X7'", "[before it]"), (",7YES7'2", "[yes];"),
+            ("@72", "}"), ("@8@72@4", "\"}."),
+        ])
+    }
+
+    /// "com" (⠤) only begins a word, so ⠤ after a mark inside one is a hyphen;
+    /// after the mark that opens a word it is "com".
+    func testAHyphenAfterAMarkIsNotCom() throws {
+        try assertFixed([
+            ("7^W7-^W", "(word)-word"), ("7! ^W7-^W", "(the word)-word"), ("7UN7-HAPPY", "(un)-happy"), ("7YES7-9", "(yes)-in"),
+            ("8YES0-MAN", "\"yes\"-man"), ("8YES60-MAN", "\"yes!\"-man"), ("7YES76-MAN", "(yes)!-man"),
+            ("#CJ4A4-F4", "30.a.-f."), ("BOYS'-CLUB", "boys'-club"),
+        ])
+        try assertUnchanged([("7-PLETE7", "(complete)"), ("8,-E1", "\"Come,"), ("^W--^W", "word -- word"), ("7^W7--^W", "(word) -- word")])
+    }
+
+    /// The signs of money alone have dot 4 before them (the manual, 13.1b and
+    /// 13.1e); liblouis read "the £" as "the `like". Beside a letter ⠈ is that
+    /// letter's accent.
+    func testSignsOfMoneyAlone() throws {
+        for table in [contracted, uncontracted] {
+            let samples = [
+                ("@L", "£"), ("7@L7", "(£)"), ("@L'S", "£'s"), ("@L1", "£,"), (",,US@L", "US£"), (",,US@4", "US$"), ("@Y", "¥"), ("8@C0", "\"¢\""),
+                ("CAF@E", "cafè"), ("@A LA", "à la"), (",@C", "ç"),
+            ]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+        XCTAssertEqual(try read(",! ,,US@4 &! @L FELL", contracted).text, "The US$ and the £ fell")
+        XCTAssertEqual(try read(",PAWE@L", contracted).text, try read(",PAWE@L", contracted, liblouisAlone: true).text)
     }
 
     // MARK: - Still and St.
@@ -203,5 +325,248 @@ final class BrailleEbaeFixesTests: XCTestCase {
     func testUncontractedEBAEKeepsMicroBeforeAWord() throws {
         XCTAssertEqual(try read(";a .mzoo", uncontracted).text, "a µzoo")
         XCTAssertEqual(try read("#e .m;g of salt", uncontracted).text, "5 µg of salt")
+    }
+
+    // MARK: - Numbers
+
+    /// The braille ASCII liblouis writes for each of `prints` with `table`,
+    /// which the tests of numbers read back.
+    private func written(_ prints: [String], _ table: String) throws -> [String] {
+        try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work).map(brailleASCII)
+    }
+
+    /// Asserts that each of `prints`, written by liblouis with `table`, reads
+    /// back as itself, and that liblouis alone does (`alone`) or does not read
+    /// it so.
+    private func assertComeBack(
+        _ prints: [String], _ table: String, alone: Bool, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let braille = try written(prints, table)
+        let read = try readings(braille, table).map(\.text)
+        let byLiblouis = try readings(braille, table, liblouisAlone: true).map(\.text)
+        XCTAssertEqual(read, prints, table, file: file, line: line)
+        XCTAssertEqual(byLiblouis.count, prints.count, table, file: file, line: line)
+        for (print, reading) in zip(prints, byLiblouis) {
+            XCTAssertEqual(reading == print, alone, "\(table): liblouis alone reads \(print) as \(reading)", file: file, line: line)
+        }
+    }
+
+    /// A number goes on through its marks with one number sign (EBAE, Rule
+    /// VII.28.a), and liblouis read the digits after each mark as letters:
+    /// "4,ejj", "1960-fb", "10:cj", "3.ad", "1/b", and "$4,ejj.be".
+    func testMarksInsideANumberDoNotEndIt() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(
+                ["4,500", "1,234,567", "10:30", "3.14", "0.5", "1/2", "12/25/98", "1960-62", "1-1-98", "1-800-555-1234", "$4,500.25", "4,500-5,000",
+                 "$4.50-$5.50", "10-1/2"],
+                table, alone: false
+            )
+        }
+    }
+
+    /// The marks after a number stay marks, and the numbers around them read
+    /// whole, also at the end of a paragraph.
+    func testNumbersBesideTheMarksOfASentence() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["(1960-62)", "1998-99.", "\"4,500,\" he said", "At 10:30, 1/2 of 3,000."], table, alone: false)
+            try assertComeBack(["June 5, 1998.", "5; 6: 7? 8! (9)", "$5 or .5", "3, 4"], table, alone: true)
+        }
+    }
+
+    /// After a number and a hyphen, a word is a word: one that holds a letter
+    /// that is no digit, "a" between hyphens, and contracted EBAE's "head",
+    /// whose "ea" is the comma's cell. An ordinal is a number there, and a word
+    /// that only ends like one is not.
+    func testAWordAfterANumbersHyphenStaysAWord() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["40-acre", "10-year-old", "5-a-day", "4-H", "5-bath", "40-best", "5th-grade"], table, alone: true)
+            try assertComeBack(["5-6th", "17-18th", "20-21st", "2-3rd", "21-22nd"], table, alone: false)
+        }
+        try assertComeBack(["40-head", "40-and-a-half"], contracted, alone: true)
+    }
+
+    /// The letters after a number, with a letter sign or as an ordinal's
+    /// ending, stay letters.
+    func testLettersAfterANumberStayLetters() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["5b", "5cm", "1st", "2nd", "4th", "1960s", "1960's"], table, alone: true)
+            try assertComeBack(["1960-70s", "3:15pm", "4,500th", "1,002nd", "2,001st"], table, alone: false)
+        }
+    }
+
+    /// Numbers as the rule books write them and liblouis does not, each cited.
+    func testNumbersAsTheRuleBooksWriteThem() throws {
+        for table in [contracted, uncontracted] {
+            let samples = [
+                // A slash is ⠸⠌ (Instruction Manual for Braille Transcribing, 2009, 14.2b), and the older
+                // stroke ⠌ takes the number sign again (EBAE, Rule VII.28.e).
+                ("#AE_/CJ", "15/30"), ("#JI/#EB", "09/52"),
+                // The letter sign before a letter after the mark (the manual, 17.5a).
+                ("#AC.B;B", "13.2b"), ("#E.;B", "5.b"), ("#B3;,B", "2:B"), ("#F.D.E", "6.4.5"),
+                // The letter sign tells a word of the letters a to j from a number (EBAE, Rule II.12.a(1)).
+                ("#B-;CAB", "2-cab"), ("#C-;EGG", "3-egg"),
+                // A mixed number has a hyphen (EBAE, Rule VII.28.d), and a decimal may have no zero (28.f).
+                ("#HE-E/AF", "85-5/16"), ("#.GE-A.E", ".75-1.5"),
+            ]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// ⠼ after letters is "ble" in contracted EBAE, and liblouis read it so
+    /// before a number too: "Bbleab" for "B12". The words that have only digits'
+    /// cells after it, "-bled", "-bledness", and "-blebee", stay words.
+    func testANumberAfterLettersIsNotBle() throws {
+        try assertComeBack(
+            ["A4", "(A4-sized)", "B12", "p12-14", "page5", "MP3", "MP4", "AK47", "H2O", "R2D2", "5x4", "MI5's", "double-1,234", "a table of 1,234"],
+            contracted, alone: false
+        )
+        try assertComeBack(
+            ["tabled", "\"Enabled,\"", "ABLED", "troubledness", "bumblebee", "BUMBLEBEES", "Bible-reading", "tableau"], contracted, alone: true
+        )
+    }
+
+    /// Capitals after a letter sign are all capitals, as the manual writes
+    /// them (12.1g, 12.3b, and 12.3d); liblouis read only the first so in
+    /// contracted EBAE: "46-Th".
+    func testCapitalsAfterALetterSignAreAllCapitals() throws {
+        try assertFixed([("#DF-;,,TH", "46-TH"), (";,W-#B;,,GS", "W-2GS"), ("#G;,,UP", "7UP"), (";,,PD", "PD"), ("A ;,,CD1", "a CD,")])
+        try assertUnchanged([(";,E", "E"), (";,,AB-CD", "Ab-cd")])
+    }
+
+    /// The symbols that braille writes as letters beside a number, in the
+    /// manual's own examples (13.1b, 13.1g, and 14.4b); liblouis read "£25"
+    /// ⠇⠼⠃⠑ as "lblebe" and "l25".
+    func testSymbolsBesideANumber() throws {
+        let samples = [
+            ("L#BE", "£25"), ("L#A.AC", "£1.13"), ("L#F_/J_/E", "£6/0/5"), ("L#F-J-E", "£6-0-5"), ("@E#AF", "€16"), ("@E#J.AJ", "€0.10"),
+            ("#F.GE-#G.EJ@E", "6.75-7.50€"), ("#AF@C", "16¢"), ("#BA@Y", "21¥"), ("#F@9", "6\""),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+        // An accented letter after a number, and the letter l under a letter sign or a capital sign, stay letters.
+        for (braille, print) in [("#G@EME", "7ème"), (";L#E", "l5"), (",L#E", "L5")] {
+            XCTAssertEqual(try read(braille, contracted).text, print, braille)
+        }
+    }
+
+    /// References as the manual writes them: a dot beside letters is a full
+    /// stop (17.5a), a chapter and its verse are two numbers joined (17.5b), and
+    /// a raised or lowered figure is in brackets (14.6). liblouis read "II.7" as
+    /// "IIDD7" and "Hebrews 6:9" as "Hebrews 69".
+    func testReferencesAsTheManualWritesThem() throws {
+        let samples = [
+            (",,II4#G", "II.7"), ("#I.A4A4", "9.1.a."), (",V4#C4,A7#E77C7", "V.3.A(5)(c)"), (",,VI4#CJ;A-;F", "VI.30a-f"),
+            (",HEBREWS #F#I", "Hebrews 6:9"), (",HEBREWS #I#C-F", "Hebrews 9:3-6"), (",HEB4#F#I-AA", "Heb.6:9-11"),
+            ("#B#B--#D#F", "2:2 -- 4:6"), ("#C#B1 #C1 #D1 #F", "3:2, 3, 4, 6"), (",H7#B7,O", "H(2)O"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// The brackets and marks beside a number, which liblouis read as "gg" and
+    /// "com" or as lowered digits: "47(1)" as "4771)" and "-5" as "comblee".
+    func testBracketsAndMarksBesideANumber() throws {
+        let brackets = [
+            "47(1)", "3(b)", "12(3)(a)", "5(a)(i)", "1(2)(3)", "(020)8868", "(1)2", "(e)(1)", "(1990)-1995", "(1)-(6)", "5(A)-6(B)", "Smith(1)", "x(1)",
+        ]
+        let marks = ["1910?-1917", "5!-6", "5.-6", "1,-2", "3:4;6:7", "-5", "(-5)", "-$5", "it is -10 in Alaska"]
+        try assertComeBack(brackets + marks, contracted, alone: false)
+        XCTAssertEqual(try readings(try written(brackets + marks, uncontracted), uncontracted).map(\.text), brackets + marks)
+        // "gg" and "com" stay in words, and a word's last marks as they were.
+        try assertComeBack(
+            ["eggs", "(egg-shaped)", "bigger", "compel", "well-known", "(5),", "5).", "\"5?\"", "$5-$6", "US$5", "from 5 to 10"], contracted, alone: true
+        )
+    }
+
+    /// A bracket after a number closes the one an earlier word opened,
+    /// whatever follows it: "(old 1847) -- old" had read "1847( -- old". One
+    /// that opens before the word's first number or letter doesn't close
+    /// another, and ⠶⠄ is no "]" before a decade.
+    func testABracketAfterANumberClosesAnEarlierWords() throws {
+        let samples = [
+            ("7OLD #AHDG7--OLD", "(old 1847) -- old"), ("7OLD #AHDG7-OLD", "(old 1847)-old"), ("7OLD #AHDG71--OLD", "(old 1847), -- old"),
+            ("7OLD #AHDG78--OLD", "(old 1847)? -- old"), ("7OLD #AHDG7'''OLD", "(old 1847). . .old"), ("7OLD #AHDG7_/OLD", "(old 1847)/old"),
+            ("7OLD #E799", "(old 5)*"), ("7OLD #DG7#A77--OLD", "(old 47(1)) -- old"), ("77#E7-OLD", "((5)-old"), ("787#JBJ7", "(\"(020)"),
+            ("7'#FJ;S OLD7", "('60s old)"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// Square brackets beside a number, a note's mark or a year, are read as
+    /// liblouis reads them, "[12]" and not "(12]", with round ones inside and
+    /// around them; and the dollar sign after a bracket is no full stop.
+    func testSquareBracketsAndDollarsBesideANumber() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["[12]", "old[4]", "[1960] old", "[6]old", "old[6]old", "(old[6])", "old[$5]", "\"($5)\""], table, alone: true)
+            let samples = [
+                (",7OLD #F7'--OLD", "[old 6] -- old"), (",7#DG7#A77'", "[47(1)]"), (",77#E77'--OLD", "[(5)] -- old"), ("OLD74#E7", "old($5)"),
+                ("7#A7,7#B7'", "(1)[2]"),
+            ]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// A word may follow a number and a slash, as it may follow a hyphen: only
+    /// what `reads_as_number` takes for one is a number there.
+    func testAWordAfterANumbersSlashStaysAWord() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["$20/hour", "60/hour", "14/current"], table, alone: true)
+            let samples = [("#BD_/G_/CFE", "24/7/365"), ("#G_/G_/;PP", "7/7/pp"), ("#AIFJ-FB_/FC", "1960-62/63"), ("#AB_/BE_/IH4", "12/25/98.")]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+        try assertComeBack(["$5/head", "enabled/easy"], contracted, alone: true)
+        XCTAssertEqual(try read("A##D_/E", contracted).text, "able4/5")
+    }
+
+    /// An ordinal in capitals has the "st" and "th" contractions too, in both
+    /// grades (Rule VII.29); "21ST" had read "21/", and "5TH" "5?" uncontracted.
+    func testOrdinalsInCapitals() throws {
+        let samples = [
+            (",,! #BA,,/ ,,C5TURY", ",,THE #BA,,/ ,,CENTURY", "THE 21ST CENTURY"), ("#A,,/", "#A,,/", "1ST"),
+            ("7#CA,,/7", "7#CA,,/7", "(31ST)"), ("#BA,,/-,,C5TURY", "#BA,,/-,,CENTURY", "21ST-CENTURY"),
+            ("#AI,,?1 S", "#AI,,?1 SO", "19TH, so"), ("#B,,ND", "#B,,ND", "2ND"), ("#BC,,RD4", "#BC,,RD4", "23RD."),
+        ]
+        XCTAssertEqual(try readings(samples.map(\.0), contracted).map(\.text), samples.map(\.2))
+        XCTAssertEqual(try readings(samples.map(\.1), uncontracted).map(\.text), samples.map(\.2))
+        for table in [contracted, uncontracted] {
+            XCTAssertNotEqual(try read("#BA,,/", table, liblouisAlone: true).text, "21ST", "liblouis alone, \(table)")
+        }
+        XCTAssertNotEqual(try read("#E,,?", uncontracted, liblouisAlone: true).text, "5TH", "liblouis alone")
+    }
+
+    /// The number after a hyphen is one before a symbol too (the manual, 13.1b).
+    /// "café" ⠉⠁⠋⠈⠑ is a word, though its other letters could be digits.
+    func testANumberAfterAHyphenHasItsSymbol() throws {
+        for table in [contracted, uncontracted] {
+            try assertComeBack(["5-10%", "(10-20%)", "5-10%, or"], table, alone: false)
+            let samples = [("#E-AJ@C", "5-10¢"), ("#F-H@94", "6-8\"."), ("#DJ-CAF@E", "40-cafè")]
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// A number in italics keeps them over all of it.
+    func testAnItalicNumberIsItalicThroughout() throws {
+        for table in [contracted, uncontracted] {
+            let number = try read(".#D1EJJ.BE OR", table)
+            XCTAssertEqual(number.text, "4,500.25 or")
+            XCTAssertEqual(number.emphasis, Array(repeating: .italic, count: 8) + Array(repeating: [], count: 3), table)
+        }
+    }
+
+    /// UEB's numbers, and those of the tables that read ⠼ otherwise, grade 3
+    /// and Tamil, are read as liblouis reads them; and so is a record whose own
+    /// cells have dots 7 and 8, which TextMouth's marks for liblouis have too.
+    func testNumbersOfOtherTablesAreLeftAlone() throws {
+        for table in [ueb, "en-ueb-g1.ctb", "en-g3.ctb", "ta-ta-g1.ctb"] {
+            let braille = try written(["4,500.25", "1960-62", "10:30", "1/2"], table)
+            XCTAssertEqual(try readings(braille, table), try readings(braille, table, liblouisAlone: true), table)
+        }
+        let eightDots = [EmphasizedText(brailleCells("#D1EJJ ") + "\u{28C2}\u{28C7}")]
+        let print = try BrailleTranslator.translate(eightDots, table: contracted, direction: .brailleToPrint, workingIn: work)
+        XCTAssertEqual(print.first?.text, "4,ejj \\278/\\12378/")
     }
 }

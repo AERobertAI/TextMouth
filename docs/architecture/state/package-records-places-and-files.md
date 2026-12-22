@@ -89,7 +89,9 @@ It shares BookWords.landing and TextAnchorFinder.settled and onlyBestSpot with t
 
 Moving them when a rebuild writes the text (T06, branch D): MarkdownCacheService.writeCache(for:) copies the old content.md and the book's places aside before it writes (PlaceSnapshot.keep, in MachineLocalPaths.placeSnapshots).
 After writing it moves the places with PlaceSnapshot.movePlaces(to:at:), through PlaceRelocator.relocate(_:from:to:movedAt:), which builds a relocator only when some place does not stand.
-Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, or one whose new text is unchanged.
+The copy also holds how the old text reads its tables, taken from the package's record and not from the book's row: a re-read has already given the book its new reading by then (B92).
+Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, one whose new text is unchanged, or a spreadsheet whose text came from another device and was never read here (`Book.recordsNoReadingHere`, FR58).
+Such a spreadsheet's places are found in their cells when it is opened.
 The moved places travel in GeneratedCache.movedPlaces and BookContentAnalysisService.Result.movedPlaces.
 The batch, Redo Text Extraction, the statistics pass, a re-read in another encoding (readTextAgain, in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md)), and the reader commit them with LibraryPersistenceService.saveContentAnalysis(…movedPlaces:).
 Book.takeMovedPlaces(original:moved:) guards them: it compares each place as stored (the record and the row keep dates to the second, so a place saved during the session would otherwise never equal its stored copy and silently not move).
@@ -102,6 +104,7 @@ A skipped heading the new text no longer has waits: Book.waitingSkippedHeadings 
 It names a heading again only where that heading stands exactly as it was skipped, with saved words.
 Waiting skips are not a book's own settings (Book.hasOwnSettings).
 The debug log's lines are PLACES_NOT_KEPT, PLACES_NOT_MOVED, PLACES_RECOVERED, and PLACES_RELOCATED.
+The last counts how the places were found, and adds ", with their cells C" for a spreadsheet's places that went with their cells (FR58).
 The recovery's finishPlaceMove gives the row moved.taken(by: committed), so a place the row changed meanwhile is kept (REV16 C1).
 The next launch's recovery of a committed text cache (committedTextCache) reads the book's record once (BookContentAnalysisService.recoveredTextCache) and brings its moved places to the row through ContentAnalysisSummary(recovered:record:):
 
@@ -169,7 +172,7 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   It also keeps one that TextMouth wrote from an edited transcript but that reads differently from the text written from that transcript (unwrittenTextNeedsKeeping, which compares reading text, so escapes and paragraph breaks alone keep nothing).
   When that copy cannot be made it throws TranscriptTextError.textNotKept and leaves content.md as it is, as it leaves one only in the cloud (a rewrite so left is logged and tried again at the book's next open).
   TranscriptStore.takeEdit writes an edit of the text into transcript.json (see [Edited text](text-caches-rereads-edits.md)).
-  TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcription.md)).
+  TranscriptStore.cleanUp(_:expecting:with:from:now:hasher:) and undoCleanup(of:expecting:hasher:) (Services/TranscriptCleanupStore.swift) clean a transcript up by rule, and undo that, as storage work, for the Clean Up sheet (see [A transcript's cleanup](transcript-cleanup.md)).
   A cleanup reads transcript.json with dataless files left in the cloud, and goes on only while it still holds the transcript the sheet previewed (TranscriptCleanupError.transcriptChanged) and the rules change something.
   It writes the bytes it read to transcript.json.before-cleanup, replacing an earlier copy.
   It rewrites each sentence a rule changed (TranscriptCleanup, through TranscriptSentence.rewrite(as:), which TranscriptEditing.apply shares), records cleanedUp, and installs the result as a transcription installs one (install).

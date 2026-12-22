@@ -221,6 +221,29 @@ class CloudMaintenanceTestCase: XCTestCase {
     }
 }
 
+extension Book {
+    /// Writes the sync's record of this book's files into its package: the
+    /// files at `away`, by their paths in it, are only in the sync folder,
+    /// and those at `here` are on this device too (FR43).
+    func writeSyncPointer(away: [String], here: [String] = []) throws {
+        let files = (away + here).map { path in
+            StorePointer.File(
+                path: path, sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: here.contains(path)
+            )
+        }
+        try StoreFetch.write(StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: id, manifest: "m.json", uploaded: "m.json", files: files
+        ), in: tmbDirectory)
+    }
+
+    /// Leaves this book as Remove Download does: its own file is only in the
+    /// sync folder, and its text, its record and the rest stay (FR46).
+    func freeDownload() throws {
+        try writeSyncPointer(away: [bookFileURL.lastPathComponent])
+        try FileManager.default.removeItem(at: bookFileURL)
+    }
+}
+
 /// The IDs of the books a cache generation was told about
 /// (`MarkdownCacheService.extractionObserver`), recorded from whichever
 /// thread generates.

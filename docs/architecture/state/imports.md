@@ -113,10 +113,11 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   ShortcutAction.speakImportProgress, under Information with no default key, and Library > Speak Import Progress post speakImportProgress, which the library model hears from any window (observeImportProgressRequests()) and answers through VoiceOver.
 
 ### Telling how an import ended
-<!-- id: telling-how-import-ended; keys: ListenerPlace, wordsWait, bringWhatWaitsOnceClosed, whenDone, packageIsOwnCopy, refused package; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Services/VoiceOverAnnouncer.swift -->
+<!-- id: telling-how-import-ended; keys: ListenerPlace, wordsWait, bringWhatWaitsOnceClosed, whenDone, packageIsOwnCopy, refused package; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
 - `ListenerPlace` (`away`, `library`, `elsewhere`) says where the words are heard.
   `wordsWait` holds them while it is `away`, and, in the `library`, while the alert is up or an import asks.
+  On the iPhone it holds them too while a book plays or a recording runs (`AnnouncementResults.audioIsBusy`), and `PhoneSession` and `PhoneImportCopier` bring them as those stop (FU52).
   `bringWhatWaitsOnceClosed()` brings the next alert and the words 0.6 seconds (`VoiceOverAnnouncer.afterSheetDelay`) after an alert, a question, or the last import has gone, and as the listener arrives (`observeTheListenersPlace(in:)`).
 - The iPhone submits import results to the [shared announcement queue](../platforms-phone-interface.md#the-announcement-priorities-on-ios).
   A question can hold the remaining sentences without repeating the ones already heard.
@@ -154,7 +155,7 @@ If a folder question outlives the process, startup can report that result and ex
 Older records omit the field.
 
 ## Packages and originals
-<!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back, B141; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Services/LegacyBookMigration.swift -->
 
 Packages and originals: FileImportService.isBookPackage(_:) is the one test of the .tmb extension, shared by importFiles, importAndOpenFiles, and deleteOriginalFile(at:).
 `PackageFileNames.isKindlePageFile` excludes top-level .apnx files in any case from candidates for the book during take-back or adoption.
@@ -168,87 +169,28 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
   The check of a book imported from its folder reads every entry of the packed file (`PublicationFolder.contentHash(ofPackedFileAt:)`), which Cancel stops (see [Imports: eBraille books](imports-ebraille.md)).
 - listedBookID(for:) repairs a listing from a package only when it is the book's own package or the listing has none left, and any other copy opens the listed book and logs TMB_ID_LISTED.
 - reasonToKeepOriginal(at:) keeps an original that is a folder, inside a .tmb package, or inside the data directory (resolved links, compared by path component and without regard to case), logging ORIGINAL_KEPT.
-- stagedFileName(for:) stages a source named content.md, in any capitals, as "content (book)" with its own extension, so the text cache never replaces the book's file.
-  The legacy migration uses it too.
+- `stagedFileName(for:format:)` gives a source named `content.md`, in any capitals, the name `content (book)` with its own extension so the text cache never replaces it.
+  If the name begins with `content.md.`, the package copy gets the name `book` with the extension for its format so older versions of TextMouth can sync replacements.
+  For example, `content.md.edited.txt` becomes `book.txt` inside the package.
+  A move interrupted after saving the record can finish under the old name when the book ID, name and checksum agree.
+  If the loose original remains, the migration checks its bytes against the package copy before reusing that copy.
 - readableContent catches EditedTextKept, so a package whose record holds a taken edit imports with content.md as it is and the edit kept, and RemovedFromLibraryMarker carries editedText and textCacheFingerprint (decoded leniently) so a book added back keeps its edit.
   A marker without them keeps content.md as a content.md.edited- copy when reading the file would write other text there (BookTextEditWording.replaced, addBackNoCopyKept), and a copy that cannot be kept stops the reinstatement.
 
 ## Limits of what a file claims
-<!-- id: limits-what-file-claims; keys: encryption.xml, XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
+<!-- id: limits-what-file-claims; keys: encryption.xml, XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/ExtractionReport.swift -->
 
-EPUBParser.readingXML(_:_:) uses .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
+EPUBParser.readingXML(_:file:_:) uses .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
 After the package document, `EPUBParser.encryptedMembers(of:)` reads META-INF/encryption.xml through the package XML guard.
 It keeps files the archive holds, even for a missing method, except for IDPF and Adobe font obfuscation.
 An unreadable list declares nothing.
 Only a listed document in the reading order whose bytes pass `holdsCiphertext` stops the book with `.copyProtected`.
 A UTF-16 byte order mark, only whitespace or a leading `<` after an optional UTF-8 mark and whitespace can let encrypted bytes pass as markup.
+`EPUBParser.addLosses` fills `ExtractionReport.missingPictureCount` and `lacksContentsList` only when a chapter's file, the contents list or the archive's listing shows damage (B103), since a sound book may list a picture it never held.
 The NCX is read through withNCX, which hands its document to the navigation and page-list readers the same way.
 The EPUB and DAISY navigation and the PDF outline are walked with explicit stacks, not recursion, and a PDF's outline is taken apart before it is released.
 AudioMediaProbe refuses a length past a year, and a sample rate past maximumCappedSampleRate is refused before a downmix counts it, with the size arithmetic capped by cappedSeconds and cappedSampleRate.
-AudioPlaybackService.metadataAssetOptions(for:) refuses an Ogg file under another extension by its "OggS" bytes (AudioContentSniffer.isOgg(at:)), so no Ogg file reaches AVFoundation's tag readers.
-
-## A folder of tracks
-<!-- id: folder-tracks; keys: audiobook folder, folder import, no book error, loose audio files; src: TextMouth/Services/FileImportService.swift -->
-
-A folder of tracks (FR17): importFileWithReport sends a folder of tracks that no format reads to importAudioFolderWithReport, which shares publishTracks with the ZIP import.
-A folder with no unpacked book (see the next section), no DAISY book, and no tracks throws FolderWithoutBookError.
-
-## A book kept unpacked in a folder
-<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift; status: incomplete; issues: FR79, FU39 -->
-
-A book kept unpacked in a folder (FR79, F1): an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped.
-`PublicationFolder.detect(at:)` tells the kind from the marker files at the folder's top and its `META-INF`, never from its name, in the order eBraille, EPUB, DAISY 2.02, DAISY 3 (an OPF of EPUB's namespace is EPUB's), Office Open XML, OpenDocument.
-A DAISY book and an NLS BARD braille book are none of these and keep their routes.
-- Every reader of these formats reads one file, so `FileImportService.importPublicationFolder` packs the folder into the file it came from, in an `ArchiveExtractionDirectory` a `defer` removes on every path.
-  It imports that file as `importFileWithReport` imports any file, standing in for the folder.
-  `BookFormat.detect(from:)` asks `PublicationFolder` before its DAISY checks, so TextMouthParsers holds the type.
-- The steps: the folder's checksum (`readingSource`), then `copying`: `requireRoom(forWriting:onVolumeOf:)` for `PublicationFolder.byteCount(of:)` (the archives' reserve, before a byte is written) and the packing, so a full disk fails the copying step.
-  Cancel is read before each file of the checksum and of the packing, not inside one.
-- The packer writes `mimetype` first and stored, stores a file whose format is compressed already (pictures, audio, video, fonts), and deflates the rest.
-  It follows no symbolic link, and leaves out hidden files except `_rels/.rels`.
-- The book is known by the folder's checksum (`ContentChecksum.folderHash`, from each file's MD5 and path), so the same folder again is a duplicate.
-  `PublicationFolder.contentHash(ofPackedFileAt:)` makes it again from the packed file's entries, so the book's `.tmb` package checks out against its record.
-  It throws now: `PackageGuardRefusal` past the entry or size limit (`PackageGuard`), `ArchiveEntryOverflow` for an entry that holds more than its record says, and `ImportCancelled` at Cancel, checked before each entry.
-  An entry it cannot read, and a file it cannot open as a ZIP archive, are still nil; its caller, `content(at:of:hasChecksum:)`, `try`s it.
-- The import sets `isFromFolder`, so the folder is never deleted or offered for deletion (see the section below).
-  A folder named like a single-file format ("Guide.epub") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
-- `LibraryViewModel.importSources` keeps a folder with several package files as one book when `detect` says it is one.
-  Its marker files are read only when there are several, since it runs on the main thread.
-- A file that stands for such a folder, chosen on its own, imports the folder on the Mac and is refused on the iPhone (F2, see [Imports: a book's index file](imports-index-files.md)).
-- Not built: a folder of several books and a ZIP holding an unpacked book (F3), a talking book's folder with its audio (F4), and tests on the iPhone, whose Import Folder… runs this code (FU39).
-- Left: a folder with only a package document, or only a `mimetype`, with the EPUB reader's "missing META-INF/container.xml" sentence.
-  An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
-
-## Copying tracks, and room for them
-<!-- id: copying-tracks-room-them; keys: disk space, free space, reserve, APFS clone, copy on write, playlist, M3U; src: TextMouth/Services/FileImportService.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
-
-A folder of tracks and a playlist copy their tracks through FileImportService.copyTracks(_:into:), which first asks requireRoom(forCopying:onVolumeOf:).
-The check is the rule of the archives (ArchiveLimits.current, so its freeSpace and freeSpaceReserve, which tests replace), applied to the sum of the tracks' sizes (the reserve is 1 GB) before the first byte is copied.
-It throws CocoaError.fileWriteOutOfSpace, which ImportFailure words as a full disk.
-- A track the copy will clone counts as empty (ArchiveLimits.copyIsClone, from volumeClonesCopy(from:to:): the source and the destination on one volume that supports cloning, and the source not still in the cloud),
-- a file whose size cannot be read counts as empty, and
-- a disk whose free space cannot be told is not checked.
-The manifest and a later Ogg conversion's output are not counted, so the check is a lower bound, and the space is measured where the package is staged, not where it publishes.
-The same rule is written out again in ArchiveBudget's admission of an archive, SpeechExportSpace, and LibraryViewModel+OggConversion's check, and a shared helper is a known follow-up.
-
-## A folder with a DAISY book beneath it
-<!-- id: folder-daisy-book-beneath-it; keys: nested DAISY, __MACOSX, symlink, Finder metadata, enumerator, subfolder; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Models/ImportProgressWording.swift -->
-
-A folder with a DAISY book in a folder beneath it, at any depth, is no folder of tracks either, and throws FolderWithoutBookError too.
-Here isFolderOfTracks is false when holdsDAISYBookBeneath finds a folder holding a DAISY book at its top level (DAISYParser.isDAISYDirectory), since such a folder is no book and its tracks belong to the books beneath it.
-The search runs only once the folder is known to hold audio, and passes over hidden items, Finder's __MACOSX folder, and symbolic links.
-Every walk of tracks (AudioBookParser.audioFiles, filesHeld, and holdsDAISYBookBeneath) calls skipFinderMetadataFolder, which skips only a real folder of that name.
-NSDirectoryEnumerator.skipDescendants() on a file or a symbolic link skips the contents of the next folder listed beside it, so only a real folder is skipped, and MaintenanceFileAccess's walk of a package skips only folders for the same reason.
-A book folder that is itself a symbolic link still scans as an error: isFolderOfTracks is false and filesHeld is 0.
-The error's words (ImportProgressWording.noBookInFolder) list the files the folder holds at any depth, and do not say the books are inside it.
-
-## A folder's original is never deleted
-<!-- id: folder-original-never-deleted; keys: delete original, keep original, folder import, cover, lyrics, Move to Trash; src: TextMouth/Services/FileImportService.swift -->
-
-A folder's original is never deleted.
-ImportedBook.isFromFolder (once isFromPackageFolder, set only for a DAISY book copied from its folder) is set for both folder branches, the DAISY book's and importAudioFolderWithReport's, so mayDeleteOriginal is false for a folder of tracks too.
-It holds files the import did not copy (a cover, lyrics, a Bonus folder), and is never deleted or offered for deletion.
-FileImportService.deleteOriginalFile(at:) refuses a folder too, or a link to one (fileExists(atPath:isDirectory:) follows links), whatever its caller decided: it removes nothing, sends nothing to the Trash, and does not throw, since nothing failed; it writes one ORIGINAL_KEPT line.
+AudioPlaybackService.metadataAssetOptions(for:) refuses a file that holds Ogg, Opus, or Vorbis under any extension, so none reaches AVFoundation's tag readers.
 
 ## A file with no text to read
 <!-- id: file-no-text-read; keys: empty file, blank book, empty Markdown, silent book, fuzz, whitespace only; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/ImportFuzzTests.swift -->
@@ -275,12 +217,14 @@ Both reason and reason(for:) word an error this way, so an alert, a ZIP batch's 
 This includes running out of space while writing a RAR, 7z or tar stand-in or copying DAISY audio.
 
 ## Pictures and comic book archives
-<!-- id: pictures-comic-archives-import; keys: FMT34, PageImageReader, PageImageArchive, ComicInfo.xml, ImportPageProgress, BookFormat.picture, BookFormat.comic; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageReader+Formats.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/ImportPageProgress.swift, TextMouth/Models/Book.swift -->
+<!-- id: pictures-comic-archives-import; keys: FMT34, PageImageReader, PageImageArchive, ComicInfo.xml, ImportPageProgress, BookFormat.picture, BookFormat.comic; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageReader+Formats.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/ImportPageProgress.swift, TextMouth/Models/Book.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/PlainAreas.swift -->
 
 `BookFormat.picture` covers PNG, JPEG, HEIC, HEIF and TIFF, and `BookFormat.comic` covers comic archives.
 Versions before 0.5.0 keep those rows but hide the books.
 - `PageImageReader` decodes within `PageImageDecoding` limits and uses the scanned PDF recognizer, `VisionTextRecognition`.
-  `PageImageText` makes paragraphs, a chapter per page with text and a page marker per page (reader 1.0.0).
+  `PageImageText` makes paragraphs, a chapter per page with text and a page marker per page (reader 1.1.0).
+- `ComicPage` puts a comic's page in its story's order: `PlainAreas` finds the balloons, captions, and panels, and `ComicPageOrder` cuts the page along the gaps between panels.
+  Only the value "YesAndRightToLeft" of ComicInfo's Manga reads from the right.
 - Decoding runs in process, within limits: the kind is judged by the bytes (seven decoder kinds), and a declared size of more than 100 megapixels is refused before decoding.
   A page is decoded to at most 16 megapixels (4 on the iPhone, which reads a larger one at a fraction of its sides), and flattened onto white (onto black when nothing is found and it has transparency).
   EXIF orientation is applied.

@@ -57,7 +57,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
     The script stops if the Mac's plist already holds any of those keys.
-  - It adds the WebVTT and SubRip types Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27; the script says why).
+  - It adds the WebVTT type that Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27), which macOS declares itself; the Mac's plist declares SubRip, TTML, and LRC.
   - project.yml leaves out `INFOPLIST_KEY_UIApplicationSceneManifest_Generation`, because Xcode's generated manifest would allow several scenes.
     The iOS plist holds no key that an `INFOPLIST_KEY_` setting in project.yml also sets (`INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace` and `INFOPLIST_KEY_UILaunchScreen_Generation`), since Apple does not say which would win.
     The app's display name, "TextMouth", comes from this plist, which takes it from the Mac's.
@@ -77,7 +77,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     On the Mac each is the AppKit expression the code used before (`NSApp.keyWindow`).
     On iOS there is no key or main window to name yet, so those two answer nil, and "active" means in the foreground;
   - `PlatformControlStyles` gives `checkboxToggleStyle()` (a checkbox on the Mac, a switch on iOS) and `radioGroupPickerStyle()` (a radio group on the Mac, an inline list on iOS).
-    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices.
+    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices and starts VoiceOver on the current one (FR109).
     iOS's own pop-up menu doesn't give VoiceOver's focus back when it closes; the row takes it back.
     A tap stores the choice at once, so a sheet that closes in the same moment can't lose it.
     Only a choice that asks something first (`asksForConfirmation`) waits until the list is gone.
@@ -116,7 +116,7 @@ The other 13 are new shared code that only tests and aliases use (the portable X
 Each of the four closures is a one-line default or argument made into a closure for an `#if` to sit in (LibrarySessionLease's quit, ReadingStatsService's workspace notifications, LibraryViewModel's reveal in Finder, and ContentView's Quit), and the Mac runs the same statement.
 
 ## The iOS stand-ins and IOSUnavailable
-<!-- id: ios-stand-ins-iosunavailable; keys: stub, Mac-only types, not available on iPhone, no-op, fallback, UIKit stand-in; status: incomplete; issues: FR34; src: TextMouth/Platform/iOS/Parsers/IOSUnavailable.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Platform/iOS/Services/OrphanedConversionSweep+iOS.swift, TextMouth/Platform/iOS/Services/PackageFileEditing+iOS.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift, TextMouth/Platform/iOS/Services/NowPlayingService+iOS.swift, TextMouth/Platform/iOS/Services/NSAccessibilityPriorityLevel+iOS.swift, TextMouth/Platform/iOS/App/FrontWindowKind+iOS.swift, TextMouth/Platform/iOS/Views/Reader/WindowAccessor+iOS.swift, TextMouth/Platform/iOS/Views/SilentKeyEquivalent+iOS.swift, TextMouth/Platform/iOS/Views/SwitchedWindowFocus+iOS.swift, TextMouth/Platform/iOS/Views/LogsInFinder+iOS.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/ReadOnlyTextArea+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Models/FunctionKeyConstants+iOS.swift, TextMouth/Platform/iOS/Parsers/UIFontDescriptorSymbolicTraits+iOS.swift, TextMouth/Platform/iOS/Windows/PlatformWindow+iOS.swift, TextMouth/Services/RecordingCaptureBackend.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift -->
+<!-- id: ios-stand-ins-iosunavailable; keys: stub, Mac-only types, not available on iPhone, no-op, fallback, UIKit stand-in; src: TextMouth/Platform/iOS/Parsers/IOSUnavailable.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Platform/iOS/Services/OrphanedConversionSweep+iOS.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift, TextMouth/Platform/iOS/Services/NowPlayingService+iOS.swift, TextMouth/Platform/iOS/Services/NSAccessibilityPriorityLevel+iOS.swift, TextMouth/Platform/iOS/App/FrontWindowKind+iOS.swift, TextMouth/Platform/iOS/Views/Reader/WindowAccessor+iOS.swift, TextMouth/Platform/iOS/Views/SilentKeyEquivalent+iOS.swift, TextMouth/Platform/iOS/Views/SwitchedWindowFocus+iOS.swift, TextMouth/Platform/iOS/Views/LogsInFinder+iOS.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/ReadOnlyTextArea+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Models/FunctionKeyConstants+iOS.swift, TextMouth/Platform/iOS/Parsers/UIFontDescriptorSymbolicTraits+iOS.swift, TextMouth/Platform/iOS/Windows/PlatformWindow+iOS.swift, TextMouth/Services/RecordingCaptureBackend.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/TranscriptCleanupSheetModel.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift -->
 
 - Where shared code names a Mac-only type, the type has a stand-in in `Platform/iOS/` with the same name and the members shared code uses.
   The rule is that a name is never taken away from iOS: move a type to `Platform/macOS/` only with a stand-in for each name a shared file still uses.
@@ -124,13 +124,12 @@ Each of the four closures is a one-line default or argument made into a closure 
   None traps.
   Mark it `@MainActor` where its Mac twin is.
 - `IOSUnavailable` (`Platform/iOS/Parsers/`) is what a stand-in throws for work the iPhone app cannot do, and the log writes its English (`LogDescribing`).
-  - Its own refusals are typed cases, each a whole localized sentence (2d38de070): `convertingThisKindOfFile`, `editingInAnotherApp`, `showingLogsInFinder`.
-  - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the two callers that have not converted (`EPUBParser` and the library's migration).
+  - Its refusals are typed cases, each a whole localized sentence: `convertingThisKindOfFile` and `showingLogsInFinder`.
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
     The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordOlderThanSix`, DR36).
-    Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, and KFX (see [Imports](state/imports.md)).
-  - Editing in another app: PackageFileEditing's workspace opener throws, and BookTextEditor and BookManifestEditor start no session (`canEditText` is false).
+    Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, KFX, and FictionBook (see [Imports](state/imports.md)).
+  - Editing in another app: BookTextEditor and BookManifestEditor open the file in [the iPhone's own editor](state/text-caches-rereads-edits.md#the-iphones-editor).
   - Windows and keys:
     - WindowAccessor reports no window;
     - SilentKeyEquivalent takes no key;
@@ -148,8 +147,9 @@ Each of the four closures is a one-line default or argument made into a closure 
   - Smaller ones: PDF text reading's bold and italic traits (`UIFontDescriptorSymbolicTraits+iOS`), and `isMainWindow` on UIWindow.
 - Some Mac-only work has no stand-in file, only an `#else` branch where it is called:
   - the quit hold and the memory guard's alert and quit do nothing on iOS;
-  - opening TextMouth again throws `IOSUnavailable`;
+  - opening TextMouth again throws the system's error for work a device cannot do (`CocoaError.featureUnsupported`), which nobody meets, since only the Mac offers Use This Library;
   - Word 97-2003 export (`WordDocExportWriter`) is left out of the list of export writers;
+  - Edit Rules… in the Clean Up sheet (`TranscriptCleanupServices.live`) opens the rules in the iPhone's own editor, not in the person's text editor;
   - and the file and folder panels (DAISY folder import, OPML import, the data directory's folder chooser, Export's destination, and the text input's open-in-editor action) are empty branches.
 
 ## The portable XML tree
@@ -293,7 +293,7 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
 <!-- id: phone-crash-guard; keys: openingBookID, reopen, relaunch, crash on load, lock-screen Play, UserDefaults; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneLifeCycle+Reopening.swift, TextMouth/Phone/PhoneAppWording.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouthProductionTests/PhoneSessionTests.swift, TextMouthProductionTests/PhoneLifeCycleReopeningTests.swift -->
 
 - `PhoneSession.openingBookKey` (`phone.openingBookID`) is a preference.
-  It is written before a reader is made and removed once the reader's load ends.
+  It is written before a reader is made and removed once the reader's load ends, or its download fails or is cancelled.
   If it is still there at launch, the app ended while opening that book.
 - The session reads and clears it in its initializer, which runs at launch, before any reader exists.
   - It keeps what it read in `openingBookAtLastEnd`.

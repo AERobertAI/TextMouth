@@ -2,7 +2,7 @@
 <!-- id: imports-index-files; keys: index file, Open Book, container.xml, package document, FR79, F2; src:  -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
-Imports: a book kept unpacked in a folder is in [Imports](imports.md#a-book-kept-unpacked-in-a-folder).
+Imports: a book kept unpacked in a folder is in [Imports: folders](imports-folders.md#a-book-kept-unpacked-in-a-folder).
 
 ## What choosing an index file does
 <!-- id: index-file-action; keys: PublicationIndexFile, importChosenFile, indexFileAction, Open Book, Import Folder, FR79, F2, org.idpf.epub-folder; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/PublicationIndexFileImportTests.swift; status: incomplete; issues: FU48 -->

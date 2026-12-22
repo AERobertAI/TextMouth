@@ -127,7 +127,7 @@ enum PhoneAudioEditorControls {
             value: model.positionValue,
             hint: PhoneAudioEditorWording.timeHint,
             traits: [.button, .adjustable, .startsMediaSession],
-            actions: timeActions.map { .editor($0, title: model.title(for: $0)) },
+            actions: timeActions.map { .editor($0, title: model.title(for: $0), canAct: model.canPerform($0)) },
             visibleTitle: model.positionText
         )
     }
@@ -147,7 +147,7 @@ enum PhoneAudioEditorControls {
     /// editor's command it stands for. Any other action is not the editor's,
     /// and does nothing.
     static func perform(_ action: PhoneControlAction, on model: AudioEditorModel) {
-        guard case .editor(let command, _) = action else { return }
+        guard case .editor(let command, _, _) = action else { return }
         model.perform(command)
     }
 
@@ -266,8 +266,9 @@ struct PhoneAudioEditorButton: Identifiable, Equatable, Sendable {
     let action: ShortcutAction
     /// The button's title now: "Undo Cut 2.5 Seconds".
     let title: String
-    /// What it does, as its hint: the Mac's hint without its keyboard
-    /// shortcuts, which few phones have a keyboard for.
+    /// What it does, and for an Undo or a Revert that can't, why: the Mac's
+    /// hint without its keys. The screen adds the keys that it takes, while
+    /// a hardware keyboard is connected (FR111).
     let hint: String
     /// Whether it can act now; a button that can't is dimmed.
     let isEnabled: Bool

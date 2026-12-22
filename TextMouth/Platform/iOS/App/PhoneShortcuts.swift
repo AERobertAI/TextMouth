@@ -146,6 +146,11 @@ struct PhoneShortcuts {
         }
     }
 
+    /// `entries(_:)` by action, each action's keys in their own order.
+    func keys(_ manager: KeyboardShortcutManager) -> [ShortcutAction: [KeyBinding]] {
+        Dictionary(grouping: entries(manager), by: \.0).mapValues { $0.map(\.1) }
+    }
+
     /// Preserve the Mac's category and action order, including both press counts.
     static func groups(_ actions: [ShortcutAction]) -> [String] {
         var seen = Set<String>()
@@ -215,7 +220,7 @@ final class PhoneShortcutHost: UIView {
             lastTarget = original
             lastEdits = manager.edits
             dispatcher = ShortcutPressDispatcher(
-                bindings: Dictionary(grouping: shortcuts.entries(manager), by: \.0).mapValues { $0.map(\.1) },
+                bindings: shortcuts.keys(manager),
                 scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
             ) { [weak self] trigger in
                 guard let self, acceptsKeys, lastEdits == manager.edits else { return }
@@ -303,16 +308,14 @@ private struct PhoneShortcutList: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let entries = shortcuts.entries(PhoneShortcutHost.manager)
-        let byAction = Dictionary(grouping: entries, by: \.0)
+        let byAction = shortcuts.keys(PhoneShortcutHost.manager)
         NavigationStack {
             List {
                 Text(PhoneShortcutWording.reserved)
-                ForEach(PhoneShortcuts.groups(entries.map(\.0)), id: \.self) { group in
+                ForEach(PhoneShortcuts.groups(ShortcutAction.allCases.filter { byAction[$0] != nil }), id: \.self) { group in
                     Section(ShortcutAction.title(ofCategory: group)) {
                         ForEach(ShortcutAction.allCases.filter { $0.category == group }, id: \.self) { action in
-                            let keys = (byAction[action] ?? []).map(\.1)
-                            if !keys.isEmpty {
+                            if let keys = byAction[action] {
                                 VStack(alignment: .leading) {
                                     Text(action.title)
                                     Text(KeyBinding.accessibleDisplayString(for: keys))
@@ -367,7 +370,7 @@ private struct PhoneShortcutModifier: ViewModifier {
 
     /// Background registration leaves the screen's accessibility order alone.
     func body(content: Content) -> some View {
-        content.background(PhoneShortcutBridge(shortcuts: shortcuts, showing: $showing) {
+        content.namesShortcutKeys(of: shortcuts).background(PhoneShortcutBridge(shortcuts: shortcuts, showing: $showing) {
             guard !showing else { return }
             opener = PhoneShortcutReturn()
             showing = true
@@ -380,7 +383,8 @@ private struct PhoneShortcutModifier: ViewModifier {
 }
 
 extension View {
-    /// Install the commands of the visible screen.
+    /// Install the commands of the visible screen, whose menus and
+    /// VoiceOver actions then name their keys.
     func phoneShortcuts(_ shortcuts: PhoneShortcuts) -> some View {
         modifier(PhoneShortcutModifier(shortcuts: shortcuts))
     }
@@ -459,6 +463,27 @@ extension PhoneShortcuts {
         }
     }
 
+    /// What a key runs for `command`, one the row `id` offers: the command
+    /// itself. But a downloaded episode's or article's row offers Delete
+    /// Download in place of the library's removal, and there the removal's
+    /// key asks first, as on the Mac (B162). An item's own row stands for no
+    /// book, and has no such key.
+    static func keyed(_ command: PhoneLibraryOffer.Action, on id: PhoneRowID) -> PhoneLibraryOffer.Action {
+        if case .book = id, command == .feedItem(.deleteDownload) { return .remove }
+        return command
+    }
+
+    /// The command `action`'s key runs on `row`, or nil while the row offers
+    /// nothing for it.
+    static func rowCommand(
+        _ action: ShortcutAction, on row: PhoneRowValue, editing: Bool, feedInFolder: (UUID) -> UUID?
+    ) -> PhoneLibraryOffer.Action? {
+        guard let choice = rowChoice(action, on: row.id, feedInFolder: feedInFolder),
+              PhoneLibraryOffer.actions(on: row, editing: editing).contains(where: { keyed($0.action, on: row.id) == choice })
+        else { return nil }
+        return choice
+    }
+
     static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
     static let library = Set(rowActions.keys).union(common).union(imports).union(ShortcutAction.goToViewActions).union([
         .openSelectedBook, .folderOrFeedSettings,
@@ -479,6 +504,20 @@ struct PhoneTitleNavigation {
     /// A failed continuation must never leave a prior row armed for
     /// Return or Command-Delete while the old VoiceOver focus remains.
     var missed: Bool { hasQuery && reached == nil }
+
+    /// The row a key acts on, or nil. A title just typed gives its own row
+    /// while VoiceOver catches up to the scroll. Otherwise it is the row that
+    /// `focus` names, but not while VoiceOver stands on `element` and that is
+    /// no row. On a return VoiceOver can stay on Back or the title while the
+    /// state names the row left last (B104), and Command-Delete would delete
+    /// a book the listener isn't on.
+    @MainActor
+    func row(focus: @autoclosure () -> PhoneLibraryFocus?, voiceOverOn element: @autoclosure () -> NSObject?) -> PhoneRowID? {
+        guard !missed else { return nil }
+        if let reached { return reached }
+        guard case .row(let id) = focus(), !VoiceOverLanding.isOffTheRows(element()) else { return nil }
+        return id
+    }
 
     /// The two kinds of focus that can end title typing. A nil target
     /// can occur between rows while the list scrolls to the match.

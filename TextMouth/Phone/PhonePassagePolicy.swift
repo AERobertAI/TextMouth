@@ -9,13 +9,18 @@ import Foundation
 ///
 /// The passage starts at the start of the sentence at the reading position,
 /// so a person who pauses and moves to it hears the sentence just spoken
-/// first. It holds up to the Mac's 20,000 characters, and ends on a whole word
-/// by the Mac's own rule (`VisibleTextWindowPolicy`).
+/// first. A heading is a sentence of its own (B158): the passage starts with
+/// it while the place is in it, and past it with the sentence spoken since.
+/// It holds up to the Mac's 20,000 characters, and ends on a whole word by
+/// the Mac's own rule (`VisibleTextWindowPolicy`).
 enum PhonePassagePolicy {
     /// What happened, that may change the passage.
     enum Event: Equatable, Sendable {
-        /// The book has loaded.
+        /// The book has loaded, or its text has come where it had none.
         case loaded
+        /// The book's text was replaced while it is open: edited, read again,
+        /// or an audiobook's transcript made again, cleaned up, or deleted.
+        case replaced
         /// The book paused or stopped: the passage starts at the sentence just
         /// spoken.
         case paused
@@ -114,7 +119,7 @@ enum PhonePassagePolicy {
             // swap the text under a reader who has focus on it; it follows
             // only when Follow in Braille is on. Paused, the move always shows.
             return !(hasFocus && isPlaying) || followsInBraille
-        case .paused:
+        case .paused, .replaced:
             return !hasFocus
         case .playingTick:
             return isPlaying && (!hasFocus || followsInBraille)
@@ -160,12 +165,22 @@ enum PhonePassagePolicy {
 
     /// The passage of `text` for a reading position at `offset`, as UTF-16
     /// offsets: from the start of the sentence holding `offset`, at most
-    /// `maximumLength` long, ending on a whole word.
+    /// `maximumLength` long, ending on a whole word. A sentence too long for
+    /// the passage to reach `offset` (Thai marks no sentence's end) is shown
+    /// from `offset` itself, or a page turn into it would never get further.
     static func passage(in text: String, at offset: Int, maximumLength: Int) -> Range<Int> {
         let length = text.utf16Length
         guard length > 0, maximumLength > 0 else { return 0..<0 }
         let place = min(max(offset, 0), length)
-        let start = ReaderViewModel.sentenceStart(in: text, before: place)
+        let shown = passage(in: text, from: ReaderViewModel.sentenceStart(in: text, before: place), maximumLength: maximumLength)
+        return place < length && place >= shown.upperBound
+            ? passage(in: text, from: place, maximumLength: maximumLength)
+            : shown
+    }
+
+    /// The passage of `text` that begins at `start`.
+    private static func passage(in text: String, from start: Int, maximumLength: Int) -> Range<Int> {
+        let length = text.utf16Length
         guard length - start > maximumLength else { return start..<length }
         // The Mac's window, cut from the passage's start: a window around its
         // first character begins there, and its end moves back to a whole
@@ -178,10 +193,21 @@ enum PhonePassagePolicy {
         return start..<(start + window.upperBound)
     }
 
+    /// The passage at `offset` of a text that may know its own sentences, as a
+    /// transcript does: from `sentenceStart`, where that sentence begins,
+    /// whatever marks stand between the sentences. With none given, the marks
+    /// say where it begins.
+    static func passage(in text: String, at offset: Int, sentenceStart: Int?, maximumLength: Int) -> Range<Int> {
+        guard let sentenceStart, maximumLength > 0 else {
+            return passage(in: text, at: offset, maximumLength: maximumLength)
+        }
+        return passage(in: text, from: sentenceStart, maximumLength: maximumLength)
+    }
+
     /// Where the passage after or before one showing `shown` of chapter
     /// `chapter` begins, for paging through Book content across chapters:
-    /// the next passage starts where this one ends, or at the next chapter
-    /// with words in it; the previous one a passage's length before this
+    /// the next passage starts at the words after this one, or at the next
+    /// chapter with words in it; the previous one a passage's length before this
     /// one's start, or at the last passage of the chapter with words before.
     /// Nil at either end of the book.
     ///
@@ -201,8 +227,11 @@ enum PhonePassagePolicy {
         guard chapters.indices.contains(chapter) else { return nil }
         let hasWords: (Int) -> Bool = { !chapters[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if forward {
-            if shown.upperBound < chapters[chapter].utf16Length {
-                return (chapter: chapter, offset: shown.upperBound)
+            // Past the blank line this one ends before, which belongs to the
+            // sentence above it: that would begin the next passage again.
+            let text = chapters[chapter]
+            if let words = text[text.index(atUTF16Offset: shown.upperBound)...].firstIndex(where: { !$0.isWhitespace }) {
+                return (chapter: chapter, offset: text.utf16Offset(of: words))
             }
             let next = chapters.indices.dropFirst(chapter + 1).first(where: hasWords)
             return next.map { (chapter: $0, offset: 0) }
@@ -260,6 +289,8 @@ enum PhonePassagePolicy {
 
     /// The sentence before or after the one at `offset` in `passage`, for
     /// the Sentences rotor, as a range in the passage; nil at either end.
+    /// Backward from inside a sentence, it is that sentence, as Previous
+    /// Sentence goes (`ReaderViewModel.previousStart(in:before:by:)`).
     ///
     /// - Parameters:
     ///   - passage: The passage's text.
@@ -269,23 +300,10 @@ enum PhonePassagePolicy {
         let length = passage.utf16Length
         guard length > 0 else { return nil }
         let place = min(max(offset, 0), length)
-        let start: Int
-        if forward {
-            guard let next = ReaderViewModel.nextSentenceStart(in: passage, after: place) else { return nil }
-            start = next
-        } else {
-            let current = ReaderViewModel.sentenceStart(in: passage, before: place)
-            if current < place {
-                // Inside a sentence: back to its start.
-                start = current
-            } else {
-                // At a sentence's start: back to the one before, found from
-                // just before this one.
-                guard current > 0 else { return nil }
-                start = ReaderViewModel.sentenceStart(in: passage, before: current - 1)
-                guard start < current else { return nil }
-            }
-        }
+        let found = forward
+            ? ReaderViewModel.nextSentenceStart(in: passage, after: place)
+            : ReaderViewModel.previousStart(in: passage, before: place, by: ReaderViewModel.sentenceStart(in:before:))
+        guard let start = found else { return nil }
         let end = ReaderViewModel.nextSentenceStart(in: passage, after: start) ?? length
         return start..<max(start, end)
     }

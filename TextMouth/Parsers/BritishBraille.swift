@@ -1,0 +1,392 @@
+import Foundation
+
+/// Contracted British braille rewritten in the signs of English Braille,
+/// American Edition (EBAE), whose table reads it (B155).
+///
+/// liblouis's British table writes British braille and reads it badly: of
+/// the 225,229 words of three novels, 82 in 100 came back right, and 99.9
+/// this way; of the Braille Authority's own published files, which are full
+/// of signs shown singly, 69 and 83 (December 21, 2026). The two codes are
+/// "close enough to be regarded as variants of the same code" (International
+/// Council on English Braille, Unified English Braille's Committee 2, January
+/// 2004): they share their contractions, their punctuation, and the letter
+/// sign. What differs is rewritten here by the rules of *British Braille*
+/// (Braille Authority of the United Kingdom, 2004), cited by number:
+///
+/// - **Numbers.** The comma is ⠄ (6.5.1) and the decimal point ⠂ (6.3), which
+///   are ⠂ and ⠨ in EBAE. A number sign right after a number begins the
+///   print's next group of digits, whatever stood between: "8/9/36" and
+///   "8.9.36" are both ⠼⠓⠼⠊⠼⠉⠋ (6.1.5, 6.1.6), read here with spaces. A
+///   fraction's denominator is its digits lowered, "½" ⠼⠁⠆ (6.4.1), and ⠠
+///   parts a number from a mark that could be one (6.5.6).
+/// - **Symbols after a number.** The degree sign is ⠴, feet are ⠈⠔ and inches
+///   ⠈⠔⠔, and per cent is ⠒⠏ (2.6).
+/// - **Capitals.** ⠠⠠⠠ begins a passage in capitals and ⠠⠄ ends it (5.2.4),
+///   where EBAE writes ⠠⠠ before each word (Rule II.9).
+/// - **Italics.** ⠨ goes before a word and ⠨⠨ before a passage, as in EBAE,
+///   and ⠨⠄ ends the passage (5.5.1); before 2004 it was ⠨ before the last
+///   word, as in EBAE (Rule II.10). ⠨⠂ and ⠨⠄ stand around a part of a word
+///   (5.5.17). They become the braille helper's own two signs, since
+///   liblouis reads ⠨ before a word of a to j as a full stop.
+///
+/// Not rewritten, being rare in books: computer code, small raised and
+/// lowered figures, and the signs of mathematics.
+package struct BritishBraille {
+    /// The signs that are rewritten or looked for, each cell the byte of its
+    /// dots, as a Unicode braille pattern's low byte is.
+    private enum Cell {
+        static let blank: UInt8 = 0x00
+        static let numberSign: UInt8 = 0x3C, letterSign: UInt8 = 0x30, capital: UInt8 = 0x20, italic: UInt8 = 0x28
+        static let dot2: UInt8 = 0x02, dot3: UInt8 = 0x04, dot4: UInt8 = 0x08
+        static let hyphen: UInt8 = 0x24, dots34: UInt8 = 0x0C, dots456: UInt8 = 0x38
+        /// The brackets, both ⠶, and the outer quotation marks, ⠴ also "by".
+        static let bracket: UInt8 = 0x36, openingQuote: UInt8 = 0x26, closingQuote: UInt8 = 0x34
+        /// "in" ⠔, "to" ⠖, "of" ⠷, and "con" ⠒, which is a colon too.
+        static let `in`: UInt8 = 0x14, to: UInt8 = 0x16, of: UInt8 = 0x37, con: UInt8 = 0x12
+        static let d: UInt8 = 0x19, g: UInt8 = 0x1B, p: UInt8 = 0x0F
+        /// The letters a to j, the digits 1 to 9 and 0.
+        static let digits: [UInt8] = [0x01, 0x03, 0x09, 0x19, 0x11, 0x0B, 0x1B, 0x13, 0x0A, 0x1A]
+        /// The consonants, without y.
+        static let consonants: Set<UInt8> = [
+            0x03, 0x09, 0x19, 0x0B, 0x1B, 0x13, 0x1A, 0x05, 0x07, 0x0D, 0x1D, 0x0F, 0x1F, 0x17, 0x0E, 0x1E, 0x27, 0x3A, 0x2D, 0x35,
+        ]
+        /// "and", "for", "of", "the", "with", and "a", which are written
+        /// together, "of the" as ⠷⠮ (8.2.7).
+        static let wordSigns: Set<UInt8> = [0x2F, 0x3F, 0x37, 0x2E, 0x3E, 0x01]
+        /// The helper's own signs, with dots 7 and 8, which begin and end
+        /// italics (`ITALIC_BEGINS` in TextMouthBrailleLibrary.c).
+        static let beginsItalics: UInt8 = 0xF8, endsItalics: UInt8 = 0xC4
+
+        static func isDigit(_ cell: UInt8) -> Bool { digits.contains(cell) }
+        /// Whether `cell` is a digit moved down a row: its dots 1, 2, 4, and
+        /// 5 become 2, 3, 5, and 6, the next bits up.
+        static func isLoweredDigit(_ cell: UInt8) -> Bool { cell & 1 == 0 && isDigit(cell >> 1) }
+        /// Whether `cell` is a letter or a contraction with a dot in the top row.
+        static func isUpper(_ cell: UInt8) -> Bool { cell & 0x09 != 0 && cell & 0x07 != 0 && cell != numberSign }
+        /// Whether `cell` is a mark or a contraction with no dot in the top row.
+        static func isLower(_ cell: UInt8) -> Bool { cell & 0x09 == 0 && cell & 0x06 != 0 }
+    }
+
+    /// Italics that are open: a word's, or a passage's, which its own sign ends.
+    private enum Italics { case word, passage }
+
+    /// The braille to rewrite, whether it writes capitals, which are optional
+    /// in Britain (5.2.1), and what is written of it so far.
+    private let cells: [UInt8]
+    private let hasCapitals: Bool
+    private var written: [UInt8] = []
+
+    private var isInCapitals = false
+    private var italics: Italics?
+    /// Whether nothing but marks has come since the word began, or since its
+    /// last hyphen or stroke.
+    private var isAtLetters = true
+    /// Whether the last sign is a letter of what may be a word, after which ⠼
+    /// is "ble", as in "tabled" ⠞⠁⠼⠙: not of consonants alone, as "MP3" is.
+    private var isInWord = false
+    /// Where in `written` the last number ended.
+    private var numberEnd = 0
+    /// Whether a bracket or a quotation is open, which ⠶ or ⠴ then closes.
+    private var isInBrackets = false
+    private var isInQuotation = false
+
+    private init(_ cells: [UInt8]) {
+        self.cells = cells
+        // ⠠ is a separation sign or a part of a mark too, and after a letter
+        // it begins "ation" and "ally".
+        hasCapitals = cells.indices.dropLast().contains {
+            cells[$0] == Cell.capital && Cell.isUpper(cells[$0 + 1]) && ($0 == 0 || !Cell.isUpper(cells[$0 - 1]))
+        }
+    }
+
+    /// `braille`, one text of contracted British braille in Unicode cells, in
+    /// EBAE's signs; as it is when it holds anything but cells.
+    package static func inEBAE(_ braille: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        guard braille.allSatisfy({ (0x2800...0x28FF).contains($0.value) }) else { return braille }
+        var text = BritishBraille(braille.map { UInt8($0.value & 0xFF) })
+        text.rewrite()
+        return text.written.compactMap { Unicode.Scalar(0x2800 + UInt32($0)) }
+    }
+
+    // MARK: - Words
+
+    /// Writes all of the text, word by word.
+    private mutating func rewrite() {
+        written.reserveCapacity(cells.count + cells.count / 8)
+        var index = 0
+        while index < cells.count {
+            if cells[index] == Cell.blank {
+                written.append(Cell.blank)
+                index += 1
+            } else {
+                let end = cells[index...].firstIndex(of: Cell.blank) ?? cells.count
+                rewriteWord(index..<end)
+                index = end
+            }
+        }
+    }
+
+    /// The cell at `index`, a blank past the end.
+    private func cell(_ index: Int) -> UInt8 {
+        index < cells.count ? cells[index] : Cell.blank
+    }
+
+    /// Whether `signs` stand at `index`.
+    private func has(_ signs: UInt8..., at index: Int) -> Bool {
+        signs.indices.allSatisfy { cell(index + $0) == signs[$0] }
+    }
+
+    /// Writes the word `word`, all that is between two blanks.
+    private mutating func rewriteWord(_ word: Range<Int>) {
+        var index = word.lowerBound
+        // Per cent is spaced in braille, and not in print: "34%" ⠼⠉⠙ ⠒⠏.
+        if numberEnd > 0, numberEnd == written.count - 1, isPerCent(at: index) {
+            written.removeLast()
+            index = writeSymbol(after: index, digits: 0)
+        }
+        startLetters()
+        while index < word.upperBound {
+            if has(Cell.capital, Cell.capital, Cell.capital, at: index) {
+                isInCapitals = true
+                index += 3
+            } else if isInCapitals, has(Cell.capital, Cell.dot3, at: index) {
+                isInCapitals = false
+                index += 2
+                // Inside a word it stays, for it ends capitals in EBAE too.
+                if Cell.isUpper(cell(index)) { written += [Cell.capital, Cell.dot3] }
+            } else if has(Cell.italic, Cell.dot3, at: index) {
+                endItalics()
+                index += 2
+            } else if has(Cell.italic, Cell.dot2, at: index) {
+                beginItalics(.passage)
+                index += 2
+            } else if cells[index] == Cell.italic, isAtLetters || cells[index - 1] == Cell.dot3 {
+                // Elsewhere in a word ⠨ begins a contraction, as in "sound" ⠎⠨⠙,
+                // but after an apostrophe it is a sign (5.5.14).
+                let isPassage = cell(index + 1) == Cell.italic
+                beginItalics(isPassage ? .passage : .word)
+                index += isPassage ? 2 : 1
+            } else if !isInWord, beginsNumber(at: index) {
+                index = writeNumber(at: index)
+            } else {
+                index = writeSign(at: index, in: word)
+            }
+        }
+        if italics == .word { endItalics() }
+    }
+
+    /// Begins a word, or the next word of a compound.
+    private mutating func startLetters() {
+        isAtLetters = true
+        isInWord = false
+    }
+
+    /// Begins the italics of a word or a passage. A word's sign in a passage
+    /// ends it after that word, as braille of before 2004 does.
+    private mutating func beginItalics(_ italics: Italics) {
+        if self.italics == nil { written.append(Cell.beginsItalics) }
+        self.italics = italics
+    }
+
+    /// Ends the italics that are open, if any.
+    private mutating func endItalics() {
+        if italics != nil { written.append(Cell.endsItalics) }
+        italics = nil
+    }
+
+    /// Writes the sign at `index` of `word`, which is neither a number nor a
+    /// sign of capitals or italics. Returns the index after what is written.
+    private mutating func writeSign(at index: Int, in word: Range<Int>) -> Int {
+        let sign = cells[index]
+        let next = cell(index + 1)
+        let isStroke = sign == Cell.dots456 && next == Cell.dots34
+        if sign == Cell.hyphen || isStroke {
+            // A word's italics end at a dash or a stroke (5.5.1, 5.5.15).
+            if italics == .word, isStroke || next == Cell.hyphen { endItalics() }
+            written += isStroke ? [sign, next] : [sign]
+            startLetters()
+            return index + (isStroke ? 2 : 1)
+        }
+        // Alone, ⠦ and ⠶ are "his" and "were", and after letters a bracket
+        // that opens has more than a mark after it.
+        let opens = (sign == Cell.openingQuote || sign == Cell.bracket) && next != Cell.blank && (isAtLetters || !Cell.isLower(next))
+        if opens {
+            if sign == Cell.bracket { isInBrackets = true } else { isInQuotation = true }
+        } else if !isAtLetters {
+            if sign == Cell.bracket { isInBrackets = false }
+            if sign == Cell.closingQuote { isInQuotation = false }
+        }
+        if Cell.isLower(sign) {
+            isInWord = false
+        } else if Cell.isUpper(sign), !Cell.consonants.contains(sign), written.last != Cell.dot4 {
+            // The letter of a sign with ⠈, such as "€" ⠈⠑, is no word's.
+            isInWord = true
+        }
+        let isMark = opens || [Cell.capital, Cell.letterSign, Cell.dot3, Cell.dot4].contains(sign)
+        if isAtLetters, !isMark { return writeBeginning(at: index, in: word) }
+        written.append(sign)
+        return index + 1
+    }
+
+    /// Writes the first sign of a word's letters, at `index`, and in a passage
+    /// in capitals ⠠⠠ before it. Returns the index after what is written.
+    private mutating func writeBeginning(at index: Int, in word: Range<Int>) -> Int {
+        isAtLetters = false
+        let capitals = isInCapitals ? [Cell.capital, Cell.capital] : []
+        // "of the" and the like stand apart, for ⠠⠠ is needed before each word.
+        let signs = cells[index..<word.upperBound].prefix { Cell.wordSigns.contains($0) }
+        if isInCapitals, signs.count > 1, !Cell.isUpper(cell(signs.endIndex)) {
+            written += signs.map { capitals + [$0] }.joined(separator: [Cell.blank])
+            return signs.endIndex
+        }
+        let next = has(Cell.in, Cell.to, at: index) ? index + 2 : index + 1
+        written += capitals + cells[index..<next]
+        // "to", "into", and "by" join the next word, which has its own signs (8.4.5).
+        if [Cell.to, Cell.closingQuote].contains(cells[next - 1]), cell(next) != Cell.blank, !Cell.isLower(cell(next)) { startLetters() }
+        return next
+    }
+
+    // MARK: - Numbers
+
+    /// Whether a number begins at `index`: ⠼, then ⠄ for each digit left out
+    /// ("'45", 6.1.2) or a decimal point, and a digit.
+    private func beginsNumber(at index: Int) -> Bool {
+        guard cell(index) == Cell.numberSign else { return false }
+        var next = index + 1
+        while cell(next) == Cell.dot3 { next += 1 }
+        return Cell.isDigit(cell(cell(next) == Cell.dot2 ? next + 1 : next))
+    }
+
+    /// Writes the number at `start` and every group of digits right after it,
+    /// with a blank between two, and the symbol after the last. Returns the
+    /// index after them.
+    private mutating func writeNumber(at start: Int) -> Int {
+        let isAfterLetters = !isAtLetters
+        var index = start
+        var groups = 0
+        while beginsNumber(at: index) {
+            if groups > 0 { written.append(Cell.blank) }
+            index = writeGroup(at: index, isAfterWhole: groups == 1, isAfterLetters: isAfterLetters)
+            groups += 1
+        }
+        // Letters after a number are a word of their own, "5TH" in capitals.
+        startLetters()
+        isAtLetters = isInCapitals && Cell.isUpper(cell(index))
+        numberEnd = written.count
+        return writeSymbol(after: index, digits: cells[start..<index].reversed().prefix(while: Cell.isDigit).count)
+    }
+
+    /// Writes one group of digits, whose number sign is at `start`, with its
+    /// commas, points, and fraction in EBAE's signs. It is a fraction only
+    /// when no letters stand before it: "S.W.1;" ends in ⠼⠁⠆ too. Returns the
+    /// index after it.
+    private mutating func writeGroup(at start: Int, isAfterWhole: Bool, isAfterLetters: Bool) -> Int {
+        written.append(Cell.numberSign)
+        var index = start + 1
+        while cell(index) == Cell.dot3 {
+            written.append(Cell.dot3)
+            index += 1
+        }
+        if cell(index) == Cell.dot2 {
+            written.append(Cell.italic)
+            index += 1
+        }
+        var mayBeFraction = index == start + 1 && !isAfterLetters
+        while true {
+            let digits = index..<(cells[index...].firstIndex { !Cell.isDigit($0) } ?? cells.count)
+            written += cells[digits]
+            index = digits.upperBound
+            if mayBeFraction, let denominator = denominator(under: digits, isAfterWhole: isAfterWhole) {
+                written.append(Cell.dots34)
+                written += cells[denominator].map { $0 >> 1 }
+                return denominator.upperBound
+            }
+            guard [Cell.dot2, Cell.dot3].contains(cell(index)), Cell.isDigit(cell(index + 1)) else { return index }
+            written.append(cells[index] == Cell.dot3 ? Cell.dot2 : Cell.italic)
+            index += 1
+            mayBeFraction = false
+        }
+    }
+
+    /// Whether the sign for per cent, ⠒⠏, is at `index`, with no letters after it.
+    private func isPerCent(at index: Int) -> Bool {
+        has(Cell.con, Cell.p, at: index) && !Cell.isUpper(cell(index + 2))
+    }
+
+    /// Writes what stands at `index`, right after a number whose last
+    /// `digits` cells are digits, where British braille writes it in its own
+    /// way. Returns the index after what is written, `index` for anything
+    /// else.
+    private mutating func writeSymbol(after index: Int, digits: Int) -> Int {
+        switch cell(index) {
+        case Cell.capital where Cell.isLoweredDigit(cell(index + 1)) && !(cell(index + 1) == Cell.bracket && cell(index + 2) != Cell.blank):
+            // The separation sign, before a mark; ⠠⠶ before more is a square bracket.
+            return index + 1
+        case Cell.closingQuote where !isInQuotation:
+            written += [Cell.letterSign, Cell.d, Cell.g]
+            return index + 1
+        case Cell.con where isPerCent(at: index):
+            written += [Cell.dot4, Cell.con, Cell.p]
+            return index + 2
+        case Cell.dot4 where has(Cell.dot4, Cell.in, Cell.in, at: index):
+            written += [Cell.dot4, Cell.in]
+            return index + 3
+        case Cell.dot4 where has(Cell.dot4, Cell.in, at: index):
+            written.append(Cell.dot3)
+            return index + 2
+        case Cell.hyphen:
+            // The number sign holds over no hyphen (6.1.3), so digits' cells
+            // are letters, "8-cab" ⠼⠓⠤⠉⠁⠃. It did hold before 2004, and one
+            // or two of them, or no more than the number has, are taken for
+            // "1914-18" ⠼⠁⠊⠁⠙⠤⠁⠓.
+            let letters = cells[(index + 1)...].prefix(while: Cell.isDigit)
+            guard letters.count > max(2, digits) else { return index }
+            written += [Cell.hyphen, Cell.letterSign] + letters
+            return letters.endIndex
+        default:
+            return index
+        }
+    }
+
+    /// The lowered digits right after the digits `numerator`, where they are
+    /// its denominator and not marks; nil where they are not. Both are the
+    /// same cells, "1." and "¼" ⠼⠁⠲, and a separation sign tells a mark
+    /// only "where the punctuation sign could reasonably be misread" (6.5.6).
+    /// So a proper fraction it must be, and
+    /// - "½", for "1;" is hardly ever print, or a fraction after a whole
+    ///   number, "2¾" ⠼⠃⠼⠉⠲;
+    /// - or a fraction before a hyphen or pence, "¼-inch" and "¼p" ⠼⠁⠲⠰⠏; or
+    /// - inside a sentence: neither first in the text, as a list's number is,
+    ///   nor before a capital, in braille that writes capitals. A colon may
+    ///   stand there too, so "⅓" ⠼⠁⠒ needs "of" after it.
+    private func denominator(under numerator: Range<Int>, isAfterWhole: Bool) -> Range<Int>? {
+        let start = numerator.upperBound
+        var end = cells[start...].firstIndex { !Cell.isLoweredDigit($0) } ?? cells.count
+        // A bracket or a quotation mark that closes ends it: "(see 3)." ⠼⠉⠶⠲,
+        // but the first of two brackets is the 7 of "(1/7)".
+        let closing = cells[start..<end].indices.filter {
+            (isInBrackets && cells[$0] == Cell.bracket) || (isInQuotation && cells[$0] == Cell.closingQuote)
+        }
+        let isSeventh = closing.count > 1 && closing[0] == start && cells[start + 1] == Cell.bracket
+        if let close = isSeventh ? closing[1] : closing.first { end = close }
+        guard let top = Self.value(of: cells[numerator]), let bottom = Self.value(of: cells[start..<end].map { $0 >> 1 }), top < bottom
+        else { return nil }
+        if isAfterWhole || bottom == 2 { return start..<end }
+        let next = cell(end + 1)
+        if cell(end) != Cell.blank {
+            let isBeforePence = cell(end) == Cell.letterSign && (next == Cell.p || next == Cell.d)
+            return cell(end) == Cell.hyphen || isBeforePence || isSeventh ? start..<end : nil
+        }
+        let isInSentence = hasCapitals && numerator.lowerBound > 1 && Cell.isUpper(next)
+        return isInSentence && (bottom != 3 || next == Cell.of) ? start..<end : nil
+    }
+
+    /// The number that `digits` write, of four digits at most and with no
+    /// zero before it, as a fraction's are; nil for any other.
+    private static func value(of digits: some Collection<UInt8>) -> Int? {
+        guard (1...4).contains(digits.count), digits.first != Cell.digits.last else { return nil }
+        return digits.reduce(0) { value, cell in
+            value * 10 + ((Cell.digits.firstIndex(of: cell) ?? 9) + 1) % 10
+        }
+    }
+}

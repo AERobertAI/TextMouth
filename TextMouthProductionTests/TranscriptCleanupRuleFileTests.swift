@@ -59,13 +59,13 @@ final class TranscriptCleanupRuleFileTests: XCTestCase {
     func testADamagedCopyIsPreservedAndTextMouthsRulesStandIn() throws {
         let folder = try makeSandboxDirectory("Cleanup Rules Damaged")
         let url = folder.appendingPathComponent(TranscriptCleanupRuleFile.fileName)
-        let damaged = Data("{\"version\": 2, \"date\": \"2026-10-05\", \"rules\": [{\"pattern\": \"\", \"replacement\": \"x\"}]}".utf8)
+        let damaged = Data("{\"version\": 2, \"date\": \"2026-10-05\",\n \"rules\": [{\"pattern\": \"\", \"replacement\": \"x\"}]}".utf8)
         try damaged.write(to: url)
 
         let lookup = TranscriptCleanupRuleFile.load(userCopyAt: url, builtIn: rules)
         _ = TranscriptCleanupRuleFile.load(userCopyAt: url, builtIn: rules)
 
-        XCTAssertEqual(lookup.userCopy, .unusable("rules[0].pattern is empty"))
+        XCTAssertEqual(lookup.userCopy, .unusable(.init(reason: "rules[0].pattern is empty", line: 2)))
         XCTAssertEqual(lookup.source, .builtIn)
         XCTAssertEqual(lookup.rules, rules)
         let copies = try FileManager.default.contentsOfDirectory(atPath: folder.path)
@@ -73,6 +73,8 @@ final class TranscriptCleanupRuleFileTests: XCTestCase {
         XCTAssertEqual(copies.count, 1, "\(copies)")
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(copies[0])), damaged)
         XCTAssertEqual(try Data(contentsOf: url), damaged, "the user's copy was replaced")
+        let logged = debugLogLines(containing: "TRANSCRIPT_CLEANUP_RULES: could not read transcript-cleanup.json: line 2: rules[0].pattern is empty")
+        XCTAssertFalse(logged.isEmpty, "the debug log doesn't say which line")
     }
 
     /// A copy only in the cloud is never read: TextMouth's own rules stand

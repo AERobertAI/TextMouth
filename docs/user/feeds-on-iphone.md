@@ -15,7 +15,7 @@ Its order is its heading, Cancel, the address, Subscribe, the row naming the fol
 It is the Mac's sheet, and the feed's folder goes in the folder the Library was showing when it can.
 
 ## Feeds in the Library
-<!-- id: iphone-feeds-library; keys: Feeds section, Library view, feed folder, episode rows, Back, Delete Download; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
+<!-- id: iphone-feeds-library; keys: Feeds section, Library view, feed folder, episode rows, Back, Delete Download; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift -->
 
 - A Feeds section lists each feed in one row, in the Mac's words: its title, Feed, its episodes counted, and its last check.
   The Library view sheet offers Feeds, and any view that lists feeds, once there is a feed.
@@ -26,6 +26,8 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
   - a feed's: Check Feed, Feed Info…, Mark All Played, Unsubscribe… or Resubscribe, and Delete Feed…;
   - an episode's: Open, Download, Cancel Download, Delete Download, Mark Played or Mark Unplayed, Show Description…, Move to Library… once it is downloaded, and Delete Episode….
   A downloaded episode's book row offers the same, beside the book's own.
+- On a downloaded episode's or article's row, Command-Delete on a keyboard deletes the download, and asks first while Confirm before removing a book is on.
+  VoiceOver then goes to the episode's own row, and Delete Download names the key while a keyboard is connected.
 - A command that takes its row away, Delete Download, Move to Library…, Delete Episode…, or Delete Feed…, leaves focus on the row now in its place: the row that took its identity, else the next row, else the one before.
 - Show in Finder is the Mac's alone: the iPhone has no Finder, and a download is not a file the Files app shows.
 
@@ -70,6 +72,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   The second is dimmed, with a hint that says why, while the feed's episodes don't go on to another one, and keeps its value meanwhile.
   Each change is saved as you make it, and the Mac's "Open the next episode in" is not on the iPhone, which has one window.
   A feed's choice applies to its episodes when a book of the Reading List or a choice made for one book doesn't decide first; see [Listening on to the next episode](feed-listening-and-settings.md#listening-on-to-the-next-episode).
+- The next switch gives the feed [a speed and pitch of its own](own-voice-and-speed.md), and for articles a voice.
 - Last, in a group of their own, are Unsubscribe or Resubscribe and Delete Feed….
   Each of those two asks first, as the Mac does, and says what it did once its alert has closed.
 - Closing a list of choices returns focus to the row that opened it.

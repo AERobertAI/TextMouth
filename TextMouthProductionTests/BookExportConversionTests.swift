@@ -349,7 +349,7 @@ final class BookExportConversionTests: XCTestCase {
     /// content.md, in order.
     private static func readerWords(of book: Book) throws -> [String] {
         let url = MarkdownCacheService.cacheURL(for: book)
-        let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: url), at: url)
+        let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
         let content = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: "")
         return content.chapters.map(\.text).joined(separator: "\n\n").split(whereSeparator: \.isWhitespace).map(String.init)
     }

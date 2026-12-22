@@ -13,13 +13,35 @@ import Foundation
 /// it loads, and its reader holds the request meanwhile, however long that
 /// takes (FR02). It waits in `ReaderAutoplayRequests`, a
 /// `ReaderRequestStore`.
+///
+/// A sleep timer set while its book loads makes one too, for that book itself
+/// (`isForSleepTimer`, B148).
 struct ReaderAutoplayRequest: ReaderRequest {
     /// The book that should start playing.
     let bookID: UUID
-    /// The book that finished and continued to it.
+    /// The book that finished and continued to it, or the book itself, for
+    /// its sleep timer.
     let previousBookID: UUID
     /// When the request was made.
     let createdAt: Date
+
+    /// Whether the book's own sleep timer made it, set while the book loaded
+    /// (`ReaderViewModel.playForSleepTimerOnceLoaded()`).
+    var isForSleepTimer: Bool {
+        previousBookID == bookID
+    }
+
+    /// How long a play the listener asked for waits for its book to load, in
+    /// seconds: as long as a sleep timer waits for a book that no reader opens.
+    /// A download, or a password panel left open, can take hours, by when the
+    /// listener may be asleep, or gone. The book then opens, and is silent.
+    static let longestWaitForABook = SleepTimerService.heldTimerDeadline
+
+    /// A sleep timer's play waits no longer than that, held or not. A finished
+    /// book's request waits for as long as the next one's download takes (FR02).
+    var longestHold: TimeInterval {
+        isForSleepTimer ? Self.longestWaitForABook : .infinity
+    }
 
     /// The `userInfo` of the `.continueToNextBook` notification that tells
     /// the app's windows and readers about this request.
@@ -52,7 +74,8 @@ extension ReaderRequestStore where Request == ReaderAutoplayRequest {
     ///
     /// - Parameters:
     ///   - bookID: The book to start.
-    ///   - previousBookID: The book that finished and continued to it.
+    ///   - previousBookID: The book that finished and continued to it, or
+    ///     the book itself, for its sleep timer.
     /// - Returns: The request now waiting.
     @discardableResult
     func request(for bookID: UUID, from previousBookID: UUID) -> ReaderAutoplayRequest {

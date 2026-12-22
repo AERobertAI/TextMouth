@@ -12,6 +12,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A feed's two exceptions to them, List and download and Delete downloads after playing, are in its Feed Info there too ([Feed Info and Show Description](feeds-on-iphone.md#feed-info-and-show-description)).
 - The iPhone's Feed Info has the feed's listening options, When an episode ends, Skip finished episodes, and Download the next episode before this one ends, in the Mac's words; the Mac's Open the next episode in is left out, as the iPhone has one window.
   Set a plain folder's options in [Folder Settings](library-window.md#on-the-iphone) on each device, since those choices do not sync (FR56).
+  A folder's [own voice, speed, and pitch](own-voice-and-speed.md) do.
 
 ## Listening on to the next episode
 <!-- id: feeds-listening-next; keys: continue to next book, play next episode, autoplay, queue; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
@@ -19,7 +20,7 @@ Part of [TextMouth's documentation](../../README.md).
 ### The listening controls in Feed Info
 <!-- id: feeds-listening-controls; keys: When an episode ends, Open the next episode in, ListeningOptions, per-feed options, folder settings sheet; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
 
-Feed Info's This Feed's Settings ends with four controls for how listening goes on from one of the feed's episodes to another.
+In Feed Info, This Feed's Settings has four controls for how listening goes on from one of the feed's episodes to another.
 Each is worded with what the feed's items are called, "episode" here, "article" or "item" for a feed whose items are those, and each is saved as you make it.
 - The pop-up button "When an episode ends" offers "Use the global setting (…)", which names the Playback tab's When book ends choice, as in "Use the global setting (Stop)", then "Play the episode below", "Play the episode above", and "Stop".
   Its hint is "Chooses what happens when one of this feed's episodes ends".
@@ -102,6 +103,7 @@ The alert names each feed and what came, in the Library window in front, and a n
   There is no switch yet.
 - Transcript: TextMouth tries up to three of the episode's transcript links, in this order of format: WebVTT, Podcasting 2.0 JSON, then SubRip.
   A link to an HTML page or to plain text is never fetched, since it holds no times.
+  A transcript that times each word is gathered into sentences, in Chinese and Japanese too.
 - Chapters: a Podcasting 2.0 chapters file becomes the episode's headings when its audio has none of its own.
   A chapter's title is cut to 200 characters.
 - The episode then has text and headings at once.

@@ -449,6 +449,25 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(control.actions.map(\.name), ["Where Am I? Full Summary", "Copy Reading Position"])
     }
 
+    /// Each action on the Actions rotor knows the command whose keys do the
+    /// same, which it is named with (FR22); those no key runs have none, nor
+    /// has a command of the audio editor's that can't act now (FR111).
+    func testEachActionKnowsTheCommandWhoseKeysItNames() {
+        let actions: [PhoneControlAction] = [
+            .whereAmIFullSummary, .copyReadingPosition, .spokenInfo(.brief), .spokenInfo(.full), .resetSleepTimer,
+            .editor(.editorCut, title: "Cut", canAct: true),
+        ]
+        XCTAssertEqual(actions.map(\.shortcut), [
+            .whereAmIFull, .copyReadingPosition, .speakInfo, .speakFullInfo, .restartSleepTimer, .editorCut,
+        ])
+        for action in [
+            .cancelSleepTimer, .secondSkip(forward: true, unit: .seconds30), .chooseStep(forward: true, unit: .seconds30),
+            .editor(.editorCut, title: "Cut", canAct: false),
+        ] as [PhoneControlAction] {
+            XCTAssertNil(action.shortcut, action.name)
+        }
+    }
+
     /// While its announcement speaks, the Mac's stop label.
     func testWhereAmIWhileSpeaking() {
         XCTAssertEqual(
@@ -514,6 +533,23 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(control.value, "1.25 times speed")
         XCTAssertEqual(control.hint, "Changes the speed in steps of 0.1 times")
         XCTAssertEqual(control.traits, .adjustable)
+    }
+
+    /// While a feed, a folder, or the Reading List around the book has
+    /// settings of its own, Speed's value ends with whose speed a step
+    /// changes (FR23): the place's, or the book's, which keeps its own.
+    func testSpeedSaysWhoseSpeedAStepChanges() {
+        let feed = PlaybackLayer(place: .feed(UUID()), name: "The Tactile Atlas", choices: PlaybackChoices(speed: 1.5))
+        let followed = describe(.speed, in: state {
+            $0.isAudioBook = true
+            $0.audioSpeed = 1.5
+            $0.liesInAPlace = true
+            $0.playbackOwner = feed
+        })
+        XCTAssertEqual(followed.label, "Audio speed")
+        XCTAssertEqual(followed.value, "1.5 times speed, for this feed")
+        let apart = describe(.speed, in: state { $0.liesInAPlace = true })
+        XCTAssertEqual(apart.value, "200 words per minute, for this book only")
     }
 
     // MARK: - The Grid's Buttons

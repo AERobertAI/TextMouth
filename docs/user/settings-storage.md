@@ -63,7 +63,8 @@ On, it says "TextMouth keeps the original file of audio it converts at import.
 An original takes about as much disk space as its converted file, or twice as much when uncompressed.
 Export offers it as the Original file.
 A feed episode's original is not kept: it can be downloaded again."
-The kept original is in the book's package, in a hidden folder named .convertedOriginals, and only an import made while the switch is on keeps one; turning it on later brings back none.
+The kept original is in the book's package, in a hidden folder named .convertedOriginals.
+Only a conversion made while the switch is on keeps one, at an import or of [a book already in the library](helper-programs.md#converting-audio-already-in-the-library); turning it on later brings back none.
 Export's Original file offers it, with the hint "The book's file as imported; for an audiobook, its audio files before TextMouth converted them."
 (see [Exporting books](exporting-books.md)). config.json holds the switch as keepsOriginalOfConvertedAudio (see [Editing settings in config.json](config-json.md)).
 On the iPhone, the Storage section of Settings has the same switch and caption, off at first, followed by the row "Space used by originals of converted audio on this iPhone", whose value is their size.
@@ -71,20 +72,46 @@ The switch affects future conversions only.
 An original goes with its book's package, so export it first if you will delete the book or replace it with a new copy.
 
 ## Find Duplicate Books
-<!-- id: find-duplicate-books; keys: duplicates, MD5, same ISBN, same title, same author, Scan for Duplicates, Next Groups; src: TextMouth/Models/RemovalWording.swift, TextMouth/Platform/iOS/Views/Settings/PhoneDuplicateFinderView.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
+<!-- id: find-duplicate-books; keys: duplicates, MD5, same ISBN, same title, same author, Scan for Duplicates, Next Groups, skipped in the cloud; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
 
 The Storage tab's Find Duplicate Books… groups the library's books, never a feed's episodes and articles, by the criteria you check: Identical File (MD5), checked as the sheet opens, Same ISBN, Same Title, and Same Author.
 Checked criteria combine, so Same Title with Same Author groups by both, and no separate Same Title & Author is offered; a book without an author is left out while Same Author is checked, so check Same Title alone to find two copies of it.
 Scan for Duplicates says how many duplicate groups it found, or that it found none.
+When no book has what the checked criteria compare, it says "No books could be compared by the selected criteria".
+Same ISBN also compares synced EPUBs you haven't opened on this device, once their files are here.
+It says how many books in the cloud were skipped: download those and scan again.
+While it reads the files, the criteria are dimmed.
 Each group's heading names the criteria and what its books share, as in "Same Title and Same Author" over "Moby-Dick by Herman Melville".
 Each row speaks the book's title, author, format, folder, and the date it was added, which tells two copies apart, and the list keeps every row of the page it shows, so VoiceOver's cursor stays put in it.
-And the books you check, on every page, are moved to the Trash or deleted together, as Removal Behavior says, after asking when it says to.
 The groups are shown a page at a time: whole groups listing at most 40 books in all, or one larger group on a page of its own.
 While there is more than one page, a line above the list, shown and spoken alike, says which groups are shown, as in "Showing groups 1 to 5 of 116", and Previous Groups and Next Groups, each dimmed where there is no page to turn to, turn the page and announce the new line.
 Each page opens at its top.
+Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
+
+### Removing the copies you select
+<!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
+
+The books you check, on every page, are moved to the Trash or deleted together, as Removal Behavior says, after asking when it says to.
+The Mac's button for it is there from the first scan on, dimmed while no book is checked.
 On the Mac with confirmation off, the selected books go at once, even if you checked every copy.
 When TextMouth asks, the question begins with any group in which you checked every book, as in "You selected every book in the group “Atlas”, so none of them stays in your library."
 While sync is on, it also says "Sync is on, so what you remove here is also deleted on your other devices."
+If you confirm a warning that you selected every copy in a group, the whole group leaves your library.
+
+Neither app removes anything when the list you chose from is no longer right:
+
+- a sync has taken the copy that was to stay,
+- a sync has brought another edition of a book in the group,
+- a new scan no longer lists a book you selected,
+- or sync was turned on or off while the question was open.
+
+You hear "The library changed.
+Check your selection and try again.", and a new scan shows what is left.
+On the Mac after a removal, the list shows the page now holding the group that headed the page you were on.
+
+### Find Duplicate Books on the iPhone
+<!-- id: find-duplicate-books-iphone; keys: iPhone duplicates, book switch, Recently Deleted, Remove books from the library; src: TextMouth/Platform/iOS/Views/Settings/PhoneDuplicateFinderView.swift, TextMouth/ViewModels/DuplicateFinderModel.swift -->
+
 On the iPhone, Find Duplicate Books… is in the Storage section of Settings, with the same criteria and the same scan.
 Its list has no pages: each group is a heading, and each book a switch that selects it.
 A book's row says what its row in the Library says: whether it is in the Reading List, new or Now Reading, or in the cloud, and how far you have read it, which tells the copy you are reading from the others.
@@ -92,11 +119,6 @@ The button before the groups is dimmed until you select a book.
 It names what will go, as in "Remove 2 books from the library".
 Each book's row also offers that action.
 The iPhone asks first and puts removed books in [Recently Deleted](#recently-deleted-on-the-iphone).
-If you confirm a warning that you selected every copy in a group, the whole group leaves your library.
-If the groups that would lose every copy change while the question is open, neither app removes anything.
-Check your selection after the new scan.
-On the Mac after a removal, the list shows the page now holding the group that headed the page you were on.
-Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
 
 ## Redo Text Extraction
 <!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->

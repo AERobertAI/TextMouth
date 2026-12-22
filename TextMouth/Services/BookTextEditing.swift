@@ -381,7 +381,7 @@ final class BookTextEditSessions: Sendable {
     /// places as they are now.
     private static func record(of book: Book) -> PlaceSnapshot.Record {
         PlaceSnapshot.Record(
-            bookID: book.id, title: book.title, author: book.author,
+            bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReading,
             places: book.relocatablePlaces, takenAt: Date()
         )
     }
@@ -714,7 +714,7 @@ final class BookTextEditSessions: Sendable {
             // read differs from this stamp next time.
             guard let cacheStamp = FileStamp(of: cacheURL),
                   let bytes = try? access.read(cacheURL, { try Data(contentsOf: cacheURL) }),
-                  let text = try? MarkdownCacheService.cacheText(from: bytes, at: cacheURL)
+                  let text = try? MarkdownCacheService.cacheText(from: bytes, at: cacheURL, tables: current.tableReading)
             else { return nil }
             let parsed = MarkdownCacheService.parseMultiChapterMarkdown(
                 text, bookTitle: current.title, bookAuthor: current.author
@@ -1045,7 +1045,9 @@ final class BookTextEditSessions: Sendable {
             source = fingerprint
         }
 
-        guard let text = try? MarkdownCacheService.cacheText(from: bytes, at: cacheURL) else {
+        // Read as the book records its tables, whether or not the listener
+        // left the marker, the first line their editor shows, in place (B92).
+        guard let text = try? MarkdownCacheService.cacheText(from: bytes, at: cacheURL, tables: book.tableReading) else {
             return refuse(.notText, tag: "TEXT_EDIT_REFUSED", "content.md is not UTF-8 text") // l10n: no (debug-log reason)
         }
         // The text is read as the reader reads it, but a chapter nested past
@@ -1132,7 +1134,7 @@ final class BookTextEditSessions: Sendable {
 
     /// Moves `book`'s places from `oldText`, a copy of the text an edit
     /// replaces, to `content`, the edited text (T06's branch E), with
-    /// `PlaceRelocator.relocate(_:from:to:movedAt:)`: the same diff a rebuild
+    /// `PlaceRelocator.relocate(_:from:to:)`: the same diff a rebuild
     /// of the text uses. Nothing moves, and nil is the result, when
     /// - the book holds no place to move (`Book.holdsPlacesToMove`), or
     ///   there is no copy: nothing is logged, a reader's next load finds the
@@ -1166,7 +1168,7 @@ final class BookTextEditSessions: Sendable {
         }
         let outcome: PlaceRelocator.Outcome
         do {
-            outcome = try PlaceRelocator.relocate(original, from: { try oldText.oldText(from: oldBytes) }, to: content, movedAt: Date())
+            outcome = try PlaceRelocator.relocate(original, from: { try oldText.oldText(from: oldBytes) }, to: content)
         } catch {
             logLine("PLACES_NOT_MOVED", about: book, error.localizedDescription)
             return nil

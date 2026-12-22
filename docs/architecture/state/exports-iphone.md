@@ -2,7 +2,7 @@
 <!-- id: exports-iphone; keys: FR31, iPhone export, delivery seam, BookExportDelivery, memory check, export folder; src: -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
-The model, the service, and the writers are shared with the Mac and are in [Exports](exports.md).
+The model and the service are shared with the Mac and are in [Exports](exports.md), and the writers in [Exports: the text's formats](exports-writers.md).
 The sheet and its entry points are in [The iPhone interface](../platforms-phone-interface.md#the-export-sheet).
 What a person hears is in [Exporting on the iPhone](../../user/exporting-on-iphone.md).
 
@@ -43,6 +43,7 @@ A text conversion walks all of content.md into an `ExportDocument`, and HTML, RT
 - The estimate is the text's bytes times a figure for the writer:
   - 16 (`peakBytesPerTextByte`) for Markdown, HTML, RTF, EPUB, plain text, and captions;
   - 32 (`braillePeakBytesPerTextByte`) for BRF and PEF, which keep print blocks and cells beside the translation.
+- An EPUB's pictures add nothing to the estimate: they are read one at a time, 64 MB at most (`EPUBPictures.maximumPictureBytes`), inside the floor.
 - How they were measured, on GitHub's simulator and never on the Mac, by `PhoneExportPeakMemoryTests`:
   - each writer exports a fixture through the real service while a thread samples the process's physical footprint, and the peak above the start, over the text's size, is one `PHONE_EXPORT_PEAK` log line;
   - the text writers held 5.4 to 10.9 bytes for each byte in six runs; HTML read 10.57 in one run and 10.94 in the next, so each figure leaves a margin over its range;

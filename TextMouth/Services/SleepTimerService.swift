@@ -1281,7 +1281,7 @@ final class SleepTimerService: ObservableObject {
     ///
     /// The time is Foundation's minutes-and-seconds form, which writes it as
     /// "%d:%02d" did in English ("4:59", "61:00", "480:00", checked on
-    /// November 18, 2026) and with each language's own digits elsewhere.
+    /// November 18, 2026) and as the interface's language does elsewhere.
     var formattedRemaining: String {
         guard isActive, let duration else { return "" }
         if isFadingOut {
@@ -1290,7 +1290,7 @@ final class SleepTimerService: ObservableObject {
         }
         // A timer waiting for a place in the book shows the place.
         guard case .minutes = duration else { return duration.displayName }
-        return Duration.seconds(remainingSeconds).formatted(.time(pattern: .minuteSecond))
+        return Duration.seconds(remainingSeconds).formatted(.time(pattern: .minuteSecond).locale(InterfaceLanguage.current.locale))
     }
 
     /// The timer's state as VoiceOver reads it after "Sleep timer:": the

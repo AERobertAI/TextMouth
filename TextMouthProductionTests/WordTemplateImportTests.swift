@@ -170,7 +170,7 @@ final class WordTemplateImportTests: XCTestCase {
         // The damage is real: reading the entry throws, so a reader that
         // opened it could not have imported the document unchanged.
         let archive = try Archive(url: withMacros, accessMode: .read)
-        let entry = try XCTUnwrap(archive["word/vbaProject.bin"])
+        let entry = try XCTUnwrap(archive.file(at: "word/vbaProject.bin"))
         XCTAssertEqual(entry.type, .file)
         XCTAssertThrowsError(try ArchiveEntryReader.read(entry, in: archive))
 
@@ -315,10 +315,10 @@ final class WordTemplateImportTests: XCTestCase {
     /// with `transform` of its text, deflated, in place.
     private func replaceEntry(_ path: String, in url: URL, transform: (String) throws -> String) throws {
         let archive = try Archive(url: url, accessMode: .update)
-        let entry = try XCTUnwrap(archive[path], path)
+        let entry = try XCTUnwrap(archive.file(at: path), path)
         let text = try XCTUnwrap(String(data: try ArchiveEntryReader.read(entry, in: archive).data, encoding: .utf8))
         let replacement = Data(try transform(text).utf8)
-        try archive.remove(entry)
+        try archive.remove(entry.entry)
         try archive.addEntry(
             with: path,
             type: .file,
@@ -331,7 +331,7 @@ final class WordTemplateImportTests: XCTestCase {
     /// The text of the entry `path` of the ZIP archive at `url`.
     private func archiveText(of path: String, in url: URL) throws -> String {
         let archive = try Archive(url: url, accessMode: .read)
-        let entry = try XCTUnwrap(archive[path], path)
+        let entry = try XCTUnwrap(archive.file(at: path), path)
         return try XCTUnwrap(String(data: try ArchiveEntryReader.read(entry, in: archive).data, encoding: .utf8))
     }
 }

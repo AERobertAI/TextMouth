@@ -101,17 +101,18 @@ final class AudioEditPlacesTests: XCTestCase {
     }
 
     /// Moved bookmarks keep their numbers and notes; a moved position is
-    /// dated now, with its offset across the book; one that stays is kept
-    /// exactly as it was.
+    /// dated just after its listening, with its offset across the book; one
+    /// that stays is kept exactly as it was. (A position was once dated at
+    /// the save of the edit, which won over later listening on another
+    /// device, B197.)
     func testFollowingKeepsBookmarksAndDatesAMovedPosition() throws {
         let route = route(crossing(.trimStart(to: 3), before: 10, after: 7))
         let layoutBefore = oneFile([10])
         let layoutAfter = oneFile([7])
         let bookmark = Bookmark(number: 3, chapterIndex: 0, characterOffset: 50, label: "Lock gates")
         let position = ReadingPosition(chapterIndex: 0, characterOffset: 20, globalCharacterOffset: 20)
-        let now = Date(timeIntervalSince1970: 2_000_000_000)
 
-        let moved = AudioEditPlaces.follow(route, bookmarks: [bookmark], position: position, track: nil, from: layoutBefore, to: layoutAfter, at: now)
+        let moved = AudioEditPlaces.follow(route, bookmarks: [bookmark], position: position, track: nil, from: layoutBefore, to: layoutAfter)
         let movedBookmark = try XCTUnwrap(moved.bookmarks.first)
         XCTAssertEqual(movedBookmark.characterOffset, 20)
         XCTAssertEqual(movedBookmark.number, 3)
@@ -119,7 +120,7 @@ final class AudioEditPlacesTests: XCTestCase {
         XCTAssertEqual(movedBookmark.id, bookmark.id)
         XCTAssertEqual(moved.position?.characterOffset, 0, "a position trimmed away goes to where the trim was")
         XCTAssertEqual(moved.position?.globalCharacterOffset, 0)
-        XCTAssertEqual(moved.position?.lastUpdated, now)
+        XCTAssertEqual(moved.position?.lastUpdated, ReadingPosition.nextDate(after: position.lastUpdated))
 
         let unmoved = AudioEditPlaces.follow(
             self.route(crossing(.cut(AudioTimeRange(start: 8, end: 9)), before: 10, after: 9)),
@@ -127,8 +128,7 @@ final class AudioEditPlacesTests: XCTestCase {
             position: position,
             track: nil,
             from: layoutBefore,
-            to: oneFile([9]),
-            at: now
+            to: oneFile([9])
         )
         XCTAssertEqual(unmoved.position, position, "a position before the cut stays, dated as it was")
     }

@@ -150,24 +150,15 @@ enum AudioEditorWording {
     // MARK: - Time
 
     /// `seconds` as a clock time, to the tenth of a second when there is
-    /// one: "12:04.3", "1:02:03", "0:00". The screen and the braille display
-    /// show times this way; VoiceOver speaks them in words.
+    /// one: "12:04.3", "1:02:03", "0:00", with the region's digits and
+    /// decimal mark. The screen and the braille display show times this way;
+    /// VoiceOver speaks them in words.
     static func clock(_ seconds: TimeInterval) -> String {
         // A time beyond a million hours is no time in any audio, and would
         // overflow the whole numbers below.
         guard seconds.isFinite, seconds >= 0, seconds < 3.6e9 else { return "--:--" } // l10n: no (a placeholder of punctuation for a time that is no time)
-        let allTenths = Int((seconds * 10).rounded())
-        let tenths = allTenths % 10
-        let whole = allTenths / 10
-        // The whole seconds are written by the system's duration format, in
-        // the language's own digits; the tenth follows the region's decimal
-        // separator.
-        let pattern: Duration.TimeFormatStyle.Pattern = whole >= 3_600 ? .hourMinuteSecond : .minuteSecond
-        var text = Duration.seconds(whole).formatted(.time(pattern: pattern).locale(InterfaceLanguage.current.locale))
-        if tenths != 0 {
-            text += (InterfaceLanguage.current.locale.decimalSeparator ?? ".") + tenths.formatted(.number.grouping(.never).locale(InterfaceLanguage.current.locale)) // l10n: no (a separator fallback)
-        }
-        return text
+        let tenths = Int((seconds * 10).rounded())
+        return (tenths / 10).interfaceClock(tenths: tenths % 10)
     }
 
     /// `seconds` in words, to the tenth: "12 minutes, 4.3 seconds".
@@ -625,6 +616,12 @@ enum AudioEditorWording {
         ])
     }
 
+    /// Said by Cut when the selection is all of the audio.
+    static var cutIsEverything: String {
+        // Translators: Said by the audio editor's Cut when the selection is all of the audio, so that nothing would be left.
+        InterfaceText.line("audioEditor.cutIsEverything", "A cut can't remove all of the audio.")
+    }
+
     /// Said as Copy copies.
     static func copied(_ length: TimeInterval) -> String {
         // Translators: Said as the audio editor's Copy copies the selection. %@ is its length in words.
@@ -786,10 +783,12 @@ enum AudioEditorWording {
         InterfaceText.line("common.title", "Title")
     }
 
-    /// What the silence's length field takes.
+    /// What the silence's length field takes, its examples written for the
+    /// region, so each is one the field takes.
     static var silenceExplanation: String {
-        // Translators: Explains the silence length field of the audio editor's Insert Silence sheet. The examples are typed times.
-        InterfaceText.line("audioEditor.silenceExplanation", "Length of silence to insert: seconds (2.5) or minutes and seconds (1:30).")
+        let seconds = 2.5.interfaceFormatted(fractionDigits: 1)
+        // Translators: Explains the silence length field of the audio editor's Insert Silence sheet. %1$@ and %2$@ are example times to type, already written for the person's region: seconds such as 2.5, and minutes and seconds such as 1:30.
+        return InterfaceText.line("audioEditor.silenceExplanation", "Length of silence to insert: seconds (\(seconds)) or minutes and seconds (\(clock(90))).")
     }
 
     /// What the chapter marker's title field takes.
@@ -804,7 +803,7 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.insertButton", "Insert")
     }
 
-    /// Why a silence of no length can't be inserted.
+    /// Why a silence of no length, less than one sample, can't be inserted.
     static var silenceTooShort: String {
         // Translators: Problem shown when the silence to insert in the audio editor has no length.
         InterfaceText.line("audioEditor.silenceTooShort", "Silence must be longer than zero.")
@@ -820,6 +819,12 @@ enum AudioEditorWording {
     static var chapterNeedsTitle: String {
         // Translators: Problem shown when the title of a chapter marker to insert in the audio editor is blank.
         InterfaceText.line("audioEditor.chapterNeedsTitle", "A chapter marker needs a title.")
+    }
+
+    /// Why a chapter marker can't be set where the audio ends.
+    static var chapterAtTheEnd: String {
+        // Translators: Said by the audio editor's Insert Chapter Marker when the cursor is at the very end of the audio, where no sound is left for a chapter; also the problem shown in its sheet.
+        InterfaceText.line("audioEditor.chapterAtTheEnd", "A chapter marker can't be at the very end of the audio.")
     }
 
     /// The title Insert Chapter Marker offers: "Chapter 4".

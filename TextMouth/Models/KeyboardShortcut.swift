@@ -877,11 +877,12 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// Whether a menu command working here acts while a window of `kind` is
     /// in front, nil meaning no window at all (FR12's branch E): one working
     /// in every window acts in any, an audio editor's included, as menus
-    /// always have; one working in a kind of window acts in that kind; and
-    /// any acts with no window open, as a menu's key must.
+    /// always have; one working in a kind of window acts in that kind; any
+    /// acts with no window open, as a menu's key must; and none acts behind
+    /// a panel or an alert, whose keys are its own (B170).
     func admitsMenuCommand(in kind: ShortcutWindowKind?) -> Bool {
         guard let kind else { return true }
-        return self == .app || reaches(kind)
+        return self == .app ? kind != .panelOrAlert : reaches(kind)
     }
 }
 
@@ -896,8 +897,12 @@ enum ShortcutWindowKind: CaseIterable, Hashable, Sendable {
     case audioEditor
     /// The Record window.
     case recording
-    /// Any other window, Settings, a panel, or an alert run on its own among
-    /// them, or none at all.
+    /// An Open or Save panel or an alert, over a window or on its own (B170).
+    /// Its keys are its own: no scope reaches it, so no shortcut matches
+    /// there, and no menu command acts behind it.
+    case panelOrAlert
+    /// Any other window, Settings and macOS's About panel among them, or none
+    /// at all.
     case other
 
     /// Whether a letter pressed alone, with no modifier, belongs to the
@@ -1215,19 +1220,25 @@ extension ShortcutAction {
 // MARK: - A Dialog's Own Keys
 
 extension KeyBinding {
-    /// The keys a dialog's own buttons answer, which no shortcut takes while
-    /// a sheet or an alert is the key window (the review of October 10,
-    /// item B): Return and the keypad's Enter, for its default button, and
-    /// Escape and Command-Period, for its Cancel button, each with no other
-    /// modifier. The keypad's Enter is held as the character it gives, as
-    /// `keyNames` names it. Control-Tab and Control-Shift-Tab are AppKit's in
-    /// a dialog too (`contentAndControlsKeys`).
-    static let dialogKeys: Set<KeyBinding> = Set([
-        KeyBinding(key: "return"),
-        KeyBinding(key: "\u{3}"),
-        KeyBinding(key: "escape"),
-        KeyBinding(key: ".", command: true),
-    ] + contentAndControlsKeys)
+    /// The keys a default button answers, with no other modifier: Return and
+    /// the keypad's Enter, held as the character it gives, as `keyNames`
+    /// names it.
+    static let defaultButtonKeys: Set<KeyBinding> = [KeyBinding(key: "return"), KeyBinding(key: "\u{3}")]
+
+    /// The keys a Cancel or Close button answers: Escape and Command-Period.
+    static let cancelButtonKeys: Set<KeyBinding> = [KeyBinding(key: "escape"), KeyBinding(key: ".", command: true)]
+
+    /// Both buttons' keys. An ordinary window that shows such buttons keeps
+    /// their keys from the shortcuts, as a dialog does
+    /// (`View.keepsWindowKeys(_:)`, B143).
+    static let buttonKeys = defaultButtonKeys.union(cancelButtonKeys)
+
+    /// The keys no shortcut takes while a sheet is the key window (the review
+    /// of October 10, item B): its buttons' own, and Control-Tab and
+    /// Control-Shift-Tab, which are AppKit's in a dialog
+    /// (`contentAndControlsKeys`). An alert keeps every key
+    /// (`ShortcutWindowKind.panelOrAlert`).
+    static let dialogKeys = buttonKeys.union(contentAndControlsKeys)
 
     /// Control-Tab and Control-Shift-Tab: in a reader window they move
     /// between Book content and the playback controls
@@ -1238,12 +1249,6 @@ extension KeyBinding {
         KeyBinding(key: "tab", control: true),
         KeyBinding(key: "tab", shift: true, control: true),
     ]
-
-    /// Whether a press of this binding's key is one a dialog's own buttons
-    /// answer (`dialogKeys`), pressed once or twice.
-    var isDialogKey: Bool {
-        Self.dialogKeys.contains(stroke)
-    }
 }
 
 extension KeyBinding {

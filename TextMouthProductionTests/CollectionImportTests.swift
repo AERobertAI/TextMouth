@@ -176,6 +176,32 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(batchTitles(try importing(collection, chosen: zip)), ["first", "second"])
     }
 
+    /// A protected ZIP with more bytes after its end than a comment can hold
+    /// is asked about and imports whole. Its password went unnoticed, and the
+    /// books from the first protected one on were lost without a word (B114).
+    func testAProtectedZIPWithManyBytesAfterItsEndImportsWhole() throws {
+        let zip = try protectedZip(twoBooks, named: "Padded.zip")
+        try rewriteArchive(at: zip, as: .manyBytesAfter)
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        let collection = try CollectionArchive(of: zip, questions: questions, isCancelled: { false })
+        defer { collection.remove() }
+        XCTAssertEqual(questions.failuresShown, [nil])
+        XCTAssertEqual(batchTitles(try importing(collection, chosen: zip)), ["first", "second"])
+    }
+
+    /// A protected ZIP that counts a file fewer than it holds is refused as
+    /// damaged: its plain copy would hold only the files counted, and import
+    /// short without a word (B114).
+    func testAProtectedZIPThatCountsAFileTooFewIsRefusedAsDamaged() throws {
+        let zip = try protectedZip(twoBooks, named: "Miscounted.zip")
+        let files = try XCTUnwrap(ZipCentralDirectory.records(ofFileAt: zip)).count
+        try setRecordedEntryCount(UInt16(files - 1), in: zip)
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: { false })) {
+            XCTAssertEqual($0.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+        }
+    }
+
     func testCancelInThePasswordPanelAddsNothing() throws {
         let zip = try protectedZip(twoBooks, named: "Declined.zip")
         let questions = ScriptedCollectionQuestions(passwords: [nil])

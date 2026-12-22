@@ -198,7 +198,7 @@ Then the unsaved-changes guard flushes what is pending and, with nothing unsaved
 
 Step 4 is the work a quit must not cut off, which is one list of QuitHold.Work (AppDelegate.heldWork), each with a kind, a longest wait, and a phrase for what it is doing:
 - "feed downloads" keep their place, for 3 seconds at most (FeedQuitHold.longestWait), saying "keeping the place of your feed downloads for next time".
-- "text re-reads" finish a book's text read again in another encoding, for 10 seconds at most (TextRereads.longestQuitWait), saying "reading a book's text again in another encoding", or "reading the text of 3 books again in another encoding" when several run.
+- "text re-reads" finish a book's text that is being read again, for 10 seconds at most (TextRereads.longestQuitWait), saying "reading a book's text again", or "reading the text of 3 books again" when several run.
 - "speech exports" stop with their finished chapters kept, for 5 seconds at most (SpeechExportsUnderWay.longestQuitWait), saying "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
 - "feed records" finish the feed changes still queued to write, for 10 seconds at most (FeedStore.longestQuitWait, FeedStore.quitWork(longestWait:)), saying "saving the changes to your feed subscriptions"; one it gives up on is reported as unsaved first (QuitHold.Work.gaveUp), with no Retry.
 - The phrase is read when the quit is asked, not when the work is made, so a count is right.
@@ -264,4 +264,5 @@ Two AppKit facts, shown by probes in real AppKit (Scripts/test/quit-while-held.p
 <!-- id: ogg-conversion-at-launch; keys: Ogg, Vorbis, audio conversion, once per library; src: TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift -->
 
 convertOggBooksOnce runs beside the launch passes, once per library (preference `library.oggAudioConvertedVersion.<identity>`), a book at a time through OggConversionProgress.enqueue, each committed on the manifest sessions' queue (B06).
+It goes by the files' names (`ImportAudioConverter.isOgg(_:)`): any other file that holds Opus or Vorbis waits for its book's first Play (see [A library book's audio converted](state/imports-audio-temporary-names.md#a-library-books-audio-converted)).
 

@@ -1,8 +1,9 @@
 import Foundation
 
 /// How much of one file name's limit a piece of text takes, and the cut that
-/// keeps a name within it (B44): the one rule behind a book's package name
-/// (`TextMouthPaths.tmbName`) and a downloaded file's (`WebFetcher.fileName`).
+/// keeps a name within it (B44, B83): the one rule behind a book's package
+/// name (`TextMouthPaths.tmbName`), a downloaded file's (`WebFetcher.fileName`),
+/// and an exported book's (`BookExportService.safeFileName(_:fallback:)`).
 ///
 /// A name has two limits. Apple's file systems (APFS and HFS+) take at most
 /// 255 UTF-16 code units, counted in the form Foundation hands them a name:

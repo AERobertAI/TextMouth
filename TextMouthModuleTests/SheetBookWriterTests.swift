@@ -6,13 +6,18 @@ import XCTest
 /// and the limits a huge sheet is cut at.
 final class SheetBookWriterTests: XCTestCase {
 
-    /// The lines of what `fill` writes: headings begin with "# ".
+    /// The lines of what `fill` writes in an extraction that reads tables as
+    /// `reading` says: headings begin with "# ".
     private func lines(
-        limits: SheetLimits = .standard, namesColumns: Bool = false, _ fill: (SheetBookWriter) throws -> Void
+        limits: SheetLimits = .standard, reading: TableReading = .commas, _ fill: (SheetBookWriter) throws -> Void
     ) throws -> [String] {
-        let writer = SheetBookWriter(limits: limits, namesColumns: namesColumns)
-        try fill(writer)
-        return try inEnglish { Self.sheetLines(ofMarkdown: try writer.finish()) }
+        try inEnglish {
+            try TableExtraction.$current.withValue(TableExtraction(reading: reading)) {
+                let writer = SheetBookWriter(limits: limits)
+                try fill(writer)
+                return Self.sheetLines(ofMarkdown: try writer.finish())
+            }
+        }
     }
 
     // MARK: - Rows
@@ -133,24 +138,67 @@ final class SheetBookWriterTests: XCTestCase {
         XCTAssertEqual(written, ["# Merged", "Title, , , Beside", ", , , Below", "Free, Free"])
     }
 
-    /// With column names on, each cell after the header row follows its
-    /// column's name, and an empty cell says nothing (question 15's setting,
-    /// which nothing turns on yet).
+    /// In a book that names its columns (FR58), each cell after the row of
+    /// names follows its column's, as in "Amount: 40 metres"; an empty cell
+    /// says nothing, and each sheet has names of its own.
     func testNamingColumnsReadsEachCellAfterItsColumnsName() throws {
-        let written = try lines(namesColumns: true) { writer in
-            writer.beginSheet(named: "Books")
-            try writer.addRow(["Title", "Author", "Year"])
-            try writer.addRow(["The Salt Ledger", "Ruairi Okonkwo-Lund", "2021"])
-            try writer.addRow(["Café Encyclopædia", "", "1998", "extra"])
+        let written = try lines(reading: .columnNames) { writer in
+            writer.beginSheet(named: "Fabric")
+            try writer.addRow(["Material", "Amount", "Shelf"])
+            try writer.addRow(["Linen", "40 metres", "B2"])
+            try writer.addRow(["Café felt", "", "C1", "extra"])
             writer.beginSheet(named: "Other")
             try writer.addRow(["A", "B"])
             try writer.addRow(["1", "2"])
         }
         XCTAssertEqual(written, [
-            "# Books", "Title, Author, Year",
-            "Title: The Salt Ledger, Author: Ruairi Okonkwo-Lund, Year: 2021",
-            "Title: Café Encyclopædia, Year: 1998, extra",
+            "# Fabric", "Material, Amount, Shelf",
+            "Material: Linen, Amount: 40 metres, Shelf: B2",
+            "Material: Café felt, Shelf: C1, extra",
             "# Other", "A, B", "A: 1, B: 2",
+        ])
+    }
+
+    /// A title above a table, alone in its row, is no row of names: it is
+    /// read as it is, and the names are the first row of two cells or more.
+    /// A table of one column has no names to say.
+    func testATitleAboveATableNamesNoColumn() throws {
+        let written = try lines(reading: .columnNames) { writer in
+            writer.beginSheet(named: "Titled")
+            try writer.addRow(["Fabric in the shed"])
+            try writer.addRow(["", "Counted on Tuesday"])
+            try writer.addRow(["Material", "Amount:", "In stock?"])
+            try writer.addRow(["Linen", "40 metres", "Yes"])
+            try writer.addRow(["Total"])
+            writer.beginSheet(named: "List")
+            try writer.addRow(["Item"])
+            try writer.addRow(["Pens"])
+        }
+        XCTAssertEqual(written, [
+            "# Titled", "Fabric in the shed", ", Counted on Tuesday", "Material, Amount:, In stock?",
+            "Material: Linen, Amount: 40 metres, In stock? Yes", "Material: Total",
+            "# List", "Item", "Pens",
+        ])
+    }
+
+    /// The sentence that ends a sheet cut at a limit is no row, so it never
+    /// follows a column's name, whichever limit cut the sheet.
+    func testTheNoticeOfACutSheetFollowsNoColumnsName() throws {
+        var limits = SheetLimits()
+        limits.rowsPerSheet = 2
+        let written = try lines(limits: limits, reading: .columnNames) { writer in
+            writer.beginSheet(named: "Long")
+            for row in 1...4 { try writer.addRow(["Row \(row)", "x"]) }
+            writer.beginSheet(named: "Cut by its reader")
+            try writer.addRow(["A", "B"])
+            writer.endSheet(readerCutAfter: 7)
+            writer.beginSheet(named: "Cut before any words")
+            writer.endSheet(readerCutAfter: 3)
+        }
+        XCTAssertEqual(written, [
+            "# Long", "Row 1, x", "Row 1: Row 2, x: x", "TextMouth read only the first 2 rows of this sheet.",
+            "# Cut by its reader", "A, B", "TextMouth read only the first 7 rows of this sheet.",
+            "# Cut before any words", "TextMouth read only the first 3 rows of this sheet.",
         ])
     }
 

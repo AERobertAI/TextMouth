@@ -89,7 +89,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
 It names the runner's own architecture (`ARCHS=arm64`), since both would compile every file twice.
   It writes `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`, and its errors are a result, not a failure: they never decide whether the tests passed.
   A request that says `"ios": false` leaves it out.
-  Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: about 2,330 tests, 46 its own and the rest the Mac's, which make no sound) and then the interface tests (`TextMouthiOSUITests`) in an iPhone 17 simulator on the image's iOS 27.2 runtime.
+  Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: its own and the many it shares with the Mac, which make no sound) and then the interface tests (`TextMouthiOSUITests`) in an iPhone 17 simulator on the image's iOS 27.2 runtime.
   Each bundle has an `xcodebuild` run of its own, and the unit tests that write with the voices another before the interface run, for [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
   It does so when the request asks for them (every full suite, the phone area, or a class of either bundle).
   The interface tests press Play and type as a person does, which is why the iPhone tests run there and not here: no iPhone test of either bundle needs a simulator on this Mac.
@@ -314,12 +314,16 @@ This is how the iPhone team builds and runs the app there.
   - Afterward run `xcrun simctl shutdown all`, since the Mac has 8 GB of memory.
 - **The `SIMCTL_CHILD_` launch variables.**
   - `xcrun simctl launch` passes an environment variable to the app when its name starts with `SIMCTL_CHILD_`, and drops that prefix.
-  - [PhoneLaunchRequest](../architecture/platforms.md#phonelaunchrequest) reads seven Debug variables, including the sandbox and open requests below.
+  - [PhoneLaunchRequest](../architecture/platforms.md#phonelaunchrequest) reads these variables in a Debug build, and the sandbox and open requests below.
     - `TEXTMOUTH_EXPORT_TO` gives Export an absolute folder path instead of a picker.
     - `TEXTMOUTH_UI_FEED_EPISODE` supplies an absolute audio file path for the test feed.
     - In the sandbox, `TEXTMOUTH_UI_SPEECH_MODEL=missing` simulates a model awaiting download.
     - `TEXTMOUTH_UI_TEXT_DRAFT` supplies nonempty text for a sandbox draft.
     - `TEXTMOUTH_UI_DAMAGED_INDEX=1` gives the sandbox an unreadable index before library startup.
+    - In the sandbox, `TEXTMOUTH_UI_KEYBOARD=1` takes a hardware keyboard to be connected, so menus name their keys; any other sandboxed launch has none.
+    - In the sandbox, `TEXTMOUTH_UI_LARGE_ARCHIVE` gives a file name, and the question about a large archive asks about it, with no archive opened.
+    - In the sandbox, `TEXTMOUTH_UI_CONVERSION` gives a book's title, and the Library shows that book's audio being converted, with nothing converted.
+    - In the simulator's test sandbox, `TEXTMOUTH_UI_KEYS` names an empty temporary folder by its absolute path; each key going down leaves a file there that says whether it counted as free, and what each screen that takes shortcuts answered before and after.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_SHEET_ESCAPES` names an empty temporary folder by its absolute path.
       The three-sheet test counts one file for each Escape action.
       Each file says which route answered, `window` or `application`.

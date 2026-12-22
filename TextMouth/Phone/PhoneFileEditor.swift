@@ -26,10 +26,11 @@ struct PhoneFileEditorRefusal: Error, Equatable, Sendable {
 }
 
 /// One text open in the iPhone's editor (FR84): a book's text, a book's
-/// manifest.json, or the person's own interface lines. The Mac hands each
-/// of these to another app and reads the saved file back; no iPhone app
-/// edits another app's file and hands it back, so the iPhone edits them in
-/// a screen of its own, and each kind says here how its text is saved.
+/// manifest.json, the person's own interface lines, or their rules for
+/// cleaning up transcripts (FR96). The Mac hands each of these to another
+/// app and reads the saved file back; no iPhone app edits another app's file
+/// and hands it back, so the iPhone edits them in a screen of its own, and
+/// each kind says here how its text is saved.
 struct PhoneFileEditorDocument {
     /// What is edited.
     enum Kind: Equatable, Sendable {
@@ -39,6 +40,8 @@ struct PhoneFileEditorDocument {
         case manifest(UUID)
         /// The person's own interface lines (Edit Interface Text…).
         case interfaceText
+        /// The person's copy of the transcript cleanup's rules (Edit Rules…).
+        case cleanupRules
     }
 
     /// What is edited.
@@ -353,6 +356,8 @@ enum PhoneFileEditorOrigin: Equatable, Sendable {
     case library
     /// Settings.
     case settings
+    /// The Clean Up sheet.
+    case cleanUp
 }
 
 /// An editor that has closed: what it edited, and where it was asked for.
@@ -366,15 +371,17 @@ struct PhoneFileEditorClosing: Equatable, Sendable {
         guard origin == .library else { return nil }
         switch kind {
         case .bookText(let bookID), .manifest(let bookID): return bookID
-        case .interfaceText: return nil
+        case .interfaceText, .cleanupRules: return nil
         }
     }
 }
 
 /// The iPhone's one editor (FR84), shared by Edit Text…, Edit Manifest…,
-/// and Edit Interface Text…: the root shows the screen this publishes over
-/// every other screen, as it shows the audio editor's (`PhoneAudioEditorHub`),
-/// and a menu only hands its book to `perform(_:on:in:from:)`.
+/// Edit Interface Text…, and the Clean Up sheet's Edit Rules…: the root shows
+/// the screen this publishes over every other screen, as it shows the audio
+/// editor's (`PhoneAudioEditorHub`), and a menu only hands its book to
+/// `perform(_:on:in:from:)`. The Clean Up sheet shows its own
+/// (`screen(overCleanUpSheet:)`).
 @MainActor
 final class PhoneFileEditorHub: ObservableObject {
     /// The app's editor.
@@ -382,6 +389,18 @@ final class PhoneFileEditorHub: ObservableObject {
 
     /// The editor on screen, or nil.
     @Published private(set) var screen: PhoneFileEditorModel?
+    /// Whether the Clean Up sheet is open, the one screen that shows the
+    /// editor of its rules; set by `PhoneTranscriptionHub`. As the sheet goes,
+    /// that editor goes with it, its unsaved changes kept for the next
+    /// Edit Rules…: one that no screen shows would keep every other editor
+    /// from opening.
+    var isCleanUpSheetOpen = false {
+        didSet {
+            guard !isCleanUpSheetOpen, screen(overCleanUpSheet: true) != nil else { return }
+            keepDraftNow()
+            screen = nil
+        }
+    }
     /// Each editor that closes, for the screen under it to take VoiceOver's
     /// focus back: sheets and covers don't return it by themselves.
     let closed = PassthroughSubject<PhoneFileEditorClosing, Never>()
@@ -416,7 +435,8 @@ final class PhoneFileEditorHub: ObservableObject {
     init() {}
 
     /// Opens the editor on what `load` gives, asked for from `origin`, or
-    /// says why it can't. Nothing opens while an editor is open or opening.
+    /// says why it can't. Nothing opens while an editor is open or opening,
+    /// or once the Clean Up sheet that asked has closed.
     /// - Returns: Whether the editor opened.
     @discardableResult
     func open(
@@ -432,12 +452,21 @@ final class PhoneFileEditorHub: ObservableObject {
             return false
         case .success(let document):
             let draft = await unsavedChanges(to: document)
+            guard origin != .cleanUp || isCleanUpSheetOpen else { return false }
             pausePlayingBook()
             screen = PhoneFileEditorModel(document: document, draft: draft, drafts: drafts, announce: announce) { [weak self] model, announcement in
                 self?.finished(model, origin: origin, saying: announcement)
             }
             return true
         }
+    }
+
+    /// The editor on screen for the Clean Up sheet to show, when
+    /// `overCleanUpSheet`, or else for the root to: the root can present
+    /// nothing while it presents that sheet, so the sheet presents the
+    /// editor of its rules.
+    func screen(overCleanUpSheet: Bool) -> PhoneFileEditorModel? {
+        (screen?.document.kind == .cleanupRules) == overCleanUpSheet ? screen : nil
     }
 
     /// The draft an editor on `document`'s text left without closing, for
@@ -472,6 +501,21 @@ final class PhoneFileEditorHub: ObservableObject {
     /// Edit Interface Text…: opens the person's own interface lines.
     func editInterfaceText() async {
         await open(from: .settings) { await PhoneInterfaceTextEditing.open() }
+    }
+
+    /// The Clean Up sheet's Edit Rules…: opens what `load` gives, the
+    /// person's copy of the cleanup's rules.
+    /// - Returns: Why it could not, for the sheet to show and say; else nil.
+    func editCleanupRules(
+        _ load: @MainActor () async -> Result<PhoneFileEditorDocument, PhoneFileEditorRefusal> = { await PhoneCleanupRulesEditing.open() }
+    ) async -> String? {
+        switch await load() {
+        case .failure(let refusal):
+            return refusal.message
+        case .success(let document):
+            await open(from: .cleanUp) { .success(document) }
+            return nil
+        }
     }
 
     /// The editor `model` has closed: its screen goes, the screen under it

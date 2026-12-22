@@ -5,9 +5,9 @@ import TextMouthParsers
 
 /// What bringing a book this device holds to another device's version did.
 struct StoreUpdateOutcome: Equatable, Sendable {
-    /// The content file's path in the package as the new version names it (the first `content` file of its
-    /// manifest, by path), which the host sets as the row's `filePath` when the book's own file changed; nil
-    /// when the manifest names none, and when the package was this version already, so nothing was read.
+    /// The name in the package that opens the new version (`StoreManifest.rowNames`), which the host sets as the
+    /// row's `filePath` when the book's own file changed; nil when the manifest names none, and when the package
+    /// was this version already and the row names it.
     var contentPath: String?
     /// The paths brought in or removed, in order.
     var changedPaths: [String] = []
@@ -47,6 +47,8 @@ enum StoreLocalFile: Equatable, Sendable {
 ///   written over, and the backup uploads the result as the next version;
 /// - any other changed file is fetched, and a new file is fetched when its kind is on this device;
 /// - a traveling file the new manifest dropped is removed, unless this device changed it;
+/// - a file whose name changed only in capitals is one file on a volume that ignores them, as a Mac's does: it is
+///   renamed, and taken as a file of the new name from then on;
 /// - the device's own record is never touched;
 /// - what a device reads from the book's own files (content.md, the index) comes only with a change of
 ///   those files that this plan takes, and only where `takesDerivedText` says so: for an audiobook, whose
@@ -58,28 +60,65 @@ struct StoreUpdatePlan: Equatable, Sendable {
     var present: [StoreManifest.File] = []
     /// Files to fetch.
     var fetch: [StoreManifest.File] = []
+    /// Paths and digests to keep before taking a source an older device
+    /// might have revised locally or left behind, or one that takes an
+    /// ordinary file's place.
+    var keepLocal: [String: String] = [:]
+    /// A second writer's possible revisions to save beside our own.
+    var keepIncoming: [StoreManifest.File] = []
     /// Paths to remove from the package.
     var remove: [String] = []
+    /// The new version's names, by the names here, of files to rename because only their capitals differ.
+    var respelled: [String: String] = [:]
+    /// The old source to retire only after checking the new file.
+    var replacedSource: String?
     /// Whether the plan takes another version of one of the book's own files, fetched, removed, or away.
     var changedContent = false
     /// Whether a file this device changed is kept over the new version's.
     var keptLocalChanges = false
 
     /// The bytes the fetch needs room for.
-    var bytesToFetch: Int64 { fetch.reduce(Int64(0)) { $0 + $1.size } }
+    var bytesToFetch: Int64 { (fetch + keepIncoming).reduce(Int64(0)) { $0 + $1.size } }
 
     /// The plan that takes the package `pointer` describes to `manifest`.
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, false for a text book, whose content.md stays.
+    ///   - source: the row or record can identify a protected file an older backup omitted.
+    ///   - mayBeOlder: whether the bytes a path holds here, by their SHA-256, can be an older download
+    ///     rather than a change made here. Asked only where an older TextMouth's pointer can't tell.
+    ///   - fileNumber: which file of the volume a path leads to; nil when there is none.
     ///   - local: what the file at a path is on this device.
     static func make(
-        from pointer: StorePointer, to manifest: StoreManifest, takesDerivedText: Bool, local: (String) throws -> StoreLocalFile
+        from pointer: StorePointer, to manifest: StoreManifest, takesDerivedText: Bool, source: String? = nil,
+        mayBeOlder: (_ path: String, _ sha256: String) throws -> Bool,
+        fileNumber: (_ path: String) -> UInt64? = { _ in nil },
+        local: (String) throws -> StoreLocalFile
     ) rethrows -> StoreUpdatePlan {
         var plan = StoreUpdatePlan()
+        plan.respelled = respelled(from: pointer, to: manifest, fileNumber: fileNumber)
+        // Every rule below knows such a file by its new name, which leads to it as well.
+        let pointer = pointer.renaming(plan.respelled)
+        plan.changedContent = manifest.files.contains { $0.isBookFile && plan.respelled.values.contains($0.path) }
         let old = Dictionary(pointer.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let named = Set(manifest.files.map(\.path))
+        // A missing entry for a protected source need not mean Remove
+        // Download. Its presence on disk calls for the replacement here,
+        // even after a stop between installing it and retiring the old file.
+        if let name = manifest.contentPath, StoreBackup.isOrdinarySource(name) {
+            if let prior = pointer.files.first(where: { file in
+                file.onThisDevice && !named.contains(file.path)
+                    && (file.isCacheNamedSource || PackageFileNames.isSource(file.path, of: source))
+                    && StoreBackup.isReplacedSource(file.path, by: name)
+            }) {
+                plan.replacedSource = prior.path
+            } else if let source, StoreBackup.isReplacedSource(source, by: name), !named.contains(source),
+                      !pointer.files.contains(where: { PackageFileNames.isSource(PackageFileNames.topLevelName($0.path), of: source) }),
+                      try local(source) != .missing {
+                plan.replacedSource = source
+            }
+        }
         // Which kinds of file this device holds: a new file comes only where its kind is here.
-        let holdsContent = pointer.files.contains { $0.onThisDevice && $0.role == "content" }
+        let holdsContent = plan.replacedSource != nil || pointer.files.contains { $0.onThisDevice && $0.role == "content" }
         let holdsAnything = pointer.files.contains(where: \.onThisDevice)
         /// The entry of a file that is not on this device, in the new version.
         func away(_ file: StoreManifest.File) -> StorePointer.File {
@@ -93,7 +132,12 @@ struct StoreUpdatePlan: Equatable, Sendable {
         // 1. The files that travel.
         for file in manifest.files where file.travels {
             let known = old[file.path]
-            if let known, known.sha256 == file.sha256 {
+            // 0.6.9 and 0.6.10 may have taken the new manifest without
+            // its source. They keep either the local digest or, after a
+            // protected backup omitted the file, the remote digest and
+            // a zero time. Inspect the actual file once on upgrade.
+            let unchecked = file.cacheSourceMark == true && known?.cacheNamedSource == nil
+            if let known, known.sha256 == file.sha256, !unchecked {
                 plan.entries.append(file.pointerEntry(here: known.onThisDevice, modified: known.modified))
                 continue
             }
@@ -106,19 +150,33 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 if file.isBookFile { plan.changedContent = true }
                 continue
             }
-            switch try local(file.path) {
+            let current = try local(file.path)
+            let isUnsure = unchecked && (known?.sha256 != file.sha256 || known?.modified == 0)
+            var mayBeOlderDownload = isUnsure
+            if isUnsure, case .holding(let sha256) = current, sha256 != file.sha256 {
+                mayBeOlderDownload = try mayBeOlder(file.path, sha256)
+            }
+            switch current {
             case .holding(let sha256) where sha256 == file.sha256:
                 // Already the new version: an update that stopped part way goes on from here.
                 plan.present.append(file)
-            case .holding(let sha256) where sha256 != known?.sha256:
+            case .holding(let sha256) where sha256 != known?.sha256 && !mayBeOlderDownload:
                 // Changed here and not uploaded: kept, under the new version's entry, whose digest it does not
                 // match, so the backup finds it and uploads it.
+                if file.cacheSourceMark == true, isUnsure || known?.sha256 != file.sha256 { plan.keepIncoming.append(file) }
                 plan.entries.append(kept(file))
                 plan.keptLocalChanges = true
             case .missing where known == nil && !(file.isBookFile ? holdsContent : holdsAnything):
                 plan.entries.append(away(file))
                 if file.isBookFile { plan.changedContent = true }
             default:
+                // Even a marked upload can be stale: a device new to the
+                // book can have taken an older TextMouth's listing for it
+                // and sent that on. As in fetch, keep differing bytes
+                // before installing over them.
+                if file.cacheSourceMark == true, case .holding(let digest) = current {
+                    plan.keepLocal[file.path] = digest
+                }
                 plan.fetch.append(file)
                 if file.isBookFile { plan.changedContent = true }
             }
@@ -130,6 +188,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
         // Older devices can omit a reserved source. Never turn that
         // omission into a deletion here. The next scan can back it up.
         plan.entries += pointer.entriesToKeep(besides: named)
+        // A marked source that takes the place of an ordinary file can have
+        // been recorded at the same moment as that file, by a device that
+        // never saw it. Keep those bytes too, as where it overwrites its own.
+        let displacesOrdinary = manifest.files.contains { $0.cacheSourceMark == true }
+            && !manifest.files.contains { $0.role == "content" && StoreBackup.isOrdinarySource($0.path) }
         for known in pointer.files where !named.contains(known.path) && StoreBackup.travels(known.path) {
             if !known.onThisDevice, known.role == "content" { plan.changedContent = true }
             switch try local(known.path) {
@@ -138,6 +201,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
             case .holding(let sha256) where sha256 != known.sha256:
                 plan.keptLocalChanges = true
             default:
+                if displacesOrdinary, StoreBackup.isOrdinarySource(known.path) { plan.keepLocal[known.path] = known.sha256 }
                 plan.remove.append(known.path)
                 if known.role == "content" { plan.changedContent = true }
             }
@@ -162,6 +226,32 @@ struct StoreUpdatePlan: Equatable, Sendable {
         }
         return plan
     }
+
+    /// The names of `manifest` that lead to a file `pointer` lists under another name, by that name. Only a volume that
+    /// ignores capitals has such a file. Taken for two, its old name would be a file the new version dropped, whose
+    /// removal deletes the one file there is, here and, by the next backup, on every device.
+    private static func respelled(
+        from pointer: StorePointer, to manifest: StoreManifest, fileNumber: (_ path: String) -> UInt64?
+    ) -> [String: String] {
+        let known = Set(pointer.files.map(\.path)), named = Set(manifest.files.map(\.path))
+        let dropped = known.subtracting(named), added = named.subtracting(known)
+        // Nearly every version keeps the names it had, and then no file is looked at.
+        guard !dropped.isEmpty, !added.isEmpty else { return [:] }
+        let new = Dictionary(added.compactMap { path in fileNumber(path).map { ($0, path) } }, uniquingKeysWith: min)
+        guard !new.isEmpty else { return [:] }
+        return Dictionary(uniqueKeysWithValues: dropped.compactMap { path in
+            fileNumber(path).flatMap { new[$0] }.map { (path, $0) }
+        })
+    }
+}
+
+extension StorePointer {
+    /// This pointer with each file `names` has a new name for listed under it.
+    func renaming(_ names: [String: String]) -> StorePointer {
+        var pointer = self
+        for index in files.indices { pointer.files[index].path = names[files[index].path] ?? files[index].path }
+        return pointer
+    }
 }
 
 extension StoreFetch {
@@ -172,23 +262,35 @@ extension StoreFetch {
     ///
     /// The new package is whole, so it lists no file away and always has its record. A package with no
     /// pointer hands nothing on. A failed write must stop the replacement or the new copy would go untracked.
+    ///
+    /// The old files' times stay behind: a new file with an old one's name, size and time would pass for it, and
+    /// never go up. So the first backup reads every file of the new copy (B142): about a second for each gigabyte,
+    /// less than half of what the import's own checksum has just taken (measured on an M3).
     static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
         guard var carried = pointer else { return }
         let partial = carried.files.contains { !$0.onThisDevice }
         carried.files = carried.files.compactMap { file in
-            guard partial, file.role == "content" else { return file.onThisDevice ? file : nil }
-            // A source with a reserved name goes (B135): once a version
-            // left it out, its entry would be kept as a kept copy's.
-            guard file.reservedContent != true else { return nil }
-            // After Remove Download, or a stopped fetch, the new copy stands
-            // in for the book's own files. Each keeps its entry, marked here
-            // at no time (0), so the first backup hashes all of the new
-            // copy's own files, even one whose name, size and date were here.
-            // Without the entry, another device's version taken before that
-            // backup would mark the old file away again, and the library row
-            // would name it as the book's file once more (FU76).
+            // A replacement can have a different name. Claiming the old
+            // source was still here let a racing update reinstall it and
+            // switch the row back before the first upload (B141).
+            if StoreBackup.couldBeCacheNamedSource(file.path),
+               !Self.isSafePackagePath(file.path) || !FileManager.default.fileExists(atPath: new.appendingPathComponent(file.path).path) {
+                return nil
+            }
             var entry = file
-            entry.onThisDevice = true
+            if partial, file.role == "content" {
+                // A source with a reserved name goes (B135): once a version
+                // left it out, its entry would be kept as a kept copy's.
+                guard file.reservedContent != true else { return nil }
+                // After Remove Download, or a stopped fetch, the new copy
+                // stands in for the book's own files, and each keeps its
+                // entry, here now. Without it, another device's version taken
+                // before the first backup would mark the old file away again,
+                // and the library row would name it as the book's file once
+                // more (FU76).
+                entry.onThisDevice = true
+            }
+            guard entry.onThisDevice else { return nil }
             entry.modified = 0
             return entry
         }
@@ -204,11 +306,55 @@ extension StoreFetch {
 
     /// Only files the manifest changes need inspection. A destructive
     /// decision needs the bytes, even for a same-size save in the same
-    /// millisecond. A failed read leaves the update for a later sync.
+    /// millisecond. A failed read leaves the update for a later sync, and so
+    /// does a file that can't be looked at: taken for missing, a dropped one
+    /// would stay, and go back to every device as one added here.
     private static func localFile(at path: String, in package: URL) throws -> StoreLocalFile {
         let url = package.appendingPathComponent(path)
-        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        if MaintenanceFileAccess.live.isGone(url) { return .missing }
         return .holding(sha256: try FileDigest.sha256(of: url))
+    }
+
+    /// Gives the file at `old` in `package` the name `new`, which differs in capitals only, and so each folder on its
+    /// way. Nothing moves, and both names lead to the file throughout, so a stop part way loses nothing.
+    private static func respell(_ old: String, as new: String, in package: URL) throws {
+        var old = old, new = new
+        while !old.isEmpty, !new.isEmpty {
+            if old != new, rename(package.appendingPathComponent(old).path, package.appendingPathComponent(new).path) != 0 {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            old = (old as NSString).deletingLastPathComponent
+            new = (new as NSString).deletingLastPathComponent
+        }
+    }
+
+    /// Whether the file at `url` can be an older download. No blob ever
+    /// leaves the store, so bytes missing from it were made here and never
+    /// sent. Only a protected file proves nothing that way: an older
+    /// TextMouth kept it back for its password (B141).
+    private func mayBeOlderDownload(_ url: URL, digest: String, in bookFolder: URL) throws -> Bool {
+        if StoreBackup.isProtected(url) { return true }
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: url.pathExtension)
+        return try folder.access.list(bookFolder).contains { $0.name == blob }
+    }
+
+    /// Retire a former source only after its replacement has landed.
+    /// The checked digest tells an ordinary old edition from a local
+    /// revision. An unchecked pointer could still hide a revision even
+    /// when the file agrees with its digest (B141).
+    private func retireSource(
+        _ source: String?, of pointer: StorePointer, in package: URL, replacedBy manifest: StoreManifest
+    ) throws -> String? {
+        guard let source, let name = manifest.contentPath,
+              let new = manifest.files.first(where: { $0.path == name }),
+              try Self.localFile(at: name, in: package) == .holding(sha256: new.sha256) else { return nil }
+        guard case .holding(let digest) = try Self.localFile(at: source, in: package) else { return source }
+        let old = package.appendingPathComponent(source)
+        let checked = pointer.files.first { $0.path == source && $0.isCacheNamedSource }
+        if digest != checked?.sha256, digest != new.sha256 { try keep(old, digest: digest, in: package) }
+        guard try FileDigest.sha256(of: old) == digest else { throw UpdateDeferred() }
+        try FileManager.default.removeItem(at: old)
+        return source
     }
 
     /// Brings the book at `package`, which this device holds in whole or in part, to the version the
@@ -230,7 +376,8 @@ extension StoreFetch {
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
     ///     book, which this device reads again from its own old text.
-    ///   - mayFetch: asked once with the bytes to fetch, when there are any; false defers the update.
+    ///   - mayFetch: asked with the bytes to fetch, when there are any, and before with those of each doubtful file
+    ///     (`restoreRemnants`); false defers the update.
     ///   - mayReplace: asked last, once every blob is here and before anything in the package changes, since a
     ///     person may have opened the book, or begun to download it, while the manifest and the files arrived
     ///     (`SyncLibraryHost.isBookBusyForSync`); false leaves the package as it was and defers the update.
@@ -238,6 +385,7 @@ extension StoreFetch {
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, or `UpdateDeferred`.
     func update(
         package: URL, to manifestName: String, takesDerivedText: Bool,
+        source: String? = nil,
         mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true },
         mayReplace: @Sendable () async -> Bool = { true }
     ) async throws -> StoreUpdateOutcome {
@@ -246,46 +394,82 @@ extension StoreFetch {
         // The package is this version already: a placeholder made for it, an update that ended before its key
         // landed, or a book of a library restored from a backup, which knows no version of its books and is asked
         // about every one. Nothing is read, since reading a manifest can download it.
-        if pointer.manifest == manifestName { return StoreUpdateOutcome(contentPath: nil) }
-        let manifest = try await readManifest(named: manifestName, of: pointer.bookID, in: package)
-        var outcome = StoreUpdateOutcome(contentPath: manifest.contentPath)
+        // An old pointer can name this very manifest without its bytes.
+        if pointer.manifest == manifestName, !pointer.needsSourceCheck(in: package, source: source) {
+            let name = pointer.nameMissed(by: source, in: package)
+            return StoreUpdateOutcome(contentPath: name, changedContent: name != nil)
+        }
+        let original = source ?? StoredBookRecord.sourceName(in: package)
+        let incoming = try await readManifest(named: manifestName, for: pointer, in: package, source: original)
+        let manifest = incoming.manifest
+        var outcome = StoreUpdateOutcome(contentPath: manifest.rowNames.min())
         // Only a bare placeholder has no earlier paths to reconcile.
         // A stopped first fetch can have installed its first file before
         // recording it, leaving every entry marked away.
         if pointer.files.isEmpty {
+            // A version with none of the book's own files deletes none (`readManifest`). Here only the version the
+            // placeholder was made for tells which they are, and the pointer is about to forget it (B38).
+            var own: [StoreManifest.File] = []
+            if manifest.contentPath == nil, pointer.manifest != manifestName {
+                own = try await readManifest(named: pointer.manifest, for: pointer, in: package, source: original)
+                    .manifest.files.filter(\.isBookFile)
+            }
             // A download begun while the manifest was read owns the pointer now.
             guard await mayReplace() else { throw UpdateDeferred() }
             try Self.requirePackage(package, holding: pointer)
             pointer.manifest = manifestName
             pointer.uploaded = nil
+            pointer.files = own.map { $0.pointerEntry(here: false) }
             try Self.write(pointer, in: package)
             outcome.changedContent = true
             return outcome
         }
 
+        // What a power cut left of a file is no change made here (B174).
+        try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
+        pointer = Self.pointer(in: package) ?? pointer
+
         /// Each file's date from before its bytes were read for the plan: a
         /// save made meanwhile leaves a later one for the next backup to find.
         var seen: [String: Int64] = [:]
+        let bookFolder = folder.bookFolder(pointer.bookID)
         /// Repeated after the fetch because another writer can save a
         /// file while its replacement or another track is in transit.
         func currentPlan() throws -> StoreUpdatePlan {
-            try StoreUpdatePlan.make(from: pointer, to: manifest, takesDerivedText: takesDerivedText) { path in
-                seen[path] = Self.modified(package.appendingPathComponent(path))
-                return try Self.localFile(at: path, in: package)
+            var plan = try StoreUpdatePlan.make(
+                from: pointer, to: manifest, takesDerivedText: takesDerivedText, source: original,
+                mayBeOlder: { path, digest in
+                    try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
+                },
+                fileNumber: { path in
+                    let attributes = try? FileManager.default.attributesOfItem(atPath: package.appendingPathComponent(path).path)
+                    return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
+                }
+            ) { path in
+                let url = package.appendingPathComponent(path)
+                seen[path] = Self.modified(url)
+                let found = try Self.localFile(at: path, in: package)
+                guard let known = pointer.files.first(where: { $0.path == path }),
+                      StoreBackup.isEmptied(url, size: known.size) else { return found }
+                // One that a power cut emptied stands for the file it was, and goes with it (B174). It gets no date, so
+                // the next backup finds it where it stays.
+                seen[path] = nil
+                return .holding(sha256: known.sha256)
             }
+            plan.keepIncoming += incoming.conflicts
+            return plan
         }
         let plan = try currentPlan()
-        if !plan.fetch.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
+        if !plan.fetch.isEmpty || !plan.keepIncoming.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
 
         // Every blob first, so a fetch that fails leaves the book exactly as it was.
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let bookFolder = folder.bookFolder(pointer.bookID)
         var staged: [(file: StoreManifest.File, url: URL)] = []
         // Also clean up if a pointer write fails between two files.
         defer {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
         }
-        for file in plan.fetch {
+        for file in plan.fetch + plan.keepIncoming {
             try Task.checkCancellation()
             let url = try await stage(file, from: bookFolder)
             staged.append((file, url))
@@ -294,12 +478,23 @@ extension StoreFetch {
         try Self.requirePackage(package, holding: pointer)
         guard try currentPlan() == plan else { throw UpdateDeferred() }
 
+        // Preserve every disputed revision before the first install or
+        // pointer write. A failed copy is safe to retry by its digest.
+        for item in staged.dropFirst(plan.fetch.count) {
+            try keep(item.url, digest: item.file.sha256, in: package)
+        }
+        for (path, digest) in plan.keepLocal {
+            try keep(package.appendingPathComponent(path), digest: digest, in: package)
+        }
+
+        for (old, new) in plan.respelled { try Self.respell(old, as: new, in: package) }
+
         // The files move in one at a time, the pointer following each: a stop between two leaves a pointer that
         // says what every file holds, so a file that came in is never taken for this device's own change by the
         // next update, which may bring yet another version. The pointer names the old manifest until the end.
-        var following = pointer
+        var following = pointer.renaming(plan.respelled)
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
-        for item in staged {
+        for item in staged.prefix(plan.fetch.count) {
             let destination = package.appendingPathComponent(item.file.path)
             try Self.moveIn(item.url, to: item.file.path, in: package)
             let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))
@@ -314,13 +509,15 @@ extension StoreFetch {
         for path in plan.remove {
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
         }
+        let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
         pointer.manifest = manifestName
         pointer.uploaded = manifestName
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
+        if let retired { pointer.files.removeAll { $0.path == retired } }
         try Self.write(pointer, in: package)
 
-        outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove).sorted()
-        outcome.changedContent = plan.changedContent
+        outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
+        outcome.changedContent = plan.changedContent || retired != nil
         outcome.keptLocalChanges = plan.keptLocalChanges
         return outcome
     }

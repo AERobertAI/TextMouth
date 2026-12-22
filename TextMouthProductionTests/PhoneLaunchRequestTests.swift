@@ -34,6 +34,19 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertEqual(PhoneLaunchRequest.largeArchiveName(["TEXTMOUTH_UI_TEST": "1", key: "Talks.rar"]), "Talks.rar")
     }
 
+    /// A book is shown being converted only to a launch that asked for a sandbox and named it (B146), and only by the
+    /// iPhone's debug build.
+    func testOnlyASandboxedLaunchShowsABookBeingConverted() throws {
+        let key = "TEXTMOUTH_UI_CONVERSION"
+        XCTAssertEqual(PhoneLaunchRequest.bookBeingConverted(["TEXTMOUTH_UI_TEST": "1", key: "Harbor Dramas"]), "Harbor Dramas")
+        XCTAssertNil(PhoneLaunchRequest.bookBeingConverted([key: "Harbor Dramas"]), "no sandbox")
+        XCTAssertNil(PhoneLaunchRequest.bookBeingConverted(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+
+        let model = try Self.source("Phone/PhoneAppModel.swift")
+        let debug = try Self.text(from: "#if os(iOS) && DEBUG", upTo: "#endif", in: model)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment)"))
+    }
+
     /// A missing speech model is scripted only for a launch that asked for a sandbox and set the variable to exactly
     /// "missing" (DR27): no launch of a person's ever meets the stand-in.
     func testOnlyASandboxedLaunchScriptsAMissingSpeechModel() {
@@ -44,6 +57,24 @@ final class PhoneLaunchRequestTests: XCTestCase {
             XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_SPEECH_MODEL": value]), value)
         }
         XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1"]))
+    }
+
+    /// A hardware keyboard is taken to be connected only for a launch that asked for a sandbox and set the variable to
+    /// exactly "1" (FR22), so no person hears a key named that they have none to press; and the app reads it only in its
+    /// debug build.
+    func testOnlyASandboxedLaunchTakesAKeyboardToBeConnected() throws {
+        XCTAssertEqual(PhoneLaunchRequest.keyboardVariable, "TEXTMOUTH_UI_KEYBOARD")
+        XCTAssertTrue(PhoneLaunchRequest.hasAKeyboard(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_KEYBOARD": "1"]))
+        XCTAssertFalse(PhoneLaunchRequest.hasAKeyboard(["TEXTMOUTH_UI_KEYBOARD": "1"]), "no sandbox")
+        XCTAssertFalse(PhoneLaunchRequest.hasAKeyboard(["TEXTMOUTH_UI_TEST": "1"]))
+        for value in ["", "0", "true"] {
+            XCTAssertFalse(PhoneLaunchRequest.hasAKeyboard(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_KEYBOARD": value]), value)
+        }
+
+        let keyboard = try Self.source("Platform/iOS/App/PhoneShortcutKeys.swift")
+        let debug = try Self.text(from: "#if DEBUG", upTo: "#endif", in: keyboard)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.hasAKeyboard(ProcessInfo.processInfo.environment)"))
+        XCTAssertEqual(keyboard.components(separatedBy: "PhoneLaunchRequest.hasAKeyboard(").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
     }
 
     /// A text is left behind only for a launch that asked for a sandbox (B106), so none is ever offered to a person, and

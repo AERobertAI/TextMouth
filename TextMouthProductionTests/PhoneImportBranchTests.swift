@@ -133,9 +133,9 @@ final class PhoneImportBranchTests: XCTestCase {
         let refusals = try Self.source("Phone/Parsers/PhoneImportRefusal.swift")
         XCTAssertFalse(refusals.contains("case braille"), "a refusal is still braille's")
         let translator = try Self.source("Services/BrailleTranslator.swift")
+        // The call, whatever is passed after the texts: BrailleLibraryTests checks on the iPhone what comes of it.
         let inProcess = try XCTUnwrap(
-            translator.range(of: "return try translateInProcess(texts, table: table, direction: direction)"),
-            "the translator's iPhone branch is gone"
+            translator.range(of: "return try translateInProcess(texts,"), "the translator's iPhone branch is gone"
         )
         XCTAssertTrue(Self.isInsideIOSBranch(inProcess, of: translator), "the in-process translation is outside #if os(iOS)")
     }
@@ -185,6 +185,20 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(copier.contains(
             "library.presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)"
         ))
+    }
+
+    /// What is chosen in Add to Library, a row or files, closes the sheet by the one function that keeps VoiceOver from
+    /// going back to the button while the choice opens (FR109). Read from the source, since without VoiceOver a request
+    /// made in vain shows nowhere.
+    func testAChoiceInAddToLibrarySendsVoiceOverNowhereOnThePhone() throws {
+        let sheet = try Self.source("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
+        for closing in [
+            "        default: return\n        }\n        closeForChoice()\n",
+            "            closeForChoice()\n            copier.addPicked(urls, for: request)\n",
+            "    private func closeForChoice() {\n        copier.choseInAddToLibrary()\n        dismiss()\n",
+        ] {
+            XCTAssertTrue(sheet.contains(closing), closing)
+        }
     }
 
     // MARK: - Helpers

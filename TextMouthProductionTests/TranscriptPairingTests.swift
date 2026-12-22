@@ -4,10 +4,10 @@ import ZIPFoundation
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// A transcript beside a track, attached at import (FMT23): a WebVTT or
-/// SubRip file named as an imported audio file is, or as a track of a folder
-/// of tracks, an audio ZIP, or a playlist, becomes the book's transcript,
-/// timed on its track, with nothing transcribed; WebVTT wins over SubRip. A
+/// A transcript beside a track, attached at import (FMT23, FMT37): a WebVTT,
+/// SubRip, TTML, or LRC file named as an imported audio file is, or as a track
+/// of a folder of tracks, an audio ZIP, or a playlist, becomes the book's
+/// transcript, timed on its track, with nothing transcribed. A
 /// file found but not usable is named in the import's notice, with why, and
 /// the import goes on without it; a book with no such file imports as
 /// before.
@@ -78,6 +78,31 @@ final class TranscriptPairingTests: XCTestCase {
         XCTAssertEqual(transcript.source, TranscriptSource(origin: .imported, format: .subRip, fileName: "tone4.srt"))
         XCTAssertEqual(transcript.files.first?.sentences.first?.text, "This sentence belongs to the first tone, 440 hertz.")
         XCTAssertNil(imported.notice)
+    }
+
+    /// The LRC sample and the TTML sample, each beside a tone, become the
+    /// tone's transcript too. An LRC line lasts until the next begins, and a
+    /// TTML line ends when it says and names its speaker.
+    func testAnLRCFileAndATTMLFileBesideTheOneFileBecomeItsTranscript() throws {
+        let samples: [(name: String, format: TimedTextFormat, end: Int, lead: String)] = [
+            ("lrc/simple.lrc", .lrc, 1_000, ""), ("ttml/tone4.ttml", .ttml, 900, "Ana: "),
+        ]
+        for sample in samples {
+            let text = try String(contentsOf: formatSampleURL(sample.name), encoding: .utf8)
+            let tone = try makeTone(besideTranscript: text, ofExtension: sample.format.fileExtension)
+
+            let imported = try importedForTest(tone.audio)
+
+            XCTAssertNil(imported.notice, sample.name)
+            let transcript = try storedTranscript(of: imported.book)
+            XCTAssertEqual(
+                transcript.source, TranscriptSource(origin: .imported, format: sample.format, fileName: tone.transcriptName)
+            )
+            let sentences = try XCTUnwrap(transcript.files.first?.sentences)
+            XCTAssertEqual(sentences.map(\.startMilliseconds), [0, 1_000, 2_000, 3_000], sample.name)
+            XCTAssertEqual(sentences.first?.endMilliseconds, sample.end, sample.name)
+            XCTAssertEqual(sentences.first?.text, sample.lead + "This sentence belongs to the first tone, 440 hertz.")
+        }
     }
 
     /// With a WebVTT file and a SubRip file both beside the one file, the
@@ -423,6 +448,20 @@ final class TranscriptPairingTests: XCTestCase {
         XCTAssertEqual(pairing.transcriptFile(forTrack: "lecture.m4a")?.path, folder.appendingPathComponent("lecture.vtt").path)
         XCTAssertEqual(pairing.foundFile(forTrack: "another name.m4a")?.format, .webVTT)
         XCTAssertEqual(pairing.foundFile(forTrack: "lecture.m4a")?.name, "lecture.vtt")
+    }
+
+    /// Each kind of transcript file is found by any of its extensions, in
+    /// uppercase too, and of several beside one file the first in the order of
+    /// preference is taken.
+    func testEveryKindOfTranscriptFileIsFoundInTheOrderOfPreference() throws {
+        let folder = try makeSandboxDirectory("pairing-order")
+        let pairing = TranscriptPairing.besideFile(folder.appendingPathComponent("lecture.mp3"))
+
+        // From the last to the first, so each is preferred to all before it.
+        for name in ["lecture.LRC", "lecture.itt", "lecture.DFXP", "lecture.ttml", "lecture.srt", "lecture.vtt"] {
+            try write("x", to: folder.appendingPathComponent(name))
+            XCTAssertEqual(pairing.foundFile(forTrack: "lecture.mp3")?.name, name)
+        }
     }
 
     /// An extension in uppercase is found, and the file is named as it is

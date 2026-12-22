@@ -185,6 +185,33 @@ package enum HTMLToMarkdownConverter {
         var start = 0
     }
 
+    /// Counts of what has been met in the cells of a row read with commas,
+    /// the rows nested in them included. They only grow, so they tell what a
+    /// cell holds (B26): whatever was counted while it was converted
+    /// (`convertRow`). The cell isn't read a second time to find it out (B92).
+    private final class Tally {
+        /// The runs of words written: text, a picture's description, or
+        /// inline code, unless it is white space alone. The marks of a
+        /// picture with no description are no words.
+        private(set) var words = 0
+        /// The blocks needing lines of their own (`HTMLReadingText.ownLineTags`).
+        private(set) var ownLineBlocks = 0
+
+        /// Counts `text`, about to be written, if it holds any words.
+        func count(text: String) {
+            if text.unicodeScalars.contains(where: { !$0.properties.isWhitespace }) {
+                words += 1
+            }
+        }
+
+        /// Counts the element named `tag` if it needs lines of its own.
+        func count(tag: String) {
+            if HTMLReadingText.ownLineTags.contains(tag) {
+                ownLineBlocks += 1
+            }
+        }
+    }
+
     /// What conversion knows about the position of the node it converts.
     private struct Context {
         /// TOC destinations, keyed by the id (or legacy anchor name) marking them.
@@ -208,6 +235,9 @@ package enum HTMLToMarkdownConverter {
         var insideLink = false
         /// Inside emphasis, whose words are marked once, by the outermost.
         var insideEmphasis = false
+        /// What the cells of the outermost row being converted hold; nil
+        /// outside the rows read with commas, where nothing asks.
+        var tally: Tally?
 
         /// Whether any page marker may be written: pages are included and the
         /// document names a page or can hold a page-break element (PG05).
@@ -241,6 +271,7 @@ package enum HTMLToMarkdownConverter {
         // lists, and landmarks) contributes no words, headings, or destinations.
         guard tag != "script", tag != "style",
               !context.readingFlow.excludes(element) else { return }
+        context.tally?.count(tag: tag)
 
         // Keep the element's words apart from its neighbors' exactly where the
         // direct reader does (HTMLReadingBoundary): a block is a paragraph of
@@ -326,7 +357,7 @@ package enum HTMLToMarkdownConverter {
                 inner.insideLink = true
                 let start = result.utf8.count
                 convertNode(element, into: &result, context: inner)
-                wrap(from: start, in: &result, opener: "[", closer: "](" + destination(href) + ")")
+                wrap(from: start, in: &result, opener: "[", closer: "](" + MarkdownLiteral.destination(href) + ")")
             }
 
         // Images — emit alt text for accessibility, read like any other text.
@@ -336,7 +367,7 @@ package enum HTMLToMarkdownConverter {
             let alt = HTMLReadingText.collapsingWhitespace((try? element.attr("alt")) ?? "")
             let src = (try? element.attr("src")) ?? ""
             appendSpaced(alt, to: &result, context: context) { core, _ in
-                "![" + MarkdownLiteral.escaped(core) + "](" + destination(src) + ")"
+                PictureMarkdown.image(core, source: src)
             }
 
         // Lists
@@ -404,19 +435,22 @@ package enum HTMLToMarkdownConverter {
     /// Write one row of a table read with commas (B26). Each cell is
     /// converted on its own, into Markdown with marker offsets of its own,
     /// and joined to the row as the direct reader joins its words
-    /// (`TableRowMarkdown`, `HTMLReadingText.cellReading(of:)`): a cell of
-    /// words after the separator, a cell with none not at all, and a cell
+    /// (`TableRowMarkdown`, `HTMLReadingText.appendRow(_:)`): a cell of
+    /// words after the separator, a cell with none without one, and a cell
     /// holding a block needing lines of its own apart from the row's words
-    /// before and after it.
+    /// before and after it. The counts that grow while a cell is converted
+    /// say which of these it is (`Tally`).
     private static func convertRow(_ row: Element, into result: inout String, context: Context) {
         var joined = TableRowMarkdown()
+        let tally = context.tally ?? Tally()
         for child in row.getChildNodes() {
             var cell = ""
             var local = context
             local.trailing = TrailingMarkers()
+            local.tally = tally
+            let (words, ownLineBlocks) = (tally.words, tally.ownLineBlocks)
             convertChild(child, into: &cell, context: local)
-            let reading = HTMLReadingText.cellReading(of: child)
-            joined.append(cell, readsWords: reading.holdsWords, standsApart: reading.standsApart, to: &result)
+            joined.append(cell, readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result)
         }
         joined.finish(&result)
         // What the row wrote is no run of page markers this conversion tracks.
@@ -598,7 +632,7 @@ package enum HTMLToMarkdownConverter {
     /// or nil when it has neither. This is what `readsOwnText` compares the
     /// element's text with when it begins no page, so its words are read
     /// whenever they are more than these attributes say.
-    private static func attributeText(of element: Element) -> String? {
+    static func attributeText(of element: Element) -> String? {
         for name in pageLabelAttributes {
             let value = (try? element.attr(name)) ?? ""
             if value.contains(where: { !$0.isWhitespace }) { return value }
@@ -849,6 +883,7 @@ package enum HTMLToMarkdownConverter {
         if text.unicodeScalars.first == " ", isAtWordStart(result, context: context) {
             text.unicodeScalars.removeFirst()
         }
+        context.tally?.count(text: text)
         result += MarkdownLiteral.escaped(text)
     }
 
@@ -870,6 +905,7 @@ package enum HTMLToMarkdownConverter {
         let start = scalars.firstIndex { $0 != " " } ?? scalars.endIndex
         let end = scalars.lastIndex { $0 != " " }.map { scalars.index(after: $0) } ?? start
         let core = String(String.UnicodeScalarView(scalars[start..<end]))
+        context.tally?.count(text: core)
         if start > scalars.startIndex {
             appendText(" ", to: &result, context: context)
         }
@@ -896,23 +932,6 @@ package enum HTMLToMarkdownConverter {
         let scalars = code.unicodeScalars
         let padding = scalars.first == "`" || scalars.last == "`" || scalars.last == "\\" ? " " : ""
         return fence + padding + code + padding + fence
-    }
-
-    /// A link or image destination in angle brackets, which may hold spaces
-    /// and parentheses. Its whitespace is collapsed, because a destination
-    /// cannot span lines, and each `<`, `>`, and backslash is escaped, so
-    /// nothing in the URL can end it early. Nothing reads a destination
-    /// aloud; it is kept only so the link or image stays one.
-    private static func destination(_ url: String) -> String {
-        var escaped = String.UnicodeScalarView()
-        let collapsed = HTMLReadingText.collapsingWhitespace(url).trimmingCharacters(in: .whitespaces)
-        for scalar in collapsed.unicodeScalars {
-            if scalar == "<" || scalar == ">" || scalar == "\\" {
-                escaped.append("\\")
-            }
-            escaped.append(scalar)
-        }
-        return "<" + String(escaped) + ">"
     }
 
     // MARK: - Inline Wrappers

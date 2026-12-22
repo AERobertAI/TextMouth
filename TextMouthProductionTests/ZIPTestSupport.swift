@@ -108,7 +108,10 @@ enum ZIPHeaderKind {
     /// The header's signature: "PK\3\4" for a local file header, "PK\1\2"
     /// for a central directory record.
     var signature: [UInt8] { self == .local ? [0x50, 0x4B, 0x03, 0x04] : [0x50, 0x4B, 0x01, 0x02] }
-    /// Where the header keeps the 16-bit length of its name.
+    /// Where the header keeps its 16-bit general purpose flags.
+    var flagsField: Int { self == .local ? 6 : 8 }
+    /// Where the header keeps the 16-bit length of its name, with that of
+    /// its extra field just after it.
     var nameLengthField: Int { self == .local ? 26 : 28 }
     /// Where the header's name starts, just past its fixed fields.
     var nameStart: Int { self == .local ? 30 : 46 }
@@ -375,6 +378,10 @@ enum SoundZIPForm: String, CaseIterable {
     case noDirectorySize
     /// The directory's digital signature, between it and the end record.
     case directorySignature
+    /// Each entry as a writer that cannot go back in its output leaves it,
+    /// as Finder's Compress does: its checksum and sizes come after its data,
+    /// and its local header has none.
+    case streamed
 }
 
 /// Rewrites the ZIP archive at `url` in `form`.
@@ -388,20 +395,8 @@ func rewriteArchive(at url: URL, as form: SoundZIPForm) throws {
         bytes += [UInt8](repeating: 0x2E, count: 65_535)
     case .bytesInFront:
         let program = Array("#!/bin/sh\nunzip -q \"$0\"\nexit\n".utf8)
-        let directory = Int(number(at: end + 16, count: 4, in: bytes))
         // Each directory record keeps the offset of its entry 42 bytes in, and the end record the directory's.
-        var offsets = [end + 16]
-        var record = directory
-        while record < end {
-            guard end - record >= ZIPHeaderKind.central.nameStart,
-                  bytes[record..<record + 4].elementsEqual(ZIPHeaderKind.central.signature) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            offsets.append(record + 42)
-            record += 46 + [28, 30, 32].map { Int(number(at: record + $0, count: 2, in: bytes)) }.reduce(0, +)
-        }
-        guard record == end else { throw CocoaError(.fileReadCorruptFile) }
-        for offset in offsets {
+        for offset in try directoryRecords(in: bytes, before: end).map({ $0.lowerBound + 42 }) + [end + 16] {
             let moved = number(at: offset, count: 4, in: bytes) + UInt64(program.count)
             bytes.replaceSubrange(offset..<offset + 4, with: littleEndian(moved, count: 4))
         }
@@ -419,8 +414,159 @@ func rewriteArchive(at url: URL, as form: SoundZIPForm) throws {
         bytes.replaceSubrange(end + 12..<end + 16, with: [0, 0, 0, 0])
     case .directorySignature:
         bytes.insert(contentsOf: [0x50, 0x4B, 0x05, 0x05, 4, 0] + Array("sign".utf8), at: end)
+    case .streamed:
+        bytes = try rewritingHeaders(in: bytes, before: end) { local, listed in
+            // Bit 3 of the flags says so in both headers; the checksum and both sizes lie together, 12 bytes.
+            local[6] |= 0x08
+            local.replaceSubrange(14..<26, with: repeatElement(0, count: 12))
+            listed[8] |= 0x08
+            return [0x50, 0x4B, 0x07, 0x08] + listed[16..<28]
+        }
     }
     try Data(bytes).write(to: url)
+}
+
+/// The ZIP `bytes`, whose end record starts at `end`, with the two headers of
+/// each entry changed by `change`, which may give them another length. It
+/// returns what comes after the entry's data.
+/// - Throws: when an entry's data runs past the end record.
+private func rewritingHeaders(
+    in bytes: [UInt8],
+    before end: Int,
+    _ change: (_ local: inout [UInt8], _ listed: inout [UInt8]) throws -> [UInt8]
+) throws -> [UInt8] {
+    var entries: [UInt8] = []
+    var directory: [UInt8] = []
+    for record in try directoryRecords(in: bytes, before: end) {
+        var listed = Array(bytes[record])
+        let start = Int(number(at: 42, count: 4, in: listed))
+        // The data follows the local header's fixed fields, its name, and its extra field.
+        let data = start + 30 + [26, 28].map { Int(number(at: start + $0, count: 2, in: bytes)) }.reduce(0, +)
+        let dataEnd = data + Int(number(at: 20, count: 4, in: listed))
+        guard dataEnd <= end else { throw CocoaError(.fileReadCorruptFile) }
+        var local = Array(bytes[start..<data])
+        let after = try change(&local, &listed)
+        listed.replaceSubrange(42..<46, with: littleEndian(UInt64(entries.count), count: 4))
+        entries += local + bytes[data..<dataEnd] + after
+        directory += listed
+    }
+    // The end record keeps the directory's size and where it starts.
+    var endRecord = Array(bytes[end...])
+    endRecord.replaceSubrange(12..<16, with: littleEndian(UInt64(directory.count), count: 4))
+    endRecord.replaceSubrange(16..<20, with: littleEndian(UInt64(entries.count), count: 4))
+    return entries + directory + endRecord
+}
+
+// MARK: - Names as Other Writers Store Them (B188)
+
+/// What a ZIP writer stores for the name of an entry.
+struct StoredZIPName {
+    /// The name's bytes.
+    var bytes: [UInt8]
+    /// Whether general purpose bit 11 says that they are UTF-8.
+    var isMarkedUTF8 = false
+    /// The entry's extra fields.
+    var extra: [UInt8] = []
+
+    /// `name` in the DOS encoding, code page 437.
+    /// - Throws: when it has a letter the encoding lacks.
+    static func dos(_ name: String) throws -> StoredZIPName {
+        let encoding = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosLatinUS.rawValue))
+        guard let bytes = name.data(using: String.Encoding(rawValue: encoding)) else {
+            throw CocoaError(.fileWriteInapplicableStringEncoding)
+        }
+        return StoredZIPName(bytes: Array(bytes))
+    }
+
+    /// `stored`, with an Info-ZIP Unicode path field (0x7075) that gives `name`:
+    /// its version, the checksum of the stored name it goes with, and the name
+    /// in UTF-8. `other` stands in for `stored` in the checksum, as a tool that
+    /// renamed the entry and left the field leaves it.
+    static func unicodePath(_ name: String, besides stored: String, version: UInt8 = 1, checksumOf other: String? = nil) -> StoredZIPName {
+        let checksum = Data((other ?? stored).utf8).crc32(checksum: 0)
+        let field = [version] + littleEndian(UInt64(checksum), count: 4) + Array(name.utf8)
+        return StoredZIPName(
+            bytes: Array(stored.utf8), extra: [0x75, 0x70] + littleEndian(UInt64(field.count), count: 2) + field)
+    }
+}
+
+/// How a ZIP writer stores a name with accents when it doesn't mark it as
+/// UTF-8, which ZIPFoundation and most other writers do.
+enum ZIPNaming: String, CaseIterable {
+    /// As the Mac's `zip` does: in UTF-8 all the same. The accented letters
+    /// here are one character each.
+    case zip
+    /// As `ditto -c -k` does, which Finder's Compress uses: in UTF-8, here with
+    /// each accent a character of its own, as Mac apps name files, and with
+    /// each file's checksum and sizes after its data.
+    case ditto
+    /// In the DOS encoding, which the format gives a name that is not marked.
+    case dos
+    /// With "#U00e9" for each letter that is not ASCII, and the name itself in
+    /// a Unicode path field.
+    case unicodePath
+
+    /// Rewrites the ZIP archive at `url`, made by `makeTemporaryZip`, so that
+    /// its names are stored this way.
+    func repack(_ url: URL) throws {
+        try rewriteNames(in: url) { name in
+            switch self {
+            case .zip: StoredZIPName(bytes: Array(name.precomposedStringWithCanonicalMapping.utf8))
+            case .ditto: StoredZIPName(bytes: Array(name.decomposedStringWithCanonicalMapping.utf8))
+            case .dos: try .dos(name)
+            case .unicodePath:
+                .unicodePath(name, besides: name.unicodeScalars.map { $0.isASCII ? String($0) : String(format: "#U%04x", $0.value) }.joined())
+            }
+        }
+        if self == .ditto { try rewriteArchive(at: url, as: .streamed) }
+    }
+}
+
+/// Rewrites the ZIP archive at `url`, made by `makeTemporaryZip`, with each
+/// entry's name stored as `stored` says, in both of its headers.
+func rewriteNames(in url: URL, as stored: (String) throws -> StoredZIPName) throws {
+    let bytes = [UInt8](try Data(contentsOf: url))
+    let rewritten = try rewritingHeaders(in: bytes, before: endRecordStart(in: bytes, of: url)) { local, listed in
+        let length = Int(number(at: ZIPHeaderKind.central.nameLengthField, count: 2, in: listed))
+        let name = try stored(String(decoding: listed[46..<46 + length], as: UTF8.self))
+        store(name, in: &local, of: .local)
+        store(name, in: &listed, of: .central)
+        return []
+    }
+    try Data(rewritten).write(to: url)
+}
+
+/// Puts `name` in the place of the name and the extra fields of `header`.
+private func store(_ name: StoredZIPName, in header: inout [UInt8], of kind: ZIPHeaderKind) {
+    let lengths = kind.nameLengthField..<kind.nameLengthField + 4
+    let old = [0, 2].map { Int(number(at: lengths.lowerBound + $0, count: 2, in: header)) }.reduce(0, +)
+    header.replaceSubrange(kind.nameStart..<kind.nameStart + old, with: name.bytes + name.extra)
+    header.replaceSubrange(
+        lengths, with: littleEndian(UInt64(name.bytes.count), count: 2) + littleEndian(UInt64(name.extra.count), count: 2))
+    // Bit 11 is the fourth of the flags' second byte.
+    let flags = header[kind.flagsField + 1]
+    header[kind.flagsField + 1] = name.isMarkedUTF8 ? flags | 0x08 : flags & ~0x08
+}
+
+/// Where each record of the central directory lies in the ZIP `bytes`, whose
+/// end record starts at `end`.
+/// - Throws: when the records do not lead to the end record.
+private func directoryRecords(in bytes: [UInt8], before end: Int) throws -> [Range<Int>] {
+    var records: [Range<Int>] = []
+    var start = Int(number(at: end + 16, count: 4, in: bytes))
+    while start < end {
+        guard end - start >= ZIPHeaderKind.central.nameStart,
+              bytes[start..<start + 4].elementsEqual(ZIPHeaderKind.central.signature) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        // Its name, extra field, and comment follow its fixed fields.
+        let next = start + 46 + [28, 30, 32].map { Int(number(at: start + $0, count: 2, in: bytes)) }.reduce(0, +)
+        guard next <= end else { throw CocoaError(.fileReadCorruptFile) }
+        records.append(start..<next)
+        start = next
+    }
+    guard start == end else { throw CocoaError(.fileReadCorruptFile) }
+    return records
 }
 
 /// Writes a ZIP archive of `count` empty files, as a writer without ZIP64

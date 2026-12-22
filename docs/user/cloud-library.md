@@ -192,13 +192,15 @@ The window then says the book isn't downloaded.
 Return presses Download and Escape presses Close.
 
 ### When a download fails
-<!-- id: when-download-fails; keys: Try Again, offline, paused, signed out, 60 seconds; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->
+<!-- id: when-download-fails; keys: Try Again, offline, paused, signed out, 60 seconds, saved text; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/ReaderViewModel+SavedText.swift -->
 
 A failure shows the reason with Try Again, which Return presses, and Close, which Escape presses.
 Offline, the download fails at once: "This Mac is offline, so the book can't be downloaded from Dropbox.
 Connect to the internet and try again."
 A sync service that downloads nothing for 60 seconds is reported as perhaps paused, signed out, or not running.
 A book whose package hasn't arrived on this Mac yet says so.
+A text book whose saved text is on this Mac opens from it instead, and says that its file isn't here (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
+When its text went to the cloud with the file, as in iCloud Drive, the reason ends with "TextMouth can't open the book without its file, because its text isn't saved here."
 
 ### After the download
 <!-- id: after-download; keys: read offline, part of the book isn't on this Mac; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->
@@ -210,7 +212,8 @@ A file that went back to the cloud meanwhile is downloaded once more; if it has 
 <!-- id: book-that-another-book-continues; keys: Next in Folder, Reading List hand-over, autoplay, library moving; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
 
 A book that another book continues to, from its folder or through the reading list, starts playing once it has downloaded and loaded, however long the download takes.
-If the download fails or you cancel it, the book doesn't start by itself later, and once you close its window, it starts by itself only if it opens again within about 30 seconds of the hand-over.
+A text book whose download fails plays from its saved text, when it opens from that.
+If the book doesn't open, or you cancel the download, it doesn't start by itself later, and once you close its window, it starts by itself only if it opens again within about 30 seconds of the hand-over.
 While the library is moving or isn't available, opening such a book, or a book from the Reading List, is refused as before, and nothing of the refused open is left waiting: when the book is opened later, it is neither started nor read from the reading list.
 
 ## Playing an audiobook from the cloud

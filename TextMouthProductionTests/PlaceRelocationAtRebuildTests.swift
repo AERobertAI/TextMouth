@@ -150,6 +150,25 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         XCTAssertEqual(moved.moved.position?.characterOffset, (Self.punctuated as NSString).range(of: "lower").location)
     }
 
+    /// The old text is copied aside with the table reading its own record
+    /// holds, whatever the book is read in now (B92): none where another
+    /// device's commas have so far reached only the book, and commas where
+    /// only the record still says so. A book without a record goes by its row.
+    func testTheOldTextIsCopiedWithTheTableReadingItsRecordHolds() throws {
+        let readings: [(recorded: TableReading?, row: TableReading?)] = [(nil, .commas), (.commas, nil)]
+        for (recorded, row) in readings {
+            var book = try olderReading(of: oldTableBook()) { $0.tableReading = recorded }
+            book.tableReading = row
+            let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book, adoptingTableCommas: true))
+            let moved = try XCTUnwrap(generated.movedPlaces)
+            defer { moved.discardSnapshot() }
+            XCTAssertEqual(try XCTUnwrap(moved.snapshot).record.tableReading, recorded)
+        }
+        var bare = Book(title: "Loose Quay", format: .markdown, filePath: "/nonexistent/loose-quay.md", md5Hash: "loose-quay")
+        bare.tableReading = .commas
+        XCTAssertEqual(bare.tableReadingOfPresentText(), .commas)
+    }
+
     /// Redo changes both a pipe table and an already flattened HTML row.
     /// Keep the previous temporary cache alive to exercise the digest check.
     @MainActor
@@ -342,6 +361,31 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         XCTAssertEqual(row.bookmarks.first?.characterOffset, (Self.punctuated as NSString).range(of: "tickets").location)
     }
 
+    /// A web book a reader has open takes its changed copy in place (FR69),
+    /// a new reading of a new file as Replace Existing's is: its table, read
+    /// before B26, is read with commas from then on (B92), the book records
+    /// that, and its places follow their words.
+    @MainActor
+    func testReloadFromWebReadsAnOpenBooksTableWithCommasAndKeepsThePlaces() async throws {
+        let book = try olderReading(of: oldTableBook(html: true)) { $0.webSource = WebSource(address: WebTestPages.address) }
+        XCTAssertNil(book.tableReading, "the book must have been read before B26, or this proves nothing")
+        let sailing = "A late sailing was added on Sunday."
+        let copy = try makeSandboxDirectory("B92").appendingPathComponent("changed.html")
+        try Data((String(contentsOf: book.bookFileURL, encoding: .utf8) + "<p>\(sailing)</p>").utf8).write(to: copy)
+        let model = makeModel(with: [book])
+
+        let outcome = await model.readTextAgain(bookID: book.id, choosing: .reloadedFile(copy))
+
+        XCTAssertNil(outcome.failureMessage)
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: book).chapters.first?.text, Self.punctuated + "\n\n" + sailing)
+        for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+            XCTAssertEqual(saved.tableReading, .commas)
+            XCTAssertEqual(saved.readingPosition?.characterOffset, (Self.punctuated as NSString).range(of: "lower").location)
+            XCTAssertEqual(saved.bookmarks.first?.characterOffset, (Self.punctuated as NSString).range(of: "tickets").location)
+        }
+        XCTAssertFalse(snapshotsHoldACopy(of: book))
+    }
+
     // MARK: Generation
 
     /// A book with places, rebuilt from an older text, gets its places moved
@@ -491,10 +535,9 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
 
     /// Another Mac wrote a newer position into the book's record (not into
     /// this Mac's row) before the batch moved the places: the record refuses
-    /// the position's move, and the row must refuse it too. A moved position
-    /// is dated at the move, so a row that took it would look newer than the
-    /// other Mac's save, and the next launch would keep the stale place. The
-    /// bookmark and the skipped heading, which the record took, move in both.
+    /// the position's move, and the row must refuse it too, so that it holds
+    /// no move its record doesn't. The bookmark and the skipped heading, which
+    /// the record took, move in both.
     @MainActor
     func testAMoveNeverWinsOverANewerPositionFromAnotherMac() async throws {
         let fixture = try makeBookInAnOlderText(title: "Newer \(UUID().uuidString)")

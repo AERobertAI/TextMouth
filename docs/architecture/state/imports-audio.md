@@ -1,5 +1,5 @@
 # Imports: audio
-<!-- id: imports-audio; keys: audio import, Ogg, afconvert, afinfo, M3U playlist, Nero chapters, audiobook, conversion; src:  -->
+<!-- id: imports-audio; keys: audio import, Ogg, afconvert, afinfo, M3U playlist, audiobook, conversion; src:  -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
@@ -15,18 +15,20 @@ The manifest's stored title and author keep every byte.
 `FileImportService.publishReadableBook` runs `convertImportedAudio(of:in:keepingOriginals:run:)` before reading a staged book (step .convertingImportedAudio).
 ZIPs, folders, files, playlists and feed episodes share this path, with `BookManifestFile.change` updating names.
 ImportAudioConverter.tracksNeedingConversion(in:) (a folder) and needsConversion(among:) (files) choose the tracks, by what each holds.
-Their verdict(for:) takes the extension (convertedExtensions: oggExtensions and coreAudioExtensions) and then AudioContentSniffer.kind(of:), which reads a file's first 64 KB by hand with no Apple audio API.
+Their verdict(for:) takes the extension (convertedExtensions: oggExtensions and coreAudioExtensions), then asks mustBeConverted(_:) ([below](#which-files-apples-frameworks-may-open)), and then AudioContentSniffer.kind(of:), which reads a file's first 64 KB by hand with no Apple audio API.
 Ogg, AC-3 and E-AC-3, CAF, AIFC, AU, Wave64, AMR, 3GPP audio, and MPEG layers I and II convert.
 WAVE (RIFF, RF64, BW64), AIFF, FLAC, MP3, and ADTS AAC are left.
-On the Mac, afinfo decides for MPEG-4, QuickTime and unknown files (`playsAsIs(formatID:fileType:bitsPerSample:)`): AAC, Apple Lossless and MP3 in them stay.
-The iPhone checks MPEG-4 and QuickTime tracks with FFmpeg before tags and converts Opus, AC-3 and Vorbis to AAC.
-So an Ogg file named .m4a, or an MP2 feed episode named .mp3, is converted.
+An MPEG-4, QuickTime, or unknown file goes by its first sound track (`playsAsIs(formatID:fileType:bitsPerSample:)`): AAC, Apple Lossless, and MP3 stay, but for Apple Lossless of 20 bits.
+The Mac asks afinfo what that track holds, and the iPhone reads it from the header (`isConvertedByItsHeader(_:)`).
+The iPhone leaves MP2, which the header doesn't tell from MP3, and every codec that isn't in `codecsConvertedFromMPEG4`.
+So an Ogg file named .m4a, an .m4b of Opus, or an MP2 feed episode named .mp3, is converted.
+Before its tags are read, a source that is only in the cloud is brought here, by reading a byte of it, since nothing can look inside it until then.
 A DAISY talking book's chapters are named from their audio before this conversion (see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)).
 So a book whose audio is converted and never decoded in the app (`AudioFormatExtensions.isNeverDecodedInApp`: Ogg, MP2, AC-3, and the rest of the converted formats but CAF) is not named.
 A CAF book is, and `finishingImport(afterNaming:)` lets its conversion finish after a Cancel that stopped the naming.
 
 ## Reading a source's audio facts
-<!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo, failed Ogg book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
+<!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
 ImportAudioConverter reads a source's facts from OggHeaderReader for Ogg (Vorbis, Opus, or FLAC), and from AudioFileInfo for the rest: afinfo -x -r, run by WatchedProcess.runCapturingOutput, gives the container, codec, channels, sample rate, bit depth, length, and whether it names a channel layout.
 No Apple audio API opens the source in TextMouth's process.
@@ -37,9 +39,23 @@ The target, target(for:bytes:), gives AAC the source's average bit rate (bytes �
 It gives Apple Lossless the smallest of 16, 24, or 32 bits that holds the source's samples (appleLosslessBitDepth(forBitsPerSample:): 24 for 17 to 20 bits too, and when the depth is unknown or the samples are floating-point).
 A 20-bit Apple Lossless file is no longer played as it is: playsAsIs(formatID:fileType:bitsPerSample:) converts it, since AVAssetReader cannot read one.
 Arguments from afconvertArguments(from:to:info:target:) never pass -c, since afconvert refuses it for AAC above stereo.
-AudioMediaProbe, AudioEditBase.load, and the transcriber refuse every format the import converts by ImportAudioConverter.isNeverDecodedInApp(_:), a converted extension other than TextMouth's own CAF or a file that begins with OggS (AudioContentSniffer.isOgg(at:)).
-AudioPlaybackService.metadataAsset(for:) asks isConvertedAtImport, by extension alone, since an import reads a source before it converts it.
-OggConversionProgress.markFailed keeps a failed book from being tried again before the next launch (B09).
+
+## Which files Apple's frameworks may open
+<!-- id: apple-frameworks-guard; keys: isNeverDecodedInApp, mustBeConverted, XiphAudio, MPEG4SoundTracks, MPEG4Boxes, Opus, Vorbis, reference movie; src: TextMouth/Parsers/AudioFormatExtensions+Sniffing.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Parsers/MPEG4Boxes.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift -->
+
+No file that holds Ogg, Opus, or Vorbis reaches an Apple framework inside the app, whatever its name, on either app (B06, B88).
+
+- **`isNeverDecodedInApp(_:)`** is what every reader asks right before AVFoundation or AVAudioFile opens a file: the player, AudioMediaProbe, the tag and chapter readers, the audio editor, and the transcriber.
+  It is true for a converted extension but TextMouth's own CAF, for a file that holds such sound, and for one whose bytes can't be read now.
+- **`mustBeConverted(_:)`**, which a conversion goes by, is false for that last kind, since nothing could convert the file either.
+- **`XiphAudio.isIn(_:)`** looks into the file, and answers nil when it can't: the file is only in the cloud, can't be opened, or a read fails.
+  Any other answer is kept until the file changes.
+  It finds Ogg, behind ID3v2 tags too, as AVFoundation does; a container only FFmpeg reads; a CAF that names either codec; and either codec in any sound track of an MPEG-4 or QuickTime file.
+- **`MPEG4SoundTracks`** reads each sound track's codecs from the movie header, a compressed one too, through `MPEG4Boxes`, which steps over the media and looks at 10,000 boxes at most.
+- **What can't be told keeps the frameworks out as well:** a header that is cut off, lies about a box's length, or passes the reader's limits, and a sound track that doesn't say what it holds.
+  So do a CAF that doesn't begin with its `desc` chunk, and a QuickTime reference movie, in whose place AVFoundation plays the file it names.
+  AVFoundation plays no file with a header cut off or lying, measured with AAC, so none that plays is refused for it.
+- **Tests:** `MPEG4SoundTracksTests` and `XiphAudioTests` (TextMouthModuleTests) build such files by hand, and `AudioContentTests` asks the guard and the import.
 
 ## Probing an audio file's duration
 <!-- id: probing-audio-file-duration; keys: audio duration, unplayable audio, AVAssetReader, decode check, header length, hung read, Swift concurrency pool; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioSampleForm.swift -->
@@ -53,7 +69,7 @@ The deadline holds the job weakly, so a check that answers frees the asset and t
 A decode that fails at the opening is told as damage, unless the track's own description names a form of samples the decoders do not read (AudioSampleForm.isDecodable, B15): then the problem is .unsupportedSamples.
 The form is looked at only after the decode has failed, and only for linear PCM, so a Mac that decodes a form never refuses it, and a description that is not believed (a depth past 64 bits, or a frame too small for its channels) leaves the file to the damage checks.
 The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused.
-AudioMediaProblem.sentence(file:container:original:) says it with AudioSampleFormWording.refusal, where the other problems complete the damage sentence.
+AudioMediaProblem.sentence(file:container:) says it with AudioSampleFormWording.refusal, where the other problems complete the damage sentence.
 The sentence is "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again.", and a float says "16-bit floating-point".
 FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser for a track.
@@ -93,6 +109,7 @@ The converted file is written under "`.<UUID>.audio-conversion.m4a`", checked by
 
 Kept originals: with the setting on (ConfigService's keepsOriginalOfConvertedAudio, read by keepsOriginalsOfConvertedAudio(feedLink:), and never for a feed's episode), convertImportedAudio moves each source into the package's hidden .convertedOriginals folder.
 That is in place of removing it (removeSources(of:)).
+The conversion of a book already in the library has a rule of its own (see [A library book's audio converted](imports-audio-temporary-names.md#a-library-books-audio-converted)).
 ImportAudioConverter.keepSources(of:from:inPackage:) keeps each source under its path from the book's folder of tracks, or by its own name for a single file.
 The folder is hidden so that every track scan passes it by and FileImportService.isPackageContentName refuses it; a kept Ogg file is never opened, and BookExportService.convertedOriginalItem copies the files out as Export's Original file.
 ConvertedOriginalWording holds the setting's words.
@@ -106,63 +123,6 @@ A package's scans (.package: loading the reader, re-analysis, a manifest edit, t
 So a stray .aifc, .au, or .ac3 left in a package is neither played nor counted as a chapter.
 Ogg stays, since the library converts the Ogg books it holds and that conversion needs their tracks found.
 TextMouth's own CAF is taken by its name and place (isOwnCAF(atPath:)).
-
-## Chapters in audio files
-<!-- id: chapters-audio-files; keys: Nero chapters, chpl, M4B, audiobook chapters, moov udta, MP4 box, chapter list; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/NeroChapterReader.swift -->
-
-Chapters: AudioPlaybackService.extractChapters(from:) reads a Nero chapter list by hand when AVFoundation finds no chapter in an M4A, M4B, MP4, M4V, or MOV file (NeroChapterReader.mayHoldChapterList(_:)).
-NeroChapterReader.read(at:) walks the box headers of the file to the chpl atom under moov and udta on a FileHandle, never reading the media, with every size checked and every level capped.
-NeroChapterReader.bookChapters(from:fileDuration:) sorts the chapters, drops one at or past the end of the file, and names an untitled one "Chapter N".
-
-## Chapters in WAVE, AIFF, FLAC, Ogg, and CAF files, and in converted ones
-<!-- id: chapters-markers-cue-ogg; keys: FileChapterReaders, AudioMarkerList, FLACCueSheetReader, CHAPTER comments, ChapterTrackWriter, keepChapters, AUDIO_CHAPTERS_NOT_KEPT, leadingTitle; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift -->
-
-Chapters: FileChapterReaders.bookChapters(of:lasting:leadingTitle:) picks the reader by a file's kind, when AVFoundation finds no chapter (AudioPlaybackService.extractChapters):
-- a Nero list for an MPEG-4 file (above);
-- the CUESHEET block of a FLAC file, or a cue sheet kept in its CUESHEET comment, by FLACCueSheetReader, which walks the metadata blocks by their headers on a FileHandle and is asked only when the file has no CHAPTER comments, which AVFoundation reads and which always win;
-- the cue points and labels of a WAVE or Broadcast Wave file, and the MARK chunk of an AIFF file, by AudioMarkerList (Core Audio's marker list, kAudioFilePropertyMarkerList), opened only for a file a reader may open (ImportAudioConverter.isNeverDecodedInApp), and reading chunks, not samples.
-
-FileChapterReaders.bookChapters(ofCAF:leadingTitle:) reads a CAF file's markers first, as AVFoundation never opens a CAF here (AudioPlaybackService.metadataAsset), titling the sound before the first by the file's name:
-- CAFMarkerReader.read(at:) walks at most maxChunks chunks on a FileHandle, each bounded by the file's length, for the desc rate, the length (pakt's valid frames, or the data chunk's bytes for a fixed packet size), and the mark and strg chunks;
-- it keeps the first 10,000 markers (AudioMarkerList.maximumMarkers, as Core Audio's path does for WAVE and AIFF) and reads only their names, each cut to maxNameLength (1,024 bytes) at a character's end, so a hostile strg table reads at most 10 MB;
-- a damaged file reads as nil and lists no chapters; AudioMarkerList.read(at:) reads a CAF through it too.
-
-FileChapterReaders.placedChapters(_:lasting:leadingTitle:) makes the places a book's chapters: sorted, each lasting until the next, an untitled one "Chapter N", and the sound before the first place a chapter titled by the book when that place is not at the start.
-A list that makes one chapter makes none, so a book of one heading keeps its title.
-A WAVE, AIFF, or CAF file whose only marker is at 0 s so has no chapters.
-
-A file the import converts keeps its chapters through the conversion:
-- SourceInfo.chapters holds them:
-  - an Ogg file's CHAPTERnnn and CHAPTERnnnNAME comments (xiph.org's chapter extension), read by OggHeaderReader.chapters(in:) from the file's own bytes, never through Apple's frameworks;
-  - a CAF file's markers, read from afinfo's output in its child process (AudioFileInfo.markers);
-  - an MPEG-4 file's own.
-- ImportAudioConverter.keepChapters writes them into the checked .m4a as a chapter track (ChapterTrackWriter, copying the samples as they are, not re-encoding) into a hidden file beside it, checks that file as the conversion was checked, and only then replaces the .m4a.
-  A failure of either keeps the .m4a without chapters and logs AUDIO_CHAPTERS_NOT_KEPT with the file's name and an error's domain and code; Stop ends the import, the file as it was.
-- A conversion the library runs on an older book's Ogg files keeps none, so that book's chapters stay as they were.
-- A file the helper converts keeps its own chapters: FFmpegAudioConverter.convert writes the report's chapter marks with ImportAudioConverter.keepChapters itself (when keepingChapters), so ImportAudioConverter.convert returns before its own call for it.
-
-## Cue sheets and Audacity label files
-<!-- id: cue-sheets-label-files-import; keys: CueSheet, CueSheetArrangement, arrangeByCueSheets, importCueSheetWithReport, AudacityLabels, FMT24, FMT06, measuredLengths; src: TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Parsers/CueSheetWording.swift -->
-
-- CueSheet.parse reads FILE, TRACK, TITLE, PERFORMER, and INDEX 01 (frames of 1/75 s); INDEX 00 is ignored, since the gap belongs to the track before.
-  CueSheet.read(at:) decodes the file as a small text file is (a byte-order mark, UTF-16, Windows-1252, or Latin-1) up to maximumByteCount, 1 MiB, with at most 10,000 tracks and 10,000 files.
-- CueSheetArrangement turns sheets and label files into sections written as a manifest's segments, so the book plays as a DAISY book's sections do:
-  - Files are found as a playlist's are (M3UPlaylist.resolve(inFolder:)): only files inside the sheet's folder, each skipped name told with its reason.
-    A missing, outside, or non-audio name falls back to an audio file of the same stem beside the sheet, and a sheet of one file to one of the sheet's own stem.
-  - A track runs to the next track's start, across a file's end into the next file; the first takes in everything before it, and the last runs to the end of the last file.
-  - Every file a sheet or label file names is measured first (measuredLengths(of:): a file played as it is by AVFoundation's prober, an Ogg file from its own pages, any other by afinfo in its child process), and a sheet that runs past its audio is left unused with a notice.
-  - A track no sheet plays stays a section of its own, and the sections keep Finder's order, each sheet's at its first file's place.
-  - A label file (AudacityLabels, a .txt of tab-separated start, end, and text, and nothing else) is a sheet of one audio file, the file of its stem or the only one beside it; a label with no text is titled "Label N".
-  - FFmpeg-only formats, which afinfo cannot read, are measured by the helper's probe (FFmpegAudioConverter.length(of:using:)), so a sheet over a WMA or Matroska file is checked like any other.
-- Folder and ZIP imports call arrangeByCueSheets(in:) when AudioManifestLocation.find finds no manifest, and write the sections as a manifest where a new one goes; a manifest.json always wins, and a folder without a sheet is left as it was.
-  FileImportService.publishingWithoutSheetsOnMisfit publishes with the sections.
-  If the book's parse finds one past its file's end after the conversion (AudioParseError.placesASectionOutsideItsFile), it publishes once more without them, their manifest removed, with CueSheetArrangement.noticeWithoutItsSections.
-  A ZIP holding a .txt is a batch of books (isAudioZip), so a label file arranges a folder's tracks alone.
-- `importCueSheetWithReport` makes one book from the selected sheet's files, with its title and performer.
-  The hash covers the sheet and its files, and the originals stay in place.
-  The [iPhone checks for missing files](imports.md#files-chosen-together-on-the-iphone) before measuring.
-  `CueSheetError` covers size, absent tracks or audio and times past the audio.
-- FLAC files' cue sheets are read by FLACCueSheetReader (above).
 
 ## TextMouth's own TTA, WavPack, and Monkey's Audio readers
 <!-- id: own-audio-readers; keys: OwnAudioFormat, OwnAudioConverter, TTADecoder, WavPackDecoder, MonkeysAudioDecoder, OwnAudioError, .wvc, APEv2; src: TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/WavPackUnpack.swift, TextMouth/Parsers/OwnAudio/MonkeysAudioDecoder.swift, TextMouth/Parsers/OwnAudio/TTADecoder.swift, TextMouth/Platform/iOS/Services/OwnAudioMemoryWatch+iOS.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
@@ -259,7 +219,7 @@ It is 0 when anything cannot be read, and an offset past the last granule is ign
 The metadata readers use it too, through AudioPlaybackService.metadataAsset(for:) ([media playback](media-playback.md)).
 
 ## WatchedProcess
-<!-- id: watchedprocess; keys: child process, watchdog, ulimit, process timeout, reaper, kill children, afconvert, textutil; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: watchedprocess; keys: child process, watchdog, ulimit, process timeout, reaper, kill children, afconvert, textutil; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Base/StopReason.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
 WatchedProcess starts a tool as /bin/sh, which sets the kernel's processor-time limit (ulimit -t, from Limits.effectiveMaximumCPUSeconds: maximumCPUSeconds, else four times maximumSeconds) and then replaces itself with the tool (exec).
 So the pid it watches, measures, and kills is the tool's own.
@@ -274,7 +234,8 @@ The call runStreaming(_:arguments:watching:limits:...:reading:) hands what a chi
 Nothing is staged in a file, and the kernel's file-size limit never applies, since the child writes a pipe.
 The watched file is the one the reader writes (watching: nil for none), and the reader counts its cap too.
 A reader that fails gets the child killed at once; one that returns has the child end by itself within endGraceSeconds (defaultEndGraceSeconds, 2), else a SIGKILL that is not the watchdog's: its Ending is a signal, never .killed.
-A reason's words (KillReason.words) count its seconds with CountWording.seconds, so a limit of one second reads "1 second".
+A KillReason is a StopReason (TextMouthBase), which the failures hold: its clause says it in the interface's language, its words in English for the debug log.
+Both count the seconds, so a limit of one second reads "1 second".
 The watchdog's clock is ProcessInfo.systemUptime, which never runs backwards, so a sleep or a change of the wall clock never ages a healthy child.
 ChildGate holds the child's pid and whether its task was cancelled under one lock, so a cancellation and the child's start meet in either order and the child is killed all the same, and a task already cancelled starts no child.
 Every running child is in a registry that terminateAll() kills with SIGKILL, taking a short lock and never waiting for a child.

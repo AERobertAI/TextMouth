@@ -68,7 +68,7 @@ The transcription the app runs, for every window (FR05).
 The Transcribe Audio sheet, and each window's transcription dialogs.
 
 - Owner: TranscriptionPresenter, one for each Library window (LibraryTranscriptionSupport) and each reader (kept by ReaderView, which hands it to ReaderBookCommandsSupport and to SpeechRefusalReportPresenter, whose report waits while one of its dialogs shows, isShowingAny).
-  It holds the Transcribe Audio sheet showing, the Clean Up sheet showing (a transcript's cleanup, below), the confirmation before Delete Transcript (TranscriptDeletionRequest), and a notice saying why a command did nothing, all shown by TranscriptionPresentation.
+  It holds the Transcribe Audio sheet showing, the Clean Up sheet showing ([A transcript's cleanup](transcript-cleanup.md)), the confirmation before Delete Transcript (TranscriptDeletionRequest), and a notice saying why a command did nothing, all shown by TranscriptionPresentation.
   TranscriptionSheetModel, one for each sheet, is in its phase (checking, unavailable, ready, transcribing, or failed) and holds:
   - the book;
   - the language, resolved as TranscriptionService resolves it (TranscriptionLanguage.languagesToTry(in:));
@@ -126,7 +126,7 @@ The iPhone's transcription (DR27): the Mac's presenter, center, service, and sto
   `FilePickerUITests` opens and closes each picker in one run of the app.
   The alert is `PhoneTranscriptionAlert`: the notice first, then the deletion's question, then the replacement's.
 - Who may write it: a Library row's action and the reader's Book Actions, through `perform(_:in:from:)` and `chooseTranscriptFile(for:from:)`.
-  `PhoneLibraryOffer.bookCommands` offers `LibraryAudioCommand.commands(for:isTranscribed:)` less Clean Up; `PhoneBookActionCommand` offers Transcribe or Retranscribe, Attach, and Delete in the Mac's Book menu's order.
+  `PhoneLibraryOffer.bookCommands` offers `LibraryAudioCommand.commands(for:isTranscribed:)`; `PhoneBookActionCommand` offers Transcribe or Retranscribe, Attach, [Clean Up](transcript-cleanup.md#clean-up-transcript-on-the-iphone), and Delete in the Mac's Book menu's order.
   An offer accepted after an import (`PhoneImportQuestion`, whose Transcribe answers `.transcribe`) is kept until the question's sheet has closed and no other question waits (`showAcceptedOffer(in:questionWaiting:)`).
 - **The continued task.**
   The hub hears `TranscriptionJobCenter.current` as it is set, inside the press of Transcribe, and asks `PhoneExportTasking` for the system's task there, since iOS wants a person's action.
@@ -157,73 +157,27 @@ Which audiobooks are transcribed.
 - How others observe it: each row's note (TranscriptionRowNote, Transcribed or Transcribing, drawn after the cloud notes by RowNoteBadge and spoken in the row's label).
   And its transcription commands (Retranscribe Audio… in place of Transcribe Audio… for a transcribed one: LibraryAudioCommand.commands(for:isTranscribed:)).
   And whether Edit Text is offered for an audiobook, a feed's episode included (BookTextEditor.canEditText(of:)), in its row and in the Book menu.
-## A transcript's cleanup
-<!-- id: transcript-cleanup; keys: Clean Up Transcript, preview, corrections, Apply, find and replace; src: TextMouth/ViewModels/TranscriptCleanupSheetModel.swift, TextMouth/Views/Transcription/TranscriptCleanupSheet.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Services/TranscriptCleanup.swift, TextMouth/Services/TranscriptCleanupStore.swift, TextMouth/Models/TranscriptCleanupWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/ViewModels/TranscriptionJobCenter.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
 
-A transcript's cleanup (FR05, experimental): the Clean Up sheet, and what it would change.
-
-- Owner: TranscriptCleanupSheetModel, one for each Clean Up sheet, on the main actor, in its phase (checking, unavailable, ready, working, or failed), which holds:
-  - the rules in use and where they came from (TranscriptCleanupRuleFile.Lookup: transcript cleanup rules, below);
-  - what they would change (TranscriptCleanup.Preview: the transcript as read, the transcript cleaned, each rule's corrections with up to three examples, and how many sentences changed); and
-  - whether Undo Cleanup is offered: the transcript records a cleanup and transcript.json.before-cleanup is there, by a look that never downloads.
-    TranscriptCleanup applies the rules in order to each sentence.
-    A whole-word rule matches whole words, in any case and with any apostrophe, keeping the punctuation around them and a possessive after them.
-    Any other rule matches inside words too, the replacement taking the case of what it replaces.
-    It reads and writes nothing.
-    A sentence a rule would leave with no text keeps its text, and none of its corrections is counted or listed, since the install would refuse a sentence with no text after Apply was offered.
-    TranscriptCleanupServices is everything the sheet asks of the app, which tests replace.
-- Who may write it: TranscriptionPresenter.cleanUp(_:library:window:), for a row's command or the Book menu's, opens one sheet at a time in a window, for any transcribed audiobook, a feed's episode included.
-  The model reads the rules and the transcript off the main thread as the sheet opens (load(), on the book as the library holds it then, since a sheet left open while the book moved would look where it used to be).
-  It reads them again whenever TextMouth becomes active (refresh()), as after the user edits the rules, VoiceOver hearing the sheet's lines again when anything changed.
-  Apply and Undo Cleanup refuse while the book is being transcribed (TranscriptionJobCenter.current).
-  Otherwise they pause the book's Edit Text session (pauseTextEdit: BookTextEditor.pauseEditing(of:)), and run TranscriptStore.cleanUp or undoCleanup ([Transcripts](package-records-places-and-files.md)) off the main thread (OffMainWork.runThrowing), on the book as the library holds it then.
-  They begin the session again (resumeTextEdit) when they fail.
-- How others observe it: TranscriptCleanupSheet shows the model, moving VoiceOver and keyboard focus to Apply when the rules change something and to Cancel otherwise (focusTarget, through focusing(_:first:_:)), then announcing its lines once for each phase.
-  TranscriptCleanupWording words everything shown and spoken.
-  A feed episode's sheet has one more line after the experimental line (feedNoteLine: TranscriptionWording.feedEpisodeTranscriptNote).
-  A cleanup or an undo saved reaches the book's readers through LibraryBookUpdates.transcriptReplaced, and VoiceOver hears it from the sheet's window.
-## Transcript cleanup rules
-<!-- id: transcript-cleanup-rules; keys: rules file, custom rules, bundled rules, JSON format, accuracy measurement; src: TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Resources/transcript-cleanup.json, TextMouthProductionTests/TranscriptAccuracy.swift, TextMouthProductionTests/TranscriptAccuracyMeasurementTests.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift -->
-
-Transcript cleanup rules (FR05, experimental): TextMouth's own, and the user's copy.
-
-- Owner: TranscriptCleanupRuleFile.
-  TextMouth's own rules are transcript-cleanup.json in the app's bundle (Resources/transcript-cleanup.json: format 1, version 1 of `2026-10-04`, its rule list empty, with an about and two worked examples that nothing applies).
-  The user's copy, transcript-cleanup.json at the data directory's root beside substitutions.json (TextMouthPaths.transcriptCleanupRulesFile), is used instead whenever it is there and usable.
-  TranscriptCleanupRuleSet holds a file's format, version, date, and rules (TranscriptCleanupRule: pattern, replacement, wholeWord, evidence, and note).
-  It refuses a file, naming the first field at fault and never quoting a rule, if:
-  - its format isn't 1;
-  - its version is below 1;
-  - its date isn't a day written as YYYY-MM-DD; or
-  - one of its rules has an empty pattern or replacement, a pattern without a letter or figure, a whole-word pattern with a word of punctuation alone, negative evidence, or a replacement its own pattern matches, which every cleanup would change again.
-- Who may write it: the user, in their own editor.
-  TextMouth writes the copy only through prepareUserCopy, for the Clean Up sheet's Edit Rules…, as storage work, and only when there is none: it writes its own file there exactly, staged beside it and moved into place, which fails rather than replace a copy that arrived meanwhile.
-  A copy that is there, usable or not, or only in the cloud, is never written over, and nothing is written while the data directory is unavailable.
-- How others observe it: load(userCopyAt:reader:builtIn:), off the main thread, as the sheet opens and as TextMouth becomes active, reads the copy as substitutions.json is read (SavedFile, with dataless files left in the cloud).
-  A copy only in the cloud is asked of the sync service, and one that can't be read or used is preserved beside itself (SavedFile.preserveUnusable), TextMouth's own rules standing in for either while the sheet says why.
-  While the data directory is unavailable, nothing is read and TextMouth's own rules are used.
-  A TRANSCRIPT_CLEANUP_RULES line tells of each wait and preserved copy, and the sheet says when TextMouth's own rules have a newer version than the copy.
-  A cleaned transcript records the rules' version, date, and source.
-  TextMouth's own rules were derived with TranscriptAccuracy from speech whose text is known (research/TRANSCRIPT-CLEANUP-RESEARCH-2026-10-04.md), which the opt-in TranscriptAccuracyMeasurementTests measure again.
 ## A transcript that comes from a file
 <!-- id: transcript-that-comes-from-file; keys: subtitles, captions, .vtt, .srt, timed text, Podcasting 2.0; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift -->
 
-A transcript that comes from a file (FMT23, FMT25; 0.4.2): a WebVTT or SubRip file, or a podcast's own transcript, instead of recognition.
+A transcript that comes from a file (FMT23, FMT25, FMT37): a WebVTT, SubRip, TTML, or LRC file (`TimedTextFormat.cueFileFormats`), or a podcast's own transcript, instead of recognition.
 
 ### Where a file transcript is kept
 <!-- id: where-file-transcript-kept; keys: cue limits, transcript.json, TranscriptSource, speaker voice, size caps; src: TextMouth/Parsers/TimedText.swift, TextMouth/Services/OutsideTranscript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Parsers/Transcript.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
 
 Owner: TranscriptStore keeps it as it keeps recognition's, in transcript.json.
-It records where it came from in a TranscriptSource (Parsers/Transcript.swift): an Origin of attached, imported, or podcast, the file's name, a TimedTextFormat, and, since 0.4.3, formats.
+It records where it came from in a TranscriptSource (Parsers/Transcript.swift): an Origin of attached, imported, podcast, or narration, the file's name, a TimedTextFormat, and, since 0.4.3, formats.
 The formats are the raw values of every format the files were of, each once, in the order they were read, when files of more than one format were read (01.vtt beside one track and 02.srt beside another).
 Otherwise it is nil, as in every transcript an earlier TextMouth wrote, which cannot read the field and keeps format as the first file's.
-The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files when the book was imported, on …".
-For imported files of several formats it says "Attached from WebVTT and SubRip files when the book was imported, on …".
+The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files at import, on …".
+For imported files of several formats it says "Attached from WebVTT and SubRip files at import, on …".
+The text of a narrated EPUB (`TranscriptSource.narration`, FMT46) has the format `epub-media-overlays`, which is no `TimedTextFormat`, and no file name (see [An EPUB's narration](imports-daisy.md#an-epubs-narration)).
 An origin or a format a later TextMouth wrote, which this one can't name, is read as unknown and worded "Attached on …".
-The files are read by TimedTextReader (WebVTT, SubRip) and PodcastTranscriptReader (Podcasting 2.0 JSON, whose one-word segments of one speaker gather into sentences of at most 60 words, split by a gap of a second), through TimedTextMarkup.
+The files are read by TimedTextReader (one reader for each kind) and PodcastTranscriptReader (Podcasting 2.0 JSON, whose one-word segments of one speaker gather into sentences of at most 60 words, split by a gap of a second), through TimedTextMarkup.
 TimedTextLimits: 20 MB for a file from this Mac, 5 MB for a podcast transcript, 1 MB for chapters, 250,000 cues, and 5 seconds past the audio's end for a last cue.
 Since 0.4.3 it also holds the limits on a cue:
-- maximumCueMilliseconds, 1,000 hours (3,600,000,000 ms): the latest a WebVTT or SubRip cue may end.
+- maximumCueMilliseconds, 1,000 hours (3,600,000,000 ms): the latest a cue may end.
   A book's whole transcript is one file timed on the book's timeline, so its times run past the 100 hours a single audio file may last (Transcript.maximumMilliseconds).
   OutsideTranscript cuts them into the book's files afterwards, each time counted from its file's start.
 - maximumCueCharacters, 10,000: the most a cue's text keeps, and maximumVoiceNameCharacters, 100, for a speaker's name.
@@ -236,10 +190,28 @@ Since 0.4.3 it also holds the limits on a cue:
   At import the cues left out are not counted or logged.
   OutsideTranscript turns the cues into a Transcript.
 
+### The LRC and TTML readers
+<!-- id: lrc-ttml-readers; keys: FMT37, LRC, TTML, IMSC, DFXP, SMPTE, lyrics, ruby; src: TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift, TextMouth/Parsers/TimedTextMarkup.swift, TextMouth/Parsers/OfficeXMLReader.swift, TextMouthModuleTests/LRCReaderTests.swift, TextMouthModuleTests/TTMLReaderTests.swift -->
+
+- `LRCReader`: LRC has no standard, so it takes the forms players write.
+  - A line is heard at each time before it, moved by the file's offset, and one with no tag goes on from the line before.
+  - A line lasts until one that begins later (a blank one too), and the last one 5 seconds (`TimedTextCueList`).
+  - A time before a word, in either kind of bracket, isn't read aloud.
+    The transcript keeps the words' times, which nothing uses yet.
+  - A colon may stand before the hundredths, when one time of the file can be read no other way.
+- `TTMLReader` is an `OfficeXMLReader`, so damage, a document type declaration, or deep nesting refuses the file.
+  - A paragraph is a cue, from the first moment a word of it shows to the last.
+  - Times are clock times, offsets, frames, and ticks, and SMPTE labels with dropped frames, within elements that play together or one after another.
+  - The first time written without hours says that the file is lyrics in Apple's form, whose times all count from the audio's start.
+  - Apple Podcasts marks words, with no space between them, and sentences: a marked sentence is a cue of its own.
+  - An agent named in the head is the cue's voice.
+    A name of over 2,000 bytes is nobody's, since a file could repeat one before every cue.
+  - Ruby is left out, and a cue whose times can't be read is passed over and counted.
+
 ### Who writes a file transcript
 <!-- id: who-writes-file-transcript; keys: import, Attach Transcript, podcast episode, named pipe; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/TranscriptAttachments.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Services/Feeds/FeedEpisodeExtras.swift -->
 
-Who may write it: TranscriptPairing at import, which finds a .vtt, else .srt, named as a track is (besideFile for a single file, inFolder for tracks, a ZIP, or a playlist), tried in lower and upper case.
+Who may write it: TranscriptPairing at import, which finds the first of cueFileFormats named as a track is (besideFile for a single file, inFolder for tracks, a ZIP, or a playlist), tried in lower and upper case.
 It never fails an import: a file that can't be used becomes ImportedBook.notice (TranscriptionWording.transcriptNotAttached, transcriptsNotAttached).
 Attach Transcript…, in ReaderBookCommands, through TranscriptAttachments (ViewModels/TranscriptAttachments.swift), a main-actor record of the books being attached to, with a deinit safety net, that both Attach and Transcribe Audio… ask (canAttach, canTranscribe).
 It reads only a plain file, so a named pipe can't hang it.
@@ -254,12 +226,15 @@ With selected audio it removes matching companions from the queue and reports un
 A folder of captions alone supplies books in Finder order, but a track at any depth sends the folder to audiobook import.
 
 ### Standalone caption text
-<!-- id: standalone-caption-text; keys: webVTT, subRip, rolling captions, cue; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: standalone-caption-text; keys: webVTT, subRip, rolling captions, cue; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
 `readCaptionHeader` scans up to 4096 bytes before a blank line or timing line for Title (1 to 256 characters) and Language (`ExportBookDetails.languageTag`).
 A language suffix supplies the fallback language and drops out of the title.
+`LRCReader.header(of:)` gives an LRC file's title and artist tags, and `TTMLReader.header(of:)` a TTML file's title and language.
 `TimedTextReader.bookMarkdown` escapes Markdown and checks up to three repeated lines, keeping speaker changes.
 Long paragraphs split at a sentence boundary, a space or finally a character boundary.
+Each line of an LRC file is a paragraph, since few lyrics end a sentence.
+A TTML file isn't decoded as text: its XML names its encoding (`usesTextFileDecoder` is false).
 Attached transcripts retain repetitions and times.
 
 ### Transcribe Audio waits while attaching

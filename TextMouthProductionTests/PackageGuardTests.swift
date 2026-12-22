@@ -180,7 +180,7 @@ final class PackageGuardTests: XCTestCase {
         let epub = try zipFile([TestZIPEntry("bomb.xhtml", Data(count: 100_000))], named: "Bomb.epub", compression: .deflate)
         try setRecordedSize(of: "bomb.xhtml", in: epub, to: 10)
         let archive = try Archive(url: epub, accessMode: .read)
-        let entry = try XCTUnwrap(archive["bomb.xhtml"])
+        let entry = try XCTUnwrap(archive.file(at: "bomb.xhtml"))
         XCTAssertThrowsError(try EPUBParser.text(of: entry, in: archive)) { error in
             guard case let .damagedFile(file, reason)? = error as? EPUBParserError else { return XCTFail("\(error)") }
             XCTAssertEqual(file, "bomb.xhtml")

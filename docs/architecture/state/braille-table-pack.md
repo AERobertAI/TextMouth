@@ -136,7 +136,7 @@ Adding a bundled table is adding its file to Vendor/liblouis/tables, which the p
 - In words: description(ofTableID:) says a table for Book Information and Speak Info (Book.brailleCodeDescription), such as "Unified English Braille, contracted (Grade 2)", with ", in French" after a Mac table's, and the stored value itself when no offered table has it.
 
 ## The catalog's lists
-<!-- id: braille-table-lists; keys: bundled, bundledAll, offeredCodes, exportCodes, isPrintOnly, ReleaseDirections, direction forward, twin; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleTablePack.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift, TextMouthProductionTests/BrailleTablePackTests.swift, TextMouthProductionTests/MacBrailleTableCatalogTests.swift -->
+<!-- id: braille-table-lists; keys: bundled, bundledAll, offeredCodes, exportCodes, isPrintOnly, ReleaseDirections, direction forward, twin; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleTablePack.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift, TextMouthProductionTests/BrailleTablePackTests.swift, TextMouthProductionTests/MacBrailleTableCatalogTests.swift, TextMouth/Platform/iOS/Views/Export/PhoneBrailleExportRows.swift -->
 
 `BrailleTableCatalog` lists the pack's tables from its index by the rules it applies to a folder of the same files (`table(fields:fileName:source:release:)`, `allTables(in: pack)`).
 
@@ -146,7 +146,7 @@ Adding a bundled table is adding its file to Vendor/liblouis/tables, which the p
 - Reading offers the two-way tables alone: `offeredCodes` and `offeredTables`, which the Braille tab, Book Information, the iPhone's list, the setting, and an import use.
 - Export offers print-only tables too: `exportCodes` and `exportTables` hold `bundledAll` and, on the Mac, VoiceOver's tables of both directions (`MacTables.printOnly`), through the same `merged(bundled:mac:)` and `codes(of:)`.
   Of two tables that would be listed with the same words, the one that reads back is kept.
-  The iPhone's `exportTables` exist, and no screen offers them yet (see [Exports](exports.md)).
+  The iPhone's Export sheet lists `exportCodes` too (`PhoneBrailleExportRows`; see [Exports](exports-writers.md#braille-writers)).
 - A wrapper that only includes a print-only table of its language is print-only too (`followingTheirTargets`), such as `zh_TW.tbl`.
 - The newer liblouis decides which of VoiceOver's tables only write braille: `releaseDirections(judgingMacVersion:of:)` compares VoiceOver's liblouis version (the OpenSourceVersion of its property list) with `bundledLiblouisVersion`.
   A version that does not begin with a digit ("unknown", "v3.34.0") is unknown.
@@ -182,7 +182,7 @@ A platform never rewrites a value it reads: `table(withID:)` answers with the id
   It is used wherever a selection, the "offered" check, the source sentence, or a value's words are worked out: the Braille tab, Export's pop-ups, Book Information's pop-up and `description(ofTableID:)`, and the iPhone's selected row and row value.
   It never changes what is stored.
 - Each platform records the liblouis version it read with (`liblouisVersionRead(forTable:)`): the Mac's VoiceOver version for a table from VoiceOver's folder, and `bundledLiblouisVersion` for any other table the iPhone reads, `mac:` values included.
-  The four tables both apps carry (`tablesOfEveryPack`) record none, since both read them with the same files.
+  The four tables both apps carry (`tablesOfEveryPack`) record none, since both read them with the same files, and neither does a contracted British table, whose books are read with one of them ([Contracted British braille](braille-reading-passes.md#contracted-british-braille)).
   `BrailleBookReader.requireUnchangedTable` compares the recorded version with what this platform reads with now, and throws `Failure.changedTable`, worded by the reading platform: the iPhone's sentence never says "This Mac's".
 - The setting and config.json's mirror of it keep a value as read (`storableValue`), and a book keeps the table it was read with (see [The table](imports-braille.md#the-table)).
 - config.json also keeps a bare name this platform lacks, such as an iPhone's `en-nz-g2.ctb` on the Mac (`BrailleTableSource.isBareTableName`): decoding keeps it instead of repairing it to empty, and the setting never takes it.

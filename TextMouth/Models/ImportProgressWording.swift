@@ -17,14 +17,6 @@ enum ImportProgressWording {
         InterfaceText.line("importProgress.title", "Importing Books")
     }
 
-    /// What the overlay's count counts, after the books done of the total,
-    /// agreeing with the total: "3 of 10 books processed", "0 of 1 book
-    /// processed". A book skipped as a duplicate, or one that failed, is
-    /// processed too. English only: `ProgressOverlay` (ContentView.swift)
-    /// glues it into its own count with `CountWording.part` until the
-    /// library's views convert; this type's own line is `count(done:of:)`.
-    static let itemNoun = CountWording.Noun(singular: "book processed", plural: "books processed") // l10n: no (inside ProgressOverlay's English count until the library's views convert)
-
     /// What the overlay says as a ZIP import starts, before its archive is
     /// opened.
     static var startingArchive: String {
@@ -42,7 +34,8 @@ enum ImportProgressWording {
 
     /// The books done of the total, as the overlay's count says it:
     /// "3 of 10 books processed", and for one book "0 of 1 book processed"
-    /// (REV13; it said "0 of 1 books processed").
+    /// (REV13; it said "0 of 1 books processed"). A book skipped as a
+    /// duplicate, or one that failed, is processed too.
     static func count(done: Int, of total: Int) -> String {
         // Translators: The total of the import overlay's count: how many books are being imported, whether each is done, skipped as a duplicate, or failed. %lld is the number of books. Follows "3 of".
         part(done, of: InterfaceText.line("importProgress.count", "\(number: total) books processed"))
@@ -75,12 +68,7 @@ enum ImportProgressWording {
     /// start: "0 bytes" rather than "Zero KB", since the size counts up
     /// from nothing. VoiceOver reads "1.2 GB" as gigabytes.
     static func size(_ bytes: Int64) -> String {
-        // A formatter of its own each time: formatting is rare enough, at
-        // most a few hundred times an archive, and nothing is shared.
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowsNonnumericFormatting = false
-        return formatter.string(fromByteCount: bytes)
+        bytes.interfaceFileSize(spellsOutZero: false)
     }
 
     /// The book a ZIP batch is importing and the step it is at: "Book 3 of
@@ -359,6 +347,22 @@ enum ImportProgressWording {
         InterfaceText.line("importProgress.bookImportedTitle", "Book Imported")
     }
 
+    /// Follows what the import of one book had to tell, naming the books
+    /// imported with it that the same is true of, by their files (B166):
+    /// "The same applies to “02.wma” and “03.wma”."
+    static func sameApplies(to fileNames: [String]) -> String {
+        // Translators: Sentence of the library's alert after several books were imported together. It follows what was said of one of them, such as "Part of “01.wma” could not be decoded and is kept as silence.", and says that the same is true of the others. %@ is their file names in curly quotes, one or more, listed as a sentence lists them, such as "“02.wma”" or "“02.wma”, “03.wma”, and 4 more".
+        InterfaceText.line("importProgress.sameApplies", "The same applies to \(CountWording.quotedNames(fileNames)).")
+    }
+
+    /// Ends the alert about books imported together when more of them have
+    /// something to tell than it has room for, `count` more: "There are
+    /// messages about 290 more books. The debug log names them."
+    static func messages(aboutMoreBooks count: Int) -> String {
+        // Translators: Last line of the library's alert after many books were imported together. The lines before it are messages about some of the books, such as "Part of “01.wma” could not be decoded and is kept as silence."; this line counts the books whose messages are left out. The debug log gives the names of those books, not the messages. %lld is how many books.
+        InterfaceText.line("importProgress.messagesAboutMore", "There are messages about \(number: count) more books. The debug log names them.")
+    }
+
     // MARK: - A Batch That Imported Nothing
 
     /// The title of the library's alert as a ZIP batch that brought no new
@@ -419,7 +423,7 @@ enum ImportProgressWording {
     ///   "Already in Library";
     /// - books came in, but a file failed or the batch was cancelled:
     ///   "Some Files Not Imported";
-    /// - books came in, all of them, and only some lack chapters or pages:
+    /// - books came in, all of them, and only some are incomplete:
     ///   "Book Imported" for one, "Books Imported" for several, as for a
     ///   single book imported with something to tell (`bookImportedTitle`).
     /// `addedBooks` counts the books the library took from the batch.

@@ -180,15 +180,17 @@ final class WebReloadModel: ObservableObject {
     let library: LibraryViewModel
     /// The network asked: the app's, unless a test passes a stubbed one.
     private let network: FeedNetwork
-    /// Says what a reload came to: VoiceOver, unless a test listens instead.
-    private let announce: @MainActor (String) -> Void
+    /// Says what a reload came to, when a test listens; VoiceOver when nil.
+    private let announce: (@MainActor (String) -> Void)?
+    /// Whether a reader had the book open as the last reload began.
+    private var wasOpen = false
 
     /// The model of `book`, in `library`.
     init(
         book: Book,
         library: LibraryViewModel,
         network: FeedNetwork = .app,
-        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
+        announce: (@MainActor (String) -> Void)? = nil
     ) {
         bookID = book.id
         self.library = library
@@ -204,7 +206,8 @@ final class WebReloadModel: ObservableObject {
         guard !isWorking else { return }
         isWorking = true
         message = nil
-        announce(WebSourceWording.working)
+        wasOpen = library.isBookOpenNow(bookID)
+        say(WebSourceWording.working)
         take(await library.reloadFromWeb(bookID: bookID, network: network))
     }
 
@@ -255,8 +258,13 @@ final class WebReloadModel: ObservableObject {
         message = said
         messageIsFailure = isFailure
         if let said {
-            announce(said)
+            say(said)
         }
+    }
+
+    /// Says `words` of the reload, as a menu's reload says them.
+    private func say(_ words: String) {
+        library.sayOfReload(words, of: bookID, wasOpen: wasOpen, by: announce)
     }
 }
 

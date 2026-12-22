@@ -90,14 +90,11 @@ enum FormattedTextFollowPolicy {
     ///
     /// The sentence is the one the iPhone's plain text highlights
     /// (`SpokenSentencePolicy.spokenSentence`), kept inside `block`, the block
-    /// of the page that holds the place: a sentence ends only at a full
-    /// stop, a question mark, or an exclamation mark, so a heading with none
-    /// would otherwise run on into the paragraph after it, and the heading
-    /// would stay marked as the spoken block while the paragraph is read.
-    /// Only the block's own text is searched, so text that has none of
-    /// those marks for a long way (Chinese, Japanese, Hindi, or Thai, which
-    /// end sentences with marks of their own) costs a block's length, not
-    /// the chapter's, each time speech reaches a new block.
+    /// of the page that holds the place. No blank line stands between the
+    /// cells of a table's row, so a cell's words without a mark that ends a
+    /// sentence would otherwise run on into the next cell's, and the first
+    /// cell would stay marked as the spoken block while the next is read.
+    /// Only the block's own text is searched.
     /// It is found again only when the place has left `cached`'s sentence,
     /// so a tick inside a sentence costs the word alone.
     ///

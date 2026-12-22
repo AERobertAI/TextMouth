@@ -650,6 +650,19 @@ final class RecordingWindowTests: XCTestCase {
         await harness.model.discard()
     }
 
+    /// Escape is the window's own even where the listener gave it to an
+    /// action of the whole app, so it asks to close the window (B143).
+    func testTheWindowKeepsEscapeFromTheShortcuts() throws {
+        let harness = try RecordingWindowHarness(test: self)
+        let size = NSSize(width: 520, height: 640)
+        let view = RecordingWindowView(model: harness.model).frame(width: size.width, height: size.height)
+
+        try withHostedView(view, size: size, until: { !self.descendants(of: $0, as: KeptWindowKeysView.self).isEmpty }) { hosting in
+            hosting.window?.identifier = NSUserInterfaceItemIdentifier(RecordingWindowController.windowIdentifier)
+            try assertWindow(of: hosting, keeps: [KeyBinding(key: "escape")])
+        }
+    }
+
     /// The window's shortcuts, and File > New Recording…'s, are their own
     /// actions' defaults since they became editable (FR12's branch D), and
     /// none of the reader's or the library's.

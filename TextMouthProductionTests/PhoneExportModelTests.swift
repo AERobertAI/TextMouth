@@ -342,6 +342,141 @@ final class PhoneExportModelTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 
+    // MARK: - Books in the Cloud, Checked in Edit Mode (B187)
+
+    /// Edit Mode offers Export for a book whose file is only in the cloud,
+    /// and opens the sheet that the book's own row opens: the text that is
+    /// here can be exported, the file is dimmed, and the sheet says why.
+    func testEditModeExportsABookInTheCloudAsItsRowDoes() async throws {
+        let world = try makeIntegrationWorld("Phone Export Checked In Cloud")
+        let book = try world.importBook(from: writeSource(named: "Harbour Pilots.md"))
+        try freeDownloads(of: [book])
+
+        let (command, model) = try await editModeSheet(for: [book], in: world)
+
+        XCTAssertEqual(command, "Export…")
+        XCTAssertEqual(model.choices.map(\.kind), [.originalFile, .markdown, .plainText, .spokenAudio])
+        XCTAssertEqual(model.choices.map(\.isAvailable), [false, true, true, true])
+        XCTAssertEqual(model.choices.first.map { model.label(for: $0) }, "Original file, in the cloud")
+        XCTAssertEqual(model.checked, [.markdown])
+        XCTAssertEqual(model.cloudNotice, LibraryCloudWording.notDownloaded(titles: [book.title]))
+        let row = BookExportModel(books: [book], offering: PhoneExportOffer.kinds)
+        await row.load()
+        XCTAssertEqual(model.choices, row.choices)
+        XCTAssertEqual(model.cloudNotice, row.cloudNotice)
+    }
+
+    /// Several checked books, all in the cloud, one of them an audiobook:
+    /// the sheet names each of them and dims what isn't here, and the text
+    /// that is here is exported.
+    func testEditModeExportsSeveralBooksInTheCloud() async throws {
+        let world = try makeIntegrationWorld("Phone Export Several In Cloud")
+        let audiobook = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        let text = try world.importBook(from: writeSource(named: "Harbour Pilots.md"))
+        try freeDownloads(of: [audiobook, text])
+        let folder = try makeSandboxDirectory("Phone Export Several In Cloud Folder")
+
+        let (command, model) = try await editModeSheet(for: [audiobook, text], in: world, destination: folder)
+
+        XCTAssertEqual(command, "Export 2 Books…")
+        XCTAssertEqual(model.choices.map(\.kind), [.audio, .headings, .originalFile, .markdown, .plainText])
+        XCTAssertEqual(model.choices.map(\.isAvailable), [false, false, false, true, true])
+        XCTAssertEqual(model.choices.first.map { model.label(for: $0) }, "Audio, 1 book in the cloud")
+        let refusal = LibraryCloudWording.notDownloaded(titles: [audiobook.title, text.title])
+        XCTAssertEqual(model.cloudNotice, refusal)
+
+        let exported = await model.export()
+        let outcome = try XCTUnwrap(exported)
+        XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["\(BookExportService.fileNameStem(for: text.title)) - Text.md"])
+        XCTAssertEqual(outcome.failures, [])
+    }
+
+    /// Of a book that is here and an audiobook only in the cloud, the export
+    /// writes the one and names the other, in the sheet before it and in the
+    /// words at its end.
+    func testEditModeExportsWhatIsHereOfMixedBooks() async throws {
+        let world = try makeIntegrationWorld("Phone Export Mixed Cloud")
+        let away = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        let here = try world.makeSilentAudioBook(title: "Lock Keeper Recordings", trackDurations: [1])
+        try freeDownloads(of: [away])
+        let folder = try makeSandboxDirectory("Phone Export Mixed Cloud Folder")
+
+        let (command, model) = try await editModeSheet(for: [away, here], in: world, destination: folder)
+
+        XCTAssertEqual(command, "Export 2 Books…")
+        let refusal = LibraryCloudWording.notDownloaded(titles: [away.title])
+        XCTAssertEqual(model.cloudNotice, refusal)
+        XCTAssertEqual(model.checked, [.audio])
+        XCTAssertEqual(model.choices.first?.inCloudCount, 1)
+
+        let exported = await model.export()
+        let outcome = try XCTUnwrap(exported)
+        XCTAssertEqual(outcome.exported.count, 1)
+        XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(away)])
+        XCTAssertEqual(
+            model.finishedWords,
+            "Exported 1 item to \(BookExportWording.folderName(of: folder)). \(refusal)"
+        )
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [here.title])
+    }
+
+    /// An audiobook that is only in the cloud, checked alone, holds nothing
+    /// to export yet. Edit Mode opens its sheet all the same, which shows
+    /// its audio dimmed and says what to do, not that there is nothing.
+    func testEditModeExportsAnAudiobookOnlyInTheCloud() async throws {
+        let world = try makeIntegrationWorld("Phone Export Audio In Cloud")
+        let audiobook = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        try freeDownloads(of: [audiobook])
+
+        let (command, model) = try await editModeSheet(for: [audiobook], in: world)
+
+        XCTAssertEqual(command, "Export…")
+        XCTAssertEqual(PhoneExportOffer.content(stage: .init(model.phase), kindCount: model.choices.count), .kinds)
+        XCTAssertEqual(model.choices.map { model.label(for: $0) }, ["Audio, in the cloud", "Headings as CUE sheet, in the cloud"])
+        XCTAssertEqual(model.checked, [])
+        XCTAssertFalse(model.canExport)
+        XCTAssertEqual(model.cloudNotice, LibraryCloudWording.notDownloaded(titles: [audiobook.title]))
+    }
+
+    /// Leaves `books` as Remove Download does in a library that syncs, until
+    /// the test ends: their own files are only in the sync folder, and the
+    /// library says that they are in the cloud.
+    private func freeDownloads(of books: [Book]) throws {
+        let states = BookCloudStates.shared
+        let (syncWasOn, notesWereOn) = (SyncActivity.isOn, states.syncIsOn)
+        SyncActivity.set(true)
+        states.setSyncIsOn(true)
+        addTeardownBlock { @MainActor in
+            SyncActivity.set(syncWasOn)
+            states.setSyncIsOn(notesWereOn)
+            states.reset()
+        }
+        for book in books {
+            try book.freeDownload()
+            states.record(.inCloud, for: book.id)
+        }
+    }
+
+    /// Checks `books` in Edit Mode, in a list that shows them in this order,
+    /// and returns the name of its Export command, and the sheet's model as
+    /// the command opens it, once it has listed what the books hold.
+    private func editModeSheet(
+        for books: [Book], in world: IntegrationWorld, destination: URL? = nil
+    ) async throws -> (command: String?, model: BookExportModel) {
+        world.library.library.readingList = ReadingList(bookIDs: books.map(\.id))
+        let rows = PhoneLibraryFixture.rows(of: world.library, at: LibraryLocation(category: .readingList, folderPath: ""))
+        rows.toggleEditing()
+        for book in books { XCTAssertTrue(rows.toggleCheck(book.id)) }
+        let bar = try XCTUnwrap(rows.editBar)
+        XCTAssertEqual(bar.selected.map(\.id), books.map(\.id))
+        let model = BookExportModel(
+            books: try rows.checkedFiles(bar.selected).get(), library: world.library, destination: destination,
+            offering: PhoneExportOffer.kinds, checkSelection: rows.checkedFiles(_:)
+        )
+        await model.load()
+        return (bar.exportTitle, model)
+    }
+
     // MARK: - Helpers
 
     /// The words the model showed each time an export began to hold what it

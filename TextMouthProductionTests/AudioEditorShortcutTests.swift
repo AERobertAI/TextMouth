@@ -63,6 +63,7 @@ final class AudioEditorShortcutTests: XCTestCase {
         let editorSheet = makeShortcutSheet(on: editor)
         XCTAssertNil(KeyboardShortcutManager.windowKind(ofKeyWindow: editorSheet))
         XCTAssertNil(KeyboardShortcutManager.windowKind(ofKeyWindow: makeShortcutSheet(on: editorSheet)))
+        XCTAssertEqual(FrontWindowKind.kind(of: editorSheet), .other, "to the menus, nil is no window, where every command acts")
     }
 
     // MARK: - The Defaults
@@ -90,14 +91,25 @@ final class AudioEditorShortcutTests: XCTestCase {
     /// No Command shortcut of the editor's is a menu command's, but the
     /// Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All, which the
     /// editor answers itself; so Close, Quit, Minimize, Settings, and the
-    /// rest keep working in its window.
+    /// rest keep working in its window. The menus shown only with a reader
+    /// or a Library window in front are left out: they show, and answer, the
+    /// shortcuts' keys there (FR22), and none of them with an editor in
+    /// front, so Navigate > Book Info's Command-I is the editor's Info's too.
     func testTheEditorsCommandShortcutsAreNoMenuCommands() throws {
         let menu = try XCTUnwrap(NSApp.mainMenu)
         let editMenuCommands: Set<String> = ["z", "Z", "x", "c", "v", "a"]
+        let windowMenus = MenuVisibilityManager.allContextMenuTitles
         var answered: [String: String] = [:]
-        for item in Self.allItems(of: menu) where !item.keyEquivalent.isEmpty {
-            let modifiers = item.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask)
-            answered[Self.signature(item.keyEquivalent, modifiers)] = item.title
+        for shown in menu.items where !windowMenus.contains(shown.title) {
+            for item in shown.submenu.map(Self.allItems(of:)) ?? [] where !item.keyEquivalent.isEmpty {
+                let modifiers = item.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask)
+                answered[Self.signature(item.keyEquivalent, modifiers)] = item.title
+            }
+        }
+        XCTAssertFalse(answered.isEmpty, "no menu item has a key, so nothing is compared")
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("editor-window-menus"), installsEventMonitor: false)
+        for kind in [ShortcutWindowKind.reader, .library] {
+            XCTAssertEqual(manager.menuKeys(in: kind, front: .audioEditor), ShortcutKeys(), "\(kind)'s menus answer keys in an editor's window")
         }
         for action in editorActions {
             for binding in ShortcutAction.defaultBindings[action] ?? [] where binding.command || binding.control {

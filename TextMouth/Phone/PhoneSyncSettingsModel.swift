@@ -116,7 +116,7 @@ enum PhoneSyncSettingsModel {
         for status: SyncStatus,
         recovering: Bool = false,
         isPhone: Bool = ThisDevice.isPhone,
-        time: (Date) -> String = timeOfDay
+        time: (Date) -> String = SyncStatusLine.timeOfDay
     ) -> [String] {
         // Even the details can give unsafe advice here, such as asking
         // the listener to confirm removals against a temporary library.
@@ -139,11 +139,6 @@ enum PhoneSyncSettingsModel {
             return
         }
         run()
-    }
-
-    /// A date as a time of day, as the system writes one: "9:41 AM".
-    static func timeOfDay(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
     }
 }
 

@@ -130,11 +130,11 @@ package struct ArchiveInspection: Equatable, Sendable {
     /// the most they can, which no limit allows (`clampedPlus`: every size
     /// here is a count, never negative, so a sum can only overflow upward).
     package init(of archive: Archive) {
-        self.init(entries: archive)
+        self.init(entries: archive.entries)
     }
 
     /// Use an existing listing when a reader has already made one.
-    package init(entries: some Sequence<Entry>) {
+    package init(entries: some Sequence<ArchiveEntry>) {
         var entryCount = 0
         var declaredSize: Int64 = 0
         var holdsAudioOrArchives = false
@@ -294,10 +294,6 @@ package final class ArchiveBudget {
     package private(set) var holdsAudioOrArchives = false
     /// How many archives have been admitted.
     package private(set) var admittedArchives = 0
-    /// The first refusal raised while entries were read, kept for a caller
-    /// whose reader sets read errors aside and carries on, as the DAISY audio
-    /// converter does for each audio file it cannot copy.
-    package private(set) var violation: Error?
 
     /// A budget holding an import to `limits`: by default the current ones.
     package init(limits: ArchiveLimits = .current) {
@@ -351,23 +347,12 @@ package final class ArchiveBudget {
     }
 
     /// Charges `bytes` just written to the import.
-    /// - Throws: `ArchiveBudgetError.extractedPastDeclaredSize`, recorded as
-    ///   the budget's violation, once the import has written more than its
-    ///   admitted archives declare.
+    /// - Throws: `ArchiveBudgetError.extractedPastDeclaredSize` once the
+    ///   import has written more than its admitted archives declare.
     package func charge(_ bytes: Int64) throws {
         extractedTotal = extractedTotal.clampedPlus(bytes)
         guard extractedTotal <= declaredTotal else {
-            throw record(ArchiveBudgetError.extractedPastDeclaredSize(declared: declaredTotal))
+            throw ArchiveBudgetError.extractedPastDeclaredSize(declared: declaredTotal)
         }
-    }
-
-    /// Keeps `error` as the budget's violation unless one is already kept,
-    /// and returns it, for the caller to throw.
-    @discardableResult
-    package func record(_ error: Error) -> Error {
-        if violation == nil {
-            violation = error
-        }
-        return error
     }
 }

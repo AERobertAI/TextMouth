@@ -3,7 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The reader window itself, its menus, and search are in [Reader windows](reader-windows.md).
+The reader window itself and its menus are in [Reader windows](reader-windows.md).
 
 ## When a book ends
 <!-- id: reader-when-book-ends; keys: When book ends, end-of-book setting, Stop, Loop to Start, Continue to Next Book, Play Starts Over, EndOfBookRule; src: TextMouth/Models/EndOfBookRule.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/EndOfBookWording.swift -->
@@ -93,7 +93,7 @@ It keeps its kind, counting minutes, or waiting for the end of a heading or of a
 It goes on at a book's end, with Next in Reading List and Previous in Reading List, and with Next in Folder and Previous in Folder:
 
 - The timer waits for the next book however long that book takes to open, a download from iCloud included, and closing the old window meanwhile does not stop it.
-  A countdown that the old book's pause halted stays halted until the next book plays.
+  A countdown that the old book's pause halted stays halted until the next book plays, and counts on at once when that book plays already.
   As a last resort, when no window has opened the next book 20 minutes after the move, TextMouth stops the timer and says what it says when the next book could not be opened (below).
 - An episode that must be downloaded first is different.
   While it downloads, after "Downloading the next episode: TITLE" at a book's end, or Next in Folder's or Previous in Folder's "Downloading the next episode: TITLE" or "Downloading the previous episode: TITLE", the timer stays the old window's own.

@@ -131,12 +131,23 @@ On the Mac, Escape presses Cancel, Close or Done in a sheet.
 If you are naming a new folder or renaming a marker, Escape cancels that edit first.
 During a book export, Escape presses Stop.
 
+### Return and Escape in ordinary windows
+<!-- id: return-escape-ordinary-windows; keys: Escape, Return, New Recording window, password panel, Go to Percent, Library Not Available, B143; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift, TextMouth/Views/Library/DataDirectoryMoveSheet.swift, TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift -->
+
+On the Mac, some windows that are no sheet keep these keys for their own buttons too, even if you gave Return or Escape to an action:
+- the New Recording window keeps Escape, which closes it;
+- a reader keeps Escape while its book downloads from the cloud, for Cancel;
+  when it says why the book isn't ready, it keeps Return, for Download or Try Again, and Escape, for Close;
+- a reader's password panel, Go to Percent, Go to Time and Go to Page keep Return and Escape;
+- Library Not Available keeps Return, for Try Again;
+- Storage settings keep Escape, for Cancel, while your library moves.
+
 ### Go to View 1 to Go to View 9
 <!-- id: go-view-1-go-view; keys: Command-1, Go to View submenu, view shortcuts, Library menu; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/App/MenuCommands.swift -->
 
 Go to View 1 to Go to View 9, under Library, go to the first to the ninth view the Library window's View pop-up offers, and have Command-1 to Command-9 until you change them.
 Like the other Library actions they work in Library windows, and each is changed, recorded, and reset like any other shortcut.
-The Library menu's Go to View submenu shows the key each of its first nine views has in force.
+While a Library window is in front, the Library menu's Go to View submenu shows the key each of its first nine views has in force.
 A key with no view says "There is no view 7.
 Go to View reaches 6 views."
 (see [The Library window](library-window.md)).
@@ -164,6 +175,19 @@ Three actions belong to the formatted text (see [Reader windows](reader-windows.
 
 Each is changed, recorded, and reset like any other shortcut.
 
+## Keys that menus and VoiceOver name
+<!-- id: keys-menus-name; keys: menu bar, context menu, Actions menu, rotor, dimmed item, second line, FR22; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift -->
+
+On the Mac, every item you can choose in the menu bar and in a context menu names its command's keys after its own name.
+VoiceOver's actions do the same, as in "Move Up, Shift + Command + Up Arrow".
+A dimmed item names no key, and a key you change or remove is followed at once.
+
+The Playback, Navigate, Bookmarks and Book menus name keys only while a reader window is in front and has the keyboard, and the Library menu only while a Library window does.
+So while an alert or an Open dialog has the keyboard, they name none.
+
+On the iPhone, menus, VoiceOver's actions, and the hints of the audio editor's buttons name the keys only while a hardware keyboard is connected.
+A menu puts them in the item's second line.
+
 ## Keys a text field keeps
 <!-- id: keys-text-field-keeps; keys: search field, Command-Delete, text editing keys, Control-A, field focus; src: TextMouth/Models/TextEditingKeys.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
 
@@ -183,6 +207,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
+- A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.
   Holding Command alone does not open TextMouth's list.
   Close it with Escape or with its Close button.

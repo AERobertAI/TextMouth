@@ -154,7 +154,8 @@ extension AudioEditorModel {
 
     /// What `action`'s button's hint says: what it does, its shortcuts, and,
     /// for an Undo that can't, why. Without `namingShortcuts` the shortcuts
-    /// are left out, as on the iPhone's screen, which has no keys for them.
+    /// are left out, for the iPhone's screen, which takes fewer of them and
+    /// names those itself (`View.accessibilityHint(_:naming:)`).
     func hint(for action: ShortcutAction, namingShortcuts: Bool = true) -> String {
         let hint = namingShortcuts
             ? AudioEditorWording.hint(for: action, bindings: bindings(for: action))
@@ -170,12 +171,23 @@ extension AudioEditorModel {
 
     // MARK: Questions
 
-    /// Asks `prompt`'s question in a sheet.
+    /// Asks `prompt`'s question in a sheet, or says why there is nothing to
+    /// ask: no title makes a chapter marker fit where the cursor is.
     func ask(_ prompt: AudioEditorPrompt) {
         if prompt != .goToTime, isWorking {
             return announce(AudioEditorWording.stillWorking)
         }
+        if prompt == .insertChapter, let problem = chapterPlaceProblem {
+            return announce(problem)
+        }
         self.prompt = prompt
+    }
+
+    /// Why no chapter marker can be set at the cursor, or nil when one can:
+    /// at the very end of the audio there is no sound left for a chapter.
+    private var chapterPlaceProblem: String? {
+        let timeline = session.timeline
+        return timeline.frame(at: cursor) < timeline.length ? nil : AudioEditorWording.chapterAtTheEnd
     }
 
     /// The text `prompt`'s field starts with.
@@ -184,7 +196,7 @@ extension AudioEditorModel {
         case .goToTime:
             return AudioEditorWording.clock(cursor)
         case .insertSilence:
-            return "1"
+            return 1.interfaceFormatted()
         case .insertChapter:
             // The title of a marker already here, which the answer renames;
             // otherwise the next chapter's number.
@@ -214,7 +226,9 @@ extension AudioEditorModel {
             }
         case .insertChapter:
             let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            problem = title.isEmpty ? AudioEditorWording.chapterNeedsTitle : nil
+            // The place is looked at again: audio playing on behind the sheet
+            // takes the cursor with it, to the very end at last.
+            problem = title.isEmpty ? AudioEditorWording.chapterNeedsTitle : chapterPlaceProblem
             if problem == nil {
                 Task { await insertChapter(titled: title) }
             }
@@ -228,13 +242,13 @@ extension AudioEditorModel {
     }
 
     /// The length of silence `text` names, or what's wrong with it: a time
-    /// of more than none and at most a day.
+    /// of at least one sample and at most a day.
     private func silenceLength(typed text: String) -> (seconds: TimeInterval?, problem: String?) {
         switch TimeEntry.reading(text) {
         case .problem(let sentence):
             return (nil, sentence)
         case .seconds(let seconds):
-            guard seconds > 0 else { return (nil, AudioEditorWording.silenceTooShort) }
+            guard session.timeline.frame(at: seconds) > 0 else { return (nil, AudioEditorWording.silenceTooShort) }
             guard seconds <= AudioEditTimeline.longestInsertion else { return (nil, AudioEditorWording.silenceTooLong) }
             return (seconds, nil)
         }

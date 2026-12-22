@@ -19,19 +19,21 @@ final class FormattedTextFollowTests: XCTestCase {
 
     /// The sentence runs from its first word to the next sentence's, and
     /// the word from its start to the next white space, wherever in the
-    /// word the place is.
+    /// word the place is. A heading is a sentence of its own (B158).
     func testTheSentenceAndTheWordAtAPlace() {
         XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil), Policy.Ranges(sentence: 18..<36, word: 18..<24))
         XCTAssertEqual(Policy.ranges(in: text, at: 18, cached: nil), Policy.Ranges(sentence: 18..<36, word: 18..<24))
         XCTAssertEqual(Policy.ranges(in: text, at: 37, cached: nil), Policy.Ranges(sentence: 36..<39, word: 36..<39))
-        XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil), Policy.Ranges(sentence: 0..<18, word: 7..<12))
+        XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil), Policy.Ranges(sentence: 7..<18, word: 7..<12))
+        XCTAssertEqual(Policy.ranges(in: text, at: 2, cached: nil), Policy.Ranges(sentence: 0..<7, word: 0..<5))
     }
 
-    /// The block that holds the place bounds its sentence, so a heading
-    /// without a full stop does not run on into the paragraph after it, nor
-    /// a paragraph's last sentence into the blank lines; a block the place
-    /// is not in bounds nothing.
+    /// The block that holds the place bounds its sentence, so a table's cell
+    /// without a full stop does not run on into the next cell, nor a
+    /// paragraph's last sentence into the blank lines; a block the place is
+    /// not in bounds nothing.
     func testTheBlockBoundsTheSentence() {
+        XCTAssertEqual(Policy.ranges(in: "Rope, 40 metres", at: 2, cached: nil, block: 0..<4).sentence, 0..<4)
         XCTAssertEqual(Policy.ranges(in: text, at: 2, cached: nil, block: 0..<5), Policy.Ranges(sentence: 0..<5, word: 0..<5))
         XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil, block: paragraph).sentence, 7..<18)
         XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: paragraph).sentence, 18..<34)
@@ -42,19 +44,18 @@ final class FormattedTextFollowTests: XCTestCase {
     }
 
     /// The sentence is sought in its block's text alone. In a chapter with
-    /// none of the reader's sentence marks (Chinese ends a sentence with
-    /// "。"), a search of the whole chapter walked it from end to end each
-    /// time speech reached a new block, on the main thread; in the block it
-    /// costs the block's length.
+    /// no mark that ends a sentence, as a poem may have none, a search of the
+    /// whole chapter walked it from end to end each time speech reached a new
+    /// block, on the main thread; in the block it costs the block's length.
     func testTheSentenceIsSoughtInItsBlockAlone() {
         // 2,000 paragraphs of 300 characters, parted by blank lines.
-        let paragraph = String(repeating: "\u{4E66}", count: 299) + "\u{3002}"
-        let chinese = Array(repeating: paragraph, count: 2_000).joined(separator: "\n\n")
+        let paragraph = String(repeating: "lines ", count: 49) + "undone"
+        let poem = Array(repeating: paragraph, count: 2_000).joined(separator: "\n\n")
         let stride = paragraph.utf16.count + 2
         let started = Date()
         for index in 0..<2_000 {
             let block = (index * stride)..<(index * stride + paragraph.utf16.count)
-            let sentence = Policy.ranges(in: chinese, at: block.lowerBound + 7, cached: nil, block: block).sentence
+            let sentence = Policy.ranges(in: poem, at: block.lowerBound + 7, cached: nil, block: block).sentence
             if sentence != block { return XCTFail("block \(index): the sentence is \(sentence)") }
         }
         let seconds = Date().timeIntervalSince(started)

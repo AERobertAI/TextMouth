@@ -76,6 +76,22 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(names, PhoneAudioEditorControls.timeActions.map { $0.title })
     }
 
+    /// An action on the rotor has its command's key to name only while the
+    /// command can act (FR111): with nothing selected Cut and Play Selection
+    /// have none, since their keys do nothing on the screen either.
+    func testAnActionHasItsKeyOnlyWhileItCanAct() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        /// The commands whose keys the actions are named with now.
+        func keyed() -> [ShortcutAction] {
+            PhoneAudioEditorControls.time(of: model).actions.compactMap(\.shortcut)
+        }
+
+        XCTAssertEqual(keyed(), [.editorPlayPause, .editorMarkIn, .editorMarkOut, .editorUndo, .editorAddMarker])
+        model.selectAll()
+        XCTAssertEqual(keyed(), PhoneAudioEditorControls.timeActions)
+    }
+
     /// Undo on the Actions rotor names what it would undo, as the Mac's
     /// button does, and picking an action runs the Mac's command.
     func testAnActionRunsTheMacsCommandAndUndoNamesItsEdit() async throws {
@@ -83,13 +99,13 @@ final class PhoneAudioEditorTests: XCTestCase {
         let model = harness.model
         model.move(to: 2)
 
-        PhoneAudioEditorControls.perform(.editor(.editorMarkIn, title: "Mark In"), on: model)
+        PhoneAudioEditorControls.perform(.editor(.editorMarkIn, title: "Mark In", canAct: true), on: model)
         model.move(to: 4)
-        PhoneAudioEditorControls.perform(.editor(.editorMarkOut, title: "Mark Out"), on: model)
+        PhoneAudioEditorControls.perform(.editor(.editorMarkOut, title: "Mark Out", canAct: true), on: model)
         XCTAssertEqual(model.selection, AudioTimeRange(start: 2, end: 4))
 
         await model.cut()
-        let undo = PhoneAudioEditorControls.time(of: model).actions.first { $0 == .editor(.editorUndo, title: $0.name) }
+        let undo = PhoneAudioEditorControls.time(of: model).actions.first { $0 == .editor(.editorUndo, title: $0.name, canAct: true) }
         XCTAssertEqual(undo?.name, "Undo Cut 2 Seconds")
 
         // An action that is not the editor's does nothing here.
@@ -491,7 +507,7 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(PhoneBookActionCommand.goToSpokenPassage.title, ShortcutAction.goToSpokenPassage.title)
         XCTAssertEqual(
             PhoneBookActionCommand.allCases,
-            [.goToSpokenPassage, .editAudio, .transcribe, .retranscribe, .attachTranscript, .deleteTranscript,
+            [.goToSpokenPassage, .editAudio, .transcribe, .retranscribe, .attachTranscript, .cleanUpTranscript, .deleteTranscript,
              .describePictures, .moveToLibrary, .reloadFromWeb],
             "Go to Spoken Passage first, then Edit Audio… and the transcript commands (DR27), and then the Mac's order: Describe Pictures…, Move to Library… (FR101), Reload from Web (FR69)"
         )

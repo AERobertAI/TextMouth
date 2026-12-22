@@ -122,12 +122,12 @@ final class PhoneLibraryRows: ObservableObject {
         )
     }
 
-    /// Check the live reader and transcription stores before closing any
+    /// Check the live transcription and export stores before closing any
     /// reader. Their published row notes may still be a turn behind.
     func fileRefusal(for books: [Book], moving: Bool) -> String? {
         PhoneLibraryEdit.fileRefusal(
             for: books, moving: moving, transcribing: transcribedBooks.transcribingBookID,
-            exporting: BookExportModel.booksBeingExported, open: library.openBookIDsNow,
+            exporting: BookExportModel.booksBeingExported,
             cloud: { BookCloudStates.shared.listedState(of: $0) }
         )
     }
@@ -384,9 +384,14 @@ final class PhoneLibraryRows: ObservableObject {
         sections.flatMap { $0.rows.map(\.id) }
     }
 
+    /// The row `id` as the list shows it now, or nil.
+    func row(_ id: PhoneRowID) -> PhoneRowValue? {
+        sections.lazy.flatMap(\.rows).first { $0.id == id }
+    }
+
     /// Whether the list has a row `id`.
     func contains(_ id: PhoneRowID) -> Bool {
-        sections.contains { section in section.rows.contains { $0.id == id } }
+        row(id) != nil
     }
 
     /// The row focus goes to once the row `id` leaves the list: the row after
@@ -439,14 +444,25 @@ final class PhoneLibraryRows: ObservableObject {
         guard let listed = book else { return nil }
         let book = library.livePositions.applied(to: listed)
         let isPlaying = listening?.bookID == book.id && listening?.isPlaying == true
+        // The row never opens the book from the Reading List.
+        let speeds = self.speeds(around: book, fromReadingList: false)
         return PhoneContinueRow(
             bookID: book.id,
             label: isPlaying
                 ? PhoneRowWording.nowPlayingLabel(title: book.title)
-                : PhoneRowWording.continueLabel(for: book, wordsPerMinute: wordsPerMinute(), defaultAudioSpeed: defaultAudioSpeed()),
+                : PhoneRowWording.continueLabel(for: book, wordsPerMinute: speeds.wpm, defaultAudioSpeed: speeds.audio),
             visibleTitle: PhoneRowWording.continueVisibleTitle(for: book),
-            timeText: isPlaying ? nil : PhoneRowWording.continueTimeText(for: book, wordsPerMinute: wordsPerMinute(), defaultAudioSpeed: defaultAudioSpeed()),
+            timeText: isPlaying ? nil : PhoneRowWording.continueTimeText(for: book, wordsPerMinute: speeds.wpm, defaultAudioSpeed: speeds.audio),
             isPlaying: isPlaying
+        )
+    }
+
+    /// The speeds `book`'s time left is counted at where it has none of its
+    /// own: its feed's or folder's, or the list's for a book opened from the
+    /// Reading List, else the global ones (FR23).
+    private func speeds(around book: Book, fromReadingList: Bool) -> (wpm: Double, audio: Double) {
+        library.playbackScopes.places.speeds(
+            around: book, fromReadingList: fromReadingList, wpm: wordsPerMinute(), defaultAudioSpeed: defaultAudioSpeed()
         )
     }
 
@@ -494,6 +510,8 @@ final class PhoneLibraryRows: ObservableObject {
         var feeds = PhoneFeedRows.Gathered()
         /// Whether the books are listed at all: not in a view that lists feeds alone, whose Feeds section is all it has.
         var listsBooks = true
+        /// The places whose own speeds the time left is counted at (FR23).
+        var places = PlaybackPlaces.none
         /// The list's signature.
         var signature: Signature {
             Signature(
@@ -507,7 +525,7 @@ final class PhoneLibraryRows: ObservableObject {
                     )
                 },
                 articles: articles, sortField: sortField,
-                note: note
+                note: note, places: places
             )
         }
     }
@@ -536,6 +554,8 @@ final class PhoneLibraryRows: ObservableObject {
         let articles: LeadingArticles
         let sortField: LibrarySortField
         let note: PhoneRowNote?
+        /// The speeds the time left is counted at, where a place has its own.
+        let places: PlaybackPlaces
         var folderCounts: [Int] = []
     }
 
@@ -544,6 +564,7 @@ final class PhoneLibraryRows: ObservableObject {
     private func gather() -> (contents: Contents, signature: Signature) {
         var contents = Contents(articles: library.leadingArticles)
         contents.inReadingList = Set(library.readingList.bookIDs)
+        contents.places = library.playbackScopes.places
         if isSearching {
             gatherSearch(into: &contents)
         } else {
@@ -765,11 +786,13 @@ final class PhoneLibraryRows: ObservableObject {
         // cloud note, and shown.
         let transcriptionNote = transcribedBooks.note(for: book.id)
         let shownTitle = library.rowTitle(of: book, articles: contents.articles)
+        // A row of the Reading List's screen opens the book from the list, found by a search or not.
+        let speeds = self.speeds(around: book, fromReadingList: location.keepsItsOwnOrder && inReadingList)
         let macRow = BookRow(
             book: book, shownTitle: shownTitle,
             isOpenInWindow: library.openBookIDs.contains(book.id),
-            wpm: wordsPerMinute(),
-            defaultAudioSpeed: defaultAudioSpeed(),
+            wpm: speeds.wpm,
+            defaultAudioSpeed: speeds.audio,
             // "In Cloud", "Downloading 40%", "Download failed", and "Waiting for Sync", said while sync is on (FR43), by the
             // Mac's own row: its label speaks the note.
             cloudState: cloudState,
@@ -822,7 +845,8 @@ final class PhoneLibraryRows: ObservableObject {
                 books: contents.books,
                 wordsPerMinute: wordsPerMinute(),
                 defaultAudioSpeed: defaultAudioSpeed(),
-                livePositions: library.livePositions
+                livePositions: library.livePositions,
+                places: contents.places
             )
         }
         guard !contents.books.isEmpty, contents.listsBooks else { return nil }
@@ -831,7 +855,9 @@ final class PhoneLibraryRows: ObservableObject {
             wpm: wordsPerMinute(),
             defaultAudioSpeed: defaultAudioSpeed(),
             livePositions: library.livePositions,
-            feedCount: contents.feeds.feeds.count
+            feedCount: contents.feeds.feeds.count,
+            places: contents.places,
+            fromReadingList: contents.atReadingList
         ).summaryAccessibilityLabel
     }
 }

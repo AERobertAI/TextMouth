@@ -607,21 +607,21 @@ final class BookManifestEditTests: XCTestCase {
             ("b.wav", ["B"])
         ], groupLevels: true)
         let ungrouped = trackIndex([("c.wav", ["C"]), ("a.wav", ["A"]), ("b.wav", ["B"])], groupLevels: false)
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        var places = PlaceRelocator.Places()
-        places.position = ReadingPosition(chapterIndex: 1, characterOffset: 4, globalCharacterOffset: 14)
+        let position = ReadingPosition(chapterIndex: 1, characterOffset: 4, globalCharacterOffset: 14)
+        var places = PlaceRelocator.Places(position: position)
         places.skippedHeadings = [
             SkippedHeading(level: 2, label: "A", chapterIndex: 0, characterOffset: 0),
             SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0),
             SkippedHeading(level: 2, label: "C", chapterIndex: 2, characterOffset: 0)
         ]
 
-        let moved = TrackPlaces.moved(places, from: old, to: regrouped, at: date)
+        let moved = TrackPlaces.moved(places, from: old, to: regrouped)
 
         XCTAssertEqual(moved.position?.chapterIndex, 2)
         XCTAssertEqual(moved.position?.characterOffset, 4)
         XCTAssertEqual(moved.position?.globalCharacterOffset, regrouped.chapterStartOffset(2) + 4)
-        XCTAssertEqual(moved.position?.lastUpdated, date, "A position that changed chapter was not dated at the move")
+        // Dated at the move, it once won over later listening on another device (B197).
+        XCTAssertEqual(moved.position?.lastUpdated, ReadingPosition.nextDate(after: position.lastUpdated), "It isn't dated just after its listening")
         XCTAssertEqual(moved.skippedHeadings, [
             SkippedHeading(level: 2, label: "Alpha", chapterIndex: 1, characterOffset: 0),
             SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0),
@@ -629,7 +629,7 @@ final class BookManifestEditTests: XCTestCase {
         ])
         XCTAssertEqual(moved.waitingSkippedHeadings, [])
 
-        let withoutGroup = TrackPlaces.moved(places, from: old, to: ungrouped, at: date)
+        let withoutGroup = TrackPlaces.moved(places, from: old, to: ungrouped)
         XCTAssertEqual(withoutGroup.skippedHeadings.map(\.label), ["A", "C"])
         XCTAssertEqual(withoutGroup.waitingSkippedHeadings, [SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0)])
     }
@@ -663,14 +663,17 @@ final class BookManifestEditTests: XCTestCase {
 
     /// An open reader shows the new headings at once, its cursor on the
     /// same track at the same time, its chapter files in the new order, and
-    /// saves its place there; nothing starts playing.
+    /// saves its place there, dated just after its listening, since an edit is
+    /// none (B197); nothing starts playing.
     func testAnOpenReaderShowsTheNewHeadingsWithItsCursorOnItsTrack() async throws {
         let world = try makeIntegrationWorld("Edit Manifest Open Reader")
-        let book = try world.makeSilentAudioBook(title: "Harbour Soundings", trackDurations: [0.4, 0.4, 0.4])
+        let offset = AudioBookParser.characterOffset(forTime: 0.3)
+        var listened = ReadingPosition(chapterIndex: 2, characterOffset: offset)
+        listened.lastUpdated = Date(timeIntervalSince1970: 1_790_000_000)
+        let book = try world.makeSilentAudioBook(title: "Harbour Soundings", trackDurations: [0.4, 0.4, 0.4], savedPosition: listened)
         let reader = world.openReader(for: book)
         let files = try await loadedTrackFiles(of: reader, count: 3)
-        let offset = AudioBookParser.characterOffset(forTime: 0.3)
-        reader.navigateTo(chapterIndex: 2, characterOffset: offset)
+        XCTAssertEqual(reader.currentChapterIndex, 2, "The reader did not open at its place")
         let editor = makeEditor()
         defer { editor.editor.endAll() }
         let announcements = AnnouncementCapture()
@@ -687,7 +690,9 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(reader.currentCharacterOffset, offset, "The cursor left its time")
         XCTAssertEqual(reader.audioChapterFiles.map(resolvedPath), [files[2], files[0], files[1]])
         XCTAssertFalse(reader.isCurrentlyPlaying, "The edit started playback")
-        XCTAssertEqual(world.library.bookByID(book.id)?.readingPosition?.chapterIndex, 0, "The reader's place was not saved on its track")
+        let saved = try XCTUnwrap(world.library.bookByID(book.id)?.readingPosition)
+        XCTAssertEqual(saved.chapterIndex, 0, "The reader's place was not saved on its track")
+        XCTAssertEqual(saved.lastUpdated, ReadingPosition.nextDate(after: listened.lastUpdated), "The edit was taken for listening")
     }
 
     /// A playing reader plays on in the same file, on the same player, in

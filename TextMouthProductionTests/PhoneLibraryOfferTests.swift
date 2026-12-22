@@ -107,18 +107,19 @@ final class PhoneLibraryOfferTests: XCTestCase {
     /// holds no more presentations under the screens pushed over it than it did.
     func testTheLibrarysOneAlertSaysEachOfItsTwoThings() {
         let book = PhoneLibraryFixture.book("Dune")
+        let library = PhoneLibraryFixture.model(books: [book])
         let removal = PhoneLibraryAlert.removal(book)
         XCTAssertEqual(removal.title, PhoneRowWording.removalTitle(for: book))
-        // The question follows sync, which takes the book out of the Mac's library too.
+        // The question follows sync, which takes the book out of the other devices' libraries too.
         for syncIsOn in [false, true] {
-            XCTAssertEqual(removal.message(syncIsOn: syncIsOn), PhoneRowWording.removalMessage(syncIsOn: syncIsOn))
+            XCTAssertEqual(removal.message(syncIsOn: syncIsOn, in: library), PhoneRowWording.removalMessage(syncIsOn: syncIsOn))
         }
-        XCTAssertNotEqual(removal.message(syncIsOn: true), removal.message(syncIsOn: false))
+        XCTAssertNotEqual(removal.message(syncIsOn: true, in: library), removal.message(syncIsOn: false, in: library))
 
         let refusal = LibraryCloudRefusal(title: "Download Kept", message: "The book is in use, so its download can't be removed.")
         let refused = PhoneLibraryAlert.removeDownloadRefused(refusal)
         XCTAssertEqual(refused.title, refusal.title)
-        XCTAssertEqual(refused.message(syncIsOn: true), refusal.message)
+        XCTAssertEqual(refused.message(syncIsOn: true, in: library), refusal.message)
         XCTAssertNotEqual(removal, refused)
     }
 }

@@ -119,6 +119,11 @@ package final class EntryFirstFileProvider: DAISYFileProvider {
         try inner.readFile(at: path)
     }
 
+    /// Copy the file at `path` as `inner` copies it.
+    package func copyFile(at path: String, to destination: URL) throws {
+        try inner.copyFile(at: path, to: destination)
+    }
+
     /// The size of the file at `path`, as `inner` gives it.
     package func byteCount(of path: String) -> Int64? {
         inner.byteCount(of: path)
@@ -273,7 +278,8 @@ package struct DAISYPackageInventory {
     ///   for a folder of several books; `.referenceOutsidePackage`, naming
     ///   the reference and the file making it, for a reference that leads
     ///   out of the book's folder; and the error reading the entry file or
-    ///   a file it leads to, when one cannot be read.
+    ///   a file it leads to, when one cannot be read or is larger than
+    ///   TextMouth reads (`DirectoryFileProvider.contents(ofFileAt:named:)`).
     package static func make(for url: URL) throws -> DAISYPackageInventory {
         let entry = try entryFile(for: url)
         let root = entry.deletingLastPathComponent()
@@ -284,7 +290,9 @@ package struct DAISYPackageInventory {
         // other meanings.
         var collector = PackageFileCollector(root: root)
         try collector.addPath(entryPath, referredToAs: entryPath, in: entryPath)
-        let entryData = try Data(contentsOf: collector.source(of: entryPath) ?? entry)
+        let entryData = try DirectoryFileProvider.contents(
+            ofFileAt: collector.source(of: entryPath) ?? entry, named: entryPath
+        )
         let wholeFolderReason: String?
         if DAISYParser.isNCCFileName(entryPath) {
             wholeFolderReason = try collectNavigationFiles(from: entryData, of: entryPath, into: &collector)
@@ -395,53 +403,13 @@ package struct DAISYPackageInventory {
     // MARK: References
 
     /// The path inside the book's folder that `reference`, made in the
-    /// book's file `file`, names: relative to that file's folder, with "."
-    /// and ".." applied and percent escapes decoded, as the reader resolves
-    /// it (`ParserUtilities.resolvedPackagePath`), and from the folder's top
-    /// when it starts with "/". Nil for a reference to no file of the book:
-    /// an empty one, a fragment of `file` itself, the folder itself, or an
-    /// address with a scheme of its own, such as a web page.
+    /// book's file `file`, names, or nil when it names no file of the book
+    /// (`ParserUtilities.packagePath(of:in:outside:)`).
     /// - Throws: `DAISYPackageError.referenceOutsidePackage` naming
-    ///   `reference` when it climbs above the book's folder, which the
-    ///   reader would not, or names a file elsewhere on the computer
-    ///   (`file:`).
+    ///   `reference` when it leads out of the book's folder, which the
+    ///   reader's own resolving would not.
     package static func packagePath(of reference: String, in file: String) throws -> String? {
-        let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let scheme = urlScheme(of: trimmed) {
-            guard scheme == "file" else { return nil }
-            throw DAISYPackageError.referenceOutsidePackage(reference: reference, file: file)
-        }
-        let path = ParserUtilities.splitFragment(trimmed).path
-        guard !path.isEmpty else { return nil }
-
-        var components = path.hasPrefix("/") ? [] : file.split(separator: "/").dropLast().map(String.init)
-        for component in path.split(separator: "/") {
-            switch component {
-            case ".":
-                continue
-            case "..":
-                guard !components.isEmpty else {
-                    throw DAISYPackageError.referenceOutsidePackage(reference: reference, file: file)
-                }
-                components.removeLast()
-            default:
-                components.append(String(component))
-            }
-        }
-        return components.isEmpty ? nil : components.joined(separator: "/")
-    }
-
-    /// The scheme `reference` starts with, lowercased ("http" for
-    /// "http://…"), or nil when it is a path. As in a URL, a scheme is a
-    /// letter followed by letters, digits, "+", "-", or ".", then ":".
-    private static func urlScheme(of reference: String) -> String? {
-        guard let colon = reference.firstIndex(of: ":") else { return nil }
-        let scheme = reference[..<colon]
-        guard let first = scheme.first, first.isASCII, first.isLetter,
-              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }) else {
-            return nil
-        }
-        return scheme.lowercased()
+        try ParserUtilities.packagePath(of: reference, in: file, outside: DAISYPackageError.referenceOutsidePackage)
     }
 
     /// Whether `path` can be a file of a book: no part of it is hidden, and
@@ -548,7 +516,7 @@ package struct DAISYPackageInventory {
         for smilPath in smilPaths {
             // A missing SMIL file is passed over, as the reader passes it over.
             guard let smil = collector.source(of: smilPath) else { continue }
-            let smilData = try Data(contentsOf: smil)
+            let smilData = try DirectoryFileProvider.contents(ofFileAt: smil, named: smilPath)
             let textReferences: [String]
             let audioClips: [DAISYAudioClip]
             do {
@@ -571,7 +539,7 @@ package struct DAISYPackageInventory {
 
         for textPath in textPaths {
             guard let text = collector.source(of: textPath) else { continue }
-            let textData = try Data(contentsOf: text)
+            let textData = try DirectoryFileProvider.contents(ofFileAt: text, named: textPath)
             let document: SwiftSoup.Document
             do {
                 document = try MarkupGuard.parse(decodedText(textData))

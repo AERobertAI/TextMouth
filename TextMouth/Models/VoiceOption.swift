@@ -1,0 +1,64 @@
+import AVFoundation
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+/// One installed voice as a list of voices offers it: a plain value, so a
+/// list's choices can be tested without the voices a machine happens to have.
+struct VoiceOption: Hashable, Sendable {
+    /// The voice's identifier, which sets it.
+    let identifier: String
+    /// The voice's name, as "Samantha".
+    let name: String
+    /// The word for its quality: "Standard", "Enhanced", or "Premium".
+    let qualityLabel: String
+    /// Its language, as "en-US".
+    let language: String
+    /// Whether it's a Personal Voice, which the iPhone doesn't list, since
+    /// the app can't render one there.
+    let isPersonalVoice: Bool
+
+    /// The voice as its choice, and the row that shows it, say it:
+    /// "Samantha, Enhanced quality".
+    var choiceLabel: String {
+        SettingsWording.voiceLabel(name: name, quality: qualityLabel)
+    }
+
+    /// The two-letter code the language filter goes by, as "en".
+    var languageCode: String {
+        String(language.prefix(2))
+    }
+
+    /// The name of the language `code` in the interface's language, else the
+    /// code itself.
+    static func languageName(_ code: String) -> String {
+        InterfaceLanguage.current.locale.localizedString(forLanguageCode: code) ?? code
+    }
+}
+
+extension VoiceOption {
+    /// The option for an installed `voice`.
+    init(_ voice: AVSpeechSynthesisVoice) {
+        self.init(
+            identifier: voice.identifier,
+            name: voice.name,
+            qualityLabel: voice.qualityLabel,
+            language: voice.language,
+            isPersonalVoice: voice.voiceTraits.contains(.isPersonalVoice)
+        )
+    }
+}
+
+extension [VoiceOption] {
+    /// The languages of these voices, as two-letter codes, sorted.
+    var languageCodes: [String] {
+        Set(map(\.languageCode)).sortedStably()
+    }
+
+    /// The language filter's choices over these voices: "All", then each
+    /// language by the name `name(code)` gives it.
+    func languageChoices(naming name: (String) -> String = VoiceOption.languageName) -> [LabeledChoice<String>] {
+        [LabeledChoice(id: "", label: ReaderViewWording.allLanguages)]
+            + languageCodes.map { LabeledChoice(id: $0, label: name($0)) }
+    }
+}

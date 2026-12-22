@@ -13,7 +13,8 @@ enum BookContentAnalysisService {
         var audioSegments: [AudioSegment]?
         /// Whether `index` is the saved index exactly as saved, so the caller
         /// has nothing new to save. False for a new index, and for a saved
-        /// one that now carries new fingerprints of its text cache.
+        /// one that now carries new fingerprints of its text cache or had
+        /// its words counted again (B95).
         var usedPersistedIndex: Bool
         var cacheFormatVersion: String?
         /// Whether the reading text came from the book's cached reading text
@@ -82,7 +83,9 @@ enum BookContentAnalysisService {
         // (`UnlockedSources`), and its index is never saved.
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
-            let content = try BookParser.parse(url: book.bookFileURL, format: book.format)
+            let content = try TableExtraction.$current.withValue(tables(of: book)) {
+                try BookParser.parse(url: book.bookFileURL, format: book.format)
+            }
             let index = content.contentIndex.replacingFormat(book.format)
             return Result(
                 content: DocumentContent(
@@ -105,15 +108,10 @@ enum BookContentAnalysisService {
                 return regenerated(generated)
             }
             if !hadExistingCache {
-                // Read straight from the book's file as its content.md reads:
-                // a book that records commas between a table's cells (B26)
-                // reads them here too, so the places made in that text keep
-                // their words.
-                let tables = book.tableReading == .commas ? TableExtraction() : nil
                 // A damaged archive, which an import refuses and the
                 // generation above did, is read as far as it goes (B76).
                 let content = try ArchiveListing.$isEnforced.withValue(false) {
-                    try TableExtraction.$current.withValue(tables) {
+                    try TableExtraction.$current.withValue(tables(of: book)) {
                         try BookParser.parse(
                             url: url, format: book.format, brailleTable: book.brailleTable,
                             brailleTableVersion: book.brailleTableVersion,
@@ -148,7 +146,31 @@ enum BookContentAnalysisService {
             cacheIsCurrent: !regenerateTextCache
                 && book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
             verifying: !regenerateTextCache,
+            rebuildsStaleCache: true,
             hasher: hasher,
+            isDataless: isDataless,
+            readingTexts: readingTexts
+        )
+    }
+
+    /// Reads the text saved in `book`'s content.md and nothing else, for a
+    /// book whose file isn't on this device (FR115). Nothing is rebuilt,
+    /// whatever version of the format wrote the text and whatever its
+    /// fingerprints say: a book of several files can have some of them here,
+    /// and a rebuild from those would write a text with parts missing over
+    /// the whole one. The index saved beside the text is used where it fits.
+    /// - Throws: The file system's error when content.md can't be read.
+    static func loadSavedText(
+        of book: Book,
+        isDataless: (URL) -> Bool = DatalessFiles.isDataless,
+        readingTexts: ReadingTextCache? = nil
+    ) throws -> Result {
+        try loadExistingCache(
+            of: book,
+            cacheIsCurrent: book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
+            verifying: true,
+            rebuildsStaleCache: false,
+            hasher: .md5,
             isDataless: isDataless,
             readingTexts: readingTexts
         )
@@ -161,7 +183,7 @@ enum BookContentAnalysisService {
     /// moved ride along for the caller to commit.
     private static func regenerated(_ generated: MarkdownCacheService.GeneratedCache) -> Result {
         Result(
-            content: generated.content,
+            content: generated.content.withoutSheetCells(),
             index: generated.content.contentIndex,
             audioFilePaths: nil,
             audioSegments: nil,
@@ -188,6 +210,8 @@ enum BookContentAnalysisService {
     ///     `isDataless` calls dataless when it is stamped (FR02) is never
     ///     judged by the size and date it reports, and a dataless source is
     ///     never read for its digest (`TextCacheFingerprint.verify`).
+    ///   - rebuildsStaleCache: Whether a cache found stale is rebuilt from
+    ///     the source; false reads it as it is (`loadSavedText`).
     ///   - readingTexts: The reader's cache of reading texts, or nil to
     ///     parse content.md and keep nothing (see `cachedContent`).
     ///
@@ -198,6 +222,12 @@ enum BookContentAnalysisService {
     /// that changed is rebuilt instead. An index whose recorded fingerprints
     /// prove it was measured from these very bytes is aligned without
     /// counting words, the one comparison that reads every character.
+    ///
+    /// A saved index whose words an older rule counted
+    /// (`BookContentIndex.holdsOldWordCounts`, B95) is kept, with its words
+    /// counted again from the text. Its result does not count as the
+    /// persisted index either, so the caller's save keeps the new counts,
+    /// and no later load counts them.
     ///
     /// A cache written before fingerprints is fingerprinted, once the saved
     /// index has passed every check, on its first such load: the reader's
@@ -219,6 +249,7 @@ enum BookContentAnalysisService {
         of book: Book,
         cacheIsCurrent: Bool,
         verifying: Bool,
+        rebuildsStaleCache: Bool,
         hasher: FingerprintHasher,
         isDataless: (URL) -> Bool,
         readingTexts: ReadingTextCache?
@@ -277,7 +308,7 @@ enum BookContentAnalysisService {
                 fingerprint = current
                 verified = true
             case .stale(let staleness):
-                if let rebuilt = rebuildStaleCache(of: book, because: staleness) {
+                if rebuildsStaleCache, let rebuilt = rebuildStaleCache(of: book, because: staleness) {
                     return rebuilt
                 }
             }
@@ -292,11 +323,13 @@ enum BookContentAnalysisService {
         /// the saved one, or one measured from `content` itself.
         func result(_ content: DocumentContent, readFromReadingTextCache: Bool) -> Result {
             var index = saved ?? content.contentIndex.replacingFormat(book.format)
+            let recounted = index.recountWords(in: content.chapters)
             index.textCacheFingerprint = fingerprint
             // The saved index counts as used only when the package already
-            // records these fingerprints, in its state and in that index;
-            // otherwise the caller's save must record them.
-            let unchangedRecord = saved != nil && saved?.textCacheFingerprint == fingerprint && recorded == fingerprint
+            // records these counts, and these fingerprints, in its state and
+            // in that index; otherwise the caller's save must record them.
+            let unchangedRecord = saved != nil && !recounted
+                && saved?.textCacheFingerprint == fingerprint && recorded == fingerprint
             return Result(
                 content: DocumentContent(
                     title: content.title,
@@ -318,7 +351,10 @@ enum BookContentAnalysisService {
         // by that record's digest of content.md and by its identity now.
         let readingTextKey: ReadingTextKey? = {
             guard verified, let fingerprint, let cacheIdentity else { return nil }
-            return ReadingTextKey(contentDigest: fingerprint.cache.digest, content: cacheIdentity, bookTitle: book.title)
+            return ReadingTextKey(
+                contentDigest: fingerprint.cache.digest, content: cacheIdentity,
+                bookTitle: book.title, tableReading: book.tableReading
+            )
         }()
         // The reading text kept for exactly that, when the book is large
         // enough to be kept and the saved index was measured from the same
@@ -330,7 +366,7 @@ enum BookContentAnalysisService {
         }
 
         var content = MarkdownCacheService.parseMultiChapterMarkdown(
-            try MarkdownCacheService.cacheText(from: try cacheBytes(), at: cacheURL),
+            try MarkdownCacheService.cacheText(from: try cacheBytes(), at: cacheURL, tables: book.tableReading),
             bookTitle: book.title,
             bookAuthor: book.author,
             contentIndex: saved
@@ -341,7 +377,10 @@ enum BookContentAnalysisService {
         if let index = saved {
             let measuredFromTheseBytes = verified
                 && index.textCacheFingerprint?.cache.digest == recorded?.cache.digest
-            if let reason = index.alignmentFailure(with: content.chapters, countingWords: !measuredFromTheseBytes) {
+            // Words an older rule counted differ from today's in a sound
+            // index too, so they are not compared: they are counted again.
+            let comparesWords = !measuredFromTheseBytes && !index.holdsOldWordCounts
+            if let reason = index.alignmentFailure(with: content.chapters, countingWords: comparesWords) {
                 reportRejectedIndex(of: book, reason: reason)
                 saved = nil
                 savedIndexFailed = true
@@ -353,7 +392,7 @@ enum BookContentAnalysisService {
         // digest before indexing it again. One that changed is rebuilt; when
         // that fails, the recorded fingerprints stay, as for any stale cache.
         if savedIndexFailed, verified, let recorded, try cacheDigest() != recorded.cache.digest {
-            if let rebuilt = rebuildStaleCache(of: book, because: .cacheChanged) {
+            if rebuildsStaleCache, let rebuilt = rebuildStaleCache(of: book, because: .cacheChanged) {
                 return rebuilt
             }
             // content.md does not hold what its record describes after all.
@@ -496,7 +535,9 @@ enum BookContentAnalysisService {
         // recovered either while the launch re-read is switched on: the book
         // is read again for its pages (PG09).
         guard info.state.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
-              !PageReaderVersions.isDueForPages(format: book.format, stored: info.state.pageReaderVersion),
+              !PageReaderVersions.isDueForPages(
+                  format: book.format, stored: info.state.pageReaderVersion, tables: info.metadata.tableReading ?? book.tableReading
+              ),
               let index = info.contentIndex,
               let trustedIndex = trusted(index, for: book, audioBaseURL: nil) else { return nil }
         guard let recorded = info.state.textCacheFingerprint else { return RecoveredTextCache(index: trustedIndex, record: info) }
@@ -532,6 +573,14 @@ enum BookContentAnalysisService {
             reportStaleCache(of: book, staleness)
             return nil
         }
+    }
+
+    /// How a reading of the book's file that writes no content.md reads its
+    /// tables: as its content.md would, with commas for a book that records
+    /// them (B26) and a spreadsheet's column names for one that records
+    /// those (FR58), so the places made in that text keep their words.
+    private static func tables(of book: Book) -> TableExtraction? {
+        book.tableReadingForReading().reading.map { TableExtraction(reading: $0) }
     }
 
     /// The index saved in `book`'s package, when it passes validation. A

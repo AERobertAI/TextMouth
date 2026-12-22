@@ -26,6 +26,10 @@ import Foundation
 ///   alone.
 /// - **Book titles only in `event` lines.** A trace line names a book by the
 ///   first eight characters of its ID.
+/// - **English in every language**, so one search finds a line in everyone's
+///   log: counts and numbers are written plainly
+///   (`CountWording.englishSeconds(_:)`), never as the interface writes them.
+///   Only an error's own description is logged as it comes.
 ///
 /// `LogContentPolicyTests` scans the source for log calls that break these
 /// rules.

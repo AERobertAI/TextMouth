@@ -43,7 +43,8 @@ enum StorageWork: Sendable, CaseIterable {
     /// changed, an edit rendered into a book's audio, and the original
     /// policy's sweep deleting the originals whose time is up, at launch and
     /// after each save or render (`AudioEditHistoryStore`,
-    /// `AudioOriginalSweep`).
+    /// `AudioOriginalSweep`). A book's converted files taking their sources'
+    /// places is such a write too (B88).
     case audioEditing
     /// Writing a book's text cache: startup maintenance, Redo Text
     /// Extraction, or a reader rebuilding a stale cache.
@@ -435,6 +436,14 @@ final class StorageBoundary: @unchecked Sendable {
         for waiter in waiters {
             waiter.resume()
         }
+    }
+
+    /// Whether a piece of `work` is under way on a background thread at this moment. It holds nothing back: a piece
+    /// that begins right after the answer runs.
+    func isUnderWay(_ work: StorageWork) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return workUnderWay.values.contains(work)
     }
 
     // MARK: - Holding Work

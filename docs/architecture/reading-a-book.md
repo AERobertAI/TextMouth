@@ -23,6 +23,7 @@ The new reader loads at once, on a background queue.
 It first asks the book storage where the library lives.
 Anywhere but a cloud location it reads the book in the same step, as it always has.
 In a cloud location it reads the book's cloud state too, and a book with files only in the cloud downloads first, in the reader window.
+A text book whose download fails is read from its saved text instead (see [Reading the saved text without the book's file](state/reader.md#reading-the-saved-text-without-the-books-file)).
 The book is then read with dataless files left in the cloud, an audiobook after it is cloned into its working copy (see [Getting a book from the cloud](state/reader.md)).
 A book being edited in the user's own editor, a text book or a transcribed audiobook, first has any edit saved there checked (settlePendingEdit(of:); see [Edited text](state/text-caches-rereads-edits.md)).
 One taken is read as the book's text, and one that can't be taken stops a text book's load, which says why, and leaves out an audiobook's transcript text.
@@ -63,7 +64,8 @@ The chapter's text goes through the playback pipeline (ChapterSpeechInputs.prepa
 
 A position anywhere inside a rewritten run maps into the words that replaced it, and back.
 When nothing speakable remains, the book ends at once through its end-of-book behavior.
-Otherwise the reader claims the media controls through its NowPlayingSession, plays the play sound, records when playback started (for rewind on resume), starts a listening session in ReadingStatsService, resumes the sleep timer's countdown if this reader owns a paused one, and starts speaking.
+Otherwise the reader claims playback (claimPlayback()): the media controls, through its NowPlayingSession, and, on the iPhone, the other open book's sleep timer (B68).
+It plays the play sound, records when playback started (for rewind on resume), starts a listening session in ReadingStatsService, resumes the sleep timer's countdown if this reader owns a paused one, and starts speaking.
 
 Code that asks where Play will start must not prepare speech to find out: Play's own waiting path exists so that a long chapter is never prepared on the main actor.
 

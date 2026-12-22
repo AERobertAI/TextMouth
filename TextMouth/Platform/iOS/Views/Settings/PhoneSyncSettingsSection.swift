@@ -198,12 +198,10 @@ struct PhoneLibrarySummaryText: View {
             .phoneSecondaryText()
             .frame(maxWidth: .infinity, alignment: .leading)
             // Nothing is added before sync is set up (R1): no action until it is on.
-            .accessibilityActions {
-                if PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) {
-                    Button(SyncWording.syncNowTitle) {
-                        PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() }
-                    }
-                }
-            }
+            .voiceOverActions(PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) ? [
+                VoiceOverAction(SyncWording.syncNowTitle, shortcut: .syncNow) {
+                    PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() }
+                },
+            ] : [])
     }
 }

@@ -148,7 +148,8 @@ package enum EBrailleReader {
     /// The Markdown of the eBraille book at `url`, translated to print with
     /// `table`: as `BrailleBookReader.markdown(of:table:recordedVersion:fileCode:includesPages:)`
     /// writes a braille book's, with each heading as an ATX heading of its
-    /// level, each list item as a bullet, and every other block as a paragraph.
+    /// level, each list item as a bullet inside the item above it when it is
+    /// deeper, and every other block as a paragraph.
     /// - Parameters:
     ///   - table: The stored value of an offered table (`Reading.tableChoice`).
     ///   - recordedVersion: The liblouis version of this Mac's tables the book

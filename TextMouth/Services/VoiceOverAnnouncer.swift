@@ -110,13 +110,14 @@ enum VoiceOverAnnouncer {
     }
 
     /// Check both readers directly, even before the next screen refresh.
-    /// A book behind the screen needs the same protection as the one on it.
+    /// A book behind the screen needs the same protection as the one on it,
+    /// and so does one that Where Am I? has paused and plays on.
     static var audioIsBusy: Bool {
         #if os(iOS)
         guard !TextMouthRuntime.current.hostsTestBundle else { return false }
         let session = TextMouthAppDelegate.model.session
-        return PhoneAudioSession.shared.isHeldForRecording || session.isAnyBookPlaying || session.reader?.isPlaybackActivelyAdvancing == true
-            || session.listeningReader?.isPlaybackActivelyAdvancing == true
+        return PhoneAudioSession.shared.isHeldForRecording || session.isAnyBookPlaying
+            || [session.reader, session.listeningReader].contains { $0?.playsOrWillPlayOn == true }
         #else
         return false
         #endif
@@ -174,6 +175,20 @@ enum VoiceOverAnnouncer {
             #else
             announce(message, from: window)
             #endif
+        }
+    }
+
+    /// Says `message` from `window`, what a command came to that closed a
+    /// book's reader, as the iPhone's do (B192). The reader's screen may be
+    /// leaving, and VoiceOver's landing on the one under it would cut off
+    /// words said at once, so they wait as after a sheet. Over another book
+    /// that plays, where a result that waits says nothing, they are said at
+    /// once.
+    static func announceAfterReaderCloses(_ message: String, from window: PlatformWindow?) {
+        if audioIsBusy {
+            announce(message, from: window)
+        } else {
+            announceAfterSheetCloses(message, from: window)
         }
     }
 
@@ -263,6 +278,9 @@ final class AnnouncementResults {
     private var active: Result?
     private var advancing = false
     private var afterResults: Work?
+
+    /// Whether a book or a recording runs, over which no result is said.
+    var audioIsBusy: Bool { playing() }
 
     /// Automatic news shares one place behind all results, including
     /// the pauses between attempts. The newest offer covers all feeds.
@@ -375,7 +393,9 @@ final class AnnouncementResults {
         guard let result = active, let sentence = result.sentences.first else { return finish() }
         // Drop stale work after suspension or a long backlog. The observer
         // has its own bound per sentence, which cannot bound the entire line.
-        guard result.queuedAt.duration(to: now()) < .seconds(60) else { return finish() }
+        // An import's words are never stale: they wait as long as the listener
+        // is away, or a book plays, as those not begun yet do (FU52).
+        guard result.hold != nil || result.queuedAt.duration(to: now()) < .seconds(60) else { return finish() }
         if away {
             awaitingReturn = true
             return

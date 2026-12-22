@@ -324,10 +324,14 @@ final class LibraryViewModel: ObservableObject {
     /// the question about its folder settles.
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
-    /// On the iPhone, later selections keep their own destinations and
-    /// continuations. The archive question already on screen finishes first.
-    /// Always empty on the Mac (`askForPasswords(of:proceed:)`).
+    /// The selections with protected books that were added while a question
+    /// of the password sheet was up, in order (`askForPasswords(of:proceed:)`).
+    /// Each keeps its own destination and continuation.
     var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
+
+    /// The books whose readers an import opens once the Mac asks for no
+    /// password, in order (`openReader(afterImportOf:)`).
+    var waitingReaders: [UUID] = []
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -383,12 +387,24 @@ final class LibraryViewModel: ObservableObject {
         NotificationCenter.default.post(name: .openBookWindow, object: bookID)
     }
     /// Closes the reader that has a book open, if one has, before the book's
-    /// files are deleted. The iPhone's one session sets it
-    /// (`PhoneSession.closeBook(id:)`): a deleted book would otherwise play
-    /// on behind the Library, with no row left to stop it from. The Mac's
-    /// readers are windows, which stay until they are closed, so there it
-    /// does nothing.
+    /// files are deleted, taken off this device, or replaced. The iPhone's
+    /// one session sets it (`PhoneSession.closeBook(id:)`), and its app has
+    /// the reader's screen left too (`PhoneAppModel.closeReader(ofBook:)`): a
+    /// deleted book would otherwise play on behind the Library, with no row
+    /// left to stop it from. The Mac's readers are windows, which stay until
+    /// they are closed, so there it does nothing.
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
+    /// Whether `readerCloser` closes readers, as the iPhone's session has it.
+    /// A command that works for a while before it needs a book closed asks
+    /// this first: where nothing would close the reader, on the Mac, an open
+    /// book refuses the command at once (B192).
+    var closesReaders = false
+    /// The book that plays now and that deleting it would stop, since
+    /// `readerCloser` closes its reader: the iPhone's session sets this too
+    /// (`PhoneSession.playingBookID`), for the question before a deletion and
+    /// the hints of the other commands that close it
+    /// (`deletionMessage(_:deleting:)`). Nil on the Mac.
+    var playingBookID: @MainActor () -> UUID? = { nil }
     /// Whether an import offers to transcribe the book it added (FR05):
     /// the setting and this Mac's system decide (`TranscriptionOffers`);
     /// tests replace it to offer without either.
@@ -449,6 +465,12 @@ final class LibraryViewModel: ObservableObject {
     /// (`refreshOutdatedMetadata(access:then:)`); a second is refused
     /// meanwhile.
     var isRefreshingMetadata = false
+    /// Hears of each change of the Spreadsheets switch (FR58,
+    /// `observeColumnNamesSwitch()`).
+    var columnNamesObserver: PreferenceObserver?
+    /// The library's spreadsheets being read again as the switch says, while
+    /// they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
+    var columnNamesPass: Task<Void, Never>?
     /// Finished books' analysis summaries, on their way to `library`
     /// together: in one change and one save at most every half second, at
     /// the end of each pass, and at quit (TODO PERF12).
@@ -558,6 +580,10 @@ final class LibraryViewModel: ObservableObject {
     /// folders (FR11): the app's (`FeedCenter.shared`) while nil, or the one
     /// a test starts in this library, as `FeedTestWorld` does (`feeds`).
     var feedEngine: FeedCenter?
+    /// Which feeds, folders, and reading list have a voice, speed, and pitch
+    /// of their own (FR23), for the readers, the rows, and the exports. Made
+    /// when first asked for, once a test has given its feed engine.
+    private(set) lazy var playbackScopes = PlaybackScopes(library: self)
     /// Each feed's rows by item, and the library's books by ID, worked out
     /// once for each change of the library (FR11, branch A2): what the feed
     /// engine's counts and states find rows through
@@ -677,6 +703,8 @@ final class LibraryViewModel: ObservableObject {
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
         observeDownloadProgressRequests()
+        // The library's spreadsheets follow the Spreadsheets switch (FR58).
+        observeColumnNamesSwitch()
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -715,7 +743,11 @@ final class LibraryViewModel: ObservableObject {
     /// move holding the preparation back while it lasts. `preparation` is
     /// the app's unless a test gives its own; the app's prepares nothing in
     /// a process hosting tests.
+    ///
+    /// The spreadsheets the switch of FR58 has still to change are read again
+    /// now too: one turned while TextMouth was closed, or what a quit left.
     func startupMaintenanceDidEnd(preparation: LibrarySearchPreparation = .shared) {
+        followColumnNamesSwitch(atLaunch: true)
         preparation.libraryIsReady(
             books: { [weak self] in
                 self.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
@@ -738,6 +770,9 @@ final class LibraryViewModel: ObservableObject {
         /// An alert with its own buttons stays with its presenter. Only
         /// its place in this same queue belongs to the library (B101).
         var presenter: UUID?
+        /// The book whose import `message` tells of, so that several are
+        /// told of together (B166).
+        var notice: ImportedBookNotice?
     }
 
     /// Automatic news gets the next free turn only after the listener's
@@ -782,7 +817,22 @@ final class LibraryViewModel: ObservableObject {
     /// waits while an import question is asked (`alertAndQuestionsTakeTurns`),
     /// and while a sheet or an editor covers the screen (`isScreenCovered`).
     func presentAlert(_ message: String, title: String? = nil) {
-        waitingAlerts.append(WaitingAlert(message: message, title: title))
+        queue(WaitingAlert(message: message, title: title))
+    }
+
+    /// Says in the library alert, under "Book Imported", what the import of
+    /// one book had to tell. Those that wait are told together, as an
+    /// archive's are (`ImportedBookNotice.lines(for:)`, B166): of ten files
+    /// chosen together, the first is told of at once and the other nine in
+    /// the alert after it.
+    func presentAlert(_ notice: ImportedBookNotice) {
+        notice.log()
+        queue(WaitingAlert(message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice))
+    }
+
+    /// Shows `alert` when its turn comes.
+    private func queue(_ alert: WaitingAlert) {
+        waitingAlerts.append(alert)
         // With others ahead of it, the alert they wait for brings it along.
         guard waitingAlerts.count == 1 else { return }
         presentWaiting()
@@ -808,13 +858,14 @@ final class LibraryViewModel: ObservableObject {
 
     @Published private(set) var phoneImportSheet: ImportSheet?
 
-    /// On Mac each presenter manages its own window.
+    /// On the Mac the sheets of each Library window take turns by themselves
+    /// (`LibraryWindowSheets`).
     func mayPresentImportSheet(_ sheet: ImportSheet) -> Bool {
         !Self.alertAndQuestionsTakeTurns || phoneImportSheet == sheet
     }
 
     /// Both the password prompt and the archive question use one sheet.
-    private var needsPasswordSheet: Bool {
+    var needsPasswordSheet: Bool {
         importPasswordRequest != nil || collectionQuestion != nil
     }
 
@@ -910,12 +961,17 @@ final class LibraryViewModel: ObservableObject {
             phoneAlertPresenter = presenter
             return
         }
-        let together = waitingAlerts.prefix { $0.presenter == nil && $0.title == oldest.title }
+        let together = waitingAlerts.prefix {
+            $0.presenter == nil && $0.title == oldest.title && ($0.notice == nil) == (oldest.notice == nil)
+        }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }
-        errorTitle = oldest.title
-        errorMessage = together.map(\.message).joined(separator: "\n")
+        let notices = together.compactMap(\.notice)
+        // One book is told of in its import's own words, without its name.
+        let lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
+        errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
+        errorMessage = lines.joined(separator: "\n")
         showError = true
     }
 
@@ -950,16 +1006,22 @@ final class LibraryViewModel: ObservableObject {
     // MARK: - What Imports Have Left to Tell
 
     /// Whether what imports have to tell must wait: for what they told before
-    /// to be said, for the listener to come back to TextMouth, or for the
-    /// question or the alert where they are to be gone. As one comes up or
-    /// goes VoiceOver moves, which cuts off words, and words would cut off
-    /// what it reads there.
+    /// to be said, for the listener to come back to TextMouth, for the book
+    /// playing to stop, or for the question or the alert where they are to be
+    /// gone. As one comes up or goes VoiceOver moves, which cuts off words,
+    /// and words would cut off what it reads there.
     private var wordsWait: Bool {
         sayingImport != nil || importsAreCovered
     }
 
     /// Check this again before each post, including after another result.
+    ///
+    /// Nothing is said over a book or a recording on the iPhone (B99), and
+    /// what came up then was dropped: a listener who had locked the phone with
+    /// a book playing, and came back to it, never heard that the naming of a
+    /// talking book's chapters had stopped (FU52). It waits for the pause.
     private var importsAreCovered: Bool {
+        guard !importResults.audioIsBusy else { return true }
         switch listenerPlace() {
         case .away: return true
         case .library: return isImportAsking || isAlertUp

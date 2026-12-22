@@ -111,8 +111,11 @@ final class CacheUpdateTests: XCTestCase {
     }
 
     /// Repeated actions cannot launch competing writers or reset live progress.
+    /// The launch's own batch follows the one that runs, so whatever waits for
+    /// it at launch still comes, once.
     @MainActor
-    func testOverlappingAutomaticAndManualRequestsKeepActiveBatch() throws {
+    func testOverlappingAutomaticAndManualRequestsKeepActiveBatch() async throws {
+        preserveLibraryIndex()
         let book = try makeBook()
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: [book])
@@ -121,12 +124,17 @@ final class CacheUpdateTests: XCTestCase {
             model.textExtraction.advance()
         }
 
-        model.extractMissingContentCaches()
+        let followed = expectation(description: "The launch's batch followed")
+        model.extractMissingContentCaches { followed.fulfill() }
         model.redoAllTextExtraction()
 
         XCTAssertEqual(model.textExtraction.current, 3)
         XCTAssertEqual(model.textExtraction.total, 9)
         XCTAssertFalse(MarkdownCacheService.cacheExists(for: book))
+
+        model.textExtraction.end()
+        await fulfillment(of: [followed], timeout: 10)
+        XCTAssertTrue(MarkdownCacheService.cacheExists(for: book), "the launch's batch was dropped")
     }
 
     /// Returning generated content directly must match a later cache reload for

@@ -171,16 +171,11 @@ enum LibrarySubviewWording {
         InterfaceText.line("librarySubview.selected", "Selected")
     }
 
-    /// The row's author part.
+    /// The row's author part, and the author in the text Copy Reading
+    /// Position copies.
     static func byAuthor(_ author: String) -> String {
-        // Translators: Part of a book's spoken row label, after the title. %@ is the author's name, or Unknown.
+        // Translators: Part of a book's spoken row label, after the title, and of the text Copy Reading Position copies. %@ is the author's name, or Unknown.
         InterfaceText.line("librarySubview.byAuthor", "by \(author)")
-    }
-
-    /// A reading progress spoken, "42 percent".
-    static func spokenPercent(_ percent: String) -> String {
-        // Translators: A book's reading progress as VoiceOver says it. %@ is a whole number, such as 42.
-        InterfaceText.line("librarySubview.spokenPercent", "\(percent) percent")
     }
 
     /// A reading progress spoken beside a download's percentage, "42 percent read".
@@ -377,6 +372,11 @@ struct TimeRemainingBar: View {
     /// default, where it lists none, and the bar then counts the books
     /// alone. A feed's episodes and articles are never among `books`.
     var feedCount: Int = 0
+    /// The feeds, folders, and Reading List whose own speeds count for the
+    /// books around them (FR23).
+    var places: PlaybackPlaces = .none
+    /// Whether `books` are the Reading List's, whose own speed counts first.
+    var fromReadingList = false
 
     /// The figures of the books' times left, kept between redraws: a redraw
     /// when a reader moves estimates only the books readers have open
@@ -384,7 +384,10 @@ struct TimeRemainingBar: View {
     @State private var tally = TimeRemainingTally()
 
     var body: some View {
-        let sum = tally.sum(of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
+        let sum = tally.sum(
+            of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions,
+            places: places, fromReadingList: fromReadingList
+        )
         // Built once for the bar's text and its label.
         let counted = countText
         if sum.known > 0 || sum.unknown > 0 || feedSummary != nil || feedCount > 0 {
@@ -473,7 +476,10 @@ struct TimeRemainingBar: View {
 
     /// What VoiceOver says for the whole bar, as its body sets it.
     var summaryAccessibilityLabel: String {
-        let sum = TimeRemainingTally.sum(of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
+        let sum = TimeRemainingTally.sum(
+            of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions,
+            places: places, fromReadingList: fromReadingList
+        )
         return accessibilityLabel(for: sum, counting: countText)
     }
 
@@ -603,9 +609,11 @@ struct BookRow: View {
     /// shows the book's title as written. The book keeps its title.
     var shownTitle: String? = nil
     var isOpenInWindow: Bool = false
+    /// The speed a book read aloud with none of its own plays at here, which
+    /// its time left is figured at: its feed's or folder's, or the global one
+    /// (`PlaybackPlaces.speeds(around:fromReadingList:wpm:defaultAudioSpeed:)`).
     var wpm: Double = 200
-    /// The speed an audiobook with none of its own plays at, which its time
-    /// left is figured at (FU33).
+    /// The speed an audiobook with none of its own plays at, likewise (FU33).
     var defaultAudioSpeed: Double = AudioSpeed.normal
     var isEditMode: Bool = false
     var isEditSelected: Bool = false
@@ -804,12 +812,20 @@ struct BookRow: View {
         // One list of each kind's actions, joined: a chain of `+` is more
         // than the type checker can take in reasonable time.
         let kinds: [[VoiceOverAction]] = [
-            (manualMoves?.offered ?? []).map { move in VoiceOverAction(move.title) { performManualMove(move) } },
+            (manualMoves?.offered ?? []).map { move in
+                VoiceOverAction(move.title, shortcut: move.shortcut) { performManualMove(move) }
+            },
             cloudCommands.map { command in VoiceOverAction(command.title) { performCloudCommand(command) } },
             audioCommands.map { command in VoiceOverAction(command.title) { performAudioCommand(command) } },
-            reloadFromWeb.map { reload in [VoiceOverAction(ShortcutAction.reloadFromWeb.title, perform: reload)] } ?? [],
-            feedActions.map { action in VoiceOverAction(action.title) { performFeedAction(action) } },
-            readingListCommands.map { command in VoiceOverAction(command.title) { performReadingListCommand(command) } },
+            reloadFromWeb.map { reload in
+                [VoiceOverAction(ShortcutAction.reloadFromWeb.title, shortcut: .reloadFromWeb, perform: reload)]
+            } ?? [],
+            feedActions.map { action in
+                VoiceOverAction(action.title, shortcut: action.shortcut(onBookRow: true)) { performFeedAction(action) }
+            },
+            readingListCommands.map { command in
+                VoiceOverAction(command.title, shortcut: command.shortcut) { performReadingListCommand(command) }
+            },
         ]
         return kinds.flatMap { $0 }
     }
@@ -878,8 +894,10 @@ struct BookRow: View {
             return (visible: EndOfBookWording.finishedProgress, spoken: EndOfBookWording.finishedProgress)
         }
         guard let percent = book.percentComplete else { return nil }
-        let wholePercent = String(format: "%.0f", percent)
-        return (visible: "\(wholePercent)%", spoken: LibrarySubviewWording.spokenPercent(wholePercent))
+        return (
+            visible: ReaderTimeWording.shownPercent(percent, fractionDigits: 0),
+            spoken: ReaderTimeWording.spokenPercent(percent, fractionDigits: 0)
+        )
     }
 
     /// The reading progress as the row's label speaks it: "42 percent", or
@@ -930,6 +948,10 @@ struct LibraryManualMove: Identifiable, Equatable {
 
     /// A row offers each move at most once, so its step identifies it.
     var id: Int { direction }
+
+    /// The shortcut action that makes the same move for the selected book,
+    /// whose keys the move's menu item and VoiceOver action name (FR22).
+    var shortcut: ShortcutAction { direction < 0 ? .moveBookUp : .moveBookDown }
 }
 
 /// Whether a book can move up, and whether it can move down, in the manual
@@ -1183,9 +1205,11 @@ struct LibraryBookListRow: View, Equatable {
             Button(LibrarySubviewWording.open) {
                 actions.open(book)
             }
+            .menuKey(.openSelectedBook)
             Button(LibrarySubviewWording.bookInfo) {
                 actions.showInfo(book)
             }
+            .menuKey(.showBookInfo)
         }
         if !isEditMode {
             Button(LibrarySubviewWording.select) {
@@ -1198,6 +1222,7 @@ struct LibraryBookListRow: View, Equatable {
             Button(moveTitle) {
                 actions.moveToFolder(targets)
             }
+            .menuKey(.moveToFolder)
         }
         // Add to Reading List or Remove from Reading List, by membership,
         // also VoiceOver actions (FR09).
@@ -1205,6 +1230,7 @@ struct LibraryBookListRow: View, Equatable {
             Button(command.title) {
                 actions.performReadingListCommand(command)
             }
+            .menuKey(command.shortcut)
         }
         // The Export dialog for the row's book or the selection (FR05).
         Button(BookExportWording.commandTitle(count: targets.count)) {
@@ -1241,6 +1267,7 @@ struct LibraryBookListRow: View, Equatable {
         // the Book menu's command, by the same rule, also a VoiceOver action.
         if let webReload {
             Button(ShortcutAction.reloadFromWeb.title, action: webReload)
+                .menuKey(.reloadFromWeb)
         }
         // Move Up and Move Down: single book only, where the list shows an
         // order the user arranges, a folder's manual order (TODO A06) or
@@ -1251,6 +1278,7 @@ struct LibraryBookListRow: View, Equatable {
                 Button(move.title) {
                     actions.moveInManualOrder(book, move.direction)
                 }
+                .menuKey(move.shortcut)
             }
         }
         // Download Now and Remove Download in a cloud library, and Show in
@@ -1271,6 +1299,7 @@ struct LibraryBookListRow: View, Equatable {
                 Button(action.title, role: action.role) {
                     actions.performFeedAction(action)
                 }
+                .menuKey(action.shortcut(onBookRow: true))
             }
         }
         // Says what removal will do: ask first, or move the files to the
@@ -1288,6 +1317,7 @@ struct LibraryBookListRow: View, Equatable {
             ) {
                 actions.remove(targets)
             }
+            .menuKey(.removeFromLibrary)
         }
     }
 }

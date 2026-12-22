@@ -12,6 +12,9 @@ enum LibraryBookEvent {
     /// The move announced by `packageWillMove` is over, whether the package
     /// moved or was put back. Any update the move made arrived before this.
     case packageMoveEnded(bookID: UUID)
+    /// The book's package, which was gone, is a placeholder again (B173): the
+    /// book can be downloaded. A reader that could not load it loads it now.
+    case packageCameBack(bookID: UUID)
     /// The book's text was replaced by an edit the user made in their own
     /// editor (FR05): readers show `content`, the edited text, parsed and
     /// indexed, near where they were reading. The row's new analysis
@@ -32,12 +35,17 @@ enum LibraryBookEvent {
     /// row's new analysis and the moves of its places arrived before this,
     /// as an update.
     case tracksRearranged(bookID: UUID, edit: BookManifestEdit)
+    /// The voice, speed, and pitch the book kept of its own were taken from
+    /// it, with those of the other books in its feed, its folder, or the
+    /// Reading List (FR23), and saved: readers follow that place's from now
+    /// on.
+    case ownPlaybackRemoved(bookID: UUID)
 
     /// The book the event is about.
     var bookID: UUID {
         switch self {
-        case .packageWillMove(let bookID), .packageMoveEnded(let bookID), .textReplaced(let bookID, _, _),
-             .transcriptReplaced(let bookID, _), .tracksRearranged(let bookID, _):
+        case .packageWillMove(let bookID), .packageMoveEnded(let bookID), .packageCameBack(let bookID), .textReplaced(let bookID, _, _),
+             .transcriptReplaced(let bookID, _), .tracksRearranged(let bookID, _), .ownPlaybackRemoved(let bookID):
             return bookID
         case .updated(let update):
             return update.book.id
@@ -218,6 +226,16 @@ final class LibraryBookUpdates {
         events.send(.tracksRearranged(bookID: bookID, edit: edit))
     }
 
+    // MARK: - Settings of the Book's Own
+
+    /// Tells the readers of the book `bookID`, when it is watched, that it
+    /// keeps no voice, speed, or pitch of its own any more (FR23). Call it
+    /// once the library's row keeps none.
+    func ownPlaybackRemoved(bookID: UUID) {
+        guard watches[bookID] != nil else { return }
+        events.send(.ownPlaybackRemoved(bookID: bookID))
+    }
+
     // MARK: - Package Moves
 
     /// Notes that the package of each book in `bookIDs` is about to move on
@@ -252,6 +270,15 @@ final class LibraryBookUpdates {
                     events.send(.packageMoveEnded(bookID: bookID))
                 }
             }
+        }
+    }
+
+    /// Tells the readers of each watched book in `bookIDs` that its package,
+    /// which was gone, is a placeholder again (B173). Call it after the
+    /// library holds the books' new rows.
+    func packagesCameBack(_ bookIDs: some Sequence<UUID>) {
+        for bookID in bookIDs where watches[bookID] != nil {
+            events.send(.packageCameBack(bookID: bookID))
         }
     }
 

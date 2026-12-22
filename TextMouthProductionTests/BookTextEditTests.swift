@@ -3,6 +3,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
+@testable import TextMouthSearch
 
 /// Edit Text in Default Editor (FR05): a text book's content.md opens in
 /// the user's own editor, explained the first time, and what the user
@@ -203,6 +204,64 @@ final class BookTextEditTests: XCTestCase {
         let reopened = try BookContentAnalysisService.load(book: row)
         XCTAssertTrue(reopened.usedPersistedIndex, "the next open did not use the edit's index")
         XCTAssertTrue(reopened.content.chapters[safe: 1]?.text.contains("A pilot boat waits") == true)
+    }
+
+    /// A book whose tables are read with commas opens with the marker that
+    /// says so as its first line, which VoiceOver reads (B92). A listener who
+    /// deletes that line changes nothing they hear: the edit is taken with the
+    /// commas, so the places after the table stay where they were, and
+    /// everything that reads the text from then on reads it so: the next
+    /// open, Search Library, an export, and the formatted text. The file
+    /// stays as they saved it.
+    func testDeletingTheTableMarkersLineKeepsTheCommas() async throws {
+        let world = try makeIntegrationWorld("Edit Text Marker")
+        let source = Self.twoChapters.replacingOccurrences(
+            of: "Buoys mark the channel.",
+            with: "| Berth | Depth |\n| --- | --- |\n| North Quay | 4.2 |\n\nBuoys mark the channel."
+        )
+        let book = try world.importBook(from: writeSource(named: "Berth Depths.md", source))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let marked = try String(contentsOf: cache, encoding: .utf8)
+        XCTAssertTrue(marked.hasPrefix(ContentMarkdown.tableMarker), "the text has no marker: the test shows nothing")
+        let places = try landmarks(in: marked)
+        savePlaces(places, on: book, in: world)
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        await waitForChecks(of: editor.sessions)
+
+        let edited = ContentMarkdown.withoutTableMarker(marked) + "\nThe launches return at dusk.\n"
+        try await saveEdit(edited, of: book, through: editor, in: world)
+
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), edited)
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.tableReading, .commas)
+        XCTAssertEqual(coordinates(of: row), places.coordinates, "a place moved though no word before it did")
+        // The next open: the index the edit was given is of this very text.
+        let opened = try BookContentAnalysisService.load(book: row)
+        XCTAssertTrue(opened.usedPersistedIndex, "the edit was indexed as another text")
+        let texts = opened.content.chapters.map(\.text)
+        let channel = try XCTUnwrap(texts[safe: 1], "the text has no second chapter")
+        XCTAssertTrue(channel.contains("Berth, Depth\n\nNorth Quay, 4.2"), channel)
+        // Search Library.
+        let store = LibrarySearchTextStore(folder: try makeSandboxDirectory("Edit Text Marker Search"))
+        let access = MaintenanceFileAccess.live
+        let searched = LibrarySearchBook(row)
+        guard case .unprepared(let key) = store.lookUp(searched, fileAccess: access),
+              case .prepared(let prepared) = store.prepare(
+                  searched, key: key, fileAccess: access, gate: LibrarySearchPreparingGate(budget: 1_000_000), isCancelled: { false }
+              ) else { return XCTFail("the search could not read the text") }
+        XCTAssertEqual(prepared.texts, texts)
+        // A plain text export, and a speech export.
+        let exported = try BookExportService.readingContent(
+            fromMarkdown: Data(contentsOf: cache), at: cache, title: row.title, tables: row.tableReading
+        )
+        XCTAssertEqual(exported.chapters.map(\.text), texts)
+        // The formatted text, which needs the walk's text to be the reader's.
+        let formatted = try XCTUnwrap(FormattedChapterStructure.Source(row))
+        XCTAssertNotNil(FormattedChapterStructure.read(from: formatted, chapterIndex: 1, readingText: channel))
+        // The copy the next edit's places move from.
+        XCTAssertEqual(try recordKept(in: XCTUnwrap(editCopies(of: book).first)).tableReading, .commas)
     }
 
     /// A save the watcher hears is taken without TextMouth becoming active,
@@ -1303,16 +1362,19 @@ final class BookTextEditTests: XCTestCase {
     }
 
     /// Saves `marks` as the places of `book` in the library's row and in
-    /// its record, each with its words as a reader captures them.
-    private func savePlaces(_ marks: Landmarks, on book: Book, in world: IntegrationWorld) {
+    /// its record, each with its words as a reader captures them, the reading
+    /// position dated `readAt`.
+    private func savePlaces(_ marks: Landmarks, on book: Book, in world: IntegrationWorld, readAt: Date = Date()) {
         let measure = TextAnchor.currentMeasure
         world.library.updateBook(id: book.id) { saved in
-            saved.readingPosition = ReadingPosition(
+            var reading = ReadingPosition(
                 chapterIndex: marks.reading.chapter,
                 characterOffset: marks.reading.offset,
                 globalCharacterOffset: marks.content.chapterStartOffset(marks.reading.chapter) + marks.reading.offset,
                 anchor: marks.content.anchor(at: marks.reading, measuredIn: measure)
             )
+            reading.lastUpdated = readAt
+            saved.readingPosition = reading
             saved.bookmarks = [Bookmark(
                 number: 1,
                 chapterIndex: marks.marked.chapter,
@@ -1404,14 +1466,17 @@ final class BookTextEditTests: XCTestCase {
     /// that puts a paragraph before every place: its cursor stands at its
     /// words in the edited text, its bookmark list and its skipped heading
     /// follow, the row and the record agree, and the position it saves next
-    /// holds the edited text's words at the cursor.
+    /// holds the edited text's words at the cursor and its own date: an edit
+    /// is no reading (B197).
     func testAReaderPausedAtItsSavedPlaceFollowsAnEdit() async throws {
         let world = try makeIntegrationWorld("Edit Reader Paused")
         let book = try world.importBook(from: writeSource(named: "Pilot Rota Eight.md", Self.twoChapters))
         let before = try landmarks(in: Self.twoChapters)
         let after = try landmarks(in: Self.paragraphAdded)
         XCTAssertNotEqual(before.coordinates, after.coordinates, "the edit moves nothing: the test shows nothing")
-        savePlaces(before, on: book, in: world)
+        // Read long before the edit.
+        let readAt = Date(timeIntervalSince1970: 1_790_000_000)
+        savePlaces(before, on: book, in: world, readAt: readAt)
         let editor = makeEditor()
         defer { editor.endAll() }
         await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
@@ -1431,6 +1496,8 @@ final class BookTextEditTests: XCTestCase {
         let saved = try XCTUnwrap(world.library.bookByID(book.id)?.readingPosition)
         XCTAssertEqual([saved.chapterIndex, saved.characterOffset], [after.reading.chapter, after.reading.offset])
         XCTAssertEqual(saved.anchor, after.content.anchor(at: after.reading, measuredIn: TextAnchor.currentMeasure))
+        XCTAssertEqual(saved.lastUpdated, readAt)
+        XCTAssertEqual(try recordedBook(like: book).readingPosition?.lastUpdated, readAt)
         // The moves are silent: only the edit's own announcement is made.
         XCTAssertEqual(announcements.messages, [BookTextEditWording.updated])
     }

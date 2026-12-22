@@ -62,23 +62,18 @@ final class BrailleDamagedInputTests: XCTestCase {
         #endif
     }
 
-    /// The beginnings of the watchdog's words for a run stopped for time, a
-    /// hang by another name: past its time, its output stalled, or past its
-    /// processor time (`WatchedProcess.KillReason.words`, up to its number).
-    private static let timeStops: [String] = [
-        WatchedProcess.KillReason.tookTooLong(seconds: 1), .madeNoProgress(seconds: 1), .usedTooMuchProcessorTime(seconds: 1),
-    ].map { String($0.words.prefix { !$0.isNumber }) }
-
     /// Whether `error`, an import's failure or a translation's own, is a hang
     /// under another name: a call the iPhone's engine abandoned, or refused
-    /// after one, or a run of the Mac's helper stopped for time.
+    /// after one, or a run of the Mac's helper stopped for time: past its
+    /// time, its output stalled, or past its processor time.
     private static func isAHang(_ error: any Error) -> Bool {
         let underlying = (error as? ImportFailure)?.underlying ?? error
         if underlying is InProcessEngine.Failure { return true }
-        if case let .stopped(reason: reason)? = underlying as? BrailleTranslator.Failure {
-            return timeStops.contains { reason.hasPrefix($0) }
+        guard case let .stopped(reason: reason)? = underlying as? BrailleTranslator.Failure else { return false }
+        switch reason {
+        case .tookTooLong, .madeNoProgress, .usedTooMuchProcessorTime: return true
+        case .usedTooMuchMemory, .wroteTooMuch, .neededTooMuchMemory, .memoryGrew, .beganShortOfMemory: return false
         }
-        return false
     }
 
     /// `count` random scalars from `scalars`, as a string.
@@ -101,13 +96,13 @@ final class BrailleDamagedInputTests: XCTestCase {
         let hangs: [any Error] = [
             InProcessEngine.Failure.abandoned(work: work, limit: 12),
             InProcessEngine.Failure.refused(work: work),
-            BrailleTranslator.Failure.stopped(reason: WatchedProcess.KillReason.tookTooLong(seconds: 12).words),
-            BrailleTranslator.Failure.stopped(reason: WatchedProcess.KillReason.madeNoProgress(seconds: 12).words),
-            BrailleTranslator.Failure.stopped(reason: WatchedProcess.KillReason.usedTooMuchProcessorTime(seconds: 48).words),
+            BrailleTranslator.Failure.stopped(reason: .tookTooLong(seconds: 12)),
+            BrailleTranslator.Failure.stopped(reason: .madeNoProgress(seconds: 12)),
+            BrailleTranslator.Failure.stopped(reason: .usedTooMuchProcessorTime(seconds: 48)),
         ]
         let refusals: [any Error] = [
-            BrailleTranslator.Failure.stopped(reason: WatchedProcess.KillReason.wroteTooMuch(bytes: 9_437_184).words),
-            BrailleTranslator.Failure.stopped(reason: WatchedProcess.KillReason.usedTooMuchMemory(bytes: 16_777_216).words),
+            BrailleTranslator.Failure.stopped(reason: .wroteTooMuch(bytes: 9_437_184)),
+            BrailleTranslator.Failure.stopped(reason: .usedTooMuchMemory(bytes: 16_777_216)),
             BrailleTranslator.Failure.unknownTable("en-ueb-g1.ctb"),
             BrailleTranslator.Failure.failed,
         ]

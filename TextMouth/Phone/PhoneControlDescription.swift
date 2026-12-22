@@ -37,8 +37,9 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
     /// The running sleep timer's Cancel Timer, the Mac's (FR55).
     case cancelSleepTimer
     /// One of the audio editor's commands, on its time display (FR53, phase
-    /// E1), under the title its button has now: "Undo Cut 2.5 Seconds".
-    case editor(ShortcutAction, title: String)
+    /// E1), under the title its button has now: "Undo Cut 2.5 Seconds"; and
+    /// whether it can act now, or its button is dimmed.
+    case editor(ShortcutAction, title: String, canAct: Bool)
 
     /// The action's name, as VoiceOver reads it: the Mac's command names.
     @MainActor
@@ -53,7 +54,22 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
         case .spokenInfo(let detail): return PhoneSpeakInfo.title(of: detail)
         case .resetSleepTimer: return PhoneSleepTimerVocabulary.resetTimer
         case .cancelSleepTimer: return PhoneSleepTimerVocabulary.cancelTimer
-        case .editor(_, let title): return title
+        case .editor(_, let title, _): return title
+        }
+    }
+
+    /// The shortcut action that does the same, whose keys the action is named
+    /// with while a hardware keyboard is connected (FR22). Nil for one no key
+    /// runs: a second skip is its skip's own key with Shift held, and the key
+    /// of an editor's command that can't act now does nothing either (FR111).
+    var shortcut: ShortcutAction? {
+        switch self {
+        case .whereAmIFullSummary: return .whereAmIFull
+        case .copyReadingPosition: return .copyReadingPosition
+        case .spokenInfo(let detail): return PhoneSpeakInfo.shortcut(of: detail)
+        case .resetSleepTimer: return .restartSleepTimer
+        case .editor(let command, _, let canAct): return canAct ? command : nil
+        case .secondSkip, .chooseStep, .cancelSleepTimer: return nil
         }
     }
 }

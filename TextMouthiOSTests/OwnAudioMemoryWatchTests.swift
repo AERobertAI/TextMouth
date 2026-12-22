@@ -43,8 +43,7 @@ final class OwnAudioMemoryWatchTests: XCTestCase {
             fileName: "a.ape", floor: Self.floor(atStart: 2_000 * megabyte, after: 300 * megabyte))
         XCTAssertThrowsError(try watch.check()) { error in
             let failure = error as? ImportAudioConverter.Failure
-            XCTAssertEqual(
-                failure, .killed(fileName: "a.ape", reason: "the app's memory grew by more than 1700 MB while it ran"))
+            XCTAssertEqual(failure, .killed(fileName: "a.ape", reason: .memoryGrew(bytes: Int64(1_700 * megabyte))))
             XCTAssertEqual(
                 failure?.errorDescription,
                 "Converting a.ape was stopped because the app's memory grew by more than 1700 MB while it ran.")
@@ -58,11 +57,12 @@ final class OwnAudioMemoryWatchTests: XCTestCase {
         let watch = OwnAudioMemoryWatch(
             fileName: "a.wv", floor: Self.floor(atStart: 400 * megabyte, after: 100 * megabyte))
         XCTAssertThrowsError(try watch.check()) { error in
+            let failure = error as? ImportAudioConverter.Failure
+            XCTAssertEqual(failure, .killed(fileName: "a.wv", reason: .beganShortOfMemory(freeBytes: Int64(400 * megabyte))))
             XCTAssertEqual(
-                error as? ImportAudioConverter.Failure,
-                .killed(
-                    fileName: "a.wv",
-                    reason: "the iPhone had only 400 MB of memory free when it began, and TextMouth keeps half of that free"))
+                failure?.errorDescription,
+                "Converting a.wv was stopped because the iPhone had only 400 MB of memory free when it began, "
+                    + "and TextMouth keeps half of that free.")
         }
     }
 

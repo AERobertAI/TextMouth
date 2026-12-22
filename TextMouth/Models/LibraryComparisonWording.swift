@@ -79,14 +79,35 @@ enum LibraryComparisonWording {
 
     /// The count the list begins with, which VoiceOver reads first.
     /// - Parameter folder: The other copy's folder, by its path.
-    static func countSentence(differences: Int, unread: Int, folder: String) -> String {
+    /// - Parameter thisUnreadableRows: How many rows in this copy's index
+    ///   could not be read (B97).
+    /// - Parameter otherUnreadableRows: How many rows in the other copy's
+    ///   index could not be read (B97).
+    static func countSentence(
+        differences: Int,
+        unread: Int,
+        thisUnreadableRows: Int = 0,
+        otherUnreadableRows: Int = 0,
+        folder: String
+    ) -> String {
         let counted = differences == 0
             // Translators: First sentence of the results of Compare Libraries when the two copies do not differ. %@ is the other copy's folder path.
             ? InterfaceText.line("libraryComparison.countSentence.noDifferences", "No differences between this library and the copy in \(folder).")
             // Translators: First sentence of the results of Compare Libraries. %1$lld is how many differences there are, a count; %2$@ is the other copy's folder path.
             : InterfaceText.line("libraryComparison.countSentence.differences", "\(number: differences) differences between this library and the copy in \(folder).")
-        guard unread > 0 else { return counted }
-        return SentenceWording.joined([counted, unreadCountSentence(unread)])
+        return SentenceWording.joined([counted]
+            + unreadableBooksSentences(thisCopy: thisUnreadableRows, otherCopy: otherUnreadableRows)
+            + (unread > 0 ? [unreadCountSentence(unread)] : []))
+    }
+
+    /// One sentence for each copy whose index holds books this TextMouth can't
+    /// read, such as those a newer version added, with what that means for the
+    /// list. Empty when it could read them all (B97).
+    static func unreadableBooksSentences(thisCopy: Int, otherCopy: Int, names: Names = .sheet) -> [String] {
+        [(thisCopy, names.this), (otherCopy, names.other)].filter { $0.0 > 0 }.map { count, copyName in
+            // Translators: Sentence of the results of Compare Libraries, and of Use This Library's account: the library index of one copy holds books this version of TextMouth can't read. %1$lld is how many books, a count; %2$@ names the copy, in lower case, such as "this copy", "the other copy" or "the library in use".
+            InterfaceText.line("libraryComparison.unreadableBooks", "\(number: count) books in \(copyName) couldn't be read, so the comparison may be missing differences.")
+        }
     }
 
     /// What the files not read mean for the list.
@@ -444,11 +465,13 @@ enum LibraryComparisonWording {
         }
         let here = changesOnly(in: .thisCopy, comparison)
         let there = changesOnly(in: .otherCopy, comparison)
-        // The sentence about unread files is left out when every file was read.
-        let unread: [String] = comparison.unread.isEmpty ? [] : [
+        // What could not be read, left out when everything was.
+        let unread = unreadableBooksSentences(
+            thisCopy: comparison.thisUnreadableRowCount, otherCopy: comparison.otherUnreadableRowCount, names: names
+        ) + (comparison.unread.isEmpty ? [] : [
             // Translators: Sentence of Use This Library's account: some files could not be read. %lld is how many files, a count.
             InterfaceText.line("libraryComparison.newerCopySentence.incomplete", "TextMouth couldn't read \(number: comparison.unread.count) files, so this may be incomplete."),
-        ]
+        ])
         switch (here, there) {
         case (nil, nil) where comparison.differences.isEmpty:
             return SentenceWording.joined([lead,
