@@ -102,7 +102,7 @@ A change of either in the store reaches the manager through its PreferenceObserv
 <!-- id: how-shortcuts-are-observed; keys: Shortcuts tab, record a key, Works in picker, Try a Double Press, menu hints; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Recording/RecordingWindowView.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/AudioEditorModel.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Base/CountWording.swift, TextMouth/Base/StoredPreference.swift -->
 
 - How others observe it: the manager publishes once for each change of the record (take(_:)), a change another writer makes in the store included, such as applying config.json (PreferenceObserver), and once for each change of the double-press time.
-  Key presses go by both at once ([Windows](windows.md), Key presses).
+  Key presses go by both at once ([Key presses](key-presses.md)).
   SettingsViewModel.syncToConfig lists every action in config.json (ShortcutEdits.listings(defaults:)).
   It lists an edited action as the list of its keys in force, or, when it works in a scope the user chose, an object of them and the scope's ShortcutScope.title.
   It lists every other as "default: " and its keys in force, or "default: none", with "default in Library windows: " or "default in reader windows: " where ShortcutScope.isSaidAsADefault.
@@ -126,7 +126,7 @@ A change of either in the store reaches the manager through its PreferenceObserv
   For a key equivalent's row it takes the first press at once (takesDoublePresses false).
   DoublePressTrial and ShortcutRecording measure two presses through one TwoPresses.
   Try a Double Press keeps its last outcome as text under the button (trialStatus, from the manager's lastDoublePressTrialOutcome, kept until TextMouth quits).
-  One more line of text under it says why a letter shortcut does nothing in a Library window (ShortcutsSettingsWording.letterNavigationNote, pinned by ShortcutsSettingsTabTests; the rule is under Key presses in [Windows](windows.md)).
+  One more line of text under it says why a letter shortcut does nothing in a Library window (ShortcutsSettingsWording.letterNavigationNote, pinned by ShortcutsSettingsTabTests; the rule is in [Key presses](key-presses.md#how-the-dispatcher-reads-a-press)).
   A recorder calls recordingStarted(by:) and recordingStopped(by:) to tell the manager, which holds the recorders weakly and acts on no key while one records.
   Make Double Press and Make Single Press (ShortcutsSettingsWording.pressChange(for:)) are each key button's accessibility action and context menu item, but a key equivalent's, whose row holds one key.
   A key recorded is announced through ShortcutsSettingsWording.recorded(_:for:takenFrom:nowWaitsBefore:), which adds nowWaits(_:before:) when the manager's waitingAction(for:in:) newly names an action the key's single press waits before.
