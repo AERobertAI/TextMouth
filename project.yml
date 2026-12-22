@@ -1752,6 +1752,7 @@ targets:
       - TextMouthProductionTests/ListeningDayKeyMigrationTests.swift
       - TextMouthProductionTests/LogLocationTests.swift
       - TextMouthProductionTests/LogTestSupport.swift
+      - TextMouthProductionTests/LostPackageTests.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
       - TextMouthModuleTests/MPEG4SoundTracksTests.swift

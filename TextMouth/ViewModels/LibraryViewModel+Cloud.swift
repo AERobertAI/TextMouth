@@ -129,6 +129,9 @@ final class LibraryCloudRefresher {
     /// What follows each refresh, with the library it read: downloading
     /// again the kept books it found only in the cloud.
     private let afterRefresh: @MainActor (LibraryViewModel) -> Void
+    /// What the app's activation starts as well: the sync's look for books
+    /// whose packages were deleted in Finder meanwhile (B173).
+    private let onActivation: @MainActor () -> Void
 
     /// The library the Library windows show, whose books are refreshed.
     private weak var library: LibraryViewModel?
@@ -156,6 +159,8 @@ final class LibraryCloudRefresher {
     ///   - isEnabled: False for a refresher that never refreshes.
     ///   - afterRefresh: What follows each refresh: the list's commands
     ///     download again the kept books found only in the cloud.
+    ///   - onActivation: What the app's activation starts as well: the
+    ///     sync's look for lost packages.
     init(
         states: BookCloudStates = .shared,
         storage: @escaping @MainActor () -> any BookCloudStorage = { CloudServices.bookStorage },
@@ -164,7 +169,8 @@ final class LibraryCloudRefresher {
         isEnabled: Bool = true,
         afterRefresh: @escaping @MainActor (LibraryViewModel) -> Void = {
             LibraryCloudCommands.shared.downloadEvictedKeptBooks(in: $0)
-        }
+        },
+        onActivation: @escaping @MainActor () -> Void = { Task { await SyncCenter.shared.returnLostPackages() } }
     ) {
         self.states = states
         self.storage = storage
@@ -172,6 +178,7 @@ final class LibraryCloudRefresher {
         self.notificationCenter = notificationCenter
         self.isEnabled = isEnabled
         self.afterRefresh = afterRefresh
+        self.onActivation = onActivation
     }
 
     // MARK: Windows
@@ -263,7 +270,7 @@ final class LibraryCloudRefresher {
             .sink { [weak self] _ in self?.requestRefresh() }
             .store(in: &observers)
 
-        // When the app becomes active while a Library window shows the result.
+        // When the app becomes active.
         notificationCenter.publisher(for: PlatformApplication.didBecomeActiveNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.appBecameActive() }
@@ -276,9 +283,11 @@ final class LibraryCloudRefresher {
             .store(in: &observers)
     }
 
-    /// The app became active: refreshes when a Library window is visible to
-    /// show what changed while it was in the background.
+    /// The app became active: looks for books deleted in Finder meanwhile,
+    /// and refreshes when a Library window is visible to show what changed
+    /// while it was in the background.
     private func appBecameActive() {
+        onActivation()
         guard !visibleWindows.isEmpty else { return }
         requestRefresh()
     }

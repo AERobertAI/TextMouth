@@ -636,6 +636,27 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try Data(contentsOf: old.appendingPathComponent("transcript.txt")), Data("Transcript".utf8))
     }
 
+    /// A removal names its package until the index has let the book go, a damaged receipt included. Once committed
+    /// it doesn't, or a book that came back by sync could never get a lost package again (B173).
+    func testOnlyAPendingRemovalNamesItsPackage() throws {
+        let (store, book, folder) = try removalFixture()
+        XCTAssertEqual(try store.packagesBeingRemoved(), [])
+        let id = try store.put(book, folderID: folder.id, retention: .month)
+        XCTAssertEqual(try store.packagesBeingRemoved(), [book.tmbDirectoryName])
+        let receipt = store.folder(id).appendingPathComponent("removing.json")
+        let whole = try Data(contentsOf: receipt)
+        try Data("{".utf8).write(to: receipt)
+        XCTAssertEqual(try store.packagesBeingRemoved(), [book.tmbDirectoryName])
+        try whole.write(to: receipt)
+        try store.commit(id)
+        XCTAssertEqual(try store.packagesBeingRemoved(), [])
+
+        // A store that can't be listed is no store without removals.
+        let broken = RecentlyDeleted(root: try makeSandboxDirectory("recently-deleted-broken"))
+        try Data().write(to: broken.directory)
+        XCTAssertThrowsError(try broken.packagesBeingRemoved())
+    }
+
     /// A returned ID protects both copies. A new folder using the old
     /// name doesn't inherit the book. An occupied target never gets replaced.
     func testRecoveryKeepsArrivalsAndHandlesMissingFolder() throws {
@@ -1070,6 +1091,27 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel. The book file was already missing."])
         XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
+    /// After a restore the row of a book without its package names its
+    /// file where the app's folder was before. The row goes all the same,
+    /// by hand or since another device removed the book (B173), and can be
+    /// recovered. It once stayed for good, and could not be opened either.
+    func testARestoredRowWithoutItsPackageCanBeRemoved() throws {
+        for fromSync in [false, true] {
+            let (store, whole, folder) = try removalFixture(current: true)
+            try FileManager.default.removeItem(at: whole.tmbDirectory)
+            var book = whole
+            book.filePath = "/Users/reader/An Earlier Folder/Library/Travel/Venice.tmb/Text/book.txt"
+            let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+            host.recentlyDeleted = RecentlyDeletedBooks()
+            let outcome = host.removeBooksAndDeleteReturningOutcome([book], fromSync: fromSync)
+            XCTAssertTrue(outcome.succeeded, outcome.message ?? "")
+            XCTAssertTrue(host.library.books.isEmpty)
+            let entry = try XCTUnwrap(store.entries().first)
+            XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel. The book file was already missing."])
+            XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
+        }
     }
 }
 

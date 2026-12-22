@@ -482,9 +482,11 @@ struct SyncCenterEnvironment {
     /// How many of the library's books have files only in the sync folder now (FR46), which Stop Syncing's question
     /// counts: each package whose pointer says a file is away, looked at off the main actor without downloading
     /// anything. Counted from the packages, never from the rows' recorded states, which a launch (an offline one above
-    /// all) has not filled yet, and which keep books removed since. 0 while sync is off.
+    /// all) has not filled yet, and which keep books removed since. A book whose whole package is gone gets its pointer
+    /// first (B173), unless a sync is going, which sees to it: the question doesn't wait for one. 0 while sync is off.
     func countBooksOnlyInTheSyncFolder() async -> Int {
         guard status.isOn, let host else { return 0 }
+        if !isRunning, let engine = await readyEngine() { await returnLostPackages(with: engine, to: host) }
         let packages = host.library.libraryBooks.filter { !$0.tmbDirectoryName.isEmpty }.map(\.tmbDirectory)
         return await OffMainWork.run { StoreFetch.countMissingFiles(in: packages) }
     }
@@ -785,16 +787,25 @@ struct SyncCenterEnvironment {
             return
         }
 
-        var announcement: String
+        let exchange: Result<SyncExchangeResult, any Error>
         do {
-            let result = try await access.withFolder { root -> SyncExchangeResult in
+            exchange = .success(try await access.withFolder { root in
                 let folder = SyncFolder(root: root, access: access)
                 let limits = Self.readLimits(for: reason)
                 _ = try await folder.readStore(expecting: storeID, within: limits.perFile)
                 return try await engine.exchange(in: folder, readsOthers: true, limits: limits)
-            }
-            guard self.engine === engine else { return }
-            announcement = try await finish(result, reason: reason, engine: engine, host: host)
+            })
+        } catch {
+            exchange = .failure(error)
+        }
+        guard self.engine === engine else { return }
+        // Before the merge, which may move such a book's package or change its record. A folder that can't be read is no
+        // reason to wait: on a restored iPhone it may have to be chosen again, and a book in the cloud says so when opened.
+        await returnLostPackages(with: engine, to: host)
+        guard self.engine === engine else { return }
+        var announcement: String
+        do {
+            announcement = try await finish(exchange.get(), reason: reason, engine: engine, host: host)
         } catch let problem as SyncProblem {
             guard self.engine === engine else { return }
             status.problem = problem
@@ -909,6 +920,25 @@ struct SyncCenterEnvironment {
         // The device the changes came from is the one that wrote them, never an old identity of this one.
         let device = result.read.names.sorted { $0.key < $1.key }.first?.value ?? ""
         return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
+    }
+
+    // MARK: Lost packages
+
+    /// Looks for lost packages between two syncs, when a person comes back to TextMouth on a Mac: a book deleted in Finder
+    /// then says In Cloud at once, rather than up to an hour later (B173). No other device's files are read.
+    func returnLostPackages() async {
+        await waitUntilIdle()
+        guard status.isOn, let engine = await readyEngine(), let host else { return }
+        await returnLostPackages(with: engine, to: host)
+    }
+
+    /// Has `host` give each book that the sync folder holds, and whose package is gone from this device, its placeholder
+    /// again (B173). An iPhone loses packages only to its restore, a Mac only to Finder.
+    private func returnLostPackages(with engine: SyncEngine, to host: any SyncLibraryHost) async {
+        guard let storeID, let local else { return }
+        let contents = await engine.contentsOfBooksNotRemoved()
+        guard self.engine === engine else { return }
+        await host.returnLostPackages(of: contents, storeID: storeID, staging: local.stagingFolder, deletedInFinder: !environment.isPhone)
     }
 
     // MARK: The backup

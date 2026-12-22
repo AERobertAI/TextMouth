@@ -290,19 +290,24 @@ extension LibraryViewModel {
         return adopted + replacedIDs.count + shadowed > 0
     }
 
-    /// Fixes stale file paths: when a book's file is not at its recorded
-    /// path, look in the book's folder. Leave packages at the top of
+    /// Fixes stale file paths: a row whose file is not at its recorded path
+    /// names it in the book's package, wherever the library's folder was when
+    /// the row was saved. An iPhone's is elsewhere after a restore, and may be
+    /// after an update of TextMouth. Leave packages at the top of
     /// the library to relocateMisplacedTMBPackages, which checks whose
     /// package it is before moving it.
-    /// Returns whether any row changed.
+    /// Returns whether any row changed. The library changes once, however
+    /// many rows do: each change compares every book, and after a restore
+    /// every row is a stale one.
     ///
     /// Only a file found missing counts as missing (FR02). A check that met
     /// a dataless folder, or a package that is itself in the cloud, decides
     /// nothing: the book keeps its row as it is, and is counted in `skips`.
     private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips) -> Bool {
+        var books = library.books
         var changed = false
-        for i in library.books.indices {
-            let book = library.books[i]
+        for i in books.indices {
+            let book = books[i]
             guard !book.tmbDirectoryName.isEmpty else { continue }
             /// What is at `url`, with the book counted in `skips` when the
             /// answer is in the cloud.
@@ -314,25 +319,19 @@ extension LibraryViewModel {
                 return found
             }
             guard presence(of: book.bookFileURL) == .absent else { continue }
+            var row = book
+            row.nameFile(in: book.tmbDirectory)
+            guard row.filePath != book.filePath else { continue }
             // A book another device has, not fetched yet, has no file to
-            // find (FR43): its package is where it is.
-            if SyncPlaceholder.isPlaceholder(package: book.tmbDirectory, contentFile: book.bookFileURL) { continue }
-            let fileName = book.bookFileURL.lastPathComponent
-
-            // First try the expected folder location
-            let tmbDir = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: book.tmbDirectoryName)
-            let correctPath = tmbDir.appendingPathComponent(fileName)
-            switch presence(of: correctPath) {
-            case .present:
-                library.books[i].filePath = correctPath.path
-                changed = true
-                continue
-            case .inCloud:
-                continue
-            case .absent:
-                break
-            }
+            // find (FR43). Its row names the file where the fetch will put
+            // it all the same: a book whose path leads out of its package
+            // can't be deleted.
+            guard presence(of: row.bookFileURL) == .present
+                || SyncPlaceholder.isPlaceholder(package: book.tmbDirectory, contentFile: row.bookFileURL) else { continue }
+            books[i] = row
+            changed = true
         }
+        if changed { library.books = books }
         return changed
     }
 

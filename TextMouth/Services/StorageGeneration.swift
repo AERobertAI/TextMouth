@@ -438,6 +438,14 @@ final class StorageBoundary: @unchecked Sendable {
         }
     }
 
+    /// Whether a piece of `work` is under way on a background thread at this moment. It holds nothing back: a piece
+    /// that begins right after the answer runs.
+    func isUnderWay(_ work: StorageWork) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return workUnderWay.values.contains(work)
+    }
+
     // MARK: - Holding Work
 
     /// Holds new work back for the operation `reason` names, such as a

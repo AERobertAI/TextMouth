@@ -31,6 +31,28 @@ final class StorageGenerationWorkTests: XCTestCase {
         await fulfillment(of: [ran], timeout: 10)
     }
 
+    /// The boundary says which kind of work is under way, and that none is once it has finished (B173).
+    func testTheBoundarySaysWhichWorkIsUnderWay() async throws {
+        let boundary = try makeBoundary()
+        XCTAssertFalse(boundary.isUnderWay(.importing))
+        let started = expectation(description: "the import started")
+        let ended = expectation(description: "the import ended")
+        let finish = makeGate()
+        DispatchQueue.global().async {
+            boundary.perform(.importing) { _ in
+                started.fulfill()
+                finish.wait()
+            }
+            ended.fulfill()
+        }
+        await fulfillment(of: [started], timeout: 10)
+        XCTAssertTrue(boundary.isUnderWay(.importing))
+        XCTAssertFalse(boundary.isUnderWay(.textExtraction))
+        finish.signal()
+        await fulfillment(of: [ended], timeout: 10)
+        XCTAssertFalse(boundary.isUnderWay(.importing))
+    }
+
     /// A move waits for the work under way before it goes on, and names it.
     func testAMoveWaitsForTheWorkUnderWayAndNamesIt() async throws {
         let boundary = try makeBoundary()

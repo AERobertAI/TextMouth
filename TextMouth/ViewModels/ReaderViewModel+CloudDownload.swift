@@ -902,19 +902,27 @@ extension ReaderViewModel {
     /// Mac by construction. Each file is looked at with one lstat(2) made
     /// with downloading switched off, so the check never waits on the
     /// network either.
+    ///
+    /// While sync is on, a file that is gone counts too when the book is a
+    /// placeholder by now: its package was deleted in Finder with the book
+    /// open (B173). Playing it downloads it, as opening it does.
     func chapterHasFileOnlyInCloud(_ chapterIndex: Int) -> Bool {
         guard checksChapterFiles else { return false }
         let isDataless = cloudServices.isDataless
         return chapterAudioSource(forChapterAt: chapterIndex).files.contains {
-            LocalBookFiles.availability(of: $0, isDataless: isDataless) == .inCloud
+            switch LocalBookFiles.availability(of: $0, isDataless: isDataless) {
+            case .onThisMac: false
+            case .inCloud: true
+            case .missing: StoreFetch.isMissingFiles(book.tmbDirectory)
+            }
         }
     }
 
     /// Whether each chapter's files are checked for being only in the cloud
-    /// before the player is handed them: in a cloud library, for a book
-    /// without a working copy.
+    /// before the player is handed them: in a cloud library and while sync
+    /// is on, for a book without a working copy.
     private var checksChapterFiles: Bool {
-        cloudSession.location?.isCloud == true && cloudSession.workingCopy == nil
+        cloudSession.workingCopy == nil && (cloudSession.location?.isCloud == true || cloudServices.states.syncIsOn)
     }
 
     /// Stops the reader at the current chapter, whose files could not be got

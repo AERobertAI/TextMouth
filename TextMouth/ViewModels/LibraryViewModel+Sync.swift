@@ -648,14 +648,8 @@ extension LibraryViewModel: SyncLibraryHost {
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
         updateBook(id: bookID) { row in
             if outcome.changedContent {
-                row.format = content.format
-                if checksumIsFree, !content.md5Hash.isEmpty { row.md5Hash = content.md5Hash }
-                if let words = content.totalWordCount { row.totalWordCount = words }
-                if let duration = content.audioDuration { row.audioDuration = duration }
+                row.takeFiles(of: content, checksumIsFree: checksumIsFree)
                 if let path { row.filePath = path }
-                // Read from the old file, it would make another edition a copy in Find Duplicate Books, which reads the
-                // new file's once the row has none.
-                row.epubISBN = nil
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
@@ -780,9 +774,6 @@ extension LibraryViewModel: SyncLibraryHost {
     /// Records the books `ids`, whose files are away, as In Cloud in the shared
     /// states, but never over a download under way, which owns its book's state.
     static func recordInCloud(_ ids: [UUID], in states: BookCloudStates = .shared) {
-        for id in ids {
-            if case .downloading? = states.state(of: id) { continue }
-            states.record(.inCloud, for: id)
-        }
+        states.record(.inCloud, for: ids.filter { states.state(of: $0)?.isDownloading != true })
     }
 }
