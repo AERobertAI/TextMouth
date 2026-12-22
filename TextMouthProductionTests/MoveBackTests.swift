@@ -162,19 +162,20 @@ final class MoveBackTests: XCTestCase {
             reader.book.format = format
             for unit in [SkipUnit.heading, .subheading, .page, .bookmark] {
                 let starts = marks.filter { unit != .subheading || $0.level > 1 }.map { "\($0.chapter):\($0.offset)" }
+                let first = starts.first ?? "", second = starts.dropFirst().first ?? ""
                 put(reader, at: "1:95")
-                for start in starts.reversed() + [starts[0]] {
+                for start in starts.reversed() + [first] {
                     XCTAssertTrue(press(unit, in: reader).hasPrefix("\(start) "), "\(format), \(unit) to \(start)")
                     speak(30, in: reader)
                 }
 
-                XCTAssertTrue(press(unit, forward: true, in: reader).hasPrefix("\(starts[1]) "), "\(format), next \(unit)")
+                XCTAssertTrue(press(unit, forward: true, in: reader).hasPrefix("\(second) "), "\(format), next \(unit)")
                 speak(30, in: reader)
-                XCTAssertTrue(press(unit, in: reader).hasPrefix("\(starts[0]) "), "\(format), \(unit) after next")
+                XCTAssertTrue(press(unit, in: reader).hasPrefix("\(first) "), "\(format), \(unit) after next")
 
-                put(reader, at: starts[1])
+                put(reader, at: second)
                 speak(30, soon: false, in: reader)
-                XCTAssertTrue(press(unit, in: reader).hasPrefix("\(starts[1]) "), "\(format), \(unit), a later press")
+                XCTAssertTrue(press(unit, in: reader).hasPrefix("\(second) "), "\(format), \(unit), a later press")
             }
         }
     }
