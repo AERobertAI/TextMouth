@@ -117,7 +117,7 @@ A reader's copy of its book.
 
 A book's pages (PG01 to PG04): where each page of the book begins, and the reader's moves by page.
 
-- Owner: DocumentContent.pages, a BookPages built once in DocumentContent.init from the chapters' pages (Chapter.pages, which MarkdownParser reads from content.md's page markers: [Page markers in content.md](text-caches.md)) and never assigned afterwards, so it cannot go stale.
+- Owner: DocumentContent.pages, a BookPages built once in DocumentContent.init from the chapters' pages (Chapter.pages, which MarkdownParser reads from content.md's page markers: [Page markers in content.md](page-markers.md)) and never assigned afterwards, so it cannot go stale.
   A text edit or a rebuild gives the reader new content, and with it new pages.
   BookPages holds the PageBreaks (a label, the chapter's index, and the UTF-16 offset of the page's first whole word), sorted by chapter, offset, and the order given, and total, the N of "Page 12 of N": the largest label that is a whole number, else the number of pages.
   DocumentContent moves a page that a marker puts after its chapter's last word to the first word of the next chapter that has words, since the reader never rests at a chapter's end; after the book's last word such a page stays, a page without words.

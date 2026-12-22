@@ -57,7 +57,7 @@ The three rebuild paths of MarkdownCacheService and BookContentAnalysisService u
    Keeping emphasis changes no word by itself, since Markdown's delimiters are never text (BrailleImportTests pins it), and the helper's pass for EBAE's signs ([The reading passes](braille-reading-passes.md)) keeps every word liblouis reads alone.
    What does change words, where liblouis misreads them, is the pass for UEB's emphasis terminators and, before the EBAE pass, the fixes for EBAE's numbers and words.
    [Words divided between two lines](braille-layout.md#words-divided-between-two-lines) are joined in the print.
-   No change to the reading raises the cache version: braille's page reader version does, below, and has each book read again once at the next launch (V07, in [Text caches](text-caches.md)).
+   No change to the reading raises the cache version: braille's page reader version does, below, and has each book read again once at the next launch (V07, in [The page reader's version](page-markers.md#the-page-readers-version)).
    Only a book with no page reader stamp, or one that notes a failure, is then compared with its file and keeps a copy of a text that differs (PG16); the saved places move with the text in every case.
    A book with no blocks or no print text throws FileImportError.noTextToRead.
 5. With includesPages, which only MarkdownCacheService asks for (it is false otherwise, so the direct parse reads the text alone), each braille page of a file that marks its pages is a page marker (BrailleBookReader+Pages.swift, PG12).
@@ -75,7 +75,7 @@ The three rebuild paths of MarkdownCacheService and BookContentAnalysisService u
    BrailleBookReader.places(ofCutsIn:pieces:) finds each page in the whole paragraph's print, from the start and then from the end, or else places it at the last place found before it, never after its first word.
    That happens, for example, when an indicator's passage goes on over the page and only the piece that holds the indicator reads it.
    Nothing is logged then.
-   A BRL has no pages, and its book is read again with the other braille books when braille gains its page reader (PageReaderVersions, in [Text caches](text-caches.md)).
+   A BRL has no pages, and its book is read again with the other braille books when braille gains its page reader (PageReaderVersions, in [The page reader's version](page-markers.md#the-page-readers-version)).
 
 ### The table
 <!-- id: table; keys: braille table setting, stored value, liblouis table, Braille Code pop-up, mac prefix, table choice; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->

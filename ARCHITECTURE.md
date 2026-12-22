@@ -30,6 +30,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Audio edits](docs/architecture/state/audio-edits.md)
 - [Picture descriptions](docs/architecture/state/picture-descriptions.md): the evidence, the model sentence, descriptions.json, and the marker.
 - [Text caches and content indexes](docs/architecture/state/text-caches.md)
+  - [Page markers and the page reader's version](docs/architecture/state/page-markers.md)
   - [Kept texts, re-reads, and edited text](docs/architecture/state/text-caches-rereads-edits.md)
 - [The data directory](docs/architecture/state/data-directory.md)
 - [Cloud state](docs/architecture/state/cloud-state.md)
