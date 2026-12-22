@@ -42,6 +42,8 @@ On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the ed
 <!-- id: user-log-recovery-sync; keys: interrupted move, index rebuild, later version, recording, typed text; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
 
 - PACKAGE_FOLLOWED names the book's folder when TextMouth found it after a move left the library pointing to its old location.
+- FOLDER_NAME_RESTORED names a folder that a stopped rename had left hidden, and that has its name again.
+  FOLDER_NAME_NOT_RESTORED names one that stays hidden, with the reason, such as another folder of that name.
 - AUTHORED_PACKAGE_LEFT gives the location and reason when TextMouth couldn't clear the files after a failed save of a recording or a book made from text.
 - LIBRARY_INDEX says when a rebuild matched folders using the last sync and counts the books if it also restored the Reading List from sync.
 - A SYNC_RUN line about a later TextMouth counts the entries this version kept without using, by file and kind.

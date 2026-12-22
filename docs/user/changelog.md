@@ -48,6 +48,8 @@ A device that still has one can also bring back an earlier place in a book.
 - If you answer Not Now when TextMouth offers your unsaved text, [New from Text…](adding-books.md#new-from-text) offers it again.
 - On the Mac, [After Importing a Book](adding-books.md#the-original-file-after-an-import) keeps the original when TextMouth couldn't read all of its sound, and the alert says why.
 - Books that you add together tell in one alert what their imports could not do.
+- A book you add from a file or folder that is locked in Finder isn't locked in your library, so TextMouth can change it and sync it.
+  Your own file stays locked.
 - Add from URL reads TTML and SSML files that a server sends as plain XML.
 - A picture alone in a table cell is kept and can be described.
 - [DAISY 3 books](reads-daisy-and-braille.md#daisy-books) read every word as the file has it, with list numbers and the producer's notes, and no longer read some pictures aloud as code.
@@ -216,6 +218,9 @@ A device that still has one can also bring back an earlier place in a book.
 - A book's folder that can't be read, or a version that an older TextMouth sent without the book's files, no longer deletes them from your devices.
 - Replace Existing reaches your other devices even when the new file has the old one's name, size and date, or a name that starts with `content.md.`.
 - Loading a book again just as its download ends no longer downloads it twice or fails offline.
+- A book whose file is locked in Finder now syncs.
+  Before, TextMouth passed it by and left two more copies of it behind at every launch, one of them in the sync folder.
+  They go when the book next syncs.
 - Compare Libraries says when it couldn't read some books of a copy.
 
 ## 0.6.10 (December 21, 2026)

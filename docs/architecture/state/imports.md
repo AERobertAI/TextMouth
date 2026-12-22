@@ -18,7 +18,7 @@ An import in progress.
   A feed still tells a video enclosure from audio for itself (FeedMediaKind, whose audioExtensions leave video's out).
   It identifies the source and builds the package under a hidden staging name (ImportStaging, .import- followed by a UUID and .tmb).
   The package is in this Mac's Import Staging folder while the data directory is on its volume, and beside the package's destination otherwise (ImportScratchSpace).
-  It then copies the content, reads the book as the reader will, writes bookInfo.json and reads it back, and only then publishes the package with one rename.
+  It then copies the content (nothing copied stays locked, though the listener's file does: `SavedFile.unlockAll(in:)`, B205), reads the book as the reader will, writes bookInfo.json and reads it back, and only then publishes the package with one rename.
   A TextMouth package is staged as every import is (REV13).
   ImportStaging.makeEmpty makes the staged package, then the .copying step copies the source package's items into it (copyContents(of:)), so the import overlay names the copy, and a package whose own folder is read-only imports, since the staged folder is TextMouth's own.
   A failure removes whatever was staged and throws an ImportFailure naming the file and the step, and the original file is never touched after a failure.

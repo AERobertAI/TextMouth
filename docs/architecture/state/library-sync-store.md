@@ -82,7 +82,8 @@ Before installing a change under the same name, both an update and a full fetch 
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
-- each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile;
+- each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile; the clone is unlocked, since that of a file locked in Finder could be neither renamed nor deleted (B205);
+- the locked copies that earlier versions left in `Staging/` and in the book's folder go at the book's next backup (`removeLockedCopies`): only a locked one, under such a copy's name, whose SHA-256 is that of a blob the package or the folder holds whole; any other stays;
 - a blob already in the folder isn't copied again, and nothing is written over a file (R4);
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
@@ -215,7 +216,8 @@ The engine reaches the folder only through the `SyncFolderAccess` protocol (`wit
 - a call not begun at its limit (`coordinationLimit`, 30 seconds) is cancelled as `.folderBusy`, never `.notDownloaded`, and its body never runs once the caller has given up; a body already running gets one more limit (`CoordinatedCall`);
 - `waitUntilHere`: it asks iCloud Drive for one file once, answers `.offline` at once when the network is gone, and gives up as `.notDownloaded` after a limit counting only time with no bytes arriving, so a long file that is arriving is never cancelled;
 - the upload rule (`uploadState`): a folder with no sync flags reports nothing; where flags exist a missing upload flag means not yet; a quota error is `.failed(.outOfSpace)`; any other error is still uploading, never offline;
-- `isDeleted`, which treats a folder in a trash or Recently Deleted as missing, and the sweep of `.partial-` files older than an hour.
+- `isDeleted`, which treats a folder in a trash or Recently Deleted as missing, and the sweep of `.partial-` files older than an hour, in the device's own folder at each exchange and in a book's folder at its backup (FU87).
+  It goes by the date of their attributes, since a copy has the content's date of the file it copies.
 
 The Mac's `PlainSyncFolderAccess` finds the folder from its bookmark (`DataDirectoryPreferences.makeBookmark`) and renews a stale one.
 The iPhone's `PhoneSyncFolderAccess` wraps it with the picked folder's bookmark and its security scope, opened around each `withFolder`, and turns the system's errors into `SyncProblem`s; `TextMouthAppDelegate` installs it through `SyncFolderAccessFactory`.

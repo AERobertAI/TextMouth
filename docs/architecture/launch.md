@@ -48,6 +48,7 @@ Otherwise every Library window shows Library Not Available, and the Try Again th
 <!-- id: loading-library-feeds; keys: index repair, orphan, adopt packages, dataless, recovery, library.json; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel.swift -->
 
 Loading reads library.json and every feed's own index, the feeds' rows onto the library's feed shelf (see [The reading list and feed items](state/library-index-reading-feeds.md)), and repairs the index against the disk (migrateOldBooksIfNeeded):
+- a library folder that a stop left hidden between the two steps of a respelling gets its name back (`TextMouthPaths.undoStoppedRespellings(in:)`, FU87): it is named `.textmouth-rename-` and its own name; where a folder of that name is there again, both stay;
 - every feed item's row waits on the shelf meanwhile;
 - books removed with Remove from Library Only stay out;
 - the books the checkpoint journal names take the newer reading positions their records hold (adoptNewerRecordedPositions);
