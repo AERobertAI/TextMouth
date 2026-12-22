@@ -166,8 +166,13 @@ enum PhoneRowWording {
 
     /// How long removed books can be recovered and what space they take, and
     /// then what the removal does elsewhere. A batch names its books first.
-    static func removalMessage(syncIsOn: Bool, retention: BookRetention = RecentlyDeletedBooks.retention) -> String {
-        SentenceWording.joined([RecentlyDeletedWording.warning(retention), removalReach(syncIsOn: syncIsOn)])
+    static func removalMessage(
+        syncIsOn: Bool, besideDownloads: Bool = false, retention: BookRetention = RecentlyDeletedBooks.retention
+    ) -> String {
+        SentenceWording.joined([
+            RecentlyDeletedWording.warning(retention),
+            removalReach(syncIsOn: syncIsOn, besideDownloads: besideDownloads),
+        ])
     }
 
     /// What removing books from this iPhone does elsewhere. With sync on, the
@@ -176,12 +181,12 @@ enum PhoneRowWording {
     /// libraries too, each as its own setting says. A question that still
     /// promised "Your Mac's library isn't touched" would let a listener
     /// delete their only copy believing that another is safe.
-    static func removalReach(syncIsOn: Bool) -> String {
+    static func removalReach(syncIsOn: Bool, besideDownloads: Bool = false) -> String {
         guard syncIsOn else {
             // Translators: Last sentence of the message of the iPhone's question before a book is removed, while sync is off: a copy of the book in a Mac's library stays.
             return InterfaceText.line("phoneRow.removalMessage.library", "Your Mac's library isn't touched.")
         }
-        return SentenceWording.joined(RemovalWording.syncSentences(syncIsOn: true))
+        return SentenceWording.joined(RemovalWording.syncSentences(syncIsOn: true, besideDownloads: besideDownloads))
     }
 
     /// The removal question's title, the Mac's "Remove Book?".

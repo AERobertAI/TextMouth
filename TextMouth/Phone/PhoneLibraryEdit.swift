@@ -228,7 +228,7 @@ struct PhoneLibraryRemoval: Equatable {
         var parts: [String] = []
         if !own.isEmpty {
             parts.append(RemovalWording(.deletePermanently, books: own).removalSentence)
-            parts.append(PhoneRowWording.removalMessage(syncIsOn: syncIsOn))
+            parts.append(PhoneRowWording.removalMessage(syncIsOn: syncIsOn, besideDownloads: !downloads.isEmpty))
         }
         if !downloads.isEmpty {
             parts.append(FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationMessage)
