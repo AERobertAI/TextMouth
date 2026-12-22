@@ -220,7 +220,7 @@ The manifest TextMouth writes for a book that had none (pauseBetweenTracksMs 0) 
 ReaderViewModel.headingAnnouncement(arrivingAt:in:): what a heading jump says, every heading at the place it reaches, the outermost first.
 
 ## PackageFileEditing
-<!-- id: packagefileediting; keys: external editor, file watcher, NSWorkspace, iOS stub; src: TextMouth/Platform/iOS/Services/PackageFileEditing+iOS.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift -->
+<!-- id: packagefileediting; keys: external editor, file watcher, NSWorkspace; src: TextMouth/Platform/macOS/Services/PackageFileEditing.swift -->
 
 PackageFileEditing (Platform/macOS/Services/PackageFileEditing.swift) holds what Edit Text and Edit Manifest share:
 - the first-use explanation, worded for each kind;

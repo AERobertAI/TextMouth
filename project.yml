@@ -1050,6 +1050,10 @@ targets:
           - "Feeds/**"
           - "Search/**"
           - "Export/**"
+      # TextMouth's own rules for cleaning up a transcript (FR96), which Edit Rules… opens until
+      # the listener has a copy: the one file of TextMouth/Resources, left out above, that the
+      # iPhone app reads too.
+      - path: TextMouth/Resources/transcript-cleanup.json
       # liblouis's braille tables are no resource here either: the "Pack braille tables"
       # phase (PackBrailleTables) packs every table TextMouth ships into the app's
       # BrailleTables.pack, and the braille translation reads the ones it needs from the
@@ -1796,6 +1800,7 @@ targets:
       - TextMouthProductionTests/PhoneBookSearchTests.swift
       - TextMouthProductionTests/PhoneBookmarksModelTests.swift
       - TextMouthProductionTests/PhoneBrailleSettingsTests.swift
+      - TextMouthProductionTests/PhoneCleanupRulesEditingTests.swift
       - TextMouthProductionTests/PhoneEscapePolicyTests.swift
       - TextMouthProductionTests/PhoneExportFolderTests.swift
       - TextMouthProductionTests/PhoneExportMemoryCheckTests.swift
