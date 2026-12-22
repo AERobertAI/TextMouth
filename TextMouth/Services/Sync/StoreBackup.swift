@@ -675,8 +675,11 @@ struct StoreBackup: Sendable {
     /// Hands the version `result`, just recorded, on to the package at `new`, which Replace Existing has put in the place
     /// of the one it was copied from (`StoreFetch.handOnNewerPointer`). A package that only moved needs nothing: it holds
     /// that version's files, and its pointer has their times, where a replacement's has none.
+    /// One whose files aren't here has no times either, and none of them was replaced: noted as deleted, they would go from
+    /// the other devices too. So every file of a replacement is here, as `StoreFetch.carryPointer` leaves it, and there is one.
     func handOn(_ result: StoreBackupResult, bookID: UUID, to new: URL) throws {
-        guard StoreFetch.storedPointer(in: new)?.files.allSatisfy({ $0.modified == 0 }) == true else { return }
+        guard let carried = StoreFetch.storedPointer(in: new)?.files, !carried.isEmpty,
+              carried.allSatisfy({ $0.onThisDevice && $0.modified == 0 }) else { return }
         try StoreFetch.handOn(StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: result.manifestName,
             uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) }

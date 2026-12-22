@@ -909,6 +909,43 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
     }
 
+    /// A version that was recorded while its book got another package is handed on to a replacement alone. A book whose
+    /// files are in the cloud, and one that is only a placeholder, have no times in their pointers either: with that
+    /// version, all their files would count as deleted here, and go from the other devices too (B173).
+    func testARecordedVersionIsHandedOnOnlyToAReplacement() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-handed-on")
+        let (backup, _) = makeBackup(sandbox)
+        func folder(_ name: String) -> URL { sandbox.appendingPathComponent(name, isDirectory: true) }
+        let old = try makePackage(in: folder("Old")), first = try backUp(old, with: backup)
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: old))
+        let replacement = try makePackage(in: folder("New"), content: "Chapter five.")
+        try handOn(pointer, to: replacement)
+        try Data("Chapter one, edited.".utf8).write(to: old.appendingPathComponent("book.epub"))
+        let newer = try backUp(old, with: backup)
+        XCTAssertNotEqual(newer.manifestName, first.manifestName)
+
+        for (name, files) in [("In the cloud", pointer.files), ("A placeholder", [])] {
+            let package = folder(name)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            pointer.files = files.map { file in
+                var away = file
+                (away.onThisDevice, away.modified) = (false, 0)
+                return away
+            }
+            try StoreFetch.write(pointer, in: package)
+            try backup.handOn(newer, bookID: bookID, to: package)
+            XCTAssertEqual(StoreFetch.storedPointer(in: package), pointer, name)
+        }
+        // A package that only moved names the version it holds, and its files' times.
+        let moved = StoreFetch.storedPointer(in: old)
+        try backup.handOn(first, bookID: bookID, to: old)
+        XCTAssertEqual(StoreFetch.storedPointer(in: old), moved)
+
+        try backup.handOn(newer, bookID: bookID, to: replacement)
+        XCTAssertEqual(StoreFetch.storedPointer(in: replacement)?.manifest, newer.manifestName)
+        XCTAssertEqual(look(at: replacement, after: newer, with: backup), .changed, "its own files still have to go up")
+    }
+
     /// A bookInfo.json change alone makes no new manifest.
     func testARecordChangeAloneNeedsNoNewManifest() throws {
         let files = [
