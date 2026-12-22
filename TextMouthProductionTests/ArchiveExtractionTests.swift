@@ -207,10 +207,8 @@ final class ArchiveExtractionTests: XCTestCase {
         try setRecordedEntryCount(1, in: archive)
         XCTAssertEqual(try Archive(url: archive, accessMode: .read).map(\.path), ["one.txt"])
         XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) {
-            XCTAssertEqual(
-                $0.localizedDescription,
-                FileImportError.damagedFile(file: "two.txt", reason: ArchiveListing.leftOutReason).localizedDescription
-            )
+            // The scan for a password finds it before the archive is opened, and names no file: the count is what is wrong.
+            XCTAssertEqual($0.localizedDescription, FileImportError.unreadableArchive.localizedDescription)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         try setRecordedEntryCount(3, in: archive)
