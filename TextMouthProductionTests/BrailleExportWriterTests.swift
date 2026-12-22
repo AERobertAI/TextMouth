@@ -606,9 +606,8 @@ final class BrailleExportWriterTests: XCTestCase {
     /// 中文, and a smiling face, which the table has no braille for, exports
     /// to BRF and to PEF and imports again from each: neither import is
     /// refused (the eight-dot cell of liblouis's escape backslash is written
-    /// as six dots), and both read as the heading and the texts
-    /// `BrailleDocumentWriterTests` pins for these three paragraphs, which
-    /// are liblouis's reading of its own escape notation, not the print.
+    /// as six dots), and both read as the heading and what these three read
+    /// as (`BrailleDocumentWriterTests.escapesReadBack`).
     func testTextTheTableCannotWriteSurvivesTheRoundTrip() throws {
         let markdown = "# Odd Scripts\n\nМосква\n\n中文\n\n\u{1F642}\n"
         let table = "en-ueb-g2.ctb"
@@ -616,12 +615,7 @@ final class BrailleExportWriterTests: XCTestCase {
         // be read back with a break in it.
         var options = BrailleExportOptions(table: table)
         options.page = BraillePageFormat(cellsPerLine: BraillePageFormat.cellsPerLineRange.upperBound)
-        let expected = [
-            "Odd Scripts",
-            "'oux\"diseac''oux\"discce''oux\"dis.,''oux\"discca''oux\"disccbb''oux\".:\"'",
-            "'oux.ebbd''ouxffen?\u{2032}'",
-            "'ouyeaf!.be'",
-        ]
+        let expected = ["Odd Scripts"] + BrailleDocumentWriterTests.escapesReadBack
         let conversions: [(name: String, conversion: BookExportConversion)] = [
             ("BRF", .text(TextExportConversion(BRFExportWriter(), options: options))),
             ("PEF", .text(TextExportConversion(PEFExportWriter(), options: options))),

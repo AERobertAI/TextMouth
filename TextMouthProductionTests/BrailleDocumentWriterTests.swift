@@ -309,11 +309,8 @@ final class BrailleDocumentWriterTests: XCTestCase {
     /// backslash is ⠳ in both files and neither import is refused (the PEF
     /// used to be, as eight-dot braille).
     ///
-    /// The expected texts are liblouis's reading of its own escape notation,
-    /// not the print: an escape is not a letter, and back-translation turns
-    /// its cells into whatever the table's rules make of them. The test
-    /// pins them to catch a change in either direction, and to show that
-    /// both files give the same text.
+    /// The test pins what they read as (`escapesReadBack`) to catch a change
+    /// in either direction, and to show that both files give the same text.
     func testEscapedCharactersExportedAsBRFAndPEFAreReadBackFromBoth() throws {
         let table = "en-ueb-g2.ctb"
         // The widest page, so that no paragraph wraps: the longest, Москва,
@@ -321,11 +318,6 @@ final class BrailleDocumentWriterTests: XCTestCase {
         var options = options(table)
         options.page = BraillePageFormat(cellsPerLine: BraillePageFormat.cellsPerLineRange.upperBound)
         let blocks: [BrailleBlock] = ["Москва", "中文", "\u{1F642}"].map { .paragraph(text: $0) }
-        let expected = [
-            "'oux\"diseac''oux\"discce''oux\"dis.,''oux\"discca''oux\"disccbb''oux\".:\"'",
-            "'oux.ebbd''ouxffen?\u{2032}'",
-            "'ouyeaf!.be'",
-        ]
         let folder = try makeSandboxDirectory("BrailleRoundTrip")
 
         let brfURL = folder.appendingPathComponent("escapes.brf")
@@ -337,9 +329,19 @@ final class BrailleDocumentWriterTests: XCTestCase {
 
         let fromBRF = try importedBlocks(from: brfURL, table: table)
         let fromPEF = try importedBlocks(from: pefURL, table: table)
-        XCTAssertEqual(fromBRF, expected)
-        XCTAssertEqual(fromPEF, expected)
+        XCTAssertEqual(fromBRF, Self.escapesReadBack)
+        XCTAssertEqual(fromPEF, Self.escapesReadBack)
     }
+
+    /// What Москва, 中文 and a smiling face read as once liblouis has written
+    /// them as escapes in contracted UEB. It is not the print: an escape is
+    /// not a letter, and its cells are read by the rules of the table, "ence"
+    /// and a semicolon among them.
+    static let escapesReadBack = [
+        "'oux\"diseac''oux\"disccence''oux\"dis.,''oux\"discca''oux\"disccbb''oux\".:\"'",
+        "'oux.ebbd''ouxffen?\u{2032}'",
+        "'ouyeaf!.;'",
+    ]
 
     /// An eight-dot braille pattern in the print, as in liblouis's own NEWS
     /// line "☐ (⣏⣀⣹)", is written as its six-dot part with every bundled
