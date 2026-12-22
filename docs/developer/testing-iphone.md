@@ -200,7 +200,7 @@ Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 35) within what the step le
 A run with interface tests splits the iPhone's work as finely as a phone-only run (`plan_shards.asks_interface_tests`).
 With five iPhone jobs or more the Mac still takes every shard it asked for, since one machine can't run its whole suite in 80 minutes (train 1220-0559).
 The planner uses measured times from `ios-class-times.json` and estimates new classes until measured.
-It can split interface work across eleven jobs (`MAX_SHARDS_INTERFACE`).
+It can split interface work across eleven jobs (`MAX_SHARDS_INTERFACE`), and a request may ask for as many itself (`ios_shards`).
 The jobs past the 5 macOS jobs a free account runs at once queue for a free slot and end last (TL70); that is accepted, since the step's limit cannot rise without a push of main (the workflow guard) and a job cut off at its limit costs a whole train.
 `ScreenOrderUITests`, recorded at 194 seconds, takes 466 to 727.
 The second run's start-up costs 2 to 2.7 minutes.
