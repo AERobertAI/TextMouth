@@ -486,7 +486,7 @@ struct SyncCenterEnvironment {
     /// first (B173), unless a sync is going, which sees to it: the question doesn't wait for one. 0 while sync is off.
     func countBooksOnlyInTheSyncFolder() async -> Int {
         guard status.isOn, let host else { return 0 }
-        if !isRunning { await returnLostPackages() }
+        if !isRunning, let engine = await readyEngine() { await returnLostPackages(with: engine, to: host) }
         let packages = host.library.libraryBooks.filter { !$0.tmbDirectoryName.isEmpty }.map(\.tmbDirectory)
         return await OffMainWork.run { StoreFetch.countMissingFiles(in: packages) }
     }

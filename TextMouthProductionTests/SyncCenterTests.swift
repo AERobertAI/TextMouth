@@ -784,6 +784,26 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.host.appliedCount, merges)
     }
 
+    /// Stop Syncing's question comes at once, though a sync has been asked for and is about to begin, which could take
+    /// minutes. Here that sync still waits to hear whether the folder's bookmark is stale.
+    func testStopSyncingsCountWaitsForNoSync() async throws {
+        let gate = makeGate()
+        let world = try makeWorld(renewedBookmark: { _ in
+            // Once open, the gate stays open.
+            if gate.wait(timeout: .now() + 10) == .success { gate.signal() }
+            return nil
+        })
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+
+        _ = await world.center.countBooksOnlyInTheSyncFolder()
+
+        XCTAssertEqual(world.host.appliedCount, 0, "the count waited for the sync")
+        XCTAssertEqual(world.host.lostPackageLooks.map(\.deletedInFinder), [true])
+        gate.signal()
+        await world.center.waitUntilIdle()
+    }
+
     /// Another device's engine and the sync folder it writes to.
     private func anotherDevice(in world: World) throws -> (engine: SyncEngine, folder: SyncFolder) {
         let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
