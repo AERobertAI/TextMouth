@@ -20,6 +20,8 @@ import XCTest
     var freeForLooks: Int?
     /// Each update the sync reported, in order.
     var updates: [StoreUpdateOutcome] = []
+    /// How many books had files away each time the sync had the library look, in order.
+    var booksAway: [Int] = []
 
     init(libraryDirectory: URL) {
         self.libraryDirectory = libraryDirectory
@@ -36,7 +38,9 @@ import XCTest
         return application.appliedKeys
     }
 
-    func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) {}
+    func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) {
+        booksAway.append(library.books.filter { StoreFetch.isMissingFiles(syncPackage(of: $0).url) }.count)
+    }
 
     func syncPackage(of book: Book) -> BookPackage {
         BookPackage(
@@ -179,7 +183,9 @@ final class SyncChangedContentTests: XCTestCase {
 
     /// The Mac imports a book and sets sync up; the iPhone joins, gets the book as a placeholder, and
     /// fetches it. Both then hold it whole, and nothing waits.
-    private func makeWorld(source: String = Name.book) async throws -> World {
+    private func makeWorld(
+        source: String = Name.book, content: Data = Data("The book, as it was first imported.".utf8)
+    ) async throws -> World {
         let sandbox = try makeSandboxDirectory("sync-content")
         let drive = sandbox.appendingPathComponent("iCloud Drive", isDirectory: true)
         try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
@@ -190,7 +196,7 @@ final class SyncChangedContentTests: XCTestCase {
         let bookID = UUID()
         let macPackage = mac.host.libraryDirectory.appendingPathComponent("A Book.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: macPackage, withIntermediateDirectories: true)
-        try write("The book, as it was first imported.", as: source, in: macPackage)
+        try content.write(to: macPackage.appendingPathComponent(source))
         try write("{\"title\":\"A Book\"}", as: Name.record, in: macPackage)
         try write("The Mac's reading of the book.", as: Name.text, in: macPackage)
         try write("{\"pictures\":1}", as: Name.descriptions, in: macPackage)
@@ -466,6 +472,55 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described)
         XCTAssertNil(text(of: Name.transcript, in: world.phonePackage))
+    }
+
+    /// A power cut on the iPhone leaves the book's file empty (B174). It never goes up, where it took the place of the
+    /// good one on every device, and the library looks again in the same sync: the book says In Cloud, or downloads
+    /// again where the iPhone keeps it.
+    func testAFileAPowerCutEmptiedStaysOffTheOtherDevices() async throws {
+        let world = try await makeWorld(content: PowerCut.whole)
+        try PowerCut.emptied.strike(world.phonePackage.appendingPathComponent(Name.book))
+        world.phone.host.booksAway = []
+        world.phone.center.moment(.active)
+        await world.phone.center.waitUntilIdle()
+        await world.phone.center.waitUntilBackupEnds()
+        XCTAssertEqual(world.phone.host.booksAway, [0, 1], "after the apply, and again once the backup found the file")
+        await sync(world.phone)
+        await sync(world.mac)
+        XCTAssertEqual(manifests(world).count, 1, "nothing went up")
+        XCTAssertEqual(try Data(contentsOf: world.macPackage.appendingPathComponent(Name.book)), PowerCut.whole)
+    }
+
+    /// One cut short is whole again after a sync, and nothing goes up. While the book is open, or was opened as the
+    /// good copy came, it waits.
+    func testAFileAPowerCutCutShortIsPutBackByTheSync() async throws {
+        let world = try await makeWorld(content: PowerCut.whole), file = world.phonePackage.appendingPathComponent(Name.book)
+        try PowerCut.cutShort.strike(file)
+        // The backup's scan finds the book free, and its next look doesn't.
+        world.phone.host.freeForLooks = 1
+        await sync(world.phone)
+        XCTAssertEqual(try Data(contentsOf: file), PowerCut.cutShort.left, "untouched while the book is open")
+        XCTAssertEqual(manifests(world).count, 1)
+        world.phone.host.freeForLooks = nil
+        await sync(world.phone)
+        XCTAssertEqual(try Data(contentsOf: file), PowerCut.whole)
+        await sync(world.mac)
+        XCTAssertEqual(manifests(world).count, 1, "nothing went up")
+        XCTAssertTrue(world.mac.host.updates.isEmpty)
+    }
+
+    /// A shorter edition put in the package with its own, older date looks like what a power cut leaves, until it is
+    /// compared with the good copy. It reaches the other device as any change does.
+    func testAnOlderEditionStillReachesTheOtherDevice() async throws {
+        let world = try await makeWorld(content: PowerCut.whole), edition = "The first edition, which was shorter."
+        try write(edition, as: Name.book, in: world.phonePackage)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: world.phonePackage.appendingPathComponent(Name.book).path
+        )
+        await sync(world.phone)
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), edition)
+        XCTAssertEqual(manifests(world).count, 2)
     }
 
     /// Both devices changed the book before either synced: each change stands on both, the store holds
