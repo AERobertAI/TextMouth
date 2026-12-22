@@ -156,9 +156,10 @@ final class DAISYPageTests: XCTestCase {
         XCTAssertFalse(without.contains("<!-- page:"))
 
         // With pages: the same paragraphs, less the two page numbers, plus
-        // the two markers; each marker stands where its number was.
-        let paragraphsWithout = without.components(separatedBy: "\n\n")
-        let paragraphsWith = withPages.components(separatedBy: "\n\n")
+        // the two markers; each marker stands where its number was. The marks
+        // among the words are escaped only with pages (B201).
+        let paragraphsWithout = without.replacingOccurrences(of: "\\", with: "").components(separatedBy: "\n\n")
+        let paragraphsWith = withPages.replacingOccurrences(of: "\\", with: "").components(separatedBy: "\n\n")
         let markers = paragraphsWith.filter { $0.hasPrefix("<!-- page:") }
         XCTAssertEqual(markers, ["<!-- page: 1 -->", "<!-- page: 2 -->"])
         let numbers = paragraphsWithout.enumerated().filter { $0.element == "1" || $0.element == "2" }

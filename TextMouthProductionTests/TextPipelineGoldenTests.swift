@@ -53,7 +53,7 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// quotation marks around two italic phrases stand outside the marks:
     /// the reading text did not change).
     /// With B201 fire-safety-d202-audio.zip was recorded again with its line
-    /// breaks.
+    /// breaks, and the WIPO treaty with the numbers its sentences begin with.
     private static let recordedCaches: [String: String] = [
         "alice.docx": "1a06c9f538a8d627",
         "alice.epub": "7693c954870e8e27",
@@ -73,7 +73,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "synthetic-256k.md": "c16d170995d4e3ea",
         "synthetic-256k.txt": "806aeb6f5aae9ae1",
         "test_book.docx": "8e775b2745f139cb",
-        "wipo-treaty-d202-text-only.zip": "ed5780d1c2b47e85",
+        "wipo-treaty-d202-text-only.zip": "4e7e9fa5d219e012",
     ]
 
     /// What each golden book opens to (`TextPipelineFixtures.digest(of:index:)`
@@ -100,7 +100,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "synthetic-256k.md": "aebbd93e18ff88df",
         "synthetic-256k.txt": "9279d920ee2030b6",
         "test_book.docx": "073d8be3776366b6",
-        "wipo-treaty-d202-text-only.zip": "274542e5146da72a",
+        "wipo-treaty-d202-text-only.zip": "c466bbacbbc6eeab",
     ]
 
     /// content.md as the import wrote it before pages, for the golden books

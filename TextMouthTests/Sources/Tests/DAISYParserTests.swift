@@ -280,7 +280,7 @@ test("DAISY 2.02 fragment extraction avoids whole-file duplicate wrapper text") 
     try assertEqual(wholeFileMarkdown.components(separatedBy: "Opening Title").count - 1, 2,
                     "Whole-file extraction should include duplicated wrapper text")
     try assertTrue(fragmentMarkdown.contains("Opening Title"), "Fragment extraction should keep the heading text")
-    try assertTrue(fragmentMarkdown.contains("First real sentence."), "Fragment extraction should keep the body text")
+    try assertTrue(fragmentMarkdown.contains("First real sentence\\."), "Fragment extraction should keep the body text")
     try assertEqual(fragmentMarkdown.components(separatedBy: "Opening Title").count - 1, 1,
                     "Fragment extraction should not repeat the title wrapper text")
 }
@@ -315,7 +315,7 @@ test("DAISY 2.02 Markdown extraction follows SMIL text fragments") {
 
     let markdown = try parseDAISY202ToMarkdown(url: daisyURL)
     try assertTrue(markdown.contains("Opening Title"), "Referenced title fragment should be present")
-    try assertTrue(markdown.contains("First real sentence."), "Referenced body fragment should be present")
+    try assertTrue(markdown.contains("First real sentence\\."), "Referenced body fragment should be present")
     try assertTrue(!markdown.contains("This unreferenced paragraph"),
                    "Unreferenced file-level text should not be included")
     try assertTrue(!markdown.contains("Opening Title Opening Title"),

@@ -1087,7 +1087,9 @@ package enum DAISYParser {
         includesPages: Bool
     ) throws -> String {
         if daisy202InlineFragmentTags.contains(element.tagName().lowercased()) {
-            return inlineWords(of: element, ledger: ledger)
+            let words = inlineWords(of: element, ledger: ledger)
+            // As Markdown literals, or "1. a person who is blind" would lose its number (B201).
+            return includesPages ? MarkdownLiteral.escaped(words) : words
         }
 
         // Block fragments keep the converter's structure: headings,

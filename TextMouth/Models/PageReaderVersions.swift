@@ -102,8 +102,8 @@ enum PageReaderVersions {
             // Pictures and links are read by their words alone (B194), a
             // caption is a paragraph of its own, and a picture alone in a
             // table cell stays in the text (B171). Every stamped
-            // DAISY book is read again once more; of a DAISY 2.02 book only
-            // such a picture and the line breaks change.
+            // DAISY book is read again once more; a DAISY 2.02 book gains such
+            // a picture, its line breaks, and a sentence's own number.
             return "1.0.2"
         case .docx:
             // The DOCX reader follows the policy every document reader of
