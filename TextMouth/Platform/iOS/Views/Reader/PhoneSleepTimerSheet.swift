@@ -37,7 +37,7 @@ struct PhoneSleepTimerSheet: View {
         self.farewell = farewell
         _isActive = State(initialValue: reader.sleepTimerService.isActive)
         let minutes = PhoneSleepTimerModel.openingCustomMinutes(lastUsed: reader.sleepTimerService.lastUsedDuration)
-        _customText = State(initialValue: String(minutes))
+        _customText = State(initialValue: PhoneSleepTimerModel.customMinutesText(minutes))
         openingFocus = PhoneSleepTimerModel.openingFocus(lastUsed: reader.sleepTimerService.lastUsedDuration)
     }
 
@@ -125,7 +125,7 @@ struct PhoneSleepTimerSheet: View {
                 .accessibilityHint(PhoneSleepTimerModel.customMinutesHint)
             Stepper(
                 SleepTimerView.adjustMinutesLabel,
-                value: Binding(get: { customMinutes }, set: { customText = String($0) }),
+                value: Binding(get: { customMinutes }, set: { customText = PhoneSleepTimerModel.customMinutesText($0) }),
                 in: PhoneSleepTimerModel.customMinutesRange,
                 step: SleepTimerView.customMinutesStep
             )
