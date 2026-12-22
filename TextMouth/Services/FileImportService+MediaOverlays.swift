@@ -71,6 +71,10 @@ extension FileImportService {
         } catch {
             let failure = ImportFailure(fileName: run.fileName, step: run.step, underlying: error)
             DiagnosticLog.event(.import, "EPUB_NARRATION_UNUSED: \(title): \(failure.logReason)")
+            // The text's package holds the EPUB whole, its audio included, so
+            // what the conversion of that audio lost is not lost to the book.
+            run.lacksSound = false
+            run.audioNotice = nil
             return .text(notice: SentenceWording.joined([
                 NarrationImportWording.notUsed(bookTitle: title), failure.reason,
             ]))
