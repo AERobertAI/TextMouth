@@ -70,7 +70,7 @@ The diagnostic logs.
     - KEEP_ON_MAC, for keeping and stopping and for a Kept Books.json or Keep Reading List Books.json that can't be read or saved,
     - and KEPT_BOOK_DOWNLOAD_STARTED, KEPT_BOOK_DOWNLOAD_FAILED, and KEPT_BOOK_DOWNLOAD_FINISHED, for the downloads a keep or a refresh starts,
     - and DOWNLOAD_SKIPPED_NO_ROOM, once for each book a download plan left out for want of free space (the origin and the title; logged again only after the book next starts), the only record of a book the listener kept themselves, since VoiceOver hears of the reading list's alone.
-  - The reader: READER_DOWNLOAD_STARTED, READER_DOWNLOAD_FINISHED, READER_DOWNLOAD_FAILED, READER_DOWNLOAD_CANCELLED, READER_READ_REFUSED, WORKING_COPY_MADE, WORKING_COPY_SKIPPED, WORKING_COPY_REMOVED, WORKING_COPY_LEFT, and WORKING_COPIES_SWEPT.
+  - The reader: READER_DOWNLOAD_STARTED, READER_DOWNLOAD_FINISHED, READER_DOWNLOAD_FAILED, READER_DOWNLOAD_CANCELLED, READER_READ_REFUSED, READER_SAVED_TEXT, READER_SAVED_TEXT_REFUSED, WORKING_COPY_MADE, WORKING_COPY_SKIPPED, WORKING_COPY_REMOVED, WORKING_COPY_LEFT, and WORKING_COPIES_SWEPT.
   - Maintenance: MAINTENANCE_SKIPPED_IN_CLOUD, one line for each pass that left books in the cloud.
   - Package records: BOOK_RECORD_IN_CLOUD, once for each book whose saves go to library.json alone while its record is only in the cloud.
   - The data directory: DATA_DIRECTORY_FOUND, DATA_DIRECTORY_AVAILABLE, DATA_DIRECTORY_UNAVAILABLE, DATA_DIRECTORY_UNMOUNTED, DATA_DIRECTORY_LOST, DATA_DIRECTORY_MOVE, DATA_DIRECTORY_SWITCH, LIBRARY_IDENTITY, and LIBRARY_SESSION.
