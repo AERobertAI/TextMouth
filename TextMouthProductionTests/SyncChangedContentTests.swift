@@ -177,6 +177,25 @@ final class SyncChangedContentTests: XCTestCase {
         return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".manifest.json") }
     }
 
+    /// The sync folder at `folder`, as the store reads and writes it.
+    private func storeFolder(_ folder: URL) throws -> SyncFolder {
+        SyncFolder(root: folder, access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(DataDirectoryPreferences.makeBookmark(of: folder))))
+    }
+
+    /// Downloads the book `id`, which `device` has as a placeholder, from the sync folder, and returns its package.
+    /// The host hears of it as it does of the sync's own downloads, which end in `SyncCenter.fetchBook`.
+    private func download(_ id: UUID, on device: Device, from folder: URL) async throws -> URL {
+        let row = try XCTUnwrap(device.host.library.books.first { $0.id == id }, "the book reached the other device")
+        let package = device.host.syncPackage(of: row).url
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
+        let fetch = StoreFetch(
+            folder: try storeFolder(folder), storeID: try XCTUnwrap(device.center.storeID),
+            staging: device.dataDirectory.appendingPathComponent("FetchStaging", isDirectory: true)
+        )
+        device.host.syncDidFetch(bookID: id, contentPath: try await fetch.fetch(package: package))
+        return package
+    }
+
     /// The Mac imports a book and sets sync up; the iPhone joins, gets the book as a placeholder, and
     /// fetches it. Both then hold it whole, and nothing waits.
     private func makeWorld(source: String = Name.book) async throws -> World {
@@ -209,18 +228,7 @@ final class SyncChangedContentTests: XCTestCase {
         await phone.center.waitUntilIdle()
         await sync(phone)
 
-        // The iPhone has the book as a placeholder, and fetches it.
-        let row = try XCTUnwrap(phone.host.library.books.first { $0.id == bookID }, "the book reached the iPhone")
-        let phonePackage = phone.host.syncPackage(of: row).url
-        XCTAssertTrue(StoreFetch.isMissingFiles(phonePackage))
-        let storeID = try XCTUnwrap(phone.center.storeID)
-        let bookmark = try XCTUnwrap(DataDirectoryPreferences.makeBookmark(of: folder))
-        let fetch = StoreFetch(
-            folder: SyncFolder(root: folder, access: PlainSyncFolderAccess(bookmark: bookmark)), storeID: storeID,
-            staging: sandbox.appendingPathComponent("FetchStaging", isDirectory: true)
-        )
-        // The host hears of it as it does of the sync's own downloads, which end in `SyncCenter.fetchBook`.
-        phone.host.syncDidFetch(bookID: bookID, contentPath: try await fetch.fetch(package: phonePackage))
+        let phonePackage = try await download(bookID, on: phone, from: folder)
         XCTAssertEqual(text(of: Name.descriptions, in: phonePackage), "{\"pictures\":1}")
         // The iPhone reads its own text from the book, as each device does.
         try write("The iPhone's own, longer reading of the same book.", as: Name.text, in: phonePackage)
@@ -567,6 +575,47 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), "A new description.")
         XCTAssertEqual(text(of: name, in: world.macPackage), revised)
         XCTAssertEqual(manifests(world).count, 3)
+    }
+
+    /// An older TextMouth copied a book whose own file is named like a text cache, and was stopped before it recorded
+    /// the copy: the pointer doesn't say that the file is the book's, and no device knows the book's content. This
+    /// TextMouth checks the file against that copy, and then records the book. Without the check the backup would
+    /// pass the book by at every sync, and no other device would ever get it (B141).
+    func testACopyAnOlderTextMouthNeverRecordedIsCheckedAndGoesUp() async throws {
+        let world = try await makeWorld()
+        let host = world.mac.host
+        let name = "content.md.notes.txt"
+        let notes = "What was said at the meeting."
+        var book = Book(title: "Notes", author: "Test Fixture", format: .txt, filePath: "", md5Hash: "sync-content-notes", tmbDirectoryName: "Notes.tmb")
+        let package = host.syncPackage(of: book).url
+        book.filePath = package.appendingPathComponent(name).path
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try write(notes, as: name, in: package)
+
+        // The older TextMouth's copy: neither its manifest nor its pointer marks the file.
+        let folder = try storeFolder(world.folder)
+        let backup = StoreBackup(
+            folder: folder, storeID: try XCTUnwrap(world.mac.center.storeID),
+            staging: world.mac.dataDirectory.appendingPathComponent("OlderStaging", isDirectory: true)
+        )
+        var manifest = try backup.back(up: package, bookID: book.id, source: name).manifest
+        for index in manifest.files.indices { manifest.files[index].cacheNamedSource = nil }
+        let bytes = try SyncFormats.encode(manifest)
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        pointer.manifest = StoreBackup.manifestName(for: bytes)
+        for index in pointer.files.indices { pointer.files[index].cacheNamedSource = nil }
+        try bytes.write(to: folder.bookFolder(book.id).appendingPathComponent(pointer.manifest))
+        try StoreFetch.write(pointer, in: package)
+        XCTAssertTrue(pointer.needsSourceCheck(in: package, source: name), "nothing says that the file is the book's")
+
+        host.library.books.append(book)
+        // One backup checks the copy, the next records it, and the run after that sends the record.
+        for _ in 0..<2 { await sync(world.mac) }
+        await sync(world.phone)
+        let there = try await download(book.id, on: world.phone, from: world.folder)
+        XCTAssertEqual(text(of: name, in: there), notes)
+        XCTAssertEqual(text(of: name, in: package), notes)
+        XCTAssertEqual(world.phone.host.library.books.first { $0.id == book.id }?.bookFileURL.lastPathComponent, name)
     }
 
     /// The iPhone's library is restored from a backup made before the Mac changed the book, onto another install:
