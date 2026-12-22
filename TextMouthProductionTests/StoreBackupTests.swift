@@ -366,6 +366,16 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(try backup.back(up: package, bookID: bookID).manifest.files.map(\.path), ["book.epub", "bookInfo.json"])
     }
 
+    /// The audio an edit was still writing beside a track when the app stopped is left out: it is as large as the book,
+    /// and every device would have downloaded it.
+    func testTheHalfWrittenAudioOfAStoppedEditIsLeftOut() {
+        let name = "\(UUID().uuidString).editing.m4a"
+        XCTAssertTrue(StoreBackup.isLeftOut("audio/." + name))
+        XCTAssertTrue(StoreBackup.isLeftOut("." + name))
+        XCTAssertFalse(StoreBackup.isLeftOut(name), "a book's own file can be named by a UUID")
+        XCTAssertFalse(StoreBackup.isLeftOut(".cover.jpg"))
+    }
+
     /// The plain copy of a password removal is left out wherever it sits, so a sync during the removal never copies it.
     func testThePlainCopyOfAPasswordRemovalIsLeftOut() {
         XCTAssertTrue(StoreBackup.isLeftOut(".unprotecting-8F2C"))

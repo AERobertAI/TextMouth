@@ -38,7 +38,8 @@ enum StoreBackupLook: Equatable, Sendable {
     /// they go up as the book's next version.
     case changed
     /// The package holds another version than the one recorded, though this device is known to hold that one,
-    /// as an older TextMouth leaves it: it takes the recorded version (`StoreFetch.update`), and uploads nothing.
+    /// as an older TextMouth leaves it, or its row doesn't name what opens it (`StorePointer.nameMissed`): it takes
+    /// the recorded version (`StoreFetch.update`), and uploads nothing.
     case holdsAnotherVersion
 }
 
@@ -78,9 +79,16 @@ struct StoreBackup: Sendable {
         // without its password: it never goes to the sync folder (FR41).
         return name == StorePointer.fileName || name == ".DS_Store" || SaveTemporaryNames.isTemporary(name)
             || top.hasPrefix(ProtectionRemoval.temporaryPrefix) || name.hasPrefix(ProtectionRemoval.temporaryPrefix)
+            || isHalfWritten(name)
             || top == TextMouthPaths.cachedAudioFolderName
             || top == TextMouthPaths.removedFromLibraryMarkerName
             || isDeviceCopy(relativePath, source: source)
+    }
+
+    /// Whether `name` is a hidden file named by a UUID, as TextMouth names the audio that an edit's render or a
+    /// conversion is still writing beside a track. A stop leaves it there, as large as the book.
+    private static func isHalfWritten(_ name: String) -> Bool {
+        name.hasPrefix(".") && UUID(uuidString: String(name.dropFirst().prefix(36))) != nil
     }
 
     /// Whether the file at `relativePath` is a copy this device keeps for itself beside a file of the
@@ -424,11 +432,10 @@ struct StoreBackup: Sendable {
             return entry
         }
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
-        let stored = pointer.files.map(\.manifestEntry)
+        let stored = pointer.contents
         return StoreBackupResult(
-            manifestName: pointer.manifest,
-            manifest: StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: pointer.bookID, files: stored),
-            bytesCopied: 0, uploadNames: Array(Set(stored.map(\.blob))).sorted() + [pointer.manifest],
+            manifestName: pointer.manifest, manifest: stored,
+            bytesCopied: 0, uploadNames: Array(Set(stored.files.map(\.blob))).sorted() + [pointer.manifest],
             modified: Dictionary(refreshed.files.map { ($0.path, $0.modified) }, uniquingKeysWith: { first, _ in first })
         )
     }
@@ -478,12 +485,14 @@ struct StoreBackup: Sendable {
     /// - An older TextMouth could leave the package on another version or take the manifest's name
     ///   without the source it mistook for derived text. Check that version before uploading either.
     /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
+    /// - A whole book whose row, `source`, names something else is given its name before anything goes up.
     /// - Otherwise the files are compared with the pointer by size and time (`looksChanged`).
     static func look(at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil) -> StoreBackupLook {
         guard held == recorded, let pointer = StoreFetch.pointer(in: package),
               pointer.storeID == storeID, pointer.bookID == bookID else { return .unchanged }
         guard pointer.manifest == recorded, !pointer.needsSourceCheck(in: package, source: source) else { return .holdsAnotherVersion }
         guard !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return .unchanged }
+        guard pointer.nameMissed(by: source, in: package) == nil else { return .holdsAnotherVersion }
         return looksChanged(package, since: pointer, source: source) ? .changed : .unchanged
     }
 

@@ -77,9 +77,12 @@ final class StoreUpdateTests: XCTestCase {
         )
     }
 
-    /// What the backup's scan finds of `package`, for a device that holds `held` while the registers name `recorded`.
-    private func look(_ package: URL, _ world: World, recorded: String? = nil, held: String? = nil) -> StoreBackupLook {
-        StoreBackup.look(at: package, bookID: bookID, storeID: world.storeID, recorded: recorded ?? world.manifest, held: held ?? world.manifest)
+    /// What the backup's scan finds of `package`, for a device that holds `held` while the registers name `recorded`,
+    /// and whose row names `source`.
+    private func look(_ package: URL, _ world: World, recorded: String? = nil, held: String? = nil, source: String? = nil) -> StoreBackupLook {
+        StoreBackup.look(
+            at: package, bookID: bookID, storeID: world.storeID, recorded: recorded ?? world.manifest, held: held ?? world.manifest, source: source
+        )
     }
 
     /// Whether `package` has a change to upload, for a device that holds `held` while the registers name `recorded`.
@@ -386,6 +389,74 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(together.fetch.map(\.path), ["Book.txt"])
         XCTAssertEqual(together.remove, [])
         XCTAssertEqual(together.respelled, ["book.txt": "Book.txt"])
+    }
+
+    /// A book of several files opens by one name, the one its import gave the row: the folder its tracks are in, an RTFD
+    /// document, or the file that stands for a DAISY book. A fetch and an update gave the row the first file instead, so
+    /// no track played. The backup's scan finds a row left so, and the update it asks for mends it and reads nothing.
+    func testABookOfSeveralFilesOpensByTheNameItsImportGaveIt() async throws {
+        let books = [
+            "audio": ["audio/01.mp3", "audio/02.mp3", "audio/manifest.json"],
+            "Notes.rtfd": ["Notes.rtfd/A Picture.png", "Notes.rtfd/TXT.rtf"],
+            "ncc.html": ["chapter 1.html", "chapter 1.mp3", "ncc.html"],
+            "Tide Tables.opf": ["Audio/01.mp3", "Contents.xml", "Tide Tables.opf"]
+        ]
+        for (name, files) in books {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { package in
+                try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+                for file in files {
+                    let folder = package.appendingPathComponent(file).deletingLastPathComponent()
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try self.write("What \(file) holds.", as: file, in: package)
+                }
+            }
+            let updated = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true, source: Name.book)
+            XCTAssertEqual(updated.contentPath, name)
+            let placeholder = try makeSandboxDirectory("store-update-several")
+            try StoreFetch.write(
+                StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: next.manifestName, manifest: next.manifest), in: placeholder
+            )
+            let fetched = try await world.fetch.fetch(package: placeholder)
+            XCTAssertEqual(fetched, name)
+
+            let reads = world.drive.readLimits.count
+            for wrong in files.map({ ($0 as NSString).lastPathComponent }) where wrong != name {
+                XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName, source: wrong), .holdsAnotherVersion, wrong)
+                let mended = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true, source: wrong)
+                XCTAssertEqual(mended, StoreUpdateOutcome(contentPath: name, changedContent: true), wrong)
+            }
+            XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName, source: name), .unchanged, name)
+            let settled = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true, source: name)
+            XCTAssertEqual(settled, StoreUpdateOutcome(contentPath: nil), name)
+            XCTAssertEqual(world.drive.readLimits.count, reads, "nothing is read for it")
+        }
+    }
+
+    /// TextMouth can stop after an update ended and before the library saved the book's row, which then names a file
+    /// that is gone: the book couldn't be opened again. The next sync gives the row the name, whether or not it asks for
+    /// the version again. What a person put here or deleted here since is no such row, and goes up.
+    func testARowAStopLeftBehindIsMended() async throws {
+        let world = try await makeWorld()
+        let next = try nextVersion(world) { package in
+            try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+            try self.write("The second edition.", as: "Second Edition.txt", in: package)
+        }
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, source: Name.book)
+        /// What the backup's scan finds for a row naming `source`.
+        func look(_ source: String) -> StoreBackupLook {
+            self.look(world.second, world, recorded: next.manifestName, held: next.manifestName, source: source)
+        }
+        XCTAssertEqual(look(Name.book), .holdsAnotherVersion)
+        let mended = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, source: Name.book)
+        XCTAssertEqual(mended, StoreUpdateOutcome(contentPath: "Second Edition.txt", changedContent: true))
+        XCTAssertEqual(look("Second Edition.txt"), .unchanged)
+
+        try write("The third edition.", as: "Third Edition.txt", in: world.second)
+        XCTAssertEqual(look("Third Edition.txt"), .changed, "Replace Existing's new file, which no version lists yet")
+        try FileManager.default.removeItem(at: world.second.appendingPathComponent("Second Edition.txt"))
+        XCTAssertEqual(look("Second Edition.txt"), .changed, "the book's file, deleted here")
+        XCTAssertEqual(look("Third Edition.txt"), .changed)
     }
 
     /// A dropped file in a folder that can't be read isn't taken for one already gone: it would stay behind, and go up

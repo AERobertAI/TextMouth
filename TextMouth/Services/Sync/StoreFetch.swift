@@ -106,6 +106,24 @@ extension StorePointer {
         return pointer
     }
 
+    /// This pointer's files, as a manifest lists them.
+    var contents: StoreManifest {
+        StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry))
+    }
+
+    /// The name that opens the book, whose files are all here, where its row's, `source`, doesn't. TextMouth was stopped
+    /// after a fetch or an update ended and before the library saved the row, which names a file that is gone. Or an
+    /// earlier TextMouth named the first of the book's several files: a track, or any file of a DAISY book. A file this
+    /// pointer doesn't list yet, as after Replace Existing, is the book's.
+    func nameMissed(by source: String?, in package: URL) -> String? {
+        /// Whether the package holds `name`.
+        func isHere(_ name: String) -> Bool { FileManager.default.fileExists(atPath: package.appendingPathComponent(name).path) }
+        guard let source, files.contains(where: { $0.path == source && $0.role == "content" }) || !isHere(source) else { return nil }
+        let names = contents.rowNames
+        guard !names.contains(where: { PackageFileNames.isSource($0, of: source) }) else { return nil }
+        return names.min().flatMap { isHere($0) ? $0 : nil }
+    }
+
     /// The entries that stay when this pointer is written anew with the files `named`, which leave them out: a file
     /// here with a reserved name, as 0.6.9 downloads a book's own without any row or record naming it. Its digest
     /// stays known, so a later version finds older bytes here, never a change made here that would go out over the
@@ -127,12 +145,22 @@ extension StorePointer {
 }
 
 extension StoreManifest {
-    /// The file to open after a fetch or an update. Older backups marked a
-    /// Kindle page file as content too, and Harbour.apnx sorts before
-    /// Harbour.mobi. Fetch both files but never point the row at the pages.
-    var contentPath: String? {
-        files.lazy.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }
-            .map(\.path).min()
+    /// The first of the book's own files, by path.
+    var contentPath: String? { bookPaths.min() }
+
+    /// What a library row can name to open the book, the first of them after a fetch or an update: one of its own files
+    /// at the top of the package, or the folder there that holds them, as an audiobook's tracks or an RTFD document's
+    /// files lie in one. Of a DAISY book kept as loose files, only a file that stands for the whole book.
+    var rowNames: Set<String> {
+        let names = Set(bookPaths.map(PackageFileNames.topLevelName))
+        let entries = names.filter(DAISYParser.isPackageEntryName)
+        return entries.isEmpty ? names : entries
+    }
+
+    /// The paths of the book's own files. Older backups marked a Kindle page file as content too, and Harbour.apnx sorts
+    /// before Harbour.mobi: both are fetched, but a row never names the pages.
+    private var bookPaths: [String] {
+        files.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }.map(\.path)
     }
 }
 
@@ -327,8 +355,8 @@ struct StoreFetch: Sendable {
     /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
-    /// backed up. Returns that content file's path (the first `content` file of the manifest, by path), which
-    /// the host sets as the row's `filePath` (`SyncLibraryHost.syncDidFetch`).
+    /// backed up. Returns the name that opens the book (`StoreManifest.rowNames`), which the host sets as the
+    /// row's `filePath` (`SyncLibraryHost.syncDidFetch`).
     @discardableResult
     func fetch(
         package: URL,
@@ -419,7 +447,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.contentPath
+        return manifest.rowNames.min()
     }
 
     // MARK: The steps a fetch and an update share

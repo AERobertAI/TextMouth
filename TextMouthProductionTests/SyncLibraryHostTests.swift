@@ -273,6 +273,42 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(model.bookByID(book.id)?.filePath, row.filePath)
     }
 
+    /// What a fetch names is what the import gave the row, for each kind of book whose package holds several files: a
+    /// folder of tracks, an RTFD document, and a DAISY book. So the other device opens the book as this one does; a row
+    /// naming the folder's first track found none of them.
+    func testAFetchNamesABookOfSeveralFilesAsItsImportDid() async throws {
+        let sources = try makeSandboxDirectory("sync-several-files")
+        let tracks = sources.appendingPathComponent("Harbour Tour", isDirectory: true)
+        for name in ["01.wav", "02.wav"] { try AudioTestFixtures.writeSilence(to: tracks.appendingPathComponent(name)) }
+        let document = try DAISYPackageFixtures.writeFolder(
+            ["TXT.rtf": "{\\rtf1\\ansi Splice the rope, then test it.}"], named: "Splices.rtfd", in: sources
+        )
+        let daisy = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.navigationBook, named: "Rope Splicing", in: sources)
+        let folderPath = "Sync Several Files \(UUID().uuidString.prefix(8))"
+        made.append(TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
+        let drive = SyncTestDrive(root: sources.appendingPathComponent("cloud", isDirectory: true))
+        let store = SyncFolder(root: drive.root, access: drive)
+        let storeID = UUID()
+        let backup = StoreBackup(folder: store, storeID: storeID, staging: sources.appendingPathComponent("Up", isDirectory: true))
+        let fetch = StoreFetch(folder: store, storeID: storeID, staging: sources.appendingPathComponent("Down", isDirectory: true))
+        let model = LibraryViewModel(initializeServices: false)
+        for (source, expected) in [(tracks, "audio"), (document, "Splices.rtfd"), (daisy, "ncc.html")] {
+            let imported = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+            XCTAssertEqual(imported.filePath, imported.tmbDirectory.appendingPathComponent(expected).path)
+            let copy = try backup.back(up: imported.tmbDirectory, bookID: imported.id, source: expected)
+
+            // The other device's book, with none of its files here yet.
+            let other = try makePlaceholder(imported.title)
+            try StoreFetch.write(
+                StoreFetch.placeholderPointer(storeID: storeID, manifestName: copy.manifestName, manifest: copy.manifest), in: other.tmbDirectory
+            )
+            model.library = Library(books: [other])
+            let named = try await fetch.fetch(package: other.tmbDirectory)
+            model.syncDidFetch(bookID: other.id, contentPath: named)
+            XCTAssertEqual(model.bookByID(other.id)?.filePath, other.tmbDirectory.appendingPathComponent(expected).path)
+        }
+    }
+
     /// Picture descriptions another device made reach this device's text (B37): its text is written with them,
     /// so it is marked to be read again, and nothing else of the row changes. An update that only kept this
     /// device's own files changes nothing.
