@@ -671,23 +671,27 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
         }
     }
 
-    /// Opens the row's context menu once VoiceOver has its answer, since the menu waits for a choice.
+    /// Opens the row's context menu once VoiceOver has its answer, since the menu waits for a choice. The run loop opens it: in a
+    /// block of the main queue it would hold up every other block, and speech and playback with them, until the choice is made.
     nonisolated override func accessibilityPerformShowMenu() -> Bool {
         answer { element in
             guard !element.actions.isEmpty else { return false }
-            DispatchQueue.main.async { [weak element] in element?.openMenu() }
+            element.perform(#selector(openMenu), with: nil, afterDelay: 0)
             return true
         }
     }
 
+    /// Shows a menu at a point of a view, and returns once it has closed. A test shows none.
+    static var showMenu: @MainActor (NSMenu, NSPoint, NSView) -> Void = { $0.popUp(positioning: nil, at: $1, in: $2) }
+
     /// Opens the row's context menu at the row.
-    private func openMenu() {
+    @objc private func openMenu() {
         guard let list, let window = list.window else { return }
         list.scrollToRow(index)
         let menu = NSMenu()
         for action in actions { menu.addItem(LongListMenuChoice(action).item) }
         let place = window.convertFromScreen(place)
-        menu.popUp(positioning: nil, at: list.convert(NSPoint(x: place.minX + 20, y: place.midY), from: nil), in: list)
+        Self.showMenu(menu, list.convert(NSPoint(x: place.minX + 20, y: place.midY), from: nil), list)
     }
 }
 

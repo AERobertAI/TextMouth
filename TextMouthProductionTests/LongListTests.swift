@@ -504,7 +504,39 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// The menu that VoiceOver opens on a row offers the row's commands and does the one chosen, and while it waits for the
+    /// choice the app's other work goes on, such as speech.
+    func testTheMenuVoiceOverOpensHoldsUpNothing() throws {
+        let reader = makeReader()
+        defer { reader.close() }
+        var workWentOn = false
+        let menus = shownMenus(choosing: 1) {
+            var ran = false
+            DispatchQueue.main.async { ran = true }
+            workWentOn = self.waitUntil { ran }
+        }
+        defer { menus.end() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
+            XCTAssertTrue(try row(7, in: hostingView).perform(kAXShowMenuAction))
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.skippedHeadingIDs == [reader.headings[7].id] }, "The choice did nothing")
+            XCTAssertEqual(menus.titles, [["Go To", "Skip Section"]])
+            XCTAssertTrue(workWentOn, "The main queue waited for the menu")
+        }
+    }
+
     // MARK: - Helpers
+
+    /// Catches the menus that rows open from now on, until its `end()`, so that none is seen: each is open while `meanwhile`
+    /// runs, and then the item at `choice` is chosen.
+    private func shownMenus(choosing choice: Int, meanwhile: @escaping @MainActor () -> Void = {}) -> ShownMenus {
+        let menus = ShownMenus()
+        LongListElement.showMenu = { menu, _, _ in
+            menus.titles.append(menu.items.map(\.title))
+            meanwhile()
+            menu.performActionForItem(at: choice)
+        }
+        return menus
+    }
 
     /// A reader of a made-up book of `parts` parts, each a chapter with a heading of level 1 and 99 pages with one of level 3,
     /// open at the heading numbered `place` from 0, with bookmarks at its first `bookmarks` headings. The book has no file, so
@@ -660,6 +692,18 @@ final class LongListTests: XCTestCase {
         guard let window = view.window else { return false }
         return window.convertToScreen(view.convert(view.visibleRect, to: nil)).insetBy(dx: -1, dy: -1).contains(view.screenFrame(ofRow: index))
     }
+}
+
+/// The menus a test caught in place of the screen.
+@MainActor
+private final class ShownMenus {
+    /// Each menu's items, by title.
+    var titles: [[String]] = []
+    /// What shows a menu outside this test.
+    private let showMenu = LongListElement.showMenu
+
+    /// Menus are shown again.
+    func end() { LongListElement.showMenu = showMenu }
 }
 
 /// A window that is open, since SwiftUI takes clicks in no other, but that nobody sees: its test makes it transparent and puts
