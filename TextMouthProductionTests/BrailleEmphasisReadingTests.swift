@@ -29,7 +29,8 @@ import XCTest
 /// before a terminator as if no space could follow it: "people" (⠏) came
 /// back as "p", "his" (⠦) as a double quote. The helper reads braille with a
 /// terminator again without its terminators, for the words, keeping the
-/// emphasis liblouis read.
+/// emphasis liblouis read; what else it mends in UEB's words is
+/// `BrailleUebFixesTests`'s.
 final class BrailleEmphasisReadingTests: XCTestCase {
     /// The folder the helper's hidden files are made in.
     private var work = URL(fileURLWithPath: "/var/empty", isDirectory: true)  // replaced in setUp
@@ -448,9 +449,9 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         ], uebContracted)
     }
 
-    /// UEB braille without a terminator is read once, by liblouis alone, as
-    /// before: a word indicator (⠨⠂) and a symbol indicator (⠨⠆) mark their
-    /// word and letter, and plain braille reads plain.
+    /// UEB braille without a terminator reads as liblouis reads it, where its
+    /// words need no cure: a word indicator (⠨⠂) and a symbol indicator (⠨⠆) mark
+    /// their word and letter, and plain braille reads plain.
     func testUEBWithoutATerminatorReadsAsBefore() throws {
         try assertReads([
             (".1p is", "*people* is"),
