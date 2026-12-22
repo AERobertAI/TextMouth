@@ -122,9 +122,10 @@ final class LibraryComparisonModel: ObservableObject {
         phase = .finished
         progressTask?.cancel()
         if case .compared(let comparison) = outcome {
+            let rowNote = comparison.totalUnreadableRowCount > 0 ? ", \(comparison.totalUnreadableRowCount) unreadable rows" : ""
             DiagnosticLog.event(
                 .storage,
-                "LIBRARY_COMPARED: \(comparison.differences.count) differences, \(comparison.unread.count) files not read"
+                "LIBRARY_COMPARED: \(comparison.differences.count) differences, \(comparison.unread.count) files not read\(rowNote)"
             )
         }
         announce(shown.heading)
@@ -156,6 +157,8 @@ final class LibraryComparisonModel: ObservableObject {
             let heading = LibraryComparisonWording.countSentence(
                 differences: comparison.differences.count,
                 unread: comparison.unread.count,
+                thisUnreadableRows: comparison.thisUnreadableRowCount,
+                otherUnreadableRows: comparison.otherUnreadableRowCount,
                 folder: folder
             )
             return (heading, comparison.differences.map { LibraryComparisonWording.sentence(for: $0) }, unreadSentences(comparison.unread))
