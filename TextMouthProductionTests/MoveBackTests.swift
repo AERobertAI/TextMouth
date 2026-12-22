@@ -200,6 +200,21 @@ final class MoveBackTests: XCTestCase {
         ])
     }
 
+    /// Go Back returns to where the last jump by heading, subheading, page or bookmark began. A jump by subheading kept no
+    /// place (B193).
+    func testGoBackReturnsToWhereAJumpBegan() {
+        let reader = makeMarkedReader()
+        defer { reader.close() }
+        for unit in [SkipUnit.heading, .subheading, .page, .bookmark] {
+            for forward in [true, false] {
+                put(reader, at: "0:100")
+                XCTAssertFalse(press(unit, forward: forward, in: reader).hasPrefix("0:100"), "\(unit) moved nowhere")
+                reader.returnToSavedPosition()
+                XCTAssertEqual(pagedPlace(of: reader), "0:100", "\(unit), \(forward ? "forward" : "backward")")
+            }
+        }
+    }
+
     /// A move of another kind between two presses is where the second goes on from.
     func testAPressAfterAnotherMoveGoesOnFromThatMove() {
         let reader = makeReader()

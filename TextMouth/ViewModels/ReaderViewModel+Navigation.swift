@@ -294,36 +294,35 @@ extension ReaderViewModel {
         play()
     }
 
-    /// Jump to the next subheading (level >= 2) after the current position,
-    /// saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`).
+    /// Jump to the next subheading (level >= 2) after the current position
+    /// (`jump(to:)`).
     func nextSubheading() {
         guard content != nil else { return }
-        // `headings` is the book's headings (`content`'s didSet), kept as an
-        // array, so the book's index need not rebuild them for each jump.
-        let allHeadings = headings
-        if let nextIndex = allHeadings.firstIndex(where: {
-            $0.level >= 2 && (
-                $0.chapterIndex > currentChapterIndex ||
-                ($0.chapterIndex == currentChapterIndex && $0.characterOffset > currentCharacterOffset)
-            )
-        }) {
-            let heading = allHeadings[nextIndex]
-            navigateTo(chapterIndex: heading.chapterIndex, characterOffset: heading.characterOffset)
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: Self.nextHeading(
+            in: headings.filter { $0.level >= 2 },
+            chapterIndex: currentChapterIndex,
+            characterOffset: currentCharacterOffset
+        ))
     }
 
     /// Jump to the previous subheading (level >= 2) before the current
-    /// position, saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`).
+    /// position (`jump(to:)`).
     func previousSubheading() {
         guard content != nil else { return }
-        let allHeadings = headings
-        if let heading = headingToMoveBackTo(in: allHeadings.filter { $0.level >= 2 }) {
-            navigateTo(chapterIndex: heading.chapterIndex, characterOffset: heading.characterOffset)
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: headingToMoveBackTo(in: headings.filter { $0.level >= 2 }))
+    }
+
+    /// Jump to `heading`, if there is one, and say every heading that begins
+    /// there (`headingAnnouncement(arrivingAt:in:)`). The moves by heading and
+    /// by subheading all go through here, so each of them keeps the place it
+    /// leaves for Go Back (B193).
+    private func jump(to heading: Heading?) {
+        guard let heading else { return }
+        navigatePreservingReturnPosition(
+            chapterIndex: heading.chapterIndex,
+            characterOffset: heading.characterOffset
+        )
+        announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: headings))
     }
 
     /// What VoiceOver hears on arriving at `heading`, one of `headings`, by a
@@ -919,39 +918,19 @@ extension ReaderViewModel {
         savePosition()
     }
 
-    /// Jump to the next heading after the current position, of any level,
-    /// saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`). Headings that share a place
-    /// are one stop: the next jump goes on to the next place.
+    /// Jump to the next heading after the current position, of any level
+    /// (`jump(to:)`). Headings that share a place are one stop: the next jump
+    /// goes on to the next place.
     func nextHeading() {
         guard content != nil else { return }
-        let allHeadings = headings
-        if let heading = Self.nextHeading(
-            in: allHeadings,
-            chapterIndex: currentChapterIndex,
-            characterOffset: currentCharacterOffset
-        ) {
-            navigatePreservingReturnPosition(
-                chapterIndex: heading.chapterIndex,
-                characterOffset: heading.characterOffset
-            )
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: headingAfterCursor)
     }
 
     /// Jump to the previous heading before the current position, of any
-    /// level, saying every heading that begins there
-    /// (`headingAnnouncement(arrivingAt:in:)`).
+    /// level (`jump(to:)`).
     func previousHeading() {
         guard content != nil else { return }
-        let allHeadings = headings
-        if let heading = headingToMoveBackTo(in: allHeadings) {
-            navigatePreservingReturnPosition(
-                chapterIndex: heading.chapterIndex,
-                characterOffset: heading.characterOffset
-            )
-            announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: allHeadings))
-        }
+        jump(to: headingToMoveBackTo(in: headings))
     }
 
     /// Navigate to a specific heading (from table of contents), saving current position for return.
