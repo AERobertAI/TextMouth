@@ -607,21 +607,21 @@ final class BookManifestEditTests: XCTestCase {
             ("b.wav", ["B"])
         ], groupLevels: true)
         let ungrouped = trackIndex([("c.wav", ["C"]), ("a.wav", ["A"]), ("b.wav", ["B"])], groupLevels: false)
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        var places = PlaceRelocator.Places()
-        places.position = ReadingPosition(chapterIndex: 1, characterOffset: 4, globalCharacterOffset: 14)
+        let position = ReadingPosition(chapterIndex: 1, characterOffset: 4, globalCharacterOffset: 14)
+        var places = PlaceRelocator.Places(position: position)
         places.skippedHeadings = [
             SkippedHeading(level: 2, label: "A", chapterIndex: 0, characterOffset: 0),
             SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0),
             SkippedHeading(level: 2, label: "C", chapterIndex: 2, characterOffset: 0)
         ]
 
-        let moved = TrackPlaces.moved(places, from: old, to: regrouped, at: date)
+        let moved = TrackPlaces.moved(places, from: old, to: regrouped)
 
         XCTAssertEqual(moved.position?.chapterIndex, 2)
         XCTAssertEqual(moved.position?.characterOffset, 4)
         XCTAssertEqual(moved.position?.globalCharacterOffset, regrouped.chapterStartOffset(2) + 4)
-        XCTAssertEqual(moved.position?.lastUpdated, date, "A position that changed chapter was not dated at the move")
+        // Dated at the move, it once won over later listening on another device (B197).
+        XCTAssertEqual(moved.position?.lastUpdated, ReadingPosition.nextDate(after: position.lastUpdated), "It isn't dated just after its listening")
         XCTAssertEqual(moved.skippedHeadings, [
             SkippedHeading(level: 2, label: "Alpha", chapterIndex: 1, characterOffset: 0),
             SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0),
@@ -629,7 +629,7 @@ final class BookManifestEditTests: XCTestCase {
         ])
         XCTAssertEqual(moved.waitingSkippedHeadings, [])
 
-        let withoutGroup = TrackPlaces.moved(places, from: old, to: ungrouped, at: date)
+        let withoutGroup = TrackPlaces.moved(places, from: old, to: ungrouped)
         XCTAssertEqual(withoutGroup.skippedHeadings.map(\.label), ["A", "C"])
         XCTAssertEqual(withoutGroup.waitingSkippedHeadings, [SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0)])
     }

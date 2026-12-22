@@ -1760,7 +1760,7 @@ final class ReaderViewModel: ObservableObject {
             // of its rows goes with its cell (FR58): only then is the file read.
             let found = try fromSavedText
                 ? PlaceRelocator.relocateForCertain(before, within: analysis.content)
-                : PlaceRelocator.relocate(before, within: analysis.content, movedAt: Date(), cells: {
+                : PlaceRelocator.relocate(before, within: analysis.content, cells: {
                     MarkdownCacheService.sheetCells(of: book, in: analysis.content)
                 })
             if let outcome = found {
@@ -2496,7 +2496,7 @@ final class ReaderViewModel: ObservableObject {
             // would stand over it at the next opening
             // (`Book.readingState(standingAgainst:)`).
             let now = positionClock()
-            position.lastUpdated = lastSavedPlaceDate.map { max(now, $0.addingTimeInterval(1)) } ?? now
+            position.lastUpdated = lastSavedPlaceDate.map { max(now, ReadingPosition.nextDate(after: $0)) } ?? now
         }
         return position
     }

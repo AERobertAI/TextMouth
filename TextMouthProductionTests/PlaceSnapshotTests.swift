@@ -362,7 +362,7 @@ final class PlaceSnapshotTests: XCTestCase {
         XCTAssertNotEqual(newMarkdown, kept.markdown, "the test's edit did not apply")
         let new = parse(newMarkdown, title: kept.title)
 
-        let moved = try XCTUnwrap(kept.snapshot.movePlaces(to: new, at: SavedPlace.moveDate))
+        let moved = try XCTUnwrap(kept.snapshot.movePlaces(to: new))
 
         XCTAssertEqual(moved.bookID, kept.snapshot.record.bookID)
         XCTAssertEqual(moved.original, kept.snapshot.record.places)
@@ -387,7 +387,7 @@ final class PlaceSnapshotTests: XCTestCase {
         let kept = try keepMillBook()
         let new = parse(kept.markdown, title: kept.title)
 
-        XCTAssertNil(kept.snapshot.movePlaces(to: new, at: SavedPlace.moveDate))
+        XCTAssertNil(kept.snapshot.movePlaces(to: new))
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.snapshot.folder.path))
         XCTAssertEqual(logLineCount("PLACES_RELOCATED: \(kept.title):"), 0)
@@ -405,7 +405,7 @@ final class PlaceSnapshotTests: XCTestCase {
             title: kept.title
         )
 
-        XCTAssertNil(kept.snapshot.movePlaces(to: new, at: SavedPlace.moveDate))
+        XCTAssertNil(kept.snapshot.movePlaces(to: new))
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.snapshot.folder.path))
         XCTAssertEqual(logLineCount("PLACES_NOT_MOVED: \(kept.title):"), 1)
