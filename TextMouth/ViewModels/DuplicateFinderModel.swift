@@ -171,14 +171,15 @@ final class DuplicateFinderModel: ObservableObject {
     }
 
     /// The ISBN of `book`, an EPUB whose row has none: the one in its record,
-    /// or else in its file, the only place that names it for a synced book
+    /// while that is of the same file, or else in its file, the only place that names it for a synced book
     /// this device never opened (FR91). It is "" when there is none or the
     /// file can't be read, and nil when the file is in the cloud, since
     /// nothing is downloaded for a scan.
     nonisolated private static func readISBN(of book: Book) -> String? {
         DatalessFiles.withoutDownloading {
             let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
-            if let isbn = try? BookInfo.decodeRecordFile(Data(contentsOf: record)).metadata.isbn { return isbn }
+            if let known = try? BookInfo.decodeRecordFile(Data(contentsOf: record)).metadata,
+               known.md5Hash == book.md5Hash, let isbn = known.isbn { return isbn }
             do {
                 return try LibraryBookInfoReader.system.readEPUBMetadata(book.bookFileURL).isbn
             } catch {
