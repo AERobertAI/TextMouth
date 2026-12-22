@@ -64,6 +64,11 @@ final class PhoneSession: ObservableObject {
         listeningSnapshot ?? snapshot
     }
 
+    /// Whether the reader's screen shows, on top or under another, as the
+    /// navigation says (`PhoneAppModel.path`): the book there never closes by
+    /// itself (`closeFinishedBook(id:)`).
+    var readerScreenShows = false
+
     /// Tells the navigation to show the reader's screen, with the book's ID:
     /// a book opened by something other than its row, such as an import that
     /// opens what it added. Going on to the next book sends nothing: a
@@ -201,6 +206,11 @@ final class PhoneSession: ObservableObject {
             self?.closeBook(id: bookID)
         }
         library.closesReaders = true
+        // The rule that deletes played episodes' downloads takes the one
+        // heard last too, once nothing is left to hear of it (B206).
+        library.finishedReaderCloser = { [weak self] bookID in
+            self?.closeFinishedBook(id: bookID)
+        }
         // The question before that deletion says that the book stops playing.
         library.playingBookID = { [weak self] in self?.playingBookID }
         booksAskedForSubscription = Self.booksAskedFor(on: notificationCenter)
@@ -486,7 +496,16 @@ final class PhoneSession: ObservableObject {
     ///   (`ReaderViewModel.carriesSleepTimerOnAMove`): the timer came with a
     ///   move from a paused book, or was set here, and closing its book
     ///   would stop it without a word.
+    ///
+    /// The book then left on screen closes as well when it is an episode that
+    /// has ended and whose download is due to go: the listener leaves it here
+    /// as they close its window on the Mac, and its download goes (B206).
     func leaveReader() {
+        defer {
+            if let current, library.feeds.downloadIsDue(ofBook: current.bookID) {
+                library.closeFinishedReader(of: current.bookID)
+            }
+        }
         guard let current, !current.hasPlayed, !isAboutToPlay(current) else { return }
         // A press that waited for a password is given up with its panel.
         waitingPlay = nil
@@ -575,6 +594,18 @@ final class PhoneSession: ObservableObject {
             return
         }
         rememberForReopening()
+    }
+
+    /// Closes the reader of the book `bookID` as `closeBook(id:)` does, but
+    /// only with nothing left to hear (`ReaderViewModel.hasNothingLeftToHear`)
+    /// or to see in it: the book whose screen shows stays, and so does one
+    /// about to play. For the rule that deletes played episodes' downloads
+    /// (`LibraryViewModel.closeFinishedReader(of:)`, B206).
+    private func closeFinishedBook(id bookID: UUID) {
+        guard let opened = [current, listening].compactMap({ $0 }).first(where: { $0.bookID == bookID }),
+              !(readerScreenShows && opened === current), !isAboutToPlay(opened),
+              opened.reader.hasNothingLeftToHear else { return }
+        closeBook(id: bookID)
     }
 
     /// Closes `opened`: it is followed no more, it saves and closes, and, if

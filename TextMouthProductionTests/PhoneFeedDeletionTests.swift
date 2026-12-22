@@ -8,8 +8,11 @@ import XCTest
 /// transcribed or exported is refused first, with its reader left open. The question before a deletion says that the
 /// episode playing stops.
 ///
-/// A stand-in has the episode open here; `PhoneSessionTests` closes the session's real readers. Against a stub server;
-/// nothing is played, and nothing goes to the Trash.
+/// The rule that deletes downloads after playing closes the reader of the episode heard last as well, once nothing is left
+/// to hear in it and its screen is left (B206).
+///
+/// For the commands a stand-in has the episode open, since `PhoneSessionTests` closes the session's real readers; the rule
+/// works on a real session, reader, and navigation. Against a stub server; nothing is heard, and nothing goes to the Trash.
 @MainActor
 final class PhoneFeedDeletionTests: XCTestCase {
     // MARK: - Each Command
@@ -140,6 +143,96 @@ final class PhoneFeedDeletionTests: XCTestCase {
         XCTAssertEqual(try questions(), silent.map { "\($0) “\(episode.book.title)” stops playing." })
     }
 
+    // MARK: - Delete Downloads After Playing (B206)
+
+    /// The download of an episode heard to its end stays while the reader's screen shows, even past the day it was due. Once
+    /// the listener leaves that screen the reader closes, and the engine, working on its own, deletes the download. Its
+    /// place, the end, is kept.
+    func testLeavingAnEpisodeHeardToItsEndLetsItsDownloadGo() async throws {
+        let episode = try await HeardEpisode(self, label: "PhoneHeardLeft", goesAfterDays: 0, engineWorksOnItsOwn: true)
+        let reader = try await episode.hearToItsEnd(self)
+        episode.feeds.advance(by: 86_400)
+        let onScreen = await episode.sweep()
+        XCTAssertEqual(onScreen.inUseBookIDs, [episode.book.id])
+        XCTAssertFalse(reader.hasClosed, "the reader closed under the listener")
+
+        episode.model.path = []
+
+        XCTAssertTrue(reader.hasClosed, "the episode stayed open behind the Library")
+        XCTAssertNil(episode.model.session.reader)
+        await waitFor("the download goes by itself") { episode.library.bookByID(episode.book.id) == nil }
+        let kept = episode.library.feedItemRows(of: episode.feed.id).kept[HeardEpisode.itemID]
+        XCTAssertEqual(kept?.restsAtEnd, true, "the place at its end went with the download")
+    }
+
+    /// An episode with a day to go as its reader is left stays open, so the AirPods still go back over its last minute. The
+    /// rule closes the reader behind the Library itself, once the day is over.
+    func testTheRuleClosesTheReaderBehindTheLibraryOnceTheDayIsOver() async throws {
+        let episode = try await HeardEpisode(self, label: "PhoneHeardADayAgo", goesAfterDays: 1)
+        let reader = try await episode.hearToItsEnd(self)
+        episode.model.path = []
+        XCTAssertTrue(episode.model.session.reader === reader, "the reader closed before its day was over")
+
+        episode.feeds.advance(by: 86_400)
+        let report = await episode.sweep()
+
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertNil(episode.model.session.reader)
+        XCTAssertEqual(report.deletedBookIDs, [episode.book.id])
+    }
+
+    /// Leaving the reader cuts nothing off that it still has to do, and nor does the rule a day later: a sleep timer, Where Am
+    /// I? speaking, the last minute played again, and a pause in it all keep it open. Heard out again, it closes.
+    func testAReaderWithSomethingLeftToHearStaysOpen() async throws {
+        preserveSleepTimers()
+        let episode = try await HeardEpisode(self, label: "PhoneHeardStays", goesAfterDays: 0)
+        let reader = try await episode.hearToItsEnd(self)
+        episode.feeds.advance(by: 86_400)
+        /// Checks that the reader, left as it is now, stays open through a sweep, and shows its screen again.
+        func assertStaysOpen(_ why: String) async {
+            episode.model.path = []
+            let report = await episode.sweep()
+            XCTAssertTrue(episode.model.session.reader === reader, "the reader closed \(why)")
+            XCTAssertEqual(report.inUseBookIDs, [episode.book.id], why)
+            episode.model.showReader()
+        }
+
+        reader.startSleepTimer(duration: .minutes(30))
+        await assertStaysOpen("with a sleep timer set")
+        reader.cancelSleepTimer()
+        reader.isWhereAmISpeaking = true
+        await assertStaysOpen("while Where Am I? spoke")
+        reader.isWhereAmISpeaking = false
+        reader.performSkip(unit: .seconds15, forward: false)
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying, "the skip back did not play the last minute again")
+        await assertStaysOpen("as its last minute played again")
+        reader.pause(playingPauseSound: false)
+        await assertStaysOpen("while paused in its last minute")
+
+        reader.handleEndOfBook()
+        episode.model.path = []
+        XCTAssertTrue(reader.hasClosed)
+    }
+
+    /// An episode whose end waits for the next one's download keeps its reader as its screen is left, since the reader is what
+    /// goes on. Once the next episode has come it opens, and the first one's download goes.
+    func testLeavingAnEpisodeDoesNotStopWhatPlaysNext() async throws {
+        let episode = try await HeardEpisode(self, label: "PhoneHeardNext", goesAfterDays: 0)
+        episode.feeds.center.setListeningOptions(ListeningOptions(continuation: .playBookBelow), of: episode.feed.id)
+        let imports = await episode.feeds.holdImports(self)
+        let reader = try await episode.hearToItsEnd(self)
+        XCTAssertNotNil(reader.nextEpisodeWait, "the end did not wait for the next episode")
+
+        episode.model.path = []
+        XCTAssertFalse(reader.hasClosed, "nothing was left to play the next episode")
+        imports.release()
+        await waitFor("the next episode opens") { episode.model.session.reader?.book.title == "Episode 2" }
+
+        XCTAssertTrue(reader.hasClosed)
+        let report = await episode.sweep()
+        XCTAssertEqual(report.deletedBookIDs, [episode.book.id])
+    }
+
     // MARK: - Support
 
     /// The refusal of the feeds' own commands, for an episode in use as `use` says.
@@ -253,5 +346,92 @@ private final class OpenEpisode {
     func takeRefusal() -> String? {
         defer { presenter.notice = nil }
         return presenter.notice?.message
+    }
+}
+
+/// An episode in the iPhone's real reader, over a session and a navigation of the test's own, whose feed's downloads go a
+/// number of days after they were played. The reader is told that the episode played and ended, as its player tells it, so
+/// nothing waits for a player.
+@MainActor
+private final class HeardEpisode {
+    /// The episode's identity in its feed: the newer of two, and the only one downloaded.
+    static let itemID: FeedItem.ID = "guid:ep-1"
+
+    /// The feed's world, whose clock and rule the test runs by hand.
+    let feeds: FeedTestWorld
+    let feed: Feed
+    /// The episode's download.
+    let book: Book
+    /// The app's model, as the latest launch made it: its path empty is the Library.
+    private(set) var model: PhoneAppModel
+    /// Makes the model of a launch, over the one library and what the session before it kept.
+    private let launch: @MainActor () -> PhoneAppModel
+    /// Where the session keeps the book to open again.
+    private let preferences: UserDefaults
+
+    var library: LibraryViewModel { feeds.library }
+
+    /// The episode, downloaded and not open yet. Its download goes `days` days after it was played, as the test runs the
+    /// rule, or by itself when `engineWorksOnItsOwn`, whose other work, refreshes and automatic downloads, stays off.
+    init(_ test: XCTestCase, label: String, goesAfterDays days: Int, engineWorksOnItsOwn: Bool = false) async throws {
+        // This world makes the readers, and puts back the app's statistics, in which they count a finished book.
+        let surroundings = try test.makeIntegrationWorld(label)
+        surroundings.settings.endOfBookBehavior = .stop
+        let feeds = try FeedTestWorld(test, label: label, worksOnItsOwn: engineWorksOnItsOwn, statistics: .shared)
+        FeedSettings.refreshAtLaunchPreference.write(false, to: feeds.preferences)
+        FeedSettings.refreshIntervalHoursPreference.write(0, to: feeds.preferences)
+        FeedSettings.itemsPreference.write(.everyListedDownloadsByHand, to: feeds.preferences)
+        FeedSettings.deleteDownloadsDaysAfterPlayedPreference.write(days, to: feeds.preferences)
+        let made = try await test.feedWithDownloads(
+            episodes: 2, downloading: 1, in: feeds, into: .newFolder(inParentPath: feeds.folder.path)
+        )
+        let preferences = test.makeSandboxedPreferences("\(label) Session")
+        let sounds = SoundEffectService(preferences: preferences, player: HeldSoundEffectPlayer(holding: false))
+        let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        // The phone's readers share one sleep timer.
+        let timer = SleepTimerService()
+        let config = test.makeConfigService(
+            fileURL: try test.makeSandboxDirectory("\(label) Phone Config").appendingPathComponent("config.json")
+        )
+        let launch: @MainActor () -> PhoneAppModel = {
+            let session = PhoneSession(
+                library: feeds.library, settings: surroundings.settings, soundEffects: sounds,
+                notificationCenter: surroundings.notifications, autoplayRequests: surroundings.autoplayRequests,
+                preferences: preferences, config: config,
+                makeReader: { surroundings.openReader(for: $0, in: feeds.library, nowPlaying: media, sleepTimer: timer) }
+            )
+            return PhoneAppModel(
+                library: feeds.library, settings: surroundings.settings, soundEffects: sounds, session: session, config: config
+            )
+        }
+        self.feeds = feeds
+        self.preferences = preferences
+        self.launch = launch
+        feed = made.feed
+        book = try XCTUnwrap(made.books.first)
+        model = launch()
+        // Registered last, so the readers close while the feed's folders are still there.
+        test.addTeardownBlock { @MainActor [self] in model.session.closeReader() }
+    }
+
+    /// Opens the episode with its screen showing, and plays it to its end.
+    /// - Returns: Its reader, resting at the end.
+    @discardableResult
+    func hearToItsEnd(_ test: XCTestCase) async throws -> ReaderViewModel {
+        let session = model.session
+        let reader = try XCTUnwrap(session.open(book))
+        model.showReader()
+        await test.waitFor("the episode loads") { !reader.isLoading }
+        // The session keeps a book that has played as its screen is left, and closes one that has not.
+        reader.isCurrentlyPlaying = true
+        await test.waitFor("the session sees the episode play") { session.snapshot?.isPlaying == true }
+        reader.handleEndOfBook()
+        XCTAssertTrue(reader.cursorRestsAtEnd, "the episode does not rest at its end")
+        return reader
+    }
+
+    /// Runs the rule once, as the engine does by itself.
+    func sweep() async -> FeedSweepReport {
+        await library.feeds.sweepPlayedDownloads()
     }
 }
