@@ -119,6 +119,16 @@
 #define CELL_A CELL(D1)                            /* ⠁ "a" */
 
 /*
+ * TextMouth's own cells have dots 7 and 8, which six-dot braille never has.
+ * The app's rewriting of British braille (`BritishBraille`, B155) begins and
+ * ends italics with two of them, anywhere in a word, since EBAE's sign ⠨ may
+ * be liblouis's full stop (`strip_ebae_word`).
+ */
+#define OWN_DOTS (D7 | D8)
+#define ITALIC_BEGINS CELL(D4 | D5 | D6 | OWN_DOTS) /* ⣸ */
+#define ITALIC_ENDS CELL(D3 | OWN_DOTS)             /* ⣄ */
+
+/*
  * The braille codes whose emphasis signs the helper reads itself, before
  * liblouis reads a paragraph back (October 24, 2026; `read_braille`):
  * - EBAE, English Braille American Edition, as BANA writes it (the Library
@@ -904,27 +914,30 @@ is_word_sign_cell(widechar cell) {
  * Whether `cell` is a punctuation mark that may end a word in EBAE: a
  * comma ⠂, semicolon ⠆, colon ⠒, period ⠲, exclamation mark ⠖, question
  * mark or opening quotation mark ⠦, closing quotation mark ⠴, parenthesis
- * ⠶, apostrophe ⠄, or hyphen ⠤. None of them is a letter or a word sign.
+ * ⠶, apostrophe ⠄, or hyphen ⠤, or TextMouth's own end of italics. None of
+ * them is a letter or a word sign.
  */
 static int
 is_trailing_mark(widechar cell) {
 	return cell == CELL_2 || cell == CELL_23 || cell == CELL_25 || cell == CELL_256 ||
 			cell == CELL_235 || cell == CELL_236 || cell == CELL_356 || cell == CELL_2356 ||
-			cell == CELL_3 || cell == CELL_36;
+			cell == CELL_3 || cell == CELL_36 || cell == ITALIC_ENDS;
 }
 
 /* Whether `cell` may open a word before its first letter: an emphasis
-   sign ⠨ or ⠸, an opening quotation mark ⠦, a parenthesis ⠶, or a dash ⠤. */
+   sign ⠨, ⠸, or TextMouth's own, an opening quotation mark ⠦, a parenthesis ⠶, or a dash ⠤. */
 static int
 is_leading_mark(widechar cell) {
-	return cell == CELL_46 || cell == CELL_456 || cell == CELL_236 || cell == CELL_2356 || cell == CELL_36;
+	return cell == CELL_46 || cell == CELL_456 || cell == CELL_236 || cell == CELL_2356 || cell == CELL_36 ||
+			cell == ITALIC_BEGINS;
 }
 
-/* Whether every cell of `cells[0..n)` is six-dot braille, without dots 7 and 8. */
+/* Whether every cell of `cells[0..n)` is six-dot braille, without dots 7 and
+   8, or one of TextMouth's own signs of italics. */
 static int
 has_six_dots(const widechar *cells, int n) {
 	for (int i = 0; i < n; i++)
-		if (cells[i] & (D7 | D8)) return 0;
+		if ((cells[i] & OWN_DOTS) && cells[i] != ITALIC_BEGINS && cells[i] != ITALIC_ENDS) return 0;
 	return 1;
 }
 
@@ -1244,13 +1257,14 @@ extra_closing_sign(const table_emphasis *emphasis, formtype closing, const widec
  * and liblouis's sign inside a passage's last word (`extra_closing_sign`),
  * which is left out, one for each class whose emphasis ends there. A
  * passage's emphasis goes on through every dash, slash, and punctuation
- * mark (15.1b), and past a termination sign to the next word. Whatever is
- * not a sign, such as ⠨ as a decimal point or a contraction inside a word,
+ * mark (15.1b), and past a termination sign to the next word. TextMouth's own
+ * signs (`ITALIC_BEGINS`) begin and end italics wherever they stand. Whatever
+ * is not a sign, such as ⠨ as a decimal point or a contraction inside a word,
  * is kept for liblouis.
  */
 static int
 strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start, int end,
-		formtype *passage, widechar *kept, formtype *bits, int count, unsigned char *mu_signs) {
+		formtype *passage, widechar *kept, formtype *bits, int count, unsigned char *sure_signs) {
 	/* The classes this word's own signs mark, and of those, the classes
 	   whose passage it closes. */
 	formtype word = 0;
@@ -1274,6 +1288,12 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 	while (i < end) {
 		int length;
 		ebae_signs signs;
+		if (cells[i] == ITALIC_BEGINS || cells[i] == ITALIC_ENDS) {
+			formtype italic = ebae_bit(emphasis, TMB_EMPHASIS_ITALIC);
+			*passage = cells[i] == ITALIC_BEGINS ? *passage | italic : *passage & ~italic;
+			sure_signs[i++] = 1;
+			continue;
+		}
 		/* Computer braille, with its indicators, is kept as it is. */
 		length = in_computer ? 1 : 0;
 		if (i + 1 < end && cells[i] == CELL_456 && cells[i + 1] == (in_computer ? CELL_156 : CELL_346)) {
@@ -1296,7 +1316,7 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 			*passage |= signs.opens;
 			word |= signs.word;
 			closing |= signs.word & *passage;
-			if (signs.mu) memset(mu_signs + i, 1, (size_t)signs.length);
+			if (signs.mu) memset(sure_signs + i, 1, (size_t)signs.length);
 			i += signs.length;
 			capitals = 0;
 			/* "to", "into", or "by" joined to the next word takes these
@@ -1356,7 +1376,7 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 				word |= signs.word;
 				closing |= signs.word & *passage;
 				ended = 0;
-				if (signs.mu) memset(mu_signs + i, 1, (size_t)signs.length);
+				if (signs.mu) memset(sure_signs + i, 1, (size_t)signs.length);
 				i += signs.length;
 			}
 			continue;
@@ -1379,13 +1399,13 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
  * in `bits`, and returns how many it kept. A blank cell takes the emphasis
  * the words on both sides of it share, so that a passage, or words
  * emphasized one by one, reads as one stretch, as liblouis gives a passage
- * in UEB. `mu_signs`, which holds n bytes of zero, is set to 1 at each cell
- * of a sign read before ⠍, which liblouis alone reads as "µ"
- * (`is_sign_before_m_word`).
+ * in UEB. `sure_signs`, which holds n bytes of zero, is set to 1 at each cell
+ * that is surely a sign, whatever liblouis alone reads there: ⠨ before ⠍,
+ * its "µ" (`is_sign_before_m_word`), and TextMouth's own signs.
  */
 static int
 strip_ebae_signs(const table_emphasis *emphasis, const widechar *cells, int n, widechar *kept,
-		formtype *bits, unsigned char *mu_signs) {
+		formtype *bits, unsigned char *sure_signs) {
 	formtype passage = 0;
 	formtype beside = 0;
 	int have_beside = 0;
@@ -1399,7 +1419,7 @@ strip_ebae_signs(const table_emphasis *emphasis, const widechar *cells, int n, w
 			continue;
 		}
 		while (end < n && cells[end] != CELL_BLANK) end++;
-		count = strip_ebae_word(emphasis, cells, i, end, &passage, kept, bits, count, mu_signs);
+		count = strip_ebae_word(emphasis, cells, i, end, &passage, kept, bits, count, sure_signs);
 		i = end;
 	}
 	/* Each blank takes the emphasis of the last cell before it that is not
@@ -1443,7 +1463,6 @@ strip_ebae_signs(const table_emphasis *emphasis, const widechar *cells, int n, w
  * dots, "\278/" for ⣂, and once it has read the record the mark takes that
  * notation's place (`place_own_cells`).
  */
-#define OWN_DOTS (D7 | D8)
 
 /* TextMouth's own cells: the dots of each besides 7 and 8, and its print. */
 static const struct {
@@ -1471,8 +1490,11 @@ static const struct {
 		{D2 | D3 | D6, '?'},
 		{D3 | D5 | D6, '"'},
 		{D3 | D6, '-'},
-		/* No print: a gap between letters and the number sign after them. */
+		/* No print: a gap between letters and the number sign after them,
+		   and the signs of italics, should any reach liblouis. */
 		{0, 0},
+		{D4 | D5 | D6, 0},
+		{D3, 0},
 };
 
 /* Whether `cells[i]`, when it is before `end`, is a digit. */
@@ -2234,9 +2256,9 @@ read_ebae(const char *table, const table_emphasis *emphasis, const widechar *cel
 		translation *result) {
 	widechar *kept = malloc(((size_t)n + 1) * sizeof *kept);
 	formtype *bits = malloc(((size_t)n + 1) * sizeof *bits);
-	/* The cells read as signs before ⠍ (`is_sign_before_m_word`), which
-	   the safety net's reading leaves out too. */
-	unsigned char *mu_signs = calloc((size_t)n + 1, 1);
+	/* The cells that are surely signs (`strip_ebae_signs`), which the
+	   safety net's reading leaves out too. */
+	unsigned char *sure_signs = calloc((size_t)n + 1, 1);
 	formtype from_liblouis = 0;
 	int count = n;
 	int ok = 0;
@@ -2244,22 +2266,22 @@ read_ebae(const char *table, const table_emphasis *emphasis, const widechar *cel
 	/* liblouis's own reading of the classes the pass does not read. */
 	for (size_t k = 0; k < EMPHASIS_CLASS_COUNT; k++)
 		if (emphasis->code[k] != CODE_EBAE) from_liblouis |= emphasis->bit[k];
-	if (kept != NULL && bits != NULL && mu_signs != NULL) {
-		count = strip_ebae_signs(emphasis, cells, n, kept, bits, mu_signs);
+	if (kept != NULL && bits != NULL && sure_signs != NULL) {
+		count = strip_ebae_signs(emphasis, cells, n, kept, bits, sure_signs);
 		ok = read_kept_cells(table, kept, bits, count, from_liblouis, result);
 	}
 	/* With no cell left out, liblouis read the very cells it reads alone.
-	   Otherwise it reads them again alone, without the signs before ⠍,
-	   which it would read as µ and the pass reads as signs. */
+	   Otherwise it reads them again alone, without the cells that are
+	   surely signs. */
 	if (ok && count < n) {
 		int alone = 0;
 		for (int i = 0; i < n; i++)
-			if (!mu_signs[i]) kept[alone++] = cells[i];
+			if (!sure_signs[i]) kept[alone++] = cells[i];
 		ok = keep_liblouis_words(table, kept, alone, from_liblouis, result);
 	}
 	free(kept);
 	free(bits);
-	free(mu_signs);
+	free(sure_signs);
 	return ok;
 }
 

@@ -321,6 +321,10 @@ enum BrailleTranslator {
     /// before its first use in the session (`MacBrailleTableCheck`,
     /// decision 5); a table that fails it, or is gone, is refused by name, as
     /// an unknown table is. A call with no work checks nothing.
+    ///
+    /// Contracted British braille is read back with EBAE's table, its own
+    /// signs rewritten in EBAE's (`BritishBraille`, B155), whichever British
+    /// table was asked for; print is written with the table itself.
     /// - Parameters:
     ///   - table: The stored value of one of the tables TextMouth offers
     ///     (`BrailleTableCatalog`), such as "en-ueb-g2.ctb" or
@@ -367,10 +371,11 @@ enum BrailleTranslator {
         checksMacTable: Bool,
         measure: RunMeasure? = nil
     ) throws -> [EmphasizedText] {
-        try requireOfferedTable(table)
+        let isBritish = try requireOfferedTable(table).isContractedBritish && direction == .brailleToPrint
+        let table = isBritish ? BrailleTableGuess.ebaeTableID : table
         #if os(iOS)
         // The iPhone translates in its own process, with no files (DR34).
-        return try translateInProcess(texts, table: table, direction: direction)
+        return try translateInProcess(texts, table: table, direction: direction, isBritish: isBritish)
         #else
         let id = UUID().uuidString
         let input = folder.appendingPathComponent(".\(id)\(inputSuffix)")
@@ -390,7 +395,7 @@ enum BrailleTranslator {
         var writer = InputWriter(at: input)
         let layout: PieceLayout
         do {
-            layout = try layOut(texts, direction: direction) { try writer.append($0) }
+            layout = try layOut(texts, direction: direction, isBritish: isBritish) { try writer.append($0) }
             try writer.finish()
         } catch {
             throw logged(.failed, direction.rawValue, table, "could not write the input: \(error.localizedDescription)")
@@ -412,18 +417,19 @@ enum BrailleTranslator {
         #endif
     }
 
-    /// Cuts each of `texts` into its pieces (`pieces(of:direction:)`) and
-    /// hands each piece to `take`, in order, as it is made, so that the
+    /// Cuts each of `texts` into its pieces (`pieces(of:direction:isBritish:)`)
+    /// and hands each piece to `take`, in order, as it is made, so that the
     /// pieces are never all in memory at once; returns what joining their
     /// translations needs.
     private static func layOut(
         _ texts: [EmphasizedText],
         direction: Direction,
+        isBritish: Bool,
         into take: (Piece) throws -> Void
     ) rethrows -> PieceLayout {
         var layout = PieceLayout()
         for text in texts {
-            let made = pieces(of: text, direction: direction)
+            let made = pieces(of: text, direction: direction, isBritish: isBritish)
             for piece in made { try take(piece) }
             layout.add(made)
         }
@@ -612,9 +618,12 @@ enum BrailleTranslator {
     /// word break within that length, the break dropped. A piece with no
     /// break in its first `maximumPieceScalars` scalars is cut at that
     /// length, mid-word. An empty text has no pieces. Each piece keeps the
-    /// emphasis of its own scalars, or none when they have none.
-    static func pieces(of text: EmphasizedText, direction: Direction) -> [Piece] {
-        let (scalars, emphasis) = prepared(text, direction: direction)
+    /// emphasis of its own scalars, or none when they have none. The braille of
+    /// a British text (`isBritish`), whose emphasis is in its cells, is
+    /// rewritten in EBAE's signs before it is cut.
+    static func pieces(of text: EmphasizedText, direction: Direction, isBritish: Bool = false) -> [Piece] {
+        var (scalars, emphasis) = prepared(text, direction: direction)
+        if isBritish { (scalars, emphasis) = (BritishBraille.inEBAE(scalars), []) }
         let wordBreak = direction.inputBreak
         var pieces: [Piece] = []
         var start = 0
@@ -708,8 +717,10 @@ enum BrailleTranslator {
     /// TextMouth, with more tables, keeps its books' tables, and such a book
     /// is refused by name, as is a book of one of this Mac's tables once a
     /// macOS update has removed it.
-    private static func requireOfferedTable(_ table: String) throws {
-        guard BrailleTableCatalog.table(withID: table) != nil else { throw Failure.unknownTable(table) }
+    @discardableResult
+    private static func requireOfferedTable(_ table: String) throws -> BrailleTable {
+        guard let offered = BrailleTableCatalog.table(withID: table) else { throw Failure.unknownTable(table) }
+        return offered
     }
 
     // MARK: In This Process (the iPhone)
@@ -761,11 +772,12 @@ enum BrailleTranslator {
     private static func translateInProcess(
         _ texts: [EmphasizedText],
         table: String,
-        direction: Direction
+        direction: Direction,
+        isBritish: Bool
     ) throws -> [EmphasizedText] {
         let bundled = try requireBundledTable(table)
         var batches = LibraryBatches(table: bundled, direction: direction)
-        let layout = try layOut(texts, direction: direction) { try batches.append($0) }
+        let layout = try layOut(texts, direction: direction, isBritish: isBritish) { try batches.append($0) }
         guard layout.pieceCount > 0 else { return texts.map { _ in EmphasizedText() } }
         return joined(try batches.finish(), layout: layout, direction: direction)
     }
