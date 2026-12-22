@@ -170,7 +170,6 @@ final class PackageTrackScanTests: XCTestCase {
             ImportAudioConverter.filesToConvert(in: folder).map(\.lastPathComponent),
             ["one.ac3", "three.ogg", "two.ac3"]
         )
-        XCTAssertEqual(ImportAudioConverter.oggFiles(in: folder).map(\.lastPathComponent), ["three.ogg"])
         XCTAssertEqual(try AudioBookParser.trackPaths(in: folder, scan: .importing).count, 3)
         XCTAssertEqual(
             try AudioBookParser.trackPaths(in: folder, scan: .package),

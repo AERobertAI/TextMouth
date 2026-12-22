@@ -144,8 +144,8 @@ final class PhoneFeedsHub {
         // Do not poll the system, or wake at every checkpoint in the book.
         audioSubscription = Publishers.CombineLatest4(
             model.$path.map { PhoneRoute.showsReader($0) },
-            session.$snapshot.map { $0?.isPlaying == true },
-            session.$listeningSnapshot.map { $0?.isPlaying == true },
+            session.$snapshot.map { $0?.isHeard == true },
+            session.$listeningSnapshot.map { $0?.isHeard == true },
             audio.$recordingHolds.map { $0 > 0 }
         )
         // A tap may leave a paused reader. Observe the audio stopping

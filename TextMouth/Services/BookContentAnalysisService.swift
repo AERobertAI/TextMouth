@@ -13,7 +13,8 @@ enum BookContentAnalysisService {
         var audioSegments: [AudioSegment]?
         /// Whether `index` is the saved index exactly as saved, so the caller
         /// has nothing new to save. False for a new index, and for a saved
-        /// one that now carries new fingerprints of its text cache.
+        /// one that now carries new fingerprints of its text cache or had
+        /// its words counted again (B95).
         var usedPersistedIndex: Bool
         var cacheFormatVersion: String?
         /// Whether the reading text came from the book's cached reading text
@@ -82,7 +83,9 @@ enum BookContentAnalysisService {
         // (`UnlockedSources`), and its index is never saved.
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
-            let content = try BookParser.parse(url: book.bookFileURL, format: book.format)
+            let content = try TableExtraction.$current.withValue(tables(of: book)) {
+                try BookParser.parse(url: book.bookFileURL, format: book.format)
+            }
             let index = content.contentIndex.replacingFormat(book.format)
             return Result(
                 content: DocumentContent(
@@ -105,15 +108,10 @@ enum BookContentAnalysisService {
                 return regenerated(generated)
             }
             if !hadExistingCache {
-                // Read straight from the book's file as its content.md reads:
-                // a book that records commas between a table's cells (B26)
-                // reads them here too, so the places made in that text keep
-                // their words.
-                let tables = book.tableReading == .commas ? TableExtraction() : nil
                 // A damaged archive, which an import refuses and the
                 // generation above did, is read as far as it goes (B76).
                 let content = try ArchiveListing.$isEnforced.withValue(false) {
-                    try TableExtraction.$current.withValue(tables) {
+                    try TableExtraction.$current.withValue(tables(of: book)) {
                         try BookParser.parse(
                             url: url, format: book.format, brailleTable: book.brailleTable,
                             brailleTableVersion: book.brailleTableVersion,
@@ -185,7 +183,7 @@ enum BookContentAnalysisService {
     /// moved ride along for the caller to commit.
     private static func regenerated(_ generated: MarkdownCacheService.GeneratedCache) -> Result {
         Result(
-            content: generated.content,
+            content: generated.content.withoutSheetCells(),
             index: generated.content.contentIndex,
             audioFilePaths: nil,
             audioSegments: nil,
@@ -224,6 +222,12 @@ enum BookContentAnalysisService {
     /// that changed is rebuilt instead. An index whose recorded fingerprints
     /// prove it was measured from these very bytes is aligned without
     /// counting words, the one comparison that reads every character.
+    ///
+    /// A saved index whose words an older rule counted
+    /// (`BookContentIndex.holdsOldWordCounts`, B95) is kept, with its words
+    /// counted again from the text. Its result does not count as the
+    /// persisted index either, so the caller's save keeps the new counts,
+    /// and no later load counts them.
     ///
     /// A cache written before fingerprints is fingerprinted, once the saved
     /// index has passed every check, on its first such load: the reader's
@@ -319,11 +323,13 @@ enum BookContentAnalysisService {
         /// the saved one, or one measured from `content` itself.
         func result(_ content: DocumentContent, readFromReadingTextCache: Bool) -> Result {
             var index = saved ?? content.contentIndex.replacingFormat(book.format)
+            let recounted = index.recountWords(in: content.chapters)
             index.textCacheFingerprint = fingerprint
             // The saved index counts as used only when the package already
-            // records these fingerprints, in its state and in that index;
-            // otherwise the caller's save must record them.
-            let unchangedRecord = saved != nil && saved?.textCacheFingerprint == fingerprint && recorded == fingerprint
+            // records these counts, and these fingerprints, in its state and
+            // in that index; otherwise the caller's save must record them.
+            let unchangedRecord = saved != nil && !recounted
+                && saved?.textCacheFingerprint == fingerprint && recorded == fingerprint
             return Result(
                 content: DocumentContent(
                     title: content.title,
@@ -345,7 +351,10 @@ enum BookContentAnalysisService {
         // by that record's digest of content.md and by its identity now.
         let readingTextKey: ReadingTextKey? = {
             guard verified, let fingerprint, let cacheIdentity else { return nil }
-            return ReadingTextKey(contentDigest: fingerprint.cache.digest, content: cacheIdentity, bookTitle: book.title)
+            return ReadingTextKey(
+                contentDigest: fingerprint.cache.digest, content: cacheIdentity,
+                bookTitle: book.title, tableReading: book.tableReading
+            )
         }()
         // The reading text kept for exactly that, when the book is large
         // enough to be kept and the saved index was measured from the same
@@ -357,7 +366,7 @@ enum BookContentAnalysisService {
         }
 
         var content = MarkdownCacheService.parseMultiChapterMarkdown(
-            try MarkdownCacheService.cacheText(from: try cacheBytes(), at: cacheURL),
+            try MarkdownCacheService.cacheText(from: try cacheBytes(), at: cacheURL, tables: book.tableReading),
             bookTitle: book.title,
             bookAuthor: book.author,
             contentIndex: saved
@@ -368,7 +377,10 @@ enum BookContentAnalysisService {
         if let index = saved {
             let measuredFromTheseBytes = verified
                 && index.textCacheFingerprint?.cache.digest == recorded?.cache.digest
-            if let reason = index.alignmentFailure(with: content.chapters, countingWords: !measuredFromTheseBytes) {
+            // Words an older rule counted differ from today's in a sound
+            // index too, so they are not compared: they are counted again.
+            let comparesWords = !measuredFromTheseBytes && !index.holdsOldWordCounts
+            if let reason = index.alignmentFailure(with: content.chapters, countingWords: comparesWords) {
                 reportRejectedIndex(of: book, reason: reason)
                 saved = nil
                 savedIndexFailed = true
@@ -559,6 +571,14 @@ enum BookContentAnalysisService {
             reportStaleCache(of: book, staleness)
             return nil
         }
+    }
+
+    /// How a reading of the book's file that writes no content.md reads its
+    /// tables: as its content.md would, with commas for a book that records
+    /// them (B26) and a spreadsheet's column names for one that records
+    /// those (FR58), so the places made in that text keep their words.
+    private static func tables(of book: Book) -> TableExtraction? {
+        book.tableReadingForReading().reading.map { TableExtraction(reading: $0) }
     }
 
     /// The index saved in `book`'s package, when it passes validation. A

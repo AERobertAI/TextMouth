@@ -126,12 +126,10 @@ enum MacBrailleTableCheck {
         }
 
         /// Why a check could not be made when the watchdog stopped the
-        /// helper, for `reason` (`WatchedProcess.KillReason.words`), such as
-        /// "it ran longer than 10 seconds".
-        static func helperStopped(because reason: String) -> Refusal {
-            // `reason` is `WatchedProcess.KillReason`'s English clause until that area converts.
+        /// helper, for `reason`, such as "it ran longer than 10 seconds".
+        static func helperStopped(because reason: StopReason) -> Refusal {
             // Translators: Why the check of a braille table of this Mac could not be made, ending a sentence. %@ is a clause saying why the program was stopped, such as "it ran longer than 10 seconds". The braille helper is a program TextMouth runs.
-            couldNotCheck(why: InterfaceText.line("refusal.helperStopped", "the braille helper was stopped because \(reason)"))
+            couldNotCheck(why: InterfaceText.line("refusal.helperStopped", "the braille helper was stopped because \(reason.clause)"))
         }
 
         /// Whether the check itself could not be made.
@@ -313,7 +311,7 @@ enum MacBrailleTableCheck {
             do {
                 verdict = try measuredVerdict(of: table, workingIn: folder, measure: measure)
             } catch let failure as BrailleTranslator.Failure {
-                verdict = .refused(refusal(for: failure, stop: measure.stop))
+                verdict = .refused(refusal(for: failure))
             }
         } else {
             verdict = .refused(.gone)
@@ -486,28 +484,23 @@ enum MacBrailleTableCheck {
         return .usable(needs)
     }
 
-    /// The refusal a translator's `failure` in a check makes, `stop` being
-    /// why the watchdog stopped a run, if it did. Status 2 is a table the
-    /// helper cannot load; a run stopped for its memory needs too much, and
-    /// one stopped for its time is too slow (review R1). Any other failure is
-    /// the helper's own, which the translator logs, and leaves the table
-    /// unchecked, saying why.
-    private static func refusal(for failure: BrailleTranslator.Failure, stop: WatchedProcess.KillReason?) -> Refusal {
+    /// The refusal a translator's `failure` in a check makes. Status 2 is a
+    /// table the helper cannot load; a run stopped for its memory needs too
+    /// much, and one stopped for its time is too slow (review R1). Any other
+    /// failure is the helper's own, which the translator logs, and leaves the
+    /// table unchecked, saying why.
+    private static func refusal(for failure: BrailleTranslator.Failure) -> Refusal {
         switch failure {
         case .unknownTable:
             return .doesNotLoad
         case let .stopped(reason):
-            switch stop {
-            case .usedTooMuchMemory?:
+            switch reason {
+            // The last three are FFmpeg's and the iPhone's: no run of a table makes them.
+            case .usedTooMuchMemory, .neededTooMuchMemory, .memoryGrew, .beganShortOfMemory:
                 return .needsTooMuchMemory
-            #if os(iOS)
-            // The iPhone's own stops for memory, which only its FFmpeg runs make.
-            case .memoryGrew?, .beganShortOfMemory?:
-                return .needsTooMuchMemory
-            #endif
-            case .tookTooLong?, .madeNoProgress?, .usedTooMuchProcessorTime?:
+            case .tookTooLong, .madeNoProgress, .usedTooMuchProcessorTime:
                 return .tooSlow
-            case .wroteTooMuch?, nil:
+            case .wroteTooMuch:
                 return .helperStopped(because: reason)
             }
         case .failed, .uncheckedTable, .changedTable:

@@ -99,6 +99,9 @@ protocol FeedLibraryHost: AnyObject {
     /// those whose files are here, and those kept after their files went
     /// (FR11).
     func feedItemRows(of feedID: UUID) -> FeedItemRows
+    /// The places with a voice, speed, and pitch of their own (FR23), for
+    /// the time left in an item.
+    var playbackPlaces: PlaybackPlaces { get }
     /// Lists a book a feed download published, and saves the library.
     func addFeedBook(_ book: Book)
     /// The transcript fetched with an episode was saved into its package
@@ -1286,5 +1289,12 @@ final class FeedCenter: ObservableObject {
     func setListeningOptions(_ options: ListeningOptions?, of feedID: UUID) {
         let stored = options.flatMap { $0.isStandard ? nil : $0 }
         store.update(feedID) { $0.feed.listeningOptions = stored }
+    }
+
+    /// Gives the feed `feedID` its own voice, speed, and pitch (FR23), or
+    /// none when `scope` is nil or off, which is never stored. Writes the
+    /// record only when it changed, and once for a speed key's many presses.
+    func setPlaybackScope(_ scope: PlaybackScope?, of feedID: UUID) {
+        store.update(feedID, onceSettled: true) { $0.feed.playbackScope = scope?.stored }
     }
 }

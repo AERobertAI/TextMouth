@@ -119,7 +119,9 @@ struct UserPreferenceFingerprint: Equatable, CustomStringConvertible {
         "brailleGuessesTable",
         "leadingArticles",
         "pictureReading",
-        "pictureDescriptionInstructions"
+        "pictureDescriptionInstructions",
+        "namesSpreadsheetColumns",
+        "spreadsheetColumnNamesProgress"
     ]
 
     /// Each key's digest, or "absent" when the user has no value for it.

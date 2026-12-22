@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Reading a Timed-Text File (FMT23, FMT25)
 
@@ -18,6 +19,10 @@ package enum TimedTextReader {
             return try SubRipReader.read(data)
         case .podcastJSON:
             return try PodcastTranscriptReader.read(data)
+        case .lrc:
+            return try LRCReader.read(data)
+        case .ttml:
+            return try TTMLReader.read(data)
         }
     }
 
@@ -34,11 +39,17 @@ package enum TimedTextReader {
         as format: TimedTextFormat,
         byteLimit: Int = TimedTextLimits.localFileBytes
     ) throws -> TimedTextDocument {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let data = try handle.read(upToCount: byteLimit + 1) ?? Data()
-        guard data.count <= byteLimit else { throw TimedTextError.tooLarge(byteLimit: byteLimit) }
-        return try read(data, as: format)
+        try read(bytes(ofFileAt: url, byteLimit: byteLimit), as: format)
+    }
+
+    /// The bytes of the timed-text file at `url`.
+    /// - Throws: `TimedTextError.tooLarge` for a file of more than
+    ///   `byteLimit` bytes, which is never read whole, or the error reading it.
+    package static func bytes(ofFileAt url: URL, byteLimit: Int = TimedTextLimits.localFileBytes) throws -> Data {
+        guard let data = try SmallTextFile.data(at: url, byteLimit: byteLimit) else {
+            throw TimedTextError.tooLarge(byteLimit: byteLimit)
+        }
+        return data
     }
 }
 
@@ -51,31 +62,48 @@ extension TimedTextReader {
         at url: URL, format: BookFormat, policy: TextFileDecoder.EncodingPolicy
     ) throws -> (markdown: String, guessedEncoding: String?) {
         guard let captions = format.captionFormat else { throw FileImportError.unsupportedFormat(url.pathExtension) }
-        let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: policy)
-        let paragraphs = try bookParagraphs(decoded.text, as: captions)
-        return (paragraphs.map(MarkdownLiteral.escaped).joined(separator: "\n\n"), decoded.guessedEncodingIdentifier)
+        let paragraphs: [String]
+        var guessedEncoding: String?
+        if format.usesTextFileDecoder {
+            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: policy)
+            guessedEncoding = decoded.guessedEncodingIdentifier
+            paragraphs = try bookParagraphs(decoded.text, as: captions)
+        } else {
+            // TTML, whose XML names its own encoding.
+            paragraphs = bookParagraphs(of: try TTMLReader.read(bytes(ofFileAt: url), keepingLines: true))
+        }
+        return (paragraphs.map(MarkdownLiteral.escaped).joined(separator: "\n\n"), guessedEncoding)
     }
 
     /// Use the normal cue readers after the book's decoder has chosen an encoding.
-    /// Keep line boundaries just long enough to distinguish a rolling display
-    /// from two adjacent speakers saying the same words.
+    /// A TTML file is never decoded so, and is refused.
     package static func bookParagraphs(_ text: String, as format: TimedTextFormat) throws -> [String] {
         guard let lines = TimedTextMarkup.Lines(bytes: Array(text.utf8)) else {
             throw TimedTextError.notTimedText(format)
         }
-        let document: TimedTextDocument
         switch format {
         case .webVTT:
-            document = try WebVTTReader.read(lines: lines, keepingLines: true)
+            return bookParagraphs(of: try WebVTTReader.read(lines: lines, keepingLines: true))
         case .subRip:
             guard !WebVTTReader.hasSignature(lines) else { throw TimedTextError.notTimedText(format) }
-            document = try SubRipReader.read(lines: lines, keepingLines: true)
-        case .podcastJSON:
+            return bookParagraphs(of: try SubRipReader.read(lines: lines, keepingLines: true))
+        case .lrc:
+            return bookParagraphs(of: try LRCReader.read(lines: lines, keepingLines: true))
+        case .podcastJSON, .ttml:
             throw TimedTextError.notTimedText(format)
         }
-        return TranscriptParagraphs.paragraphs(of: joinedFragments(document)).flatMap {
-            boundedParagraphs(joined($0.map(\.text)))
-        }
+    }
+
+    /// The paragraphs of a book made of `document`, which was read keeping its
+    /// line boundaries, just long enough to distinguish a rolling display from
+    /// two adjacent speakers saying the same words. A line of an LRC file is a
+    /// paragraph of its own: few lyrics end a sentence, and joined they would
+    /// be read as one endless one.
+    package static func bookParagraphs(of document: TimedTextDocument) -> [String] {
+        let paragraphs = document.format == .lrc
+            ? document.cues.map(\.text)
+            : TranscriptParagraphs.paragraphs(of: joinedFragments(document)).map { joined($0.map(\.text)) }
+        return paragraphs.flatMap(boundedParagraphs)
     }
 
     /// Join a physical line, cue or sentence without inserting a space
@@ -101,22 +129,6 @@ extension TimedTextReader {
         return text
     }
 
-    /// These sentence endings count toward the four-sentence break in
-    /// caption books only. The audio transcript's rules stay unchanged.
-    private static func endsCaptionSentence(_ text: some BidirectionalCollection<Character>) -> Bool {
-        TimedTextCue.endsSentence(text) || text.last.map { "。！？؟".contains($0) } == true
-    }
-
-    /// Whether a sentence, with its closing quotes, is over between `read`
-    /// and the `next` character. A space says so, except in Japanese and
-    /// Chinese, which put none between sentences.
-    private static func sentenceIsOver(after read: Substring, before next: Character) -> Bool {
-        if next == " " { return endsCaptionSentence(read) }
-        let closingMarks = "」』）”’"
-        guard !closingMarks.contains(next) else { return false }
-        return read.last { !closingMarks.contains($0) }.map { "。！？".contains($0) } == true
-    }
-
     /// Transcript layout puts a long cue on its own. A book can break it
     /// further: after the last sentence that fits, since a break is heard as
     /// a pause, else at a space, and never inside a character.
@@ -134,7 +146,7 @@ extension TimedTextReader {
             while end < rest.endIndex {
                 let character = rest[end]
                 if character == " " { space = end }
-                if sentenceIsOver(after: rest[..<end], before: character) { sentence = end }
+                if rest[..<end].endsSentence(before: character) { sentence = end }
                 length += character.utf16.count
                 if length > limit && end != rest.startIndex { break }
                 rest.formIndex(after: &end)
@@ -202,7 +214,7 @@ extension TimedTextReader {
             if let last = sentences.indices.last,
                part.startMilliseconds - sentences[last].endMilliseconds < TranscriptParagraphs.paragraphPause,
                sentences[last].text.utf16.count + 1 + part.text.utf16.count <= TranscriptParagraphs.paragraphLength,
-               !endsCaptionSentence(sentences[last].text) {
+               !sentences[last].text.endsSentence {
                 let gap = separator(between: sentences[last].text, and: part.text)
                 sentences[last].text += gap + part.text
                 sentences[last].endMilliseconds = max(sentences[last].endMilliseconds, part.endMilliseconds)

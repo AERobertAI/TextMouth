@@ -144,14 +144,31 @@ final class ImportProgressWordingTests: XCTestCase {
         XCTAssertEqual(ImportProgressWording.count(done: 2, of: 100), "2 of 100 books processed")
         XCTAssertEqual(ImportProgressWording.count(done: 0, of: 1), "0 of 1 book processed")
         XCTAssertEqual(ImportProgressWording.count(done: 1, of: 1), "1 of 1 book processed")
-        XCTAssertEqual(CountWording.part(3, of: 60, TextExtractionProgress.itemNoun), "3 of 60 books extracted")
-        XCTAssertEqual(CountWording.part(0, of: 1, TextExtractionProgress.itemNoun), "0 of 1 book extracted")
+        XCTAssertEqual(TextExtractionProgress.count(done: 3, of: 60), "3 of 60 books extracted")
+        XCTAssertEqual(TextExtractionProgress.count(done: 0, of: 1), "0 of 1 book extracted")
+        XCTAssertEqual(TextExtractionProgress.message("Updating text cache", done: 3, of: 60), "Updating text cache: 3 of 60...")
         XCTAssertEqual(ImportProgressWording.startingArchive, "Extracting archive...")
         XCTAssertEqual(ImportProgressWording.title, "Importing Books")
-        XCTAssertEqual(
-            ImportProgressWording.itemNoun,
-            CountWording.Noun(singular: "book processed", plural: "books processed")
-        )
+    }
+
+    /// The Mac's three progress displays count in the interface's language,
+    /// the noun agreeing with the total and the numbers in the region's form
+    /// (B150). Until December 21, 2026 each showed an English count, "3 of 60
+    /// books extracted", under a title in the listener's language, and
+    /// VoiceOver read it so.
+    func testEveryProgressDisplayCountsInTheInterfaceLanguage() {
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(ImportProgressWording.count(done: 3, of: 10), "3 von 10 Büchern verarbeitet")
+            XCTAssertEqual(TextExtractionProgress.count(done: 3, of: 1_500), "3 von 1.500 Büchern extrahiert")
+            XCTAssertEqual(TextExtractionProgress.count(done: 0, of: 1), "0 von 1 Buch extrahiert")
+            XCTAssertEqual(TextExtractionProgress.message("Textcache wird aktualisiert", done: 3, of: 60), "Textcache wird aktualisiert: 3 von 60…")
+            XCTAssertEqual(OggConversionProgress.count(done: 12, of: 176), "12 von 176 Tracks umgewandelt")
+            XCTAssertEqual(OggConversionProgress.count(done: 0, of: 1), "0 von 1 Track umgewandelt")
+        }
+        InterfaceLanguage.withScope(language: "ar", region: "EG") {
+            let count = InterfaceLanguagePickerWording.withoutIsolates(TextExtractionProgress.count(done: 3, of: 60))
+            XCTAssertEqual(count, "٣ من ٦٠ كتابًا تم استخراج نصه")
+        }
     }
 
     /// The extraction line counts the archive's items and the bytes they

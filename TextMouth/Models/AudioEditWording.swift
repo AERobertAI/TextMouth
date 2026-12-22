@@ -20,23 +20,10 @@ enum AudioEditWording {
                 // Translators: A length of audio that is no length (not a finite number of seconds), said in a sentence, such as "Cut unknown length."
                 : InterfaceText.line("audioEdit.duration.unknownLengthSentence", "unknown length")
         }
-        let tenths = (seconds * 10).rounded() / 10
-        let shown = tenths == 0 && seconds > 0 ? (seconds * 100).rounded() / 100 : tenths
-        let hours = Int(shown / 3_600)
-        let minutes = Int(shown.truncatingRemainder(dividingBy: 3_600) / 60)
-        let rest = shown - Double(hours * 3_600 + minutes * 60)
-
-        var parts: [String] = []
-        if hours > 0 { parts.append(CountWording.hours(hours)) }
-        if minutes > 0 { parts.append(CountWording.minutes(minutes)) }
-        // Subtracting whole minutes can leave a trace of rounding error, so
-        // the seconds are compared to within half a thousandth.
-        if rest > 0.000_5 || parts.isEmpty {
-            parts.append(secondsPart(rest))
-        }
-        // The parts are one spoken list without "and": "1 minute, 4.2
-        // seconds", in each language's own list punctuation.
-        let phrase = parts.formatted(.list(type: .and, width: .narrow).locale(InterfaceLanguage.current.locale))
+        // Whole hundredths, so the words hold exactly the length rounded here.
+        let tenths = Int((seconds * 10).rounded())
+        let hundredths = tenths == 0 ? Int((seconds * 100).rounded()) : tenths * 10
+        let phrase = Duration.milliseconds(hundredths * 10).interfaceWords(fractionDigits: 0...2)
         // The interface language, not `Locale.current`, decides the case: a
         // live switch of language leaves `Locale.current` behind (B32).
         let interface = InterfaceLanguage.current
@@ -48,24 +35,6 @@ enum AudioEditWording {
     /// their ordinary case.
     private static func capitalizesTitles(_ interface: InterfaceLanguage.State) -> Bool {
         Locale.Language(identifier: interface.language).languageCode?.identifier == "en" // l10n: no (a language code)
-    }
-
-    /// The seconds of a duration: counted, as "1 second" or "4 seconds",
-    /// when whole, and with its decimals, as "4.2 seconds", when not.
-    private static func secondsPart(_ rest: Double) -> String {
-        if abs(rest - rest.rounded()) < 0.000_5 {
-            return CountWording.seconds(Int(rest.rounded()))
-        }
-        // A decimal has no plural form of its own, so it is one string
-        // around the formatted number.
-        // Translators: A number of seconds with decimals inside a spoken duration, such as "4.2 seconds" in "12 minutes, 4.2 seconds". %@ is the already formatted number.
-        return InterfaceText.line("common.valueSeconds", "\(number(rest)) seconds")
-    }
-
-    /// `value` with at most two decimal places and no trailing zeros, in the
-    /// region's number format: "4.2", "4", "0.04".
-    private static func number(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...2)).locale(InterfaceLanguage.current.locale))
     }
 
     /// The edit's name as the Edit menu gives it after "Undo" or "Redo", and
@@ -112,8 +81,9 @@ enum AudioEditWording {
     /// "+1.5 dB".
     static func signedDecibels(_ decibels: Double) -> String {
         let sign = decibels > 0 ? "+" : (decibels < 0 ? "-" : "")
+        let size = abs(decibels).interfaceFormatted(fractionDigits: 0...2)
         // Translators: A level change in decibels with its sign, such as "+3 dB" or "-6 dB". %1$@ is the sign, "+" or "-" or nothing, and %2$@ the number, already formatted.
-        return InterfaceText.line("audioEdit.signedDecibels", "\(sign)\(number(abs(decibels))) dB")
+        return InterfaceText.line("audioEdit.signedDecibels", "\(sign)\(size) dB")
     }
 
     /// Why undo can go no further, as a sentence, or nil when it can: what

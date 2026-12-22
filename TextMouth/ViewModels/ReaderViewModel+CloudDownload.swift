@@ -64,6 +64,13 @@ enum ReaderCloudPhase: Equatable {
     case failed(ReaderCloudFailure)
     /// The book's package has not arrived on this Mac; it can be tried again.
     case waitingForSync
+
+    /// Whether the opening has ended without the book, until the listener asks
+    /// for it again: in every phase but a download.
+    var endsTheOpening: Bool {
+        if case .downloading = self { return false }
+        return true
+    }
 }
 
 /// One download a reader waits for, as its download view shows it.
@@ -854,8 +861,9 @@ extension ReaderViewModel {
     /// book downloads, with the same view, as a short pause, and the chapter
     /// plays once it is here; the reader shows Playing meanwhile. Offline,
     /// the download fails at once and the reader stops at the chapter with
-    /// the reason and Try Again. Before all that, nothing Ogg is handed to
-    /// the player (`chapterAudioIsClearOfOgg()`, B06).
+    /// the reason and Try Again. Before all that, nothing that must be
+    /// converted first is handed to the player
+    /// (`chapterAudioIsClearOfOgg()`, B06, B88).
     func chapterFilesReadyToPlay() -> Bool {
         guard chapterAudioIsClearOfOgg() else { return false }
         guard checksChapterFiles else { return true }

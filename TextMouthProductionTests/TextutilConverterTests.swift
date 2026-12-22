@@ -142,7 +142,7 @@ final class TextutilConverterTests: XCTestCase {
 
     func testTheStoppedSentenceIsPinned() {
         XCTAssertEqual(
-            TextutilConverter.Failure.stopped(reason: "it ran longer than 31 seconds").errorDescription,
+            TextutilConverter.Failure.stopped(reason: .tookTooLong(seconds: 31)).errorDescription,
             "TextMouth stopped reading this document because it ran longer than 31 seconds."
         )
     }
@@ -197,7 +197,7 @@ final class TextutilConverterTests: XCTestCase {
         // Other tests' children may be running: the count must return to what it was.
         let childrenBefore = WatchedProcess.runningChildCount
         XCTAssertThrowsError(try TextutilConverter.html(of: source, as: .rtf, workingIn: work, using: hung)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, .stopped(reason: "it ran longer than 1 second"))
+            XCTAssertEqual($0 as? TextutilConverter.Failure, .stopped(reason: .tookTooLong(seconds: 1)))
         }
         assertWorkFolderEmpty()
         XCTAssertEqual(WatchedProcess.runningChildCount, childrenBefore)

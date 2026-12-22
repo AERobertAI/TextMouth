@@ -427,7 +427,7 @@ final class FormattedBookSourceTests: XCTestCase {
             let book = try TextPipelineFixtures.imported(fixture.url, for: self)
             guard let source = FormattedBookSource(book) else { continue }
             let url = book.tmbDirectory.appendingPathComponent("content.md")
-            let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: url), at: url)
+            let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
             let chapters = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: "").chapters
             let files = FormattedBookFiles(source: source, maps: try mapCache())
             var shown = 0

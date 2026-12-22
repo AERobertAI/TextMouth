@@ -407,6 +407,8 @@ final class ReaderRefreshTests: XCTestCase {
                 log?.entries.append("transcript replaced")
             case .tracksRearranged:
                 log?.entries.append("tracks rearranged")
+            case .ownPlaybackRemoved:
+                log?.entries.append("own playback removed")
             }
         }
         defer { log.subscription?.cancel() }

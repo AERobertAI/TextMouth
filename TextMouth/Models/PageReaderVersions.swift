@@ -185,8 +185,18 @@ enum PageReaderVersions {
             // in 0.5.11, so every braille book is read again once more. A
             // book that ends every page with its braille page number, and
             // has no Roman numeral at the end of a first line, reads byte
-            // for byte as before.
-            return "1.2.0"
+            // for byte as before. At "1.3.0" a word divided at the end of
+            // a braille line is one word again where the book has it
+            // elsewhere (DR07), a list's items are items and not paragraphs
+            // (DR08), EBAE's numbers keep their digits and marks (B147), and
+            // a contracted British book is read with EBAE's table
+            // (`BritishBraille`, B155), which changes one word in five of
+            // it: of 33,383 places in three novels read both ways, four in
+            // five came to their own word, and none was more than 20 words
+            // from it. 1.2.0 shipped in 0.6.3, so every braille book is read
+            // again once more; one with none of these reads byte for byte
+            // as before.
+            return "1.3.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
@@ -240,9 +250,15 @@ enum PageReaderVersions {
         case .picture, .comic:
             // Pictures of pages (FMT34) have their pages from their first
             // reading: each picture, each page of a TIFF, and each picture of
-            // a comic book archive is a page of the book. Each format has its
-            // own case and version.
-            return "1.0.0"
+            // a comic book archive is a page of the book. At "1.1.0" lines
+            // whose letters touch, and small print, which text recognition
+            // lost without a word, are read (B56, `LostRows`), and a comic's
+            // page has its words in the story's order (DR14, `ComicPage`), so
+            // every such book is read again once. A scanned PDF gains the lines
+            // too when its text is extracted again, but PDF keeps its version:
+            // raising it would read every PDF of a library again, most of which
+            // have no page to recognize.
+            return "1.1.0"
         case .slides:
             // A slide deck (FMT33, FMT36) has its pages from its first
             // reading: each slide that is shown is a page, labelled with its

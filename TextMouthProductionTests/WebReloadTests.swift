@@ -523,6 +523,65 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(try cachedText(of: book), text)
     }
 
+    // MARK: - Narrated EPUBs (FMT46)
+
+    /// An answer serving an EPUB that reads `words`, in one second of its
+    /// publisher's narration when it `isNarrated`.
+    private func epub(reading words: String, isNarrated: Bool) throws -> StubResponse {
+        var book = NarratedEPUBFixture(documents: [
+            .init("one", "<p id=\"a\">\(words)</p>", pars: isNarrated ? [.init("one.xhtml#a", 0, 1)] : nil),
+        ])
+        book.audio = [NarratedEPUBFixture.voice: ToneWriting.wave([.silence(1)], sampleRate: 8_000)]
+        return epub(try Data(contentsOf: book.write(in: self)))
+    }
+
+    /// The audiobook made of a narrated EPUB takes the words of a changed
+    /// copy, and stays an audiobook: a copy without the narration is another
+    /// kind of file.
+    func testANarratedEPUBReloadsAsAnAudiobook() async throws {
+        server.serve(
+            "/ferry.epub", try epub(reading: "The ferry left.", isNarrated: true),
+            try epub(reading: "The ferry left late.", isNarrated: true), try epub(reading: "The ferry left late.", isNarrated: false)
+        )
+        let model = makeLibrary()
+        let book = try await addPage("/ferry.epub", to: model)
+        XCTAssertEqual(book.format, .audio)
+        XCTAssertNil(book.sourceFilePath)
+
+        let changed = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        guard case .updated = changed else { return XCTFail("the copy was refused: \(changed)") }
+        XCTAssertEqual(try current(book, in: model).format, .audio)
+        guard case .found(let transcript) = TranscriptStore.read(from: try current(book, in: model).tmbDirectory) else {
+            return XCTFail("the reloaded audiobook has no transcript")
+        }
+        XCTAssertEqual(transcript.files.flatMap(\.sentences).map(\.text), ["The ferry left late."])
+
+        let unread = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(unread, .kept(
+            "“The Narrated Book” stays as it was. The address no longer gives a file of the same kind (Audio)."
+        ))
+        XCTAssertEqual(try current(book, in: model).format, .audio)
+    }
+
+    /// A book read as text stays one when its copy gains a narration.
+    func testATextBookStaysOneWhenItsCopyGainsANarration() async throws {
+        server.serve(
+            "/ferry.epub", try epub(reading: "The ferry left.", isNarrated: false),
+            try epub(reading: "The ferry left late.", isNarrated: true)
+        )
+        let model = makeLibrary()
+        let book = try await addPage("/ferry.epub", to: model)
+        XCTAssertEqual(book.format, .epub)
+
+        let changed = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        guard case .updated = changed else { return XCTFail("the copy was refused: \(changed)") }
+        XCTAssertEqual(try current(book, in: model).format, .epub)
+        XCTAssertTrue(try cachedText(of: current(book, in: model)).contains("The ferry left late"))
+    }
+
     // MARK: - eBraille Books Saved as .epub (B59)
 
     /// The bytes of an eBraille book saved with the extension `.epub`, which the import reads as a braille book.

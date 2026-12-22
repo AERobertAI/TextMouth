@@ -74,7 +74,9 @@ enum JumpInputValidator {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return .error(emptyPercent) }
         // Accept a point or the interface language's decimal mark, keeping the original input for a refusal.
-        guard let value = Double(InterfaceLanguage.decimalInput(withoutPercentSign(trimmed))) else {
+        let number = withoutPercentSign(InterfaceLanguage.decimalInput(trimmed))
+        // `Double` would read "1e2", "0x64", and "inf" as numbers too, which no one types for a percent.
+        guard number.allSatisfy({ $0.isASCII && ($0.isNumber || ".+-".contains($0)) }), let value = Double(number) else {
             return .error(notANumber(trimmed))
         }
         guard (0...100).contains(value) else {
@@ -117,8 +119,8 @@ enum JumpInputValidator {
 
     /// What Go to Percent says to a number outside 0 to 100.
     static var percentOutOfRange: String {
-        // Translators: Message when the number typed in Go to Percent is below 0 or above 100.
-        InterfaceText.line("jumpInputValidator.percentOutOfRange", "Percent must be between 0 and 100.")
+        // Translators: Message when the number typed in Go to Percent is below 0 or above 100. %1$lld is 0 and %2$lld is 100.
+        InterfaceText.line("jumpInputValidator.percentOutOfRange", "Percent must be between \(number: 0) and \(number: 100).")
     }
 
     /// The jump button's title.
@@ -411,6 +413,7 @@ struct JumpFieldPanel: View {
         .padding(.horizontal)
         .padding(.vertical, 6)
         .background(Color.secondary.opacity(0.05))
+        .keepsWindowKeys(KeyBinding.buttonKeys)
         .onAppear {
             openingText = startingText()
             text = openingText

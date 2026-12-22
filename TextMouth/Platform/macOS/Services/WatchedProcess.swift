@@ -66,37 +66,9 @@ enum WatchedProcess {
         }
     }
 
-    /// Why the watchdog killed a child, in words for the debug log, which stays
-    /// English (so these phrases are marked, not localized).
-    enum KillReason: Equatable, Sendable {
-        /// It ran longer than `seconds`.
-        case tookTooLong(seconds: TimeInterval)
-        /// Its resident memory passed `bytes`.
-        case usedTooMuchMemory(bytes: Int64)
-        /// Its output file did not grow for `seconds`.
-        case madeNoProgress(seconds: TimeInterval)
-        /// The kernel ended it (SIGXCPU) after `seconds` of processor time.
-        case usedTooMuchProcessorTime(seconds: TimeInterval)
-        /// Its watched output file grew past `bytes`.
-        case wroteTooMuch(bytes: Int64)
-
-        /// The reason as a phrase: "it ran longer than 62 seconds" (counted with
-        /// `CountWording`, so one second reads "1 second").
-        var words: String {
-            switch self {
-            case let .tookTooLong(seconds):
-                return "it ran longer than \(CountWording.englishSeconds(Int(seconds.rounded(.up))))" // l10n: no (debug log text, which stays English)
-            case let .usedTooMuchMemory(bytes):
-                return "it held more than \(bytes / 1_048_576) MB of memory" // l10n: no (debug log text, which stays English)
-            case let .madeNoProgress(seconds):
-                return "its output did not grow for \(CountWording.englishSeconds(Int(seconds.rounded(.up))))" // l10n: no (debug log text, which stays English)
-            case let .usedTooMuchProcessorTime(seconds):
-                return "it used more than \(CountWording.englishSeconds(Int(seconds.rounded(.up)))) of processor time" // l10n: no (debug log text, which stays English)
-            case let .wroteTooMuch(bytes):
-                return "its output passed \(bytes / 1_048_576) MB" // l10n: no (debug log text, which stays English)
-            }
-        }
-    }
+    /// Why the watchdog killed a child: what the failure that tells of it
+    /// holds, for the listener and for the debug log.
+    typealias KillReason = StopReason
 
     /// How a child ended.
     enum Outcome: Equatable, Sendable {

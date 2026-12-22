@@ -467,7 +467,7 @@ enum StorageChoice: Equatable {
 enum StorageWording {
     /// A size in bytes as Finder shows a file's, such as "5.5 GB".
     static func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        bytes.interfaceFileSize()
     }
 
     /// What a move does, in the words Storage settings have always used.

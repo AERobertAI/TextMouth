@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// `PhoneSleepTimerModel`: the phone's Sleep Timer sheet's timers, focus,
 /// limits, and words, by the spec's "The Sleep Timer sheet".
@@ -37,6 +38,25 @@ final class PhoneSleepTimerModelTests: XCTestCase {
         XCTAssertEqual(PhoneSleepTimerModel.customMinutes(typed: "999"), 480)
         XCTAssertNil(PhoneSleepTimerModel.customMinutes(typed: "half an hour"))
         XCTAssertNil(PhoneSleepTimerModel.customMinutes(typed: ""))
+    }
+
+    /// The custom field holds its minutes in the interface's digits and reads any script's. The number pad types "٤٥" in
+    /// Egypt, which was no number, so Set started a timer of 30 minutes.
+    func testTheCustomFieldReadsTheRegionsDigits() {
+        for (language, region, shown) in [("en", "US", "45"), ("ar", "EG", "٤٥"), ("fa", "IR", "۴۵")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let name = "\(language)_\(region)"
+                XCTAssertEqual(PhoneSleepTimerModel.customMinutesText(45), shown, name)
+                for typed in ["45", " ٤٥ ", "۴۵", "४५", "๔๕", "４５"] {
+                    XCTAssertEqual(PhoneSleepTimerModel.customMinutes(typed: typed), 45, "\(typed) in \(name)")
+                }
+                for minutes in PhoneSleepTimerModel.customMinutesRange {
+                    let text = PhoneSleepTimerModel.customMinutesText(minutes)
+                    XCTAssertEqual(PhoneSleepTimerModel.customMinutes(typed: text), minutes, "\(text) in \(name)")
+                }
+                XCTAssertNil(PhoneSleepTimerModel.customMinutes(typed: "٤٥٫٥"), name)
+            }
+        }
     }
 
     /// Each choice sets its timer and is named in the Mac's words.
@@ -124,7 +144,7 @@ final class PhoneSleepTimerVocabularyTests: XCTestCase {
             (PhoneSleepTimerVocabulary.pausePlaybackAfter, SleepTimerView.newTimerNote(isActive: false),
              "Pause playback after:", "Text(Self.newTimerNote(isActive: sleepTimerService.isActive))"),
             (PhoneSleepTimerVocabulary.minutesField, SleepTimerView.minutesFieldTitle,
-             "Minutes", "TextField(Self.minutesFieldTitle, value: $customMinutes, format: .number)"),
+             "Minutes", "TextField(Self.minutesFieldTitle, value: $customMinutes, format: .interfaceNumber)"),
             (PhoneSleepTimerVocabulary.customMinutesLabel, SleepTimerView.customMinutesLabel,
              "Custom minutes", ".accessibilityLabel(Self.customMinutesLabel)"),
             (PhoneSleepTimerVocabulary.set, SleepTimerView.setTitle, "Set", "Button(Self.setTitle)"),

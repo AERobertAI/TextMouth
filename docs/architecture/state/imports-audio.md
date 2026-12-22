@@ -259,7 +259,7 @@ It is 0 when anything cannot be read, and an offset past the last granule is ign
 The metadata readers use it too, through AudioPlaybackService.metadataAsset(for:) ([media playback](media-playback.md)).
 
 ## WatchedProcess
-<!-- id: watchedprocess; keys: child process, watchdog, ulimit, process timeout, reaper, kill children, afconvert, textutil; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: watchedprocess; keys: child process, watchdog, ulimit, process timeout, reaper, kill children, afconvert, textutil; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Base/StopReason.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
 WatchedProcess starts a tool as /bin/sh, which sets the kernel's processor-time limit (ulimit -t, from Limits.effectiveMaximumCPUSeconds: maximumCPUSeconds, else four times maximumSeconds) and then replaces itself with the tool (exec).
 So the pid it watches, measures, and kills is the tool's own.
@@ -274,7 +274,8 @@ The call runStreaming(_:arguments:watching:limits:...:reading:) hands what a chi
 Nothing is staged in a file, and the kernel's file-size limit never applies, since the child writes a pipe.
 The watched file is the one the reader writes (watching: nil for none), and the reader counts its cap too.
 A reader that fails gets the child killed at once; one that returns has the child end by itself within endGraceSeconds (defaultEndGraceSeconds, 2), else a SIGKILL that is not the watchdog's: its Ending is a signal, never .killed.
-A reason's words (KillReason.words) count its seconds with CountWording.seconds, so a limit of one second reads "1 second".
+A KillReason is a StopReason (TextMouthBase), which the failures hold: its clause says it in the interface's language, its words in English for the debug log.
+Both count the seconds, so a limit of one second reads "1 second".
 The watchdog's clock is ProcessInfo.systemUptime, which never runs backwards, so a sleep or a change of the wall clock never ages a healthy child.
 ChildGate holds the child's pid and whether its task was cancelled under one lock, so a cancellation and the child's start meet in either order and the child is killed all the same, and a task already cancelled starts no child.
 Every running child is in a registry that terminateAll() kills with SIGKILL, taking a short lock and never waiting for a child.

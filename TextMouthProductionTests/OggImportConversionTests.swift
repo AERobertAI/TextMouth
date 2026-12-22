@@ -79,7 +79,7 @@ final class OggImportConversionTests: XCTestCase {
         let audio = URL(fileURLWithPath: imported.book.filePath)
         XCTAssertEqual(imported.book.title, "Harbor Dramas")
         XCTAssertEqual(try AudioBookParser.trackPaths(in: audio).sorted(), ["elegy.m4a", "two.m4a"])
-        XCTAssertTrue(ImportAudioConverter.oggFiles(in: audio).isEmpty)
+        XCTAssertTrue(ImportAudioConverter.filesToConvert(in: audio).isEmpty)
         let manifest = AudioManifest.read(inAudioFolder: audio)?.manifest
         XCTAssertEqual(manifest?.order, ["two.m4a", "elegy.m4a"])
         XCTAssertEqual(manifest?.chapters, ["elegy.m4a": "The Elegy"])

@@ -621,7 +621,7 @@ final class KeyboardShortcutManager: ObservableObject {
     private func startMonitoring() {
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self else { return event }
-            return self.handleKeyEvent(event) ? nil : event
+            return self.handleKeyEvent(event, before: NSApp.mainMenu) ? nil : event
         }
     }
 
@@ -635,9 +635,22 @@ final class KeyboardShortcutManager: ObservableObject {
     /// Acts on a key pressed anywhere in TextMouth, as the event monitor
     /// hands it over: in the key window, whose first responder has the
     /// keyboard. Returns whether the press was a shortcut and is consumed.
-    private func handleKeyEvent(_ event: NSEvent) -> Bool {
+    ///
+    /// Any other press goes on to the menu bar, `mainMenu`, whose items are
+    /// brought up to date first when one could have its key
+    /// (`MenuVisibilityManager.bringItemsUpToDate(in:)`): a key the user has
+    /// changed or removed, or one of a window no longer in front, must run
+    /// nothing from an item that still holds it (FR22). Typing asks nothing
+    /// of the menus.
+    func handleKeyEvent(_ event: NSEvent, before mainMenu: NSMenu?) -> Bool {
         let keyWindow = NSApp.keyWindow
-        return handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder)
+        if handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder) {
+            return true
+        }
+        if KeyBinding.from(event: event)?.canBeKeyEquivalent == true {
+            MenuVisibilityManager.bringItemsUpToDate(in: mainMenu)
+        }
+        return false
     }
 
     /// Acts on the key press `event`, made in `keyWindow` while
@@ -693,8 +706,16 @@ final class KeyboardShortcutManager: ObservableObject {
             textInputIsFocused: Self.isTextInput(firstResponder),
             isRepeat: event.isARepeat,
             // A sheet's or an alert's buttons keep Return and Escape.
-            keyWindowIsDialog: Self.isDialog(keyWindow)
+            windowKeys: Self.keysKept(by: keyWindow)
         ))
+    }
+
+    /// The keys `window` keeps for its own buttons, which no shortcut takes
+    /// there: a dialog's (`KeyBinding.dialogKeys`), and in any other window
+    /// the ones the views it shows keep (`View.keepsWindowKeys(_:)`, B143),
+    /// such as the Record window's Escape.
+    static func keysKept(by window: NSWindow?) -> Set<KeyBinding> {
+        isDialog(window) ? KeyBinding.dialogKeys : KeptWindowKeysView.keys(in: window)
     }
 
     /// Whether `window` is a dialog whose own buttons answer Return and
@@ -702,8 +723,8 @@ final class KeyboardShortcutManager: ObservableObject {
     /// window or styled as one (AppKit makes every sheet, an alert's
     /// included, a document-modal window), or the window of a modal session,
     /// such as an alert run on its own. No shortcut takes those keys there
-    /// (`KeyBinding.isDialogKey`), so a sheet's default button answers
-    /// Return though Open Selected Book has it everywhere else.
+    /// (`keysKept(by:)`), so a sheet's default button answers Return though
+    /// Open Selected Book has it everywhere else.
     static func isDialog(_ window: NSWindow?) -> Bool {
         guard let window else { return false }
         return window.sheetParent != nil

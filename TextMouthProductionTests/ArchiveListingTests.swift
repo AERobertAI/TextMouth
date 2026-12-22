@@ -142,25 +142,29 @@ final class ArchiveListingTests: XCTestCase {
     /// The listing of six files whose third is damaged holds two. The check
     /// names the third when the directory still records it, as protected by a
     /// password when it is, and calls the archive damaged when the directory
-    /// itself breaks off there.
+    /// itself breaks off there. More bytes after the archive's end than a
+    /// comment can hold change none of this (B114).
     func testTheFirstFileLeftOutIsNamed() throws {
         let pages = (1...6).map { TestZIPEntry("page\($0).txt", Data("Page \($0)".utf8)) }
-        func refusal(after damage: (URL) throws -> Void) throws -> Error? {
-            let url = try archive(of: pages)
-            try damage(url)
-            let opened = try Archive(url: url, accessMode: .read)
-            XCTAssertEqual(opened.map(\.path), ["page1.txt", "page2.txt"])
-            var thrown: Error?
-            XCTAssertThrowsError(try refuseShortListing(of: opened)) { thrown = $0 }
-            return thrown
-        }
+        for bytesAfter in [0, 70_000] {
+            func refusal(after damage: (URL) throws -> Void) throws -> Error? {
+                let url = try archive(of: pages)
+                try damage(url)
+                try (Data(contentsOf: url) + Data(count: bytesAfter)).write(to: url)
+                let opened = try Archive(url: url, accessMode: .read)
+                XCTAssertEqual(opened.map(\.path), ["page1.txt", "page2.txt"])
+                var thrown: Error?
+                XCTAssertThrowsError(try refuseShortListing(of: opened), "\(bytesAfter) bytes after") { thrown = $0 }
+                return thrown
+            }
 
-        let named = try refusal { try damageHeader(.local, of: "page3.txt", in: $0) }
-        XCTAssertEqual(named as? Refusal, Refusal(file: "page3.txt", reason: ArchiveListing.leftOutReason))
-        let locked = try refusal { try markEncrypted(["page3.txt"], in: $0) }
-        XCTAssertEqual((locked as? EncryptedArchiveError)?.names, ["page3.txt"])
-        let broken = try refusal { try damageHeader(.central, of: "page3.txt", in: $0) }
-        XCTAssertEqual(broken?.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+            let named = try refusal { try damageHeader(.local, of: "page3.txt", in: $0) }
+            XCTAssertEqual(named as? Refusal, Refusal(file: "page3.txt", reason: ArchiveListing.leftOutReason))
+            let locked = try refusal { try markEncrypted(["page3.txt"], in: $0) }
+            XCTAssertEqual((locked as? EncryptedArchiveError)?.names, ["page3.txt"])
+            let broken = try refusal { try damageHeader(.central, of: "page3.txt", in: $0) }
+            XCTAssertEqual(broken?.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+        }
     }
 
     // MARK: - Each Reader
@@ -212,6 +216,19 @@ final class ArchiveListingTests: XCTestCase {
         }
     }
 
+    /// Every reader refuses a book whose archive counts a file fewer than it
+    /// holds, which the listing never reaches. The password scan finds that
+    /// file for most of them; a Kindle set and the archive inside a zipped
+    /// Keynote package have no such scan (B114).
+    func testEveryReaderRefusesABookThatCountsAFileTooFew() throws {
+        for reader in try readers() {
+            let book = try copy(of: reader.book)
+            let files = try Archive(url: book, accessMode: .read).reduce(0) { count, _ in count + 1 }
+            try setRecordedEntryCount(UInt16(files - 1), in: book)
+            XCTAssertThrowsError(try reader.read(book), reader.book.lastPathComponent)
+        }
+    }
+
     /// An EPUB alone is still read from a damaged archive, as it always was:
     /// its report names each chapter that is missing, the one damaged and
     /// those lost after it.
@@ -254,6 +271,13 @@ final class ArchiveListingTests: XCTestCase {
         let kindleSet = try archive(of: [
             TestZIPEntry("book.kfx", Data(contentsOf: formatSampleURL("kfx/kfx-features.kfx"))), TestZIPEntry("note.txt", Data("note".utf8))
         ], pathExtension: "kfx-zip")
+        // The archive of a zipped Keynote package's objects, which is read inside a package.
+        let package = try Archive(url: formatSampleURL("keynote/tide-table-talk-package.key"), accessMode: .read)
+        let objects = try makeSandboxDirectory("ArchiveListing").appendingPathComponent("Index.zip")
+        _ = try package.extract(XCTUnwrap(package["Tide Table Talk.key/Index.zip"]), to: objects)
+        let talkingBook = try archive(of: DAISYPackageFixtures.navigationBook.sorted { $0.key < $1.key }.map {
+            TestZIPEntry($0.key, Data($0.value.utf8))
+        })
         let braille = try EBrailleFixtures.archive(
             EBrailleFixtures.files(body: "<p>\(EBrailleFixtures.cells("HELLO WORLD"))</p>", pageList: [("ebraille/vol0.html", "1")]), for: self
         )
@@ -267,12 +291,25 @@ final class ArchiveListingTests: XCTestCase {
             sample("pages/allotment-minutes.pages", iWork(.iworkPages)),
             sample("numbers/plant-sale.numbers", iWork(.iworkNumbers)),
             sample("keynote/tide-table-talk.key", iWork(.iworkKeynote)),
+            Reader(book: objects, namesTheFile: false, goesByFirstBytes: false) {
+                try iWork(.iworkKeynote)(self.archive(of: [TestZIPEntry("Talk.key/Index.zip", Data(contentsOf: $0))], pathExtension: "key"))
+            },
             sample("cbz/harbour-notices.cbz", namesTheFile: true) { url in
                 let comic = try PageImageArchive(url: url)
                 return (0..<comic.pageCount).map(comic.title(ofPage:)).joined(separator: "\n")
             },
             Reader(book: requireFile("daisy202_test.zip"), namesTheFile: true, goesByFirstBytes: false) {
                 try DAISYParser.extractMarkdown(from: $0)
+            },
+            // An audio import, which holds each track to its checksum (B86).
+            Reader(book: talkingBook, namesTheFile: true, goesByFirstBytes: false) { url in
+                try UnlockedSources.refuseIfLocked(at: url)
+                let provider = try ArchiveFileProvider(wholeArchive: Archive(url: url, accessMode: .read), holdingToDeclaredSizes: true)
+                let folder = try self.makeSandboxDirectory("ArchiveListing")
+                _ = try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: folder)
+                return try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted().map { track in
+                    try track + ": " + String(contentsOf: folder.appendingPathComponent(track), encoding: .utf8)
+                }.joined(separator: "\n")
             },
             Reader(book: braille, namesTheFile: true, goesByFirstBytes: false) {
                 try String(describing: EBraillePackage.open(at: $0).pageListTitles())

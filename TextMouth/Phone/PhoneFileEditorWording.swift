@@ -5,8 +5,9 @@ import TextMouthBase
 /// commands' names, its screen's titles, and its own question and refusal.
 /// What an edit taken or refused says is the Mac's own
 /// (`BookTextEditWording`, `BookManifestEditWording`,
-/// `InterfaceTextOverridesWording`), and Save, Cancel, and Discard are the
-/// words every sheet uses.
+/// `InterfaceTextOverridesWording`), but for the cleanup's rules, which the
+/// Mac never saves itself; and Save, Cancel, and Discard are the words every
+/// sheet uses.
 enum PhoneFileEditorWording {
     // MARK: Commands
 
@@ -31,6 +32,14 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.editInterfaceTextHint", "Opens the file of your own lines to edit here. If it has none for this language, it first fills in every line as it reads now.")
     }
 
+    /// What VoiceOver says of what the Clean Up sheet's Edit Rules… does on
+    /// the iPhone. The Mac's hint names the user's text editor, and there the
+    /// copy can be deleted in Finder.
+    static var editCleanupRulesHint: String {
+        // Translators: VoiceOver hint of the Edit Rules button of the iPhone's Clean Up Transcript sheet. The rules open in TextMouth's own editor, whose Save button this language already names; saving an emptied text goes back to the rules that come with the app.
+        InterfaceText.line("phoneFileEditor.editCleanupRulesHint", "Opens your copy of the rules to edit here, made from TextMouth's own rules the first time. To go back to TextMouth's own, delete all the text and save.")
+    }
+
     // MARK: The Screen
 
     /// The editor's title over a book's text.
@@ -51,16 +60,38 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.interfaceTextTitle", "Interface Text")
     }
 
+    /// The editor's title over the user's copy of the transcript cleanup's
+    /// rules.
+    static var cleanupRulesTitle: String {
+        // Translators: Title of the iPhone's editor screen while it shows the rules that correct an audiobook's transcript (the command Clean Up Transcript).
+        InterfaceText.line("phoneFileEditor.cleanupRulesTitle", "Cleanup Rules")
+    }
+
     /// What VoiceOver calls the text being edited.
     static var textLabel: String {
         // Translators: VoiceOver label of the large text field of the iPhone's editor screen, which holds the text being edited.
         InterfaceText.line("phoneFileEditor.textLabel", "Text")
     }
 
-    /// Cancel's question, when the text holds changes.
+    /// Cancel's question, when the text holds changes, which New from Text asks too, on the Mac as well.
     static var discardTitle: String {
-        // Translators: Title of the alert the iPhone's editor shows when Cancel is pressed and the text has changes that were not saved. Its buttons are Discard and Cancel.
+        // Translators: Title of the alert shown when Cancel is pressed and there are changes that were not saved: in the iPhone's text editor, in its editor of a library view, and in New Book from Text on the iPhone and the Mac. Its buttons are Discard and Cancel.
         InterfaceText.line("phoneFileEditor.discardTitle", "Discard your changes?")
+    }
+
+    /// Why the cleanup's rules were not saved, when the text can't be used as
+    /// rules: what is wrong with it, and, when one line is at fault, which
+    /// (FR116).
+    static func cleanupRulesNotSaved(_ text: TranscriptCleanupRuleSet.Unusable) -> String {
+        guard let line = text.line else { return cleanupRulesNotSaved(reason: text.reason + ".") }
+        // Translators: Shown and spoken in the iPhone's editor when the rules that correct a transcript were not saved, because of one line of the text. The first %@ is the number of that line, an identifier written without digit grouping. The second is the reason, a short technical phrase in English, such as "it is not valid JSON".
+        return InterfaceText.line("phoneFileEditor.cleanupRulesNotSaved.atLine", "Couldn't save your rules file because of line \(String(line)): \(text.reason).")
+    }
+
+    /// Why the cleanup's rules were not saved.
+    static func cleanupRulesNotSaved(reason: String) -> String {
+        // Translators: Shown and spoken in the iPhone's editor when the rules that correct a transcript were not saved. %@ is the reason: a short technical phrase in English, such as "it is not valid JSON.", or a sentence from the system.
+        InterfaceText.line("phoneFileEditor.cleanupRulesNotSaved", "Couldn't save your rules file: \(reason)")
     }
 
     // MARK: Unsaved Changes Kept
@@ -87,8 +118,8 @@ enum PhoneFileEditorWording {
     /// "Couldn't open the text of Harbour Pilots: It is 9 MB, and the
     /// editor on iPhone takes up to 8 MB."
     static func tooLarge(bytes: Int, limit: Int) -> String {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        let most = ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)
+        let size = bytes.interfaceFileSize()
+        let most = limit.interfaceFileSize()
         // Translators: Why the iPhone's editor did not open a text, said after a sentence that names the text. The first %@ is the text's size, such as "9 MB"; the second is the largest size the editor opens.
         return InterfaceText.line("phoneFileEditor.tooLarge", "It is \(size), and the editor on iPhone takes up to \(most).")
     }

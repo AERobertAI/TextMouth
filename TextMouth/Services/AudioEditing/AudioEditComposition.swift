@@ -35,17 +35,23 @@ struct AudioEditBase: Sendable {
         format.mFormatID == kAudioFormatLinearPCM
     }
 
-    /// Reads the audio at `url`. Never downloads it: a file only in the
-    /// cloud is refused.
+    /// Asks what every file the editor opens must answer first: it is there,
+    /// it isn't only in the cloud, as nothing here downloads one, and it is in
+    /// no format the import converts (B09, FMT09): Apple's Vorbis decoder once
+    /// spun forever.
     /// - Throws: `AudioEditError.missingAudio` (naming `name`, the file's path
     ///   inside its package), `.audioInCloud`, or `.unreadableAudio`.
-    static func load(_ url: URL, name: String) async throws -> AudioEditBase {
+    static func requireOpenable(_ url: URL, name: String) throws {
         guard FileManager.default.fileExists(atPath: url.path) else { throw AudioEditError.missingAudio(name) }
         guard !DatalessFiles.isDataless(url) else { throw AudioEditError.audioInCloud }
-        // Never decode a format the import converts (B09, FMT09): Apple's
-        // Vorbis decoder once spun forever. Such audio is converted in a
-        // child process first.
         guard !ImportAudioConverter.isNeverDecodedInApp(url) else { throw AudioEditError.unreadableAudio }
+    }
+
+    /// Reads the audio at `url`.
+    /// - Throws: as `requireOpenable(_:name:)` does, and `.unreadableAudio`
+    ///   for a file AVFoundation can't read.
+    static func load(_ url: URL, name: String) async throws -> AudioEditBase {
+        try requireOpenable(url, name: name)
         // Precise timing measures a VBR MP3 by decoding its frames rather than
         // estimating from its first ones, so its length is its real length.
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
@@ -266,8 +272,7 @@ struct AudioEditStretchSound {
     /// its first audio track, and where that track ends.
     private mutating func open(_ url: URL, name: String) async throws -> (asset: AVURLAsset, track: AVAssetTrack, end: CMTime) {
         if let known = opened[url] { return known }
-        guard FileManager.default.fileExists(atPath: url.path) else { throw AudioEditError.missingAudio(name) }
-        guard !DatalessFiles.isDataless(url) else { throw AudioEditError.audioInCloud }
+        try AudioEditBase.requireOpenable(url, name: name)
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let range = try? await track.load(.timeRange) else {

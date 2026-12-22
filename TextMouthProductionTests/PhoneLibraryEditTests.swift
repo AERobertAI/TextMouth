@@ -184,13 +184,19 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(own.question.title, "Remove 2 Books?")
         XCTAssertEqual(own.buttonTitle, "Remove")
         XCTAssertTrue(own.message.contains(RecentlyDeletedWording.warning(.month)), own.message)
-        XCTAssertTrue(own.message.contains(PhoneRowWording.removalReach(count: 2, syncIsOn: false)), own.message)
+        XCTAssertTrue(own.message.contains(PhoneRowWording.removalReach(syncIsOn: false)), own.message)
         let mixed = PhoneLibraryRemoval(books: [book, other, episode], syncIsOn: true)
         XCTAssertEqual(PhoneLibraryAlert.selection(mixed).title, "Remove 2 Books? Delete Download?")
         var another = PhoneLibraryFixture.audiobook("Debate")
         another.feedLink = FeedBookLink(feedID: UUID(), itemID: "debate")
         XCTAssertEqual(PhoneLibraryRemoval.mixedTitle(for: [episode, book, another]), "Remove Book? Delete 2 Downloads?")
-        XCTAssertTrue(mixed.message.contains(PhoneRowWording.removalReach(count: 2, syncIsOn: true)), mixed.message)
+        // The download on another device stays, so only the books are said to go there.
+        let reach = "Sync is on, so books you remove here are also deleted on your other devices."
+        XCTAssertTrue(mixed.message.contains(reach), mixed.message)
+        XCTAssertFalse(mixed.message.contains(PhoneRowWording.removalReach(syncIsOn: true)), mixed.message)
+        let unsynced = PhoneLibraryRemoval(books: mixed.books, syncIsOn: false)
+        XCTAssertTrue(unsynced.message.contains(PhoneRowWording.removalReach(syncIsOn: false)), unsynced.message)
+        XCTAssertFalse(unsynced.message.contains("Sync is on"), unsynced.message)
         XCTAssertTrue(mixed.message.contains(feed.message), mixed.message)
         XCTAssertTrue(mixed.message.contains("2 books"), mixed.message)
         let bar = PhoneLibraryEdit(books: [episode], checked: [episode.id], inList: [], atReadingList: false)
@@ -987,6 +993,28 @@ extension PhoneLibraryEditTests {
         let recovered = try XCTUnwrap(store.recover(entry.id, into: &index))
         XCTAssertEqual(recovered.folderPath, "Trips")
         XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.filePath))
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// A book whose audio is being converted stays until that has ended, as
+    /// the refusal says (B88). Its reader isn't closed for nothing.
+    func testABookBeingConvertedIsNotRemoved() throws {
+        let (_, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        var closed: [UUID] = []
+        host.readerCloser = { closed.append($0) }
+        host.oggConversion.begin(bookID: book.id, title: book.title, tracks: 1)
+        host.removeBooksAndDelete([book])
+        XCTAssertEqual(host.library.books, [book])
+        XCTAssertEqual(closed, [])
+        XCTAssertTrue(host.errorMessage?.contains(ReaderOggWording.beingConverted) == true, host.errorMessage ?? "no refusal")
+
+        host.oggConversion.end(bookID: book.id)
+        host.removeBooksAndDelete([book])
+        XCTAssertEqual(host.library.books, [])
+        XCTAssertEqual(closed, [book.id])
     }
 }
 

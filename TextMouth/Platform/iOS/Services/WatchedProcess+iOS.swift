@@ -5,10 +5,10 @@
 // conversion, throws `IOSUnavailable`, and the callers' existing error paths
 // report that the conversion cannot be done. `runCapturingOutput`, which only
 // asks a helper a question, answers that the helper could not start, which its
-// caller reads as "no answer" (see its comment). `Limits`, `KillReason` (with
-// its `words`), and `Outcome` are plain values that callers build and switch
-// over, so they are copied here from the Mac file with the same members; a
-// phase 1 clean-up could move them to a file both platforms share.
+// caller reads as "no answer" (see its comment). `Limits` and `Outcome` are
+// plain values that callers build and switch over, so they are copied here from
+// the Mac file with the same members; a phase 1 clean-up could move them to a
+// file both platforms share, as `KillReason` is (`StopReason`, B150).
 
 import Foundation
 import TextMouthBase
@@ -40,48 +40,9 @@ enum WatchedProcess {
         }
     }
 
-    /// Why the watchdog killed a child (a copy of the Mac's value type),
-    /// and, the iPhone's alone, why an FFmpeg run in the app was stopped for
-    /// memory (FMT54).
-    enum KillReason: Equatable, Sendable {
-        /// It ran longer than `seconds`.
-        case tookTooLong(seconds: TimeInterval)
-        /// Its resident memory passed `bytes`.
-        case usedTooMuchMemory(bytes: Int64)
-        /// Its output file did not grow for `seconds`.
-        case madeNoProgress(seconds: TimeInterval)
-        /// It used more than `seconds` of processor time.
-        case usedTooMuchProcessorTime(seconds: TimeInterval)
-        /// Its watched output file grew past `bytes`.
-        case wroteTooMuch(bytes: Int64)
-        /// The iPhone's: the app's memory grew by more than `bytes` while an
-        /// FFmpeg run in it went on.
-        case memoryGrew(bytes: Int64)
-        /// The iPhone's: an FFmpeg run began with only `freeBytes` free, and
-        /// the app's memory grew by more than half of that.
-        case beganShortOfMemory(freeBytes: Int64)
-
-        /// The reason as a phrase, worded exactly as on the Mac: "it ran
-        /// longer than 62 seconds".
-        var words: String {
-            switch self {
-            case let .tookTooLong(seconds):
-                return "it ran longer than \(CountWording.englishSeconds(Int(seconds.rounded(.up))))" // l10n: no (debug log text, which stays English)
-            case let .usedTooMuchMemory(bytes):
-                return "it held more than \(bytes / 1_048_576) MB of memory" // l10n: no (debug log text, which stays English)
-            case let .madeNoProgress(seconds):
-                return "its output did not grow for \(CountWording.englishSeconds(Int(seconds.rounded(.up))))" // l10n: no (debug log text, which stays English)
-            case let .usedTooMuchProcessorTime(seconds):
-                return "it used more than \(CountWording.englishSeconds(Int(seconds.rounded(.up)))) of processor time" // l10n: no (debug log text, which stays English)
-            case let .wroteTooMuch(bytes):
-                return "its output passed \(bytes / 1_048_576) MB" // l10n: no (debug log text, which stays English)
-            case let .memoryGrew(bytes):
-                return FFmpegImportWording.memoryGrew(megabytes: bytes / 1_048_576)
-            case let .beganShortOfMemory(freeBytes):
-                return FFmpegImportWording.beganShortOfMemory(freeMegabytes: freeBytes / 1_048_576)
-            }
-        }
-    }
+    /// Why the watchdog killed a child, as on the Mac, and, the iPhone's
+    /// alone, why an FFmpeg run in the app was stopped for memory (FMT54).
+    typealias KillReason = StopReason
 
     /// How a child ended (a copy of the Mac's value type).
     enum Outcome: Equatable, Sendable {

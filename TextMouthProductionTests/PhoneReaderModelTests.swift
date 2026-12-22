@@ -268,6 +268,28 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted, [])
     }
 
+    /// While a folder around the book has settings of its own, Speed's value
+    /// says whose speed a step changes (FR23): the folder's, then the book's
+    /// once it keeps its own. The value is all that is said of it.
+    func testSpeedsValueSaysWhoseSpeedAStepChanges() {
+        let (model, reader) = makeModel()
+        reader.playbackLayers = [
+            PlaybackLayer(place: .folder(UUID()), name: "Field Notes", choices: PlaybackChoices(speed: 200))
+        ]
+        XCTAssertEqual(
+            model.description(of: .speed)?.value,
+            "\(Int(reader.speechService.wordsPerMinute)) words per minute, for the folder Field Notes"
+        )
+
+        reader.keepsOwnPlayback = true
+        model.adjustSpeed(up: true)
+        XCTAssertEqual(
+            model.description(of: .speed)?.value,
+            "\(Int(reader.speechService.wordsPerMinute)) words per minute, for this book only"
+        )
+        XCTAssertEqual(posted, [])
+    }
+
     // MARK: - The Sleep Timer Under Play (FR55)
 
     /// The Sleep Timer's Reset Timer starts the running timer again at its
@@ -321,6 +343,44 @@ final class PhoneReaderModelTests: XCTestCase {
 
         XCTAssertFalse(reader.sleepTimerService.isActive)
         XCTAssertEqual(posted, [])
+        XCTAssertEqual(plays, 0)
+    }
+
+    /// Restart Sleep Timer from a keyboard, once the timer has ended, starts
+    /// the one last used again, plays the book, and says which timer it is, as
+    /// on the Mac. It did nothing then. While a timer runs it is Reset Timer.
+    func testRestartSleepTimerStartsTheLastTimerAgainOnceItHasEnded() {
+        let (model, reader) = makeModel()
+        reader.startSleepTimer(duration: .minutes(10))
+        reader.cancelSleepTimer()
+        defer { reader.sleepTimerService.stop() }
+
+        model.restartOrStartLastSleepTimer()
+
+        XCTAssertTrue(reader.sleepTimerService.isActive, "No timer runs")
+        XCTAssertEqual(reader.sleepTimerService.duration, .minutes(10))
+        XCTAssertEqual(plays, 1, "The book plays, as on the Mac")
+        XCTAssertEqual(posted, [VoiceOverAnnouncement(message: "Timer restarted: 10 minutes.", priority: .high)])
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay])
+
+        posted = []
+        reader.sleepTimerService.remainingSeconds = 30
+        model.restartOrStartLastSleepTimer()
+        XCTAssertEqual(reader.sleepTimerService.remainingSeconds, 600)
+        XCTAssertEqual(posted.map(\.message), ["Timer reset: 10:00 remaining."])
+    }
+
+    /// With no timer ever set, Restart Sleep Timer says so, in the Mac's
+    /// words, and neither starts one nor plays the book.
+    func testRestartSleepTimerWithNoneEverSetSaysSo() {
+        preserveSleepTimers()
+        let (model, reader) = makeModel()
+        reader.sleepTimerService._resetForTesting()
+
+        model.restartOrStartLastSleepTimer()
+
+        XCTAssertEqual(posted.map(\.message), ["No previous sleep timer to restart."])
+        XCTAssertFalse(reader.sleepTimerService.isActive)
         XCTAssertEqual(plays, 0)
     }
 
@@ -387,7 +447,20 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted, [], "The caller says the words, once")
 
         XCTAssertNil(model.restartSleepTimerAfterShake(at: ended.advanced(by: .seconds(31))), "A running timer was restarted by a shake")
-        model.playScreenBookUnlessUnderWay()
+        model.playBookAfterShake()
+        XCTAssertEqual(plays, 1)
+    }
+
+    /// The Sleep Timer sheet's play, which comes once its words have been
+    /// said, starts the book the sheet was over and no other: another book may
+    /// have taken the screen by then (B148).
+    func testTheSleepTimerSheetsPlayStartsOnlyTheBookItWasOver() {
+        let (_, left) = makeModel()
+        let (model, reader) = makeModel()
+
+        model.playScreenBookUnlessUnderWay(ifItIs: left)
+        XCTAssertEqual(plays, 0)
+        model.playScreenBookUnlessUnderWay(ifItIs: reader)
         XCTAssertEqual(plays, 1)
     }
 

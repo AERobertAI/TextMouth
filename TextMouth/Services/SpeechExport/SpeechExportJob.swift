@@ -19,6 +19,9 @@ struct SpeechExportRequest: Equatable, Sendable {
     /// The book's title, which names the chapter of the text before the
     /// first heading, and of a heading whose text is blank.
     var bookTitle: String
+    /// How the book records that its tables are read, so that the text
+    /// spoken is the reader's (`BookExportService.readingContent(fromMarkdown:at:title:tables:)`).
+    var tableReading: TableReading? = nil
     /// The exported file's name, without its extension.
     var fileTitle: String
     /// The exported file's title tag.
@@ -274,7 +277,9 @@ enum SpeechExportJob {
         markdown: Data,
         source: URL
     ) throws -> [SpeechExportSection] {
-        let content = try BookExportService.readingContent(fromMarkdown: markdown, at: source, title: request.bookTitle)
+        let content = try BookExportService.readingContent(
+            fromMarkdown: markdown, at: source, title: request.bookTitle, tables: request.tableReading
+        )
         let sections: [SpeechExportSection]
         do {
             sections = try SpeechExportText.sections(

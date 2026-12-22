@@ -239,6 +239,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     private let writers: [any TextExportWriter]
     /// The books as the library holds them now, for the export.
     private let currentBooks: @MainActor ([Book]) -> [Book]
+    /// The places around a book whose own voice, speed, and pitch count for
+    /// it (FR23); none without a library.
+    private let playbackLayers: @MainActor (Book) -> [PlaybackLayer]
     /// The list that opened the sheet can withdraw consent while it is open.
     typealias SelectionCheck = @MainActor ([Book]) -> Result<[Book], LibraryEditFailure>
     private let checkSelection: SelectionCheck?
@@ -447,6 +450,9 @@ final class BookExportModel: ObservableObject, Identifiable {
         currentBooks = { [weak library] chosen in
             chosen.map { library?.bookByID($0.id) ?? $0 }
         }
+        playbackLayers = { [weak library] book in
+            library?.playbackScopes.places.layers(around: book) ?? []
+        }
         waitWhileFreeing = { [weak library] bookIDs in
             await library?.booksBeingFreed.waitUntilFreed(bookIDs)
         }
@@ -479,7 +485,8 @@ final class BookExportModel: ObservableObject, Identifiable {
 
     /// The spoken audio options of the one book `offers` list: its headings,
     /// read off the main thread as the reader parses them, and the voice,
-    /// speed, and pitch it is read with now, as the library holds it. Nil when
+    /// speed, and pitch it is read with now, as the library holds it and its
+    /// feed or folder says (FR23). Nil when
     /// its text cache cannot be read.
     private func makeSpeechOptions(from offers: [BookExportOffer]) async -> SpeechExportOptionsState? {
         guard let offer = offers.first, let markdown = offer.item(.spokenAudio)?.files.first?.source.url else {
@@ -487,10 +494,13 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         let access = self.access
         let title = offer.book.title
+        let tables = offer.book.tableReading
         let headings = await OffMainWork.run { () -> [Heading]? in
             try? access.read(markdown) {
                 let bytes = try Data(contentsOf: markdown)
-                return try BookExportService.readingContent(fromMarkdown: bytes, at: markdown, title: title).allHeadings
+                return try BookExportService.readingContent(
+                    fromMarkdown: bytes, at: markdown, title: title, tables: tables
+                ).allHeadings
             }
         }
         guard let headings else { return nil }
@@ -498,6 +508,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         let environment = speechEnvironment
         let settings = SpeechExportVoiceSettings.of(
             book,
+            around: playbackLayers(book),
             defaults: speechDefaults,
             isInstalled: { environment.voiceInfo($0) != nil }
         )
@@ -909,6 +920,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         return SpeechExportRequest(
             bookID: book.id,
             bookTitle: book.title,
+            tableReading: book.tableReading,
             fileTitle: fileTitle,
             // A range is titled as its file is named, so that a player's list
             // tells it from the whole book and from the book's other ranges.
@@ -1242,10 +1254,13 @@ final class BookExportModel: ObservableObject, Identifiable {
             || MaintenanceFileAccess.isItem(folder, inside: root)
     }
 
-    /// Whether `outcome` did everything asked: wrote something, and met no
-    /// failure, no book in the cloud, and no Cancel. The dialog then closes.
+    /// Whether `outcome` did everything asked: wrote something, left out no
+    /// picture, and met no failure, no book in the cloud, and no Cancel. The
+    /// dialog then closes; otherwise it stays, with the words that say what
+    /// was not done to read again.
     static func didEverything(_ outcome: BookExportOutcome) -> Bool {
-        !outcome.exported.isEmpty && outcome.failures.isEmpty && outcome.booksInCloud.isEmpty && !outcome.wasCancelled
+        !outcome.exported.isEmpty && outcome.failures.isEmpty && outcome.booksInCloud.isEmpty
+            && outcome.pictureLosses.isEmpty && !outcome.wasCancelled
     }
 
     // MARK: Choosing the Folder

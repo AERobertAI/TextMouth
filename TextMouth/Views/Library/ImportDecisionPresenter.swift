@@ -88,15 +88,33 @@ enum ListenerPlace {
     }
 }
 
-extension View {
-    /// Asks the import questions (TODO I01) that the Library window `window`
-    /// is to ask, one at a time in a sheet (`ImportDecisionPresenter`).
-    func importDecisionSheet(
-        for libraryViewModel: LibraryViewModel,
-        in window: PlatformWindow?,
-        router: LibraryWindowRouter = .shared
-    ) -> some View {
-        modifier(ImportDecisionPresenter(libraryViewModel: libraryViewModel, window: window, router: router))
+/// Shows the sheets of a Library window that can be asked for while another
+/// of them is up: the import questions (TODO I01), the passwords of protected
+/// books, and New from Text.
+///
+/// SwiftUI shows one sheet in a window. Of two that are asked for, it shows
+/// the one attached nearer to the content, and takes the other down if that
+/// is up already (measured on macOS 27, Q30). Someone typing a password would
+/// answer, with the next key, a question they never heard. So each sheet here
+/// waits for those attached after it, unless it is up itself: the one that is
+/// up stays until it has nothing more to ask.
+struct LibraryWindowSheets: ViewModifier {
+    @ObservedObject var library: LibraryViewModel
+    /// The window's own New from Text.
+    @ObservedObject var texts: NewFromTextHub
+    /// The Library window; nil until it is known.
+    let window: PlatformWindow?
+    /// Knows which Library windows are open, and in which order.
+    let router: LibraryWindowRouter
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(ImportDecisionPresenter(
+                libraryViewModel: library, window: window, router: router,
+                waits: library.needsPasswordSheet || texts.model != nil
+            ))
+            .importPasswordSheet(for: library, waits: texts.model != nil)
+            .modifier(TextDraftPresentation(library: library, hub: texts, window: window))
     }
 }
 
@@ -115,6 +133,10 @@ struct ImportDecisionPresenter: ViewModifier {
     let window: PlatformWindow?
     /// Knows which Library windows are open, and in which order.
     let router: LibraryWindowRouter
+    /// Whether another sheet of the window goes first (`LibraryWindowSheets`).
+    let waits: Bool
+    /// Whether this window's question sheet is up, which then waits for none.
+    @State private var isUp = false
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: isAsking) {
@@ -137,6 +159,7 @@ struct ImportDecisionPresenter: ViewModifier {
                 .id(decision.id)
             }
         }
+        .onChange(of: asksCurrentQuestion, initial: true) { isUp = $1 }
     }
 
     /// Whether this window asks the current question. Only answering a
@@ -146,9 +169,9 @@ struct ImportDecisionPresenter: ViewModifier {
         Binding(get: { asksCurrentQuestion }, set: { _ in })
     }
 
-    /// Whether a question is waiting and this window is the one to ask it.
+    /// Whether a question is waiting and this window is the one to ask it now.
     private var asksCurrentQuestion: Bool {
-        guard let decision = libraryViewModel.importDecisions.current,
+        guard isUp || !waits, let decision = libraryViewModel.importDecisions.current,
               let thisWindow = ImportOrigin(window: window) else { return false }
         let openWindows = router.registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }
         return ImportDecisionQueue.askingWindow(for: decision.request.origin, among: openWindows) == thisWindow

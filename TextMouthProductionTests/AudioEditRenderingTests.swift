@@ -356,6 +356,29 @@ final class AudioEditRenderingTests: XCTestCase {
         }
     }
 
+    /// A take in a format the import converts is never opened, as the book's
+    /// own audio isn't: a sync or an edited package can bring one. The take
+    /// here is plain CAF sound under an .ogg name.
+    func testATakeInAConvertedFormatIsNotOpened() async throws {
+        let (sources, folder) = try await makeRampSources(seconds: 3)
+        let take = "take.ogg"
+        let sound = folder.appendingPathComponent("take.caf")
+        try AudioTestFixtures.writeIdentityRamp(to: sound, frames: 8_000, sampleRate: Self.rate, source: .take)
+        try FileManager.default.moveItem(at: sound, to: folder.appendingPathComponent(take))
+        var timeline = sources.base.timeline
+        try timeline.applyRearranging(.replace(
+            AudioTimeRange(start: 1, end: 2),
+            with: AudioEditTake(file: take, range: AudioTimeRange(start: 0, end: 1))
+        ))
+
+        do {
+            _ = try await AudioEditComposition.make(timeline, sources: sources)
+            XCTFail("The take was opened")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .unreadableAudio)
+        }
+    }
+
     // MARK: - Chapters
 
     /// Chapter markers written into an M4A file read back through the app's

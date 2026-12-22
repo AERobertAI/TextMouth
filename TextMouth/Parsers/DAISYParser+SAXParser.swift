@@ -16,6 +16,18 @@ package class DAISYSAXParser: PackageSAXParser {
             refusedXMLError: DAISYParserError.unsafeXML)
     }
 
+    /// Prepare to parse `data`, a file of the same kind in a book of another
+    /// format, as the SMIL files of an EPUB's narration are (FMT46), whose
+    /// problems that format names itself.
+    package override init(
+        data: Data,
+        file: String,
+        malformedXMLError: @escaping MalformedXMLError,
+        refusedXMLError: RefusedXMLError? = nil
+    ) {
+        super.init(data: data, file: file, malformedXMLError: malformedXMLError, refusedXMLError: refusedXMLError)
+    }
+
     /// Read `path` from `provider` and prepare to parse it under that name,
     /// so an error always names the file that was actually read.
     /// - Throws: the provider's error when the file cannot be read.

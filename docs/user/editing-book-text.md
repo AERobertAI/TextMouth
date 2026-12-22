@@ -29,6 +29,8 @@ The first time, TextMouth explains what happens, with Continue and Cancel; it ex
 
 The text is Markdown: the book's text cache, content.md.
 Each line beginning with <!-- chapter: starts a chapter; keep those lines.
+On the Mac, a text with tables may begin with the line `<!-- TextMouth: table commas -->`.
+Keep it or delete it: the table's cells keep their commas either way.
 The book's own file is never changed.
 
 ## Picture descriptions

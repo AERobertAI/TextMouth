@@ -2,8 +2,8 @@ import Foundation
 
 /// Reads a big-endian whole number out of bytes already read from a file:
 /// the one helper the readers that walk a file's own chunks or boxes by hand
-/// share (`NeroChapterReader`, `FLACCueSheetReader`, `CAFMarkerReader`),
-/// each of which checks the bounds first. They read those bytes with
+/// share (`MPEG4Boxes`, `FLACCueSheetReader`, `CAFMarkerReader`), each of
+/// which checks the bounds first. The last two read those bytes with
 /// `FileHandle.exactBytes(at:count:)`, below.
 package enum BigEndianBytes {
     /// The 16-bit value whose bytes start at `offset`; the caller has

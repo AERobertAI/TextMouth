@@ -520,13 +520,15 @@ def text_problems(glossary, english, text, keep_english, found=None, language=No
     """(the problems, the warnings) of one translated text `text` (in `language`, when given) against its `english`:
     what form_problems finds (empty, control characters, edge whitespace, placeholders; pass `found` when the caller has
     already compared a plural form with the key), the English left as it was (unless `keep_english`, or it has nothing to
-    translate), a do-not-translate name of the English that is gone; and, as a warning, a text over LENGTH_WARNING times
-    as long (for a text of at least LENGTH_MINIMUM characters in the English: "OK" to "Aceptar" is not news)."""
+    translate), a do-not-translate name of the English that is gone, a plain space where French has a no-break one; and,
+    as a warning, a text over LENGTH_WARNING times as long (for a text of at least LENGTH_MINIMUM characters in the
+    English: "OK" to "Aceptar" is not news)."""
     problems = list(form_problems(english, text) if found is None else found)
     if not problems:
         if text.strip() == english.strip() and not keep_english and not glossary.nothing_to_translate(english):
             problems.append('the English left as it was (if that is right, set "keepEnglish": true on the item)')
         problems += [f"lost the name {name}, which is never translated" for name in glossary.missing_names(english, text, language)]
+    problems += catalog.spacing_problems(language, text)
     # A number printed with other digits than the English's is worth a look, never a refusal.
     warnings = catalog.precision_warnings(english, text)
     if len(english.strip()) >= LENGTH_MINIMUM and len(text) > LENGTH_WARNING * len(english):

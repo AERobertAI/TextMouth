@@ -130,6 +130,11 @@ final class PhoneAudioSession {
             PhoneAudioSession.shared.readerChanges(to: reader, from: session?.listeningReader)
         }
         .store(in: &audio.readerSubscriptions)
+        // No book still loading asks to play, and hears why not, in a take.
+        audio.$recordingHolds.filter { $0 > 0 }.sink { [weak session] _ in
+            session?.dropWaitingPlays()
+        }
+        .store(in: &audio.readerSubscriptions)
     }
 
     /// One of the session's readers changes from `old` to `new`: a reader that
@@ -483,7 +488,11 @@ final class PhoneAudioSession {
             configure()
         }
         let nowPlaying = NowPlayingService.shared
-        let response = policy.respond(to: event, bookCountsAsPlaying: nowPlaying.anyReaderCountsAsPlaying)
+        let response = policy.respond(
+            to: event,
+            bookCountsAsPlaying: nowPlaying.anyReaderCountsAsPlaying,
+            isFadingToSleep: session?.reader?.sleepTimerService.isFadingOut == true
+        )
         DiagnosticLog.event(.playback, "AUDIO_SESSION_EVENT: \(detail) response=\(response)")
         if response == .rebuildAudioObjects {
             // Every voice the system had loaded went with its services.

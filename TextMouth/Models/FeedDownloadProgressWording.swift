@@ -108,7 +108,7 @@ enum FeedDownloadProgressWording {
     /// What the section says once Cancel is pressed, in place of the time
     /// left, while the download under way, already being added to the
     /// library, finishes: the import overlay's words for the same moment.
-    static let cancelling = ImportProgressWording.cancellingLine
+    static var cancelling: String { ImportProgressWording.cancellingLine }
 
     /// The downloads waiting apart, a line for each reason with any: "2
     /// waiting until this Mac is on a network without data limits", which
