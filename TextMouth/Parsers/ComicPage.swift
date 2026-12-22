@@ -37,7 +37,21 @@ package enum ComicPage {
         let balloons = ComicBalloon.balloons(of: lines, on: areas)
         let enclosed = balloons.filter(\.isEnclosed).reduce(0) { $0 + $1.lines.count }
         guard balloons.count > 1, 2 * enclosed >= lines.count else { return nil }
-        return ComicPageOrder(of: balloons, on: areas, reading: direction).balloons.map { $0.lines.map(\.text) }
+        return ComicPageOrder(of: balloons, on: areas, reading: direction).balloons.map { runningOn($0.lines.map(\.text)) }
+    }
+
+    /// A balloon's lines, those of Chinese and Japanese joined where one goes
+    /// on from another (B159). A balloon is narrower than a page, so the
+    /// Markdown reader would take them for lines that their writer ended
+    /// (`StringProtocol.lineTakesSpace(before:)`), and read a space there.
+    private static func runningOn(_ lines: [String]) -> [String] {
+        lines.reduce(into: []) { joined, line in
+            if let last = joined.last, !last.takesSpace(before: line) {
+                joined[joined.count - 1] = last + line
+            } else {
+                joined.append(line)
+            }
+        }
     }
 }
 
