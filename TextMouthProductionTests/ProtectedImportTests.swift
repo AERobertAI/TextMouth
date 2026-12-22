@@ -1,6 +1,7 @@
 #if os(macOS)
 import Combine
 import PDFKit
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
@@ -169,6 +170,26 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(library.askForPasswordsBeforeImporting([folder.appendingPathComponent("missing.pdf")]) { carriedOn += 1 })
     }
 
+    /// The question names the only protected book being added, by the title the library lists it under while it is
+    /// locked, and speaks of several as a group, also once a password has opened some of them.
+    func testTheQuestionNamesTheOnlyProtectedBook() {
+        let files = ["Sluice Notes.pdf", "Weir No. 2.epub"].map {
+            ImportPasswordRequest.File(url: URL(fileURLWithPath: "/Users/reader/" + $0), format: .pdf, key: $0)
+        }
+        for (file, heading) in zip(files, ["Add “Sluice Notes”", "Add “Weir No. 2”"]) {
+            let one = ImportPasswordRequest(remaining: [file], proceed: {})
+            XCTAssertEqual(one.heading, heading)
+            XCTAssertEqual(one.explanation, "This book is protected by a password.")
+        }
+
+        var several = ImportPasswordRequest(remaining: files, proceed: {})
+        for stillLocked in [files, Array(files.suffix(1))] {
+            several.remaining = stillLocked
+            XCTAssertEqual(several.heading, "Add protected books")
+            XCTAssertEqual(several.explanation, "Some of these books are protected by a password.")
+        }
+    }
+
     /// VoiceOver hears each step of the Mac's question as it happens, at once: the question, that a password was wrong,
     /// and, before the import goes on, that the right one opened the book. Words that wait for their turn, as the
     /// iPhone's "Unlocked." does (FR107), are never said here, where the listener is away.
@@ -189,28 +210,154 @@ final class ProtectedImportTests: XCTestCase {
         library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: false, removePassword: false))
         wait(for: library, "the answer") { $0.importPasswordRequest == nil }
 
-        let words = [ProtectionWording.importHeading, ProtectionWording.wrongPassword, ProtectionWording.unlocked]
+        let words = ["Add “Sluice Notes”", ProtectionWording.wrongPassword, ProtectionWording.unlocked]
         XCTAssertEqual(heardAsTheImportWentOn, words.map { VoiceOverAnnouncement(message: $0, priority: .high) })
     }
 
-    /// The Mac asks about one selection at a time, as before the iPhone let a second wait for its own question (FR107):
-    /// one added meanwhile comes in locked at once, the books' question comes before an archive's, and the overlay's
-    /// Cancel leaves the question alone, whose sheet has a Cancel of its own.
+    /// The Mac asks about one selection at a time, as the iPhone does (FR107): one added while another question is up, a
+    /// selection's or an archive's, waits for a question of its own (Q30), and only its own answer carries it on. The
+    /// overlay's Cancel takes back those that wait, but leaves the question alone, whose sheet has a Cancel of its own.
     func testTheMacAsksAboutOneSelectionAtATime() throws {
         try prepare()
         let locked = try lockedPDF()
         let library = LibraryViewModel(initializeServices: false)
+        var carriedOn: [Int] = []
         library.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
-        XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
-        let asked = try XCTUnwrap(library.importPasswordRequest?.id, "the books' question waited for the archive's")
+        for selection in 1...3 {
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) { carriedOn.append(selection) }, "\(selection) came in unasked")
+        }
+        XCTAssertNil(library.importPasswordRequest, "the books' question took the sheet from the archive's")
 
-        XCTAssertFalse(library.askForPasswordsBeforeImporting([locked]) {}, "a second selection waited")
-        XCTAssertTrue(library.waitingProtectedImports.isEmpty)
-        library.cancelImports()
-        XCTAssertEqual(library.importPasswordRequest?.id, asked, "the overlay's Cancel took the question away")
         library.cancelImportSheet()
-        XCTAssertNil(library.importPasswordRequest)
-        XCTAssertNotNil(library.collectionQuestion, "the archive's question is next")
+        XCTAssertNil(library.collectionQuestion)
+        let first = try XCTUnwrap(library.importPasswordRequest?.id, "the first selection was never asked about")
+        library.importProtectedBooksLocked()
+        XCTAssertEqual(carriedOn, [1])
+        let second = try XCTUnwrap(library.importPasswordRequest?.id, "the second selection was never asked about")
+        XCTAssertNotEqual(first, second)
+
+        library.cancelImports()
+        XCTAssertEqual(library.importPasswordRequest?.id, second, "the overlay's Cancel took the question away")
+        library.cancelImportSheet()
+        XCTAssertNil(library.importPasswordRequest, "a selection still waited after the overlay's Cancel")
+        XCTAssertEqual(carriedOn, [1])
+    }
+
+    /// As one question gives way to another in the Mac's sheet, VoiceOver hears in one announcement how the last ended
+    /// and what the next asks (Q30), since the second of two would cut off the first. Nothing is said of a question
+    /// that joins those waiting, nor of one that was answered before its words came.
+    func testTheMacSaysWhichQuestionFollows() throws {
+        try prepare()
+        let notes = try lockedPDF()
+        let log = folder.appendingPathComponent("Weir Log.pdf")
+        try FileManager.default.copyItem(at: notes, to: log)
+        let library = LibraryViewModel(initializeServices: false)
+        var heard: [VoiceOverAnnouncement] = []
+        let previous = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement) }
+        defer { VoiceOverAnnouncer.poster = previous }
+        let archive = UUID()
+        let rightPassword = { UnlockChoice(password: Secret("secret"), remember: false, removePassword: false) }
+
+        for selection in [[notes], [log], [notes, log], [notes]] {
+            XCTAssertTrue(library.askForPasswordsBeforeImporting(selection) {})
+        }
+        library.askCollectionPassword(id: archive, name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        XCTAssertEqual(heard.map(\.message), ["Add “Sluice Notes”"], "a question that waits was told of")
+
+        // An archive's question goes before the selections that wait.
+        library.submitImportPassword(rightPassword())
+        XCTAssertTrue(eventually(within: 30) { heard.count == 2 }, "nothing was heard of the archive's question")
+        library.endCollectionQuestion(id: archive, unlocked: true)
+        XCTAssertTrue(eventually(within: 10) { heard.count == 3 }, "nothing was heard of the second selection's question")
+        library.importProtectedBooksLocked()
+        XCTAssertEqual(library.importPasswordRequest?.heading, "Add protected books")
+        library.cancelImportSheet()
+        XCTAssertTrue(eventually(within: 10) { heard.count == 4 }, "nothing was heard of the last selection's question")
+        // With nothing waiting, its end is told at once.
+        library.submitImportPassword(rightPassword())
+        wait(for: library, "the answer") { $0.importPasswordRequest == nil }
+
+        let words = [
+            "Add “Sluice Notes”", "Unlocked. Unlock “Locked.zip”", "Unlocked. Add “Weir Log”", "Add “Sluice Notes”", "Unlocked.",
+        ]
+        XCTAssertEqual(heard, words.map { VoiceOverAnnouncement(message: $0, priority: .high) })
+    }
+
+    /// The reader an import opens waits while a password is asked for, a selection's or an archive's, since its window would
+    /// cover the Library window, where the question is (Q30). Once no question is left, Cancel being an answer too, the
+    /// readers open in order.
+    func testNoReaderCoversAQuestionThatFollows() throws {
+        try prepare()
+        let locked = try lockedPDF()
+        let library = LibraryViewModel(initializeServices: false)
+        let books = ["Sluice Notes", "Weir Log"].map {
+            Book(title: $0, format: .pdf, filePath: "/Users/reader/\($0).pdf", md5Hash: $0)
+        }
+        library.library = Library(books: books)
+        let opened = OpenedBooks(recordingFor: library)
+        let archive = UUID()
+        /// Checks that no reader opens once the question that ended has closed.
+        @MainActor func expectNoReader(over question: String) {
+            waitForWordsAfterAnswers()
+            XCTAssertEqual(opened.ids, [], "a reader opened over \(question)")
+        }
+
+        for book in books + books.prefix(1) {
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {
+                library.openAfterImport(book.id, request: ImportRequest(opensAfterImport: true))
+            })
+        }
+        library.askCollectionPassword(id: archive, name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        library.importProtectedBooksLocked()
+        expectNoReader(over: "the archive's question")
+        library.endCollectionQuestion(id: archive, unlocked: true)
+        expectNoReader(over: "the second selection's question")
+        library.importProtectedBooksLocked()
+        expectNoReader(over: "the last selection's question")
+        library.cancelImportSheet()
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(opened.ids, books.map(\.id))
+    }
+
+    /// The two kinds of question an import asks have a sheet each in the Library window, which shows one at a time. One that
+    /// arises while the other is up comes up once that has its answer, whichever was first, so no question is lost behind
+    /// another (Q30). On GitHub only, since the sheets open on screen.
+    func testTheQuestionsOfOneWindowFollowEachOther() throws {
+        try TestMachine.skipUnlessGitHubRunner("Its sheets open on screen")
+        try prepare()
+        let locked = try lockedPDF()
+        let library = LibraryViewModel(initializeServices: false)
+        let router = LibraryWindowRouter()
+        let books = ImportDecision.ZipBatch(archiveURL: folder.appendingPathComponent("Locks.zip"), books: [], folderPath: "")
+
+        try withHostedView(QuestionSheets(library: library, router: router), until: { $0.window != nil }) { hostingView in
+            let window = try XCTUnwrap(hostingView.window)
+            window.orderFrontRegardless()
+            router.register(window) { _ in }
+            /// Whether the sheet that is up asks for the name of the books' folder, and not for a password, by its field; nil
+            /// while no sheet shows one.
+            @MainActor func asksForAFolder() -> Bool? {
+                guard let sheet = window.attachedSheet?.contentView, let field = editableTextFields(in: sheet).first else { return nil }
+                return field.placeholderString == ImportDecisionChoiceWording.folderNameLabel
+            }
+
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
+            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == false }, "the password's question never came up")
+            library.ask(ImportDecision(kind: .zipFolder(books), request: ImportRequest()))
+            settleHostedView(hostingView)
+            XCTAssertEqual(asksForAFolder(), false, "the folder's question took the window from the password's")
+            library.cancelImportSheet()
+            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == true }, "the folder's question never came up")
+
+            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
+            settleHostedView(hostingView)
+            XCTAssertEqual(asksForAFolder(), true, "the password's question took the window from the folder's")
+            library.answerCurrentImportDecision(.cancel)
+            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == false }, "the second password's question never came up")
+            library.cancelImportSheet()
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "a question's sheet stayed up")
+        }
     }
 
     // MARK: - Adding
@@ -330,6 +477,24 @@ final class ProtectedImportTests: XCTestCase {
         let imported = try FileImportService.importFileWithReport(from: source)
         XCTAssertFalse(imported.book.isLocked)
         XCTAssertTrue(try files(in: imported.book.tmbDirectory).contains { $0.hasSuffix("content.md") })
+    }
+}
+
+/// A stand-in for the Library window with the sheets of its import questions, in `ContentView`'s order.
+private struct QuestionSheets: View {
+    /// The library that asks.
+    let library: LibraryViewModel
+    /// Knows this window as the one Library window.
+    let router: LibraryWindowRouter
+    /// The window the view is in, once it is known.
+    @State private var window: NSWindow?
+
+    var body: some View {
+        Text("Library")
+            .frame(width: 400, height: 300)
+            .background(WindowAccessor(onWindowFound: { window = $0 }))
+            .importDecisionSheet(for: library, in: window, router: router)
+            .importPasswordSheet(for: library)
     }
 }
 #endif

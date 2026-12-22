@@ -324,10 +324,14 @@ final class LibraryViewModel: ObservableObject {
     /// the question about its folder settles.
     var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
-    /// On the iPhone, later selections keep their own destinations and
-    /// continuations. The archive question already on screen finishes first.
-    /// Always empty on the Mac (`askForPasswords(of:proceed:)`).
+    /// The selections with protected books that were added while a question
+    /// of the password sheet was up, in order (`askForPasswords(of:proceed:)`).
+    /// Each keeps its own destination and continuation.
     var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
+
+    /// The books whose readers an import opens once the Mac asks for no
+    /// password, in order (`openReader(afterImportOf:)`).
+    var waitingReaders: [UUID] = []
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -814,7 +818,7 @@ final class LibraryViewModel: ObservableObject {
     }
 
     /// Both the password prompt and the archive question use one sheet.
-    private var needsPasswordSheet: Bool {
+    var needsPasswordSheet: Bool {
         importPasswordRequest != nil || collectionQuestion != nil
     }
 

@@ -566078,7 +566078,7 @@
       }
     },
     "phoneFileEditor.discardTitle" : {
-      "comment" : "Title of the alert the iPhone's editor shows when Cancel is pressed and the text has changes that were not saved. Its buttons are Discard and Cancel.",
+      "comment" : "Title of the alert shown when Cancel is pressed and there are changes that were not saved: in the iPhone's text editor, in its editor of a library view, and in New Book from Text on the iPhone and the Mac. Its buttons are Discard and Cancel.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -606441,6 +606441,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "加入受保護的書"
+          }
+        }
+      }
+    },
+    "protection.importHeading.add" : {
+      "comment" : "The heading of the panel that asks for the password of the one protected book being added. %@ is the book's title. \"Add\" is the command, as in \"Add protected books\". Use the quotation marks of \"Unlock “%@”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إضافة “%@”"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” যোগ করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add “%@”"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Añadir “%@”"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "افزودن «%@»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ajouter « %@ »"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הוספת “%@”"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” जोड़ें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tambahkan “%@”"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aggiungi “%@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」を追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” 추가"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” toevoegen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dodaj „%@”"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Adicionar “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Добавить «%@»"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lägg till ”%@”"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพิ่ม “%@”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabını ekle"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Додати «%@»"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” شامل کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thêm “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "添加“%@”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "加入「%@」"
           }
         }
       }
@@ -807686,7 +807842,7 @@
       }
     },
     "textInput.continueQuestion" : {
-      "comment" : "Question at launch after finding one or more unfinished books from New from Text.",
+      "comment" : "Question asked as TextMouth opens, or as New from Text is chosen, when one or more unfinished books from New from Text were found.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -807998,157 +808154,157 @@
       }
     },
     "textInput.laterHint" : {
-      "comment" : "VoiceOver hint of Not Now when offered unsaved text at launch.",
+      "comment" : "VoiceOver hint of Not Now when offered unsaved text, as TextMouth opens or as New from Text is chosen. \"New from Text\" is the command's name, without its ellipsis.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يسألك مرة أخرى عند فتح TextMouth في المرة القادمة."
+            "value" : "يسألك مرة أخرى عند اختيار “جديد من نص”، وعند فتح TextMouth في المرة القادمة."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "পরের বার TextMouth খুললে আবার জিজ্ঞাসা করবে।"
+            "value" : "“টেক্সট থেকে নতুন” বেছে নিলে এবং পরের বার TextMouth খুললে আবার জিজ্ঞাসা করবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Fragt beim nächsten Öffnen von TextMouth erneut."
+            "value" : "Fragt erneut, wenn du „Neu aus Text“ wählst, und beim nächsten Öffnen von TextMouth."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks again next time TextMouth opens."
+            "value" : "Asks again when you choose New from Text, and next time TextMouth opens."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vuelve a preguntar la próxima vez que abras TextMouth."
+            "value" : "Vuelve a preguntar cuando elijas Nuevo desde texto y la próxima vez que abras TextMouth."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "دفعهٔ بعد که TextMouth باز شود دوباره می‌پرسد."
+            "value" : "وقتی «جدید از متن» را انتخاب کنید و دفعهٔ بعد که TextMouth باز شود، دوباره می‌پرسد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Repose la question à la prochaine ouverture de TextMouth."
+            "value" : "Repose la question quand vous choisissez Nouveau à partir du texte, et à la prochaine ouverture de TextMouth."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "השאלה תוצג שוב בפתיחה הבאה של TextMouth."
+            "value" : "השאלה תוצג שוב כשתבחר “חדש מטקסט”, ובפתיחה הבאה של TextMouth."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "अगली बार TextMouth खोलने पर फिर पूछता है।"
+            "value" : "“टेक्स्ट से नई” चुनने पर और अगली बार TextMouth खोलने पर फिर पूछता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Menanyakan lagi saat TextMouth dibuka berikutnya."
+            "value" : "Menanyakan lagi saat Anda memilih Baru dari Teks dan saat TextMouth dibuka berikutnya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ripropone la domanda alla prossima apertura di TextMouth."
+            "value" : "Ripropone la domanda quando scegli Nuovo da testo e alla prossima apertura di TextMouth."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "次にTextMouthを開いたときにもう一度確認します。"
+            "value" : "「テキストから新規作成」を選択したとき、および次にTextMouthを開いたときに、もう一度確認します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "다음에 TextMouth를 열 때 다시 묻습니다."
+            "value" : "“텍스트로 새로 만들기”를 선택할 때와 다음에 TextMouth를 열 때 다시 묻습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vraagt het opnieuw wanneer je TextMouth de volgende keer opent."
+            "value" : "Vraagt het opnieuw wanneer je Nieuw uit tekst kiest en wanneer je TextMouth de volgende keer opent."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pyta ponownie przy następnym otwarciu TextMouth."
+            "value" : "Pyta ponownie po wybraniu polecenia Nowa książka z tekstu oraz przy następnym otwarciu TextMouth."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pergunta novamente na próxima vez que você abrir o TextMouth."
+            "value" : "Pergunta novamente quando você escolher Novo a partir de texto e na próxima vez que abrir o TextMouth."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Задаст вопрос снова при следующем открытии TextMouth."
+            "value" : "Задаст вопрос снова, когда вы выберете «Новая книга из текста», и при следующем открытии TextMouth."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Frågar igen nästa gång du öppnar TextMouth."
+            "value" : "Frågar igen när du väljer Ny från text och nästa gång du öppnar TextMouth."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ถามอีกครั้งเมื่อเปิด TextMouth ครั้งถัดไป"
+            "value" : "ถามอีกครั้งเมื่อคุณเลือก ใหม่จากข้อความ และเมื่อเปิด TextMouth ครั้งถัดไป"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth bir sonraki açılışında yeniden sorar."
+            "value" : "TextMouth, “Metinden Yeni” komutunu seçtiğinizde ve bir sonraki açılışında yeniden sorar."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Запитає знову під час наступного відкриття TextMouth."
+            "value" : "Запитає знову, коли ви виберете «Створити з тексту», і під час наступного відкриття TextMouth."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اگلی بار TextMouth کھلنے پر دوبارہ پوچھتا ہے۔"
+            "value" : "“متن سے نیا” منتخب کرنے پر اور اگلی بار TextMouth کھلنے پر دوبارہ پوچھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hỏi lại vào lần mở TextMouth tiếp theo."
+            "value" : "Hỏi lại khi bạn chọn Mới từ văn bản và vào lần mở TextMouth tiếp theo."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "下次打开 TextMouth 时再次询问。"
+            "value" : "选取“从文本新建”时以及下次打开 TextMouth 时再次询问。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "下次打開 TextMouth 時再次詢問。"
+            "value" : "選擇「從文字新增」時以及下次打開 TextMouth 時再次詢問。"
           }
         }
       }

@@ -15,10 +15,10 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     private static let title = "Harbour Dues"
     /// The password that opens it.
     private static let password = "halyard"
-    /// The question's heading.
-    private static let heading = "Add protected books"
+    /// The question's heading, which names the only protected book being added (Q30).
+    private static let heading = "Add “\(title)”"
     /// The field as VoiceOver names it when it lands there, and after a wrong password.
-    private static let field = "Add protected books, Password"
+    private static let field = "\(heading), Password"
     private static let refusedField = "Wrong password. Try again. Password"
     /// The heading of the question a reader asks about a book that came in locked.
     private static let readersHeading = "Unlock “\(title)”"
@@ -30,7 +30,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         assertOrder(
             [
                 Self.heading,
-                "Some of these books are protected by a password.",
+                "This book is protected by a password.",
                 Self.field,
                 "Show password",
                 "Remember this password",
@@ -130,7 +130,10 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         let afterIt = listen(service, record: record, after: "the right password", for: 12)
 
         let lines = record.lines.joined(separator: "\n")
-        XCTAssertTrue(atTheQuestion.contains { $0.contains(Self.heading) }, "The question was not heard:\n\(lines)")
+        // The marks round the title are left out, since VoiceOver may put its own words in their place.
+        XCTAssertTrue(
+            atTheQuestion.contains { $0.contains("Add") && $0.contains(Self.title) }, "The question was not heard:\n\(lines)"
+        )
         XCTAssertTrue(atTheRefusal.contains { $0.contains("Wrong password") }, "The refusal was not heard:\n\(lines)")
         XCTAssertFalse(afterIt.contains { $0.contains("was stopped") }, "The book that is in is asked for again:\n\(lines)")
     }

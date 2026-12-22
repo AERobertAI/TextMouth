@@ -324,7 +324,7 @@ struct LibraryView: View {
             guard requested else { return }
             showTextInput = false
             textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)
-            textHub.showRequested()
+            textHub.showRequested(in: libraryViewModel, from: ImportOrigin(window: hostWindow))
         }
         // Outside the list, so the window is followed while it is closed too.
         .background(WindowAccessor(

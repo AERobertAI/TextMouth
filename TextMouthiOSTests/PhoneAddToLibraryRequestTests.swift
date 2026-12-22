@@ -69,6 +69,13 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         return url
     }
 
+    /// What the password field of the question that `model` asks is called,
+    /// which VoiceOver says as it lands there (`UnlockBookPanel`).
+    @MainActor
+    private func fieldName(in model: LibraryViewModel) -> String? {
+        model.importPasswordRequest.map { $0.state.fieldLabel(asking: $0.heading) }
+    }
+
     /// The picker waits through backgrounding, a wrong answer and a
     /// partial one. Only the requested key survives, never a plain cache.
     @MainActor
@@ -96,15 +103,11 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         center.post(name: ListenerPlace.arrivalNotification, object: nil)
         XCTAssertTrue(eventually(within: 10) { model.phoneImportSheet == .password })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 0)
-        XCTAssertEqual(
-            model.importPasswordRequest?.state.fieldLabel(asking: ProtectionWording.importHeading), "Add protected books, Password"
-        )
+        XCTAssertEqual(fieldName(in: model), "Add protected books, Password")
         model.submitImportPassword(UnlockChoice(password: Secret("wrong"), remember: true, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.wrongPassword })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 1)
-        XCTAssertEqual(
-            model.importPasswordRequest?.state.fieldLabel(asking: ProtectionWording.importHeading), "Wrong password. Try again. Password"
-        )
+        XCTAssertEqual(fieldName(in: model), "Wrong password. Try again. Password")
         XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty)
         model.submitImportPassword(UnlockChoice(password: Secret("first-pass"), remember: true, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.partlyOpened })
@@ -158,7 +161,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.cancelImportSheet()
         waitForWordsAfterAnswers()
         XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.url), [two])
-        XCTAssertNil(model.importPasswordRequest?.state.failure)
+        XCTAssertEqual(fieldName(in: model), "Add “Ledger”, Password", "the question doesn't name its one book")
         XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty)
         model.importProtectedBooksLocked()
         waitForQueuedImports(in: model)

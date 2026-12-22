@@ -373,7 +373,7 @@ extension LibraryViewModel {
                         // the alert says why nothing was.
                         progress.clear()
                         if opensReader {
-                            self.readerOpener(listedBookID)
+                            self.openReader(afterImportOf: listedBookID)
                         } else {
                             self.presentAlreadyInLibrary(source.title, listed: self.bookByID(listedBookID))
                         }
@@ -581,7 +581,7 @@ extension LibraryViewModel {
             presentAlert(warning, title: ImportProgressWording.bookImportedTitle)
             end?.isToldInLibrary = true
         } else if openAfterImport {
-            readerOpener(book.id)
+            openReader(afterImportOf: book.id)
         }
         tell(end, of: [book], opensReader: openAfterImport && imported.warning == nil, request: request)
     }
@@ -655,10 +655,7 @@ extension LibraryViewModel {
     /// afterwards, and their questions, are not affected.
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
-        #if os(iOS)
-        // The Mac's question stays: its sheet has a Cancel of its own.
         withdrawProtectedImports()
-        #endif
         // On the phone Cancel also stops files still being copied, before
         // any import of theirs is queued. No import then ends to say so, or
         // to clear the progress, which would stay cancelling and keep the

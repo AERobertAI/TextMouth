@@ -30,7 +30,7 @@ struct PhoneImportPresentations: ViewModifier {
                 copier.presentQuestionAgain()
                 PhoneFeedsHub.shared.showRequestedAddFeed(in: model.library)
                 PhoneAddFromURLHub.shared.showRequested(in: model.library)
-                PhoneNewFromTextHub.shared.showRequested()
+                PhoneNewFromTextHub.shared.showRequested(in: model.library)
                 RecordingWindowController.shared.showRequested()
             }) { request in
                 PhoneAddToLibrarySheet(request: request, copier: copier)

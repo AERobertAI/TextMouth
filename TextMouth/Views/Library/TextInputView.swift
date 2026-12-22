@@ -11,9 +11,10 @@ import UIKit
 /// (FR34). Cancel is `LibraryWindowWording.cancel`, and the Title and Author
 /// fields' names are `MetadataEditorWording`'s.
 enum TextInputWording {
-    /// The single launch question, on both platforms.
+    /// The question about texts never added, at launch and as New from Text
+    /// is chosen (Q30), on both platforms.
     static var continueQuestion: String {
-        // Translators: Question at launch after finding one or more unfinished books from New from Text.
+        // Translators: Question asked as TextMouth opens, or as New from Text is chosen, when one or more unfinished books from New from Text were found.
         InterfaceText.line("textInput.continueQuestion", "Continue editing your unsaved text?")
     }
 
@@ -357,6 +358,8 @@ struct TextInputView: View {
     /// The text the note is about. The note is shown only while the text is
     /// still this: once the listener edits it, the doubt is theirs to settle.
     @State private var reloadedContent: String?
+    /// Whether the question before discarding typed text is showing.
+    @State private var isAskingToDiscard = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -430,8 +433,7 @@ struct TextInputView: View {
                 Spacer()
 
                 Button(LibraryWindowWording.cancel) {
-                    cleanupTempFile()
-                    onCancel()
+                    isAskingToDiscard = model.requestCancel(close: closeOnCancel)
                 }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel(LibraryWindowWording.cancel)
@@ -453,9 +455,21 @@ struct TextInputView: View {
         .navigationTitle(TextInputWording.windowTitle)
         // A reason that no longer applies is never read beside new input.
         .clearingFailure($failureMessage, whenChanged: model.text)
+        .alert(NewFromTextModel.discardTitle, isPresented: $isAskingToDiscard) {
+            // Cancel is first, so Return presses the safe choice.
+            Button(LibraryWindowWording.cancel, role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+            Button(AudioEditorWording.discardButton, role: .destructive, action: closeOnCancel)
+        }
     }
 
     // MARK: - Actions
+
+    /// Cleans up any external editor file and closes the sheet without making a book.
+    private func closeOnCancel() {
+        cleanupTempFile()
+        onCancel()
+    }
 
     /// Shows `message` beside the buttons and has VoiceOver say it, once.
     private func fail(_ message: String) {
