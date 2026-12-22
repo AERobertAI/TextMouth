@@ -123,7 +123,7 @@ extension AudioEditorModel {
             let entry = try await work()
             outcome = AudioEditorEditOutcome(entry: entry, before: before, after: duration)
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             return nil
         }
         followMarkers { AudioEditorTimeMap.forward($0, through: outcome.entry.edit, before: outcome.before, after: outcome.after) }
@@ -235,7 +235,7 @@ extension AudioEditorModel {
         do {
             _ = try await session.undo()
         } catch {
-            return announce(error.localizedDescription)
+            return announceFailure(error)
         }
         followMarkers { AudioEditorTimeMap.backward($0, through: .cut(cut.range), before: beforeCut, after: afterCut) }
         guard abs(place - cut.range.start) > Self.timeTolerance else {
@@ -271,7 +271,7 @@ extension AudioEditorModel {
             try await session.renderStretch(range, to: file)
             return file
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             return nil
         }
     }
@@ -391,7 +391,7 @@ extension AudioEditorModel {
             await loadPreview()
             announce(AudioEditorWording.undid(name, now: duration))
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             await loadPreview()
         }
     }
@@ -437,7 +437,7 @@ extension AudioEditorModel {
             await loadPreview()
             announce(AudioEditorWording.redid(name, now: duration))
         } catch {
-            announce(error.localizedDescription)
+            announceFailure(error)
             await loadPreview()
         }
     }

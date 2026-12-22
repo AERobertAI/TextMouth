@@ -248,6 +248,20 @@ final class AudioEditorEditingTests: XCTestCase {
         }
     }
 
+    /// A command that couldn't be carried out is said in the listener's own
+    /// words, and noted in the debug log with the reason those leave out,
+    /// which names no file (B181).
+    func testWhatACommandCouldntDoIsSaidAndNoted() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let misfit = AudioEditError.editDoesNotFit("That time is after the end of the audio, at 10.0 seconds.")
+        let lines = logLines(in: .debug) { harness.model.announceFailure(misfit) }
+        XCTAssertEqual(harness.announcements.sentences.last, "An edit doesn't fit the audio.")
+        XCTAssertEqual(harness.model.lastMessage, "An edit doesn't fit the audio.")
+        let noted = "AUDIO_EDITOR: Harbour Survey: a command couldn't be carried out "
+            + "(editDoesNotFit: That time is after the end of the audio, at 10.0 seconds.)"
+        XCTAssertEqual(lines.filter { $0.contains(noted) }.count, 1, "\(lines)")
+    }
+
     // MARK: - Trim, Silence, and Chapter Markers
 
     /// Trim to Selection keeps only the selection, as one step Undo and
