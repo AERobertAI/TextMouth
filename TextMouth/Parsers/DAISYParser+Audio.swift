@@ -10,6 +10,11 @@ package struct DAISYAudioClip {
     package var startTime: Double   // seconds
     package var endTime: Double     // seconds; 0 when the SMIL gives no end (play to the end of the file)
     package var parID: String       // ID of the parent <par> element (for fragment lookup)
+    /// Where the words the clip reads are: the source of the `text` element
+    /// in its `par`, as the SMIL file writes it ("chapter1.xhtml#p3"), which
+    /// an EPUB's narration takes its transcript from (FMT46); empty when the
+    /// `par` names none.
+    package var textSource = ""
 }
 
 extension DAISYAudioClip {
@@ -55,6 +60,12 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     /// `par` play together, so each starts where the `par` does; the
     /// children of any other element play one after another.
     private var openElements: [(isPar: Bool, clipPosition: Int)] = []
+
+    /// The `par` elements open at this point of the parse, innermost last:
+    /// where the clips read inside each begin in `audioClips`, and the
+    /// source of its `text`, once read. A `par` may name its text after its
+    /// audio, so its clips are given the text as it closes.
+    private var openPars: [(firstClip: Int, textSource: String)] = []
 
     /// Parse the file's audio clips in playback order.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
@@ -108,15 +119,29 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
             }
         }
 
-        if localName == "audio",
-           let clip = DAISYAudioClip(audioAttributes: attributes, parID: currentParID) {
-            audioClips.append(clip)
+        switch localName {
+        case "par":
+            openPars.append((firstClip: audioClips.count, textSource: ""))
+        case "text":
+            if let source = attributes["src"], let par = openPars.indices.last {
+                openPars[par].textSource = source
+            }
+        case "audio":
+            if let clip = DAISYAudioClip(audioAttributes: attributes, parID: currentParID) {
+                audioClips.append(clip)
+            }
+        default:
+            break
         }
     }
 
     package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
-        _ = openElements.popLast()
+        guard openElements.popLast()?.isPar == true, let par = openPars.popLast() else { return }
+        // A clip of a `par` inside this one has its own text already.
+        for clip in par.firstClip..<audioClips.count where audioClips[clip].textSource.isEmpty {
+            audioClips[clip].textSource = par.textSource
+        }
     }
 
     /// The metrics of a SMIL timecount (a number and the unit it counts in) and
@@ -132,6 +157,8 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     ///   DAISY 3:    "H:MM:SS.mmm" (e.g. "0:02:43.650")
     ///   SMIL timecounts, a number and a metric: "500ms", "38.228s", "2min",
     ///   "1h"; a number alone is in seconds.
+    /// Text that names no place in a recording is 0, as "soon", "-5", and the
+    /// "inf", "nan", and "1e999" that Swift reads as numbers do.
     /// Kept as a pure internal operation so timing syntax can be regression
     /// tested without constructing XML that obscures which value was parsed.
     package nonisolated static func parseTime(_ timeStr: String) -> Double {
@@ -148,7 +175,7 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
         let lowered = cleaned.lowercased()
         for (suffix, seconds) in timecountMetrics where lowered.hasSuffix(suffix) {
             let count = String(cleaned.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
-            if let value = Double(count) { return value * seconds }
+            if let value = Double(count) { return placeInRecording(value * seconds) }
             break
         }
         if lowered.hasSuffix("s") {
@@ -157,7 +184,7 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
 
         // Try parsing as plain seconds first (e.g. "38.228")
         if let seconds = Double(cleaned) {
-            return seconds
+            return placeInRecording(seconds)
         }
 
         // Parse H:MM:SS.mmm format
@@ -176,10 +203,16 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
                 seconds = Double(parts[1]) ?? 0
             }
 
-            return hours * 3600 + minutes * 60 + seconds
+            return placeInRecording(hours * 3600 + minutes * 60 + seconds)
         }
 
         return 0
+    }
+
+    /// `seconds`, or 0 when no recording has such a place: it is negative,
+    /// infinite, or no number, and a manifest could not hold the last two.
+    private nonisolated static func placeInRecording(_ seconds: Double) -> Double {
+        seconds.isFinite && seconds > 0 ? seconds : 0
     }
 }
 
@@ -646,14 +679,28 @@ package enum DAISYAudioConverter {
     /// file, within `continuityTolerance`, joined into one clip, so a
     /// section plays each stretch of a file in one go rather than phrase by
     /// phrase. A clip that plays to the end of its file continues into
-    /// nothing.
-    package static func joiningContinuousClips(_ clips: [DAISYPlaybackSequence.Clip]) -> [DAISYPlaybackSequence.Clip] {
+    /// nothing. With a `pause`, in seconds, a clip that starts no more than
+    /// that after the one before it ends continues it too, and the pause
+    /// between them is heard; and so does one that starts as shortly before
+    /// that end and plays on past it, and what the two share is heard once.
+    package static func joiningContinuousClips(
+        _ clips: [DAISYPlaybackSequence.Clip], acrossPausesUpTo pause: TimeInterval = 0
+    ) -> [DAISYPlaybackSequence.Clip] {
+        let longest = max(continuityTolerance, pause)
+        /// The longest overlap `clip` may have with `last` and continue it:
+        /// more than the tolerance only when all of it was heard in `last`,
+        /// and `clip` plays on past it.
+        func longestOverlap(of clip: DAISYPlaybackSequence.Clip, with last: DAISYPlaybackSequence.Clip) -> TimeInterval {
+            let playsOn = clip.endTime == 0 || clip.endTime > last.endTime
+            return playsOn && clip.startTime >= last.startTime ? longest : continuityTolerance
+        }
+
         var joined: [DAISYPlaybackSequence.Clip] = []
         for clip in clips {
             if var last = joined.last,
                last.audioPath == clip.audioPath,
                last.endTime != 0,
-               abs(clip.startTime - last.endTime) <= continuityTolerance {
+               (-longestOverlap(of: clip, with: last)...longest).contains(clip.startTime - last.endTime) {
                 last.endTime = clip.endTime
                 joined[joined.count - 1] = last
             } else {
@@ -709,7 +756,7 @@ package enum DAISYAudioConverter {
             for: (sourcePath as NSString).lastPathComponent,
             usedFileNames: usedFileNames
         )
-        usedFileNames.insert(fileName)
+        usedFileNames.insert(fileName.lowercased())
         fileNamesBySourcePath[sourcePath] = fileName
 
         try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
@@ -733,11 +780,15 @@ package enum DAISYAudioConverter {
         }
     }
 
-    private static func uniqueAudioFileName(
+    /// `baseName`, or the first numbered form of it that no other file has.
+    /// `usedFileNames` holds the names given so far in lower case: most
+    /// disks take "A.mp3" and "a.mp3" for one file, and the second would
+    /// play the first's audio.
+    static func uniqueAudioFileName(
         for baseName: String,
         usedFileNames: Set<String>
     ) -> String {
-        guard usedFileNames.contains(baseName) else { return baseName }
+        guard usedFileNames.contains(baseName.lowercased()) else { return baseName }
 
         let nsBase = baseName as NSString
         let stem = nsBase.deletingPathExtension
@@ -746,7 +797,7 @@ package enum DAISYAudioConverter {
         var index = 2
         while true {
             let candidate = ext.isEmpty ? "\(stem)-\(index)" : "\(stem)-\(index).\(ext)"
-            if !usedFileNames.contains(candidate) {
+            if !usedFileNames.contains(candidate.lowercased()) {
                 return candidate
             }
             index += 1

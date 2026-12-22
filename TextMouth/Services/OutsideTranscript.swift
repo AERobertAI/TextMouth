@@ -22,6 +22,9 @@ import TextMouthParsers
 /// book's: one whose last sentence ends more than
 /// `TimedTextLimits.pastTheEndMarginMilliseconds` after the end of its audio
 /// (`checkFits`).
+///
+/// The text of a narrated EPUB becomes its audiobook's transcript here too
+/// (`NarrationTranscript`, FMT46).
 enum OutsideTranscript {
     /// The language of a transcript from outside: BCP 47's "undetermined".
     /// A timed-text file rarely says its language, and a transcript must

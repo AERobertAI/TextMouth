@@ -598,7 +598,7 @@ package enum HTMLToMarkdownConverter {
     /// or nil when it has neither. This is what `readsOwnText` compares the
     /// element's text with when it begins no page, so its words are read
     /// whenever they are more than these attributes say.
-    private static func attributeText(of element: Element) -> String? {
+    static func attributeText(of element: Element) -> String? {
         for name in pageLabelAttributes {
             let value = (try? element.attr(name)) ?? ""
             if value.contains(where: { !$0.isWhitespace }) { return value }

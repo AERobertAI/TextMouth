@@ -1,0 +1,212 @@
+import Foundation
+import SwiftSoup
+import ZIPFoundation
+
+// MARK: - A Narrated Document
+
+/// What one document of an EPUB gives its narration (`EPUBNarration`): the
+/// words of each element the narration reads, where each place the
+/// narration or the book's navigation names stands among its elements, and
+/// how much of its text nobody reads.
+///
+/// The words are those the book's text would hold (`HTMLReadingText`):
+/// scripts, hidden elements, page lists, and page numbers give none, and an
+/// image gives its alternative text. Words that no narrated element holds,
+/// such as the comma between two narrated words, still belong to their
+/// paragraph: they go to the narrated element before them there, or to the
+/// first one after them when none is. A paragraph that holds no narrated
+/// element is left out, and its letters are counted.
+struct EPUBNarratedDocument {
+    /// Where an element asked about stands in the document.
+    struct Position {
+        /// Its number in document order, or, inside a narrated element, that
+        /// element's, since the narration reaches them together.
+        var element: Int
+        /// How many runs of words come before it, which tells the elements
+        /// inside one narrated element apart.
+        var wordsBefore: Int
+    }
+
+    /// The words of each narrated element that holds any, by its ID; the
+    /// empty ID is the whole document's.
+    private(set) var passages: [String: [EPUBNarration.Passage]] = [:]
+    /// Where the elements asked about stand, by their IDs. The empty ID is
+    /// the document's start.
+    private(set) var positions = ["": Position(element: 0, wordsBefore: 0)]
+    /// How many letters and digits the narrated elements hold.
+    private(set) var narratedLetters = 0
+    /// How many the paragraphs without a narrated element hold.
+    private(set) var unnarratedLetters = 0
+    /// The number of the paragraph being read, counted on from the
+    /// documents before this one; after the read, the next document's first.
+    private(set) var nextParagraph: Int
+    /// How many runs of words have been read.
+    private var runsOfWords = 0
+
+    // The paragraph being read.
+
+    /// The narrated element whose words were read last in it.
+    private var lastReader: String?
+    /// Its words before the first that a narrated element holds.
+    private var unclaimedWords = ""
+    /// Whether it holds any words yet.
+    private var holdsWords = false
+    /// Whether white space or a boundary follows the words read last.
+    private var spaceIsPending = false
+
+    // MARK: Reading
+
+    /// Reads the document at `path`, whose elements with the IDs `narrated`
+    /// the narration reads, and finds where those with the IDs
+    /// `alsoPlacing` stand too. `encryptedMembers` are the files the book's
+    /// encryption list encrypts.
+    ///
+    /// Nil when the narration reads nothing of the document and it can't be
+    /// read: the narration lacks nothing by it.
+    /// - Throws: `EPUBParserError.copyProtected` when it is encrypted
+    ///   (B28), and `.damagedFile` when the narration reads it and it can't
+    ///   be read.
+    init?(
+        at path: String, in archive: IndexedArchive, encryptedMembers: Set<String>,
+        narrated: Set<String>, alsoPlacing: Set<String>, firstParagraph: Int
+    ) throws {
+        do {
+            guard let entry = archive.file(at: path) else { return nil }
+            let bytes = try EPUBParser.data(of: entry, in: archive.archive)
+            if encryptedMembers.contains(entry.path), EPUBParser.holdsCiphertext(bytes) {
+                throw EPUBParserError.copyProtected
+            }
+            try self.init(
+                html: EPUBParser.decodedText(bytes), narrated: narrated, alsoPlacing: alsoPlacing,
+                firstParagraph: firstParagraph
+            )
+        } catch let error as EPUBParserError {
+            if case .copyProtected = error { throw error }
+            guard narrated.isEmpty else { throw error }
+            return nil
+        } catch {
+            guard narrated.isEmpty else {
+                throw EPUBParserError.damagedFile(
+                    file: path, reason: "its markup could not be read" // l10n: no (a parser's damage reason)
+                )
+            }
+            return nil
+        }
+    }
+
+    /// Reads the document written as `html`, as
+    /// `init(at:in:encryptedMembers:narrated:alsoPlacing:firstParagraph:)`
+    /// says.
+    /// - Throws: the parser's error, when the markup can't be read.
+    init(html: String, narrated: Set<String>, alsoPlacing: Set<String> = [], firstParagraph: Int = 0) throws {
+        nextParagraph = firstParagraph
+        let readingFlow = PublicationSemantics.ReadingFlow(source: html)
+        let document = try MarkupGuard.parse(html)
+        let placed = narrated.union(alsoPlacing)
+        var elementCount = 0
+
+        // The walk keeps its own stack, since imports run on a small one:
+        // the nodes still to read, each with the innermost narrated element
+        // it lies in, and the ends of the elements being read.
+        var steps: [Step] = [.read(document.body() ?? document, in: narrated.contains("") ? (id: "", place: 0) : nil)]
+        while let step = steps.popLast() {
+            switch step {
+            case .read(let node, var reader):
+                if let text = node as? TextNode {
+                    add(text.getWholeText(), to: reader?.id)
+                }
+                guard let element = node as? Element else { continue }
+                let tag = element.tagName().lowercased()
+                guard tag != "script", tag != "style", !readingFlow.excludes(element) else { continue }
+
+                elementCount += 1
+                let id = element.id()
+                if !id.isEmpty, narrated.contains(id) { reader = (id: id, place: elementCount) }
+                // Old books mark a heading's place with a named anchor.
+                for name in [id, tag == "a" ? (try? element.attr("name")) ?? "" : ""]
+                where placed.contains(name) && positions[name] == nil {
+                    positions[name] = Position(element: reader?.place ?? elementCount, wordsBefore: runsOfWords)
+                }
+
+                let boundary = HTMLReadingBoundary.of(element, tag: tag)
+                separate(at: boundary)
+                // A page's number is no words of the text.
+                if readingFlow.mayHoldPageBreaks, readingFlow.isPageBreak(element),
+                   MarkdownPageMarker.isNoMoreThanLabel(
+                       HTMLReadingText.inlineText(of: element),
+                       label: HTMLToMarkdownConverter.attributeText(of: element) ?? ""
+                   ) { continue }
+                if tag == "img", let reader {
+                    add((try? element.attr("alt")) ?? "", to: reader.id)
+                }
+                // The book's contents are its headings, so what nobody
+                // reads of them isn't lost.
+                let isContents = PublicationSemantics.isTableOfContents(element)
+                steps.append(.end(boundary, unnarratedLetters: isContents ? unnarratedLetters : nil))
+                steps += element.getChildNodes().reversed().map { Step.read($0, in: reader) }
+            case let .end(boundary, lettersBefore):
+                separate(at: boundary)
+                unnarratedLetters = lettersBefore ?? unnarratedLetters
+            }
+        }
+        endParagraph()
+    }
+
+    /// A step of the walk through a document.
+    private enum Step {
+        /// A narrated element: its ID, and where it stands in the document.
+        typealias Reader = (id: String, place: Int)
+        /// Read a node, which lies in the narrated element given, if any.
+        case read(Node, in: Reader?)
+        /// End an element that makes `boundary`. `unnarratedLetters`, when
+        /// given, is the count to go back to: the element's don't count.
+        case end(HTMLReadingBoundary, unnarratedLetters: Int?)
+    }
+
+    // MARK: Words
+
+    /// Adds `text` to the paragraph being read, as words of the narrated
+    /// element `reader`, or of the one the paragraph's words went to last.
+    private mutating func add(_ text: String, to reader: String?) {
+        let line = HTMLReadingText.collapsingWhitespace(text)
+        spaceIsPending = spaceIsPending || line.utf8.first == 0x20
+        let words = line.trimmingCharacters(in: CharacterSet(charactersIn: " "))
+        guard !words.isEmpty else { return }
+        runsOfWords += 1
+        unclaimedWords += (spaceIsPending && holdsWords ? " " : "") + words
+        holdsWords = true
+        spaceIsPending = line.utf8.last == 0x20
+
+        guard let reader = reader ?? lastReader else { return }
+        lastReader = reader
+        narratedLetters += Self.letterCount(of: unclaimedWords)
+        if let last = passages[reader]?.indices.last, passages[reader]?[last].paragraph == nextParagraph {
+            passages[reader]?[last].text += unclaimedWords
+        } else {
+            passages[reader, default: []].append(EPUBNarration.Passage(text: unclaimedWords, paragraph: nextParagraph))
+        }
+        unclaimedWords = ""
+    }
+
+    /// Keeps the words on either side of `boundary` apart.
+    private mutating func separate(at boundary: HTMLReadingBoundary) {
+        switch boundary {
+        case .none: break
+        case .word: spaceIsPending = true
+        case .paragraph: endParagraph()
+        }
+    }
+
+    /// Ends the paragraph being read. Words still unclaimed are read by
+    /// nobody.
+    private mutating func endParagraph() {
+        unnarratedLetters += Self.letterCount(of: unclaimedWords)
+        nextParagraph += holdsWords ? 1 : 0
+        (lastReader, unclaimedWords, holdsWords, spaceIsPending) = (nil, "", false, false)
+    }
+
+    /// How many letters and digits `text` holds.
+    private static func letterCount(of text: String) -> Int {
+        text.unicodeScalars.reduce(0) { $0 + ($1.properties.isAlphabetic || $1.properties.numericType != nil ? 1 : 0) }
+    }
+}
