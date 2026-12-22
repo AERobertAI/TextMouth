@@ -738,14 +738,23 @@ class TextMouthUITestCase: XCTestCase {
         var labelIsPrefix = false
         /// Apple's `compactDescription` the finding must have, or none.
         var description: String?
+        /// The class Apple's `detailedDescription` must name, or none.
+        var className: String?
 
-        /// Whether the finding of `type`, on an element labeled `elementLabel`
-        /// (empty when it names none), described as `compact`, is this one.
-        func matches(type findingType: XCUIAccessibilityAuditType, label elementLabel: String, description compact: String) -> Bool {
-            guard findingType.contains(type) else { return false }
+        /// Whether `issue`, on an element labeled `elementLabel` (empty when it names none), is this finding.
+        func matches(_ issue: XCUIAccessibilityAuditIssue, label elementLabel: String) -> Bool {
+            guard issue.auditType.contains(type) else { return false }
             guard labelIsPrefix ? elementLabel.hasPrefix(label) : elementLabel == label else { return false }
-            return description.map { $0 == compact } ?? true
+            if let className, !issue.detailedDescription.contains(className) { return false }
+            return description.map { $0 == issue.compactDescription } ?? true
         }
+
+        /// A place of the suggestion bar over iOS's keyboard that holds no word, which iOS gives no description. `audit`
+        /// accepts it on every screen: a sheet that opens in its field has the keyboard up, and this class is never the app's.
+        static let emptySuggestion = Accepted(
+            type: .sufficientElementDescription, label: "", why: "an empty place of the suggestion bar over iOS's keyboard",
+            className: "TUIPredictionViewCell"
+        )
 
         /// The Library's summary row, "1 book. 2 hours, ... remaining at
         /// current speed", whose Dynamic Type finding ("partially unsupported")
@@ -1057,7 +1066,7 @@ class TextMouthUITestCase: XCTestCase {
                     let label = snapshot?.label ?? ""
                     let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                     let key = Self.findingKey(of: issue, snapshot: snapshot)
-                    if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
+                    if let match = (accepted + [.emptySuggestion]).first(where: { $0.matches(issue, label: label) }) {
                         acceptedFindings.append("\(said) Accepted: \(match.why).")
                     } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
                               let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {
