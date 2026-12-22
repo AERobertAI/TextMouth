@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -920,6 +921,103 @@ final class MenuKeyShortcutTests: XCTestCase {
         }
     }
 
+    /// An alert on the screen is an alert to the shortcuts and the menus,
+    /// whether SwiftUI shows it or AppKit (B170), as the ones of the other
+    /// tests are, which are never shown; a sheet is the window under it.
+    func testAnAlertOnTheScreenIsToldFromASheet() throws {
+        try TestMachine.skipUnlessGitHubRunner("It shows alerts and a sheet")
+        let alert = NSAlert()
+        try checkKindsOnTheScreen { window, model in
+            [
+                .init(name: "SwiftUI's alert", kind: .panelOrAlert, show: { model.shown = .alert }, putAway: { _ in model.shown = nil }),
+                .init(name: "SwiftUI's sheet", kind: .library, show: { model.shown = .sheet }, putAway: { _ in model.shown = nil }),
+                .init(
+                    name: "AppKit's alert", kind: .panelOrAlert,
+                    show: { alert.beginSheetModal(for: window) }, putAway: { window.endSheet($0) }
+                ),
+            ]
+        }
+    }
+
+    /// An Open or Save panel on the screen is one to the shortcuts and the
+    /// menus, whether SwiftUI shows it, as for Open Book…, or AppKit (B170).
+    func testAnOpenOrSavePanelOnTheScreenIsOneToTheMenus() throws {
+        try TestMachine.skipUnlessGitHubRunner("It shows Open and Save panels")
+        /// Cancels the panel, as its Cancel button does.
+        func cancel(_ panel: NSWindow) {
+            (panel as? NSSavePanel)?.cancel(nil)
+        }
+        try checkKindsOnTheScreen { window, model in
+            [
+                .init(name: "SwiftUI's file importer", kind: .panelOrAlert, show: { model.shown = .fileImporter }, putAway: cancel),
+                .init(
+                    name: "AppKit's Open panel", kind: .panelOrAlert,
+                    show: { NSOpenPanel().beginSheetModal(for: window) { _ in } }, putAway: cancel
+                ),
+                .init(
+                    name: "AppKit's Save panel", kind: .panelOrAlert,
+                    show: { NSSavePanel().beginSheetModal(for: window) { _ in } }, putAway: cancel
+                ),
+            ]
+        }
+    }
+
+    /// Shows each of `things`, made for a window on the screen and the model
+    /// of what SwiftUI shows over it, and checks its kind, then what goes by
+    /// the keyboard: the menus take its kind, and behind an alert the key of
+    /// a button in the window does nothing. The test ends skipped, naming
+    /// what never had the keyboard, where a run's windows don't get it.
+    private func checkKindsOnTheScreen(_ things: (NSWindow, ShownOverAWindow) -> [ThingOnTheScreen]) throws {
+        let model = ShownOverAWindow()
+        let window = SilentTestWindow(contentViewController: NSHostingController(rootView: WindowWithThingsOverIt(model: model)))
+        // The test owns this window; AppKit must not release it again on close.
+        window.isReleasedWhenClosed = false
+        window.title = "Hosted alerts and panels"
+        defer { window.close() }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        var withoutKeyboard: [String] = []
+        let press = try ShortcutKeyPresses.keyPress(of: WindowWithThingsOverIt.buttonsKey)
+        if waitUntil(timeout: 5, { window.isKeyWindow }) {
+            XCTAssertTrue(waitUntil(timeout: 5) {
+                NSApp.sendEvent(press)
+                return model.buttonPresses > 0
+            }, "the window's button never answered its key")
+        } else {
+            withoutKeyboard.append("the window")
+        }
+
+        for thing in things(window, model) {
+            thing.show()
+            guard waitUntil(timeout: 20, { window.attachedSheet != nil }), let sheet = window.attachedSheet else {
+                XCTFail("\(thing.name) never came up")
+                return
+            }
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheet), thing.kind, thing.name)
+            if waitUntil(timeout: 5, { sheet.isKeyWindow }) {
+                XCTAssertEqual(FrontWindowKind.shared.kind, thing.kind, "\(thing.name), to the menus")
+                if sheet.delegate is NSAlert {
+                    let pressesBefore = model.buttonPresses
+                    NSApp.sendEvent(press)
+                    XCTAssertFalse(
+                        waitUntil(timeout: 1) { model.buttonPresses > pressesBefore },
+                        "behind \(thing.name) the window's button answered its key"
+                    )
+                }
+            } else {
+                withoutKeyboard.append(thing.name)
+            }
+            thing.putAway(sheet)
+            guard waitUntil(timeout: 20, { window.attachedSheet == nil }) else {
+                XCTFail("\(thing.name) stayed")
+                return
+            }
+        }
+        if !withoutKeyboard.isEmpty {
+            throw XCTSkip("This run gave no keyboard to \(withoutKeyboard.joined(separator: ", "))")
+        }
+    }
+
     // MARK: - Keys a Menu Command Cannot Take
 
     /// A menu command's key is one press of a key with Command or Control
@@ -1260,6 +1358,58 @@ final class MenuKeyShortcutTests: XCTestCase {
             installsEventMonitor: false,
             notificationCenter: center
         )
+    }
+}
+
+/// Something shown over a window on the screen, for the tests that only
+/// GitHub's runners run.
+@MainActor
+private struct ThingOnTheScreen {
+    /// What it is, for a failure.
+    let name: String
+    /// The kind of window it is to the shortcuts and the menus.
+    let kind: ShortcutWindowKind
+    /// Shows it over its window.
+    let show: () -> Void
+    /// Puts it away again, given its own window.
+    let putAway: (NSWindow) -> Void
+}
+
+/// What SwiftUI shows over a test's window on the screen.
+@MainActor
+private final class ShownOverAWindow: ObservableObject {
+    /// SwiftUI's own ways to show something over a window.
+    enum Way {
+        case alert, sheet, fileImporter
+    }
+
+    /// The way in use, or nil with nothing shown.
+    @Published var shown: Way?
+    /// How often the window's button was pressed.
+    var buttonPresses = 0
+
+    /// Whether `way` is in use, which SwiftUI ends when what it shows closes.
+    func isShown(_ way: Way) -> Binding<Bool> {
+        Binding(get: { self.shown == way }, set: { if !$0, self.shown == way { self.shown = nil } })
+    }
+}
+
+/// The content of a test's window on the screen: a button with a key of its
+/// own, and over it what `model` says.
+private struct WindowWithThingsOverIt: View {
+    /// The button's key, which no command of TextMouth has.
+    static let buttonsKey = KeyBinding(key: "j", command: true, option: true, control: true)
+
+    /// What is shown over the window.
+    @ObservedObject var model: ShownOverAWindow
+
+    var body: some View {
+        Button("In the window") { model.buttonPresses += 1 }
+            .keyboardShortcut(Self.buttonsKey.keyboardShortcut)
+            .frame(width: 400, height: 300)
+            .alert("An alert", isPresented: model.isShown(.alert)) {}
+            .sheet(isPresented: model.isShown(.sheet)) { Text("A sheet").frame(width: 200, height: 100) }
+            .fileImporter(isPresented: model.isShown(.fileImporter), allowedContentTypes: [.folder]) { _ in }
     }
 }
 
