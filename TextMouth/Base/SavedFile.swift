@@ -25,6 +25,21 @@ package enum SavedFile {
         }
     }
 
+    // MARK: TextMouth's own copies of a book's file
+
+    /// Unlocks the file at `url`, which TextMouth made. A copy of a file locked in the Finder is locked too, and can't be
+    /// changed, renamed, or deleted. Where this fails, the file's next use says why.
+    package static func unlock(_ url: URL) {
+        try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
+    }
+
+    /// Prepares the file at `url`, a copy just made of a book's file, for work on it: unlocked, and dated now. By the book's
+    /// own date it would pass for one that a stop left long ago.
+    package static func prepareCopy(at url: URL) {
+        unlock(url)
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+    }
+
     // MARK: On the disk before it takes its place
 
     /// Asks the file system to put the file at `url` on the disk now, before

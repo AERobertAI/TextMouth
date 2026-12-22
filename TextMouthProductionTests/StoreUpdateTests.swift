@@ -393,13 +393,16 @@ final class StoreUpdateTests: XCTestCase {
 
     /// A book of several files opens by one name, the one its import gave the row: the folder its tracks are in, an RTFD
     /// document, or the file that stands for a DAISY book. A fetch and an update gave the row the first file instead, so
-    /// no track played. The backup's scan finds a row left so, and the update it asks for mends it and reads nothing.
+    /// no track played. Beside an EPUB, the first was the copy that a stopped save had left (B182). The backup's scan
+    /// finds a row left so, and the update it asks for mends it and reads nothing.
     func testABookOfSeveralFilesOpensByTheNameItsImportGaveIt() async throws {
         let books = [
             "audio": ["audio/01.mp3", "audio/02.mp3", "audio/manifest.json"],
             "Notes.rtfd": ["Notes.rtfd/A Picture.png", "Notes.rtfd/TXT.rtf"],
             "ncc.html": ["chapter 1.html", "chapter 1.mp3", "ncc.html"],
-            "Tide Tables.opf": ["Audio/01.mp3", "Contents.xml", "Tide Tables.opf"]
+            "Tide Tables.opf": ["Audio/01.mp3", "Contents.xml", "Tide Tables.opf"],
+            "Harbour.epub": ["0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A11.epub", "Harbour.epub"],
+            "7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.epub": ["7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.epub"]
         ]
         for (name, files) in books {
             let world = try await makeWorld()
