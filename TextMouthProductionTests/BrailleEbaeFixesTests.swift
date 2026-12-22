@@ -255,6 +255,32 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("2S", "beside"), ("2S1", "beside,"), ("2SS", "besides"), (",2SS1", "Besides,"), ("2S-! ROAD", "beside-the road")])
     }
 
+    // MARK: - Contractions before an apostrophe
+
+    /// The contractions that stand before an apostrophe (the NLS manual, 4.2a, 5.2a, and
+    /// 11) read as their letters, "fr's" (DR12). A letter that means a letter has a
+    /// letter sign (12.1d), so "p's" stays "p's" after one.
+    func testAContractionBeforeAnApostropheIsItsWord() throws {
+        try assertFixed([
+            ("HER FR'S C>", "her friend's car"), (",P'S ,*OICE", "People's Choice"), ("A *'S PLAY1", "a child's play,"), ("*N'S", "children's"),
+            ("TD'S NEWS4", "today's news."), ("8TM'S0", "\"tomorrow's\""), (",W'S HAT", "Will's hat"), ("T'LL D", "that'll do"), ("T'D 2 GD", "that'd be good"),
+            ("NEI'S & EI'S", "neither's and either's"), ("Y M/N'T G", "you mustn't go"), ("*'S-PLAY", "child's-play"),
+            ("N--8,FR'S C>0", "not -- \"Friend's car\""), ("P'VE D", "people've do"), ("P'RE", "people're"),
+            (",HE M/'VE G\"O4", "He must've gone."), ("8,,M/',,VE0", "\"MUST'VE\""), ("S'S ,I C SEE", "so's I can see"), (",?'LL D4", "This'll do."),
+            (",:'LL X 2", "Which'll it be"),
+        ])
+        try assertUnchanged([
+            (";P'S & ;Q'S", "p's and q's"), ("C'S & ;S'S", "c's and s's"), ("9*'S", "inch's"), ("X'S T'S", "it's that's"), ("C'T", "can't"), ("LR'S", "letter's"), ("T'O!R", "t'other"), ("_W'S", "world's"), ("P'RAPS", "p'raps"),
+            (";K,W'H", "kW'h"),
+            // Chinese and other names have an apostrophe with no English ending after it.
+            (",*'AN", "Ch'an"), ("8,*'UN04", "\"Ch'un\"."), (",T'AI *I", "T'ai chi"),
+        ])
+        // Grade 3 has other words in these letters, and no letter sign.
+        for braille in ["/'S A4M4", ",,K+',S", "V4 IY"] {
+            XCTAssertEqual(try read(braille, "en-g3.ctb"), try read(braille, "en-g3.ctb", liblouisAlone: true), braille)
+        }
+    }
+
     // MARK: - Marks that end a word
 
     /// No word of one lower sign touches a dash (the NLS manual, 7.2a), so what stands

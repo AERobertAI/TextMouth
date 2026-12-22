@@ -1050,7 +1050,7 @@ put_cells(cell_list *out, const widechar *cells, int from, int to) {
 	}
 }
 
-/* Appends the letters of `letters`, lowercase a to z, as cells. */
+/* Appends the cells that `letters` stands for (`letter_cell`). */
 static void
 put_letters(cell_list *out, const char *letters) {
 	for (; *letters != '\0'; letters++) put_cell(out, letter_cell(*letters));
@@ -2315,6 +2315,8 @@ reads_signed_numbers(const char *table) {
  * - "be" ⠆ after an opening parenthesis ⠶: the table reads the two cells as
  *   "}", so "(because it" came back "}can it". It is spelled out, with the
  *   rest of a shortform that begins with it.
+ * - A contraction before an apostrophe, "friend's" ⠋⠗⠄⠎: the table reads its
+ *   letters, "fr's". It is spelled out (`spell_before_apostrophe`).
  * - ⠆⠋ and ⠆⠎ inside a word, "before" and "beside", or "be" and a letter: the
  *   table reads the shortforms, "befuddled" as "beforeuddled" and "besieged"
  *   as "besideieged". They are spelled out there (`spell_be`).
@@ -2427,13 +2429,71 @@ spell_still(const widechar *cells, int start, int lead, int end, int n, cell_lis
 	return 1;
 }
 
-/* Whether `cells[from..end)` is exactly the letters of `letters`, a to z. */
+/* Whether `cells[from..end)` is exactly the letters and signs of `letters` (`letter_cell`). */
 static int
 spells(const widechar *cells, int from, int end, const char *letters) {
 	if ((size_t)(end - from) != strlen(letters)) return 0;
 	for (int k = from; k < end; k++)
 		if (cells[k] != letter_cell(letters[k - from])) return 0;
 	return 1;
+}
+
+/*
+ * The first letter of the ending after the apostrophe at `cells[i]`, 's or 'll: one or
+ * two letters up to the word's closing marks or a hyphen, and maybe the capital signs
+ * that liblouis writes before them in a word in capitals, "KING'S" ⠠⠠⠅⠬⠄⠠⠎, where
+ * the manual has none (3.2a). `*stop` is set to the cell after them. 0 for none, and
+ * after ⠠⠄, which is no apostrophe: it begins a transcriber's note, "Not all" ⠠⠄⠠⠝.
+ */
+static int
+ending_after(const widechar *cells, int i, int end, int *stop) {
+	int letter = i + 1;
+	if (i >= end || cells[i] != CELL_3 || (i > 0 && cells[i - 1] == CELL_6)) return 0;
+	while (letter < end && cells[letter] == CELL_6) letter++;
+	*stop = letter;
+	while (*stop < end && is_letter_cell(cells[*stop])) (*stop)++;
+	return *stop > letter && *stop <= letter + 2 && (*stop == end || is_closing_mark(cells[*stop])) ? letter : 0;
+}
+
+/* Whether `cells[from..end)` is an ending that English adds to a word with an
+   apostrophe: 's, 't, 'd, 'll, 've, or 're. "Ch'an" and "T'ai chi" have none. */
+static int
+is_english_ending(const widechar *cells, int from, int end) {
+	return (end - from == 1 && is_one_of(cells[from], "std")) || spells(cells, from, end, "ll") ||
+			spells(cells, from, end, "ve") || spells(cells, from, end, "re");
+}
+
+/*
+ * Writes the contraction at `cells[i]` in letters where an ending follows it
+ * (`is_english_ending`) and liblouis reads its letters there, "fr's" for "friend's".
+ * These contractions may stand before an apostrophe (the manual, 4.2a, 5.2a, and
+ * appendix, L), in liblouis's books and in British ones "this'll" and "which'll" too
+ * (British Braille, 2004, 8.2.3). A letter that means a letter has a letter sign, "p's"
+ * ⠰⠏⠄⠎ (12.1d), but not in liblouis's books, so ⠉⠄⠎ stays "c's" there, which is
+ * rarely "can's". Returns the cell to go on with, the apostrophe, or `i` when it wrote
+ * nothing.
+ */
+static int
+spell_before_apostrophe(const widechar *cells, int i, int end, cell_list *out) {
+	static const struct {
+		const char *braille;
+		const char *print;
+	} words[] = {
+			{"p", "people"}, {"s", "so"}, {"t", "that"}, {"w", "will"}, {"*", "child"}, {"/", "still"},
+			{"?", "this"}, {":", "which"}, {"*n", "children"}, {"fr", "friend"}, {"td", "today"},
+			{"tm", "tomorrow"}, {"tn", "tonight"}, {"ei", "either"}, {"nei", "neither"}, {"m/", "must"},
+			{"m/n", "mustn"},
+	};
+	for (size_t k = 0; k < sizeof words / sizeof words[0]; k++) {
+		int apostrophe = i + (int)strlen(words[k].braille);
+		int stop;
+		int ending = ending_after(cells, apostrophe, end, &stop);
+		if (ending == 0 || !is_english_ending(cells, ending, stop)) continue;
+		if (!spells(cells, i, apostrophe, words[k].braille)) continue;
+		put_letters(out, words[k].print);
+		return apostrophe;
+	}
+	return i;
 }
 
 /*
@@ -2523,13 +2583,19 @@ spell_be(const widechar *cells, int i, int end, cell_list *out) {
 /*
  * Writes `cells[lead..end)`, a word that no other fix took, with the rest of
  * the fixes: "be" and a letter where the word or its part after a hyphen begins,
- * with a capital sign or without (`spell_be`); each "be" after a parenthesis
+ * with a capital sign or without (`spell_be`); a contraction before an apostrophe
+ * (`spell_before_apostrophe`); each "be" after a parenthesis
  * (`spell_be_after_bracket`); and each "ing" ⠬ after the word's first cell and
  * before a hyphen ⠤, spelled out.
  */
 static void
-spell_inside_word(const widechar *cells, int start, int lead, int end, cell_list *out) {
+spell_inside_word(const widechar *cells, int start, int lead, int end, int has_letter_sign, cell_list *out) {
 	int i = lead;
+	/* The apostrophe after a contraction that was spelled out. */
+	int spelled = -1;
+	/* ⠸ is more often the first cell of a contraction, "world" ⠸⠺ or "many" ⠸⠍,
+	   than a sign of emphasis. */
+	int after_456 = lead > start && cells[lead - 1] == CELL_456;
 	/* Where the word begins, or the one after a joined "to", "into", or "by", "to
 	   befall" ⠖⠆⠋. */
 	int first = lead;
@@ -2548,6 +2614,8 @@ spell_inside_word(const widechar *cells, int start, int lead, int end, cell_list
 			continue;
 		}
 		if (begins) next = spell_be(cells, i, end, out);
+		if (next == i && begins && has_letter_sign && !after_456)
+			next = spelled = spell_before_apostrophe(cells, i, end, out);
 		if (next == i) next = spell_be_after_bracket(cells, start, i, end, out);
 		if (next > i) {
 			i = next;
@@ -2591,17 +2659,18 @@ touches_computer_braille(const widechar *cells, int start, int end, int *in_comp
  * the first fix that fits it (the header comment above).
  */
 static void
-fix_ebae_word(const widechar *cells, int start, int end, int n, int contracted, cell_list *out) {
+fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	int lead = start;
-	(void)contracted;
 	while (lead < end && is_leading_mark(cells[lead])) lead++;
 	if (split_word_signs(cells, start, lead, end, out)) return;
 	if (spell_still(cells, start, lead, end, n, out)) return;
-	spell_inside_word(cells, start, lead, end, out);
+	spell_inside_word(cells, start, lead, end, has_letter_sign, out);
 }
 
-/* What `rewrite_words` writes a word with: `sign_numbers` or `fix_ebae_word`. */
-typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int contracted, cell_list *out);
+/* What `rewrite_words` writes a word with: `sign_numbers`, whose `flag` says whether
+   the table is contracted, or `fix_ebae_word`, whose says whether it reads ⠰
+   (`has_letter_sign`). */
+typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
 
 /*
  * Rewrites `cells[0..n)` word by word with `write`: returns the new cells,
@@ -2611,7 +2680,7 @@ typedef void (*word_writer)(const widechar *cells, int start, int end, int n, in
  * cells is room for any input. Returns NULL when there is no memory.
  */
 static widechar *
-rewrite_words(const widechar *cells, int n, int contracted, word_writer write, int *count) {
+rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *count) {
 	cell_list out = {malloc(((size_t)n * 6 + 16) * sizeof(widechar)), 0, NULL, 0};
 	int i = 0;
 	/* Whether the cells are in computer braille, between ⠸⠬ and ⠸⠱, where
@@ -2628,7 +2697,7 @@ rewrite_words(const widechar *cells, int n, int contracted, word_writer write, i
 		if (touches_computer_braille(cells, i, end, &in_computer))
 			put_cells(&out, cells, i, end);
 		else
-			write(cells, i, end, n, contracted, &out);
+			write(cells, i, end, n, flag, &out);
 		i = end;
 	}
 	*count = out.count;
@@ -2644,9 +2713,11 @@ rewrite_words(const widechar *cells, int n, int contracted, word_writer write, i
  * rewrite or no memory.
  */
 static widechar *
-fix_ebae_cells(const widechar *cells, int n, int contracted, int signs, int *count) {
-	widechar *numbers = signs ? rewrite_words(cells, n, contracted, sign_numbers, &n) : NULL;
-	widechar *words = contracted ? rewrite_words(numbers != NULL ? numbers : cells, n, 1, fix_ebae_word, &n) : NULL;
+fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int signs, int *count) {
+	widechar *numbers = signs ? rewrite_words(cells, n, emphasis->contracted, sign_numbers, &n) : NULL;
+	widechar *words = emphasis->contracted
+			? rewrite_words(numbers != NULL ? numbers : cells, n, emphasis->has_letter_sign, fix_ebae_word, &n)
+			: NULL;
 	if (words != NULL) free(numbers);
 	else words = numbers;
 	if (words != NULL) *count = n;
@@ -3317,7 +3388,7 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
 		   that has dots 7 or 8 itself is not given TextMouth's own cells. */
 		int signs = emphasis->signs_numbers && has_six_dots(cells, n);
 		int count = n;
-		widechar *fixed = fix_ebae_cells(cells, n, emphasis->contracted, signs, &count);
+		widechar *fixed = fix_ebae_cells(emphasis, cells, n, signs, &count);
 		int ok = read_ebae(table, emphasis, fixed != NULL ? fixed : cells, count, result);
 		if (ok && signs) place_own_cells(result);
 		free(fixed);
