@@ -473,9 +473,14 @@ final class AudioOriginalPolicyTests: XCTestCase {
             // Another kind of half-written file, whose own sweep removes it.
             ".\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)",
             // Names that no render gives.
-            "\(UUID().uuidString).editing.m4b", ".Canal Survey.editing.m4b", "\(disc)/03.mp3"
+            "\(UUID().uuidString).editing.m4b", ".Canal Survey.editing.m4b", "\(disc)/03.mp3",
+            ".\(UUID().uuidString) my notes.editing.txt"
         ]
         for path in left + others { try Data("audio".utf8).write(to: package.appendingPathComponent(path)) }
+        // A folder is none of an edit's, whatever its name.
+        let folder = ".\(UUID().uuidString).editing.m4b", notes = "\(folder)/notes.txt"
+        try FileManager.default.createDirectory(at: package.appendingPathComponent(folder), withIntermediateDirectories: true)
+        try Data("notes".utf8).write(to: package.appendingPathComponent(notes))
         let later = Date().addingTimeInterval(2 * AudioOriginalSweep.leftoverAge)
         /// Those of `paths` that are still there.
         func here(_ paths: [String]) -> [String] {
@@ -488,7 +493,7 @@ final class AudioOriginalPolicyTests: XCTestCase {
 
         let idle = sweep([package], bookFile: "Canal Survey.m4b", global: .keep, now: later)
         XCTAssertEqual(idle, AudioOriginalSweep.Result(leftovers: 2))
-        XCTAssertEqual(here(left + others), others)
+        XCTAssertEqual(here(left + others + [notes]), others + [notes])
         XCTAssertNotNil(try editList(in: package).original)
     }
 

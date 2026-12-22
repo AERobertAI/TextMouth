@@ -233,10 +233,11 @@ enum AudioEditBookRender {
             var removed = 0
             for folder in folders {
                 let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-                for name in names where StoreBackup.isHalfWritten(name) && name.contains(stagedMark) {
+                // Only the very names `run` gives: a dot and a UUID, 37 characters, then the mark.
+                for name in names where StoreBackup.isHalfWritten(name) && name.dropFirst(37).hasPrefix(stagedMark) {
                     let file = folder.appendingPathComponent(name)
-                    guard let written = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                          written < limit else { continue }
+                    guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]),
+                          values.isRegularFile == true, let written = values.contentModificationDate, written < limit else { continue }
                     if (try? FileManager.default.removeItem(at: file)) != nil { removed += 1 }
                 }
             }
