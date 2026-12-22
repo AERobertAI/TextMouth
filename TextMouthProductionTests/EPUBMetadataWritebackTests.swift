@@ -434,18 +434,21 @@ final class EPUBMetadataWritebackTests: XCTestCase {
 
     /// The library's pass over its packages, which launch runs, deletes the copy that a stopped save of the metadata left
     /// (B182), and the one that a stopped removal of a password left. An EPUB of the last hour stays, since another
-    /// TextMouth may be saving it.
+    /// TextMouth may be saving it. A copy that the sync has sent, as it did before 0.6.11, goes from the other devices too
+    /// (B203).
     func testTheLaunchDeletesWhatStoppedSavesLeft() throws {
         let book = try makePackagedEPUB(), library = makeLibrary(with: book), package = book.tmbDirectory
+        let copy = ".\(UUID().uuidString).saving.epub", sent = "\(UUID().uuidString).epub"
+        try book.writeSyncPointer(away: [], here: [book.bookFileURL.lastPathComponent, sent])
         let before = namesOfFiles(in: package)
-        let copy = ".\(UUID().uuidString).saving.epub"
-        for name in [copy, ProtectionRemoval.temporaryPrefix + UUID().uuidString] {
+        for name in [copy, sent, ProtectionRemoval.temporaryPrefix + UUID().uuidString] {
             try FileManager.default.copyItem(at: book.bookFileURL, to: package.appendingPathComponent(name))
         }
         XCTAssertEqual(sweepInBackground(library, now: Date()), 0)
-        XCTAssertEqual(namesOfFiles(in: package), (before + [copy]).sorted())
-        XCTAssertEqual(sweepInBackground(library, now: Date(timeIntervalSinceNow: AudioOriginalSweep.leftoverAge + 60)), 1)
+        XCTAssertEqual(namesOfFiles(in: package), (before + [copy, sent]).sorted())
+        XCTAssertEqual(sweepInBackground(library, now: Date(timeIntervalSinceNow: AudioOriginalSweep.leftoverAge + 60)), 2)
         XCTAssertEqual(namesOfFiles(in: package), before)
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [sent: ""])
     }
 
     /// A package whose row is lost and whose record names a file that is gone gives its book, not one of the copies that
