@@ -34,8 +34,8 @@ extension InterfaceLanguage {
     /// (`Double.interfaceFormatted(fractionDigits:)`), so what a field starts with reads back; so does a number copied from
     /// the interface, since the invisible controls of writing direction are dropped: Arabic writes them beside a percent
     /// sign, and Foundation puts them round a number in a sentence written from right to left. The Arabic decimal mark "٫"
-    /// is read in every region, also where Arabic writes a point (the Emirates), for no locale of the system groups
-    /// thousands with it.
+    /// is read in every region, also where Arabic writes a point (the Emirates), and so is the full-width point "．" that a
+    /// Chinese or Japanese keyboard types: no locale of the system groups thousands with either.
     ///
     /// Every other character stays as it was, so a second mark, or a comma where the region groups thousands with one,
     /// still fails to read: "1,5" in the United States and "1,500" in Mexico are refused, never read as 15 or 1.5. A point
@@ -43,7 +43,7 @@ extension InterfaceLanguage {
     /// reads as one and a half.
     package static func decimalInput(_ text: String) -> String {
         let mark = current.locale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
-        let normalized = text.replacingOccurrences(of: mark, with: ".").replacingOccurrences(of: arabicDecimalMark, with: ".")
+        let normalized = ([mark] + decimalMarksOfEveryRegion).reduce(text) { $0.replacingOccurrences(of: $1, with: ".") }
         let visible = normalized.filter { !$0.unicodeScalars.allSatisfy(\.properties.isBidiControl) }
         return String(visible.map { character in
             // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
@@ -54,8 +54,9 @@ extension InterfaceLanguage {
         })
     }
 
-    /// The decimal mark of the Arabic script, "٫", which Egypt, Saudi Arabia, and Iran write among others.
-    private static let arabicDecimalMark = "\u{066B}"
+    /// The decimal marks read whatever the region: the Arabic script's, "٫", which Egypt, Saudi Arabia, and Iran write among
+    /// others, and the full-width point, "．".
+    private static let decimalMarksOfEveryRegion = ["\u{066B}", "\u{FF0E}"]
 }
 
 extension Double {

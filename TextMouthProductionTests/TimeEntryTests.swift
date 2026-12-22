@@ -97,6 +97,29 @@ final class TimeEntryTests: XCTestCase {
         }
     }
 
+    /// A Chinese or Japanese keyboard with its own input on types a full-width colon, point, digit and percent sign, which
+    /// both fields read in every region, alone or beside the plain ones (B153). A field's own limits hold as ever.
+    func testFullWidthColonsAndPointsAreRead() {
+        for (language, region) in [("ja", "JP"), ("zh-Hans", "CN"), ("zh-Hant", "TW"), ("en", "US"), ("de", "DE")] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                let name = "\(language)_\(region)"
+                XCTAssertEqual(TimeEntry.reading("１：０２：０３．５"), .seconds(3_723.5), name)
+                XCTAssertEqual(TimeEntry.reading("1：02:03"), .seconds(3_723), name)
+                XCTAssertEqual(TimeEntry.reading("75．5"), .seconds(75.5), name)
+                XCTAssertEqual(JumpInputValidator.percent("４７．５％"), .value(47.5), name)
+                XCTAssertEqual(TimeEntry.reading("1：60"), .problem(TimeEntry.secondsTooLarge), name)
+                for typed in ["1：：3", "：5", "12：", "1．5.5", "1：2：3：4", "1，500"] {
+                    XCTAssertEqual(TimeEntry.reading(typed), .problem(TimeEntry.howToType), "\(typed) in \(name)")
+                }
+                for typed in ["4：5", "1．5.5"] {
+                    XCTAssertEqual(
+                        JumpInputValidator.percent(typed), .error(JumpInputValidator.notANumber(typed)), "\(typed) in \(name)"
+                    )
+                }
+            }
+        }
+    }
+
     /// Go to Time starts with the audio editor's clock, and a percent can be copied from the status row, so both read back
     /// as they are written, in every language TextMouth has and in regions that write numbers in other ways (B94).
     func testWhatTheInterfaceWritesReadsBackInEveryLanguage() {

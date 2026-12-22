@@ -37,13 +37,14 @@ enum TimeEntry: Equatable {
 
     /// The time `text` names: seconds alone ("75.5", "3723"), minutes and
     /// seconds ("12:04.3", "62:03"), or hours, minutes, and seconds
-    /// ("1:02:03"), spaces ignored. Only the seconds may have a fraction;
+    /// ("1:02:03"), spaces ignored, with plain colons or the full-width ones a
+    /// Chinese or Japanese keyboard types. Only the seconds may have a fraction;
     /// minutes and seconds after a larger part are under 60, while the first
     /// part may be as large as it likes ("62:03" is 62 minutes, 3 seconds).
     static func reading(_ text: String) -> TimeEntry {
         // Normalize the whole clock so hours and minutes can use the same digits as the seconds.
         let compact = InterfaceLanguage.decimalInput(text.filter { !$0.isWhitespace })
-        let parts = compact.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let parts = compact.split(omittingEmptySubsequences: false) { ":：".contains($0) }.map(String.init)
         guard !compact.isEmpty, (1...3).contains(parts.count), let last = parts.last,
               let seconds = Double(last), seconds.isFinite, seconds >= 0,
               last.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else {
