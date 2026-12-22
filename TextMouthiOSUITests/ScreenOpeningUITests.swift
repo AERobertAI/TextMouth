@@ -216,8 +216,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         try pressHardwareEscape()
         try waitUntilStill(app)
-        // Some systems leave a touch menu up until the next tap outside it.
-        if skip.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).tap() }
+        if skip.exists { tapBesideMenu(in: app) }
         XCTAssertTrue(skip.waitForNonExistence(timeout: Self.patience))
         let bar = app.navigationBars["Headings"]
         XCTAssertTrue(bar.appears(within: Self.patience), "Escape also closed the sheet")

@@ -403,6 +403,12 @@ class TextMouthUITestCase: XCTestCase {
         try elementsInOrder(of: app).map { "\($0.label)@\($0.frame)" }
     }
 
+    /// Closes the menu that a long press opened, with a tap beside it, which presses nothing under it. The keyboard's Escape
+    /// leaves such a menu open on iOS 27.2's simulator.
+    func tapBesideMenu(in app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).tap()
+    }
+
     /// Waits until the screen has stopped moving: the frames of every labeled element are the same on two reads half a
     /// second apart. A list lays its rows out lazily and a swipe's momentum carries it on after the swipe returns, so an
     /// audit made at once can read rows still being laid out or scrolled (the clipped-text finding of train 1123-0905, on a
