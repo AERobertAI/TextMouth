@@ -937,6 +937,7 @@ struct SyncCenterEnvironment {
     private func returnLostPackages(with engine: SyncEngine, to host: any SyncLibraryHost) async {
         guard let storeID, let local else { return }
         let contents = await engine.contentsOfBooksNotRemoved()
+        guard self.engine === engine else { return }
         await host.returnLostPackages(of: contents, storeID: storeID, staging: local.stagingFolder, deletedInFinder: !environment.isPhone)
     }
 
