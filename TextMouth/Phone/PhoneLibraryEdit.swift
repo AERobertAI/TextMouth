@@ -312,6 +312,8 @@ extension LibraryViewModel {
             exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }
         ) { return reason }
         if let reason = textEncodingChangeRefusal(of: book) { return reason }
+        // TextMouth is at work on the book here, not the listener, so its own reason is given.
+        if oggConversion.isConverting(book.id) { return "\(book.title): \(ReaderOggWording.beingConverted)" }
         if audioEditActivity.isBeingEdited(book.id) || textEditSessions.isEditing(book.id)
             || BookManifestEditSessions.shared.isEditing(book.id) || booksBeingFreed.contains(book.id) {
             return "\(book.title): \(RecentlyDeletedWording.busy)"
