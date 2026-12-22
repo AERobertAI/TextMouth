@@ -790,7 +790,7 @@ final class ExportDeepChapterExportTests: XCTestCase {
     /// (B183). On GitHub only, since the alerts open on screen.
     func testEscapePressesTheCancelOfSwiftUIsOwnAlert() throws {
         try TestMachine.skipUnlessGitHubRunner("Its alerts open on screen")
-        for titles in [["Delete", "Cancel"], ["Cancel", "Delete"], ["Cancel"]] {
+        for titles in [["Delete", "Cancel"], ["Cancel", "Delete"], ["Cancel"], ["OK"]] {
             let question = PlainQuestion()
             try withHostedView(PlainAlert(question: question, titles: titles), until: { _ in true }) { hostingView in
                 let window = try XCTUnwrap(hostingView.window)
@@ -800,10 +800,17 @@ final class ExportDeepChapterExportTests: XCTestCase {
                 XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "\(titles) never came up")
                 let alert = try XCTUnwrap(window.attachedSheet?.contentView)
                 let keys = descendants(of: alert, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
-                // For the log: whether Return presses a Cancel that is the only button is not promised by anything.
-                print("ALERT KEYS \(keys)")
                 _ = pressKey(.escape, in: alert)
-                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Escape left \(keys) up")
+                let isClosed = waitUntil(timeout: 10) { window.attachedSheet == nil }
+                // For the log: nothing promises that Return presses a button that stands alone, nor that Escape
+                // presses an OK that isn't a Cancel, as the result of importing Text Rules has it.
+                print("ALERT KEYS \(keys), Escape closed it: \(isClosed), pressed \(question.pressed)")
+                guard titles.contains("Cancel") else {
+                    question.isAsked = false
+                    XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "\(titles) never went")
+                    return
+                }
+                XCTAssertTrue(isClosed, "Escape left \(keys) up")
                 XCTAssertEqual(question.pressed, ["Cancel"], "\(keys)")
             }
         }
@@ -819,11 +826,13 @@ final class ExportDeepChapterExportTests: XCTestCase {
     private struct PlainAlert: View {
         @ObservedObject var question: PlainQuestion
         let titles: [String]
+        /// The role of each title that has one.
+        private let roles: [String: ButtonRole] = ["Cancel": .cancel, "Delete": .destructive]
 
         var body: some View {
             Text("A page").alert("Delete the page?", isPresented: $question.isAsked) {
                 ForEach(titles, id: \.self) { title in
-                    Button(title, role: title == "Cancel" ? .cancel : .destructive) { question.pressed.append(title) }
+                    Button(title, role: roles[title]) { question.pressed.append(title) }
                 }
             }
         }
