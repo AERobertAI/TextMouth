@@ -129,6 +129,24 @@ final class TTMLReaderTests: XCTestCase {
         XCTAssertEqual(document.skippedCueCount, 0)
     }
 
+    /// A transcript as Apple Podcasts makes them: every word is marked, with no
+    /// space before the next, and so is every sentence, a cue of its own that
+    /// the paragraph's speaker says. Words outside a sentence are a cue too.
+    func testAnApplePodcastsTranscriptIsReadBySentences() throws {
+        let document = try TTMLReader.read(ttml("""
+        <div begin="0.060" end="1:01:01.500"><p begin="0.060" end="9.250" ttm:agent="a">\
+        <span begin="0.060" end="1.500" apple:unit="sentence"><span begin="0.060" end="0.380" apple:unit="word">First</span>\
+        <span begin="0.380" end="1.500" apple:unit="word">tone.</span></span>\
+        <span begin="1.500" end="9.250" apple:unit="sentence"><span begin="1.500" end="9.250" apple:unit="word">Second.</span></span></p>
+        <p begin="59:59.500" end="1:01:01.500"><span begin="59:59.500" end="1:00:01.250" apple:unit="word">No</span>\
+        <span begin="1:00:01.250" end="1:01:01.500" apple:unit="word">sentence</span></p></div>
+        """, head: agents(), #"xmlns:apple="http://podcasts.apple.com/transcript-ttml-internal""#))
+
+        XCTAssertEqual(lines(of: document), ["60-1500 First tone.", "1500-9250 Second.", "3599500-3661500 No sentence"])
+        XCTAssertEqual(document.cues.map(\.voice), ["Ana", "Ana", nil])
+        XCTAssertEqual(document.skippedCueCount, 0)
+    }
+
     /// Times count from the beginning of the element around them, the sooner
     /// of `end` and `dur` counts, and an element is over when the one around
     /// it is: one that would begin later is never shown.
