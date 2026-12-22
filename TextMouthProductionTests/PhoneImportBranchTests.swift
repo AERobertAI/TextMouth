@@ -133,9 +133,9 @@ final class PhoneImportBranchTests: XCTestCase {
         let refusals = try Self.source("Phone/Parsers/PhoneImportRefusal.swift")
         XCTAssertFalse(refusals.contains("case braille"), "a refusal is still braille's")
         let translator = try Self.source("Services/BrailleTranslator.swift")
+        // The call, whatever is passed after the texts: BrailleLibraryTests checks on the iPhone what comes of it.
         let inProcess = try XCTUnwrap(
-            translator.range(of: "return try translateInProcess(texts, table: table, direction: direction)"),
-            "the translator's iPhone branch is gone"
+            translator.range(of: "return try translateInProcess(texts,"), "the translator's iPhone branch is gone"
         )
         XCTAssertTrue(Self.isInsideIOSBranch(inProcess, of: translator), "the in-process translation is outside #if os(iOS)")
     }
