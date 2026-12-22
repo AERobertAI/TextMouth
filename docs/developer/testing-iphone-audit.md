@@ -65,10 +65,10 @@ Part of [TextMouth's documentation](../../README.md).
   To accept a new kind, add an `Accepted` value with its reason to `TextMouthUITestCase`, and add its reason here.
 
 ### Measured text and repeated attempts
-<!-- id: measured-text-attempts; keys: acceptingMeasuredText, measuredTextReason, attempts, findingKey, phoneCaption, flaky audit; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
+<!-- id: measured-text-attempts; keys: acceptingMeasuredText, measuredTextReason, attempts, findingKey, phoneCaption, flaky audit; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
 
-- Only `testSettingsHoldsAtTheLargestText` uses these two `audit` options.
-  Its clipped-text and Dynamic Type findings named a different caption or switch label in each failing train, on texts the screenshots show whole.
+- `testSettingsHoldsAtTheLargestText` uses these two `audit` options: its clipped-text and Dynamic Type findings named a different caption or switch label in each failing train, on texts the screenshots show whole.
+  The Headings sheet's audit uses the second alone: one run named all four rows of its list, which every run before had passed.
 - **`acceptingMeasuredText`** accepts such a finding on a static text when `measuredTextReason` measures its frame right against its words, at the frame's width.
   - Clipped text: the frame holds the words at the largest size.
     Dynamic Type: the frame is at least twice the words' height at the default size.

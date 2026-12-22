@@ -138,7 +138,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   A row of dashes or other rule marks that sets the heading off is never part of its words.
 
 ### Lists and divided words
-<!-- id: braille-lists-divided-words; keys: bullet, numbered list, nested list, verse, hyphen, line end, divided number, DR07; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift -->
+<!-- id: braille-lists-divided-words; keys: bullet, numbered list, nested list, verse, hyphen, line end, divided number, DR07; status: incomplete; issues: FU85; src: TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Parsers/BrailleDividedWords.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift -->
 
 These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself what its lists are, and lists inside lists are kept there too.
 

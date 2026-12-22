@@ -97,6 +97,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - An audiobook's transcript comes along only when the new copy's audio is proven to be the same, without reading the audio whole:
   - A book of one audio file that is the very file transcribed, under the same name or another.
   - The same archive or folder imported again, with every audio file at the same path and of the same size.
+    A track whose accented name an earlier TextMouth misread counts as the one with the right name, and its places and transcript stay with it.
   - Every audio file the same by path, size, and date.
   - A file only in the cloud proves nothing.
   - A transcript you edited that stays behind, because the audio is not proven the same, leaves its text beside the new copy as a content.md.edited- copy too, and an audiobook that kept its transcript is not offered for transcription afterwards.

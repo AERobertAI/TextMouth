@@ -27,7 +27,7 @@ The installed voices.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
 
 ## A place's own voice, speed, and pitch
-<!-- id: place-own-playback; keys: FR23, PlaybackScope, PlaybackPlaces, per-feed speed, per-folder voice, Reading List speed, playbackOwner, PlaybackKind; src: TextMouth/Models/PlaybackScope.swift, TextMouth/Models/PlaybackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/Views/PlaybackScopeControls.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
+<!-- id: place-own-playback; keys: FR23, PlaybackScope, PlaybackPlaces, per-feed speed, per-folder voice, Reading List speed, playbackOwner, PlaybackKind; status: incomplete; issues: FU82; src: TextMouth/Models/PlaybackScope.swift, TextMouth/Models/PlaybackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/Views/PlaybackScopeControls.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
 
 The voice, speed, and pitch that a feed, a folder, or the Reading List has of its own (FR23), as [the user's page](../../user/own-voice-and-speed.md) describes them.
 

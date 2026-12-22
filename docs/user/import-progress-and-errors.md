@@ -177,14 +177,27 @@ How books are added is in [Adding books](adding-books.md).
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](import-errors-formats.md#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
 - A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
-- If TextMouth finds that a ZIP's list leaves files out, it refuses the import with a message such as "The archive is damaged, incomplete, or not a ZIP archive."
-  A ZIP that starts counting again at zero after 65,535 entries is refused for holding too many files.
-  A Kindle book set, a Pages, Numbers or Keynote document, or a protected ZIP of several books is refused too when it holds a file that its list doesn't count.
-  [A damaged EPUB](#a-damaged-epub-that-still-imports) can still import.
-  A book already in the library keeps its text or, if no text is saved here, opens as far as TextMouth can read it.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
+
+### A damaged ZIP archive
+<!-- id: damaged-zip-archive; keys: damaged or incomplete, not a ZIP archive, checksum, fresh copy, ZIP of books, B191; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Services/Import/CollectionArchive.swift -->
+
+- If a ZIP lists a file that isn't there or can't be opened, TextMouth refuses the import and names the first such file, as in "The file “Book 3.txt” in this archive is damaged or incomplete: the archive records it, but it could not be read.
+  Get a fresh copy of the archive, then import it again."
+- One damaged file in a ZIP of books or of tracks refuses the whole ZIP.
+  The message names that file and the reason in the same way, such as "its contents do not match the checksum stored with them".
+  In a ZIP inside that ZIP, it refuses only the inner one.
+- A file whose ZIP stores no checksum for it is read unchecked.
+- "The archive is damaged, incomplete, or not a ZIP archive." names no file:
+  - the file isn't a ZIP, or its list of files can't be read;
+  - the ZIP holds a file that its list doesn't count; or
+  - a ZIP of several books, protected by a password, turns out to be damaged once it is unlocked.
+- A Kindle book set, or a Pages, Numbers or Keynote document, that holds a file its list doesn't count is refused too.
+- A ZIP that starts counting again at zero after 65,535 entries is refused for holding too many files.
+- [A damaged EPUB](#a-damaged-epub-that-still-imports) can still import.
+- A book already in the library keeps its text or, if no text is saved here, opens as far as TextMouth can read it.
 
 ### A damaged EPUB that still imports
 <!-- id: damaged-epub-still-imports; keys: missing chapters, missing pictures, contents list, incomplete book, original kept, B103; src: TextMouth/Parsers/ExtractionReport.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Services/FileImportService.swift -->

@@ -46,7 +46,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - `DAISYAudioConverter.convert(from:version:toDirectory:)` returns a `DAISYAudioConversion`: the manifest and `language`, the first non-empty `dc:language` of the OPF or the NCC (`DAISY202NCCResult.language`), empty when the book gives none.
   `convertToAudioBook` still returns the manifest alone.
   While copying audio, `copyIfNeeded` passes over a track that isn't where the book says, since `copyRemainingAudioFiles` may still find a file of its name in another folder.
-  A book that lacks the track is refused as it is read back (`AudioParseError.invalidSegment`), in words that name no file.
+  After that, `sectionSegments` refuses a book that lacks a track one of its sections plays, and names the track (B189).
   Any other error stops the copy and propagates: a damaged track, which is named (B86), `ImportCancelled`, or a full disk.
   `DirectoryFileProvider.contents(ofFileAt:named:)` refuses a file past `ArchiveEntryLimits.current` before it reads it, and `copyFile(at:to:)` has no limit.
 - `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.
@@ -80,7 +80,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   The duplicate question holds the chapter naming report until the copy is kept and drops it if discarded.
 
 ## An EPUB's narration
-<!-- id: epub-narration-import; keys: FMT46, EPUBNarration, Media Overlays, NarrationTranscript, importNarration, takesNarration, tookOnlyPartOfOriginal, EPUB_NARRATION; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouthModuleTests/EPUBMediaOverlayTests.swift, TextMouthProductionTests/MediaOverlayImportTests.swift, TextMouthProductionTests/NarrationTranscriptTests.swift -->
+<!-- id: epub-narration-import; keys: FMT46, EPUBNarration, Media Overlays, NarrationTranscript, importNarration, takesNarration, tookOnlyPartOfOriginal, EPUB_NARRATION; status: incomplete; issues: FU83; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouthModuleTests/EPUBMediaOverlayTests.swift, TextMouthProductionTests/MediaOverlayImportTests.swift, TextMouthProductionTests/NarrationTranscriptTests.swift -->
 
 - `FileImportService.importFileWithReport` asks `importNarration(of:run:)` first for an EPUB whose package document names Media Overlays, and imports the text when it answers `.text`.
   Only `ImportCancelled` is thrown: any other failure is logged (`EPUB_NARRATION_UNUSED`) and told with the text's import.

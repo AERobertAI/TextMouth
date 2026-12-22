@@ -6,7 +6,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The second half of [Library sync: the folder, the outbox, and the merge](library-sync.md): how a book's files travel, how each platform reaches the folder, when sync runs, and the nine rules.
 
 ## Placeholders and the pointer
-<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift -->
+<!-- id: library-sync-placeholders; keys: In Cloud, .storeCopy.json, StorePointer, SyncPlaceholder, StoreBookStorage, orphan adoption; status: incomplete; issues: B203; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift -->
 
 A book another device added, and this one hasn't fetched, is a placeholder: a package holding only its bookInfo.json, made from the row the merge gave it, and `.storeCopy.json`, its pointer.
 The pointer (`StorePointer`) names the store, the book's manifest, the manifest's `uploaded` copy, and each file with its digest, size, modification time, and whether it is `onThisDevice`.
@@ -22,7 +22,7 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 - A book's downloads fetch one at a time: each waits until the fetch before it has stopped, its work and not only its progress, then looks again, and fetches nothing when the files are here (B51, B52).
 - So the row says In Cloud, Download Now and the reader's download view (with Cancel and Try Again) fetch it, and `MaintenanceFileAccess` leaves it alone.
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
-- Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair passes it by.
+- Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair names its file in its package, as any book's.
 - A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`).
   Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
 
@@ -30,6 +30,7 @@ A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable fr
 After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
 A book whose files someone deleted outside TextMouth (`StoreFetch.wereFilesDeleted`) also gets Remove Download's mark (`LibraryCloudCommands.leaveInCloud`), so under All books it stays in the cloud until it is opened or asked for.
 Neither a kept book nor one whose download stopped part way gets the mark, so both download again.
+A book whose whole package is gone gets its placeholder back ([what each device holds](library-sync-devices.md)).
 
 ## Copies that stay on one device
 <!-- id: sync-kept-files; keys: Kept Copies, old manifests; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift -->
@@ -234,7 +235,7 @@ A run records, renews a stale bookmark, opens the folder, reads `store.json` (ex
 
 `NetworkReachability` keeps one `NWPathMonitor`, whose reports carry `isExpensive` and `isConstrained`.
 An expensive or constrained path changes no write: writes are local and iCloud Drive decides when to upload.
-It does stop downloads nobody asked for (`NetworkPathReport.allowsDownloads(asked:anyConnection:)`, below) and adds the cellular hint to a stalled fetch (`SyncActivity.pathIsCostly`).
+It does stop downloads nobody asked for (`NetworkPathReport.allowsDownloads(asked:anyConnection:)`, [after a sync](library-sync-devices.md#keep-on-all-devices-and-the-downloads-after-a-sync)) and adds the cellular hint to a stalled fetch (`SyncActivity.pathIsCostly`).
 - Sync Now's downloads count as asked (`SyncCenter.mayDownload(asked:)`), so they use any connection, as Download Now and opening a book do.
 - Any other run waits for a path that is neither expensive nor constrained, unless this device's setting "Automatic syncing uses: Any connection" (`SyncPreferences.usesAnyConnection`, never in config.json) lets it use cellular data.
   Low Data Mode holds it back either way, and nothing starts before the first path report unless asked.
@@ -247,46 +248,6 @@ It does stop downloads nobody asked for (`NetworkPathReport.allowsDownloads(aske
 - On `didEnterBackground` it begins a background hold named sync, fires `.background`, and ends the hold at whichever comes first: the sync going idle (`waitUntilIdle`), or `backgroundHold`, 20 seconds.
   `HoldEnd` makes the end run once however many times it is asked, since the idle wait can't be cancelled.
 - With sync off every handler does nothing (R1).
-
-## Keep on All Devices and the downloads after a sync
-<!-- id: library-sync-keep-downloads; keys: SyncBookField.keep, KeptBooks, keptBookIDs, setKeep, downloadEvictedKeptBooks, allowsDownloads, usesAnyConnection, Low Data Mode; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Feeds/NetworkReachability.swift -->
-
-Keep on All Devices is a register, `SyncBookField.keep`, `true` or `false`, stamped by `SyncCenter.setKeep(_:for:)` when a person chooses.
-`SyncProjection.of` never projects it and `SyncMerge.apply` applies it to no row, so it lives only in the registers and the folder, and adds no key to library.json, config.json, or bookInfo.json (R5).
-`SyncCenter.keptBookIDs` hands the set to `KeptBooks.setSyncedBooks`, and `KeptBooks.isKept` answers for the person's own keeps, the reading list's, and these.
-
-After each run `LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)` calls `downloadEvictedKeptBooks(in:afterSync: true)`:
-- it downloads kept and listed books that are only in the cloud here, one at a time, as many as fit in the free space less 1 GB (`downloadWhatFits`, sized from the manifests by `StoreBookStorage.bytesToDownload`);
-- `mayDownload` is `SyncCenter.mayDownload(asked:)`, `NetworkPathReport.allowsDownloads`, under The moments.
-  By default it needs a satisfied path that is neither expensive nor constrained, so it starts on Wi-Fi or Ethernet with Low Data Mode off and waits otherwise;
-  nothing starts before the first path report, except after Sync Now;
-- a library in a cloud folder is left to the cloud refresher, and a synced library to this call alone;
-- the reading list's keeping is a choice of each device (`keepsReadingListBooks`), worked out and never written (`observeReadingListKeeping`).
-
-## Freeing a synced book
-<!-- id: library-sync-freeing; keys: StoreRemoval, SyncRemovalRefusal, FreeingCheck, removeDownloadAsync, BooksOnThisDevice, SyncDeviceSettings, BooksFreedOnPurpose, sweep; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
-
-`StoreRemoval.removeDownload(of:bookID:mayDownload:)` frees a book's own files (`StoreBackup.role` content) and leaves the record, the text, and every other file.
-Never the last copy.
-In order, each step before the next:
-- the pointer names this store and a manifest; the manifest read from the folder is what its name says;
-- every blob and the manifest are listed and `uploadState` is `.uploaded` (not `.uploading`, not `.notReported`), then each file here that would go is the manifest's by size and SHA-256;
-- each blob is read back into staging and matches the manifest;
-- the files are listed again and compared by size, time, and file number, and `FreeingCheck.current` is asked (the library's protections, row, setting, sync on, `maySyncNow`, on the main actor);
-- the pointer is written with the files away, then the entries are removed, then the folder's copies of the blobs are evicted.
-A refusal is a `SyncRemovalRefusal`, with the package unchanged; `SyncWording.removalRefusal` says it.
-`mayDownload` is false on a costly path, checked before anything is hashed.
-
-`SyncCenter.removeBookDownload` refuses while the backup has the book queued or awaiting its upload record, and unless the registers hold its content (`backupForbidsFreeing`).
-`StoreBackup.back(up:)` refuses a package whose pointer says a file is away, and `markUploaded` takes each file's `onThisDevice` from the files found.
-`StoreRemoval` refuses, as for a book changed here, while a track deleted here has not gone up as a deletion, since nothing could tell the two apart afterwards.
-Another file deleted here, such as a transcript, stays deleted through Remove Download and Download Now, and the next backup uploads that (B38).
-`BookCloudStorage.removeDownloadAsync` is the seam; `StoreBookStorage` answers it, refusing a book being fetched, and with sync off in a local library.
-
-The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `removalsBeganAt`, with `freedOnPurpose`: machine-local keys, never in config.json.
-`SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
-`LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
-`downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books deleted in Finder among them (B149).
 
 ## The rules R1 to R9
 <!-- id: library-sync-rules; keys: R1 to R9, inert, outbox first, one writer, SyncLaunchHold, massRemovalLimit, SyncWording; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouthProductionTests/OnDiskContractTests.swift -->

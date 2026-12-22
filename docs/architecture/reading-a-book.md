@@ -23,6 +23,7 @@ The new reader loads at once, on a background queue.
 It first asks the book storage where the library lives.
 Anywhere but a cloud location it reads the book in the same step, as it always has.
 In a cloud location it reads the book's cloud state too, and a book with files only in the cloud downloads first, in the reader window.
+So does a synced book whose files are only in the sync folder.
 A text book whose download fails is read from its saved text instead (see [Reading the saved text without the book's file](state/reader.md#reading-the-saved-text-without-the-books-file)).
 The book is then read with dataless files left in the cloud, an audiobook after it is cloned into its working copy (see [Getting a book from the cloud](state/reader.md)).
 A book being edited in the user's own editor, a text book or a transcribed audiobook, first has any edit saved there checked (settlePendingEdit(of:); see [Edited text](state/text-caches-rereads-edits.md)).
@@ -109,6 +110,7 @@ An audiobook takes the other branch at Play: playAudioChapter begins a new play 
 It plays the file from the cursor's time, counted from the chapter's start within the file when the chapter is a time range, at the book's speed.
 A segmented chapter plays its clips as one chain instead, from the clip that holds the cursor's time.
 In a cloud location without a working copy, a chapter whose file is only in the cloud downloads first (chapterFilesReadyToPlay), and plays once it is here.
+While sync is on, so does a chapter of a book that became a placeholder while it was open (B173).
 The service reports the end of each play once, and the reader moves on from the chapter that played, as it does for speech.
 A file that cannot be played stops playback where it was, and the reader shows an alert with Retry.
 
