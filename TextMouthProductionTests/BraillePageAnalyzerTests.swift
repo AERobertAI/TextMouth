@@ -674,6 +674,26 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.blocks, [paragraph(filler(39) + " WWWW")])
     }
 
+    /// A page number takes the end of its line, and three blank cells before
+    /// it (Braille Formats 2016, §1.11.2 and §1.15.1g), so a word has less
+    /// room on that line, at a page's foot and on its first line. An item had
+    /// been two blocks there. A word that did have room still begins another.
+    func testARowBesideAPageNumberHasLessRoom() {
+        /// The blocks of an item that ends at `last` cells beside the number
+        /// of page 1 and goes on at the top of page 2, beside that page's
+        /// print number, with a word that its next line begins with.
+        func blocks(last: Int) -> [BrailleBlock] {
+            let page1 = [fillerRow(0, 39), rightAligned("#A", text: "  " + filler(last))]
+            let page2 = [rightAligned("#BB", text: "  " + filler(29)), row(2, "WWWW END"), rightAligned("#B")]
+            return BraillePageAnalyzer.structure(of: [page1, page2], formatted: true).blocks
+        }
+        // 40 cells less "#A" and three blanks are 35, and less "#BB" 34, too few for 31 cells, a blank, and 4 more.
+        XCTAssertEqual(blocks(last: 29), [paragraph([filler(39), filler(29), filler(29), "WWWW END"].joined(separator: " "))])
+        XCTAssertEqual(blocks(last: 24), [
+            paragraph(filler(39) + " " + filler(24)), paragraph(filler(29)), paragraph("WWWW END"),
+        ])
+    }
+
     /// One that could have fitted is the first row of another block.
     func testARowThatCouldHaveFittedOnTheRowAboveBeginsAnotherBlock() {
         let structure = formattedStructure([row(0, "ITEM ONE"), row(2, "ITEM TWO"), rightAligned("#A")])

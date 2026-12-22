@@ -454,6 +454,9 @@ package enum BraillePageAnalyzer {
         let indent: Int
         /// The cells from the first not blank to the last not blank; empty for a blank row.
         let content: Span
+        /// The cells its text had room for, where a page number took the end
+        /// of its line; nil for the whole line.
+        var room: Int?
 
         var isBlank: Bool { content.isEmpty }
     }
@@ -484,11 +487,12 @@ package enum BraillePageAnalyzer {
         }
 
         /// The row `span` as a `Row`: its indent and its cells from the
-        /// first that is not blank (the end is trimmed already).
-        func makeRow(_ span: Span) -> Row {
+        /// first that is not blank (the end is trimmed already), and the
+        /// `room` its text had.
+        func makeRow(_ span: Span, room: Int? = nil) -> Row {
             var lead = span.range.lowerBound
             while lead < span.range.upperBound, cells[lead] == blank { lead += 1 }
-            return Row(indent: lead - span.range.lowerBound, content: Span(lead..<span.range.upperBound))
+            return Row(indent: lead - span.range.lowerBound, content: Span(lead..<span.range.upperBound), room: room)
         }
 
         // MARK: Width
@@ -966,7 +970,7 @@ package enum BraillePageAnalyzer {
             var numbers = BraillePageNumbers(firstBlockIndex: 0)
             // The rows a number was taken from (shortened, or dropped when
             // nothing is left of them), and the change lines (dropped).
-            var shortened: [Int: Span] = [:]
+            var shortened: [Int: Row] = [:]
             var dropped: Set<Int> = []
             var changeWords: [(row: Int, word: Span)] = []
             for (index, row) in rawRows.enumerated() {
@@ -983,7 +987,11 @@ package enum BraillePageAnalyzer {
                     ? pageNumberAtRight(ofFirstRow: rawRows[index], width: width)
                     : numberAtRight(of: rawRows[index], width: width)
                 guard let (word, rest) = found else { return nil }
-                if rest.isEmpty { dropped.insert(index) } else { shortened[index] = rest }
+                if rest.isEmpty {
+                    dropped.insert(index)
+                } else {
+                    shortened[index] = makeRow(rest, room: width - word.count - minGap)
+                }
                 return BrailleFilePages.string(of: cells[word.range])
             }
 
@@ -1043,7 +1051,7 @@ package enum BraillePageAnalyzer {
             let end = !numbersTopLine && numbers.braillePageNumber != nil ? (lastIndex ?? -1) + 1 : rawRows.count
             var kept: [Row] = []
             for index in 0..<end where !dropped.contains(index) {
-                let row = makeRow(shortened[index] ?? rawRows[index])
+                let row = shortened[index] ?? makeRow(rawRows[index])
                 if dropsTopBlankRows && kept.isEmpty && row.isBlank { continue }
                 kept.append(row)
             }
@@ -1284,8 +1292,10 @@ package enum BraillePageAnalyzer {
         /// Whether the row before this one belonged to a heading.
         private var previousWasHeading = false
         /// The length of the open paragraph's last row, its indent included,
-        /// and that row's last cell (see `goesOn`).
+        /// the length its line had room for, and the row's last cell (see
+        /// `goesOn`).
         private var lastRowLength = 0
+        private var lastRowRoom = 0
         private var lastCell = BraillePageAnalyzer.blank
         /// The paragraphs since the last break, which may be a list (DR08).
         private var stretch = ListStretch()
@@ -1370,17 +1380,20 @@ package enum BraillePageAnalyzer {
         /// Notes `row` as the last row of the open paragraph.
         private mutating func noteLastRow(_ row: Row) {
             lastRowLength = row.indent + row.content.count
+            lastRowRoom = row.room ?? width
             lastCell = book.cells[row.content.range.upperBound - 1]
         }
 
         /// Whether the first word of `row` could not have fitted on the open
         /// paragraph's last row: the row's length, a blank cell, and the
-        /// word's length come to more than the line. A layout never divides
-        /// a word and fills each line greedily (BANA 1.10.1), so a row that
-        /// goes on a block could not have fitted on the row above it, and a
-        /// row that could have is the start of another block. A row that
-        /// follows a row ending in a hyphen or a dash is taken as going on,
-        /// since a word may be divided there.
+        /// word's length come to more than the line, or than its part before
+        /// a page number and three blank cells (Braille Formats 2016, §1.11.2
+        /// and §1.15.1g). A layout never divides a word and fills each line
+        /// greedily (BANA 1.10.1), so a row that goes on a block could not
+        /// have fitted on the row above it, and a row that could have is the
+        /// start of another block. A row that follows a row ending in a
+        /// hyphen or a dash is taken as going on, since a word may be divided
+        /// there.
         private func couldNotHaveFitted(_ row: Row) -> Bool {
             guard lastCell != BraillePageAnalyzer.hyphen else { return true }
             // The first word's length, counted no further than the line
@@ -1391,7 +1404,7 @@ package enum BraillePageAnalyzer {
                 wordLength += 1
                 cell += 1
             }
-            return lastRowLength + 1 + wordLength > width
+            return lastRowLength + 1 + wordLength > lastRowRoom
         }
 
         /// Whether `row`, which is not blank, goes on the open paragraph
