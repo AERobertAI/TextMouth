@@ -636,6 +636,43 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertNil(BookExportService.offer(for: book).item(.originalFile))
     }
 
+    /// An audiobook freed by Remove Download offers its audio as in the
+    /// cloud while sync can bring it back, and with it its headings and its
+    /// bookmarks, which name its files (B187). With one of its two tracks
+    /// still to come, it is not offered as if the other were all of it. With
+    /// sync off, the audio is just not here.
+    func testAFreedAudiobookIsOfferedAsInTheCloud() throws {
+        let world = try makeIntegrationWorld("Export Freed Audiobook")
+        var book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 0, label: "The bell")]
+        try book.saveBookInfoThrowing()
+        let destination = try makeSandboxDirectory("Export Freed Audiobook Destination")
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let whole = BookExportService.offer(for: book)
+        XCTAssertEqual(whole.items.map(\.kind), [.audio, .headings, .bookmarks])
+        XCTAssertEqual(whole.items.map(\.isInCloud), [false, false, false])
+
+        let track = book.bookFileURL.appendingPathComponent("02.wav")
+        try book.writeSyncPointer(away: ["Tracks/02.wav"], here: ["Tracks/01.wav"])
+        try FileManager.default.removeItem(at: track)
+        XCTAssertEqual(BookExportService.offer(for: book).item(.audio)?.fileInCloud?.lastPathComponent, "02.wav")
+
+        try book.freeDownload()
+        let offer = BookExportService.offer(for: book)
+        let outcome = BookExportService.export([offer], kinds: Set(BookExportKind.allCases), to: destination)
+        XCTAssertEqual(offer.items.map(\.kind), [.audio, .headings, .bookmarks])
+        XCTAssertEqual(offer.items.map(\.isInCloud), [true, true, true])
+        XCTAssertEqual(outcome.exported, [])
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(book)])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
+
+        SyncActivity.set(false)
+        XCTAssertEqual(BookExportService.offer(for: book).items, [])
+    }
+
     /// A package only in the cloud, as iCloud Drive keeps a book it has
     /// evicted, lists nothing and exports nothing.
     func testAPackageOnlyInTheCloudListsNothing() throws {
