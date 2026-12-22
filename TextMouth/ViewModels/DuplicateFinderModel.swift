@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import os
 import TextMouthBase
 import TextMouthParsers
 
@@ -154,17 +155,18 @@ final class DuplicateFinderModel: ObservableObject {
 
     /// The ISBNs of `books` (`DuplicateISBNCache.booksToRead`), as
     /// `readISBN(of:)` gives them. A book whose file is in the cloud is left
-    /// out.
+    /// out. As many files are read at once as there are cores, and never on
+    /// Swift's own threads (`OffMainWork`): thousands of reads there hold up a
+    /// sync, a download and every timer until the last one ends.
     private static func loadISBNs(from books: [Book]) async -> [UUID: String] {
-        await withTaskGroup(of: (UUID, String?).self) { group in
-            for book in books {
-                group.addTask { (book.id, readISBN(of: book)) }
+        await OffMainWork.run {
+            let isbns = OSAllocatedUnfairLock(initialState: [UUID: String]())
+            DispatchQueue.concurrentPerform(iterations: books.count) { index in
+                let book = books[index]
+                guard let isbn = autoreleasepool(invoking: { readISBN(of: book) }) else { return }
+                isbns.withLock { $0[book.id] = isbn }
             }
-            var result: [UUID: String] = [:]
-            for await (id, isbn) in group {
-                result[id] = isbn
-            }
-            return result
+            return isbns.withLock { $0 }
         }
     }
 
