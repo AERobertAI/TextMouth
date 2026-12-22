@@ -201,8 +201,9 @@ test("DTBook lists convert to Markdown lists") {
     let markdown = try convertDTBookSnippet(dtbook)
     try assertTrue(markdown.contains("- First item"), "Should have bullet list")
     try assertTrue(markdown.contains("- Second item"), "Should have second bullet")
-    try assertTrue(markdown.contains("1. Numbered one"), "Should have numbered list")
-    try assertTrue(markdown.contains("2. Numbered two"), "Should have second numbered item")
+    // The numbers are words of the items, since those of a Markdown list are not read.
+    try assertTrue(markdown.contains("- 1\\. Numbered one"), "Should have numbered list")
+    try assertTrue(markdown.contains("- 2\\. Numbered two"), "Should have second numbered item")
 }
 
 test("DTBook doctitle converts to h1") {

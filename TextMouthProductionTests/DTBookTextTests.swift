@@ -83,13 +83,12 @@ final class DTBookTextTests: XCTestCase {
 
     // MARK: - Lists
 
-    /// A list is a list however the file indents it. The marks its items hold
-    /// as words are read, and the number that only a numbered list's kind
-    /// gives is left out, as in every other format.
+    /// A list is a list however the file indents it, and the marks that its
+    /// items hold as words are read.
     func testAnIndentedListReadsItsItemsWords() throws {
         for (kind, items, expected) in [
             ("pl", ["1. Cast off", "2. <em>Haul</em> in"], "1. Cast off\n\n2. Haul in"),
-            ("ol", ["Cast off", "<em>Haul</em> in"], "Cast off\n\nHaul in"),
+            ("ol", ["Cast off", "<em>Haul</em> in"], "1. Cast off\n\n2. Haul in"),
             ("ul", ["- 40 degrees", "<p>Two</p><p>paragraphs</p>"], "- 40 degrees\n\nTwo\n\nparagraphs"),
         ] {
             let list = "\n        <list type=\"\(kind)\">\n" + items.map { "            <li>\n                \($0)\n            </li>\n" }.joined() + "        </list>\n"
@@ -117,9 +116,72 @@ final class DTBookTextTests: XCTestCase {
 
         XCTAssertEqual(
             try markdown(body),
-            "1. Charts\n\n   - [North](<#north>)\n   - South\n\n     and west\n\n   of *both* coasts\n3. Tides"
+            "- 1\\. Charts\n\n  - [North](<#north>)\n  - South\n\n    and west\n\n  of *both* coasts\n- 3\\. Tides"
         )
-        XCTAssertEqual(try reading(body), "Charts\n\nNorth\n\nSouth\n\nand west\n\nof both coasts\n\nTides")
+        XCTAssertEqual(try reading(body), "1. Charts\n\nNorth\n\nSouth\n\nand west\n\nof both coasts\n\n3. Tides")
+    }
+
+    /// A numbered list reads each item's number before its words: digits,
+    /// letters, or Roman numerals, counted from where the list or the item
+    /// says. An item with no words is counted and not read.
+    func testANumberedListReadsItsNumbers() throws {
+        for (attributes, items, expected) in [
+            ("", "<li>Cast off</li><li><p>Haul in</p><p>and coil</p></li><li/><li><strong>Stow</strong> it</li>",
+             "1. Cast off\n\n2. Haul in\n\nand coil\n\n4. Stow it"),
+            ("start=\"9\"", "<li>Ebb</li> <pagenum>4</pagenum> <li>\n  <pagenum>5</pagenum>\n  Flood</li>", "9. Ebb\n\n10. Flood"),
+            ("start=\"north\"", "<li>Ebb</li><li value=\"7\">Flood</li><li>Slack</li>", "1. Ebb\n\n7. Flood\n\n8. Slack"),
+            ("enum=\"a\"", "<li><img src=\"a.png\" alt=\"A buoy\"/></li><li>Flood</li>", "a. A buoy\n\nb. Flood"),
+            ("enum=\"A\" start=\"26\"", "<li>Ebb</li><li>Flood</li>", "Z. Ebb\n\nAA. Flood"),
+            ("enum=\"i\" start=\"3\"", "<li>Ebb</li><li><lic>Flood</lic><lic>12</lic></li>", "iii. Ebb\n\niv. Flood 12"),
+            ("enum=\"I\"", "<li>Ebb</li><li>Flood</li>", "I. Ebb\n\nII. Flood"),
+        ] {
+            XCTAssertEqual(try reading("<list type=\"ol\" \(attributes)>\(items)</list>"), expected)
+        }
+    }
+
+    /// A list in a list counts for itself. The number of an item that begins
+    /// with a list, a quotation, or a table stands alone before it.
+    func testAListInANumberedListCountsForItself() throws {
+        let body = """
+            <list type="ol">
+              <li>Charts <list type="ol" enum="a"><li>North</li><li>South</li></list></li>
+              <li><list type="ol"><li>Ebb</li></list> and flood</li>
+              <li><blockquote>Slack</blockquote></li>
+              <li><table><tr><td>Low</td><td>Noon</td></tr></table></li>
+              <li>Tides</li>
+            </list>
+            """
+        let expected = "1. Charts\n\na. North\n\nb. South\n\n2.\n\n1. Ebb\n\nand flood\n\n3.\n\nSlack\n\n4.\n\nLow, Noon\n\n5. Tides"
+
+        XCTAssertEqual(try TableExtraction.$current.withValue(TableExtraction()) { try reading(body) }, expected)
+    }
+
+    /// An item whose words begin with its number is not given it twice, nor is
+    /// one of a series that the file numbers in its words alone. Words that
+    /// only look alike are no number.
+    func testANumberThatTheFileWritesIsReadOnce() throws {
+        for (kind, items) in [
+            ("", ["1. Cast off", "<strong>2.</strong> Haul in", "3) Stow", "(4) Coil"]),
+            ("", ["13. Find the depth.", "15. Find the drift.", "17. Plot both."]),
+            ("", ["a. Cast off", "b. Haul in"]),
+            ("enum=\"a\"", ["(a) Cast off", "(b) Haul in"]),
+            ("enum=\"I\"", ["I. Cast off", "II. Haul in"]),
+            ("", ["１．三つの波", "（２）帆", "3、潮"]),
+        ] {
+            let list = items.map { "<li>\n  \($0)</li>" }.joined()
+            let words = items.map { $0.replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression) }
+
+            XCTAssertEqual(try reading("<list type=\"ol\" \(kind)>\(list)</list>"), words.joined(separator: "\n\n"))
+        }
+
+        for words in ["1.5 litres of oil", "10:30 is high water", "i.e. the tide", "a.m. boats", "A. Sample sailed", "1945 was wet"] {
+            XCTAssertEqual(try reading("<list type=\"ol\"><li>\(words)</li></list>"), "1. " + words)
+        }
+        // After an item without a number, a year begins no series.
+        XCTAssertEqual(
+            try reading("<list type=\"ol\"><li>Ebb</li><li>1945. A dry year</li><li>3. Slack</li></list>"),
+            "1. Ebb\n\n2. 1945. A dry year\n\n3. Slack"
+        )
     }
 
     // MARK: - Blocks
@@ -178,7 +240,7 @@ final class DTBookTextTests: XCTestCase {
             ("<p>The tide<em><pagenum>4</pagenum> turns</em></p>", "The tide turns"),
             ("<p><em><pagenum>4</pagenum>The tide</em> turns</p>", "The tide turns"),
             ("<h2>\n  <pagenum>4</pagenum>\n  The tide</h2>", "The tide"),
-            ("<list type=\"ol\"><li>\n  <pagenum>4</pagenum>\n  The tide</li> <pagenum>5</pagenum> <li>turns</li></list>", "The tide\n\nturns"),
+            ("<list type=\"ol\"><li>\n  <pagenum>4</pagenum>\n  The tide</li> <pagenum>5</pagenum> <li>turns</li></list>", "1. The tide\n\n2. turns"),
             ("<blockquote><pagenum>4</pagenum><p>The tide</p></blockquote>", "The tide"),
             ("<p>The tide<br/> <pagenum>4</pagenum> <em>turns</em></p>", "The tide\nturns"),
         ] {
@@ -198,7 +260,7 @@ final class DTBookTextTests: XCTestCase {
             <h1>
                 1. Moorings</h1>
               <p>The <em>Kittiwake </em>sails<br/>at <strong>noon</strong>.</p>
-              <list type="ol"><li>Cast <a href="#off">off</a></li><li><list><li>Haul<pagenum>4</pagenum></li></list></li></list>
+              <list type="ol" start="7" enum="a"><li>Cast <a href="#off">off</a></li><li value="9"><list><li>Haul<pagenum>4</pagenum></li></list></li></list>
               <blockquote>Low <a id="w">water</a></blockquote><poem><line>Ebb</line><line>Flood</line></poem>
               <table><caption>Boats</caption><tr><td>1. Fulmar</td><td>*</td></tr></table><hr/><hd>Tip</hd><div>One</div><div>Two</div>
             """

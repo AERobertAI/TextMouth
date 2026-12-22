@@ -461,8 +461,8 @@ final class DAISYPageTests: XCTestCase {
         let markdown = try convertDTBook("<list type=\"ol\"><li>First</li><li><pagenum>9</pagenum>Second</li></list>")
         let content = parsed(markdown)
 
-        XCTAssertEqual(spokenText(of: content), "First\n\nSecond")
-        XCTAssertEqual(pageLines(of: content), ["9: Second"])
+        XCTAssertEqual(spokenText(of: content), "1. First\n\n2. Second")
+        XCTAssertEqual(pageLines(of: content), ["9: 2. Second"])
     }
 
     /// The same with the source's whitespace after `<li>` and around the page
@@ -493,13 +493,10 @@ final class DAISYPageTests: XCTestCase {
         XCTAssertEqual(pageLines(of: heading), ["9: Chapter Two\n\nB"])
     }
 
-    /// Page numbers in lists keep every word and are never read. A nested
-    /// item's paragraph breaks the list apart, as the source's whitespace
-    /// and the item's `<p>` leave it, and its lines four columns in are code:
-    /// a page number after that paragraph is a block at the margin, never
-    /// on one of those lines (are-you-ready-d3-audio's page 11). One opening
-    /// a nested item is a block after the item's opening, four columns in;
-    /// one between two items with only spaces around it is written at the
+    /// Page numbers in lists keep every word and are never read: one after
+    /// the paragraph of a nested item (are-you-ready-d3-audio's page 11), one
+    /// that opens a nested item, which is a block before its words, and one
+    /// between two items with only spaces around it, which is written at the
     /// end of the item before, not on a line the next item would run into.
     func testPageNumbersInNestedListsKeepEveryItemsWords() throws {
         let brokenApart = parsed(try convertDTBook(
@@ -516,8 +513,8 @@ final class DAISYPageTests: XCTestCase {
         let opening = parsed(try convertDTBook(
             "<list type=\"ul\"><li>Alpha<list type=\"ol\"><li>Beta</li><li><pagenum>8</pagenum>Gamma words</li></list></li></list>"
         ))
-        XCTAssertEqual(spokenText(of: opening), "Alpha\n\nBeta\n\nGamma words")
-        XCTAssertEqual(pageLines(of: opening, opening: 5), ["8: Gamma"])
+        XCTAssertEqual(spokenText(of: opening), "Alpha\n\n1. Beta\n\n2. Gamma words")
+        XCTAssertEqual(pageLines(of: opening, opening: 8), ["8: 2. Gamma"])
 
         let spaced = parsed(try convertDTBook("<list type=\"ul\"><li>First</li> <pagenum>8</pagenum> <li>Second</li></list>"))
         XCTAssertEqual(spokenText(of: spaced), "First\n\nSecond")

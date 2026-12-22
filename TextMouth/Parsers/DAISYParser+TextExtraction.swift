@@ -35,10 +35,49 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     private var markdownSetAside: [String] = []
     private var elementStack: [String] = []
 
-    // Track whether we're in a list and its type
-    private var listTypeStack: [String] = [] // "ul" or "ol"
-    private var listCounterStack: [Int] = []
-    private var listDepth = 0
+    /// The lists being read, innermost last.
+    private var openLists: [OpenList] = []
+
+    /// A list being read, and how far it has counted.
+    private struct OpenList {
+        /// How its items are numbered; nil for a list of bullets, and for a
+        /// preformatted one (`type="pl"`), whose marks are words of its items.
+        let numbering: DOCXPageNumberFormat?
+        /// The number of its last item.
+        var count: Int
+        /// The number that the last item's own words begin with, while every
+        /// item so far has had a higher one than the item before it.
+        var lastWrittenNumber: Int? = -1
+
+        /// The number of the item being read, as it is read.
+        var label: String { (numbering ?? .decimal).label(forNumber: count) + "." }
+
+        /// Whether the file numbers the item that begins with `words` itself,
+        /// so that a second number before it would be one too many: they
+        /// begin with the item's own number or letter, or with a number of a
+        /// series that the file counts in its words alone ("13.", "14.").
+        /// Only a small letter is one that this list doesn't count with: a
+        /// name can begin with "A.".
+        mutating func isNumbered(byWords words: String) -> Bool {
+            let last = lastWrittenNumber
+            lastWrittenNumber = nil
+            // "1.", "1)", "(1)", "[1]", "1:", "１．", and "1、" are marks.
+            let start = words.precomposedStringWithCompatibilityMapping.drop { "([".contains($0) }
+            let mark = start.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            let rest = start[mark.endIndex...]
+            guard !mark.isEmpty, let end = rest.first, ".):]、".contains(end) else { return false }
+            let number = Int(mark)
+            // "1.5", "10:30", "i.e.", and "a.m." are none.
+            if end == "." || end == ":", let next = rest.dropFirst().first, next.isASCII, next.isNumber || (number == nil && next.isLetter) {
+                return false
+            }
+            if let last, let number, number > last {
+                lastWrittenNumber = number
+                return true
+            }
+            return [numbering ?? .decimal, .decimal, .lowerLetter, .lowerRoman].contains { $0.label(forNumber: count) == mark }
+        }
+    }
 
     /// How many headings enclose the text being read, with pages: 0 or 1 in
     /// a sound file. A heading is one line, so nothing in it ends the line.
@@ -70,7 +109,21 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         let firstOpening: String
         /// What every other line begins with.
         let nextOpening: String
+        /// Whether it is an item of a numbered list whose number is not
+        /// written yet.
+        var awaitsNumber: Bool
+        /// How many pieces of Markdown are set aside while its own is written.
+        let level: Int
+        /// Where its first words or picture stand, as a UTF-8 offset into its
+        /// Markdown; nil before them.
+        var start: Int?
+        /// The first characters of its words, enough to tell a number.
+        var beginning = ""
     }
+
+    /// How many characters of an item are kept to tell its number by: more
+    /// than any number has.
+    private static let beginningLength = 16
 
     // Skip elements (head, prodnote content, etc.)
     private var skipDepth = 0
@@ -242,25 +295,17 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
         // Lists
         case "list":
-            let listType = attributes["type"]?.lowercased() ?? "ul"
-            let type = (listType == "ol") ? "ol" : "ul"
-            listTypeStack.append(type)
-            listCounterStack.append(0)
-            listDepth += 1
+            beginList(attributes)
             ensureNewline()
 
         case "li":
-            let mark = nextItemMark()
-            if includesPages {
-                beginBlock(mark, nextLines: String(repeating: " ", count: mark.utf8.count))
-            } else {
-                markdown += String(repeating: "    ", count: max(0, listDepth - 1)) + mark
-            }
+            beginItem(attributes)
 
         // Blockquote
         case "blockquote":
             ensureBlankLine()
             if includesPages {
+                writeNumberAlone()
                 beginBlock("> ", nextLines: "> ")
             } else {
                 markdown += "> "
@@ -314,6 +359,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 // The cell is written on its own, and joined to its row
                 // when it ends (`TableRowMarkdown`).
                 extraction.noteTable()
+                writeNumberAlone()
                 openCells.append(OpenCell())
                 setMarkdownAside()
             } else {
@@ -350,7 +396,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             pageLabel += string
             return
         }
-        markdown += includesPages || tableDepth > 0 ? literalText(string) : string
+        let text = includesPages || tableDepth > 0 ? literalText(string) : string
+        if !text.isEmpty { noteStartOfItem(string) }
+        markdown += text
         // Any text but whitespace is words, of the cell being written too (B26).
         if Self.holdsWords(string) {
             producedText = true
@@ -406,14 +454,12 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             endSpan()
 
         case "list":
-            if !listTypeStack.isEmpty { listTypeStack.removeLast() }
-            if !listCounterStack.isEmpty { listCounterStack.removeLast() }
-            listDepth = max(0, listDepth - 1)
+            _ = openLists.popLast()
             ensureNewline()
 
         case "li":
             if includesPages {
-                endBlock()
+                endItem()
             } else {
                 ensureNewline()
             }
@@ -573,6 +619,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             markdown += "![" + alt + "](" + source + ")"
             return
         }
+        noteStartOfItem()
         let words = HTMLReadingText.collapsingWhitespace(alt)
         if words.unicodeScalars.first == " " { separateWords() }
         let description = words.trimmingCharacters(in: HTMLToMarkdownConverter.writtenWhitespace)
@@ -592,22 +639,92 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         }
     }
 
-    // MARK: - List Items and Quotations
+    // MARK: - Lists and Quotations
 
-    /// The mark of the next item of the innermost list: its number in a
-    /// numbered list, which counts it, or a hyphen.
-    private func nextItemMark() -> String {
-        guard listTypeStack.last == "ol", let count = listCounterStack.popLast() else { return "- " }
-        listCounterStack.append(count + 1)
-        return "\(count + 1). "
+    /// Begin a list. A numbered one counts from its `start`, and without pages
+    /// from 1, as it did in that format.
+    private func beginList(_ attributes: [String: String]) {
+        writeNumberAlone()
+        let isNumbered = attributes["type"]?.lowercased() == "ol"
+        let first = includesPages ? DOCXSection.restartNumber(attributes["start"]) ?? 1 : 1
+        openLists.append(OpenList(numbering: isNumbered ? Self.numbering(attributes["enum"]) : nil, count: first - 1))
+    }
+
+    /// How a numbered list whose `enum` is `value` counts: with letters or
+    /// Roman numerals, small or capital, or else with digits. DTBook's
+    /// standard of 2002 had "U" and "X" for what "A" and "I" are now.
+    private static func numbering(_ value: String?) -> DOCXPageNumberFormat {
+        switch value {
+        case "a": return .lowerLetter
+        case "A", "U": return .upperLetter
+        case "i": return .lowerRoman
+        case "I", "X": return .upperRoman
+        default: return .decimal
+        }
+    }
+
+    /// Begin an item of the innermost list, the next one in its count unless
+    /// it gives its own number, as HTML's `value` does. Its Markdown is a
+    /// bullet's: a number that Markdown gives is not read, so it is written
+    /// among the item's words (`endItem()`), as a braille book's lists have it
+    /// (DR08).
+    private func beginItem(_ attributes: [String: String]) {
+        if let list = openLists.indices.last, openLists[list].numbering != nil {
+            let own = includesPages ? DOCXSection.restartNumber(attributes["value"]) : nil
+            openLists[list].count = own ?? openLists[list].count + 1
+        }
+        let isNumbered = openLists.last?.numbering != nil
+        if includesPages {
+            beginBlock("- ", nextLines: "  ", awaitsNumber: isNumbered)
+        } else {
+            markdown += String(repeating: "    ", count: max(0, openLists.count - 1))
+                + (isNumbered ? "\(openLists.last?.count ?? 1). " : "- ")
+        }
+    }
+
+    /// End an item: its number is written before its first words, unless
+    /// they begin with one, and its lines join the list.
+    private func endItem() {
+        if let item = openBlocks.last, item.awaitsNumber, let start = item.start, let list = openLists.indices.last,
+           !openLists[list].isNumbered(byWords: item.beginning) {
+            let number = MarkdownLiteral.escaped(openLists[list].label) + " "
+            markdown.insert(contentsOf: number, at: markdown.utf8.index(markdown.startIndex, offsetBy: start))
+        }
+        endBlock()
+    }
+
+    /// Note that the item being written, if this is its own Markdown, begins
+    /// here at the latest, and keep the beginning of its `words`.
+    private func noteStartOfItem(_ words: String = "") {
+        guard let index = openBlocks.indices.last, openBlocks[index].awaitsNumber,
+              openBlocks[index].level == markdownSetAside.count else { return }
+        if openBlocks[index].start == nil { openBlocks[index].start = markdown.utf8.count }
+        let missing = Self.beginningLength - openBlocks[index].beginning.count
+        if missing > 0 {
+            let isFirst = openBlocks[index].beginning.isEmpty
+            openBlocks[index].beginning += isFirst ? words.drop(while: \.isWhitespace).prefix(missing) : words.prefix(missing)
+        }
+    }
+
+    /// Before a list, a quotation, or a table that the innermost item begins
+    /// with, write the item's number on a line of its own: none of that is
+    /// its first words.
+    private func writeNumberAlone() {
+        guard let index = openBlocks.indices.last, openBlocks[index].awaitsNumber, openBlocks[index].start == nil,
+              openBlocks[index].level == markdownSetAside.count, let list = openLists.last else { return }
+        openBlocks[index].awaitsNumber = false
+        ensureBlankLine()
+        markdown += MarkdownLiteral.escaped(list.label)
+        ensureBlankLine()
     }
 
     /// Begin a block whose first line begins with `opening` and every other
     /// line with `nextLines`. What it holds is written on its own until it
     /// ends, so a paragraph or a list inside it stays inside it.
-    private func beginBlock(_ opening: String, nextLines: String) {
-        openBlocks.append(OpenBlock(firstOpening: opening, nextOpening: nextLines))
+    private func beginBlock(_ opening: String, nextLines: String, awaitsNumber: Bool = false) {
         setMarkdownAside()
+        openBlocks.append(OpenBlock(
+            firstOpening: opening, nextOpening: nextLines, awaitsNumber: awaitsNumber, level: markdownSetAside.count))
     }
 
     /// End the innermost block: its lines join the Markdown around it. A
