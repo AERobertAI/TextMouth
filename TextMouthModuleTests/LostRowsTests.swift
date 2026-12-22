@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The rows of print that text recognition loses, read again (B56): which of a
@@ -119,6 +120,19 @@ final class LostRowsTests: XCTestCase {
             XCTAssertEqual(lines.first, first)
             XCTAssertEqual(lines.count, 1 + found)
         }
+    }
+
+    /// Cancel is heard before lost rows are read again, and ends the reading.
+    func testCancelIsHeardBeforeASecondReading() throws {
+        let picture = try DrawnPage.ofNotice()
+        var readings = 0
+        XCTAssertThrowsError(try LostRows.lines(in: picture, checkCancellation: { throw ImportCancelled() }) { page in
+            readings += 1
+            return Array(try reading(of: page, as: notice).dropLast())
+        }) { error in
+            XCTAssertEqual(error as? ImportCancelled, ImportCancelled())
+        }
+        XCTAssertEqual(readings, 1)
     }
 
     // MARK: - What a Second Reading Is Worth

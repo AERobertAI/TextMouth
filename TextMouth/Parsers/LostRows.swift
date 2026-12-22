@@ -50,18 +50,20 @@ package struct LostRows {
     /// which nothing was lost. What a reading leaves to be freed goes before
     /// the next one begins, so a page takes little more memory than one.
     ///
-    /// A second reading that fails takes nothing from the page: it keeps what
-    /// the first one read, and what the sheets before gave, and the log says
-    /// why the rest was not read.
-    /// - Throws: what the first reading throws.
+    /// `checkCancellation` is asked before each sheet of lost rows. A second
+    /// reading that fails takes nothing from the page: it keeps what the first
+    /// one read, and what the sheets before gave, and the log says why the
+    /// rest was not read.
+    /// - Throws: what the first reading or `checkCancellation` throws.
     package static func lines(
-        in image: CGImage, readBy read: (CGImage) throws -> [RecognizedTextLine]
+        in image: CGImage, checkCancellation: () throws -> Void = {}, readBy read: (CGImage) throws -> [RecognizedTextLine]
     ) throws -> [RecognizedTextLine] {
         let lines = try autoreleasepool { try read(image) }
         guard let print = PagePrint(on: image) else { return lines }
         let lost = LostRows(of: print, readAs: lines)
         var found: [Int: [RecognizedTextLine]] = [:]
         for layout in RowSheet.layouts(ofRows: lost.numbers, of: print) {
+            try checkCancellation()
             do {
                 try autoreleasepool {
                     guard let sheet = RowSheet(layout, from: print) else { return }

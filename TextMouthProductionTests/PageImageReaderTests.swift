@@ -218,6 +218,17 @@ final class PageImageReaderTests: XCTestCase {
         XCTAssertEqual(early.pictures.count, 0)
     }
 
+    /// A Cancel heard between two readings of one page, before its lost lines
+    /// are read again, stops the book as well: the page is no failure.
+    func testCancelWithinAPageStopsTheBook() throws {
+        let script = Script([.lines(PageImageFixtures.paragraph(["One"])), .failure(ImportCancelled())])
+
+        XCTAssertThrowsError(try read(try pictureFile(pages: 3), with: script)) { error in
+            XCTAssertTrue(error is ImportCancelled, "\(error)")
+        }
+        XCTAssertEqual(script.pictures.count, 2, "the page after the cancel was not read")
+    }
+
     /// Without pages, the same pages write the same text and chapters, and
     /// no marker.
     func testWithoutPagesNoMarkerIsWritten() throws {

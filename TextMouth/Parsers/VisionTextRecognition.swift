@@ -21,11 +21,16 @@ package enum VisionTextRecognition {
     /// The lines of text in `image`, in reading order
     /// (`RecognizedTextLine.inReadingOrder(_:)`), with those Vision loses read
     /// again: lines whose letters touch, and small print (`LostRows`).
+    /// - Parameter checkCancellation: Asked before each of those readings,
+    ///   by a reader that stops at an import's Cancel.
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
     ///   cannot run in this process, or `.failed` when it failed on this
-    ///   picture (`recognitionError(for:)`).
-    package static func lines(in image: CGImage) throws -> [RecognizedTextLine] {
-        RecognizedTextLine.inReadingOrder(try LostRows.lines(in: image, readBy: linesRead))
+    ///   picture (`recognitionError(for:)`); and what `checkCancellation`
+    ///   throws.
+    package static func lines(in image: CGImage, checkCancellation: () throws -> Void = {}) throws -> [RecognizedTextLine] {
+        RecognizedTextLine.inReadingOrder(
+            try LostRows.lines(in: image, checkCancellation: checkCancellation, readBy: linesRead)
+        )
     }
 
     /// The lines Vision reads in `image` at once, in the order it gives them.
