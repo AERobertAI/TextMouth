@@ -961,6 +961,7 @@ extension LibraryViewModel {
         let written = try book.saveBookInfoThrowing(inPackageAt: book.tmbDirectory, notingMoveToLibraryAt: movedToLibrary)
         preparation.noteRecordWritten(written)
         try DuplicateQuestionMarker.remove(from: preparation.movedTo)
+        try StoreFetch.handOnNewerPointer(from: existing.tmbDirectory, to: preparation.movedTo)
         var replaced = library
         if let index = replaced.books.firstIndex(where: { $0.id == existing.id }) {
             replaced.books[index] = book

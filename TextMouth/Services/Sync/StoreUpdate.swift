@@ -300,6 +300,21 @@ extension StoreFetch {
         try Self.write(carried, in: new)
     }
 
+    /// Does what `carryPointer` does for a new package that holds all it will hold: whatever it lacks of the old one was
+    /// replaced with it, and goes from the other devices too.
+    static func handOn(_ pointer: StorePointer, to new: URL) throws {
+        try carryPointer(pointer, to: new)
+        noteDeleted(pointer.files.map(\.path), in: new)
+    }
+
+    /// Hands the old package's pointer on again, as the package at `new` is about to take its place, if it names another
+    /// version by now: the backup has recorded one that was still on its way up when the pointer was carried. Under the
+    /// pointer of the version before, the next sync would take that one for another device's, and bring the old files back.
+    static func handOnNewerPointer(from old: URL, to new: URL) throws {
+        guard let carried = storedPointer(in: new), let latest = storedPointer(in: old), latest.manifest != carried.manifest else { return }
+        try handOn(pointer(in: old) ?? latest, to: new)
+    }
+
     /// The update was not made now, with the package as it was: there is no room, the network is one that
     /// nothing unasked downloads on, or the book came into use while its files arrived. A later sync tries again.
     struct UpdateDeferred: Error, Equatable {}

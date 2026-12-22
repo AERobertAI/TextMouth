@@ -672,6 +672,17 @@ struct StoreBackup: Sendable {
         )
     }
 
+    /// Hands the version `result`, just recorded, on to the package at `new`, which Replace Existing has put in the place
+    /// of the one it was copied from (`StoreFetch.handOnNewerPointer`). A package that only moved needs nothing: it holds
+    /// that version's files, and its pointer has their times, where a replacement's has none.
+    func handOn(_ result: StoreBackupResult, bookID: UUID, to new: URL) throws {
+        guard StoreFetch.storedPointer(in: new)?.files.allSatisfy({ $0.modified == 0 }) == true else { return }
+        try StoreFetch.handOn(StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: result.manifestName,
+            uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) }
+        ), to: new)
+    }
+
     /// Evicts the local copies of an uploaded book's blobs, so the folder
     /// doesn't keep a second copy on this device; a refusal is a wait, not a
     /// failure. Returns how many it evicted.
