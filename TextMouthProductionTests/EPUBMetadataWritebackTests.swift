@@ -448,6 +448,26 @@ final class EPUBMetadataWritebackTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: package), before)
     }
 
+    /// A package whose row is lost and whose record names a file that is gone gives its book, not one of the copies that
+    /// stopped saves of an older TextMouth left beside it. The folder lists its files in no order, so there are several.
+    func testAPackageWithoutItsRowGivesTheBookNotACopy() throws {
+        let folder = try makeSandboxDirectory("StoppedSaveAdoption")
+        let package = folder.appendingPathComponent("Alice.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let copies = (1...6).map { "0B5F0C3E-6D0A-4A58-9C1B-2F1D7C9E5A1\($0).epub" }
+        for name in copies + ["alice.epub"] {
+            try FileManager.default.copyItem(at: requireFile("alice.epub"), to: package.appendingPathComponent(name))
+        }
+        let row = Book(
+            title: "Alice", author: "Test Fixture", format: .epub, filePath: package.appendingPathComponent("Gone.epub").path,
+            md5Hash: "33333333333333333333333333333333", tmbDirectoryName: package.lastPathComponent
+        )
+        try row.makeBookInfo().save(to: package)
+        var adopted = Library()
+        FileImportService.adoptOrphanedTMBPackages(library: &adopted, libraryDirectory: folder)
+        XCTAssertEqual(adopted.books.map(\.bookFileURL.lastPathComponent), ["alice.epub"])
+    }
+
     /// How many EPUBs `library`'s pass over its packages at `now` deleted, waiting for it.
     private func sweepInBackground(_ library: LibraryViewModel, now: Date) -> Int? {
         let swept = expectation(description: "the pass finished")

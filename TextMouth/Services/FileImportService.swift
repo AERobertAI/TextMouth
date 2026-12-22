@@ -4830,7 +4830,7 @@ enum FileImportService {
         // names, since a DAISY book's package holds many files (TODO
         // I02); for a record naming none there, the first entry that is
         // not metadata or cache (a removal marker naming some other book
-        // included)
+        // included), nor what a stopped save left (B182)
         let tmbContents: [String]
         do {
             tmbContents = try access.read(url) { try FileManager.default.contentsOfDirectory(atPath: url.path) }
@@ -4848,7 +4848,7 @@ enum FileImportService {
         let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)
         let bookFileName = tmbContents.contains(recordedName) && canBeSource
             ? recordedName
-            : tmbContents.first(where: isPackageContentName)
+            : EPUBParser.withoutStrays(tmbContents.filter(isPackageContentName), in: url).first
 
         // A package that holds a sync pointer and no book file is a book
         // another device has, not fetched yet (FR43): it is kept as a
