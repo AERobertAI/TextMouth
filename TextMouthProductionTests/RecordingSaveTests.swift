@@ -209,7 +209,8 @@ final class RecordingSaveTests: XCTestCase {
         let take = RecordedTake(url: takeURL, startedAt: Self.recordedAt, duration: 2, deviceName: "AirPods Pro")
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library()
-        let savedAt = Date(timeIntervalSince1970: 1_791_000_600)
+        // Now, to the second, as the record keeps it: the sweep that follows a save deletes a take whose day is over.
+        let savedAt = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down))
 
         let book = try await model.saveRecording(
             take,
