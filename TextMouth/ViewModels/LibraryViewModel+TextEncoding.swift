@@ -950,10 +950,11 @@ final class TextRereads {
             longestWait: longestWait,
             kind: "text re-reads",
             finishing: {
-                // One whole phrase for each count, as a plural string.
+                // One whole phrase for each count, as a plural string, that is
+                // true of every kind of re-read (`TextRereadWork`).
                 let count = self.bookIDs.count
-                // Translators: What the Mac is still doing when the user quits, said after "Quit is waiting for" or the like: books whose text is being read again in another character encoding. %lld is the number of books. Begins in lower case.
-                return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again in another encoding")
+                // Translators: What the Mac is still doing when the user quits, said after "TextMouth is finishing up before it quits:": books whose text is being read again from their files, such as in another character encoding, or with a spreadsheet's column names. %lld is the number of books. Begins in lower case.
+                return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again")
             }
         )
     }

@@ -813170,7 +813170,7 @@
       }
     },
     "textRereads.quitWork" : {
-      "comment" : "What the Mac is still doing when the user quits, said after \"Quit is waiting for\" or the like: books whose text is being read again in another character encoding. %lld is the number of books. Begins in lower case.",
+      "comment" : "What the Mac is still doing when the user quits, said after \"TextMouth is finishing up before it quits:\": books whose text is being read again from their files, such as in another character encoding, or with a spreadsheet's column names. %lld is the number of books. Begins in lower case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -813179,37 +813179,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "إعادة قراءة نص %lld كتب بترميز آخر"
+                  "value" : "إعادة قراءة نص %lld كتب"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "إعادة قراءة نص %lld كتابًا بترميز آخر"
+                  "value" : "إعادة قراءة نص %lld كتابًا"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "إعادة قراءة نص %lld كتاب بترميز آخر"
+                  "value" : "إعادة قراءة نص %lld كتاب"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "إعادة قراءة نص %lld كتاب بترميز آخر"
+                  "value" : "إعادة قراءة نص %lld كتاب"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "إعادة قراءة نص %lld كتابين بترميز آخر"
+                  "value" : "إعادة قراءة نص %lld كتابين"
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "إعادة قراءة نص %lld كتب بترميز آخر"
+                  "value" : "إعادة قراءة نص %lld كتب"
                 }
               }
             }
@@ -813221,13 +813221,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "অন্য এনকোডিংয়ে %lldটি বইয়ের টেক্সট আবার পড়া"
+                  "value" : "%lldটি বইয়ের টেক্সট আবার পড়া"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "অন্য এনকোডিংয়ে %lldটি বইয়ের টেক্সট আবার পড়া"
+                  "value" : "%lldটি বইয়ের টেক্সট আবার পড়া"
                 }
               }
             }
@@ -813239,13 +813239,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "den Text eines Buchs erneut in einer anderen Codierung lesen"
+                  "value" : "den Text eines Buchs erneut lesen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "den Text von %lld Büchern erneut in einer anderen Codierung lesen"
+                  "value" : "den Text von %lld Büchern erneut lesen"
                 }
               }
             }
@@ -813257,13 +813257,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "reading a book's text again in another encoding"
+                  "value" : "reading a book's text again"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "reading the text of %lld books again in another encoding"
+                  "value" : "reading the text of %lld books again"
                 }
               }
             }
@@ -813275,19 +813275,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "volver a leer el texto de %lld de libros en otra codificación"
+                  "value" : "volver a leer el texto de %lld de libros"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "volver a leer el texto de un libro en otra codificación"
+                  "value" : "volver a leer el texto de un libro"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "volver a leer el texto de %lld libros en otra codificación"
+                  "value" : "volver a leer el texto de %lld libros"
                 }
               }
             }
@@ -813299,13 +813299,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "خواندن دوباره متن %lld کتاب با کدگذاری دیگر"
+                  "value" : "خواندن دوباره متن %lld کتاب"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "خواندن دوباره متن %lld کتاب با کدگذاری دیگر"
+                  "value" : "خواندن دوباره متن %lld کتاب"
                 }
               }
             }
@@ -813317,19 +813317,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "la relecture du texte de %lld de livres dans un autre encodage"
+                  "value" : "la relecture du texte de %lld de livres"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "la relecture du texte de %lld livre dans un autre encodage"
+                  "value" : "la relecture du texte de %lld livre"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "la relecture du texte de %lld livres dans un autre encodage"
+                  "value" : "la relecture du texte de %lld livres"
                 }
               }
             }
@@ -813341,19 +813341,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "קריאה מחדש של הטקסט של ספר בקידוד אחר"
+                  "value" : "קריאה מחדש של הטקסט של ספר"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "קריאה מחדש של הטקסט של %lld ספרים בקידוד אחר"
+                  "value" : "קריאה מחדש של הטקסט של %lld ספרים"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "קריאה מחדש של הטקסט של %lld ספרים בקידוד אחר"
+                  "value" : "קריאה מחדש של הטקסט של %lld ספרים"
                 }
               }
             }
@@ -813365,13 +813365,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld पुस्तक का टेक्स्ट दूसरी एन्कोडिंग में फिर से पढ़ना"
+                  "value" : "%lld पुस्तक का टेक्स्ट फिर से पढ़ना"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld पुस्तकों का टेक्स्ट दूसरी एन्कोडिंग में फिर से पढ़ना"
+                  "value" : "%lld पुस्तकों का टेक्स्ट फिर से पढ़ना"
                 }
               }
             }
@@ -813383,7 +813383,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "membaca ulang teks %lld buku dalam enkode lain"
+                  "value" : "membaca ulang teks %lld buku"
                 }
               }
             }
@@ -813395,19 +813395,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "rilettura del testo di %lld di libri in un’altra codifica"
+                  "value" : "rilettura del testo di %lld di libri"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "rilettura del testo di %lld libro in un’altra codifica"
+                  "value" : "rilettura del testo di %lld libro"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "rilettura del testo di %lld libri in un’altra codifica"
+                  "value" : "rilettura del testo di %lld libri"
                 }
               }
             }
@@ -813419,7 +813419,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld冊のブックのテキストを別のエンコーディングで読み込み直すこと"
+                  "value" : "%lld冊のブックのテキストを読み込み直すこと"
                 }
               }
             }
@@ -813431,7 +813431,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "책 %lld권의 텍스트를 다른 인코딩으로 다시 읽는 중"
+                  "value" : "책 %lld권의 텍스트를 다시 읽는 중"
                 }
               }
             }
@@ -813443,13 +813443,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "het opnieuw lezen van de tekst van %lld boek in een andere codering"
+                  "value" : "het opnieuw lezen van de tekst van %lld boek"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "het opnieuw lezen van de tekst van %lld boeken in een andere codering"
+                  "value" : "het opnieuw lezen van de tekst van %lld boeken"
                 }
               }
             }
@@ -813461,25 +813461,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "ponowne odczytywanie tekstu %lld książek w innym kodowaniu"
+                  "value" : "ponowne odczytywanie tekstu %lld książek"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "ponowne odczytywanie tekstu %lld książek w innym kodowaniu"
+                  "value" : "ponowne odczytywanie tekstu %lld książek"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "ponowne odczytywanie tekstu %lld książki w innym kodowaniu"
+                  "value" : "ponowne odczytywanie tekstu %lld książki"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "ponowne odczytywanie tekstu %lld książki w innym kodowaniu"
+                  "value" : "ponowne odczytywanie tekstu %lld książki"
                 }
               }
             }
@@ -813491,19 +813491,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "relendo o texto de %lld de livros em outra codificação"
+                  "value" : "relendo o texto de %lld de livros"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "relendo o texto de %lld livro em outra codificação"
+                  "value" : "relendo o texto de %lld livro"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "relendo o texto de %lld livros em outra codificação"
+                  "value" : "relendo o texto de %lld livros"
                 }
               }
             }
@@ -813515,25 +813515,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "повторное чтение текста %lld книг в другой кодировке"
+                  "value" : "повторное чтение текста %lld книг"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "повторное чтение текста %lld книг в другой кодировке"
+                  "value" : "повторное чтение текста %lld книг"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "повторное чтение текста %lld книги в другой кодировке"
+                  "value" : "повторное чтение текста %lld книги"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "повторное чтение текста %lld книги в другой кодировке"
+                  "value" : "повторное чтение текста %lld книги"
                 }
               }
             }
@@ -813545,13 +813545,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "läser in texten för %lld bok igen med en annan teckenkodning"
+                  "value" : "läser in texten för %lld bok igen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "läser in texten för %lld böcker igen med en annan teckenkodning"
+                  "value" : "läser in texten för %lld böcker igen"
                 }
               }
             }
@@ -813563,7 +813563,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "อ่านข้อความของหนังสือ %lld เล่มอีกครั้งด้วยการเข้ารหัสอื่น"
+                  "value" : "อ่านข้อความของหนังสือ %lld เล่มอีกครั้ง"
                 }
               }
             }
@@ -813575,13 +813575,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "bir kitabın metnini başka bir kodlamayla yeniden okuma"
+                  "value" : "bir kitabın metnini yeniden okuma"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld kitabın metnini başka bir kodlamayla yeniden okuma"
+                  "value" : "%lld kitabın metnini yeniden okuma"
                 }
               }
             }
@@ -813593,25 +813593,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "читання тексту %lld книг знову в іншому кодуванні"
+                  "value" : "повторне читання тексту %lld книг"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "читання тексту %lld книг знову в іншому кодуванні"
+                  "value" : "повторне читання тексту %lld книг"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "читання тексту %lld книги знову в іншому кодуванні"
+                  "value" : "повторне читання тексту %lld книги"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "читання тексту %lld книги знову в іншому кодуванні"
+                  "value" : "повторне читання тексту %lld книги"
                 }
               }
             }
@@ -813623,13 +813623,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "دوسری انکوڈنگ میں %lld کتاب کا متن دوبارہ پڑھنا"
+                  "value" : "%lld کتاب کا متن دوبارہ پڑھنا"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "دوسری انکوڈنگ میں %lld کتابوں کا متن دوبارہ پڑھنا"
+                  "value" : "%lld کتابوں کا متن دوبارہ پڑھنا"
                 }
               }
             }
@@ -813641,7 +813641,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "đang đọc lại văn bản của %lld sách bằng một bảng mã khác"
+                  "value" : "đang đọc lại văn bản của %lld sách"
                 }
               }
             }
@@ -813653,7 +813653,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "正在以另一种编码重新读取 %lld 本图书的文本"
+                  "value" : "正在重新读取 %lld 本图书的文本"
                 }
               }
             }
@@ -813665,7 +813665,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "重新以其他編碼讀取 %lld 本書的文字"
+                  "value" : "重新讀取 %lld 本書的文字"
                 }
               }
             }
