@@ -209,6 +209,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
 
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
+  Add to Library and an empty Bookmarks list also take the keys they name; no other sheet takes those of the screen under it.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
 - A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.
