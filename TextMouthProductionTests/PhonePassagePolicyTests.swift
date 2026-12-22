@@ -35,6 +35,15 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertFalse(changes(.paused, hasFocus: true, isPlaying: false))
     }
 
+    /// A text replaced while its book is open, as by a transcription that
+    /// ends, waits for VoiceOver to leave Book content, whatever Follow in
+    /// Braille says.
+    func testAReplacedTextChangesItUnlessFocused() {
+        XCTAssertTrue(changes(.replaced, hasFocus: false, isPlaying: false))
+        XCTAssertFalse(changes(.replaced, hasFocus: true, isPlaying: false))
+        XCTAssertFalse(changes(.replaced, hasFocus: true, isPlaying: true, follows: true))
+    }
+
     /// While the book plays, the tick changes it only without focus, or with
     /// Follow in Braille on; never while paused.
     func testTheTickFollowsTheBookOnlyWithoutFocusOrWithFollowInBraille() {

@@ -41,6 +41,7 @@ final class PhoneEscapePolicyTests: XCTestCase {
         let screens = [
             ("Platform/iOS/Views/Recording/PhoneRecordSheet.swift", "close"),
             ("Platform/iOS/Views/Editor/PhoneFileEditorView.swift", "cancel"),
+            ("Platform/iOS/Views/Transcription/PhoneTranscriptCleanupSheet.swift", "leave"),
             ("Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift", "leave"),
             ("Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift", "leave"),
             ("Platform/iOS/Views/Feeds/PhoneOPMLImportSheet.swift", "leave"),

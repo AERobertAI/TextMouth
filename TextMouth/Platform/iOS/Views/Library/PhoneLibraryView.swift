@@ -1341,7 +1341,7 @@ struct PhoneLibraryView: View {
         case .edit(let command):
             // The editor's screen covers everything, presented by the root (`PhoneFileEditorHub`); focus returns to this row as it closes.
             Task { await PhoneFileEditorHub.shared.perform(command, on: book, in: library, from: .library) }
-        case .transcribe, .retranscribe, .deleteTranscript:
+        case .transcribe, .retranscribe, .cleanUpTranscript, .deleteTranscript:
             // The Mac's own commands, whose sheet and questions the root shows (`PhoneTranscriptionHub`); focus returns
             // to this row as they close (DR27).
             if let command = PhoneLibraryOffer.audioCommand(for: action, book: book) {

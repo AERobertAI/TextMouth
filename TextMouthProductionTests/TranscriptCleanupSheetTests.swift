@@ -345,6 +345,7 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         var closed = false
         model.onClose = { closed = true }
         await model.load()
+        let before = PhoneReaderSnapshot(of: reader)
 
         await model.apply()
 
@@ -358,6 +359,7 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(saved.cleanedUp?.corrections, 2)
         XCTAssertEqual(saved.cleanedUp?.rules, "built-in")
         XCTAssertEqual(reader.content?.transcript?.chapterText(0)?.contains("jetty"), true, "the reader shows the text from before")
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before, "the iPhone's Book content is not told of the new text")
     }
 
     /// A cleaned transcript's sheet says when it was cleaned up, offers Undo
@@ -397,6 +399,60 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertTrue(closed)
         XCTAssertEqual(announcements.messages, ["Undid the cleanup of the transcript of Breakwater Notes."])
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(original))
+    }
+
+    /// Services with a way of their own to say results, as the iPhone's have
+    /// (FR96), say by it what a cleanup and its undo did, once each.
+    func testWhatACleanupDidIsSaidTheServicesOwnWay() async throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Results")
+        let book = try transcribedBook(in: world)
+        let announcements = SheetAnnouncements()
+        let results = CallLog<String>()
+        var services = makeCleanupServices(announcements: announcements)
+        services.announceResult = { message, _ in results.record(message) }
+        let applying = TranscriptCleanupSheetModel(book: book, library: world.library, services: services)
+        let undoing = TranscriptCleanupSheetModel(book: book, library: world.library, services: services)
+
+        await applying.load()
+        await applying.apply()
+        await undoing.load()
+        await undoing.undo()
+
+        XCTAssertEqual(results.calls, [
+            "Cleaned up the transcript of Breakwater Notes: 2 corrections.",
+            "Undid the cleanup of the transcript of Breakwater Notes.",
+        ])
+        XCTAssertEqual(announcements.messages, [])
+    }
+
+    /// Apply makes only the changes shown (FR96's check). Rules saved since,
+    /// as when it is pressed at once after editing them, are read again, and
+    /// what they change is shown and said while the transcript stays as it
+    /// was; Apply pressed again makes that.
+    func testApplyShowsWhatRulesSavedMeanwhileChangeBeforeItChangesAnything() async throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Rules Saved Meanwhile")
+        let book = try transcribedBook(in: world)
+        let supply = RulesSupply(lookup())
+        let announcements = SheetAnnouncements()
+        let model = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices(
+            supply: supply,
+            announcements: announcements
+        ))
+        await model.load()
+        let own = TranscriptCleanupRuleSet(version: 5, date: "2026-10-05", rules: [rule("pier", "jetty")])
+        supply.lookup = TranscriptCleanupRuleFile.Lookup(rules: own, source: .user, userCopy: .used, builtInVersion: 4)
+
+        await model.apply()
+
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.summaryLine, "1 correction in 1 sentence.")
+        XCTAssertEqual(announcements.messages, [model.announcement].compactMap { $0 })
+        XCTAssertNil(try note(of: book), "changes were made that the sheet never showed")
+
+        await model.apply()
+
+        XCTAssertEqual(try note(of: book)?.corrections, 1)
+        XCTAssertEqual(try note(of: book)?.rulesVersion, 5)
     }
 
     /// A transcription of the book begun after the sheet opened, as from
@@ -710,6 +766,14 @@ final class TranscriptCleanupSheetTests: XCTestCase {
     /// transcribed with the scripted narration and installed as its text.
     private func transcribedBook(in world: IntegrationWorld, title: String = "Breakwater Notes") throws -> Book {
         try TranscriptCleanupFixtures.transcribedBook(in: world, title: title).book
+    }
+
+    /// What `book`'s transcript records of its last cleanup; nil for none.
+    private func note(of book: Book) throws -> TranscriptCleanupNote? {
+        guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return transcript.cleanedUp
     }
 
     /// The buttons VoiceOver can land on below `root`.

@@ -14,8 +14,11 @@ import Foundation
 enum PhonePassagePolicy {
     /// What happened, that may change the passage.
     enum Event: Equatable, Sendable {
-        /// The book has loaded.
+        /// The book has loaded, or its text has come where it had none.
         case loaded
+        /// The book's text was replaced while it is open: edited, read again,
+        /// or an audiobook's transcript made again, cleaned up, or deleted.
+        case replaced
         /// The book paused or stopped: the passage starts at the sentence just
         /// spoken.
         case paused
@@ -114,7 +117,7 @@ enum PhonePassagePolicy {
             // swap the text under a reader who has focus on it; it follows
             // only when Follow in Braille is on. Paused, the move always shows.
             return !(hasFocus && isPlaying) || followsInBraille
-        case .paused:
+        case .paused, .replaced:
             return !hasFocus
         case .playingTick:
             return isPlaying && (!hasFocus || followsInBraille)
@@ -160,12 +163,22 @@ enum PhonePassagePolicy {
 
     /// The passage of `text` for a reading position at `offset`, as UTF-16
     /// offsets: from the start of the sentence holding `offset`, at most
-    /// `maximumLength` long, ending on a whole word.
+    /// `maximumLength` long, ending on a whole word. A sentence too long for
+    /// the passage to reach `offset` (Thai marks no sentence's end) is shown
+    /// from `offset` itself, or a page turn into it would never get further.
     static func passage(in text: String, at offset: Int, maximumLength: Int) -> Range<Int> {
         let length = text.utf16Length
         guard length > 0, maximumLength > 0 else { return 0..<0 }
         let place = min(max(offset, 0), length)
-        let start = ReaderViewModel.sentenceStart(in: text, before: place)
+        let shown = passage(in: text, from: ReaderViewModel.sentenceStart(in: text, before: place), maximumLength: maximumLength)
+        return place < length && place >= shown.upperBound
+            ? passage(in: text, from: place, maximumLength: maximumLength)
+            : shown
+    }
+
+    /// The passage of `text` that begins at `start`.
+    private static func passage(in text: String, from start: Int, maximumLength: Int) -> Range<Int> {
+        let length = text.utf16Length
         guard length - start > maximumLength else { return start..<length }
         // The Mac's window, cut from the passage's start: a window around its
         // first character begins there, and its end moves back to a whole
@@ -176,6 +189,17 @@ enum PhonePassagePolicy {
         let slice = String(text[sliceStart..<sliceEnd])
         let window = VisibleTextWindowPolicy.bounds(in: slice, around: 0, maximumLength: maximumLength)
         return start..<(start + window.upperBound)
+    }
+
+    /// The passage at `offset` of a text that may know its own sentences, as a
+    /// transcript does: from `sentenceStart`, where that sentence begins,
+    /// whatever marks stand between the sentences. With none given, the marks
+    /// say where it begins.
+    static func passage(in text: String, at offset: Int, sentenceStart: Int?, maximumLength: Int) -> Range<Int> {
+        guard let sentenceStart, maximumLength > 0 else {
+            return passage(in: text, at: offset, maximumLength: maximumLength)
+        }
+        return passage(in: text, from: sentenceStart, maximumLength: maximumLength)
     }
 
     /// Where the passage after or before one showing `shown` of chapter

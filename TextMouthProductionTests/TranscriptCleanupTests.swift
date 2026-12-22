@@ -286,7 +286,7 @@ final class TranscriptCleanupTests: XCTestCase {
             _ = try TranscriptCleanupRuleSet.decoded(Data(json.utf8))
             return nil
         } catch {
-            return (error as? TranscriptCleanupRuleSet.Unusable)?.reason ?? "\(error)"
+            return error.reason
         }
     }
 }

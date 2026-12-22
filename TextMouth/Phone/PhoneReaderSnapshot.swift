@@ -38,6 +38,10 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// it leaves the list, never as the place moves.
     let isReadFromReadingList: Bool
 
+    /// Tells the text shown from any other (`ReaderViewModel.shownTextDigest`),
+    /// so that Book content follows a text replaced while the book is open.
+    let textDigest: String?
+
     /// What `reader` shows now.
     @MainActor
     init(of reader: ReaderViewModel) {
@@ -50,5 +54,6 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
         errorAlert = reader.errorAlert
         hasSpeechRefusalReport = reader.speechRefusalAlert.report != nil
         isReadFromReadingList = reader.isOpenedFromReadingList
+        textDigest = reader.shownTextDigest
     }
 }

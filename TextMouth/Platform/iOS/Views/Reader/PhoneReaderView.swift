@@ -400,7 +400,7 @@ struct PhoneReaderView: View {
             model.goToSpokenPassage(afterMenu: VoiceOverLanding.shared.afterMenu)
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
-        case .transcribe, .retranscribe, .deleteTranscript:
+        case .transcribe, .retranscribe, .cleanUpTranscript, .deleteTranscript:
             // The Mac's own commands, whose sheet and questions the root shows over the reader (DR27).
             if let audioCommand = command.audioCommand(for: book) {
                 PhoneTranscriptionHub.shared.perform(audioCommand, in: library, from: .reader)

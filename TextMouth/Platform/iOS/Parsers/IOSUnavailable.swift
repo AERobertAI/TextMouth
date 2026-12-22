@@ -16,8 +16,6 @@ package enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
     case feature(String)
     /// An FFmpeg-free conversion the iPhone has no helper program for.
     case convertingThisKindOfFile
-    /// Opening a file in another app to edit it and take it back.
-    case editingInAnotherApp
     /// Showing the logs in Finder, which the iPhone has not.
     case showingLogsInFinder
 
@@ -32,9 +30,6 @@ package enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
         case .convertingThisKindOfFile:
             // Translators: Error text when the iPhone app is asked to convert an audio file in a way only the Mac's helper program can.
             return InterfaceText.line("iosUnavailable.convertingThisKindOfFile", "Converting this kind of file isn't available on iPhone yet.")
-        case .editingInAnotherApp:
-            // Translators: Error text when the iPhone app is asked to open a file in another app to edit it and take it back.
-            return InterfaceText.line("iosUnavailable.editingInAnotherApp", "Editing in another app isn't available on iPhone yet.")
         case .showingLogsInFinder:
             // Translators: What the iPhone's Settings says when asked to show the logs in Finder, which the iPhone does not have.
             return InterfaceText.line("iosUnavailable.showingLogsInFinder", "Showing the logs in Finder isn't available on iPhone yet.")
@@ -47,7 +42,6 @@ package enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
         switch self {
         case let .feature(phrase): name = phrase
         case .convertingThisKindOfFile: name = "Converting this kind of file" // l10n: no (the debug log's English)
-        case .editingInAnotherApp: name = "Editing a file in another app" // l10n: no (the debug log's English)
         case .showingLogsInFinder: name = "Showing the logs in Finder" // l10n: no (the debug log's English)
         }
         return "\(name) is not available on iPhone yet." // l10n: no (the debug log's English)

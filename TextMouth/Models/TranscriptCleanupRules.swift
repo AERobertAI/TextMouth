@@ -134,8 +134,8 @@ struct TranscriptCleanupRuleSet: Codable, Equatable, Sendable {
 
     /// The rules `bytes` hold, as transcript-cleanup.json writes them,
     /// valid.
-    /// - Throws: `TranscriptCleanupRuleSet.Unusable`, saying why not.
-    static func decoded(_ bytes: Data) throws -> TranscriptCleanupRuleSet {
+    /// - Throws: Why they can't be used.
+    static func decoded(_ bytes: Data) throws(Unusable) -> TranscriptCleanupRuleSet {
         let rules: TranscriptCleanupRuleSet
         do {
             rules = try JSONDecoder().decode(TranscriptCleanupRuleSet.self, from: bytes)
