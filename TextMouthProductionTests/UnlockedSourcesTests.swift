@@ -184,7 +184,7 @@ final class UnlockedSourcesTests: XCTestCase {
         let keeper = folder.appendingPathComponent("Book.pdf")
         try Data("plain".utf8).write(to: leftover)
         try Data("book".utf8).write(to: keeper)
-        XCTAssertEqual(ProtectionRemoval.removeLeftovers(inPackageAt: folder), 1)
+        XCTAssertEqual(ProtectionRemoval.removeLeftovers(among: try folderListing(), inPackageAt: folder), 1)
         XCTAssertEqual(try folderListing(), ["Book.pdf"])
     }
 

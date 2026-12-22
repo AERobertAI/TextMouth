@@ -589,10 +589,11 @@ package enum EPUBParser {
     /// taken for a leftover.
     private static let copiesInUse = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
-    /// Deletes the copies that saves of the EPUB at `book` were preparing
-    /// beside it when TextMouth was stopped, if they last changed before
-    /// `limit` (B182): in a library that another Mac can open too, it may be
-    /// saving there. Downloads nothing, and leaves every other file.
+    /// Deletes those of `names`, the files beside the EPUB at `book`, that
+    /// saves of it were preparing when TextMouth was stopped, if they last
+    /// changed before `limit` (B182): in a library that another Mac can open
+    /// too, it may be saving there. Beside such a file the book is read, so
+    /// run this where nothing is downloaded.
     ///
     /// Before 0.6.11 such a copy had a plain name, and the sync sent it to
     /// other devices as a file of the book. Each save into a book locked in
@@ -601,26 +602,23 @@ package enum EPUBParser {
     /// file can have such a name, so one goes only when the book holds all
     /// that is in it (`holdsAll(of:_:)`).
     /// - Returns: How many were deleted.
-    package static func removeLeftovers(ofSavesOf book: URL, changedBefore limit: Date) -> Int {
-        let folder = book.deletingLastPathComponent()
-        return DatalessFiles.withoutDownloading {
-            var removed = 0
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
-                let isHidden = PackageFileNames.isHalfWritten(name) && name.hasSuffix(workingCopySuffix)
-                guard isHidden || PackageFileNames.isStrayEPUB(name, among: [book.lastPathComponent]),
-                      !copiesInUse.withLock({ $0.contains(name) }) else { continue }
-                let copy = folder.appendingPathComponent(name)
-                // A copy keeps the date the book's file was written, so only
-                // that of its attributes tells since when it is here.
-                guard let changed = try? copy.resourceValues(forKeys: [.attributeModificationDateKey]).attributeModificationDate, changed < limit,
-                      // Never the last good copy of a book whose own file is gone or damaged.
-                      let own = Archive.openedForReading(at: book),
-                      isHidden || holdsAll(of: copy, IndexedArchive(own)) else { continue }
-                SavedFile.unlock(copy)
-                if (try? FileManager.default.removeItem(at: copy)) != nil { removed += 1 }
-            }
-            return removed
+    package static func removeLeftovers(among names: [String], ofSavesOf book: URL, changedBefore limit: Date) -> Int {
+        var removed = 0
+        for name in names {
+            let isHidden = PackageFileNames.isHalfWritten(name) && name.hasSuffix(workingCopySuffix)
+            guard isHidden || PackageFileNames.isStrayEPUB(name, among: [book.lastPathComponent]),
+                  !copiesInUse.withLock({ $0.contains(name) }) else { continue }
+            let copy = book.deletingLastPathComponent().appendingPathComponent(name)
+            // A copy keeps the date the book's file was written, so only that
+            // of its attributes tells since when it is here.
+            guard let changed = try? copy.resourceValues(forKeys: [.attributeModificationDateKey]).attributeModificationDate, changed < limit,
+                  // Never the last good copy of a book whose own file is gone or damaged.
+                  let own = Archive.openedForReading(at: book),
+                  isHidden || holdsAll(of: copy, IndexedArchive(own)) else { continue }
+            SavedFile.unlock(copy)
+            if (try? FileManager.default.removeItem(at: copy)) != nil { removed += 1 }
         }
+        return removed
     }
 
     /// Whether `book` holds every file in the EPUB at `copy`, the same by its

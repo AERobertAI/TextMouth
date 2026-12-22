@@ -27,8 +27,8 @@ enum ProtectionRemoval {
     /// copy, which holds the book without its password, and the launch
     /// sweeps up one a crash left, once the library's index is read
     /// (`LibraryViewModel.sweepLeftoversOfStoppedSaves()`,
-    /// `removeLeftovers(inPackageAt:)`). The space needed is one copy, for
-    /// as long as the write lasts.
+    /// `removeLeftovers(among:inPackageAt:)`). The space needed is one copy,
+    /// for as long as the write lasts.
     /// - Throws: `Failure`.
     static func removePassword(fromFileAt url: URL, format: BookFormat) throws {
         guard UnlockedSources.isUnlocked(url), let scheme = ProtectionDetector.scheme(ofFileAt: url, format: format) else {
@@ -74,18 +74,14 @@ enum ProtectionRemoval {
         try? FileManager.default.removeItem(at: temporary)
     }
 
-    /// Deletes the copies a crash left in the package at `package`, each by
-    /// its exact path, and returns how many. Looks at nothing in the cloud.
+    /// Deletes the copies a crash left in the package at `package`, whose
+    /// files are `names`, each by its exact path, and returns how many.
     @discardableResult
-    static func removeLeftovers(inPackageAt package: URL) -> Int {
-        DatalessFiles.withoutDownloading {
-            guard !DatalessFiles.isDataless(package),
-                  let names = try? FileManager.default.contentsOfDirectory(atPath: package.path) else { return 0 }
-            var removed = 0
-            for name in names where name.hasPrefix(temporaryPrefix) {
-                if (try? FileManager.default.removeItem(at: package.appendingPathComponent(name))) != nil { removed += 1 }
-            }
-            return removed
+    static func removeLeftovers(among names: [String], inPackageAt package: URL) -> Int {
+        var removed = 0
+        for name in names where name.hasPrefix(temporaryPrefix) {
+            if (try? FileManager.default.removeItem(at: package.appendingPathComponent(name))) != nil { removed += 1 }
         }
+        return removed
     }
 }

@@ -320,7 +320,7 @@ extension LibraryViewModel {
     ///
     /// The library runs it at launch. In a library that another Mac can open
     /// too, an EPUB that may be in use there stays for now
-    /// (`AudioOriginalSweep.leftoverAge`).
+    /// (`AudioOriginalSweep.leftoverAge`). Looks at nothing in the cloud.
     func sweepLeftoversOfStoppedSaves(completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
         let books = library.books.filter { !$0.tmbDirectoryName.isEmpty }
             .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.bookFileURL : nil) }
@@ -329,9 +329,13 @@ extension LibraryViewModel {
             let isShared = itemStatus.location(of: TextMouthPaths.root) != .local
             let limit = isShared ? Date(timeIntervalSinceNow: -AudioOriginalSweep.leftoverAge) : .distantFuture
             var epubs = 0
-            for book in books {
-                ProtectionRemoval.removeLeftovers(inPackageAt: book.package)
-                if let epub = book.epub { epubs += EPUBParser.removeLeftovers(ofSavesOf: epub, changedBefore: limit) }
+            DatalessFiles.withoutDownloading {
+                for book in books where !DatalessFiles.isDataless(book.package) {
+                    // One listing of the package serves both.
+                    guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
+                    ProtectionRemoval.removeLeftovers(among: names, inPackageAt: book.package)
+                    if let epub = book.epub { epubs += EPUBParser.removeLeftovers(among: names, ofSavesOf: epub, changedBefore: limit) }
+                }
             }
             if epubs > 0 {
                 DiagnosticLog.event(.storage, "EPUB_SAVE_LEFTOVERS: deleted \(epubs) half-written EPUB(s) of stopped metadata saves") // l10n: no (debug log text)

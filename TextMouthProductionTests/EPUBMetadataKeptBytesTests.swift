@@ -529,7 +529,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         var copy = file
         XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes, replacingWith: { _, prepared in
             copy = prepared
-            XCTAssertEqual(EPUBParser.removeLeftovers(ofSavesOf: file, changedBefore: .distantFuture), 0)
+            XCTAssertEqual(try removeLeftovers(besideBookAt: file), 0)
             XCTAssertEqual(try EPUBParser.readMetadata(url: prepared).title, metadata.title, "the save still has its copy")
             throw Stopped()
         })) { XCTAssertTrue($0 is Stopped, "\($0)") }
@@ -539,9 +539,16 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
 
         // What a stop leaves at the save's first step: the book, with its old date.
         try FileManager.default.copyItem(at: file, to: copy)
-        XCTAssertEqual(EPUBParser.removeLeftovers(ofSavesOf: file, changedBefore: Date(timeIntervalSinceNow: -60)), 0)
-        XCTAssertEqual(EPUBParser.removeLeftovers(ofSavesOf: file, changedBefore: .distantFuture), 1)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file, changedBefore: Date(timeIntervalSinceNow: -60)), 0)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), 1)
         XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
+    }
+
+    /// Removes what stopped saves left beside the book at `file`, as the library's pass at launch does, and returns how
+    /// many files that were.
+    private func removeLeftovers(besideBookAt file: URL, changedBefore limit: Date = .distantFuture) throws -> Int {
+        let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+        return EPUBParser.removeLeftovers(among: names, ofSavesOf: file, changedBefore: limit)
     }
 
     /// Whether the removal deletes a copy of the book at `file`, and nothing else, that is beside it under `name` and
@@ -553,7 +560,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         try FileManager.default.copyItem(at: file, to: copy)
         defer { try? FileManager.default.removeItem(at: copy) }
         try change(copy)
-        let removed = EPUBParser.removeLeftovers(ofSavesOf: file, changedBefore: limit)
+        let removed = try removeLeftovers(besideBookAt: file, changedBefore: limit)
         let isGone = !FileManager.default.fileExists(atPath: copy.path)
         XCTAssertEqual(removed, isGone ? 1 : 0)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
@@ -621,7 +628,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytesBefore)
 
         try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(Self.olderName))
-        XCTAssertEqual(EPUBParser.removeLeftovers(ofSavesOf: file, changedBefore: .distantFuture), 1)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), 1)
         XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
     }
 
