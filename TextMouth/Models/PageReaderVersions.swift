@@ -97,9 +97,11 @@ enum PageReaderVersions {
             // (B201): a number, a sign, or a word in brackets that Markdown
             // took for its own is read, no asterisks of emphasis are, and a
             // heading or a list is found however the file breaks and indents
-            // its lines. Pictures and links are read by their words alone
-            // (B194), a caption is a paragraph of its own, and a picture
-            // alone in a table cell stays in the text (B171). Every stamped
+            // its lines. A line break is one, and a numbered list reads its
+            // numbers. A producer's note is read where it stands (B207).
+            // Pictures and links are read by their words alone (B194), a
+            // caption is a paragraph of its own, and a picture alone in a
+            // table cell stays in the text (B171). Every stamped
             // DAISY book is read again once more; a DAISY 2.02 book without
             // such a picture reads as before.
             return "1.0.2"

@@ -26,7 +26,9 @@ package struct DTBookConversion {
 /// space, and each of DTBook's blocks as a paragraph of its own. So nothing in
 /// the words, nor the file's line breaks and indentation, is taken for
 /// Markdown: "1. The harbour" keeps its number, "2 * 3 * 4" its stars, and a
-/// heading its words wherever the file breaks its lines.
+/// heading its words wherever the file breaks its lines. What the producer of
+/// a talking book adds, such as the description of a picture, is read with
+/// them (B207).
 package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// The Markdown being written: the book's, or that of the innermost table
     /// cell, list item, or quotation, which is written on its own.
@@ -125,8 +127,76 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// than any number has.
     private static let beginningLength = 16
 
-    // Skip elements (head, prodnote content, etc.)
+    /// How deep inside an element that is not read the reading is: the head,
+    /// and without pages a producer's note.
     private var skipDepth = 0
+
+    // MARK: Producer's Notes (B207)
+
+    /// The producer's notes being read, innermost last.
+    private var openNotes: [OpenNote] = []
+    /// The groups of pictures and the headings being read, innermost last,
+    /// each with the notes in it, which are read after it.
+    private var noteHolders: [NoteHolder] = []
+
+    /// A producer's note being read, written on its own.
+    private struct OpenNote {
+        /// The pictures it is about, as far as it names them (`imgref`).
+        let pictures: ArraySlice<Substring>
+        /// How many headings and how many tables enclose it. None does while
+        /// it is read: its words are paragraphs.
+        let headingDepth, tableDepth: Int
+    }
+
+    /// A group of pictures or a heading, and the producer's notes in it. A
+    /// note is read after the picture it is about and that picture's caption,
+    /// wherever the group has it, and after a heading, which is one line.
+    private struct NoteHolder {
+        /// How many pieces of Markdown are set aside while it is written.
+        let level: Int
+        /// The `id`s of the pictures read in it, an empty one for a picture
+        /// that has none.
+        private var pictures: Set<String> = []
+        /// The words of those pictures' descriptions (`comparableWords(_:)`).
+        private var descriptions: Set<[String]> = []
+        /// Its notes in the order of the file, and how many of them have been
+        /// taken to be read.
+        private var notes: [(markdown: String, pictures: ArraySlice<Substring>)] = []
+        private var taken = 0
+
+        init(level: Int) { self.level = level }
+
+        /// Keep a note until its place comes.
+        mutating func hold(_ markdown: String, about pictures: ArraySlice<Substring>) {
+            notes.append((markdown, pictures))
+        }
+
+        /// Note a picture that begins, described by `alt`.
+        mutating func add(pictureNamed id: String?, describedBy alt: String) {
+            pictures.insert(id ?? "")
+            descriptions.insert(DTBookToMarkdownConverter.comparableWords(MarkdownLiteral.escaped(alt)))
+        }
+
+        /// The next note to read, in the order of the file; nil when it has to
+        /// wait for a picture. It follows those it names, or one at least; at
+        /// the end of the group (`isAtEnd`) it waits for none.
+        mutating func nextNote(isAtEnd: Bool) -> String? {
+            guard taken < notes.count, isAtEnd || !pictures.isEmpty else { return nil }
+            while let picture = notes[taken].pictures.first, pictures.contains(String(picture)) {
+                notes[taken].pictures.removeFirst()
+            }
+            guard isAtEnd || notes[taken].pictures.isEmpty else { return nil }
+            taken += 1
+            return notes[taken - 1].markdown
+        }
+
+        /// Whether `note` says of a picture what its description says, word
+        /// for word, and so is read already.
+        func repeatsDescription(_ note: String) -> Bool {
+            let words = DTBookToMarkdownConverter.comparableWords(note)
+            return !words.isEmpty && descriptions.contains(words)
+        }
+    }
 
     /// How many tables enclose the text being read.
     private var tableDepth = 0
@@ -317,7 +387,10 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
         // Images
         case "img":
+            beginPictureInGroup(id: attributes["id"], alt: attributes["alt"] ?? "")
             writePicture(attributes["alt"] ?? "", source: attributes["src"] ?? "")
+        case "imggroup":
+            if includesPages { noteHolders.append(NoteHolder(level: markdownSetAside.count)) }
 
         // Line break
         case "br":
@@ -372,9 +445,14 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         case "line":
             ensureNewline()
 
-        // Notes/sidebars — skip producer notes, keep user-facing content
+        // A producer's note, often the description of a picture. The format
+        // without pages never had them.
         case "prodnote":
-            skipDepth = 1
+            if includesPages {
+                beginNote(about: attributes["imgref"] ?? "")
+            } else {
+                skipDepth = 1
+            }
 
         // Containers and the parts of a line pass through; their edges are
         // written above.
@@ -446,6 +524,13 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         case "doctitle", "h1", "h2", "h3", "h4", "h5", "h6", "hd":
             headingDepth = max(0, headingDepth - 1)
             endParagraph()
+            if headingDepth == 0 { endNoteHolder() }
+
+        case "imggroup":
+            endNoteHolder()
+
+        case "prodnote":
+            endNote()
 
         case "p", "poem":
             endParagraph()
@@ -563,6 +648,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         ensureBlankLine()
         if headingDepth == 0 {
             markdown += String(repeating: "#", count: level) + " "
+            if includesPages { noteHolders.append(NoteHolder(level: markdownSetAside.count)) }
         }
         if includesPages { headingDepth += 1 }
     }
@@ -636,6 +722,78 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     private func noteWordsInCell() {
         if !openCells.isEmpty {
             openCells[openCells.count - 1].holdsWords = true
+        }
+    }
+
+    // MARK: - Producer's Notes (B207)
+
+    /// Begin a producer's note about the pictures that `imgref` names. It is
+    /// written on its own, as paragraphs, wherever it stands.
+    private func beginNote(about imgref: String) {
+        openNotes.append(OpenNote(
+            pictures: imgref.split(whereSeparator: \.isWhitespace)[...], headingDepth: headingDepth, tableDepth: tableDepth))
+        (headingDepth, tableDepth) = (0, 0)
+        setMarkdownAside()
+    }
+
+    /// End the innermost producer's note: it is read here, or after the group
+    /// of pictures or the heading that holds it.
+    private func endNote() {
+        guard let note = openNotes.popLast() else { return }
+        (headingDepth, tableDepth) = (note.headingDepth, note.tableDepth)
+        hold(takeUpMarkdown().trimmingCharacters(in: HTMLToMarkdownConverter.writtenWhitespace), about: note.pictures)
+    }
+
+    /// Give a note to the group or the heading it stands in, or write it.
+    private func hold(_ note: String, about pictures: ArraySlice<Substring>) {
+        if let index = indexOfNoteHolder {
+            noteHolders[index].hold(note, about: pictures)
+        } else {
+            writeNote(note)
+        }
+    }
+
+    /// The group of pictures or the heading whose own Markdown is being
+    /// written, not that of a cell, a list item, or a note inside it.
+    private var indexOfNoteHolder: Int? {
+        noteHolders.indices.last.flatMap { noteHolders[$0].level == markdownSetAside.count ? $0 : nil }
+    }
+
+    /// Write a producer's note as paragraphs of its own.
+    private func writeNote(_ note: String) {
+        guard !note.isEmpty else { return }
+        ensureBlankLine()
+        noteStartOfItem()
+        markdown += note
+        ensureBlankLine()
+        // A cell with a note stands apart from its row's other words (B26).
+        if !openCells.isEmpty { openCells[openCells.count - 1].standsApart = true }
+    }
+
+    /// Write, before a picture of a group, the notes on those before it. In a
+    /// heading they wait for its end.
+    private func beginPictureInGroup(id: String?, alt: String) {
+        guard let index = indexOfNoteHolder else { return }
+        while headingDepth == 0, let note = noteHolders[index].nextNote(isAtEnd: false) {
+            if !noteHolders[index].repeatsDescription(note) { writeNote(note) }
+        }
+        noteHolders[index].add(pictureNamed: id, describedBy: alt)
+    }
+
+    /// End a group of pictures or a heading: the notes that waited follow.
+    private func endNoteHolder() {
+        guard var holder = noteHolders.popLast() else { return }
+        while let note = holder.nextNote(isAtEnd: true) {
+            if !holder.repeatsDescription(note) { hold(note, about: []) }
+        }
+    }
+
+    /// The words of `markdown` without the marks around them, in small letters:
+    /// what two texts have in common that say the same word for word.
+    fileprivate static func comparableWords(_ markdown: String) -> [String] {
+        markdown.split(whereSeparator: \.isWhitespace).compactMap { word in
+            let bare = word.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+            return bare.isEmpty ? nil : bare.lowercased()
         }
     }
 
@@ -772,9 +930,10 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     private func separateAtEdge(of name: String) {
         guard includesPages else { return }
         switch name {
-        case "lic", "linenum":
-            // A list item's columns, as in a table of contents, and the
-            // number of a poem's line.
+        case "lic", "linenum", "prodnote":
+            // A list item's columns, as in a table of contents, the number of
+            // a poem's line, and the words around a note, which may be
+            // read after them.
             separateWords()
         case "title", "author":
             // Those that a citation names are words of its sentence.

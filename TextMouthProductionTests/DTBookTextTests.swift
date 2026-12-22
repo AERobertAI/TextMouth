@@ -230,6 +230,85 @@ final class DTBookTextTests: XCTestCase {
         XCTAssertEqual(try reading(body), "Ahead\n\n- Low\n\nwater\n\nAstern")
     }
 
+    // MARK: - Producer's Notes (B207)
+
+    /// What the producer of the talking book adds is read where it stands, as
+    /// paragraphs of its own: between two paragraphs, in the middle of one, in
+    /// an item, in a table's cell, and after a heading, which is one line.
+    func testAProducersNoteIsReadWhereItStands() throws {
+        for (body, expected) in [
+            ("<p>Ahead</p>\n  <prodnote render=\"required\">\n    <p>The print book has a map here.</p>\n  </prodnote>\n  <p>Astern</p>",
+             "Ahead\n\nThe print book has a map here.\n\nAstern"),
+            ("<p>Low <prodnote render=\"optional\">In print, a <em>wave</em>.</prodnote> water</p>", "Low\n\nIn print, a wave.\n\nwater"),
+            ("<list type=\"ol\"><li>Charts<prodnote render=\"optional\">Two maps.</prodnote></li><li>Tides</li></list>",
+             "1. Charts\n\nTwo maps.\n\n2. Tides"),
+            ("<list type=\"ol\"><prodnote render=\"optional\">Set in red.</prodnote><li><prodnote render=\"optional\">Struck out.</prodnote>1. Ebb</li></list>",
+             "Set in red.\n\nStruck out.\n\n1. Ebb"),
+            ("<table><tr><td>Fulmar</td><td>Noon<prodnote render=\"optional\">Struck out.</prodnote></td><td>Berth 2</td></tr></table>",
+             "Fulmar\n\nNoon\n\nStruck out.\n\nBerth 2"),
+            ("<table><tr><td>Noon<prodnote render=\"optional\"><imggroup><img src=\"a.png\" alt=\"A pier\"/><caption>Low tide</caption></imggroup></prodnote></td></tr></table>",
+             "Noon\n\nA pier\n\nLow tide"),
+            ("<p>Ahead</p><prodnote render=\"optional\"> </prodnote><p>Astern</p>", "Ahead\n\nAstern"),
+        ] {
+            XCTAssertEqual(try TableExtraction.$current.withValue(TableExtraction()) { try reading(body) }, expected)
+        }
+
+        let headed = try chapter("<h2>Moorings<prodnote render=\"optional\"><hd>Note</hd><p>Set in red.</p></prodnote> of the sound</h2><p>Astern</p>")
+        XCTAssertEqual(headed.text, "Moorings of the sound\n\nNote\n\nSet in red.\n\nAstern")
+        XCTAssertEqual(headed.headings.map(\.text), ["Moorings of the sound", "Note"])
+    }
+
+    /// In a group, a note follows the picture it is about and that picture's
+    /// caption, in whatever order the file has the three, and each is read
+    /// once.
+    func testANoteInAGroupFollowsItsPictureAndCaption() throws {
+        let pier = "<img id=\"a\" src=\"a.png\" alt=\"A pier\"/>", buoy = "<img id=\"b\" src=\"b.png\" alt=\"A buoy\"/>"
+        let caption = "<caption>Figure 1</caption>", low = note("It is low water."), high = note("It is red.")
+        for (parts, expected) in [
+            ([pier, caption, low], ["A pier", "Figure 1", "It is low water."]),
+            ([pier, low, caption], ["A pier", "Figure 1", "It is low water."]),
+            ([low, pier, caption], ["A pier", "Figure 1", "It is low water."]),
+            ([low, caption, pier], ["Figure 1", "A pier", "It is low water."]),
+            ([pier, "<caption>Figure \(low)1</caption>"], ["A pier", "Figure 1", "It is low water."]),
+            ([low], ["It is low water."]),
+            // Each of two pictures has its own.
+            ([pier, low, buoy, high, caption], ["A pier", "It is low water.", "A buoy", "Figure 1", "It is red."]),
+            ([note("It is low water.", about: "a"), pier, note("It is red.", about: "b"), buoy], ["A pier", "It is low water.", "A buoy", "It is red."]),
+            ([note("Both are red.", about: "a b"), pier, buoy, caption], ["A pier A buoy", "Figure 1", "Both are red."]),
+            ([pier, note("No such picture.", about: "c"), buoy], ["A pier A buoy", "No such picture."]),
+        ] {
+            let group = "<p>Ahead</p>\n  <imggroup>\n    \(parts.joined(separator: "\n    "))\n  </imggroup>\n  <p>Astern</p>"
+
+            XCTAssertEqual(try reading(group), (["Ahead"] + expected + ["Astern"]).joined(separator: "\n\n"), group)
+        }
+    }
+
+    /// A note that says word for word what its picture's description says is
+    /// not read a second time; any other is.
+    func testANoteThatRepeatsTheDescriptionIsReadOnce() throws {
+        for (alt, note, expected) in [
+            ("A pier, at  dawn", "<p>A pier, at <em>dawn</em>.</p>", "A pier, at dawn"),
+            ("A pier", "A pier at dawn", "A pier\n\nA pier at dawn"),
+            ("Depth 1.5 m", "Depth 15 m", "Depth 1.5 m\n\nDepth 15 m"),
+            ("", "A pier", "A pier"),
+            ("?", "!", "?\n\n!"),
+        ] {
+            let group = "<imggroup><img src=\"a.png\" alt=\"\(alt)\"/><prodnote render=\"optional\">\(note)</prodnote></imggroup>"
+
+            XCTAssertEqual(try reading(group), expected)
+        }
+    }
+
+    /// A page that begins in a note is found at the note's words, wherever the
+    /// note is read, and its number is not read.
+    func testAPageInANoteBeginsAtItsWords() throws {
+        let chapter = try chapter("<imggroup>\(note("<pagenum>4</pagenum>It is low water."))<img src=\"a.png\" alt=\"A pier\"/></imggroup>")
+
+        XCTAssertEqual(chapter.text, "A pier\n\nIt is low water.")
+        XCTAssertEqual(chapter.pages.map(\.label), ["4"])
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [8])
+    }
+
     // MARK: - Pages
 
     /// A page number is never read, wherever it stands, and the words beside
@@ -261,7 +340,7 @@ final class DTBookTextTests: XCTestCase {
                 1. Moorings</h1>
               <p>The <em>Kittiwake </em>sails<br/>at <strong>noon</strong>.</p>
               <list type="ol" start="7" enum="a"><li>Cast <a href="#off">off</a></li><li value="9"><list><li>Haul<pagenum>4</pagenum></li></list></li></list>
-              <blockquote>Low <a id="w">water</a></blockquote><poem><line>Ebb</line><line>Flood</line></poem>
+              <blockquote>Low <a id="w">water</a></blockquote><prodnote render="required"><p>Not read.</p></prodnote><poem><line>Ebb</line><line>Flood</line></poem>
               <table><caption>Boats</caption><tr><td>1. Fulmar</td><td>*</td></tr></table><hr/><hd>Tip</hd><div>One</div><div>Two</div>
             """
 
@@ -299,6 +378,11 @@ final class DTBookTextTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A producer's note of `words`, about the pictures that `imgref` names.
+    private func note(_ words: String, about imgref: String = "") -> String {
+        "<prodnote render=\"optional\"\(imgref.isEmpty ? "" : " imgref=\"\(imgref)\"")>\(words)</prodnote>"
+    }
 
     /// The Markdown of a DAISY 3 book whose one section holds `body`.
     private func markdown(_ body: String, includesPages: Bool = true) throws -> String {

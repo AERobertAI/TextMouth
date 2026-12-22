@@ -123,8 +123,9 @@ test("DTBook hr converts to markdown rule") {
     try assertTrue(markdown.contains("---"), "Should contain horizontal rule")
 }
 
-// DTBook producer notes are skipped
-test("DTBook prodnote content is skipped") {
+// What the producer of a talking book adds, such as the description of a
+// picture, is read where it stands (B207)
+test("DTBook prodnote is a paragraph where it stands") {
     let dtbook = """
     <?xml version="1.0" encoding="UTF-8"?>
     <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3">
@@ -132,14 +133,15 @@ test("DTBook prodnote content is skipped") {
     <book><bodymatter><level1>
     <h1>Content</h1>
     <p>Visible text.</p>
-    <prodnote>This is a producer note that should be hidden.</prodnote>
+    <prodnote>The print book has a map here.</prodnote>
     <p>More visible text.</p>
     </level1></bodymatter></book></dtbook>
     """
     let markdown = try convertDTBookSnippet(dtbook)
-    try assertTrue(markdown.contains("Visible text"), "Should have visible text")
-    try assertTrue(!markdown.contains("producer note"), "Should skip prodnote content")
-    try assertTrue(markdown.contains("More visible"), "Should have text after prodnote")
+    try assertTrue(
+        markdown.contains("Visible text\\.\n\nThe print book has a map here\\.\n\nMore visible text\\."),
+        "Should have the note between the paragraphs around it"
+    )
 }
 
 // DTBook multiple heading levels
