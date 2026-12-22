@@ -16,8 +16,9 @@ import Foundation
 /// so the cached bar says what an uncached one says, to the last bit.
 ///
 /// What is kept is good for the same array of books and the same speeds (the
-/// speech rate, and the speed an audiobook without one of its own plays at,
-/// FU33). The array is told by its storage, which the tally holds on to so
+/// speech rate, the speed an audiobook without one of its own plays at,
+/// FU33, and those that feeds, folders, and the Reading List have, FR23).
+/// The array is told by its storage, which the tally holds on to so
 /// that it is never another array's: a library change makes a list anew,
 /// with new storage, and the next addition is made afresh.
 @MainActor
@@ -33,15 +34,34 @@ final class TimeRemainingTally {
         var unknown = 0
     }
 
+    /// The speeds a sum is figured at, for the books with none of their own.
+    private struct Speeds: Equatable {
+        /// The global speed of a book read aloud, in words a minute.
+        let wpm: Double
+        /// The global speed of an audiobook, a multiple (FU33).
+        let defaultAudioSpeed: Double
+        /// The places whose own speeds count before those (FR23).
+        let places: PlaybackPlaces
+        /// Whether the books are listed in the Reading List.
+        let fromReadingList: Bool
+
+        /// The time left in `book` from its place in `positions`, or from
+        /// the one it is listed with; nil when that is not known.
+        @MainActor
+        func remaining(in book: Book, from positions: LiveReadingPositions) -> TimeInterval? {
+            let speeds = places.speeds(
+                around: book, fromReadingList: fromReadingList, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed
+            )
+            return positions.estimatedTimeRemaining(of: book, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio)
+        }
+    }
+
     /// The books the kept figures were made from, held so that their storage
     /// stays theirs.
     private var books: [Book] = []
-    /// The speed (words a minute) the kept figures were made at; nil before
-    /// the first addition.
-    private var wpm: Double?
-    /// The speed an audiobook with none of its own was figured at (FU33);
-    /// nil before the first addition.
-    private var defaultAudioSpeed: Double?
+    /// The speeds the kept figures were made at; nil before the first
+    /// addition.
+    private var speeds: Speeds?
     /// What each of `books` contributes at its listed position, in order:
     /// its time left, or nil when that is not known.
     private var listedRemaining: [TimeInterval?] = []
@@ -56,17 +76,23 @@ final class TimeRemainingTally {
     private(set) var estimateCount = 0
 
     /// The sum of `books` at `wpm`, and at `defaultAudioSpeed` for an
-    /// audiobook with no speed of its own, each book at its reader's live
+    /// audiobook, each book at its own speed or that of the nearest of
+    /// `places` around it before those (FR23; the Reading List's when the
+    /// books are listed there, `fromReadingList`), and at its reader's live
     /// position while that is newer than the one it is listed with.
-    func sum(of books: [Book], wpm: Double, defaultAudioSpeed: Double, livePositions: LiveReadingPositions) -> Sum {
-        keepFigures(of: books, at: wpm, defaultAudioSpeed: defaultAudioSpeed)
+    func sum(
+        of books: [Book], wpm: Double, defaultAudioSpeed: Double, livePositions: LiveReadingPositions,
+        places: PlaybackPlaces = .none, fromReadingList: Bool = false
+    ) -> Sum {
+        let speeds = Speeds(wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, places: places, fromReadingList: fromReadingList)
+        keepFigures(of: books, at: speeds)
         // The few books a reader has open are estimated anew, each from its
         // live position; every other book contributes what it did.
         var liveRemaining: [Int: TimeInterval?] = [:]
         for bookID in livePositions.liveBookIDs {
             guard let indexes = indexesByID[bookID], let first = indexes.first else { continue }
             estimateCount += 1
-            let remaining = livePositions.applied(to: books[first]).estimatedTimeRemaining(wpm: wpm, defaultAudioSpeed: defaultAudioSpeed)
+            let remaining = speeds.remaining(in: books[first], from: livePositions)
             for index in indexes {
                 liveRemaining[index] = remaining
             }
@@ -79,14 +105,13 @@ final class TimeRemainingTally {
         return total
     }
 
-    /// Makes the figures of `books` at `wpm` and `defaultAudioSpeed` when the
-    /// ones kept are not of this array of books at these speeds.
-    private func keepFigures(of books: [Book], at wpm: Double, defaultAudioSpeed: Double) {
-        guard !isKept(books, at: wpm, defaultAudioSpeed: defaultAudioSpeed) else { return }
+    /// Makes the figures of `books` at `speeds` when the ones kept are not of
+    /// this array of books at these speeds.
+    private func keepFigures(of books: [Book], at speeds: Speeds) {
+        guard !isKept(books, at: speeds) else { return }
         self.books = books
-        self.wpm = wpm
-        self.defaultAudioSpeed = defaultAudioSpeed
-        listedRemaining = books.map { $0.estimatedTimeRemaining(wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) }
+        self.speeds = speeds
+        listedRemaining = books.map { speeds.remaining(in: $0, from: .inert) }
         estimateCount += books.count
         indexesByID = [:]
         for (index, book) in books.enumerated() {
@@ -95,10 +120,9 @@ final class TimeRemainingTally {
     }
 
     /// Whether the kept figures are of `books`, the very array and no other
-    /// with equal books, at `wpm` and `defaultAudioSpeed`.
-    private func isKept(_ books: [Book], at wpm: Double, defaultAudioSpeed: Double) -> Bool {
-        guard self.wpm == wpm, self.defaultAudioSpeed == defaultAudioSpeed,
-              self.books.count == books.count else { return false }
+    /// with equal books, at `speeds`.
+    private func isKept(_ books: [Book], at speeds: Speeds) -> Bool {
+        guard self.speeds == speeds, self.books.count == books.count else { return false }
         // Two arrays with one storage hold the same books: one of them is
         // kept here, so a change by whoever owns the other has copied it.
         return self.books.withUnsafeBufferPointer { kept in
@@ -106,13 +130,17 @@ final class TimeRemainingTally {
         }
     }
 
-    /// The sum of `books` at `wpm` and `defaultAudioSpeed` added up from
-    /// nothing, with no figures kept: for a list that is added up once, as a
-    /// folder's facts or the spoken summary of the phone's list are.
-    static func sum(of books: [Book], wpm: Double, defaultAudioSpeed: Double, livePositions: LiveReadingPositions) -> Sum {
+    /// The same sum of `books` added up from nothing, with no figures kept:
+    /// for a list that is added up once, as a folder's facts or the spoken
+    /// summary of the phone's list are.
+    static func sum(
+        of books: [Book], wpm: Double, defaultAudioSpeed: Double, livePositions: LiveReadingPositions,
+        places: PlaybackPlaces = .none, fromReadingList: Bool = false
+    ) -> Sum {
+        let speeds = Speeds(wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, places: places, fromReadingList: fromReadingList)
         var total = Sum()
         for book in books {
-            total.add(livePositions.estimatedTimeRemaining(of: book, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed))
+            total.add(speeds.remaining(in: book, from: livePositions))
         }
         return total
     }

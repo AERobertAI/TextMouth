@@ -102,6 +102,8 @@ extension ConfigService.AppConfig {
         // and instructions of the user's own for the language model.
         config.pictureReading = PictureReading.authorOnly.rawValue
         config.pictureDescriptionInstructions = "Say it plainly."
+        // Spreadsheets' column names said, unlike the default (FR58).
+        config.namesSpreadsheetColumns = true
         config.brailleTable = "en-us-g1.ctb"
         // The braille file characters (braillecodes), unlike the default,
         // North American Braille ASCII.

@@ -747,7 +747,7 @@ struct SyncCenterEnvironment {
             return
         }
         guard await renewBookmarkIfStale() else {
-            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
+            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone)) }
             return refuseRun()
         }
         // Another request may have started while the bookmark was looked at.
@@ -760,7 +760,7 @@ struct SyncCenterEnvironment {
         guard self.engine === engine else { return }
         guard let access, let storeID, let host else { return refuseRun() }
         guard host.maySyncNow else {
-            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
+            if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone)) }
             return refuseRun()
         }
         isRunning = true
@@ -814,11 +814,11 @@ struct SyncCenterEnvironment {
             let pending = await engine.pendingChanges()
             guard self.engine === engine else { return }
             status.pendingChanges = pending
-            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
         } catch {
             guard self.engine === engine else { return }
             status.problem = .folderMissing
-            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
         }
         if reason == .syncNow {
             let held = status.heldRemovals > 0 || status.heldFeedRemovals > 0
@@ -854,7 +854,7 @@ struct SyncCenterEnvironment {
             // began). What was read waits for the next sync, which finds nothing new in the folder and must apply it anyway.
             applyAgain = true
             guard host.maySyncNow else {
-                return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+                return SyncStatusLine.text(for: status, isPhone: environment.isPhone)
             }
             let recorder = self.recorder
             recorder?.isApplying = true
@@ -877,7 +877,7 @@ struct SyncCenterEnvironment {
             let writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
             try requireCurrent(engine)
             guard !wasReadAgain, host.maySyncNow else {
-                return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+                return SyncStatusLine.text(for: status, isPhone: environment.isPhone)
             }
             deviceNames.merge(result.read.names) { _, new in new }
             writers = writerIDs.compactMapValues { deviceNames[$0] }
@@ -918,17 +918,12 @@ struct SyncCenterEnvironment {
         // A feed check is not time granted for a book backup.
         if reason != .feedRefresh { startBackup() }
 
-        let line = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+        let line = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
         guard status.problem == nil, status.pendingChanges == 0 else { return line }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
         // The device the changes came from is the one that wrote them, never an old identity of this one.
         let device = result.read.names.sorted { $0.key < $1.key }.first?.value ?? ""
         return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
-    }
-
-    /// A time of day, as the status line shows it.
-    static func timeOfDay(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
     }
 
     // MARK: The backup
@@ -983,6 +978,11 @@ struct SyncCenterEnvironment {
                     let next = queue.removeFirst()
                     // A book over what is left of the local budget waits, unless nothing is held: then it goes alone.
                     if held > 0, held + next.bytes > budget { break }
+                    // Replaced or moved since the scan: the next run looks at the book where it is then.
+                    guard await self.stillBackingUp(next.bookID, in: next.package, with: engine) else {
+                        await self.noteBackupDone(next.bookID)
+                        continue
+                    }
                     do {
                         // Another device's version of a changed book arrived since the scan: it is taken first,
                         // by the next apply, and the two go up together.
@@ -1007,6 +1007,10 @@ struct SyncCenterEnvironment {
                     } catch let problem as SyncProblem where problem == .outOfSpace {
                         // The drive refused for room: the status says so (the local budget is checked above, not thrown).
                         throw problem
+                    } catch is StoreBackup.FilesAreAway {
+                        // A file of the book was deleted since the scan: the next run looks at the book as it is then (B38).
+                        DiagnosticLog.event(.storage, "SYNC_BACKUP: a book whose files went as it was copied waits for the next sync") // l10n: no (debug log text)
+                        await self.noteBackupDone(next.bookID)
                     } catch {
                         // Any other error refuses the book for this launch, so a run never stops at it again; it is logged.
                         DiagnosticLog.event(.storage, "SYNC_BACKUP: a book could not be backed up and is passed by for this launch (\(type(of: error)))") // l10n: no (debug log text)
@@ -1064,6 +1068,12 @@ struct SyncCenterEnvironment {
         /// The manifest the registers name for the book, and the one this device holds; nil for none.
         var recorded: String?
         var held: String?
+
+        /// What this device knows of a book that has no register yet.
+        func content(_ manifest: String) -> SyncContent {
+            SyncContent(manifest: manifest, format: format, dateAdded: dateAdded, md5Hash: md5Hash,
+                        totalWordCount: totalWordCount, audioDuration: audioDuration)
+        }
     }
 
     /// What the backup's scan found: the books to back up, and the books whose package holds another version
@@ -1099,9 +1109,9 @@ struct SyncCenterEnvironment {
                 recorded: recorded, held: held[book.id]?.manifest
             )
         }
-        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [UUID]) in
+        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [SyncContentUpdate]) in
             var found: [(BackupRow, Int64, Bool)] = []
-            var otherVersions: [UUID] = []
+            var otherVersions: [SyncContentUpdate] = []
             for row in rows {
                 guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path) else { continue }
                 // Whether a first copy's package names this store's version of the book already.
@@ -1111,14 +1121,24 @@ struct SyncCenterEnvironment {
                     case .unchanged:
                         continue
                     case .holdsAnotherVersion:
-                        otherVersions.append(row.bookID)
+                        if let content = contents[row.bookID] {
+                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: content))
+                        }
                         continue
                     case .changed:
                         break
                     }
                 } else {
                     guard !StoreFetch.isMissingFiles(row.package) else { continue }
-                    tracked = StoreFetch.pointer(in: row.package).map { $0.storeID == storeID && $0.bookID == row.bookID } ?? false
+                    if let pointer = StoreFetch.pointer(in: row.package), pointer.storeID == storeID, pointer.bookID == row.bookID {
+                        // Even before this device has the register, its
+                        // older pointer can name a revision it missed.
+                        if pointer.needsSourceCheck(in: row.package, source: row.source) {
+                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: row.content(pointer.manifest)))
+                            continue
+                        }
+                        tracked = true
+                    }
                 }
                 found.append((row, StoreBackup.bytes(of: row.package, source: row.source), tracked))
             }
@@ -1133,14 +1153,10 @@ struct SyncCenterEnvironment {
         let candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(bookID: row.bookID, package: row.package, source: row.source, bytes: bytes, recorded: row.recorded, tracked: tracked) { manifest in
-                SyncContent(
-                    manifest: manifest, format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
-                    totalWordCount: row.totalWordCount, audioDuration: row.audioDuration
-                )
+                row.content(manifest)
             }
         }
-        let otherVersions = looked.otherVersions.compactMap { id in contents[id].map { SyncContentUpdate(bookID: id, content: $0) } }
-        return BackupScan(candidates: candidates, otherVersions: otherVersions)
+        return BackupScan(candidates: candidates, otherVersions: looked.otherVersions)
     }
 
     /// Once the drive reports a book's blobs uploaded (or reports nothing), stamps its content, notes the
@@ -1159,7 +1175,7 @@ struct SyncCenterEnvironment {
         }
         // A removal can precede the recorder. Check the current row too, then
         // let the engine check for a removal or competing version in one step.
-        guard await stillBackingUp(id, with: engine),
+        guard await stillBackingUp(id, in: waiting.package, with: engine),
               (try? await engine.recordContent(
                   waiting.content, for: id, replacing: waiting.replaces, scanned: waiting.scanned, joining: waiting.joining
               )) == true else {
@@ -1172,9 +1188,12 @@ struct SyncCenterEnvironment {
         await self.bookBackedUp(id, isFirstCopy: waiting.replaces == nil)
     }
 
-    /// Only the library which started this scan can finish it.
-    private func stillBackingUp(_ id: UUID, with candidate: SyncEngine) -> Bool {
-        engine === candidate && host?.bookByID(id) != nil
+    /// Only the library which started this scan can finish it, and only while the book is still in `package`. Replace
+    /// Existing puts a new package in its place: a copy of the old files, recorded after that, would come back as the
+    /// book.
+    private func stillBackingUp(_ id: UUID, in package: URL, with candidate: SyncEngine) -> Bool {
+        guard engine === candidate, let host, let book = host.bookByID(id) else { return false }
+        return host.syncPackage(of: book).url == package
     }
 
     /// Stops awaiting the upload of the book `id`, whose copy is not recorded after all.
@@ -1248,6 +1267,7 @@ struct SyncCenterEnvironment {
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
                     return try await fetch.update(
                         package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
+                        source: book.bookFileURL.lastPathComponent,
                         mayFetch: { bytes in mayDownload && bytes <= room },
                         // Asked again once the files are here: the book may have been opened meanwhile.
                         mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }

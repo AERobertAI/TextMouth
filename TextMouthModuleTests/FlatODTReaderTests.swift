@@ -1,0 +1,227 @@
+import XCTest
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Flat OpenDocument text (`.fodt`, FMT59) as the package's reader reads it:
+/// one XML file that holds what a package keeps in its parts. What the reader
+/// makes of the markup itself is tested on packages (`ODTReaderTests`); these
+/// tests pin what is a flat document's own: that it reads as its package
+/// does, where its names and styles come from, what of its head is never
+/// read, that the bytes and not the name tell the two forms apart, and what
+/// is refused.
+final class FlatODTReaderTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    /// The flat document whose root holds `parts`, in order.
+    private func flat(_ parts: String..., declaration: String = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n") -> String {
+        """
+        \(declaration)<office:document \(Self.odfNamespaces) office:mimetype="application/vnd.oasis.opendocument.text">\
+        \(parts.joined())</office:document>
+        """
+    }
+
+    /// The body of a text document that holds `text`.
+    private func body(_ text: String) -> String {
+        "<office:body><office:text>\(text)</office:text></office:body>"
+    }
+
+    /// A file named `name` that holds `data`, in a folder of its own.
+    private func file(_ data: Data, named name: String = "Harbour.fodt") throws -> URL {
+        let url = try makeSandboxDirectory("FlatODT").appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+
+    /// The HTML the reader makes of the flat document `text`.
+    private func html(_ text: String) throws -> String {
+        try ODTDocumentReader.html(of: file(Data(text.utf8)), includesPages: false)
+    }
+
+    /// Asserts that the reader refuses `data` with the sentence for a file it
+    /// cannot read, in seconds, whatever the data claims.
+    private func assertUnreadable(_ data: Data, _ label: String, file path: StaticString = #filePath, line: UInt = #line) throws {
+        let url = try file(data)
+        // On another thread, so that a read that hangs fails the test.
+        let outcome = finishing(within: 5, label, file: path, line: line) { try ODTDocumentReader.html(of: url, includesPages: true) }
+        guard case .failure(let error)? = outcome else {
+            return XCTFail("\(label) was read: \(String(describing: outcome))", file: path, line: line)
+        }
+        XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.odt), "\(label): \(error)", file: path, line: line)
+    }
+
+    // MARK: - What Is Read
+
+    /// The flat sample is the package sample in one file, with what is never
+    /// read around it, so both make the same HTML, names and pages included.
+    func testAFlatDocumentReadsAsItsPackageDoes() throws {
+        for includesPages in [false, true] {
+            let package = try ODTDocumentReader.html(of: copyOfFormatSample("odt/handwritten.odt"), includesPages: includesPages)
+            let flat = try ODTDocumentReader.html(of: copyOfFormatSample("fodt/harbour.fodt"), includesPages: includesPages)
+            XCTAssertEqual(flat, package, "pages: \(includesPages)")
+            XCTAssertTrue(flat.contains("<h1>Harbour Notes</h1>"), flat)
+        }
+    }
+
+    /// A paragraph finds its style among the automatic styles of the file,
+    /// and that style's parent among the named ones, which a package keeps in
+    /// another part. The master pages between them end neither.
+    func testNamedAndAutomaticStylesBothApply() throws {
+        let document = flat(
+            """
+            <office:styles><style:style style:name="Heading_20_2" style:family="paragraph" style:default-outline-level="2"/>\
+            <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:styles>
+            """,
+            "<office:master-styles><style:master-page style:name=\"Standard\"><style:header><text:p>Running head</text:p>"
+                + "</style:header></style:master-page></office:master-styles>",
+            "<office:automatic-styles><style:style style:name=\"P1\" style:family=\"paragraph\" "
+                + "style:parent-style-name=\"Heading_20_2\"/></office:automatic-styles>",
+            body("<text:p text:style-name=\"P1\">Low Water</text:p><text:p>Bring <text:span text:style-name=\"Strong\">boots</text:span>.</text:p>")
+        )
+        XCTAssertEqual(odfBodyLines(try html(document)), ["<h2>Low Water</h2>", "<p>Bring <strong>boots</strong>.</p>"])
+    }
+
+    /// The title and author are the metadata's, or else the name of who made
+    /// the document first; never the name of someone who left a comment, in a
+    /// page's header or in the text.
+    func testTheNamesAreTheDocumentsOwn() throws {
+        let comment = "<office:annotation><dc:creator>A Commenter</dc:creator><text:p>Shorten this</text:p></office:annotation>"
+        let header = """
+            <office:master-styles><style:master-page style:name="Standard"><style:header><text:p>\(comment)Draft</text:p></style:header>\
+            </style:master-page></office:master-styles>
+            """
+        let text = body("<text:p>\(comment)Words</text:p>")
+
+        let named = try html(flat(
+            "<office:meta><meta:initial-creator>First Hand</meta:initial-creator><dc:title>Ropes &amp; Knots</dc:title>"
+                + "<dc:creator>Odile Banerjee</dc:creator></office:meta>",
+            header, text
+        ))
+        XCTAssertTrue(named.contains("<title>Ropes &amp; Knots</title>"), named)
+        XCTAssertTrue(named.contains("<meta name=\"author\" content=\"Odile Banerjee\">"), named)
+        XCTAssertEqual(odfBodyLines(named), ["<p>Words</p>"])
+
+        let first = try html(flat("<office:meta><meta:initial-creator>First Hand</meta:initial-creator></office:meta>", header, text))
+        XCTAssertTrue(first.contains("content=\"First Hand\""), first)
+        let unnamed = try html(flat(header, text))
+        XCTAssertFalse(unnamed.contains("<title>") || unnamed.contains("name=\"author\""), unnamed)
+    }
+
+    /// A picture's bytes stand in the text, as base64 a line at a time: they
+    /// are never read, and the picture is read as its description.
+    func testAnEmbeddedPictureIsItsDescription() throws {
+        let bytes = "<draw:image><office:binary-data>iVBORw0KGgo\nAAAANSUhEUg==</office:binary-data><text:p/></draw:image>"
+        let document = flat(body(
+            "<text:p>Before <draw:frame>\(bytes)<svg:desc>A crane over the quay</svg:desc></draw:frame>after</text:p>"
+                + "<text:p><draw:frame>\(bytes)</draw:frame></text:p><text:p>End</text:p>"
+        ))
+        XCTAssertEqual(odfBodyLines(try html(document)), ["<p>Before after</p>", "<p>A crane over the quay</p>", "<p>End</p>"])
+    }
+
+    // MARK: - Which Form a File Is
+
+    /// The first bytes tell a flat document from a package, so either is read
+    /// under the other's name, and in UTF-16 or behind a byte-order mark.
+    func testTheBytesDecideAndNotTheName() throws {
+        let document = flat(body("<text:p>Words of the café</text:p>"))
+        let lines = ["<p>Words of the café</p>"]
+        XCTAssertEqual(odfBodyLines(try ODTDocumentReader.html(of: file(Data(document.utf8), named: "Flat.odt"), includesPages: false)), lines)
+
+        let package = try makeODT(body: "<text:p>Words of the café</text:p>")
+        let renamed = try file(Data(contentsOf: package), named: "Package.fodt")
+        XCTAssertEqual(odfBodyLines(try ODTDocumentReader.html(of: renamed, includesPages: false)), lines)
+
+        let bare = flat(body("<text:p>Words of the café</text:p>"), declaration: "\n ")
+        let sixteen = flat(body("<text:p>Words of the café</text:p>"), declaration: "<?xml version=\"1.0\" encoding=\"UTF-16\"?>")
+        for (label, data) in [
+            ("a byte-order mark", Data([0xEF, 0xBB, 0xBF]) + Data(document.utf8)),
+            ("no declaration", Data(bare.utf8)),
+            ("UTF-16, little-endian", Data([0xFF, 0xFE]) + (try XCTUnwrap(sixteen.data(using: .utf16LittleEndian)))),
+            ("UTF-16, big-endian", Data([0xFE, 0xFF]) + (try XCTUnwrap(sixteen.data(using: .utf16BigEndian)))),
+        ] {
+            XCTAssertEqual(odfBodyLines(try ODTDocumentReader.html(of: file(data), includesPages: false)), lines, label)
+        }
+    }
+
+    // MARK: - What Is Refused
+
+    /// A file under the name that holds no text document is refused as one
+    /// that cannot be read, and an empty one as having no text.
+    func testAnotherKindOfFileIsRefused() throws {
+        let words = "<text:p>Words</text:p>"
+        for (label, text) in [
+            ("a flat spreadsheet", flat("<office:body><office:spreadsheet><table:table/></office:spreadsheet></office:body>")),
+            ("a flat presentation", flat("<office:body><office:presentation><draw:page>\(words)</draw:page></office:presentation></office:body>")),
+            ("a document with no body", flat("<office:meta><dc:title>Alone</dc:title></office:meta>")),
+            ("other XML", "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>News</title></channel></rss>"),
+            ("plain text", "Just some words, no markup."),
+            ("a tag's beginning", "<"),
+            ("white space", " \n\t "),
+        ] {
+            try assertUnreadable(Data(text.utf8), label)
+        }
+        XCTAssertThrowsError(try ODTDocumentReader.html(of: file(Data()), includesPages: true)) { error in
+            guard case .noTextToRead? = error as? FileImportError else { return XCTFail("\(error)") }
+        }
+    }
+
+    /// A document cut off anywhere, or with something after its end, is
+    /// refused: half a book is never read as if it were whole.
+    func testADocumentCutOffAnywhereIsRefused() throws {
+        let whole = Data(try flatSampleText().utf8)
+        let end = try XCTUnwrap(whole.range(of: Data("</office:document>".utf8), options: .backwards)).upperBound
+        for length in stride(from: 1, to: end, by: 97) {
+            try assertUnreadable(whole.prefix(length), "cut at \(length)")
+        }
+        try assertUnreadable(whole + Data("<more/>".utf8), "markup after the end")
+    }
+
+    /// The text of the flat sample.
+    private func flatSampleText() throws -> String {
+        try String(contentsOf: formatSampleURL("fodt/harbour.fodt"), encoding: .utf8)
+    }
+
+    /// The limits of the package's XML hold: no document type declaration,
+    /// so no entities of the file's own, no undeclared entity, and no nesting
+    /// past the cap, in the text or in the head.
+    func testEntitiesAndDeepNestingAreRefused() throws {
+        let laughs = """
+            <?xml version="1.0"?><!DOCTYPE office:document [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;">\
+            <!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;">]>
+            """
+        try assertUnreadable(Data(flat(body("<text:p>&lol3;</text:p>"), declaration: laughs).utf8), "entity expansion")
+        try assertUnreadable(Data(flat(body("<text:p>&external;</text:p>")).utf8), "an undeclared entity")
+        for name in ["text:span", "office:meta"] {
+            let deep = String(repeating: "<\(name)>", count: 50_000) + "words" + String(repeating: "</\(name)>", count: 50_000)
+            try assertUnreadable(Data(flat(name == "text:span" ? body("<text:p>\(deep)</text:p>") : deep + body("<text:p>w</text:p>")).utf8), name)
+        }
+    }
+
+    /// A file past the byte limit is refused by its size, before it is
+    /// parsed.
+    func testADocumentPastTheLimitIsRefused() throws {
+        let url = try file(Data(flat(body("<text:p>" + String(repeating: "word ", count: 10_000) + "</text:p>")).utf8))
+        try DocumentByteLimit.$current.withValue(20_000) {
+            XCTAssertThrowsError(try ODTDocumentReader.html(of: url, includesPages: true)) {
+                XCTAssertEqual($0 as? DocumentTooLargeError, DocumentTooLargeError(limit: 20_000))
+            }
+        }
+    }
+
+    /// Bytes flipped in the sample give a document or a refusal the reader
+    /// names, every time, with a fixed seed.
+    func testFlippedBytesNeverTrap() throws {
+        let whole = Data(try flatSampleText().utf8)
+        var generator = SeededGenerator(state: 20_261_221)
+        for round in 0..<120 {
+            var damaged = whole
+            for _ in 0..<(1 + round % 8) {
+                damaged[Int.random(in: 0..<damaged.count, using: &generator)] = UInt8.random(in: 0...255, using: &generator)
+            }
+            let url = try file(damaged)
+            guard case .failure(let error)? = finishing(within: 5, "round \(round)", { try ODTDocumentReader.html(of: url, includesPages: true) })
+            else { continue }
+            XCTAssertTrue(error is TextutilConverter.Failure || error is FileImportError, "round \(round): \(error)")
+        }
+    }
+}

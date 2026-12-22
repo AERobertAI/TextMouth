@@ -133,6 +133,21 @@ final class NewFromTextModel: ObservableObject, Identifiable {
     /// that is not all blanks.
     var canAdd: Bool { TextImportPolicy.canAdd(text: text) }
 
+    /// Takes Cancel, on both platforms: returns whether the screen must ask
+    /// first (`discardTitle`), since the text area holds text that would make
+    /// a book, and runs `close` at once when it needn't. A title or an author
+    /// alone never asks (the user's rule, B144).
+    func requestCancel(close: () -> Void) -> Bool {
+        guard !canAdd else { return true }
+        close()
+        return false
+    }
+
+    /// What Cancel asks before typed text goes: the file editor's question.
+    /// Read here on both platforms, since the Mac's code names none of the
+    /// iPhone's types (`IOSBranchTests`).
+    static var discardTitle: String { PhoneFileEditorWording.discardTitle }
+
     /// The hint of Add to Library: the Mac's "Enter some text first." while
     /// the button is dimmed, and none once it is not, when its label says all.
     var addHint: String { canAdd ? "" : TextInputWording.addDisabledHint }
@@ -183,19 +198,24 @@ final class NewFromTextHub: ObservableObject {
 
     /// Asks for the screen, its book going in the folder at `folderPath` and,
     /// when `addsToReadingList`, onto the reading list (FU64), for
-    /// `showRequested()` to open once the Add to Library sheet has gone.
+    /// `showRequested(in:from:)` to open once the Add to Library sheet has gone.
     func request(folderPath: String, addsToReadingList: Bool) {
         requestedPlace = (folderPath, addsToReadingList)
     }
 
-    /// Opens the screen that was asked for, if one was.
-    func showRequested() {
+    /// Opens the screen that was asked for, if one was, in the window of
+    /// `origin`. The texts that Not Now left for later are offered first
+    /// (`TextDraftRecovery.offerAgain(before:from:in:otherwise:)`).
+    func showRequested(in library: LibraryViewModel, from origin: ImportOrigin? = nil) {
         guard let place = requestedPlace else { return }
         requestedPlace = nil
         // A turn later, so the sheet that has just closed has finished going.
         DispatchQueue.main.async { [self] in
             guard model == nil else { return }
-            model = PhoneNewFromTextModel(folderPath: place.folderPath, addsToReadingList: place.addsToReadingList)
+            let screen = PhoneNewFromTextModel(folderPath: place.folderPath, addsToReadingList: place.addsToReadingList)
+            library.textDrafts.offerAgain(before: screen, from: origin, in: library) { [self] in
+                if model == nil { model = screen }
+            }
         }
     }
 
@@ -239,34 +259,84 @@ final class NewFromTextHub: ObservableObject {
     }
 }
 
-/// One launch scan per library and one editor at a time for drafts that
-/// return. Each Mac window has its own hub. The phone has one for the app.
+/// One launch scan per library, the offer that New from Text makes again
+/// after Not Now (Q30), and one editor at a time for drafts that return.
+/// Each Mac window has its own hub. The phone has one for the app.
 @MainActor
 final class TextDraftRecovery {
     private var scanned = false
+    /// Where the launch looked for texts, for New from Text to look again.
+    private var store = TextDraftStore.shared
+    /// The texts that Not Now left for later, which New from Text offers too
+    /// (Q30). None while a question about them waits for its answer.
+    private var leftForLater: Set<UUID> = []
     private var pending: ArraySlice<(editor: NewFromTextModel, origin: ImportOrigin?)> = []
     private weak var showing: PhoneNewFromTextHub?
     private var scheduled = false
     let ready = PassthroughSubject<ImportOrigin?, Never>()
 
-    /// Queue a single question for all drafts, newest first. No file is
-    /// removed by answering or ignoring it. While the library can't be
+    /// Queue a single question for all drafts. While the library can't be
     /// reached its folders aren't known, so every draft would lose its own:
     /// the presentation scans again once it can.
     func scan(in library: LibraryViewModel, store: TextDraftStore = .shared) {
         guard !scanned, library.dataDirectoryUnavailability == nil else { return }
         scanned = true
+        self.store = store
         #if os(iOS) && DEBUG
         // A UI test's launch finds the text it asked for.
         if let left = PhoneLaunchRequest.textLeftBehind(ProcessInfo.processInfo.environment) {
             store.write(left) { _ in }
         }
         #endif
-        Task { [weak library] in
-            let drafts = await store.recover()
-            guard let library, !drafts.isEmpty else { return }
-            library.ask(ImportDecision(kind: .textDrafts(drafts), request: ImportRequest()))
+        offer(in: library)
+    }
+
+    /// Offers the texts that Not Now left for later, as New from Text is
+    /// chosen in the window of `origin` (Q30), before `screen`, the empty one
+    /// it was chosen for. With none left, or while another window would keep
+    /// the offer waiting (`waitsForAnotherWindow(in:)`), `open` opens that at
+    /// once, and the texts stay for the next time.
+    func offerAgain(
+        before screen: NewFromTextModel, from origin: ImportOrigin?, in library: LibraryViewModel,
+        otherwise open: @escaping @MainActor () -> Void
+    ) {
+        guard !leftForLater.isEmpty, !waitsForAnotherWindow(in: library) else { return open() }
+        let ids = leftForLater
+        leftForLater = []
+        offer(ids, before: screen, from: origin, in: library, otherwise: open)
+    }
+
+    /// Whether an offer made now, or the screen its answer opens, would wait
+    /// for what may be in another Library window: a question ahead of it, or
+    /// a text screen that an answer opened there, since those come one at a
+    /// time. New from Text would seem to do nothing. The iPhone has one
+    /// window, where the listener sees what goes first.
+    private func waitsForAnotherWindow(in library: LibraryViewModel) -> Bool {
+        #if os(macOS)
+        return !library.importDecisions.isEmpty || showing != nil || !pending.isEmpty
+        #else
+        return false
+        #endif
+    }
+
+    /// Asks one question about all the drafts, or those of `ids`, newest
+    /// first. No file is removed by answering or ignoring it. They are read
+    /// anew each time: another copy of TextMouth may have discarded one.
+    private func offer(
+        _ ids: Set<UUID>? = nil, before screen: NewFromTextModel? = nil, from origin: ImportOrigin? = nil,
+        in library: LibraryViewModel, otherwise open: @escaping @MainActor () -> Void = {}
+    ) {
+        Task { [weak library, store] in
+            let drafts = await store.recover().filter { ids?.contains($0.id) ?? true }
+            guard let library else { return }
+            guard !drafts.isEmpty else { return open() }
+            library.ask(ImportDecision(kind: .textDrafts(drafts, before: screen), request: ImportRequest(origin: origin)))
         }
+    }
+
+    /// Not Now: `drafts` stay for the next New from Text and the next launch.
+    func leaveForLater(_ drafts: [TextDraft]) {
+        leftForLater.formUnion(drafts.map(\.id))
     }
 
     /// Keep the editor itself on a failed write. Even the draft folder

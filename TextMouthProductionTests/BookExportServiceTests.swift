@@ -349,6 +349,30 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(BookExportWording.finished(outcome, folderName: "Exports"), "Exported 3 items to Exports.")
     }
 
+    /// The plain text reads a table as the book records it (B92): a book read
+    /// with commas is exported with commas, though its content.md has lost the
+    /// marker line that says so, as after an Edit Text that deleted it, and so
+    /// the export holds the words the reader speaks.
+    func testThePlainTextReadsATableAsTheBookRecordsItWithoutTheMarker() throws {
+        let world = try makeIntegrationWorld("Export Table Commas")
+        let source = try writeSource(named: "Ferry Fees.md", "Fees.\n\n| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.20 |\n")
+        let book = try world.importBook(from: source)
+        XCTAssertEqual(book.tableReading, .commas, "an import reads a table with commas and records it")
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let written = try String(contentsOf: cache, encoding: .utf8)
+        XCTAssertTrue(written.hasPrefix(ContentMarkdown.tableMarker), "the text begins with the marker until someone deletes it")
+        try Data(ContentMarkdown.withoutTableMarker(written).utf8).write(to: cache)
+        let destination = try makeSandboxDirectory("Export Table Destination")
+
+        let outcome = BookExportService.export([BookExportService.offer(for: book)], kinds: [.plainText], to: destination)
+
+        XCTAssertEqual(outcome.failures, [])
+        let exported = try XCTUnwrap(outcome.exported.first)
+        let text = try String(contentsOf: exported, encoding: .utf8)
+        XCTAssertTrue(text.contains("Port, Fee\n\nAlder Quay, 4.20"), text)
+        XCTAssertFalse(text.contains("TextMouth"), "the marker line is never exported")
+    }
+
     /// "Text as Markdown" writes "Title - Text.md" with no backslash before a
     /// comma, a period, or any other character Markdown reads literally
     /// (October 23: every one was escaped), and its exact text is pinned.

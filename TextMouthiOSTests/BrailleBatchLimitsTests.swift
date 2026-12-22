@@ -64,11 +64,6 @@ final class BrailleBatchLimitsTests: XCTestCase {
         return Array(repeating: paragraph, count: batches * BrailleTranslator.batchBytes / paragraph.utf8.count + 1)
     }
 
-    /// The failure of a translation stopped for `reason`, as the Mac words it.
-    private func stopped(_ reason: WatchedProcess.KillReason) -> BrailleTranslator.Failure {
-        .stopped(reason: reason.words)
-    }
-
     // MARK: - The Library's Stops, in the Mac's Words
 
     /// A batch the library is told to stop for time (status 8) ends the
@@ -77,7 +72,7 @@ final class BrailleBatchLimitsTests: XCTestCase {
     func testABatchStoppedForTimeIsSaidAsTheMacSaysIt() throws {
         let tight = tool(limits: { limits, _ in limits.maximumSeconds = 0.000_001 })
         XCTAssertThrowsError(try read(["\u{281E}\u{2817}\u{2825}\u{281E}\u{2813}"], with: tight)) {
-            XCTAssertEqual($0 as? BrailleTranslator.Failure, stopped(.tookTooLong(seconds: 0.000_001)))
+            XCTAssertEqual($0 as? BrailleTranslator.Failure, .stopped(reason: .tookTooLong(seconds: 0.000_001)))
             XCTAssertEqual(
                 ($0 as? LocalizedError)?.errorDescription,
                 "TextMouth stopped the braille translation because it ran longer than 1 second."
@@ -91,7 +86,7 @@ final class BrailleBatchLimitsTests: XCTestCase {
     func testABatchPastItsOutputCapIsSaidAsTheMacSaysIt() throws {
         let tight = tool(limits: { limits, _ in limits.maximumOutputBytes = 64 })
         XCTAssertThrowsError(try read(book(filling: 0), with: tight)) {
-            XCTAssertEqual($0 as? BrailleTranslator.Failure, stopped(.wroteTooMuch(bytes: 64)))
+            XCTAssertEqual($0 as? BrailleTranslator.Failure, .stopped(reason: .wroteTooMuch(bytes: 64)))
             let words = ($0 as? LocalizedError)?.errorDescription ?? "\($0)"
             XCTAssertTrue(words.hasPrefix("TextMouth stopped the braille translation because its output passed"), words)
         }
@@ -107,7 +102,7 @@ final class BrailleBatchLimitsTests: XCTestCase {
         // batch at least 524 KB: only the cap on the whole book is small.
         let tight = tool(limits: { limits, bytes in limits.maximumOutputBytes = bytes < 400_000 ? 64 * 1_048_576 : 1_000 })
         XCTAssertThrowsError(try read(book(filling: 2), with: tight)) {
-            XCTAssertEqual($0 as? BrailleTranslator.Failure, stopped(.wroteTooMuch(bytes: 1_000)))
+            XCTAssertEqual($0 as? BrailleTranslator.Failure, .stopped(reason: .wroteTooMuch(bytes: 1_000)))
         }
         // The same book with that cap lifted reads to its end.
         XCTAssertEqual(try read(book(filling: 2), with: tool(limits: { _, _ in })).count, book(filling: 2).count)
@@ -122,7 +117,7 @@ final class BrailleBatchLimitsTests: XCTestCase {
         let tenSecondsAReading: @Sendable () -> TimeInterval = { clock.withLock { now -> TimeInterval in now += 10; return now } }
         let tight = tool(limits: { limits, _ in limits.maximumSeconds = 5 }, uptime: tenSecondsAReading)
         XCTAssertThrowsError(try read(book(filling: 2), with: tight)) {
-            XCTAssertEqual($0 as? BrailleTranslator.Failure, stopped(.tookTooLong(seconds: 5)))
+            XCTAssertEqual($0 as? BrailleTranslator.Failure, .stopped(reason: .tookTooLong(seconds: 5)))
         }
         XCTAssertEqual(try read(["\u{281E}\u{2817}\u{2825}\u{281E}\u{2813}"], with: tight), ["truth"])
     }

@@ -1261,6 +1261,8 @@ final class ConfigSyncTests: XCTestCase {
             // instructions to the language model.
             PicturePreferences.reading.key: PictureReading.authorOnly.rawValue,
             PicturePreferences.instructions.key: "Say it plainly.",
+            // Spreadsheets: each column's name before its cells (FR58).
+            "namesSpreadsheetColumns": true,
             // Braille: the table braille files are read and written with, and
             // the braille file characters an import reads a BRF or BRL file
             // with (braillecodes).

@@ -46,6 +46,21 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         XCTAssertEqual(policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false), .nothing)
     }
 
+    /// A call that comes while a sleep timer fades the book out ends listening
+    /// there, as the fade would have: its pause ends the timer, and the book
+    /// played on after the call with none, all night.
+    func testACallDuringASleepTimersFadeLeavesTheBookPaused() {
+        var policy = PhoneAudioEventPolicy()
+        XCTAssertEqual(
+            policy.respond(
+                to: .interruptionBegan(becauseRouteDisconnected: false), bookCountsAsPlaying: true, isFadingToSleep: true
+            ),
+            .pauseAndSave
+        )
+        XCTAssertTrue(policy.isInterrupted)
+        XCTAssertEqual(policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false), .nothing)
+    }
+
     func testAnEndWithNoBeginningPlaysNothing() {
         var policy = PhoneAudioEventPolicy()
         XCTAssertEqual(policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false), .nothing)

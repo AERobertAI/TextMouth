@@ -480,6 +480,48 @@ class TextMouthUITestCase: XCTestCase {
         )
     }
 
+    /// The part of the window above the keyboard, once it is up, without its one-time page, and the screen is still. The bar
+    /// of suggestions counts as the keyboard's where XCUITest lists it.
+    func roomAboveTheKeyboard(in app: XCUIApplication) throws -> CGRect {
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.appears(within: Self.patience), "No keyboard came up:\n\(app.debugDescription)")
+        dismissKeyboardIntroduction(in: app)
+        try waitUntilStill(app)
+        var room = app.windows.firstMatch.frame
+        for part in [keyboard, app.otherElements["SystemInputAssistantView"]] where part.exists {
+            room.size.height = min(room.height, part.frame.minY - room.minY)
+        }
+        return room
+    }
+
+    /// Fails unless all of `field` shows above the keyboard it brought up, where a person who looks at what they type finds it.
+    func assertShowsAboveTheKeyboard(_ field: XCUIElement, in app: XCUIApplication) throws {
+        let room = try roomAboveTheKeyboard(in: app)
+        XCTAssertTrue(
+            field.exists && field.isHittable && room.contains(field.frame),
+            "\(field) is not in view above the keyboard, in \(room):\n\(app.debugDescription)"
+        )
+    }
+
+    /// Scrolls down until each of `controls`, in turn, can be pressed above the keyboard, and fails if one never can. It drags
+    /// by a quarter of the screen, with no momentum, so that none is passed by unseen.
+    func assertReachedAboveTheKeyboard(_ controls: [XCUIElement], in app: XCUIApplication) throws {
+        let room = try roomAboveTheKeyboard(in: app)
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        for control in controls {
+            /// Whether the control's middle, where a touch lands, is in the room.
+            func isReached() -> Bool {
+                control.exists && control.isHittable && room.contains(CGPoint(x: control.frame.midX, y: control.frame.midY))
+            }
+            let wasReached = try Self.repeatUntil(isReached(), atMost: 12) {
+                lower.press(forDuration: 0.1, thenDragTo: higher)
+                try waitUntilStill(app)
+            }
+            XCTAssertTrue(wasReached, "\(control) can't be reached above the keyboard, in \(room):\n\(app.debugDescription)")
+        }
+    }
+
     /// Taps `element` until `expected` shows, at most three times, five
     /// seconds apart: at the largest text size the first tap after a launch
     /// was seen to do nothing (a Back, an Add to Library; November 9, 2026), so
@@ -497,6 +539,16 @@ class TextMouthUITestCase: XCTestCase {
             if expected.appears(within: 5) { return }
         }
         XCTFail("Tapping \(what) three times did not bring up what it should:\n\(app.debugDescription)")
+    }
+
+    /// Checks that the list showing starts on `current`, the choice in force, or marks none when that is nil (FR109).
+    /// TextMouth marks the choice it sends VoiceOver to, by the app's `voiceOverFocusID`. Without VoiceOver only the mark
+    /// shows; that VoiceOver follows it is `PhoneChoicesVoiceOverUITests`'s. `row` names the list in the failure.
+    func assertListStarts(
+        on current: String?, of row: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let start = app.buttons["vo-focus-target"]
+        XCTAssertEqual(start.exists ? start.label : nil, current, "The start of \(row)'s list", file: file, line: line)
     }
 
     // MARK: - What VoiceOver Is Given, in Order
@@ -517,8 +569,30 @@ class TextMouthUITestCase: XCTestCase {
     /// unless a container orders its own. Read from one snapshot, so the
     /// screen can't change halfway through. Walked with a stack of its own.
     func elementsInOrder(of app: XCUIApplication) throws -> [Element] {
+        Self.elements(in: try app.snapshot())
+    }
+
+    /// The same, read again until an element named `label` is among them, for at most `Self.patience`. A reading without it
+    /// goes to the log, the first one whole. One read as the keyboard came up over a locked book's question held neither the
+    /// question nor the reader behind it, though the question was drawn all along (B145).
+    func elementsInOrder(of app: XCUIApplication, holding label: String) throws -> [Element] {
+        let start = Date()
+        var isFirst = true
+        while true {
+            let tree = try app.snapshot()
+            let elements = Self.elements(in: tree)
+            let seconds = Date().timeIntervalSince(start)
+            if elements.contains(where: { $0.label == label }) || seconds > Self.patience { return elements }
+            print("TREE without \"\(label)\" after \(seconds) s")
+            if isFirst { print(tree.dictionaryRepresentation) }
+            isFirst = false
+        }
+    }
+
+    /// The elements with a label of the screen that `snapshot` holds, in order.
+    private static func elements(in snapshot: any XCUIElementSnapshot) -> [Element] {
         var found: [Element] = []
-        var stack: [any XCUIElementSnapshot] = [try app.snapshot()]
+        var stack = [snapshot]
         while let snapshot = stack.popLast() {
             if !snapshot.label.isEmpty {
                 let value = snapshot.value.map { "\($0)" }
@@ -711,14 +785,23 @@ class TextMouthUITestCase: XCTestCase {
         var labelIsPrefix = false
         /// Apple's `compactDescription` the finding must have, or none.
         var description: String?
+        /// The class Apple's `detailedDescription` must name, or none.
+        var className: String?
 
-        /// Whether the finding of `type`, on an element labeled `elementLabel`
-        /// (empty when it names none), described as `compact`, is this one.
-        func matches(type findingType: XCUIAccessibilityAuditType, label elementLabel: String, description compact: String) -> Bool {
-            guard findingType.contains(type) else { return false }
+        /// Whether `issue`, on an element labeled `elementLabel` (empty when it names none), is this finding.
+        func matches(_ issue: XCUIAccessibilityAuditIssue, label elementLabel: String) -> Bool {
+            guard issue.auditType.contains(type) else { return false }
             guard labelIsPrefix ? elementLabel.hasPrefix(label) : elementLabel == label else { return false }
-            return description.map { $0 == compact } ?? true
+            if let className, !issue.detailedDescription.contains(className) { return false }
+            return description.map { $0 == issue.compactDescription } ?? true
         }
+
+        /// A place of the suggestion bar over iOS's keyboard that holds no word, which iOS gives no description. `audit`
+        /// accepts it on every screen: a sheet that opens in its field has the keyboard up, and this class is never the app's.
+        static let emptySuggestion = Accepted(
+            type: .sufficientElementDescription, label: "", why: "an empty place of the suggestion bar over iOS's keyboard",
+            className: "TUIPredictionViewCell"
+        )
 
         /// The Library's summary row, "1 book. 2 hours, ... remaining at
         /// current speed", whose Dynamic Type finding ("partially unsupported")
@@ -1030,7 +1113,7 @@ class TextMouthUITestCase: XCTestCase {
                     let label = snapshot?.label ?? ""
                     let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                     let key = Self.findingKey(of: issue, snapshot: snapshot)
-                    if let match = accepted.first(where: { $0.matches(type: issue.auditType, label: label, description: issue.compactDescription) }) {
+                    if let match = (accepted + [.emptySuggestion]).first(where: { $0.matches(issue, label: label) }) {
                         acceptedFindings.append("\(said) Accepted: \(match.why).")
                     } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
                               let frame = snapshot?.frame, frame.minY < topEdge || frame.maxY > bottomEdge {

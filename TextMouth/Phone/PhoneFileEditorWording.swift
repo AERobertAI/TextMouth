@@ -73,9 +73,9 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.textLabel", "Text")
     }
 
-    /// Cancel's question, when the text holds changes.
+    /// Cancel's question, when the text holds changes, which New from Text asks too, on the Mac as well.
     static var discardTitle: String {
-        // Translators: Title of the alert the iPhone's editor shows when Cancel is pressed and the text has changes that were not saved. Its buttons are Discard and Cancel.
+        // Translators: Title of the alert shown when Cancel is pressed and there are changes that were not saved: in the iPhone's text editor, in its editor of a library view, and in New Book from Text on the iPhone and the Mac. Its buttons are Discard and Cancel.
         InterfaceText.line("phoneFileEditor.discardTitle", "Discard your changes?")
     }
 
@@ -118,8 +118,8 @@ enum PhoneFileEditorWording {
     /// "Couldn't open the text of Harbour Pilots: It is 9 MB, and the
     /// editor on iPhone takes up to 8 MB."
     static func tooLarge(bytes: Int, limit: Int) -> String {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        let most = ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)
+        let size = bytes.interfaceFileSize()
+        let most = limit.interfaceFileSize()
         // Translators: Why the iPhone's editor did not open a text, said after a sentence that names the text. The first %@ is the text's size, such as "9 MB"; the second is the largest size the editor opens.
         return InterfaceText.line("phoneFileEditor.tooLarge", "It is \(size), and the editor on iPhone takes up to \(most).")
     }

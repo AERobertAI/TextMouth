@@ -93,7 +93,7 @@ final class MarkdownWalkCorpusTests: XCTestCase {
         var documents = try names.map { name in
             let data = try Data(contentsOf: inputsFolder.appendingPathComponent(name))
             // Read as the cache is read: invalid UTF-8 is not a text.
-            let markdown = try MarkdownCacheService.cacheText(from: data, at: inputsFolder.appendingPathComponent(name))
+            let markdown = try MarkdownCacheService.cacheText(from: data, at: inputsFolder.appendingPathComponent(name), tables: nil)
             return MarkdownCorpusCase(name: "doc:" + (name as NSString).deletingPathExtension, markdown: markdown)
         }
         documents.append(MarkdownCorpusCase(

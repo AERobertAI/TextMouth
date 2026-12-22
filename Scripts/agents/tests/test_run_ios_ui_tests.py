@@ -1002,6 +1002,36 @@ class TheVoiceOverProbeRuleTests(unittest.TestCase):
         self.assertNotIn(uitests.SOUND_SKIP_MARKER, code)
 
 
+class TheKeyboardProbeRuleTests(unittest.TestCase):
+    """The keyboard probe (B145) may freeze the test host and takes minutes, so its variable reaches a run only for a request
+    sent by hand that asks for it: no other script names the key, so no train or suite can ask."""
+
+    # The probe's Swift tests.
+    PROBE = ROOT / "TextMouthiOSTests" / "KeyboardFreezeProbeTests.swift"
+    # The probe's variable without the prefix xcodebuild takes off.
+    VARIABLE = uitests.RUNNER_KEYBOARD_PROBE_VARIABLE.removeprefix("TEST_RUNNER_")
+
+    def test_the_test_run_gets_the_probes_variable_only_when_the_request_asks(self):
+        asked = uitests.test_environment({"keyboard_probe": 90})
+        self.assertEqual(asked[uitests.RUNNER_KEYBOARD_PROBE_VARIABLE], "90")
+        self.assertEqual(asked[uitests.RUNNER_SOUND_VARIABLE], "1", "the sound variable is set beside it, as in every run")
+        self.assertLess(max(uitests.KEYBOARD_PROBE_SECONDS) + 60, uitests.TEST_SECONDS, "a test must end before its time limit")
+        for request in (None, {}, {"full": True}, {"keyboard_probe": "90"}, {"keyboard_probe": True}, {"keyboard_probe": 5},
+                        {"keyboard_probe": 400}, {"voiceover_probe": True}):
+            with self.subTest(request=request):
+                self.assertNotIn(uitests.RUNNER_KEYBOARD_PROBE_VARIABLE, uitests.test_environment(request))
+
+    def test_the_swift_probe_looks_for_the_same_variable(self):
+        self.assertIn(f'static let variable = "{self.VARIABLE}"', self.PROBE.read_text(encoding="utf-8"))
+
+    def test_only_the_runner_and_the_probe_name_the_key_or_the_variable(self):
+        named = tracked_texts(uitests.KEYBOARD_PROBE_KEY, self.VARIABLE)
+        code = sorted(name for name in named if name not in TheSoundRuleTests.DOCUMENT_FILES
+                      and not name.startswith(TheSoundRuleTests.DOCUMENT_PREFIXES))
+        self.assertEqual(code, ["Scripts/agents/run-ios-ui-tests.py", "Scripts/agents/tests/test_run_ios_ui_tests.py",
+                                "TextMouthiOSTests/KeyboardFreezeProbeTests.swift"])
+
+
 class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
     """The unit tests run in the same simulator as the interface tests, with no sound variable of their own: they must
     not play, speak, or record anything (the iPhone tests may make sound only where TEXTMOUTH_UI_SOUND allows it). The
@@ -1023,6 +1053,19 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         files = uitests.ios_ui_tests.unit_source_files(ROOT)
         self.assertTrue(uitests.ios_ui_tests.swift_files(ROOT / "TextMouthiOSTests"), "the unit tests are not where the test looks")
         self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {}, "a unit test names something that makes sound")
+
+    def test_a_file_that_may_name_a_player_still_may_not_play(self):
+        """Each entry of the names-only list is needed (the rule refuses the file under another name), its file passes, and
+        a call that plays is refused in that file too."""
+        files = {path.name: path for path in uitests.ios_ui_tests.unit_source_files(ROOT)}
+        for name, word in uitests.ios_ui_tests.NAMES_ONLY.items():
+            with self.subTest(name):
+                text = files[name].read_text(encoding="utf-8")
+                self.assertRegex(text, rf"\b{word}\b", "the file no longer uses the word: take the entry out")
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, name), "")
+                self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(text, "OtherTests.swift"), "")
+                loud = text + "\nfunc loud() { player.play() }\n"
+                self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(loud, name), "")
 
     def test_every_file_the_unit_target_lists_by_path_is_a_file_that_exists_and_is_read(self):
         """A path in project.yml that names no file is a mistake the check would otherwise not see. The list is read by

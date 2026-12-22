@@ -249,8 +249,9 @@ enum TranscriptionWording {
     /// Where a transcript from outside came from, as one sentence ending with
     /// `day`, the day the book was given it: attached from a file, named
     /// when one file was read and otherwise by its format; found when the
-    /// book was imported; or the podcast's own. An origin a later TextMouth
-    /// wrote, which this one cannot name, is said only to be attached.
+    /// book was imported; the podcast's own; or a narrated EPUB's text. An
+    /// origin a later TextMouth wrote, which this one cannot name, is said
+    /// only to be attached.
     private static func cameFrom(_ source: TranscriptSource, on day: String) -> String {
         let fileName = source.fileName
         let formatName = source.knownFormat?.name
@@ -286,6 +287,9 @@ enum TranscriptionWording {
         case .podcast:
             // Translators: Sentence saying a podcast episode's transcript is the one the podcast published. %@ is a date.
             return InterfaceText.line("transcription.cameFrom.podcast", "The podcast's own transcript, downloaded with the episode on \(day).")
+        case .narration:
+            // Translators: Sentence saying an audiobook's transcript is the text of the EPUB book it was imported from, which the publisher's recorded narration reads. %@ is a date, such as "October 30, 2026".
+            return InterfaceText.line("transcription.cameFrom.narration", "The book's own text, imported with its narration on \(day).")
         case nil:
             // Translators: Sentence saying when a transcript was attached, when its origin is not known. %@ is a date.
             return InterfaceText.line("transcription.cameFrom.nil", "Attached on \(day).")
@@ -659,21 +663,21 @@ enum TranscriptionWording {
 
     // MARK: Attach Transcript
 
-    /// The command that gives an audiobook a transcript from a WebVTT or
-    /// SubRip file instead of transcribing it, in the reader's Book menu
-    /// (FMT23).
+    /// The command that gives an audiobook a transcript from a transcript
+    /// file instead of transcribing it, in the reader's Book menu (FMT23).
     static var attachCommandTitle: String {
-        // Translators: Menu item that gives an audiobook a transcript from a WebVTT or SubRip file instead of transcribing it. The ellipsis means a file panel follows.
+        // Translators: Menu item that gives an audiobook a transcript from a transcript file, such as a WebVTT or SubRip file, instead of transcribing it. The ellipsis means a file panel follows.
         InterfaceText.line("transcription.attachCommandTitle", "Attach Transcript…")
     }
 
-    /// What the Open panel asks for: "Choose a WebVTT (.vtt) or SubRip
-    /// (.srt) transcript of Moby-Dick. Its times count from the start of the
-    /// book's audio." A book of several tracks takes one file for the whole
-    /// book, its times running on across the tracks.
+    /// What the Open panel asks for: "Choose a transcript of Moby-Dick, timed
+    /// from the start of its audio.", then the files it takes
+    /// (`attachedFormats`). A book of several tracks takes one file for the
+    /// whole book, its times running on across the tracks.
     static func attachPanelMessage(bookTitle: String) -> String {
-        // Translators: Message of the file panel opened by Attach Transcript. %@ is the audiobook's title. WebVTT and SubRip are subtitle file formats, and .vtt and .srt their file extensions.
-        InterfaceText.line("transcription.attachPanelMessage", "Choose a WebVTT (.vtt) or SubRip (.srt) transcript of \(bookTitle), timed from the start of its audio.")
+        // Translators: First sentence of the message of the file panel opened by Attach Transcript. The next sentence names the files it takes. %@ is the audiobook's title.
+        let request = InterfaceText.line("transcription.attachPanelMessage", "Choose a transcript of \(bookTitle), timed from the start of its audio.")
+        return SentenceWording.joined([request, attachedFormats])
     }
 
     /// The Open panel's button, which attaches the file chosen.
@@ -711,10 +715,17 @@ enum TranscriptionWording {
         InterfaceText.line("transcription.attachWhileTranscribing", "\(bookTitle) is being transcribed. Cancel it, or attach the transcript once it finishes.")
     }
 
-    /// Why a file of another kind than WebVTT or SubRip was not attached.
-    static var attachUnknownFormat: String {
-        // Translators: Alert explaining why a chosen file was not attached as a transcript. WebVTT and SubRip are subtitle file formats, and .vtt and .srt their file extensions.
-        InterfaceText.line("transcription.attachUnknownFormat", "TextMouth attaches WebVTT (.vtt) and SubRip (.srt) files.")
+    /// The files Attach Transcript takes, for its Open panel and as the
+    /// reason another file was not attached: "TextMouth attaches WebVTT
+    /// (.vtt), SubRip (.srt), TTML (.ttml), and LRC (.lrc) files."
+    static var attachedFormats: String {
+        let formats = TimedTextFormat.cueFileFormats.map { format in
+            let fileExtension = "." + format.fileExtension
+            // Translators: A kind of transcript file, with its file extension in parentheses, such as "WebVTT (.vtt)". %1$@ is the kind's name, and %2$@ is the extension.
+            return InterfaceText.line("common.valueInParentheses", "\(format.name) (\(fileExtension))")
+        }
+        // Translators: The files Attach Transcript takes, said in its file panel, and in the alert explaining why a chosen file was not attached. %@ is a list of subtitle file formats with their extensions, such as "WebVTT (.vtt), SubRip (.srt), and LRC (.lrc)".
+        return InterfaceText.line("transcription.attachUnknownFormat", "TextMouth attaches \(CountWording.list(formats)) files.")
     }
 
     /// Why an item that is not a plain file (a named pipe, say) was not attached.

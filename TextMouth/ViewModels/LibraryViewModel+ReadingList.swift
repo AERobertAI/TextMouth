@@ -216,6 +216,15 @@ extension LibraryViewModel {
         }
     }
 
+    /// Gives the reading list its own voice, speed, and pitch (FR23), or
+    /// none when `scope` is nil or off, and saves the choice; the choice
+    /// already made saves nothing.
+    func setReadingListPlaybackScope(_ scope: PlaybackScope?) {
+        editReadingList { list, _ in
+            list.playbackScope = scope?.stored
+        }
+    }
+
     // MARK: - Keeping the Books on This Mac
     //
     // In a cloud library this Mac keeps the reading list's books downloaded

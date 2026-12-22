@@ -207,16 +207,19 @@ final class FullSummaryReaderTests: XCTestCase {
         XCTAssertEqual(asked, [.full], "the action did not ask for the full summary")
     }
 
-    /// Hosted, the button offers VoiceOver that action, and performing it
-    /// asks for the full summary, as an accessibility client performs it.
+    /// Hosted, the button offers VoiceOver that action, named with its key in
+    /// a reader window, W twice (FR22), and performing it asks for the full
+    /// summary, as an accessibility client performs it.
     func testTheToolbarButtonOffersTheFullSummaryToVoiceOver() throws {
         var asked: [SummaryDetail] = []
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("full-summary-button"), installsEventMonitor: false)
         let button = ReaderWhereAmIToolbarButton(isSpeaking: false) { asked.append($0) }
+            .namesShortcutKeys(of: manager, in: .reader)
         let label = ReaderWhereAmIToolbarButton.spokenLabel
         try withHostedView(button, until: { !self.accessibilityElements(labelled: label, in: $0).isEmpty }) { hosting in
             let element = try XCTUnwrap(accessibilityElements(labelled: label, in: hosting).first, "\(label) was not drawn")
             let actions = element.accessibilityCustomActions()
-            XCTAssertEqual(actions.map(\.name), [ReaderWhereAmIToolbarButton.fullSummaryActionName])
+            XCTAssertEqual(actions.map(\.name), ["Where Am I? Full Summary, W twice"])
             let action = try XCTUnwrap(actions.first)
             // Performed as VoiceOver performs it, through the server.
             XCTAssertTrue(action.perform(), "the server refused the action")

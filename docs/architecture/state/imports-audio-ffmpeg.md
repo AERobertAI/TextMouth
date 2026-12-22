@@ -70,7 +70,7 @@ A decoder's crash would end the app, so the patches, the one decoding thread, an
   The floor is 512 MB, twice `av_max_alloc`'s 256 MB, so no allocation between two asks can take the app from above the floor to its limit.
   A run that begins with less than 1 GB free keeps half of what it began with, and FFmpeg's allocation cap is half the floor, at most 256 MB.
   A return of 0 means no limit only in the simulator (`#if targetEnvironment(simulator)`); on a device it means over the limit, and stops the run.
-  The stop is a kill for memory, worded by `FFmpegImportWording.memoryGrew` or `beganShortOfMemory`.
+  The stop is a kill for memory, `StopReason.memoryGrew` or `beganShortOfMemory`.
 - **The clock** (B18): it is `RunningClock`, which counts only the time TextMouth runs, since iOS keeps the system's clocks counting while it holds the app suspended.
   - A reading adds at most 1 s since the one before, and a 0.25 s heartbeat reads it while a call or run holds it (`hold()`, `release()`).
     So running time counts whole, and only a suspension is cut.

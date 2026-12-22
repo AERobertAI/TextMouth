@@ -70,6 +70,15 @@ struct CollectionQuestion: Identifiable {
     /// The archive's file name.
     let name: String
     var kind: Kind
+
+    /// What VoiceOver hears as the question comes up: its heading or, after
+    /// a password that did not open the archive, why.
+    var announcement: String {
+        switch kind {
+        case .password(let state, _): state.failure ?? ProtectionWording.heading(title: name)
+        case .large: CollectionWording.largeHeading
+        }
+    }
 }
 
 /// The library's answers to an archive's questions: each question is put
@@ -184,18 +193,13 @@ extension LibraryViewModel {
     /// Speak only the current prompt, never a cancelled or hidden one.
     func announceCollectionQuestion() {
         guard let question = collectionQuestion, importPasswordRequest == nil else { return }
-        switch question.kind {
-        case .password(let state, _):
-            VoiceOverAnnouncer.announce(state.failure ?? ProtectionWording.heading(title: question.name))
-        case .large:
-            VoiceOverAnnouncer.announce(CollectionWording.largeHeading)
-        }
+        VoiceOverAnnouncer.announce(question.announcement)
     }
 
     /// The person's answer to the large archive's question.
     func answerLargeCollection(_ handling: LargeCollectionHandling) {
         guard let question = collectionQuestion, case .large(_, _, let answer) = question.kind else { return }
-        collectionQuestion = nil
+        closeCollectionQuestion()
         answer.give(handling)
     }
 
@@ -203,7 +207,7 @@ extension LibraryViewModel {
     /// nothing, even while the password typed is being tried.
     func cancelCollectionQuestion() {
         guard let question = collectionQuestion else { return }
-        collectionQuestion = nil
+        closeCollectionQuestion()
         switch question.kind {
         case .password(_, let answer): answer.cancel()
         case .large(_, _, let answer): answer.cancel()
@@ -214,8 +218,16 @@ extension LibraryViewModel {
     /// when a password typed in it opened the archive.
     func endCollectionQuestion(id: UUID, unlocked: Bool) {
         guard collectionQuestion?.id == id else { return }
+        closeCollectionQuestion(unlocked: unlocked)
+    }
+
+    /// Takes the archive's question away, which asks about the next selection
+    /// that waits, and has VoiceOver hear how it ended. One that still waited
+    /// behind a selection's was never on screen, so nothing is said of it.
+    private func closeCollectionQuestion(unlocked: Bool = false) {
+        let wasShown = importPasswordRequest == nil
         collectionQuestion = nil
-        if unlocked { tellUnlocked() }
+        if wasShown { tellQuestionEnded(unlocked: unlocked) }
     }
 }
 

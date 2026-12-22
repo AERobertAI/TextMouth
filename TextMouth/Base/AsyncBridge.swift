@@ -167,7 +167,7 @@ package enum AsyncBridge {
             }
             // A limit with a fraction has no plural form that varies with it,
             // so it is a string of its own around the formatted number.
-            let decimal = seconds.formatted(.number)
+            let decimal = seconds.interfaceFormatted(fractionDigits: 0...6)
             // Translators: Error shown when reading an audio file took too long and TextMouth gave up waiting. %@ is the limit in seconds with a fraction, already formatted, such as 0.2.
             return InterfaceText.line("timeLimitExceeded.sentence.readingAudioTook", "Reading the audio took longer than \(decimal) seconds; TextMouth stopped waiting.")
         }
@@ -310,7 +310,10 @@ package enum AsyncBridgeWording {
     /// `InProcessEngineWording` gives, so it is written once, and it is true
     /// on both platforms: an iPhone app only switched back to keeps its
     /// process, and with it the abandoned read (B17).
-    package static let abandonedEarlier = InProcessEngineWording.refused("reading this audio") // l10n: no (inside InProcessEngineWording's English sentences until that area converts)
+    package static var abandonedEarlier: String {
+        // Translators: The work of an audio read, as the object of "TextMouth stopped": "TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again."
+        InProcessEngineWording.refused(InterfaceText.line("asyncBridge.readingThisAudio", "reading this audio"))
+    }
 }
 
 private extension Duration {

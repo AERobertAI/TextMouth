@@ -204,8 +204,8 @@ enum PhonePassagePolicy {
 
     /// Where the passage after or before one showing `shown` of chapter
     /// `chapter` begins, for paging through Book content across chapters:
-    /// the next passage starts where this one ends, or at the next chapter
-    /// with words in it; the previous one a passage's length before this
+    /// the next passage starts at the words after this one, or at the next
+    /// chapter with words in it; the previous one a passage's length before this
     /// one's start, or at the last passage of the chapter with words before.
     /// Nil at either end of the book.
     ///
@@ -225,8 +225,11 @@ enum PhonePassagePolicy {
         guard chapters.indices.contains(chapter) else { return nil }
         let hasWords: (Int) -> Bool = { !chapters[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if forward {
-            if shown.upperBound < chapters[chapter].utf16Length {
-                return (chapter: chapter, offset: shown.upperBound)
+            // Past the blank line this one ends before, which belongs to the
+            // sentence above it: that would begin the next passage again.
+            let text = chapters[chapter]
+            if let words = text[text.index(atUTF16Offset: shown.upperBound)...].firstIndex(where: { !$0.isWhitespace }) {
+                return (chapter: chapter, offset: text.utf16Offset(of: words))
             }
             let next = chapters.indices.dropFirst(chapter + 1).first(where: hasWords)
             return next.map { (chapter: $0, offset: 0) }
@@ -284,6 +287,8 @@ enum PhonePassagePolicy {
 
     /// The sentence before or after the one at `offset` in `passage`, for
     /// the Sentences rotor, as a range in the passage; nil at either end.
+    /// Backward from inside a sentence, it is that sentence, as Previous
+    /// Sentence goes (`ReaderViewModel.previousStart(in:before:by:)`).
     ///
     /// - Parameters:
     ///   - passage: The passage's text.
@@ -293,23 +298,10 @@ enum PhonePassagePolicy {
         let length = passage.utf16Length
         guard length > 0 else { return nil }
         let place = min(max(offset, 0), length)
-        let start: Int
-        if forward {
-            guard let next = ReaderViewModel.nextSentenceStart(in: passage, after: place) else { return nil }
-            start = next
-        } else {
-            let current = ReaderViewModel.sentenceStart(in: passage, before: place)
-            if current < place {
-                // Inside a sentence: back to its start.
-                start = current
-            } else {
-                // At a sentence's start: back to the one before, found from
-                // just before this one.
-                guard current > 0 else { return nil }
-                start = ReaderViewModel.sentenceStart(in: passage, before: current - 1)
-                guard start < current else { return nil }
-            }
-        }
+        let found = forward
+            ? ReaderViewModel.nextSentenceStart(in: passage, after: place)
+            : ReaderViewModel.previousStart(in: passage, before: place, by: ReaderViewModel.sentenceStart(in:before:))
+        guard let start = found else { return nil }
         let end = ReaderViewModel.nextSentenceStart(in: passage, after: start) ?? length
         return start..<max(start, end)
     }

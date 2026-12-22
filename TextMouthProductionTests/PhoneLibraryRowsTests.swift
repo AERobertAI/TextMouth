@@ -235,6 +235,9 @@ final class PhoneLibraryRowsTests: XCTestCase {
         rows.show(LibraryLocation(category: .allItems, folderPath: ""))
         XCTAssertNil(rows.settingsTarget())
         XCTAssertEqual(rows.settingsTarget(for: folder), target)
+        // The keyboard's Folder or Feed Settings opens the list's options.
+        rows.show(LibraryLocation(category: .readingList, folderPath: ""))
+        XCTAssertEqual(rows.settingsTarget(), .readingList)
     }
 
     /// A folder renamed keeps its row's identity, with its new name.

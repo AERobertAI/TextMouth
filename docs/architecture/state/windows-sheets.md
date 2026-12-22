@@ -33,6 +33,7 @@ The library's sheets: the folder edits and the Book Info a Library window asks i
 Give Cancel, Close or Done the sheet's Escape key with `.keyboardShortcut(.cancelAction)`.
 If the button already takes Return, put `SilentKeyEquivalent` in its background so Escape reaches the same action even from an AppKit control.
 Keep that second key with the button so it disappears when the sheet changes what it offers.
+In an ordinary window, also keep the buttons' keys from the shortcuts ([The keys a window keeps for its buttons](key-presses.md#the-keys-a-window-keeps-for-its-buttons)).
 Compare Libraries gives Escape to Stop while comparing, then to Done.
 Transcribe Audio and Clean Up Transcript give it to Cancel while available, then to OK or Close on an error.
 

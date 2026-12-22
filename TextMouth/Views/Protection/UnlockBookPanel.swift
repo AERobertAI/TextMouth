@@ -48,7 +48,7 @@ struct UnlockChoice {
 /// keeps focus; nothing depends on colour.
 struct UnlockBookPanel: View {
     /// The book's title, for the heading "Unlock “Title”" (a request to add
-    /// several protected books gives its own `heading` instead).
+    /// protected books gives its own `heading` instead).
     var title = ""
     /// The heading and the line under it, when the panel is not for one
     /// opened book.
@@ -78,11 +78,14 @@ struct UnlockBookPanel: View {
     @State private var removes = false
     /// Whether the field has focus.
     @FocusState private var fieldFocused: Bool
+    /// How long after the panel appears the field takes focus, in seconds.
+    static let focusDelay: TimeInterval = 0.15
 
     /// A long translation, large text and the keyboard must fit together.
     var body: some View {
         #if os(iOS)
-        ScrollView { panel }
+        // Not a ScrollView, in which the keyboard can freeze the app (B145).
+        PhoneFieldScrollView { panel }
             .scrollDismissesKeyboard(.interactively)
             // iOS keeps a picture of the screen for the app switcher, which
             // must never show a password in plain text. What was typed
@@ -172,7 +175,7 @@ struct UnlockBookPanel: View {
             // sheets do: focus asked for while the view is still being put in
             // place does not reach a Mac's text field, and the person would
             // have to find the field before typing.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.focusDelay) {
                 fieldFocused = true
             }
         }

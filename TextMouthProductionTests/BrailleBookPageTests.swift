@@ -140,6 +140,77 @@ final class BrailleBookPageTests: XCTestCase {
         try assertSameReading(markdown, "one *two three* four")
     }
 
+    // MARK: Lists (DR08)
+
+    /// A list's items are bullets, each level inside the item above it, and
+    /// read word for word as the paragraphs they were. A page that begins
+    /// inside an item splits its line as a paragraph's, and one that begins
+    /// at an item of a list already begun stands in the item, so that no page
+    /// ends the list; only before the first item, and after the last, is
+    /// one a block of its own.
+    func testAListsItemsAreNestedAndPagesInsideThemDontEndTheList() throws {
+        let kinds: [(Int, String)] = [(1, "A"), (1, "B C"), (2, "D"), (3, "E F"), (1, "G")]
+        let blocks = kinds.map { BrailleBlock.listItem(depth: $0.0, text: cells($0.1)) } + [.paragraph(text: cells("H"))]
+        let starts = [start("1", block: 0), start("2", block: 1, cell: 2), start("3", block: 2), start("4", block: 2),
+                      start("5", block: 3, cell: 2), start("6", block: 5)]
+        let translation = BrailleBookReader.PagedTranslation(blocks: blocks, starts: starts)
+        XCTAssertEqual(translation.texts.map(\.text), ["A", "B C", "D", "E F", "G", "H", "B", "C", "E", "F"].map(cells))
+        let print = printed(["one", "two three", "four", "1. five", "six", "after", "two", "three", "1.", "five"])
+        let markdown = try XCTUnwrap(translation.markdown(from: print))
+        XCTAssertEqual(markdown, """
+        <!-- page: 1 -->
+
+        - one
+
+        - two<!-- page: 2 -->
+          three
+
+          - <!-- page: 3 -->
+            <!-- page: 4 -->
+            four
+
+            - 1\\.<!-- page: 5 -->
+              five
+
+        - six
+
+        <!-- page: 6 -->
+
+        after
+        """)
+        try assertSameReading(markdown, ["one", "two three", "four", "1\\. five", "six", "after"].joined(separator: "\n\n"))
+        let text = try chapter(markdown).text
+        XCTAssertEqual(try chapter(markdown).pages.map(\.characterOffset),
+                       try ["one", "three", "four", "four", "five", "after"].map { try offset(of: $0, in: text) })
+        // The structure the reader window shows: a list of three items, a list of one in the second, and one in that.
+        var depth = 0, items: [Int] = []
+        func visit(_ node: MarkdownNode) {
+            if node.kind == .list { depth += 1 }
+            if node.kind == .listItem { items.append(depth) }
+            node.children.forEach(visit)
+            if node.kind == .list { depth -= 1 }
+        }
+        MarkdownTree.read(markdown, visit)
+        XCTAssertEqual(items, [1, 1, 2, 3, 1])
+    }
+
+    /// An item stands at most one level under the item written above it, so
+    /// that its line is never a code block: here the first item is two deep,
+    /// one has no print, and one follows a paragraph. An item's own bullet
+    /// is left out for the Markdown's, and a page inside the item still
+    /// begins at its word.
+    func testAnItemWithNoItemAboveItIsNotIndentedAndItsBulletIsNotReadTwice() throws {
+        let blocks: [BrailleBlock] = [
+            .listItem(depth: 2, text: cells("A")), .listItem(depth: 4, text: cells("B")), .paragraph(text: cells("C")),
+            .listItem(depth: 1, text: cells("D")), .listItem(depth: 2, text: cells("E")), .paragraph(text: cells("F")),
+            .listItem(depth: 3, text: cells("_4 G H")),
+        ]
+        let translation = BrailleBookReader.PagedTranslation(blocks: blocks, starts: [start("1", block: 6, cell: 5)])
+        let print = printed(["one", "two", "text", "", "three", "more", "\u{2022} four five", "\u{2022} four", "five"])
+        XCTAssertEqual(translation.markdown(from: print),
+                       "- one\n\n  - two\n\ntext\n\n- three\n\nmore\n\n- four<!-- page: 1 -->\n  five")
+    }
+
     /// A page that begins inside a heading stands before it, since a heading
     /// is one line; a block with no print keeps its pages' markers where its
     /// line would have stood.
@@ -544,6 +615,67 @@ final class BrailleBookPageTests: XCTestCase {
         return [.heading(level: 1, text: "Chapter One")] + Array(repeating: joined, count: 4).joined().map { .paragraph(text: $0) }
     }
 
+    /// The four English tables, EBAE and UEB, uncontracted and contracted,
+    /// which the Mac's pack holds alone and the iPhone's pack holds among the rest.
+    private func englishTables() -> [String] {
+        let english: Set = ["en-us-g1.ctb", "en_US.tbl", "en-ueb-g1.ctb", "en-ueb-g2.ctb"]
+        let tables = BrailleTableCatalog.bundled.map(\.id).filter(english.contains)
+        XCTAssertEqual(tables.count, 4, "\(BrailleTableCatalog.bundled.map(\.id))")
+        return tables
+    }
+
+    /// A numbered list, and one with no marks, written by TextMouth's own
+    /// braille writer read back as the lists they were, with the lists inside
+    /// them, in every table (DR08). The numbered items end in periods, and
+    /// the paragraphs before and after stay paragraphs.
+    func testListsReadBackAsTheListsTheyWere() throws {
+        let blocks: [BrailleBlock] = [
+            .heading(level: 1, text: "Stores"), .paragraph(text: "We counted these:"),
+            .listItem(depth: 1, text: "1. Boats."),
+            .listItem(depth: 1, text: "2. Nets, which the harbour office lent us for the whole of the summer, and some rope."),
+            .listItem(depth: 2, text: "one with a hole"), .listItem(depth: 3, text: "a big hole"),
+            .listItem(depth: 2, text: "nine without"),
+            .listItem(depth: 1, text: "3. Lamps."), .paragraph(text: "That was all."),
+            .listItem(depth: 1, text: "a long table for the hall that nobody could find a room for in the old house by the sea"),
+            .listItem(depth: 2, text: "its legs"), .listItem(depth: 1, text: "chairs"), .listItem(depth: 1, text: "a clock"),
+        ]
+        for table in englishTables() {
+            let folder = try makeSandboxDirectory("BrailleLists")
+            let pages = try BrailleDocumentWriter.pages(of: blocks, options: BrailleExportOptions(table: table), workingIn: folder)
+            let url = folder.appendingPathComponent("lists.brf")
+            try BrailleFileWriter.brf(pages: pages, lineEnd: .crlf).write(to: url)
+            // Without the backslashes that keep a number from being the Markdown's own.
+            let markdown = try BrailleBookReader.markdown(of: url, table: table).replacingOccurrences(of: "\\", with: "")
+            XCTAssertEqual(markdown, """
+            # Stores
+
+            We counted these:
+
+            - 1. Boats.
+
+            - 2. Nets, which the harbour office lent us for the whole of the summer, and some rope.
+
+              - one with a hole
+
+                - a big hole
+
+              - nine without
+
+            - 3. Lamps.
+
+            That was all.
+
+            - a long table for the hall that nobody could find a room for in the old house by the sea
+
+              - its legs
+
+            - chairs
+
+            - a clock
+            """, table)
+        }
+    }
+
     /// With every bundled table (EBAE and UEB, uncontracted and contracted),
     /// a long book written by TextMouth's own braille writer reads with its
     /// pages exactly as without them, has one page for each of its pages,
@@ -551,12 +683,8 @@ final class BrailleBookPageTests: XCTestCase {
     /// first word of its first row: the word that row's first braille word
     /// reads as alone. A translation cut at a page reads as the whole.
     func testEveryBundledTableFindsEachPageAtItsFirstRowsFirstWord() throws {
-        // The four English tables, which the Mac's pack holds alone and the iPhone's pack holds among the rest.
-        let english: Set = ["en-us-g1.ctb", "en_US.tbl", "en-ueb-g1.ctb", "en-ueb-g2.ctb"]
-        let tables = BrailleTableCatalog.bundled.map(\.id).filter(english.contains)
-        XCTAssertEqual(tables.count, 4, "\(BrailleTableCatalog.bundled.map(\.id))")
         let blocks = try longBook()
-        for table in tables {
+        for table in englishTables() {
             let folder = try makeSandboxDirectory("BrailleBookPages")
             let pages = try BrailleDocumentWriter.pages(of: blocks, options: BrailleExportOptions(table: table), workingIn: folder)
             let url = folder.appendingPathComponent("long.brf")

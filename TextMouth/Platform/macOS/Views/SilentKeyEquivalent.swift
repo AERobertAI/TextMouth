@@ -63,6 +63,68 @@ struct WindowCloseKey: View {
 
     var body: some View {
         SilentKeyEquivalent(key: .escape, action: { dismiss() })
+            .keepsWindowKeys([KeyBinding(key: "escape")])
+    }
+}
+
+// MARK: - The Keys a Window Keeps
+
+extension View {
+    /// Keeps `keys` for the window this view is in, while it is there: no
+    /// shortcut takes them in that window, the listener's own included, so
+    /// they reach the button or view that answers them (B143). A sheet or an
+    /// alert keeps its buttons' keys without this
+    /// (`KeyboardShortcutManager.isDialog(_:)`); a view that offers such
+    /// buttons in an ordinary window says so here.
+    func keepsWindowKeys(_ keys: Set<KeyBinding>) -> some View {
+        background(KeptWindowKeys(keys: keys))
+    }
+}
+
+/// `View.keepsWindowKeys(_:)`'s mark in the window: it takes no space, draws
+/// nothing, and is no element to VoiceOver.
+private struct KeptWindowKeys: NSViewRepresentable {
+    /// The keys the window keeps.
+    let keys: Set<KeyBinding>
+
+    /// Builds the view that marks the window.
+    func makeNSView(context: Context) -> KeptWindowKeysView {
+        let view = KeptWindowKeysView(frame: .zero)
+        view.keys = keys
+        view.setAccessibilityElement(false)
+        return view
+    }
+
+    /// Keeps the view's keys current.
+    func updateNSView(_ view: KeptWindowKeysView, context: Context) {
+        view.keys = keys
+    }
+
+    /// No space at all, wherever the view is placed.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: KeptWindowKeysView, context: Context) -> CGSize? {
+        .zero
+    }
+}
+
+/// The view that marks its window as keeping `keys`, which the shortcut
+/// manager reads at each key press (`KeyboardShortcutManager.keysKept(by:)`).
+final class KeptWindowKeysView: NSView {
+    /// Every one of these views in a window, held weakly.
+    private static let placed = NSHashTable<KeptWindowKeysView>.weakObjects()
+
+    /// The keys its window keeps.
+    var keys: Set<KeyBinding> = []
+
+    /// The keys the views in `window` keep for it; none for no window.
+    static func keys(in window: NSWindow?) -> Set<KeyBinding> {
+        guard let window else { return [] }
+        return placed.allObjects.filter { $0.window === window }.reduce(into: []) { $0.formUnion($1.keys) }
+    }
+
+    /// Counts from the moment the view is in a window until it leaves.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { Self.placed.remove(self) } else { Self.placed.add(self) }
     }
 }
 
@@ -106,6 +168,64 @@ extension NSAlert {
         } else {
             button.keyEquivalent = escapeKey
             button.keyEquivalentModifierMask = []
+        }
+    }
+}
+
+// MARK: - A Question Whose Cancel Has Both Keys
+
+extension View {
+    /// Asks `question` in an alert over this view's window. Cancel comes
+    /// first, and Return and Escape both press it; `answer`, which gives
+    /// something up, has no key and runs `action`. SwiftUI's own alert gives
+    /// a button one key, so there a Cancel with Return leaves Escape nothing
+    /// to press.
+    func alertWithSafeKeys(
+        _ question: String,
+        isPresented: Binding<Bool>,
+        cancel: String,
+        answer: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        modifier(SafeKeysAlert(question: question, isPresented: isPresented, cancel: cancel, answer: answer, action: action))
+    }
+}
+
+/// `alertWithSafeKeys`'s alert: AppKit's, a sheet on the window its view is in.
+private struct SafeKeysAlert: ViewModifier {
+    /// What the alert asks.
+    let question: String
+    /// Whether it is to be asked; false again once it is answered.
+    @Binding var isPresented: Bool
+    /// The title of the button both keys press.
+    let cancel: String
+    /// The title of the button no key presses.
+    let answer: String
+    /// What `answer` does.
+    let action: () -> Void
+    /// The window the view is in, once it is known.
+    @State private var window: NSWindow?
+
+    func body(content: Content) -> some View {
+        content
+            .background(WindowAccessor(onWindowFound: { window = $0 }))
+            .onChange(of: isPresented) { _, asks in
+                if asks { ask() }
+            }
+    }
+
+    /// Shows the alert, and runs `action` once `answer` has closed it.
+    private func ask() {
+        // A question that can't be asked yet can be asked again.
+        guard let window else { return isPresented = false }
+        let alert = NSAlert()
+        alert.messageText = question
+        let safe = alert.addButton(withTitle: cancel)
+        alert.addButton(withTitle: answer).hasDestructiveAction = true
+        alert.reserveEscape(for: safe)
+        alert.beginSheetModal(for: window) { response in
+            isPresented = false
+            if response == .alertSecondButtonReturn { action() }
         }
     }
 }

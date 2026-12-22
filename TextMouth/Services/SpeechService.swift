@@ -3024,7 +3024,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     nonisolated static func pitchLabel(_ pitch: Double) -> String {
         // Keep the normal range at exactly 1.0, using the same digits and decimal mark as other pitches.
         let normal = abs(pitch - 1.0) < 0.05
-        let multiplier = (normal ? 1.0 : pitch).interfaceTenths()
+        let multiplier = (normal ? 1.0 : pitch).interfaceFormatted(fractionDigits: 1)
         if normal {
             // Translators: The voice pitch slider at normal pitch. %@ is the localized number 1.0, meaning the voice's own pitch.
             return InterfaceText.line("speechService.pitchLabel.normalValue", "Normal (\(multiplier)x)")

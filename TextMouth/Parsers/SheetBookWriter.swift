@@ -45,11 +45,12 @@ package struct SheetReadError: LocalizedError, LogDescribing, Equatable {
 ///   left out, heading and all, and a file with no sheets of its own
 ///   (delimited text) has no heading;
 /// - each row is one paragraph, its cells joined by ", ", the header row
-///   first as the sheet has it;
-/// - an empty cell between two others keeps its place ("Pens, , 12"), the
-///   empty cells that end a row are dropped, and a row with no words writes
-///   nothing, so the empty rows and columns that end a sheet are dropped
-///   too;
+///   first as the sheet has it, or, for a book that records it, each cell
+///   after its column's name (`SheetRowLines`, FR58);
+/// - an empty cell between two others keeps its place ("Pens, , 12"), but
+///   says nothing where the columns are named; the empty cells that end a
+///   row are dropped, and a row with no words writes nothing, so the empty
+///   rows and columns that end a sheet are dropped too;
 /// - a cell in a hidden column, and a cell a merged range covers, are not
 ///   read: a merged range's words are read once, where its first cell is;
 /// - a cell's line breaks and runs of spaces are one space, since a row is
@@ -74,11 +75,6 @@ package final class SheetBookWriter {
     private let limits: SheetLimits
     /// The most bytes of Markdown written, the limit of any document's text.
     private let byteLimit: Int64
-    /// Whether each cell after the header row is read with its column's
-    /// name before it ("Title: The Salt Ledger, Year: 2021"), which the
-    /// user asked for as a setting (question 15). No setting turns it on
-    /// yet; false reads a row as its cells alone.
-    private let namesColumns: Bool
 
     /// The Markdown so far.
     private var markdown = ""
@@ -97,19 +93,14 @@ package final class SheetBookWriter {
     private var rowsWritten = 0
     /// Whether the open sheet had a row past the limit.
     private var isCut = false
-    /// The open sheet's header row, when columns are named.
-    private var header: [String]?
+    /// The open sheet's rows as lines.
+    private var rowLines = SheetRowLines()
 
     /// A writer held to `limits` and to `byteLimit` bytes of Markdown (the
     /// limits in force, unless a test gives others).
-    package init(
-        limits: SheetLimits = .current,
-        byteLimit: Int64 = DocumentByteLimit.current,
-        namesColumns: Bool = false
-    ) {
+    package init(limits: SheetLimits = .current, byteLimit: Int64 = DocumentByteLimit.current) {
         self.limits = limits
         self.byteLimit = byteLimit
-        self.namesColumns = namesColumns
     }
 
     // MARK: Sheets
@@ -130,7 +121,7 @@ package final class SheetBookWriter {
         self.merges = merges
         rowsWritten = 0
         isCut = false
-        header = nil
+        rowLines = SheetRowLines()
     }
 
     /// Whether the open sheet takes more rows: false once a row came past
@@ -139,13 +130,16 @@ package final class SheetBookWriter {
     /// `addRow`, which then writes nothing.
     package var wantsMoreRows: Bool { isInSheet && !isCut }
 
-    /// Ends the open sheet, with the notice of a sheet that was cut.
-    package func endSheet() {
+    /// Ends the open sheet, with the notice of a sheet that was cut: at the
+    /// limit on rows, or by its reader, at a limit of the reader's own, after
+    /// the `readerCutAfter` rows it gave (nil for a sheet it read whole). The
+    /// notice is no row, so it never follows a column's name.
+    package func endSheet(readerCutAfter rowsGiven: Int? = nil) {
         guard isInSheet else { return }
         isInSheet = false
-        if isCut {
-            appendParagraph(MarkdownLiteral.escaped(SheetBookWording.rowLimitNotice(rows: rowsWritten)))
-        }
+        guard let rows = isCut ? rowsWritten : rowsGiven else { return }
+        writePendingHeading()
+        appendParagraph(MarkdownLiteral.escaped(SheetBookWording.rowLimitNotice(rows: rows)))
     }
 
     /// The book's Markdown: every sheet written so far.
@@ -204,25 +198,17 @@ package final class SheetBookWriter {
             isCut = true
             return
         }
-        if let heading = pendingHeading {
-            appendParagraph("# " + MarkdownLiteral.escaped(heading))
-            pendingHeading = nil
-        }
-        let line: String
-        if namesColumns, let header {
-            // Each cell after its column's name; an empty cell says nothing.
-            line = cells.enumerated().compactMap { column, text -> String? in
-                guard !text.isEmpty else { return nil }
-                let name = column < header.count ? header[column] : ""
-                return name.isEmpty ? text : name + ": " + text
-            }.joined(separator: Self.cellSeparator)
-        } else {
-            if namesColumns { header = cells }
-            line = cells.joined(separator: Self.cellSeparator)
-        }
-        appendParagraph(MarkdownLiteral.escaped(line))
+        writePendingHeading()
+        appendParagraph(MarkdownLiteral.escaped(rowLines.line(of: cells)))
         rowsWritten += 1
         try checkSize()
+    }
+
+    /// Writes the open sheet's heading before the first thing it holds.
+    private func writePendingHeading() {
+        guard let heading = pendingHeading else { return }
+        appendParagraph("# " + MarkdownLiteral.escaped(heading))
+        pendingHeading = nil
     }
 
     /// Adds `paragraph`, already Markdown, after a blank line.

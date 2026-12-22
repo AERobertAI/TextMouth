@@ -1,7 +1,7 @@
 import Foundation
 
 /// Files that go with another file chosen beside them, which that file's import takes in itself:
-/// a WebVTT or SubRip transcript with its audio (`TranscriptPairing`, FMT23), a page file with
+/// a transcript file with its audio (`TranscriptPairing`, FMT23), a page file with
 /// its Kindle book (`KindlePageFile`, DR13), and a WavPack correction file with its audio
 /// (`OwnAudioConverter.companion(of:)`).
 package enum CompanionFiles {

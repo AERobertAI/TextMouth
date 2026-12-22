@@ -2,19 +2,6 @@ import CoreGraphics
 import Foundation
 import Vision
 
-// MARK: - Recognized Lines
-
-/// One line of text that Vision's text recognition found in a picture, with
-/// its box as fractions of the picture's width and height, the origin at the
-/// bottom left, as Vision reports boxes.
-package struct RecognizedTextLine: Equatable, Sendable {
-    /// The line's text as recognized.
-    package var text: String
-    /// The line's box, as fractions of the picture's width and height with
-    /// the origin at the bottom left: a higher `midY` is higher in the picture.
-    package var normalizedBounds: CGRect
-}
-
 // MARK: - The Recognition
 
 /// The one text recognition TextMouth runs: Vision's accurate recognizer,
@@ -31,12 +18,24 @@ package enum VisionTextRecognition {
         .unsupportedComputeStage, .unsupportedComputeDevice
     ]
 
-    /// The lines of text in `image`, in reading order (`readingOrder(_:)`).
-    /// An observation Vision gives no candidate for is left out.
+    /// The lines of text in `image`, in reading order
+    /// (`RecognizedTextLine.inReadingOrder(_:)`), with those Vision loses read
+    /// again: lines whose letters touch, and small print (`LostRows`).
+    /// - Parameter checkCancellation: Asked before each of those readings,
+    ///   by a reader that stops at an import's Cancel.
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
     ///   cannot run in this process, or `.failed` when it failed on this
-    ///   picture (`recognitionError(for:)`).
-    package static func lines(in image: CGImage) throws -> [RecognizedTextLine] {
+    ///   picture (`recognitionError(for:)`); and what `checkCancellation`
+    ///   throws.
+    package static func lines(in image: CGImage, checkCancellation: () throws -> Void = {}) throws -> [RecognizedTextLine] {
+        RecognizedTextLine.inReadingOrder(
+            try LostRows.lines(in: image, checkCancellation: checkCancellation, readBy: linesRead)
+        )
+    }
+
+    /// The lines Vision reads in `image` at once, in the order it gives them.
+    /// An observation it gives no candidate for is left out.
+    private static func linesRead(in image: CGImage) throws -> [RecognizedTextLine] {
         // Without a completion handler, perform(_:) runs the request
         // synchronously and leaves the observations on the request.
         let request = VNRecognizeTextRequest()
@@ -48,22 +47,14 @@ package enum VisionTextRecognition {
             throw recognitionError(for: error)
         }
 
-        return readingOrder(request.results ?? []).compactMap { observation in
+        return (request.results ?? []).compactMap { observation in
             guard let candidate = observation.topCandidates(1).first else { return nil }
-            return RecognizedTextLine(text: candidate.string, normalizedBounds: observation.boundingBox)
-        }
-    }
-
-    /// Vision's observations top to bottom, then left to right where two
-    /// lines sit at almost the same height. Vision's boxes are normalized
-    /// with the origin at the bottom left, so a higher `midY` is higher on
-    /// the page. This is the order the PDF parser has always read OCR text in.
-    private static func readingOrder(_ observations: [VNRecognizedTextObservation]) -> [VNRecognizedTextObservation] {
-        observations.sortedStably { first, second in
-            if abs(first.boundingBox.midY - second.boundingBox.midY) > 0.01 {
-                return first.boundingBox.midY > second.boundingBox.midY
-            }
-            return first.boundingBox.midX < second.boundingBox.midX
+            return RecognizedTextLine(
+                text: candidate.string, normalizedBounds: observation.boundingBox,
+                corners: LineCorners(topLeft: observation.topLeft, topRight: observation.topRight,
+                                     bottomRight: observation.bottomRight, bottomLeft: observation.bottomLeft),
+                confidence: candidate.confidence
+            )
         }
     }
 

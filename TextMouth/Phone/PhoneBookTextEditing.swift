@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// Edit Text… on the iPhone (FR84): a book's text, or a transcribed
 /// audiobook's transcript text, edited in TextMouth's own editor and taken
@@ -30,6 +31,10 @@ import TextMouthBase
 ///   text as it is then, as the Mac's `resumeEditing(of:)` does.
 /// - **A book replaced or removed under the editor:** Save says so, in the
 ///   Mac's words, and the text stays in the editor to copy.
+/// - **The table marker,** the line of TextMouth's own that begins the text
+///   of a book whose tables are read with commas, isn't shown, so VoiceOver
+///   doesn't read it at the top of the text (B92). Save writes it back. The
+///   Mac's editor opens the file itself, and shows it.
 ///
 /// Shared code, so the Mac's test host tests it; only the iPhone app opens
 /// an editor.
@@ -123,7 +128,7 @@ final class PhoneBookTextEditing {
         let text: String
         switch PhoneFileEditorLimits.text(from: bytes) {
         case .success(let read):
-            text = read
+            text = ContentMarkdown.withoutTableMarker(read)
         case .failure(let failure):
             sessions.end(bookID)
             switch failure {
@@ -273,7 +278,8 @@ final class PhoneBookTextEditing {
                 edits[bookID]?.refusedDigest = nil
             }
         }
-        let data = Data(text.utf8)
+        // A kept copy goes back byte for byte.
+        let data = copy == nil ? Self.bytes(of: text, replacing: edits[bookID]?.takenBytes ?? edit.takenBytes) : Data(text.utf8)
         do {
             let before = edit.takenBytes
             // Put Back saves immediately after opening. Queue the write behind
@@ -311,6 +317,16 @@ final class PhoneBookTextEditing {
             }
             return .refused(BookTextEditWording.refused(.failed(BookTextEditWording.recordUnavailable), bookTitle: book.title))
         }
+    }
+
+    /// The bytes of the content.md that holds `text`, the text as the editor
+    /// has it, in place of `taken`: behind the table marker when `taken`
+    /// begins with it, which the editor didn't show. A draft an earlier
+    /// version kept can hold the marker, and gets no second one.
+    private nonisolated static func bytes(of text: String, replacing taken: Data) -> Data {
+        let marker = Data(ContentMarkdown.tableMarker.utf8)
+        let bytes = Data(text.utf8)
+        return taken.starts(with: marker) && !bytes.starts(with: marker) ? marker + bytes : bytes
     }
 
     /// Writes `data` as `book`'s content.md in one step, as storage work,

@@ -165,7 +165,7 @@ extension ReaderViewModel {
         let progress = isFinished
             ? [EndOfBookWording.finishedProgress]
             : [
-                String(format: "%.0f percent", percentComplete),
+                ReaderTimeWording.wholePercent(percentComplete),
                 ReaderTimeWording.remainingSpoken(TimeFormatting.spoken(timeRemaining), speed: speed),
             ]
         let parts = whereAmILocationParts(
@@ -240,7 +240,7 @@ extension ReaderViewModel {
         if isFinished {
             parts.append(EndOfBookWording.finishedProgress)
         } else {
-            parts.append(String(format: "%.0f percent through the book", percentComplete))
+            parts.append(ReaderViewWording.throughTheBook(percent: ReaderTimeWording.wholePercent(percentComplete)))
             parts.append(ReaderTimeWording.remainingSpoken(TimeFormatting.spoken(timeRemaining), speed: speed))
             if let timeRemainingInHeading {
                 // Translators: Part of the full Where Am I? summary: the time left in the heading being read. %@ is the time in words, such as "12 minutes".
@@ -867,7 +867,7 @@ extension ReaderViewModel {
         let progress = isFinished
             ? [EndOfBookWording.finishedProgress]
             : [
-                String(format: "%.1f%% through", percentComplete),
+                ReaderTimeWording.copiedPercent(percentComplete),
                 place ?? "",
                 ReaderTimeWording.shown(
                     // Translators: Time left in the book as the copied reading position shows it. %@ is a clock time such as 3:44:01.
@@ -877,7 +877,7 @@ extension ReaderViewModel {
             ]
         return readingPositionSummary(parts: [
             bookTitle,
-            author.isEmpty ? "" : "by \(author)",
+            author.isEmpty ? "" : LibrarySubviewWording.byAuthor(author),
             locationTitle ?? "",
             headingPosition.label,
         ] + progress)
@@ -886,7 +886,7 @@ extension ReaderViewModel {
     /// Joins copied-position fields with " | ", dropping empty fields and the
     /// placeholder "Unknown" author.
     nonisolated static func readingPositionSummary(parts: [String]) -> String {
-        parts.filter { !$0.isEmpty && $0 != "by \(Book.unknownAuthor)" }.joined(separator: " | ")
+        parts.filter { !$0.isEmpty && $0 != LibrarySubviewWording.byAuthor(Book.unknownAuthor) }.joined(separator: " | ")
     }
 
     // MARK: - VoiceOver Announcement

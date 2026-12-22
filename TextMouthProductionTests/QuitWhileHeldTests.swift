@@ -163,9 +163,9 @@ final class QuitWhileHeldTests: XCTestCase {
         let oneBook = rereads.quitWork().finishing()
         rereads.bookIDs = [UUID(), UUID(), UUID()]
         let threeBooks = rereads.quitWork().finishing()
-        XCTAssertTrue(oneBook.contains("a book's text"), "one re-read: \(oneBook)")
-        XCTAssertTrue(threeBooks.contains("3 books"), "three re-reads: \(threeBooks)")
-        XCTAssertFalse(threeBooks.contains("a book"), "three re-reads said as one: \(threeBooks)")
+        // No word of an encoding: a spreadsheet is read again for its columns' names (FR58).
+        XCTAssertEqual(oneBook, "reading a book's text again")
+        XCTAssertEqual(threeBooks, "reading the text of 3 books again")
 
         let underWay = SpeechExportsUnderWay()
         let first = underWay.begin(BookExportCancellation())
