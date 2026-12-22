@@ -203,6 +203,7 @@ package struct BrailleDividedWords {
     private static func reading(
         of halves: Halves, whole: [Unicode.Scalar], division: Division, vocabulary: inout Vocabulary
     ) -> Reading? {
+        if halves.isHanging { return nil }
         // The halves side by side, as they are read alone. One letter is a
         // stammer or a spelled word more often than a syllable, and no word
         // is joined from it.
@@ -227,6 +228,9 @@ package struct BrailleDividedWords {
         // The word itself.
         let word = joined.first { vocabulary.holds($0) }
         let isCompound = vocabulary.holds(hyphenated)
+        // An address's hyphen is its own, but for a program's that divides
+        // every word: where the book has the word whole, nobody can tell.
+        if halves.isAddress { return word == nil || isCompound ? hyphenated : nil }
         if word != nil || isCompound { return isCompound ? (word == nil ? hyphenated : nil) : word }
         // Its nearest relative, which may stand by one reading alone.
         let related = (joined + [hyphenated]).filter { vocabulary.holdsRelative(of: $0) }
@@ -308,6 +312,22 @@ package struct BrailleDividedWords {
         let first: [Unicode.Scalar]
         let hyphen: Unicode.Scalar
         let second: [Unicode.Scalar]
+        /// Whether the hyphen hangs, for the end of a compound that comes, as
+        /// in "ten- or twelve-year-old": the second half is an "or" or an
+        /// "and", and the word after it is hyphenated. Without that word it
+        /// may be the rest of a word, "ten-/or" of "tenor".
+        let isHanging: Bool
+
+        /// Whether the word is a web or a mail address, which has a period or
+        /// an at sign between two letters. An address is divided with no
+        /// hyphen added (Guidelines for Technical Material 2014, 17.2).
+        var isAddress: Bool {
+            let word = first + second
+            return word.indices.dropFirst().dropLast().contains {
+                (word[$0] == "." || word[$0] == "@")
+                    && BrailleDividedWords.isLetter(word[$0 - 1]) && BrailleDividedWords.isLetter(word[$0 + 1])
+            }
+        }
 
         /// The halves on both sides of the hyphen at `hyphen` of `print`,
         /// whose scalars are `scalars`; one space follows the hyphen.
@@ -321,6 +341,9 @@ package struct BrailleDividedWords {
             first = Array(scalars[start..<hyphen])
             self.hyphen = scalars[hyphen]
             second = Array(scalars[rest..<end])
+            let next = scalars[end...].drop(while: isSpace).prefix { !isSpace($0) }
+            isHanging = ["or", "and"].contains(String(String.UnicodeScalarView(second)).lowercased())
+                && next.contains(where: BrailleDividedWords.isHyphen)
         }
 
         /// The change that puts `reading` in place of the halves. Each

@@ -49,17 +49,29 @@ package struct LostRows {
     /// read again: a second reading of those alone, and none for a page of
     /// which nothing was lost. What a reading leaves to be freed goes before
     /// the next one begins, so a page takes little more memory than one.
+    ///
+    /// `checkCancellation` is asked before each sheet of lost rows. A second
+    /// reading that fails takes nothing from the page: it keeps what the first
+    /// one read, and what the sheets before gave, and the log says why the
+    /// rest was not read.
+    /// - Throws: what the first reading or `checkCancellation` throws.
     package static func lines(
-        in image: CGImage, readBy read: (CGImage) throws -> [RecognizedTextLine]
-    ) rethrows -> [RecognizedTextLine] {
+        in image: CGImage, checkCancellation: () throws -> Void = {}, readBy read: (CGImage) throws -> [RecognizedTextLine]
+    ) throws -> [RecognizedTextLine] {
         let lines = try autoreleasepool { try read(image) }
         guard let print = PagePrint(on: image) else { return lines }
         let lost = LostRows(of: print, readAs: lines)
         var found: [Int: [RecognizedTextLine]] = [:]
         for layout in RowSheet.layouts(ofRows: lost.numbers, of: print) {
-            try autoreleasepool {
-                guard let sheet = RowSheet(layout, from: print) else { return }
-                for (row, line) in sheet.placed(try read(sheet.image)) { found[row, default: []].append(line) }
+            try checkCancellation()
+            do {
+                try autoreleasepool {
+                    guard let sheet = RowSheet(layout, from: print) else { return }
+                    for (row, line) in sheet.placed(try read(sheet.image)) { found[row, default: []].append(line) }
+                }
+            } catch {
+                DiagnosticLog.event(.import, "LOST_ROWS_NOT_READ: \(String(describing: error))")
+                break
             }
         }
         return lost.putRight(lines, with: found)
@@ -170,12 +182,16 @@ package struct LostRows {
 
     /// Those of `lines`, a second reading of `row`, that can be trusted to be
     /// print: none, when the recognizer is not sure, when they have less than
-    /// half as many letters as the row has pieces of ink, or when they are one
-    /// letter over and over, as a wall's bricks are read.
+    /// half as many letters as the row has pieces of ink, when they are one
+    /// letter over and over, as a wall's bricks are read, or when they are
+    /// figures and the row's ink is too uneven for them: leaves, beads, and
+    /// the heads of a crowd are read as noughts and eights.
     private static func trusted(_ lines: [RecognizedTextLine], of row: LetterRow) -> [RecognizedTextLine] {
         let sure = lines.filter { $0.confidence >= leastConfidence }
         let letters = letters(of: sure)
-        return 2 * letters.count >= row.letters.count && Set(letters).count > 1 ? sure : []
+        guard 2 * letters.count >= row.letters.count, Set(letters).count > 1 else { return [] }
+        let figures = letters.filter { $0.isNumber || $0 == "o" }
+        return 5 * figures.count < 4 * letters.count || row.couldBeFigures ? sure : []
     }
 
     /// The letters and digits of `lines`.

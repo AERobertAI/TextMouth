@@ -640,6 +640,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 if let words = content.totalWordCount { row.totalWordCount = words }
                 if let duration = content.audioDuration { row.audioDuration = duration }
                 if let path { row.filePath = path }
+                // Read from the old file, it would make another edition a copy in Find Duplicate Books, which reads the
+                // new file's once the row has none.
+                row.epubISBN = nil
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }

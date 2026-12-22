@@ -1762,16 +1762,26 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         return (reading, (reading == .columnNames) != (recorded == .columnNames))
     }
 
+    /// How the text this book has now reads its tables (B92): as its
+    /// package's record says, which takes a new reading only together with the
+    /// text read in it, while a re-read has already given the new one to the
+    /// book it reads. A book without a record of its own goes by its row.
+    func tableReadingOfPresentText() -> TableReading? {
+        guard let recorded = ownStoredMetadata() else { return tableReading }
+        return recorded.tableReading
+    }
+
     /// Whether this book is a spreadsheet read with each column's name
     /// before its cells (FR58).
     var saysColumnNames: Bool { format.isSpreadsheet && tableReadingForReading().reading == .columnNames }
 
     /// The metadata of the record now in this book's package when that
     /// record is this book's own (`ownStoredRecord()`): what
-    /// `recordedTextEncodingRecord()`, `recordedBrailleFileCode()`, and
-    /// `tableReadingForReading()` weigh against the row. Such a record must
-    /// never give this row another book's encoding, braille file code, or
-    /// table reading, which every later reading of this book would then use.
+    /// `recordedTextEncodingRecord()`, `recordedBrailleFileCode()`,
+    /// `tableReadingForReading()`, and `tableReadingOfPresentText()` weigh
+    /// against the row. Such a record must never give this row another book's
+    /// encoding, braille file code, or table reading, which every later
+    /// reading of this book would then use.
     private func ownStoredMetadata() -> BookMetadata? {
         ownStoredRecord()?.metadata
     }

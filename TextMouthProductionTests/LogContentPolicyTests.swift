@@ -207,7 +207,9 @@ final class LogContentPolicyTests: XCTestCase {
     /// arguments, its string literals' own words aside, reads none of the
     /// properties that hold them, except for their lengths. Tagged string
     /// literals, the event lines built before they are logged, are held to
-    /// the same rules but may name a book's title.
+    /// the same rules but may name a book's title. Nor does a log call write
+    /// a count, a number, or a sentence in the interface's language: the log
+    /// is English for everyone, so one search finds a line in every report.
     func testNoLogCallWritesBookTextRulesTitlesOrAbsolutePaths() throws {
         let sources = try AppSourceFile.all()
         let calls = sources.flatMap { LogCallScanner.calls(in: $0.text, file: $0.name) }
@@ -242,6 +244,7 @@ final class LogContentPolicyTests: XCTestCase {
             DiagnosticLog.log(.trace, .playback, "rule \(rule.pattern) applied")
             timerLog(.event, "START for \(book.title)")
             let line = "EPUB_BROKEN: \(modifiedText)"
+            DiagnosticLog.event(.import, "waited \(CountWording.seconds(4)) of \(CountWording.englishSeconds(9))")
         }
         """#
 
@@ -250,8 +253,8 @@ final class LogContentPolicyTests: XCTestCase {
             + LogCallScanner.taggedLiteralViolations(in: sample, file: "Sample.swift"))
             .sorted { ($0.line, $0.found) < ($1.line, $1.found) }
 
-        XCTAssertEqual(calls.map(\.line), [2, 3, 4, 8, 9, 10, 11, 12, 13, 14])
-        XCTAssertEqual(calls.map(\.level), [.trace, .trace, .trace, .event, .trace, .trace, .event, .event, .trace, .event])
+        XCTAssertEqual(calls.map(\.line), [2, 3, 4, 8, 9, 10, 11, 12, 13, 14, 16])
+        XCTAssertEqual(calls.map(\.level), [.trace, .trace, .trace, .event, .trace, .trace, .event, .event, .trace, .event, .event])
         XCTAssertEqual(found.map(\.description), [
             "Sample.swift:2: speakText in DiagnosticLog.trace",
             "Sample.swift:4: .text in transitionLog",
@@ -260,6 +263,7 @@ final class LogContentPolicyTests: XCTestCase {
             "Sample.swift:12: .path in DiagnosticLog.event",
             "Sample.swift:13: .pattern in DiagnosticLog.log",
             "Sample.swift:15: modifiedText in a tagged line",
+            "Sample.swift:16: CountWording.seconds in DiagnosticLog.event",
         ])
     }
 
@@ -663,6 +667,11 @@ private enum LogCallScanner {
     /// Properties that hold a title, which only events may write.
     static let titlePattern = #"\.title\b|\b[a-z][A-Za-z0-9]*Title\b"#
 
+    /// What writes in the interface's language and digits, which a listener
+    /// chose and whoever reads the log may not know.
+    static let interfaceLanguagePattern =
+        #"\b(InterfaceText\.line|CountWording\.(?!englishSeconds\b|phrase\b)\w+|TimeFormatting\.\w+|interface(Formatted|Percent|FileSize|Clock|ClockPart|Words))\b"#
+
     /// What may follow such a property to log only its length.
     static let lengthPattern = #"^(\.utf16Length|\.utf16\.count|\.count|\.isEmpty|\.length)\b"#
 
@@ -671,10 +680,12 @@ private enum LogCallScanner {
 
     // MARK: Checking
 
-    /// What `call` must not write: book text and rules anywhere, absolute
-    /// paths outside `DiagnosticLog.loggablePath`, and titles in trace lines.
+    /// What `call` must not write: book text, rules, and the interface's
+    /// language anywhere, absolute paths outside
+    /// `DiagnosticLog.loggablePath`, and titles in trace lines.
     static func violations(in call: Call) -> [Violation] {
         var found = matches(of: bookTextPattern, in: call.code)
+            + matches(of: interfaceLanguagePattern, in: call.code)
             + matches(of: absolutePathPattern, in: withoutLoggablePaths(call.code))
         if call.level == .trace {
             found += matches(of: titlePattern, in: call.code)

@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The rows of print that text recognition loses, read again (B56): which of a
@@ -9,8 +10,18 @@ import XCTest
 final class LostRowsTests: XCTestCase {
 
     private let notice = DrawnPage.notice
+    /// A line of the crowded page.
+    private let crowdedLine = "the ferry leaves at half past nine and the gates shut early, so be quick to hop aboard; pay the guard on the way, "
+        + "or at the quay, before the horn sounds twice; the last boat back is at six"
 
     // MARK: - Fixtures
+
+    /// A page of 40 lines as `crowdedLine`, more than one sheet holds.
+    private func crowdedPage() throws -> CGImage {
+        let page = try DrawnPage(width: 1_600, height: 700)
+        page.write(Array(repeating: crowdedLine, count: 40), x: 40, baseline: 60, size: 16, pitch: 0.85)
+        return try page.picture()
+    }
 
     /// What a recognizer that reads every row of letters in `picture` finds:
     /// `texts`, from the top, each in its row's box.
@@ -37,11 +48,20 @@ final class LostRowsTests: XCTestCase {
     /// the first reading merges, when the second reads `second` of them, as
     /// surely as `confidence` says.
     private func noticeRead(again second: [String], confidence: Float = 1) throws -> [String] {
+        try read(DrawnPage.ofNotice(), as: notice, merged: "Ask at the desk beside the clotk, days.", again: second, confidence: confidence)
+    }
+
+    /// What is read in the end of `page`, whose lines are `texts`, when the
+    /// first reading takes the first two for one, `merged`, and the second
+    /// reads `second` of them.
+    private func read(
+        _ page: CGImage, as texts: [String], merged: String, again second: [String], confidence: Float = 1
+    ) throws -> [String] {
         var readings = 0
-        let lines = try LostRows.lines(in: DrawnPage.ofNotice()) { picture in
+        let lines = try LostRows.lines(in: page) { picture in
             readings += 1
             return readings == 1
-                ? merging(try reading(of: picture, as: notice), into: "Ask at the desk beside the clotk, days.")
+                ? merging(try reading(of: picture, as: texts), into: merged)
                 : try reading(of: picture, as: second, confidence: confidence)
         }
         return RecognizedTextLine.inReadingOrder(lines).map(\.text)
@@ -55,7 +75,7 @@ final class LostRowsTests: XCTestCase {
         let picture = try DrawnPage.ofNotice()
         let first = try reading(of: picture, as: notice)
         var readings = 0
-        let lines = LostRows.lines(in: picture) { _ in
+        let lines = try LostRows.lines(in: picture) { _ in
             readings += 1
             return first
         }
@@ -89,6 +109,41 @@ final class LostRowsTests: XCTestCase {
         }
     }
 
+    /// When a second reading fails, the page keeps what the first read of
+    /// it, and what was found on the sheets before; none after is tried.
+    func testAFailedSecondReadingTakesNothingFromThePage() throws {
+        let picture = try crowdedPage()
+        let first = try XCTUnwrap(try reading(of: picture, as: Array(repeating: crowdedLine, count: 40)).last)
+        for failing in [2, 3] {
+            var readings = 0, found = 0
+            let lines = try LostRows.lines(in: picture) { sheet in
+                readings += 1
+                if readings == 1 { return [first] }
+                if readings == failing { throw PDFTextRecognitionError.failed("the model gave up") }
+                found = try XCTUnwrap(PagePrint(on: sheet)).rows.count
+                return try reading(of: sheet, as: Array(repeating: crowdedLine, count: found))
+            }
+
+            XCTAssertEqual(readings, failing)
+            XCTAssertEqual(found > 1, failing == 3, "\(found) lines on the sheets before")
+            XCTAssertEqual(lines.first, first)
+            XCTAssertEqual(lines.count, 1 + found)
+        }
+    }
+
+    /// Cancel is heard before lost rows are read again, and ends the reading.
+    func testCancelIsHeardBeforeASecondReading() throws {
+        let picture = try DrawnPage.ofNotice()
+        var readings = 0
+        XCTAssertThrowsError(try LostRows.lines(in: picture, checkCancellation: { throw ImportCancelled() }) { page in
+            readings += 1
+            return Array(try reading(of: page, as: notice).dropLast())
+        }) { error in
+            XCTAssertEqual(error as? ImportCancelled, ImportCancelled())
+        }
+        XCTAssertEqual(readings, 1)
+    }
+
     // MARK: - What a Second Reading Is Worth
 
     /// A second reading the recognizer is not sure of, one letter over and
@@ -99,6 +154,20 @@ final class LostRowsTests: XCTestCase {
         XCTAssertEqual(try noticeRead(again: Array(notice.prefix(2)), confidence: 0.5), first)
         XCTAssertEqual(try noticeRead(again: Array(repeating: String(repeating: "0", count: 40), count: 2)), first)
         XCTAssertEqual(try noticeRead(again: ["Lost", "Ask"]), first)
+    }
+
+    /// Figures are believed only of ink that could be figures, all of one
+    /// height on one line: a table's are, and the letters of the notice, as
+    /// uneven as the leaves and the heads that are read as noughts, are not.
+    func testFiguresAreBelievedOnlyOfInkThatCouldBeFigures() throws {
+        XCTAssertEqual(
+            try noticeRead(again: ["0880 80 0080 880 008 0800 8080", "OO8 0880 8 0080 8800 08O8 80"]),
+            ["Ask at the desk beside the clotk, days."] + notice.dropFirst(2)
+        )
+        let hours = ["0615 0745 0830 1015 1845", "0700 0820 0905 1130 1950", "0725 0855 0940 1205 2010"]
+        let page = try DrawnPage(width: 900, height: 300)
+        page.write(hours, x: 60, baseline: 100, size: 40, pitch: 0.85)
+        XCTAssertEqual(try read(page.picture(), as: hours, merged: "0615 0820", again: Array(hours.prefix(2))), hours)
     }
 
     /// A scrap of a few letters read where a line was passed over is not that
@@ -156,11 +225,7 @@ final class LostRowsTests: XCTestCase {
     /// A page with more rows than one sheet holds is read again on several,
     /// each row on one of them, with the ink of its neighbours left out.
     func testManyLostRowsMakeSeveralSheets() throws {
-        let page = try DrawnPage(width: 1_600, height: 700)
-        let line = "the ferry leaves at half past nine and the gates shut early, so be quick to hop aboard; pay the guard on the way"
-        page.write(Array(repeating: line + ", or at the quay, before the horn sounds twice; the last boat back is at six", count: 40),
-                   x: 40, baseline: 60, size: 16, pitch: 0.85)
-        let print = try XCTUnwrap(PagePrint(on: page.picture()))
+        let print = try XCTUnwrap(PagePrint(on: crowdedPage()))
         XCTAssertEqual(print.rows.count, 40)
         let sheets = RowSheet.layouts(ofRows: Array(print.rows.indices), of: print).compactMap { RowSheet($0, from: print) }
 

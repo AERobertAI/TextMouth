@@ -322,8 +322,8 @@ final class BookExportPictureTests: XCTestCase {
         return try makeBook(.epub, holding: Data(contentsOf: made), named: "Soundings.epub")
     }
 
-    /// A book of `format` in a package of the test library whose own file, `fileName`, holds `bytes`, with the text
-    /// TextMouth reads from it.
+    /// A book of `format`, in English, in a package of the test library whose own file, `fileName`, holds `bytes`, with
+    /// the text TextMouth reads from it.
     private func makeBook(_ format: BookFormat, holding bytes: Data, named fileName: String) throws -> Book {
         try TextMouthPaths.ensureDirectoryStructure()
         let name = "ExportPictures-\(UUID().uuidString).tmb"
@@ -332,7 +332,9 @@ final class BookExportPictureTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: package) }
         let file = package.appendingPathComponent(fileName)
         try bytes.write(to: file)
-        let book = Book(title: "Soundings", format: format, filePath: file.path, md5Hash: "", tmbDirectoryName: name)
+        var book = Book(title: "Soundings", format: format, filePath: file.path, md5Hash: "", tmbDirectoryName: name)
+        // The paragraphs of a book that names no language are written with `dir="auto"`; these are plain ones.
+        book.epubLanguage = "en"
         XCTAssertTrue(MarkdownCacheService.generateCache(for: book), "the book has no text")
         return book
     }

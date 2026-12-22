@@ -341,9 +341,10 @@ extension LibraryViewModel {
 
 extension View {
     /// Shows the question about protected books being added, and the
-    /// questions of an archive being imported, as a sheet.
-    func importPasswordSheet(for libraryViewModel: LibraryViewModel) -> some View {
-        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel))
+    /// questions of an archive being imported, as a sheet. On the Mac it
+    /// `waits` while another sheet goes first (`LibraryWindowSheets`).
+    func importPasswordSheet(for libraryViewModel: LibraryViewModel, waits: Bool = false) -> some View {
+        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, waits: waits))
     }
 }
 
@@ -355,16 +356,18 @@ extension View {
 /// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
+    /// Whether another sheet of the window goes first.
+    let waits: Bool
+
+    /// The question to ask, of either kind.
+    private var question: UUID? {
+        guard libraryViewModel.mayPresentImportSheet(.password) else { return nil }
+        return libraryViewModel.importPasswordRequest?.id ?? libraryViewModel.collectionQuestion?.id
+    }
 
     /// Bind both kinds of password question to one presentation.
     func body(content: Content) -> some View {
-        content.sheet(isPresented: Binding(
-            get: {
-                libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
-            },
-            // Only an answer settles it, as with the import questions.
-            set: { _ in }
-        )) {
+        content.questionSheet(question, waits: waits) {
             Group {
                 if let request = libraryViewModel.importPasswordRequest {
                     UnlockBookPanel(

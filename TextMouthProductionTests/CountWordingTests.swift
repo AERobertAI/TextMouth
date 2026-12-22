@@ -42,16 +42,16 @@ final class CountWordingTests: XCTestCase {
         XCTAssertEqual(TimeFormatting.spoken(7_384), "2 hours, 3 minutes, 4 seconds")
         XCTAssertEqual(TimeFormatting.spoken(3_600), "1 hour")
         XCTAssertEqual(TimeFormatting.spoken(120), "2 minutes")
+        XCTAssertEqual(AudioEditWording.duration(3_725), "1 hour, 2 minutes, 5 seconds")
+        XCTAssertEqual(AudioEditWording.duration(7_260, titleCase: true), "2 Hours, 1 Minute")
     }
 
-    /// Hours have a shorthand of their own, which the audio editor's
-    /// lengths count by, as minutes and seconds have.
+    /// Hours have a shorthand of their own, as minutes and seconds have,
+    /// for the settings that count them.
     func testHours() {
         XCTAssertEqual(CountWording.hours(0), "0 hours")
         XCTAssertEqual(CountWording.hours(1), "1 hour")
         XCTAssertEqual(CountWording.hours(2), "2 hours")
-        XCTAssertEqual(AudioEditWording.duration(3_725), "1 hour, 2 minutes, 5 seconds")
-        XCTAssertEqual(AudioEditWording.duration(7_260, titleCase: true), "2 Hours, 1 Minute")
     }
 
     /// A part of a whole counts its noun by the whole: "0 of 1 book

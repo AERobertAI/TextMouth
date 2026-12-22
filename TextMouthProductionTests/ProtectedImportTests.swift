@@ -320,43 +320,68 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertEqual(opened.ids, books.map(\.id))
     }
 
-    /// The two kinds of question an import asks have a sheet each in the Library window, which shows one at a time. One that
-    /// arises while the other is up comes up once that has its answer, whichever was first, so no question is lost behind
-    /// another (Q30). On GitHub only, since the sheets open on screen.
+    /// A Library window shows one sheet at a time: a protected book's password, a question about an import, or New from Text. The
+    /// one that is up stays until it is closed, whatever else asks for the window, so that no key meant for a password or a text
+    /// answers a question nobody heard. The others come up afterwards, so none is lost (Q30). On GitHub only, since the sheets
+    /// open on screen.
     func testTheQuestionsOfOneWindowFollowEachOther() throws {
         try TestMachine.skipUnlessGitHubRunner("Its sheets open on screen")
         try prepare()
         let locked = try lockedPDF()
         let library = LibraryViewModel(initializeServices: false)
+        // The window looks for the texts of a crash only once, and finds none here.
+        library.textDrafts.scan(in: library, store: TextDraftStore(folder: try makeSandboxDirectory("SheetTexts")))
+        let texts = NewFromTextHub()
         let router = LibraryWindowRouter()
         let books = ImportDecision.ZipBatch(archiveURL: folder.appendingPathComponent("Locks.zip"), books: [], folderPath: "")
 
-        try withHostedView(QuestionSheets(library: library, router: router), until: { $0.window != nil }) { hostingView in
+        let view = QuestionSheets(library: library, texts: texts, router: router)
+        try withHostedView(view, until: { $0.window != nil }) { hostingView in
             let window = try XCTUnwrap(hostingView.window)
             window.orderFrontRegardless()
             router.register(window) { _ in }
-            /// Whether the sheet that is up asks for the name of the books' folder, and not for a password, by its field; nil
-            /// while no sheet shows one.
-            @MainActor func asksForAFolder() -> Bool? {
-                guard let sheet = window.attachedSheet?.contentView, let field = editableTextFields(in: sheet).first else { return nil }
-                return field.placeholderString == ImportDecisionChoiceWording.folderNameLabel
+            /// What the sheet that is up asks for, by its text fields, of which New from Text has two.
+            @MainActor func askedFor() -> String {
+                let fields = (window.attachedSheet?.contentView).map(editableTextFields) ?? []
+                guard fields.count < 2 else { return "a text" }
+                guard let field = fields.first else { return "nothing" }
+                return field.placeholderString == ImportDecisionChoiceWording.folderNameLabel ? "a folder" : "a password"
+            }
+            /// Checks that the sheet for `wanted` comes up, and stays up for a second after `others` have asked for the window.
+            @MainActor func expect(_ wanted: String, before others: () -> Void = {}) {
+                XCTAssertTrue(waitUntil(timeout: 10) { askedFor() == wanted }, "\(wanted) was to be asked for, not \(askedFor())")
+                let sheet = window.attachedSheet
+                others()
+                XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet !== sheet }, "\(askedFor()) took the window from \(wanted)")
+            }
+            @MainActor func askForAPassword() {
+                XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
+            }
+            @MainActor func openNewFromText() {
+                texts.request(folderPath: "", addsToReadingList: false)
+                texts.showRequested(in: library)
             }
 
-            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
-            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == false }, "the password's question never came up")
-            library.ask(ImportDecision(kind: .zipFolder(books), request: ImportRequest()))
-            settleHostedView(hostingView)
-            XCTAssertEqual(asksForAFolder(), false, "the folder's question took the window from the password's")
+            askForAPassword()
+            expect("a password") {
+                library.ask(ImportDecision(kind: .zipFolder(books), request: ImportRequest()))
+                openNewFromText()
+            }
             library.cancelImportSheet()
-            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == true }, "the folder's question never came up")
-
-            XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
-            settleHostedView(hostingView)
-            XCTAssertEqual(asksForAFolder(), true, "the password's question took the window from the folder's")
+            expect("a text", before: askForAPassword)
+            texts.cancel()
+            expect("a password")
+            library.cancelImportSheet()
+            expect("a folder") {
+                askForAPassword()
+                openNewFromText()
+            }
             library.answerCurrentImportDecision(.cancel)
-            XCTAssertTrue(waitUntil(timeout: 10) { asksForAFolder() == false }, "the second password's question never came up")
+            expect("a text")
+            texts.cancel()
+            expect("a password")
             library.cancelImportSheet()
-            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "a question's sheet stayed up")
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "the sheet for \(askedFor()) stayed up")
         }
     }
 
@@ -480,10 +505,12 @@ final class ProtectedImportTests: XCTestCase {
     }
 }
 
-/// A stand-in for the Library window with the sheets of its import questions, in `ContentView`'s order.
+/// A stand-in for the Library window, with the sheets that can ask for it at the same time.
 private struct QuestionSheets: View {
     /// The library that asks.
     let library: LibraryViewModel
+    /// The window's New from Text.
+    let texts: NewFromTextHub
     /// Knows this window as the one Library window.
     let router: LibraryWindowRouter
     /// The window the view is in, once it is known.
@@ -493,8 +520,7 @@ private struct QuestionSheets: View {
         Text("Library")
             .frame(width: 400, height: 300)
             .background(WindowAccessor(onWindowFound: { window = $0 }))
-            .importDecisionSheet(for: library, in: window, router: router)
-            .importPasswordSheet(for: library)
+            .modifier(LibraryWindowSheets(library: library, texts: texts, window: window, router: router))
     }
 }
 #endif

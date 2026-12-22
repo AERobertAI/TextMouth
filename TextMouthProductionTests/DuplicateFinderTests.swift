@@ -347,6 +347,15 @@ final class DuplicateFinderTests: XCTestCase {
         cache.update(keeping: [second], read: [second], isbns: [second.id: "978-1"])
         XCTAssertEqual(cache.isbns, [second.id: "978-1"])
 
+        // A sync that replaces the file takes its ISBN away until the new file is read; a new title alone doesn't.
+        second.title = "Second, renamed"
+        cache.update(keeping: [second])
+        XCTAssertEqual(cache.isbns, [second.id: "978-1"])
+        second.md5Hash = "another edition"
+        cache.update(keeping: [second])
+        XCTAssertEqual(cache.isbns, [:])
+        XCTAssertEqual(cache.booksToRead(in: [second]).map(\.id), [second.id])
+
         // A row that has its ISBN, or says that the book has none, needs no read.
         first.epubISBN = "978-0"
         second.epubISBN = ""
@@ -380,7 +389,8 @@ final class DuplicateFinderTests: XCTestCase {
         try Data("Not an EPUB".utf8).write(to: damaged.bookFileURL)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [away, damaged])
-        let finder = DuplicateFinderModel(library: library)
+        // An outcome is said a moment late, when another test may be listening, so this finder keeps it to itself.
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
         finder.setFilter(.md5Hash, isOn: false)
         finder.setFilter(.isbn, isOn: true)
 
@@ -405,6 +415,15 @@ final class DuplicateFinderTests: XCTestCase {
         let second = scan()
         XCTAssertEqual(second.said, ["1 duplicate group found"])
         XCTAssertEqual(second.found, [["Atlas", "World Atlas", "Atlas, Revised", "Pocket Atlas"]])
+
+        // A sync brings another edition of one. Nothing goes from its group, and the list then leaves it out: the ISBN
+        // was the old file's, and by it the next removal could take the only copy of an edition.
+        let replaced = try XCTUnwrap(library.library.books.firstIndex { $0.title == "World Atlas" })
+        library.library.books[replaced].md5Hash = "another edition"
+        finder.selectedForRemoval = [away.id]
+        finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: false, movesToTrash: false))
+        XCTAssertEqual(library.library.books.count, 5)
+        XCTAssertEqual(finder.scanResults.map { Set($0.books.map(\.title)) }, [["Atlas", "Atlas, Revised", "Pocket Atlas"]])
     }
 
     // MARK: - The Question Before a Removal (FR91)

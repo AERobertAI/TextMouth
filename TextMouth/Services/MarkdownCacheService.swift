@@ -317,7 +317,8 @@ enum MarkdownCacheService {
     /// source, writes content.md, and indexes and fingerprints the result.
     /// - Throws: `EditedTextKept` when `replacingEditedText` is false and
     ///   content.md holds the text of an edit the user made (B12); nothing
-    ///   is read or written then.
+    ///   is read or written then. `PagesNotReadAgain` when the reading would
+    ///   take a page's words away; nothing is written then.
     private static func writeCache(
         for book: Book, adoptingDocumentNames: Bool, replacingEditedText: Bool, decidingEncoding: Bool,
         adoptingTableCommas: Bool, batch: BatchWrite?
@@ -343,6 +344,7 @@ enum MarkdownCacheService {
             logIncompleteContent(report, of: book)
             throw EPUBParserError.noReadableChapters(report)
         }
+        try requireWordsStay(in: book, read: extracted.report)
 
         // The names the content is read under: the document's own when this
         // import adopts them and it names them, otherwise the book's.
@@ -581,8 +583,11 @@ enum MarkdownCacheService {
             // Read without asking the cloud to download anything.
             let oldBytes = try DatalessFiles.withoutDownloading { try Data(contentsOf: cacheURL) }
             guard oldBytes != newBytes else { return nil }
+            // The old text's own table reading, which `book` may no longer
+            // hold: read with commas it doesn't have, that text would leave a
+            // place saved without its words one character early for each of them.
             let record = PlaceSnapshot.Record(
-                bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReading,
+                bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReadingOfPresentText(),
                 places: book.relocatablePlaces, takenAt: Date()
             )
             return try PlaceSnapshot.keep(textAt: cacheURL, record: record)
@@ -590,6 +595,37 @@ enum MarkdownCacheService {
             DiagnosticLog.event(.storage, "PLACES_NOT_KEPT: \(book.title): \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// Why a book keeps the text it has: text recognition could not read
+    /// pages again that have words in it (`requireWordsStay(in:read:)`). It
+    /// is no refusal of the file (`RereadFailure`), so the next launch tries
+    /// again.
+    struct PagesNotReadAgain: LocalizedError, LogDescribing {
+        /// How the pages were read this time.
+        let report: ExtractionReport
+
+        var errorDescription: String? { report.message }
+        var logDescription: String { report.logMessage }
+    }
+
+    /// Makes sure that a reading of `book` takes no page's words away. Text
+    /// recognition can fail for a while, as when the system has no room for
+    /// its model or the app is in the background, and a page it failed on
+    /// has no text in `report`'s reading, though it may have some in the
+    /// book's content.md. Only such a page counts, so that one which can
+    /// never be read doesn't keep its book from being read again.
+    ///
+    /// A content.md that is only in the cloud, or that doesn't have the
+    /// pages of the book's file, says nothing of them.
+    /// - Throws: `PagesNotReadAgain`.
+    private static func requireWordsStay(in book: Book, read report: ExtractionReport) throws {
+        guard let pages = report.pdf else { return }
+        let unread = Set(pages.pagesWhereOCRCouldNotRun).intersection(pages.pagesWithoutText)
+        guard !unread.isEmpty, let kept = DatalessFiles.withoutDownloading({ try? loadFromCache(for: book) }),
+              kept.pages.count == pages.pages.count, unread.contains(where: { kept.pageHoldsWord(at: $0 - 1) })
+        else { return }
+        throw PagesNotReadAgain(report: report)
     }
 
     /// The fingerprint of a cache just written with `digest` at `cacheURL` from

@@ -12,15 +12,17 @@ package protocol PageImageTextRecognizer: Sendable {
     /// The lines of text in `image`, in reading order.
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
     ///   cannot run in this process at all, or `.failed` when it failed on
-    ///   this picture.
+    ///   this picture; `ImportCancelled` when the import was cancelled
+    ///   between two readings of it.
     func lines(in image: CGImage) throws -> [RecognizedTextLine]
 }
 
 /// Reads a page with Vision's text recognition, exactly as a scanned PDF's
-/// page is read (`VisionTextRecognition`).
+/// page is read (`VisionTextRecognition`), but for Cancel, which stops a
+/// picture's reading and not a PDF's (`BookFormat.stopsAtCancelWhileReadingText`).
 package struct VisionPageImageTextRecognizer: PageImageTextRecognizer {
     package func lines(in image: CGImage) throws -> [RecognizedTextLine] {
-        try VisionTextRecognition.lines(in: image)
+        try VisionTextRecognition.lines(in: image, checkCancellation: ImportCancellation.throwIfCancelled)
     }
 }
 
@@ -81,7 +83,8 @@ package struct PageImageFilePages: PageImageBook {
 ///
 /// A page takes up to seconds, so the import running on this thread is
 /// told how many pages are read (`ImportPageProgress`), and its Cancel
-/// stops the reading before the next page (`ImportCancellation`). A page that
+/// stops the reading before the next page, or before the lost lines of one
+/// are read again (`ImportCancellation`). A page that
 /// cannot be read leaves the others to be read, and the report names it, as
 /// a PDF's report names the pages OCR could not run on.
 package enum PageImageReader {
@@ -152,7 +155,7 @@ package enum PageImageReader {
             } else {
                 // Each page's pictures are large and temporary; draining them
                 // page by page keeps a long book's memory flat.
-                outcome = autoreleasepool { read(pageAt: index, of: book, with: recognizer) }
+                outcome = try autoreleasepool { try read(pageAt: index, of: book, with: recognizer) }
             }
 
             var paragraphs: [[String]] = []
@@ -194,11 +197,13 @@ package enum PageImageReader {
     /// the picture has transparency, where white would hide light print. A
     /// comic's page of panels or balloons has its words in the order of the
     /// story (`ComicPage`), and any other page from its top (`PageImageText`).
+    /// - Throws: `ImportCancelled`, and no other error: any other is the
+    ///   page's outcome.
     private static func read(
         pageAt index: Int,
         of book: any PageImageBook,
         with recognizer: (any PageImageTextRecognizer)?
-    ) -> PageOutcome {
+    ) throws -> PageOutcome {
         do {
             let decoded = try book.decodedPage(at: index)
             guard let recognizer else { return .recognitionUnavailable(recognitionNotAvailable) }
@@ -210,6 +215,8 @@ package enum PageImageReader {
             }
             let story = book.comicDirection.flatMap { ComicPage.paragraphs(of: lines, on: picture, reading: $0) }
             return .read(story ?? PageImageText.paragraphs(of: lines))
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
         } catch let error as PageImageError {
             return .unreadable(error)
         } catch PDFTextRecognitionError.unavailable(let reason) {
