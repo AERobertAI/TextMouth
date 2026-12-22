@@ -1181,16 +1181,25 @@ enum LibraryTransitionDiskWork {
     /// is checked before any moves: its source must be there and its
     /// destination free, and the destination's folder is made. `model` is
     /// the library model the failures' retries look the books up in.
+    ///
+    /// A book whose package is certainly gone (B173) has nothing to move or to
+    /// write into, so only its row goes along. It would otherwise hold back
+    /// every edit of its folder, and each later merge of a sync that asks for
+    /// one. A package that is only out of reach still stops everything.
     static func perform(
         _ plan: LibraryTransitionPlan,
         disk: LibraryTransitionDisk,
         restoringThrough model: LibraryViewModel?
     ) throws {
         let fileManager = FileManager.default
-        for move in plan.moves where move.needsDiskMove {
-            guard fileManager.fileExists(atPath: move.source.path) else {
+        let moves = try plan.moves.filter { move in
+            if fileManager.fileExists(atPath: move.source.path) { return true }
+            guard MaintenanceFileAccess.live.isGone(move.source) else {
                 throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: move.source.path])
             }
+            return false
+        }
+        for move in plan.moves where move.needsDiskMove {
             guard !fileManager.fileExists(atPath: move.destination.path) else {
                 throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: move.destination.path])
             }
@@ -1200,11 +1209,11 @@ enum LibraryTransitionDiskWork {
         var completedMoves: [LibraryTransitionMove] = []
         var rewrittenRecordIDs: Set<UUID> = []
         do {
-            for move in plan.moves where move.needsDiskMove {
+            for move in moves where move.needsDiskMove {
                 try disk.moveItem(move.source, move.destination)
                 completedMoves.append(move)
             }
-            for move in plan.moves {
+            for move in moves {
                 try disk.writeRecord(move.updated)
                 rewrittenRecordIDs.insert(move.original.id)
             }
@@ -1214,7 +1223,7 @@ enum LibraryTransitionDiskWork {
                 try TextMouthPaths.ensureLibrarySubfolder(folder.fullPath)
             }
         } catch {
-            rollBack(plan.moves, completed: completedMoves, rewrittenRecordIDs: rewrittenRecordIDs, disk: disk, model: model)
+            rollBack(moves, completed: completedMoves, rewrittenRecordIDs: rewrittenRecordIDs, disk: disk, model: model)
             throw error
         }
     }
