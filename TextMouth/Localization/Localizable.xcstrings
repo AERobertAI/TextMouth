@@ -498614,7 +498614,7 @@
       }
     },
     "libraryViewModel.textReextractionOutcome.cloud" : {
-      "comment" : "Part of the message after Redo Text Extraction finished: books whose files are only in the cloud were left out. %lld is how many books.",
+      "comment" : "Part of the message after Redo Text Extraction finished, or a scan of Find Duplicate Books by ISBN: books whose files are only in the cloud were left out. %lld is how many books.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

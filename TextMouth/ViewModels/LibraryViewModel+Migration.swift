@@ -910,8 +910,7 @@ extension LibraryViewModel {
     ) -> OperationOutcome {
         var sentences: [String] = []
         if skippedInCloud > 0 {
-            // Translators: Part of the message after Redo Text Extraction finished: books whose files are only in the cloud were left out. %lld is how many books.
-            sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.cloud", "\(number: skippedInCloud) books in the cloud were skipped."))
+            sentences.append(LibraryCloudWording.booksSkipped(skippedInCloud))
         }
         if heldByEdits > 0 {
             // Translators: Part of the message after Redo Text Extraction finished: books whose edited text is not taken yet were left out. %lld is how many books.
