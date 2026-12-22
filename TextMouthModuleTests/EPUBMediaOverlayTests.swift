@@ -197,6 +197,24 @@ final class EPUBMediaOverlayTests: XCTestCase {
         ])
     }
 
+    /// Where one phrase reads a whole chapter, the chapter's own heading
+    /// names it, not the last of those inside it, whose times the narration
+    /// doesn't give. A part and its first chapter that begin at the same
+    /// words both stay, as they do before a phrase.
+    func testAChapterReadInOneGoKeepsItsOwnName() throws {
+        let body = """
+            <section id="all"><a id="part"/><h1 id="one">One</h1><p>Words.</p><h2 id="a">A</h2><p>Words.</p><h2 id="b">B</h2></section>
+            """
+        let inside = "<ol><li><a href=\"one.xhtml#a\">A</a></li><li><a href=\"one.xhtml#b\">B</a></li></ol>"
+        for element in ["one.xhtml", "one.xhtml#all"] {
+            var fixture = NarratedEPUBFixture(documents: [Document("one", body, pars: [Par(element, 0, 9)])])
+            fixture.contents = "<li><a href=\"one.xhtml#one\">One</a>\(inside)</li>"
+            XCTAssertEqual(outline(of: try narration(of: fixture)), ["1 One, OEBPS/audio/voice.wav 0.0-9.0"], element)
+            fixture.contents = "<li><a href=\"one.xhtml#part\">Part</a><ol><li><a href=\"one.xhtml#one\">One</a>\(inside)</li></ol></li>"
+            XCTAssertEqual(outline(of: try narration(of: fixture)), ["1 Part, 2 One, OEBPS/audio/voice.wav 0.0-9.0"], element)
+        }
+    }
+
     /// A heading whose element is missing starts with its document, one
     /// whose document is missing is left out, and an NCX beside the
     /// navigation document adds none.

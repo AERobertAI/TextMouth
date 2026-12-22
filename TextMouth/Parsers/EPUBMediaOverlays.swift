@@ -134,16 +134,17 @@ package struct EPUBNarration {
             unnarratedLetters += text.unnarratedLetters
         }
 
-        /// Where the element `id` of the document at `path` stands, or nil
-        /// when the document holds no such element, or wasn't read.
-        func place(of id: String, in path: String?) -> Place? {
-            guard let document = path.flatMap({ documents[$0] }), let element = document.text.places[id] else { return nil }
-            return Place(document: document.number, element: element)
+        /// Where the element `id` of the document at `path` stands, and how
+        /// many runs of words come before it there, or nil when the document
+        /// holds no such element, or wasn't read.
+        func position(of id: String, in path: String?) -> (place: Place, wordsBefore: Int)? {
+            guard let document = path.flatMap({ documents[$0] }), let position = document.text.positions[id] else { return nil }
+            return (Place(document: document.number, element: position.element), position.wordsBefore)
         }
 
         var last: Reading?
         for reading in readings {
-            var phrase = Phrase(clip: reading.clip, place: place(of: reading.element, in: reading.document))
+            var phrase = Phrase(clip: reading.clip, place: position(of: reading.element, in: reading.document)?.place)
             if let path = reading.document, path != last?.document || reading.element != last?.element {
                 phrase.passages = documents[path]?.text.passages[reading.element] ?? []
             }
@@ -155,8 +156,8 @@ package struct EPUBNarration {
             headings: targets.compactMap { path, target in
                 // A heading whose element is missing leads to the start of
                 // its document, as in the book's text.
-                (place(of: target.fragment, in: path) ?? place(of: "", in: path)).map {
-                    Heading(title: target.heading.text, level: target.heading.level, place: $0)
+                (position(of: target.fragment, in: path) ?? position(of: "", in: path)).map {
+                    Heading(title: target.heading.text, level: target.heading.level, place: $0.place, wordsBefore: $0.wordsBefore)
                 }
             },
             bookTitle: title
@@ -208,6 +209,8 @@ package struct EPUBNarration {
         var title: String
         var level: Int
         var place: Place
+        /// How many runs of its document's words come before it.
+        var wordsBefore: Int
     }
 
     /// The longest pause, in seconds, that is heard between two phrases of a
@@ -224,20 +227,26 @@ package struct EPUBNarration {
     /// Of several headings that begin at one phrase, the last names the
     /// section, and those it lies under open it (a part's heading before its
     /// first chapter's). The others lead to text that nobody reads, such as
-    /// a copyright page, and are left out, as is a heading that no phrase
-    /// follows. Phrases before the first heading make a section named after
-    /// the book, so everything the overlays play is heard.
+    /// a copyright page, and are left out. So is a heading that no phrase
+    /// follows, and, where a phrase reads a whole chapter, every heading
+    /// after the first in its words: the narration doesn't say when it
+    /// reaches them. Phrases before the first heading make a section named
+    /// after the book, so everything the overlays play is heard.
     private static func sections(of phrases: [Phrase], headings: [Heading], bookTitle: String) -> [AudioSegment] {
         // The phrases in the order of the text, and the headings beside
         // them: each heading takes the first phrase not before it.
-        let inTextOrder = phrases.indices.filter { phrases[$0].place != nil }
-            .sortedStably { phrases[$0].place! < phrases[$1].place! }
+        let inTextOrder = phrases.enumerated()
+            .compactMap { number, phrase in phrase.place.map { (number: number, place: $0) } }
+            .sortedStably { $0.place < $1.place }
         var headingsAt: [Int: [Heading]] = [:]
         var next = 0
-        for heading in headings.sortedStably(by: { $0.place < $1.place }) {
-            while next < inTextOrder.count, phrases[inTextOrder[next]].place! < heading.place { next += 1 }
+        for heading in headings.sortedStably(by: { ($0.place, $0.wordsBefore) < ($1.place, $1.wordsBefore) }) {
+            while next < inTextOrder.count, inTextOrder[next].place < heading.place { next += 1 }
             guard next < inTextOrder.count else { break }
-            headingsAt[inTextOrder[next], default: []].append(heading)
+            let phrase = inTextOrder[next]
+            // Among the phrase's own words, only what begins where the first does.
+            if let first = headingsAt[phrase.number]?.last, first.place == phrase.place, first.wordsBefore < heading.wordsBefore { continue }
+            headingsAt[phrase.number, default: []].append(heading)
         }
 
         let starts = Set(headingsAt.keys).union(phrases.isEmpty ? [] : [0]).sortedStably()

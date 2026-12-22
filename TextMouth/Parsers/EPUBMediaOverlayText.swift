@@ -17,14 +17,22 @@ import ZIPFoundation
 /// first one after them when none is. A paragraph that holds no narrated
 /// element is left out, and its letters are counted.
 struct EPUBNarratedDocument {
+    /// Where an element asked about stands in the document.
+    struct Position {
+        /// Its number in document order, or, inside a narrated element, that
+        /// element's, since the narration reaches them together.
+        var element: Int
+        /// How many runs of words come before it, which tells the elements
+        /// inside one narrated element apart.
+        var wordsBefore: Int
+    }
+
     /// The words of each narrated element that holds any, by its ID; the
     /// empty ID is the whole document's.
     private(set) var passages: [String: [EPUBNarration.Passage]] = [:]
-    /// Where the elements asked about stand, by their IDs: each at its
-    /// number in document order, or, inside a narrated element, at that
-    /// element's, since the narration reaches them together. The empty ID
-    /// is the document's start.
-    private(set) var places = ["": 0]
+    /// Where the elements asked about stand, by their IDs. The empty ID is
+    /// the document's start.
+    private(set) var positions = ["": Position(element: 0, wordsBefore: 0)]
     /// How many letters and digits the narrated elements hold.
     private(set) var narratedLetters = 0
     /// How many the paragraphs without a narrated element hold.
@@ -32,6 +40,8 @@ struct EPUBNarratedDocument {
     /// The number of the paragraph being read, counted on from the
     /// documents before this one; after the read, the next document's first.
     private(set) var nextParagraph: Int
+    /// How many runs of words have been read.
+    private var runsOfWords = 0
 
     // The paragraph being read.
 
@@ -47,8 +57,8 @@ struct EPUBNarratedDocument {
     // MARK: Reading
 
     /// Reads the document at `path`, whose elements with the IDs `narrated`
-    /// the narration reads, and finds the places of those with the IDs
-    /// `alsoPlacing` too. `encryptedMembers` are the files the book's
+    /// the narration reads, and finds where those with the IDs
+    /// `alsoPlacing` stand too. `encryptedMembers` are the files the book's
     /// encryption list encrypts.
     ///
     /// Nil when the narration reads nothing of the document and it can't be
@@ -114,8 +124,8 @@ struct EPUBNarratedDocument {
                 if !id.isEmpty, narrated.contains(id) { reader = (id: id, place: elementCount) }
                 // Old books mark a heading's place with a named anchor.
                 for name in [id, tag == "a" ? (try? element.attr("name")) ?? "" : ""]
-                where placed.contains(name) && places[name] == nil {
-                    places[name] = reader?.place ?? elementCount
+                where placed.contains(name) && positions[name] == nil {
+                    positions[name] = Position(element: reader?.place ?? elementCount, wordsBefore: runsOfWords)
                 }
 
                 let boundary = HTMLReadingBoundary.of(element, tag: tag)
@@ -162,6 +172,7 @@ struct EPUBNarratedDocument {
         spaceIsPending = spaceIsPending || line.utf8.first == 0x20
         let words = line.trimmingCharacters(in: CharacterSet(charactersIn: " "))
         guard !words.isEmpty else { return }
+        runsOfWords += 1
         unclaimedWords += (spaceIsPending && holdsWords ? " " : "") + words
         holdsWords = true
         spaceIsPending = line.utf8.last == 0x20
