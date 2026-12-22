@@ -206,9 +206,9 @@ package struct PageImageArchive: PageImageBook {
 
 /// What a comic book archive's ComicInfo.xml says of the book and its pages,
 /// in the schema comic readers share (ComicRack's): the book's title, series,
-/// number, and writer, and for each picture, by its place among the
-/// archive's pictures in natural order (`Image`, from 0), its type and its
-/// bookmark. Only these are read.
+/// number, and writer, the side it is read from, and for each picture, by its
+/// place among the archive's pictures in natural order (`Image`, from 0), its
+/// type and its bookmark. Only these are read.
 package struct PageImageComicInfo: Equatable {
     /// What the file says of one picture.
     package struct Page: Equatable {
@@ -251,6 +251,8 @@ package struct PageImageComicInfo: Equatable {
     package var number: String?
     /// The book's writer or writers, as the file lists them.
     package var writer: String?
+    /// The side the book is read from.
+    package var direction = ComicPage.Direction.leftToRight
     /// What the file says of each picture, by its place among the pictures.
     package var pages: [Int: Page] = [:]
 
@@ -322,7 +324,7 @@ private final class ComicInfoParser: PackageSAXParser {
     private var text = ""
 
     /// The elements under the root whose text is read.
-    private static let names: Set<String> = ["Title", "Series", "Number", "Writer"] // l10n: no (a ComicInfo.xml name, not interface text)
+    private static let names: Set<String> = ["Title", "Series", "Number", "Writer", "Manga"] // l10n: no (a ComicInfo.xml name, not interface text)
 
     init(data: Data) {
         super.init(
@@ -375,6 +377,9 @@ private final class ComicInfoParser: PackageSAXParser {
             case "Series": info.series = info.series ?? value // l10n: no (a ComicInfo.xml name, not interface text)
             case "Number": info.number = info.number ?? value // l10n: no (a ComicInfo.xml name, not interface text)
             case "Writer": info.writer = info.writer ?? value // l10n: no (a ComicInfo.xml name, not interface text)
+            // "Yes" alone says that the book is a manga, but not that it is read from the right: a translation may be
+            // printed mirrored (the schema's documentation, anansi-project.github.io/docs/comicinfo/documentation).
+            case "Manga" where value == "YesAndRightToLeft": info.direction = .rightToLeft // l10n: no (a ComicInfo.xml name, not interface text)
             default: break
             }
         }

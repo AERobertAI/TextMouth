@@ -235,4 +235,19 @@ final class ComicPageTests: XCTestCase {
         }
         XCTAssertNil(try read([("ALONE", 180, 100)], on: page([CGRect(x: 20, y: 20, width: 320, height: 500)])))
     }
+
+    // MARK: - In a Book
+
+    /// ComicInfo.xml has a comic read from the right only when it says so: a
+    /// manga alone may be printed either way.
+    func testComicInfoSaysWhichSideAComicIsReadFrom() throws {
+        func direction(_ body: String) throws -> ComicPage.Direction? {
+            try PageImageComicInfo(data: Data("<ComicInfo>\(body)</ComicInfo>".utf8))?.direction
+        }
+        XCTAssertEqual(try direction("<Manga>YesAndRightToLeft</Manga>"), .rightToLeft)
+        XCTAssertEqual(try direction("<Manga>\n YesAndRightToLeft </Manga>"), .rightToLeft)
+        for other in ["<Manga>Yes</Manga>", "<Manga>No</Manga>", "<Manga>Unknown</Manga>", "<Title>Harbour</Title>"] {
+            XCTAssertEqual(try direction(other), .leftToRight, other)
+        }
+    }
 }
