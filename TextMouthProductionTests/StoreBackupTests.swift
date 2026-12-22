@@ -496,7 +496,24 @@ final class StoreBackupTests: XCTestCase {
             let next = try backUp(package, with: backup)
             XCTAssertFalse(next.manifest.files.contains { $0.path == name }, "\(name) is still in the next version")
             XCTAssertEqual(look(at: package, after: next, with: backup), .unchanged, name)
+            XCTAssertNil(StoreFetch.pointer(in: package)?.deleted, "\(name) is sent, so its note has done its work")
         }
+    }
+
+    /// A track that TextMouth failed to delete is still there and isn't noted, even while only the copy on its way up lists
+    /// it. Should it go missing after that, it is away, and not deleted (B203).
+    func testATrackThatCouldNotBeDeletedIsNotNoted() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-failed-deletion")
+        let package = try makePackage(in: sandbox), track = package.appendingPathComponent("second.epub")
+        let (backup, _) = makeBackup(sandbox)
+        _ = try backUp(package, with: backup)
+        try Data("Chapter two.".utf8).write(to: track)
+        _ = try backUp(package, with: backup) {
+            StoreFetch.noteDeleted(["second.epub"], in: package)
+            try FileManager.default.removeItem(at: track)
+        }
+        XCTAssertNil(StoreFetch.pointer(in: package)?.deleted)
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
     }
 
     /// A track that TextMouth deleted, and that is there again when the next copy begins, can go missing like any other
