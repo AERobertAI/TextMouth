@@ -31,8 +31,8 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     /// The question comes up by itself, reads in the order of its answers, and takes Import Locked: the book comes in and
     /// opens as a locked book does, with a question of its own, in the same order and with nothing of the reader behind it.
     ///
-    /// Where several views say they are modal, XCUITest reads only the last of them. An empty view that said so once hid the
-    /// reader's question here, though VoiceOver still met it: the question alone may be modal.
+    /// Where several views say they are modal, a snapshot of the screen holds only the last of them. An empty view that said
+    /// so once hid the reader's question here, though queries and VoiceOver still found it: the question alone may be modal.
     func testTheQuestionReadsInOrderAndImportLockedAddsTheBook() throws {
         let app = try launchSendingAProtectedBook()
         assertOrder(
