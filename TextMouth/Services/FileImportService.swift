@@ -635,7 +635,8 @@ struct ImportedBookNotice: Equatable {
     /// whose sound was refused in part are heard as one sentence and a few
     /// names, not as ten sentences: the words for the first book, then the
     /// other books they are true of. Words that name no book are labelled
-    /// with its name.
+    /// with its name. Past `linesAtMost`, a last line counts the books left,
+    /// which the debug log names (`log()`).
     static func lines(for notices: [ImportedBookNotice]) -> [String] {
         var alike: [[ImportedBookNotice]] = []
         // Where in `alike` the notices that say each thing are.
@@ -649,12 +650,24 @@ struct ImportedBookNotice: Equatable {
                 alike.append([notice])
             }
         }
-        return alike.map { group in
+        let told = alike.prefix(linesAtMost).map { group in
             let first = group[0]
             let words = first.namings.isEmpty ? SentenceWording.labelled(first.name, first.text) : first.text
             guard group.count > 1 else { return words }
             return SentenceWording.joined([words, ImportProgressWording.sameApplies(to: group.dropFirst().map(\.name))])
         }
+        let left = alike.dropFirst(linesAtMost).joined().count
+        return left == 0 ? told : told + [ImportProgressWording.messages(aboutMoreBooks: left)]
+    }
+
+    /// The most things `lines(for:)` says: as many as the alert about books
+    /// in an old layout names books, since an alert is heard in one go.
+    static let linesAtMost = LegacyMigrationReport.booksNamedInAlert
+
+    /// Names the book in the debug log, since the alert that tells of many
+    /// books names only some of them.
+    func log() {
+        DiagnosticLog.event(.import, "IMPORT_NOTICE: \(name)")
     }
 
     /// Where `text` names the book, empty when it does not: by its file's

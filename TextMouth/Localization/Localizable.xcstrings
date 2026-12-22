@@ -352813,6 +352813,510 @@
         }
       }
     },
+    "importProgress.messagesAboutMore" : {
+      "comment" : "Last line of the library's alert after many books were imported together. The lines before it are messages about some of the books, such as \"Part of “01.wma” could not be decoded and is kept as silence.\"; this line counts the books whose messages are left out. The debug log gives the names of those books, not the messages. %lld is how many books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "هناك رسائل عن %lld كتب أخرى. يذكر سجل تصحيح الأخطاء أسماءها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "هناك رسائل عن %lld كتابًا آخر. يذكر سجل تصحيح الأخطاء أسماءها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "هناك رسالة عن %lld كتاب آخر. يذكر سجل تصحيح الأخطاء اسمه."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "هناك رسائل عن %lld كتاب آخر. يذكر سجل تصحيح الأخطاء أسماءها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "هناك رسائل عن %lld كتابين آخرين. يذكر سجل تصحيح الأخطاء اسميهما."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "هناك رسائل عن %lld كتب أخرى. يذكر سجل تصحيح الأخطاء أسماءها."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "আরও %lldটি বই সম্পর্কে একটি বার্তা আছে। ডিবাগ লগে বইটির নাম আছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "আরও %lldটি বই সম্পর্কে বার্তা আছে। ডিবাগ লগে বইগুলোর নাম আছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zu %lld weiteren Buch gibt es eine Meldung. Das Debug-Protokoll nennt das Buch."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zu %lld weiteren Büchern gibt es Meldungen. Das Debug-Protokoll nennt die Bücher."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "There is a message about %lld more book. The debug log names it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "There are messages about %lld more books. The debug log names them."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hay mensajes sobre %lld de libros más. El registro de depuración nombra los libros."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hay un mensaje sobre %lld libro más. El registro de depuración nombra el libro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hay mensajes sobre %lld libros más. El registro de depuración nombra los libros."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "پیامی درباره‌ی %lld کتاب دیگر هست. نام آن در گزارش اشکال‌زدایی آمده است."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "پیام‌هایی درباره‌ی %lld کتاب دیگر هست. نام آن‌ها در گزارش اشکال‌زدایی آمده است."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il y a des messages à propos de %lld d’autres livres. Le journal de débogage nomme ces livres."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il y a un message à propos de %lld autre livre. Le journal de débogage nomme ce livre."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il y a des messages à propos de %lld autres livres. Le journal de débogage nomme ces livres."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "יש הודעה על %lld ספר נוסף. יומן ניפוי השגיאות מציין את שמו."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "יש הודעות על %lld ספרים נוספים. יומן ניפוי השגיאות מציין את שמותיהם."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "יש הודעות על %lld ספרים נוספים. יומן ניפוי השגיאות מציין את שמותיהם."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld और पुस्तक के बारे में एक संदेश है। डीबग लॉग में उस पुस्तक का नाम है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld और पुस्तकों के बारे में संदेश हैं। डीबग लॉग में उन पुस्तकों के नाम हैं।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ada pesan tentang %lld buku lagi. Log debug menyebutkan nama bukunya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ci sono messaggi su altri %lld di libri. Il registro di debug ne riporta i nomi."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "C’è un messaggio su %lld altro libro. Il registro di debug ne riporta il nome."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ci sono messaggi su altri %lld libri. Il registro di debug ne riporta i nomi."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ほかに%lld冊のブックについてメッセージがあります。ブックの名前はデバッグログに記録されています。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권에 대한 메시지가 더 있습니다. 책 이름은 디버그 로그에 있습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Er is een bericht over nog %lld boek. Het foutopsporingslogboek noemt dat boek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Er zijn berichten over nog %lld boeken. Het foutopsporingslogboek noemt die boeken."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Są komunikaty o jeszcze %lld książkach. Dziennik debugowania wymienia te książki."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Są komunikaty o jeszcze %lld książkach. Dziennik debugowania wymienia te książki."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Jest komunikat o jeszcze %lld książce. Dziennik debugowania wymienia tę książkę."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Są komunikaty o jeszcze %lld książki. Dziennik debugowania wymienia te książki."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Há mensagens sobre mais %lld de livros. O registro de depuração cita esses livros."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Há uma mensagem sobre mais %lld livro. O registro de depuração cita esse livro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Há mensagens sobre mais %lld livros. O registro de depuração cita esses livros."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Есть сообщения ещё о %lld книгах. Список книг — в журнале отладки."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Есть сообщения ещё о %lld книгах. Список книг — в журнале отладки."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Есть сообщения ещё о %lld книге. Список книг — в журнале отладки."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Есть сообщения ещё о %lld книги. Список книг — в журнале отладки."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Det finns ett meddelande om %lld bok till. Felsökningsloggen nämner boken."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Det finns meddelanden om %lld böcker till. Felsökningsloggen nämner böckerna."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "มีข้อความเกี่ยวกับหนังสืออีก %lld เล่ม บันทึกการทำงานสำหรับดีบักระบุชื่อหนังสือเหล่านั้นไว้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap hakkında daha mesaj var. Kitabın adı hata ayıklama günlüğünde."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap hakkında daha mesaj var. Kitapların adları hata ayıklama günlüğünde."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Є повідомлення ще про %lld книги. Список книг — у журналі налагодження."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Є повідомлення ще про %lld книг. Список книг — у журналі налагодження."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Є повідомлення ще про %lld книгу. Список книг — у журналі налагодження."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Є повідомлення ще про %lld книги. Список книг — у журналі налагодження."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مزید %lld کتاب کے بارے میں ایک پیغام ہے۔ ڈیبگ لاگ میں اس کتاب کا نام ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "مزید %lld کتابوں کے بارے میں پیغامات ہیں۔ ڈیبگ لاگ میں ان کتابوں کے نام ہیں۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Có thông báo về %lld sách nữa. Nhật ký gỡ lỗi nêu tên các sách đó."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "还有关于另外 %lld 本图书的信息。调试日志列出了这些图书的名称。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "還有關於另外 %lld 本書的訊息。除錯記錄列出了這些書的名稱。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "importProgress.noBookInFolder" : {
       "comment" : "What the library says as a folder chosen to import holds no unpacked book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.",
       "extractionState" : "manual",

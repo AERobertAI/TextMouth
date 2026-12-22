@@ -1379,6 +1379,26 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty, "told again beside the alert: \(heard.map(\.words))")
     }
 
+    /// The debug log names each book whose import had something to tell, one
+    /// imported by itself and one of an archive, since the alert about many
+    /// books only counts the last of them (B166).
+    func testTheLogNamesEachBookWithSomethingToTell() {
+        let library = modelWhoseImportsTakeNoTime()
+        let books = [Self.bareBook("Alone \(UUID())"), Self.bareBook("Archived \(UUID())")]
+        let files = books.map { "\($0.title).wma" }
+        library.completeSingleImportedBook(
+            ImportedBook(book: books[0], notice: "Part of it is missing."), originalURL: URL(fileURLWithPath: "/Users/reader/\(files[0])")
+        )
+        let archived = ImportedBookNotice(bookID: books[1].id, name: files[1], title: books[1].title, text: "Part of it is missing.")
+        library.completeZIPImport(
+            ZipImportResult(books: [books[1]], failures: [], notices: [archived]),
+            originalURL: URL(fileURLWithPath: "/Users/reader/Reels.zip"), folderPath: ""
+        )
+        for file in files {
+            XCTAssertEqual(debugLogLines(containing: "IMPORT_NOTICE: \(file)").count, 1, file)
+        }
+    }
+
     /// The folder task finishes later. Its warning must leave the next
     /// import's name in place until that book joins the library.
     func testAPackageWarningLeavesTheNextFilesProgressAlone() async throws {

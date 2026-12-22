@@ -814,6 +814,7 @@ final class LibraryViewModel: ObservableObject {
     /// chosen together, the first is told of at once and the other nine in
     /// the alert after it.
     func presentAlert(_ notice: ImportedBookNotice) {
+        notice.log()
         queue(WaitingAlert(message: notice.text, title: ImportProgressWording.bookImportedTitle, notice: notice))
     }
 

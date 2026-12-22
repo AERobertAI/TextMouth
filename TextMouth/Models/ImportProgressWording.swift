@@ -355,6 +355,14 @@ enum ImportProgressWording {
         InterfaceText.line("importProgress.sameApplies", "The same applies to \(CountWording.quotedNames(fileNames)).")
     }
 
+    /// Ends the alert about books imported together when more of them have
+    /// something to tell than it has room for, `count` more: "There are
+    /// messages about 290 more books. The debug log names them."
+    static func messages(aboutMoreBooks count: Int) -> String {
+        // Translators: Last line of the library's alert after many books were imported together. The lines before it are messages about some of the books, such as "Part of “01.wma” could not be decoded and is kept as silence."; this line counts the books whose messages are left out. The debug log gives the names of those books, not the messages. %lld is how many books.
+        InterfaceText.line("importProgress.messagesAboutMore", "There are messages about \(number: count) more books. The debug log names them.")
+    }
+
     // MARK: - A Batch That Imported Nothing
 
     /// The title of the library's alert as a ZIP batch that brought no new

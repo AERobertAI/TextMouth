@@ -426,6 +426,24 @@ final class ImportProgressWordingTests: XCTestCase {
         XCTAssertEqual(ImportedBookNotice.lines(for: [notice("方丈記.tmb", title: "方丈記", japanese)]), [japanese])
     }
 
+    /// An alert is heard in one go, so past ten things said the books left
+    /// are only counted, each book of those that share a line among them.
+    func testALongListEndsWithTheCountOfTheBooksLeft() {
+        // The last three say the same.
+        let notices = (1...14).map { number in
+            notice("\(number).mp3", "“\(number).vtt” runs \(100 + min(number, 12)) seconds past the audio.")
+        }
+        let told = notices.prefix(10).map(\.text)
+        XCTAssertEqual(ImportedBookNotice.lines(for: Array(notices.prefix(10))), told)
+        XCTAssertEqual(
+            ImportedBookNotice.lines(for: Array(notices.prefix(11))),
+            told + ["There is a message about 1 more book. The debug log names it."]
+        )
+        XCTAssertEqual(
+            ImportedBookNotice.lines(for: notices), told + ["There are messages about 4 more books. The debug log names them."]
+        )
+    }
+
     /// The alert about an archive tells of its books after how many came in
     /// and what failed, and says that the archive was kept when it holds the
     /// only copy of some sound (B165). A notice alone doesn't keep it.

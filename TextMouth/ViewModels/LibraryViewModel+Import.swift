@@ -1133,6 +1133,7 @@ extension LibraryViewModel {
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
+        progressResult.notices.forEach { $0.log() }
         var end = importProgress.endHoldingAnnouncement(.batch(progressResult))
         // Count only accepted books in the alert too. A matching book
         // can arrive between the archive's snapshot and insertion.
