@@ -380,12 +380,8 @@ package enum HTMLToMarkdownConverter {
             var quoted = context
             quoted.trailing = TrailingMarkers()
             convertNode(element, into: &inner, context: quoted)
-            // Prefix each line with >
-            let lines = inner.trimmingCharacters(in: writtenWhitespace)
-                .components(separatedBy: "\n")
-            for line in lines {
-                result += "> \(line)\n"
-            }
+            appendLines(
+                of: inner.trimmingCharacters(in: writtenWhitespace), opening: "> ", continuation: "> ", to: &result)
 
         // Preformatted text becomes a fenced code block holding its lines
         // exactly, which the reader reads verbatim. The fence is longer than
@@ -737,27 +733,30 @@ package enum HTMLToMarkdownConverter {
             betweenContext.trailing = TrailingMarkers()
             itemCount += 1
             let bullet = ordered ? "\(itemCount). " : "- "
-            result += bullet
             var itemContent = ""
             var itemContext = context
             itemContext.trailing = TrailingMarkers()
             // Go through the element entry point so an id on the li itself
             // receives its annotation as well as targets inside the item.
             convertElement(item, into: &itemContent, context: itemContext)
-            // Trim the item content and indent continuation lines
-            let trimmed = itemContent.trimmingCharacters(in: writtenWhitespace)
-            let lines = trimmed.components(separatedBy: "\n")
-            for (lineIndex, line) in lines.enumerated() {
-                if lineIndex == 0 {
-                    result += line + "\n"
-                } else {
-                    // Indent continuation lines to align with content after bullet
-                    let indent = String(repeating: " ", count: bullet.count)
-                    result += indent + line + "\n"
-                }
-            }
+            // Every line after the first aligns with the words after the bullet.
+            appendLines(
+                of: itemContent.trimmingCharacters(in: writtenWhitespace),
+                opening: bullet, continuation: String(repeating: " ", count: bullet.count), to: &result)
         }
         appendBlock(between, to: &result)
+    }
+
+    /// Write `content`, the Markdown of a list item or a quotation converted
+    /// apart from its surroundings, with `opening` before its first line and
+    /// `continuation` before each other one, which keeps all of it inside.
+    /// The DTBook converter writes its items and quotations with it too.
+    static func appendLines(of content: String, opening: String, continuation: String, to result: inout String) {
+        for (index, line) in content.components(separatedBy: "\n").enumerated() {
+            result += index == 0 ? opening : continuation
+            result += line
+            result += "\n"
+        }
     }
 
     /// Write Markdown converted apart from its surroundings (the content a
@@ -799,7 +798,7 @@ package enum HTMLToMarkdownConverter {
     /// line feeds. Converted Markdown is trimmed of these alone, because
     /// `CharacterSet.whitespacesAndNewlines` also holds characters such as
     /// U+200B that are words of the reading.
-    private static let writtenWhitespace = CharacterSet(charactersIn: " \n")
+    static let writtenWhitespace = CharacterSet(charactersIn: " \n")
 
     /// Whether the next text begins a word: at the start of the Markdown, of
     /// a line, or after a space, with any page markers that end the Markdown
@@ -950,8 +949,9 @@ package enum HTMLToMarkdownConverter {
     /// in `opener` and `closer`, leaving whitespace at either end outside.
     /// Words spanning lines (a block or line break inside the element) cannot
     /// form one inline span, and empty content needs no wrapper: both are
-    /// left unwrapped, so only the words remain.
-    private static func wrap(from start: Int, in result: inout String, opener: String, closer: String) {
+    /// left unwrapped, so only the words remain. The DTBook converter wraps
+    /// its links with it too.
+    static func wrap(from start: Int, in result: inout String, opener: String, closer: String) {
         guard let span = wrapSpan(from: start, in: result) else { return }
         insert(opener, closer, around: span, in: &result)
     }
@@ -989,8 +989,9 @@ package enum HTMLToMarkdownConverter {
     /// line start. Where they end with such syntax they stay unmarked, since
     /// what will follow the closer is not yet written. Nor is an opener
     /// written right after a delimiter, with which it would merge into one
-    /// run: this is what keeps emphasis beside emphasis apart.
-    private static func emphasize(from start: Int, in result: inout String, delimiter: String) {
+    /// run: this is what keeps emphasis beside emphasis apart. The DTBook
+    /// converter marks its emphasis with it too.
+    static func emphasize(from start: Int, in result: inout String, delimiter: String) {
         guard let span = emphasisSpan(from: start, in: result) else { return }
         insert(delimiter, delimiter, around: span, in: &result)
     }
