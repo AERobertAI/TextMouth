@@ -463,6 +463,27 @@ extension PhoneShortcuts {
         }
     }
 
+    /// What a key runs for `command`, one the row `id` offers: the command
+    /// itself. But a downloaded episode's or article's row offers Delete
+    /// Download in place of the library's removal, and there the removal's
+    /// key asks first, as on the Mac (B162). An item's own row stands for no
+    /// book, and has no such key.
+    static func keyed(_ command: PhoneLibraryOffer.Action, on id: PhoneRowID) -> PhoneLibraryOffer.Action {
+        if case .book = id, command == .feedItem(.deleteDownload) { return .remove }
+        return command
+    }
+
+    /// The command `action`'s key runs on `row`, or nil while the row offers
+    /// nothing for it.
+    static func rowCommand(
+        _ action: ShortcutAction, on row: PhoneRowValue, editing: Bool, feedInFolder: (UUID) -> UUID?
+    ) -> PhoneLibraryOffer.Action? {
+        guard let choice = rowChoice(action, on: row.id, feedInFolder: feedInFolder),
+              PhoneLibraryOffer.actions(on: row, editing: editing).contains(where: { keyed($0.action, on: row.id) == choice })
+        else { return nil }
+        return choice
+    }
+
     static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
     static let library = Set(rowActions.keys).union(common).union(imports).union(ShortcutAction.goToViewActions).union([
         .openSelectedBook, .folderOrFeedSettings,

@@ -96,6 +96,57 @@ final class PhoneShortcutKeysTests: XCTestCase {
         }
     }
 
+    /// A downloaded episode's row offers Delete Download in place of the
+    /// removal, and Command-Delete runs the removal there, which asks first,
+    /// as on any other book's row (B162): each command names that key. It
+    /// runs nothing in Edit Mode, where the checked books are its, and
+    /// nothing on an episode's own row, whose Delete Download names no key.
+    func testTheRemovalsKeyActsOnADownloadedEpisodesRow() {
+        let link = FeedBookLink(feedID: UUID(), itemID: "guid:1")
+        let episode = Book(title: "A map you can touch", format: .audio, filePath: "/nowhere/map.m4a", md5Hash: "map", feedLink: link)
+        let book = Book(title: "Field Notes", format: .txt, filePath: "/nowhere/notes.txt", md5Hash: "notes")
+        /// What the episode offers, downloaded: on its book's row, or on its own.
+        func itemActions(onBookRow: Bool) -> [FeedItemAction] {
+            PhoneFeedRows.offered(FeedItemAction.actions(
+                feedID: link.feedID, itemID: link.itemID, itemTitle: episode.title, state: .downloaded(bookID: episode.id),
+                isPlayed: false, isArticle: false, onBookRow: onBookRow, canMoveToLibrary: onBookRow
+            ))
+        }
+        /// The row `id`, offering `commands`.
+        func row(_ id: PhoneRowID, offering commands: [PhoneLibraryOffer.Command]) -> PhoneRowValue {
+            PhoneRowValue(id: id, label: "", title: "", detail: nil, commands: commands)
+        }
+        /// The row of `book`, with its feed item's commands.
+        func bookRow(_ book: Book, _ feedActions: [FeedItemAction] = []) -> PhoneRowValue {
+            row(.book(book.id), offering: PhoneLibraryOffer.bookCommands(
+                for: book, isInReadingList: false, moves: nil, removal: PhoneLibraryFixture.phoneRemoval, feedActions: feedActions
+            ))
+        }
+        let deleteDownload = PhoneLibraryOffer.Action.feedItem(.deleteDownload)
+        let ownCommands = itemActions(onBookRow: false).map { PhoneLibraryOffer.Command($0) }
+        // Each row, the command it offers to remove what is there, and whether the key does it.
+        let rows: [(row: PhoneRowValue, command: PhoneLibraryOffer.Action, hasKey: Bool)] = [
+            (bookRow(episode, itemActions(onBookRow: true)), deleteDownload, true),
+            (bookRow(book), .remove, true),
+            (row(.feedItem(feedID: link.feedID, itemID: link.itemID), offering: ownCommands), deleteDownload, false),
+        ]
+        let keys = ShortcutKeys([.removeFromLibrary: [KeyBinding(key: "delete", command: true)]])
+        for (row, command, hasKey) in rows {
+            let removals = row.commands.map(\.action).filter { [.remove, deleteDownload].contains($0) }
+            XCTAssertEqual(removals, [command], "what \(row.id) offers")
+            /// What the key runs on the row.
+            func run(editing: Bool) -> PhoneLibraryOffer.Action? {
+                PhoneShortcuts.rowCommand(.removeFromLibrary, on: row, editing: editing, feedInFolder: { _ in nil })
+            }
+            XCTAssertEqual(run(editing: false), hasKey ? .remove : nil, "Command-Delete on \(row.id)")
+            XCTAssertNil(run(editing: true), "Command-Delete on \(row.id) in Edit Mode")
+            XCTAssertEqual(
+                PhoneShortcuts.shortcut(for: command, on: row.id, in: keys, feedInFolder: { _ in nil }), hasKey ? .removeFromLibrary : nil,
+                "the key \(command) names on \(row.id)"
+            )
+        }
+    }
+
     /// The reader's Book Actions know the actions whose keys do the same on
     /// its screen: the sheets that have a key, and the commands of the Mac's
     /// that open none.
