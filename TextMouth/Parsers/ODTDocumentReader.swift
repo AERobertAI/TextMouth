@@ -276,7 +276,7 @@ package enum ODTDocumentReader {
                 )
                 // The reader only takes the checksum of what it read: a part
                 // that is not the part the archive recorded is damaged.
-                guard part.checksum == entry.checksum else { throw unreadable }
+                guard entry.matches(part.checksum) else { throw unreadable }
                 return part.data
             } catch let overflow as ArchiveEntryOverflow {
                 switch overflow {

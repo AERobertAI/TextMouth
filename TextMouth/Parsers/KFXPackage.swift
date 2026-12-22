@@ -95,7 +95,7 @@ package enum KFXPackage {
             do {
                 let read = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
                 // The archive's own checksum: a damaged member is damage, not wrong words.
-                guard read.checksum == entry.checksum else { throw MOBIError.damaged("a file in the set does not match its checksum") }
+                guard entry.matches(read.checksum) else { throw MOBIError.damaged("a file in the set does not match its checksum") }
                 bytes = read.data
             } catch let overflow as ArchiveEntryOverflow {
                 switch overflow {

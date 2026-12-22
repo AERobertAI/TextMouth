@@ -125,29 +125,56 @@ final class ArchiveExtractionTests: XCTestCase {
         XCTAssertLessThanOrEqual(budget.extractedTotal, 10)
     }
 
-    /// A file whose data does not match the checksum the archive stores is
-    /// told in plain words, as unzipItem's checksum error was.
-    func testChecksumMismatchIsToldAsADamagedArchive() throws {
-        let archive = try makeArchive([TestZIPEntry("notes.txt", Data("Bring a coat.".utf8))])
-        try setRecordedChecksum(of: "notes.txt", in: archive, to: 0xDEAD_BEEF)
+    /// A file whose data does not match the checksum the archive stores, or
+    /// does not unpack, is named with what is wrong with it (B191).
+    func testADamagedFileIsNamed() throws {
+        let note = TestZIPEntry("Ferry/notes.txt", Data("Bring a coat. Bring a hat. Bring a coat.".utf8))
+        for (compression, reason) in [
+            (CompressionMethod.none, "its contents do not match the checksum stored with them"),
+            (.deflate, "its compressed data could not be decoded")
+        ] {
+            let archive = try makeArchive([note], compression: compression)
+            try damageData(of: note.path, in: archive)
+            let folder = workspace.appendingPathComponent(UUID().uuidString, isDirectory: true)
 
-        XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) { error in
-            XCTAssertEqual(error.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+            XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: folder, budget: Self.budget())) { error in
+                XCTAssertEqual(
+                    error.localizedDescription,
+                    "The file “Ferry/notes.txt” in this archive is damaged or incomplete: \(reason). "
+                        + "Get a fresh copy of the archive, then import it again."
+                )
+            }
         }
+    }
+
+    /// A file and a link whose writer never filled their checksums in, which
+    /// leaves a 0, are extracted, as every reader takes them (B191).
+    func testAChecksumNeverFilledInRefusesNothing() throws {
+        let archive = try makeArchive([TestZIPEntry("notes.txt", Data("Bring a coat.".utf8)), .link("latest.txt", to: "notes.txt")])
+        for path in ["notes.txt", "latest.txt"] { try setRecordedChecksum(of: path, in: archive, to: 0) }
+
+        try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())
+
+        XCTAssertEqual(try text(at: "latest.txt"), "Bring a coat.")
     }
 
     /// An archive whose third of six files is damaged is refused before any
     /// is written, whether the file's own header or its record in the
     /// directory is lost: ZIPFoundation lists only the two before it (B76).
+    /// The file is named when the directory still says its name (B191).
     func testAnArchiveDamagedInTheMiddleWritesNothing() throws {
         let pages = (1...6).map { TestZIPEntry("page\($0).txt", Data("Page \($0)".utf8)) }
-        for header in [ZIPHeaderKind.local, .central] {
+        for (header, refusal) in [
+            (ZIPHeaderKind.local, "The file “page3.txt” in this archive is damaged or incomplete: the archive records it, but it "
+                + "could not be read. Get a fresh copy of the archive, then import it again."),
+            (.central, "The archive is damaged, incomplete, or not a ZIP archive.")
+        ] {
             let archive = try makeArchive(pages)
             try damageHeader(header, of: "page3.txt", in: archive)
             XCTAssertEqual(try Archive(url: archive, accessMode: .read).map(\.path), ["page1.txt", "page2.txt"])
 
             XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) { error in
-                XCTAssertEqual(error.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+                XCTAssertEqual(error.localizedDescription, refusal)
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path), "\(header)")
         }
@@ -180,7 +207,10 @@ final class ArchiveExtractionTests: XCTestCase {
         try setRecordedEntryCount(1, in: archive)
         XCTAssertEqual(try Archive(url: archive, accessMode: .read).map(\.path), ["one.txt"])
         XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) {
-            XCTAssertEqual($0.localizedDescription, FileImportError.unreadableArchive.localizedDescription)
+            XCTAssertEqual(
+                $0.localizedDescription,
+                FileImportError.damagedFile(file: "two.txt", reason: ArchiveListing.leftOutReason).localizedDescription
+            )
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         try setRecordedEntryCount(3, in: archive)

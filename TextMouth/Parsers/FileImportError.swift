@@ -18,6 +18,10 @@ package enum FileImportError: LocalizedError, LogDescribing {
     /// A ZIP archive could not be read. ZIPFoundation's own errors carry no
     /// description a listener could use ("ArchiveError error 13").
     case unreadableArchive
+    /// The file at the path `file` in a ZIP archive could not be read whole,
+    /// for `reason`, which completes "is damaged or incomplete: …"
+    /// (`PackageDamage`).
+    case damagedFile(file: String, reason: String)
     /// A ZIP archive holds a link to a file outside it, which ZIPFoundation
     /// refuses to extract.
     case archiveLinksOutside
@@ -66,6 +70,7 @@ package enum FileImportError: LocalizedError, LogDescribing {
         case .unreadableArchive:
             // Translators: Why an archive was refused at import: it could not be read as a ZIP archive.
             return InterfaceText.line("fileImportError.unreadableArchive", "The archive is damaged, incomplete, or not a ZIP archive.")
+        case .damagedFile(let file, let reason): return PackageDamage.message(file: file, reason: reason, container: .archive)
         case .archiveLinksOutside:
             // Translators: Why an archive was refused at import: it holds a symbolic link to a file outside it.
             return InterfaceText.line("fileImportError.archiveLinksOutside", "The archive holds a link to a file outside it, which is never extracted.")
@@ -107,6 +112,7 @@ package enum FileImportError: LocalizedError, LogDescribing {
         case .recordNotReadBack: return "The bookInfo.json file did not read back as it was written." // l10n: no (debug log)
         case .unplayableAudio(let failure): return failure.logMessage
         case .unreadableArchive: return "The archive is damaged, incomplete, or not a ZIP archive." // l10n: no (debug log)
+        case .damagedFile(let file, let reason): return PackageDamage.logMessage(file: file, reason: reason, container: .archive)
         case .archiveLinksOutside: return "The archive holds a link to a file outside it, which is never extracted." // l10n: no (debug log)
         case .archivePathOutside: return "The archive holds a file whose path leads outside it, which is never extracted." // l10n: no (debug log)
         case .noTextToRead: return "This file has no text to read." // l10n: no (debug log)

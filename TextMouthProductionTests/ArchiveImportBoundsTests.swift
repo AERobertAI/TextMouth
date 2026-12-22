@@ -209,17 +209,18 @@ final class ArchiveImportBoundsTests: XCTestCase {
         XCTAssertEqual(leftoverExtractionDirectories(), [])
     }
 
-    /// A batch whose third of six books is damaged is refused whole, never
-    /// imported with the two before it, and an archive of six damaged so
-    /// inside a batch is reported by name while the other book imports. The
-    /// six import once the archive is sound (B76).
+    /// A batch whose third of six books is damaged is refused whole, naming
+    /// that book, never imported with the two before it, and an archive of six
+    /// damaged so inside a batch is reported by name while the other book
+    /// imports. The six import once the archive is sound (B76, B191).
     func testABatchDamagedInTheMiddleIsRefusedNotImportedInPart() throws {
         let books = (1...6).map { TestZIPEntry("Book \($0).txt", Self.notes("knot \($0)")) }
         let sound = try makeArchive("Six Books", books)
         let damaged = try makeArchive("Six Books", books)
         try damageHeader(.local, of: "Book 3.txt", in: damaged)
 
-        assertBatchFails(damaged, because: "The archive is damaged, incomplete, or not a ZIP archive.")
+        let refusal = Self.damageSentence("Book 3.txt", ArchiveListing.leftOutReason)
+        assertBatchFails(damaged, because: refusal)
         XCTAssertEqual(try importBatch(sound).books.count, 6)
 
         let outer = try makeArchive("Library Export", [
@@ -227,10 +228,28 @@ final class ArchiveImportBoundsTests: XCTestCase {
         ])
         let result = try importBatch(outer)
         XCTAssertEqual(result.books.map(\.title), ["Rope Splicing"])
-        XCTAssertEqual(result.failures, [ZipImportFailure(
-            fileName: "Six.zip",
-            message: "Extracting the archive failed: The archive is damaged, incomplete, or not a ZIP archive."
-        )])
+        XCTAssertEqual(result.failures, [ZipImportFailure(fileName: "Six.zip", message: "Extracting the archive failed: \(refusal)")])
+    }
+
+    /// A DTBook on its own in a ZIP archive is a DAISY book. A damaged one can't
+    /// be told for one, so the archive is taken for a batch, and the refusal
+    /// names the file all the same (B191).
+    func testADamagedDTBookIsNamed() throws {
+        let book = Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3"><book><bodymatter><level1><h1>Leadline Readings</h1>\
+            <p>Eight fathoms at the bar.</p></level1></bodymatter></book></dtbook>
+            """.utf8)
+        for (compression, reason) in [
+            (CompressionMethod.none, "its contents do not match the checksum stored with them"),
+            (.deflate, "its compressed data could not be decoded")
+        ] {
+            let archive = try makeArchive("Harbor Soundings", [TestZIPEntry("soundings.xml", book)], compression: compression)
+            XCTAssertTrue(DAISYParser.isDAISYZip(url: archive))
+            try damageData(of: "soundings.xml", in: archive)
+            XCTAssertFalse(DAISYParser.isDAISYZip(url: archive))
+            assertBatchFails(archive, because: Self.damageSentence("soundings.xml", reason))
+        }
     }
 
     /// An archive inside whose recorded size lies is stopped and reported by
@@ -598,7 +617,7 @@ final class ArchiveImportBoundsTests: XCTestCase {
         try damageHeader(.local, of: "03.wav", in: damaged)
 
         assertImportFails(
-            damaged, at: .extractingArchive, because: "The archive is damaged, incomplete, or not a ZIP archive."
+            damaged, at: .extractingArchive, because: Self.damageSentence("03.wav", ArchiveListing.leftOutReason)
         ) {
             _ = try FileImportService.importAudioZipWithReport(from: damaged, toFolder: folderPath)
         }
@@ -802,6 +821,11 @@ final class ArchiveImportBoundsTests: XCTestCase {
     /// A short note about `subject`, readable as a plain-text book.
     private static func notes(_ subject: String) -> Data {
         Data("Notes on \(subject): keep the line dry and coiled after use.".utf8)
+    }
+
+    /// The refusal of an archive whose `file` is damaged, for `reason`.
+    private static func damageSentence(_ file: String, _ reason: String) -> String {
+        "The file “\(file)” in this archive is damaged or incomplete: \(reason). Get a fresh copy of the archive, then import it again."
     }
 
     /// An archive named `name`, a short tag of its own, and ".zip", holding
