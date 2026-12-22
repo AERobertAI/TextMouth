@@ -554,9 +554,10 @@ enum TextMouthPaths {
     /// case-only move because the destination "already exists", and some
     /// file systems accept one without changing the stored name. The parent
     /// listing is therefore checked afterwards, and the rename falls back to
-    /// two steps through a hidden temporary sibling. Tests pass false for
-    /// `tryingDirectRenameFirst` to exercise that fallback on volumes where
-    /// the direct rename always works.
+    /// two steps through a hidden temporary sibling, which a stop between
+    /// them leaves for the next launch (`undoStoppedRespellings(in:)`).
+    /// Tests pass false for `tryingDirectRenameFirst` to exercise that
+    /// fallback on volumes where the direct rename always works.
     @discardableResult
     static func respellLibrarySubfolder(
         from oldPath: String,
@@ -587,10 +588,7 @@ enum TextMouthPaths {
             return true
         }
 
-        let temporary = parent.appendingPathComponent(
-            ".textmouth-rename-\(UUID().uuidString)",
-            isDirectory: true
-        )
+        let temporary = parent.appendingPathComponent(respellingPrefix + source.lastPathComponent, isDirectory: true)
         try fileManager.moveItem(at: source, to: temporary)
         do {
             try fileManager.moveItem(at: temporary, to: destination)
@@ -600,6 +598,34 @@ enum TextMouthPaths {
             throw error
         }
         return true
+    }
+
+    /// What the hidden name begins with that a folder has between the two
+    /// steps of `respellLibrarySubfolder(from:to:)`. Its own name follows.
+    private static let respellingPrefix = ".textmouth-rename-"
+
+    /// Gives every library folder that a stop left under such a hidden name
+    /// its own name back, in each of the folders `parentPaths` (FU87). The
+    /// index still lists it by that name, since a rename changes the disk
+    /// first; one that an older version hid gets the UUID it was hidden
+    /// under. Where a folder of the name is there again, both stay, and the
+    /// debug log says so.
+    static func undoStoppedRespellings(in parentPaths: Set<String>, libraryDirectory: URL = libraryDir) {
+        let fileManager = FileManager.default
+        for parentPath in parentPaths.sorted() {
+            let parent = libraryDirectory.appendingPathComponent(parentPath, isDirectory: true)
+            let names = (try? fileManager.contentsOfDirectory(atPath: parent.path)) ?? []
+            for name in names where name.hasPrefix(respellingPrefix) {
+                let hidden = parent.appendingPathComponent(name, isDirectory: true)
+                let folder = parent.appendingPathComponent(String(name.dropFirst(respellingPrefix.count)), isDirectory: true)
+                do {
+                    try fileManager.moveItem(at: hidden, to: folder)
+                    DiagnosticLog.event(.storage, "FOLDER_NAME_RESTORED: \(DiagnosticLog.loggablePath(folder.path)): left hidden by a stopped rename")
+                } catch {
+                    DiagnosticLog.event(.storage, "FOLDER_NAME_NOT_RESTORED: \(DiagnosticLog.loggablePath(hidden.path)): \(error.localizedDescription)")
+                }
+            }
+        }
     }
 
     /// Check if the .TextMouth directory exists at the current root
