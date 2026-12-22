@@ -138,9 +138,10 @@ extension FileImportService {
             }
             do {
                 return try publish(&run)
-            } catch AudioParseError.sectionEndsPastEnd(_, let file, _, _) {
+            } catch let mismatch as AudioParseError {
+                guard case .sectionEndsPastEnd(_, let file, _, _) = mismatch,
+                      try endClipsWithTheirFiles(of: narration, in: audioDirectory) else { throw mismatch }
                 DiagnosticLog.event(.import, "EPUB_NARRATION: \(metadata.title): a clip ends past the end of \(file)")
-                try endClipsWithTheirFiles(in: audioDirectory)
                 return try publish(&run)
             }
         }
@@ -155,21 +156,29 @@ extension FileImportService {
     /// file's end play to that end, as the standard asks of a reader (EPUB
     /// Reading Systems 3.3, section 9.2.2). The files are measured only for a
     /// book that needs it, once its audio is converted.
-    private static func endClipsWithTheirFiles(in audioDirectory: URL) throws {
-        guard let found = AudioManifest.read(inAudioFolder: audioDirectory) else { return }
-        var manifest = found.manifest
+    /// - Returns: False, with nothing changed, when a phrase of `narration`
+    ///   begins past its file's end, by more than the parser allows for. The
+    ///   narration was made for a longer recording, and the listener would
+    ///   lose the phrase.
+    private static func endClipsWithTheirFiles(of narration: EPUBNarration, in audioDirectory: URL) throws -> Bool {
+        guard let found = AudioManifest.read(inAudioFolder: audioDirectory), let sections = found.manifest.segments else { return false }
         var lengths: [String: TimeInterval] = [:]
-        manifest.segments = try manifest.segments?.map { section in
-            try section.mappingClips { clip in
-                let file = audioDirectory.appendingPathComponent(clip.file)
-                let length = try lengths[clip.file] ?? TranscriptionPlan.duration(ofAudioFileAt: file)
-                lengths[clip.file] = length
+        for case (let file?, let phrases) in NarrationTranscript.phrases(of: narration, inFilesOf: sections) {
+            let length = try TranscriptionPlan.duration(ofAudioFileAt: audioDirectory.appendingPathComponent(file))
+            let latestStart = length + AudioBookParser.endTolerance(forFileLasting: length)
+            guard phrases.allSatisfy({ $0.clip.startTime <= latestStart }) else { return false }
+            lengths[file] = length
+        }
+        var manifest = found.manifest
+        manifest.segments = sections.map { section in
+            section.mappingClips { clip in
                 var ended = clip
-                if clip.endTime > length { ended.endTime = 0 }
+                if clip.endTime > lengths[clip.file, default: .infinity] { ended.endTime = 0 }
                 return ended
             }
         }
         try BookManifestFile.encoded(manifest).write(to: found.location.url)
+        return true
     }
 }
 

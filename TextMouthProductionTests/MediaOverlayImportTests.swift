@@ -232,20 +232,25 @@ final class MediaOverlayImportTests: XCTestCase {
 
     /// A narration that can't be used leaves the book its text: one whose
     /// overlay names a file outside the book, one whose sound file holds no
-    /// sound, and one that starts past its file's end. The reason is told
-    /// and logged, and nothing of the audiobook stays in the library.
+    /// sound, one that starts past its file's end, and one whose file ends
+    /// before its last phrase begins. The reason is told and logged, and
+    /// nothing of the audiobook stays in the library.
     func testANarrationThatFailsLeavesTheBookItsText() throws {
-        let failures: [(name: String, par: Par, sound: Data, reason: String)] = [
+        let failures: [(name: String, pars: [Par], sound: Data, reason: String)] = [
             (
-                "outside", Par("one.xhtml#a", 0, 1, audio: "../../voice.wav"), Self.silence,
+                "outside", [Par("one.xhtml#a", 0, 1, audio: "../../voice.wav")], Self.silence,
                 "The file “OEBPS/one.smil” in this EPUB book refers to “../../voice.wav”, outside the book."
             ),
-            ("no sound", Par("one.xhtml#a", 0, 1), Data("not a sound".utf8), "voice.wav"),
-            ("past the end", Par("one.xhtml#a", 30, 31), Self.silence, "voice.wav"),
+            ("no sound", [Par("one.xhtml#a", 0, 1)], Data("not a sound".utf8), "voice.wav"),
+            ("past the end", [Par("one.xhtml#a", 30, 31)], Self.silence, "voice.wav"),
+            (
+                "ended before", [Par("one.xhtml#a", 0, 3), Par("one.xhtml#a", 3, 6), Par("one.xhtml#a", 6, 9)], Self.silence,
+                "The heading “Chapter One” ends 9 seconds into “voice.wav”, which is only 4 seconds long."
+            ),
         ]
-        for (name, par, sound, reason) in failures {
+        for (name, pars, sound, reason) in failures {
             let title = "Narrated \(UUID().uuidString.prefix(8))"
-            var fixture = narratedBook(Document("one", "<p id=\"a\">Words to read.</p>", pars: [par]), title: title)
+            var fixture = narratedBook(Document("one", "<p id=\"a\">Words to read.</p>", pars: pars), title: title)
             fixture.audio = [NarratedEPUBFixture.voice: sound]
 
             let imported = try importBook(fixture.write(in: self))
