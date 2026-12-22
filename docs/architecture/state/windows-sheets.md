@@ -169,18 +169,19 @@ On the Mac, `FeedInfoValue` gives each detail in Folder Settings, Feed Info and 
 Show Description uses it for the web address.
 
 - Owner: the window's views (Views/Library/LibraryView.swift).
-  Its folderSettings, a FolderSettingsModel in @State, names the plain folder whose sheet shows, nil while none does.
-  It keeps only the folder's ID, the library, the feed folders, the reading speed, and the preferences.
+  Its placeSettings, a LibraryPlaceSettings in @State, is the sheet that shows: a plain folder's, with its FolderSettingsModel, or the Reading List's (FR23).
+  The model keeps only the folder's ID, the library, the feed folders, the reading speed, and the preferences.
   It reads the rest from the library each time it is asked, so a rename or a choice made in another window shows.
   It reads the global When book ends and Open the next book in from the preferences (SettingsPolicy.endOfBookBehavior and SettingsPolicy.nextBookWindow, storedValue(in:)).
   Its addToLibrary, an AddToLibraryHost in @StateObject, owns an AddToLibraryModel (isPresented, and the choice made while the sheet closes) and a KeyboardShortcutManager of its own, made with installsEventMonitor false so that it reads the preferences store as the app's does and takes no key press.
   It has a manager of its own because the app's manager, read from the environment, broke existing tests, and the keys the sheet shows may lag a change made in Settings until the next window.
 - Who may write it: the toolbar's Feed Settings or Folder Settings button and the Library menu's Folder or Feed Settings call LibraryView.openFolderSettings(_:).
   That menu command is ShortcutAction.folderOrFeedSettings, with no default key, posting showFolderOrFeedSettings, which LibraryFolderSettingsSupport hears for the window that takes commands.
-  LibraryFolderSettingsTarget.of(category:folderPath:folders:feedID:feedTitle:) gives the folder the window shows:
-  - nil unless the category is Folders and the path names a folder, so the top of the library and every other category have none;
+  LibraryFolderSettingsTarget.of(category:folderPath:folders:feedID:feedTitle:) gives what the window shows:
+  - .readingList at the Reading List, which opens ReadingListSettingsSheet;
+  - nil in every other category but Folders, and at the top of the library;
   - .feed(feedID:title:) for a folder some feed's downloads go to, which opens Feed Info the way Command-I does;
-  - and .folder(folderID:name:) for any other, which sets folderSettings.
+  - and .folder(folderID:name:) for any other.
 
   With no target the window says "Open a folder first to see its settings".
   The Add to Library button calls AddToLibraryHost.present(); a choice's button calls AddToLibraryModel.choose(_:), which closes the sheet and remembers the choice, and Cancel or Escape forgets it.
@@ -190,8 +191,8 @@ Show Description uses it for the web address.
 - How others observe it: FolderSettingsSheet shows:
   - the folder's name as a heading,
   - the facts (FolderSettingsWording.facts(of:parentPath:), made of LibraryInfoWording's phrases, which Speak Info says too) as FeedInfoValue rows, each one element, "Label, value",
-  - the "Listening" heading with the three controls (ListeningOptionsWording, and NextBookWindowPicker, shared with Feed Info, for "Open the next book in", dimmed while the folder's books do not go on to another book),
-  - and Done, on Return and Escape (SilentKeyEquivalent);
+  - the "Listening" heading with the three controls (ListeningOptionsWording, and NextBookWindowPicker for "Open the next book in", dimmed while the folder's books do not go on to another book),
+  - `PlaybackScopeControls` ([a place's own voice](voices.md#a-places-own-voice-speed-and-pitch)), and Done, on Return and Escape (SilentKeyEquivalent);
   - once the folder is gone it says "This folder is no longer in the library."
   The phone shares `PhoneListeningOptions` between folders and feeds.
   It writes each choice immediately and leaves the Mac's reader window preference alone.

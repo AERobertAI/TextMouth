@@ -43,6 +43,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Pages in a reader](docs/user/reader-pages.md): Go to Page and skipping by page.
   - [Media keys and the sleep timer](docs/user/reader-media-and-sleep-timer.md): headphones, AirPods, the timer.
   - [When a book ends, and your saved places](docs/user/reader-book-end.md): what plays next.
+  - [Voice and speed by feed and folder](docs/user/own-voice-and-speed.md): switches, and what counts first.
   - [When speech or audio goes wrong](docs/user/reader-speech-problems.md): refusals, stalls, memory limits.
   - [The reader on the iPhone](docs/user/reader-on-iphone.md): VoiceOver's order, Book Actions, the timer, settings.
 - [Exporting books](docs/user/exporting-books.md): what Export copies, and the Convert to menu.

@@ -130,6 +130,7 @@ A new error alert or a Speech Stopped report set aside for another sheet can sup
 - A book is opened from the Reading List in one way, `open(_:readFromReadingList:readingListRequests:)`.
   - A row at the Reading List asks by the Mac's rule (`ReadingListOpenRequests.marksOpens(in:libraryIsMoving:)`, through `open(_:shownAt:readingListRequests:)`).
   - The reopening at launch asks for a book that was read from the list when the app left.
+  - A Play from the lock screen or a headset that wakes the ended app (`togglePlayPauseFromAnywhere()`) asks too, for a book that was read from the list when the app left.
   - `reopenBookHeard(readingListRequests:)` asks after the system's media services were reset, when `PhoneAudioSession` has the book heard closed and opened again.
   - A book the session refuses leaves no request behind.
 - `leaveReader()`, Back, closes a book that has not played, moved, or been read, as one opened by mistake.

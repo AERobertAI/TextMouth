@@ -23,7 +23,11 @@ Both ways, each device keeping the latest change of each thing:
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
-- your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
+- your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
+- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own.
+
+A device with TextMouth 0.6.10 or older ignores that voice, speed, and pitch, and switches none of them off elsewhere.
+Once updated, it gets them within about a day of use.
 
 Each device keeps its own downloads and reads the feed itself.
 An episode or article on its Reading List follows the nearest book above it that stays on the list, or goes to the top if none stays.
@@ -32,6 +36,9 @@ Delete Feed… on one device deletes the feed on the other, including a copy tha
 
 A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
+
+### When a book changes later
+<!-- id: sync-book-changes-later; keys: changed book, transcript, Edit Text, encoding choice, column names, own copy, Wi-Fi, reload from web; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/BookSharedValues.swift -->
 
 A change to a book you added earlier travels too.
 This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or a Book Information save into the library's copy of an EPUB file, from the Mac or the iPhone.

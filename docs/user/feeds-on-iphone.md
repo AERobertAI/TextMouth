@@ -70,6 +70,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   The second is dimmed, with a hint that says why, while the feed's episodes don't go on to another one, and keeps its value meanwhile.
   Each change is saved as you make it, and the Mac's "Open the next episode in" is not on the iPhone, which has one window.
   A feed's choice applies to its episodes when a book of the Reading List or a choice made for one book doesn't decide first; see [Listening on to the next episode](feed-listening-and-settings.md#listening-on-to-the-next-episode).
+- The next switch gives the feed [a speed and pitch of its own](own-voice-and-speed.md), and for articles a voice.
 - Last, in a group of their own, are Unsubscribe or Resubscribe and Delete Feed….
   Each of those two asks first, as the Mac does, and says what it did once its alert has closed.
 - Closing a list of choices returns focus to the row that opened it.

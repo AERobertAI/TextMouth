@@ -202,7 +202,7 @@ Stop Syncing discards the held book receipts.
 Joining the same store again lets the merge put back books still available there.
 
 ## Recording and applying
-<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift -->
 
 Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCenter.libraryDidChange`, so no writer is wired by hand and both platforms are covered.
 `SyncRecorder` runs `SyncEngine.record` 2 seconds after the last change (a burst of checkpoints is one recording), before each merge, as the iPhone goes to the background, and as the Mac quits.
@@ -216,6 +216,8 @@ Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded
 
 `record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps changes to send.
 At launch and after an index reread, `SyncLaunchHold` protects missing books, folders and feeds ([R7](library-sync-store.md#the-rules-r1-to-r9)).
+It holds [a place's own voice, speed, and pitch](voices.md#a-places-own-voice-speed-and-pitch) in the same way (`SyncProjection.holdsPlaceWithout(_:)`).
+An index or a feed's record that an older TextMouth saved lacks them, and they would go out as switched off.
 
 `changesOfAMerge` keeps a crash after an index save but before a baseline write from turning applied changes into new edits.
 `leavesListAlone` protects unreadable Reading List data, and starting a new list over unreadable data sends no deletions.
@@ -235,7 +237,9 @@ Applying a merge, on the main actor:
    The baseline uses `ownValues` for local differences such as a missing voice so the device won't send them back as edits.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
-A voice this device lacks isn't applied (`availableVoiceIDs`).
+A book's voice that this device lacks isn't applied (`availableVoiceIDs`).
+A place's voice, speed, and pitch for one kind of playback travel as one value, so the later change wins whole, a voice missing here included.
+An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
 Nothing syncs while `maySyncNow` is false: storage work held, the library unavailable or recovering, or its data directory moving.
 
 ## Reading other devices' files

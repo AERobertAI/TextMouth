@@ -349,6 +349,7 @@ The sheet is the Mac's, with the same words (see [Reader windows](reader-windows
 - A slider says its new value once, as VoiceOver reads it, and the sheet adds nothing to it.
   Save to Global Settings and Reset say what they did.
 - The reader's own Speed control, which VoiceOver reads as "Audio speed, 1.25 times speed", moves the speed only; the pitch is set in this sheet.
+  It says whose speed it moves where the book's feed, its folder, or the Reading List has [one of its own](own-voice-and-speed.md#changing-them-while-you-read).
 
 The defaults are in Settings, under Audiobooks, after End of Book (see [Settings](settings.md#audiobooks)).
 An audiobook's pitch never reaches the voice that speaks Where Am I?.

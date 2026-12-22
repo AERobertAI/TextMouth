@@ -307,6 +307,7 @@ Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the
 A book's own settings open from the reader's toolbar.
 For a text book the button is Voice, which VoiceOver calls Change voice for this book, and its sheet, Voice & Speed for This Book, holds the book's voice, speed, and pitch and what happens when the book ends.
 There Save to Global Settings, which the playback bar offers too, makes the book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
+Where the book's feed, its folder, or the Reading List has a voice and speed of its own, [the sheet differs](own-voice-and-speed.md#settings-for-one-book-there).
 For an audiobook the button is Audio Settings, named the same on screen and by VoiceOver.
 Its sheet, Audio Settings for This Book, holds two sliders, then what happens when the book ends, Save to Global Settings, and Reset while the book has settings of its own.
 - Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.

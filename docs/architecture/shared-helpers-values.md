@@ -181,6 +181,7 @@ The wording of each of these is built once for both the screen and VoiceOver:
 - RecordingWording (Views/Recording/RecordingWording.swift): the Record window;
 - AudioEditorWording (Views/AudioEditor/AudioEditorWording.swift): the audio editor window;
 - BookSettingsWording (Views/Reader/ReaderView.swift): a book's own settings, their sheet, toolbar button, and the saving and resetting of its voice, speed, and pitch, which the playback bar and the sheet share.
+- PlaybackScopeWording (Models/PlaybackScopeWording.swift): [a place's own voice, speed, and pitch](state/voices.md#a-places-own-voice-speed-and-pitch), on both apps.
 
 ## FeedWording
 <!-- id: feedwording; keys: RSS strings, podcast, feed interface, labels; src: TextMouth/Views/Feeds/FeedWording.swift -->

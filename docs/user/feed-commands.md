@@ -194,7 +194,8 @@ It holds This Feed's Settings:
 - the feed's List and download choice and number, worded with its own items, as in "Every episode listed, newest 5 downloaded" and "5 episodes", under Use the global setting (Every item listed, newest 5 downloaded).
   That checkbox dims them while checked and, unchecked, gives the feed the global choice as its own to change;
 - and how many days after playing its downloads are deleted, under its own Use the global setting;
-- and, last, its four listening controls (see [Listening on to the next episode](feed-listening-and-settings.md)).
+- its four listening controls (see [Listening on to the next episode](feed-listening-and-settings.md));
+- and, last, whether it has [a voice, speed, and pitch of its own](own-voice-and-speed.md).
 
 Below the settings is one button, Unsubscribe, or Unsubscribe… while it would ask first, or Resubscribe for a feed you unsubscribed from, whose name and hint follow the feed's state, so pressing it never takes away the button VoiceOver is on, and Feed Info stays open after either.
 - then Delete Feed…, which closes Feed Info once you confirm it;
