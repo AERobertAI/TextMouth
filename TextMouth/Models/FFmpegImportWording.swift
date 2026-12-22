@@ -319,7 +319,7 @@ enum FFmpegImportWording {
         guard !names.isEmpty else { return nil }
         guard keptAsSilence else {
             // Translators: Notice that part of the sound of one or more files could not be decoded, so the book lacks it. %@ is their names in curly quotes, listed as a sentence lists them, such as "“a.wma”" or "“a.wma”, “b.wma”, and 3 more".
-            return InterfaceText.line("ffmpegImport.partlyDecodedNotice.part", "Part of \(leftOutList(names)) could not be decoded.")
+            return InterfaceText.line("ffmpegImport.partlyDecodedNotice.part", "Part of \(CountWording.quotedNames(names)) could not be decoded.")
         }
         // One file is named alone; several are counted and listed, set off by commas.
         if names.count == 1 {
@@ -327,31 +327,16 @@ enum FFmpegImportWording {
             return InterfaceText.line("ffmpegImport.partlyDecodedNotice.silence", "Part of \(leftOutFiles(names)) could not be decoded and is kept as silence.")
         }
         // Translators: Notice that part of several files' sound could not be decoded and the book keeps it as silence. %1$lld is the number of files and %2$@ their names in curly quotes, listed as a sentence lists them.
-        return InterfaceText.line("ffmpegImport.partlyDecodedNotice.files", "Part of \(number: names.count) files, \(leftOutList(names)), could not be decoded and is kept as silence.")
+        return InterfaceText.line("ffmpegImport.partlyDecodedNotice.files", "Part of \(number: names.count) files, \(CountWording.quotedNames(names)), could not be decoded and is kept as silence.")
     }
 
     // MARK: - Tracks Left Out of a Book
 
-    /// The most left-out files a notice names; "and 3 more" counts the rest.
-    static let leftOutNamedLimit = 5
-
-    /// `names` in curly quotes, at most `leftOutNamedLimit` of them, then
-    /// the count of the rest, listed as a sentence lists them: "“a.avi” and
-    /// “b.wmv”", "“1.wmv”, “2.wmv”, and 2 more".
-    private static func leftOutList(_ names: [String]) -> String {
-        let named = names.prefix(leftOutNamedLimit).map { "“\($0)”" }
-        let more = names.count > named.count
-            // Translators: Last item of a list of the files a book left out, counting the files not named. %lld is how many more there are.
-            ? [InterfaceText.line("common.countMore", "\(number: names.count - named.count) more")]
-            : []
-        return CountWording.list(named + more)
-    }
-
     /// `names`, files a book left out, as its notice names them: "“Trailer.avi”",
     /// or, for several, their count first, "2 files, “Trailer.avi” and
-    /// “Intro.wmv”", with at most `leftOutNamedLimit` named.
+    /// “Intro.wmv”", with a few of them named (`CountWording.quotedNames`).
     static func leftOutFiles(_ names: [String]) -> String {
-        let listed = leftOutList(names)
+        let listed = CountWording.quotedNames(names)
         guard names.count != 1 else { return listed }
         // Translators: The files a book left out, counted and named, inside a sentence: the count, a comma, then their names. %1$lld is the number of files and %2$@ their names in curly quotes, listed as a sentence lists them.
         return InterfaceText.line("ffmpegImport.leftOutFiles", "\(number: names.count) files, \(listed)")

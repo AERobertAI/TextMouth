@@ -206,4 +206,18 @@ package enum CountWording {
     package static func list(_ items: [String], locale: Locale = InterfaceLanguage.current.locale) -> String {
         items.formatted(.list(type: .and).locale(locale))
     }
+
+    /// The most names `quotedNames(_:)` gives before it counts the rest.
+    package static let namesGivenAtMost = 5
+
+    /// `names`, of files, in curly quotes, listed as a sentence lists them:
+    /// "“a.avi” and “b.wmv”". A long list stays short to hear: after
+    /// `namesGivenAtMost` names it ends with the count of the others, "and
+    /// 2 more".
+    package static func quotedNames(_ names: [String]) -> String {
+        let given = names.prefix(namesGivenAtMost).map { "“\($0)”" }
+        guard names.count > given.count else { return list(given) }
+        // Translators: Last item of a list of file names, counting the files not named. %lld is how many more there are.
+        return list(given + [InterfaceText.line("common.countMore", "\(number: names.count - given.count) more")])
+    }
 }
