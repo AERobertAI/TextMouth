@@ -107,6 +107,36 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         }
     }
 
+    /// A book moved to another folder while it was converted took along the
+    /// file the converter was at. That is no failure: it is converted once
+    /// more, where it is now, and what the first conversion wrote goes.
+    func testABookMovedMeanwhileIsConvertedWhereItIsNow() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Moved")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        try Self.opus.write(to: file)
+        let marks = try makeSandboxDirectory("MPEG-4 Moved Marks")
+        let written = marks.appendingPathComponent("Written")
+        let moved = marks.appendingPathComponent("Moved")
+        // A conversion that has written its file waits for the move, about ten seconds at most.
+        let untilMoved = #"i=0; while [ ! -e '\#(moved.path)' ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i + 1)); done"#
+        afterEachCopy(in: world, run: #": > '\#(written.path)'; \#(untilMoved)"#)
+
+        world.library.requestOggConversion(ofBook: book.id)
+        let isWritten = await eventually(timeout: 30) { FileManager.default.fileExists(atPath: written.path) }
+        XCTAssertTrue(isWritten, "The first conversion wrote nothing")
+        let folder = world.folder.path + "/Harbour"
+        await world.library.moveBook(book, toFolder: folder).value
+        try Data().write(to: moved)
+        await waitForConversion(of: book, in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.folderPath, folder)
+        XCTAssertEqual(try Data(contentsOf: row.bookFileURL), aac)
+        XCTAssertEqual(hiddenFiles(beside: row.bookFileURL), [])
+        XCTAssertNil(world.library.errorMessage)
+        XCTAssertFalse(world.library.oggConversion.hasFailed(book.id))
+    }
+
     /// The pass over the library at launch, which converts Ogg books alone,
     /// leaves the file for its first Play.
     func testTheLaunchLeavesTheFileForItsFirstPlay() async throws {

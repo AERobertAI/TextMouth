@@ -295,7 +295,7 @@ extension LibraryViewModel {
         guard let book = bookByID(bookID), book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return .noOggAudio }
         let started = Date()
         let search = await OffMainWork.run { Self.oggFiles(of: book, holding: mustConvert, access: access) }
-        guard let search else { return wait(.inCloud, for: book) }
+        guard let search else { return await wait(.inCloud, for: book) }
         let found = search.files
         guard !found.isEmpty else { return .noOggAudio }
         let keepingNames = found.filter(NeroChapterReader.mayHoldChapterList)
@@ -311,15 +311,14 @@ extension LibraryViewModel {
             do {
                 try await OffMainWork.runThrowing { _ = try BookContentAnalysisService.load(book: book) }
             } catch {
-                oggConversion.markFailed(bookID)
-                return wait(.failed(Self.loggable(error)), for: book)
+                return await wait(.failed(Self.loggable(error)), for: book)
             }
         }
         let container = isFolder ? bookURL : bookURL.deletingLastPathComponent()
         let tool = oggConversion.tool
         let needed = await ImportAudioConverter.estimatedSize(of: found, using: tool.info) + ArchiveLimits.standard.freeSpaceReserve
         if let free = ArchiveLimits.volumeFreeSpace(at: container), free < needed {
-            return wait(.space(needed: needed, free: free), for: book)
+            return await wait(.space(needed: needed, free: free), for: book)
         }
 
         oggConversion.begin(bookID: bookID, title: book.title, tracks: found.count)
@@ -344,11 +343,8 @@ extension LibraryViewModel {
             let made = renamed + replaced
             try await OffMainWork.runThrowing { for conversion in made { try SavedFile.flushToDisk(conversion.converted) } }
         } catch {
-            // A book that fails waits for the next launch: nothing tries it
-            // again before (B09).
             ImportAudioConverter.discard(renamed + replaced)
-            oggConversion.markFailed(bookID)
-            return wait(.failed(Self.loggable(error)), for: book)
+            return await wait(.failed(Self.loggable(error)), for: book)
         }
 
         var committed = OggBookConversionResult.noOggAudio
@@ -362,10 +358,7 @@ extension LibraryViewModel {
         } else if !replaced.isEmpty {
             committed = await commitReplacements(replaced, of: book, in: container, unchangedSince: stamps)
         }
-        if case let .waiting(wait) = committed {
-            if case .failed = wait { oggConversion.markFailed(bookID) }
-            return self.wait(wait, for: book)
-        }
+        if case let .waiting(wait) = committed { return await self.wait(wait, for: book) }
         let conversions = renamed + replaced
         let before = conversions.reduce(0) { $0 + $1.bytesBefore }
         let after = conversions.reduce(0) { $0 + $1.bytesAfter }
@@ -599,8 +592,21 @@ extension LibraryViewModel {
         return .converted(tracks: 1)
     }
 
-    /// Logs that `book` waits, for `wait`, and says so.
-    private func wait(_ wait: OggConversionWait, for book: Book) -> OggBookConversionResult {
+    /// Logs that `book` waits, for `wait`, and says so. A book that fails
+    /// waits for the next launch: nothing tries it again before (B09). One
+    /// that moved or left the library meanwhile took along the files the
+    /// converter was at, so it hasn't failed: it only changed.
+    private func wait(_ wait: OggConversionWait, for book: Book) async -> OggBookConversionResult {
+        var wait = wait
+        if case .failed = wait {
+            // A move under way ends first: the book's row says where it is then.
+            await StorageBoundary.shared.waitForRelease(after: StorageBoundary.shared.releases)
+            if bookByID(book.id)?.filePath == book.filePath {
+                oggConversion.markFailed(book.id)
+            } else {
+                wait = .bookChanged
+            }
+        }
         DiagnosticLog.event(.storage, "OGG_CONVERSION_WAITS: \(book.title): \(wait.logReason)")
         return .waiting(wait)
     }
