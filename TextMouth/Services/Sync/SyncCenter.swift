@@ -832,6 +832,10 @@ struct SyncCenterEnvironment {
         status.pendingChanges = result.pendingChanges
         for (id, date) in result.read.lastHeard { status.lastHeard[result.read.names[id] ?? id] = date }
 
+        // Before the merge, which may move such a book's package or change its record.
+        await returnLostPackages(with: engine, to: host)
+        try requireCurrent(engine)
+
         // Apply what other devices wrote; until the first apply after launch even when nothing changed, as an older
         // TextMouth left rows unstamped and a book missing at launch is put back by it.
         if !result.changedKeys.isEmpty || firstApplyPending || applyAgain {
@@ -914,6 +918,16 @@ struct SyncCenterEnvironment {
     /// A time of day, as the status line shows it.
     static func timeOfDay(_ date: Date) -> String {
         date.formatted(date: .omitted, time: .shortened)
+    }
+
+    // MARK: Lost packages
+
+    /// Has `host` give each book that the sync folder holds, and whose package is gone from this device, its placeholder
+    /// again (B173). An iPhone loses packages only to its restore, a Mac only to Finder.
+    private func returnLostPackages(with engine: SyncEngine, to host: any SyncLibraryHost) async {
+        guard let storeID, let local else { return }
+        let contents = await engine.contentsOfBooksNotRemoved()
+        await host.returnLostPackages(of: contents, storeID: storeID, staging: local.stagingFolder, deletedInFinder: !environment.isPhone)
     }
 
     // MARK: The backup
