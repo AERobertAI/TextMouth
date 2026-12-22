@@ -85,6 +85,9 @@ extension LibraryViewModel {
             case .changed: changed += 1
             case .kept: kept += 1
             case .waits: waiting.append(id)
+            // The next launch tries it again, as the listener is told, and
+            // is the last to: no launch reads the same file for ever.
+            case .refused: if announcing { waiting.append(id) }
             case .gone: break
             }
             // Turned again meanwhile: the next pass looks at every
@@ -108,6 +111,8 @@ extension LibraryViewModel {
         case kept
         /// It couldn't be read now, or the listener is editing its text.
         case waits
+        /// Its file is damaged or gone, and would be refused again as it is.
+        case refused
         /// It left the library.
         case gone
     }
@@ -118,8 +123,6 @@ extension LibraryViewModel {
         await textExtraction.ended()
         await textRereads.ended(id)
         guard let book = bookByID(id) else { return .gone }
-        // Reading it again would end the edit, whose text it can't take.
-        guard !textEditSessions.isEditing(id) else { return .waits }
         let reading: TableReading = names ? .columnNames : .commas
         // A book that came by sync and was never opened here is read so when
         // it is, and a place another device saved in the other reading is
@@ -139,12 +142,19 @@ extension LibraryViewModel {
             }
         }
         if let standing { return standing }
-        switch await readTextAgain(bookID: id, choosing: .tableReading(reading), quietly: true, access: access) {
+        // Reading it again would end an edit under way, without a word. Asked
+        // last, since one may have begun while the files were looked at.
+        guard !textEditSessions.isEditing(id) else { return .waits }
+        var isRefused = false
+        let outcome = await readTextAgain(
+            bookID: id, choosing: .tableReading(reading), quietly: true, access: access, notingLastingRefusal: { isRefused = true }
+        )
+        switch outcome {
         case .success:
             return .changed
         case .failure(let reason):
             DiagnosticLog.event(.storage, "\(Self.tableReadingChangedLogTag): \(book.title): not read again (\(reason))") // l10n: no (debug log text)
-            return .waits
+            return isRefused ? .refused : .waits
         }
     }
 }

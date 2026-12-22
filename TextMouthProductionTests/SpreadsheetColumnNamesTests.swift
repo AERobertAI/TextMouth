@@ -259,6 +259,39 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// A first download brings the text the other device read, too, whose
+    /// rows may read the other way. The first reading here, as the book is
+    /// opened or in the launch's batch, leaves that device's places as they
+    /// came, since lining the two texts up would guess between cells that say
+    /// the same, and the book opens with each place in its own cell.
+    func testTheFirstReadingOverAnotherDevicesTextKeepsEveryPlaceInItsCell() async throws {
+        let spots = try spots()
+        for (here, there, atLaunch) in [(TableReading.columnNames, TableReading.commas, false), (.commas, .columnNames, true)] {
+            var arrived = try makeSpreadsheet("Goods") { try writeWorkbook(of: Self.goods, to: $0) }
+            arrived.cacheFormatVersion = nil
+            arrived.tableReading = there
+            let fetched = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: arrived, includesPages: true))
+            try Data(fetched.utf8).write(to: MarkdownCacheService.cacheURL(for: arrived))
+            arrived.tableReading = here
+            let book = try saving(spots, in: there, on: arrived)
+            XCTAssertTrue(book.recordsNoReadingHere, "the workbook counts as read here")
+            let model = makeModel(with: [book])
+
+            if atLaunch {
+                await runCacheBatch(on: model)
+                try assertPlaces(of: XCTUnwrap(model.bookByID(book.id)), are: spots, in: there, "the row before the book is opened")
+            }
+            let reader = openReader(on: try XCTUnwrap(model.bookByID(book.id)), in: model)
+            await waitForReaderToLoadYielding(reader)
+
+            XCTAssertEqual(reader.content?.chapters.map(\.text), [Self.text(here)], "\(there) to \(here)")
+            XCTAssertEqual(reader.currentCharacterOffset, spots.first?[here], "\(there) to \(here)")
+            try assertPlaces(of: reader.book, are: spots, in: here, "the reader, \(there) to \(here)")
+            try assertPlaces(of: recordedBook(like: book), are: spots, in: here, "the record, \(there) to \(here)")
+            XCTAssertEqual(timesAllPlacesFollowedTheirCells(of: book), 1, "\(there) to \(here)")
+        }
+    }
+
     /// A place that arrives from such a device while the book is open here
     /// never moves the reader, whose text has other words at its numbers. The
     /// library keeps it, a close saves nothing over it, and the next opening

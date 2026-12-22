@@ -645,12 +645,13 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   its file is.
     /// - A book read here is read again with the value, as Book Information's own choice reads it
     ///   (`readTextAgain`), quietly: its places move with the text, a reader that has it open shows the
-    ///   new text, and text TextMouth did not write is kept beside the new one. While its file is not on
+    ///   new text, and text TextMouth did not write is kept beside the new one, or, in a spreadsheet,
+    ///   stays the book's text (`TextRereadChoice.leavesEditedText(of:)`). While its file is not on
     ///   this device (its download freed), the value waits for the file, as Book Information's choice
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
-    /// - A book in use, or one whose text can't be rewritten now, waits for the next sync.
+    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
         if book.recordsNoReadingHere {
@@ -668,7 +669,7 @@ extension LibraryViewModel: SyncLibraryHost {
             !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
         }
         guard fileIsHere else { return .waits }
-        if isBookBusyForSync(book.id) || textEncodingChangeRefusal(of: book) != nil { return .waits }
+        guard isFreeForEditedText(book) else { return .waits }
         switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true) {
         case .success:
             return .landed

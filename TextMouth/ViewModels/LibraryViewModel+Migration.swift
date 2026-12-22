@@ -728,6 +728,10 @@ extension LibraryViewModel {
     /// it writes before its record would look like an edit saved while
     /// TextMouth was closed, or a stale cache; no re-read begins while the
     /// batch runs (`textEncodingChangeRefusal(of:)`).
+    /// A batch that runs already, such as a Redo Text Extraction begun during
+    /// the launch's first passes, is waited for: this one then reads what is
+    /// left, and `completion`, which the rest of the launch waits for, is
+    /// always called.
     /// - Parameter access: How the batch reaches the books' files (FR02):
     ///   `live` in the app; tests pass one that pretends files are in the
     ///   cloud.
@@ -735,12 +739,24 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        // A second scene/action must not launch the same library migration again.
-        guard !isExtracting else { return }
+        // A second scene/action must not launch the same library migration
+        // beside the first, so this one follows it.
+        guard !isExtracting else {
+            let running = textExtraction
+            Task { [weak self] in
+                await running.ended()
+                guard let self else {
+                    completion?()
+                    return
+                }
+                self.extractMissingContentCaches(access: access, then: completion)
+            }
+            return
+        }
         // Finding the books makes several stat calls for every text book,
         // a fortieth of a second at launch for the user's library, so it
         // runs off the main thread (PERF13), and the batch starts once it is
-        // done, unless another one has started meanwhile.
+        // done, after another one that has started meanwhile.
         let books = library.books
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let booksNeedingCache = Self.booksNeedingCacheUpdate(books, access: access)
@@ -748,7 +764,14 @@ extension LibraryViewModel {
             // the variable this closure captured with code that runs on
             // another thread.
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.isExtracting else { return }
+                guard let self else {
+                    completion?()
+                    return
+                }
+                guard !self.isExtracting else {
+                    self.extractMissingContentCaches(access: access, then: completion)
+                    return
+                }
                 let notReadAgain = booksNeedingCache.filter { self.readingAgainRefusal(of: $0.id) == nil }
                 self.rebuildTextCaches(books: notReadAgain, force: false, access: access) { _ in
                     // The pass has looked at every book: a copy of an edit's

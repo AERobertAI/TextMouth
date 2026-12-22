@@ -1528,7 +1528,7 @@ enum DuplicateReplacement {
             of: copy, as: choice, access: access, isOpenInReader: { _ in false }
         )
         switch reread {
-        case .refused(let sentence):
+        case .refused(let sentence, _):
             throw Refusal.copyNotReadAgain(sentence)
         case let .readAgain(update, _, keptCopy):
             for line in LibraryViewModel.rereadLogLines(title: copy.title, choice: choice, update: update, keptCopy: keptCopy) {
