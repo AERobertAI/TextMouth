@@ -29,8 +29,9 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - `ImportProgress.announceUnasked(_:)` posts progress and results at low priority on the iPhone and medium on the Mac.
   Even a low-priority announcement can be cut off by another or by VoiceOver landing on a screen after a sheet closes.
   `AnnouncementResults` serializes results across screens because a completion identifies speech by its words alone.
-  It retries an interrupted sentence only while current and drops expired results after a minute.
-  Progress and results check playback and recording before posting.
+  It retries an interrupted sentence only while current and drops a result after a minute.
+  An import's words never expire: they wait until the listener is back and no book plays or recording runs (FU52, [Telling how an import ended](state/imports.md#telling-how-an-import-ended)).
+  Progress and results check playback and recording before posting (`VoiceOverAnnouncer.audioIsBusy`), and a book that Where Am I? paused and will play on counts as playing.
   The start and quarter announcements get no retry.
 
 ## Book content: PhonePassagePolicy

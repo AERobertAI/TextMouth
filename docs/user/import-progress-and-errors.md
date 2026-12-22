@@ -41,7 +41,8 @@ How books are added is in [Adding books](adding-books.md).
 - After 10 seconds, VoiceOver reports progress at each quarter of a ZIP's books.
   A ZIP's closing words count the books added and any skipped or failed.
   For a short import of several books, you may hear just the question about creating a folder.
-- Announcements wait while you're away from TextMouth or answering an import question or alert.
+- Announcements wait while you're away from TextMouth and while you answer an import question or alert.
+  On the iPhone they also wait while you record and while a book plays, even one that Where Am I? has paused for a moment.
   When several results are waiting, VoiceOver gives them together and can count books instead of naming each one, as in "Imported 12 books."
   [Keeping a duplicate](duplicate-books.md#a-book-that-is-already-in-the-library) includes any news about the earlier copy.
 - In another Mac window, such as a reader, VoiceOver gives a summary.
@@ -56,7 +57,7 @@ How books are added is in [Adding books](adding-books.md).
   If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
 - For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
   If Cancel stopped the naming, VoiceOver says so and the book keeps its own chapter names.
-  If leaving TextMouth on the iPhone stopped it, you hear why on your return.
+  If leaving TextMouth on the iPhone stopped it, you hear why on your return, once no book plays and nothing records.
 
 ### The Nothing Imported alert
 <!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->

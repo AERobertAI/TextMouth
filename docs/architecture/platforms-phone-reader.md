@@ -51,6 +51,7 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - Cancel Timer says the Mac's cancel words once, and focus goes to Play.
   - `focusTarget(returningTo:timerRuns:)` sends focus to Play whenever the control it names has left the screen, as when a timer ends under VoiceOver's focus.
 - A shake restarts a timer that ended by itself (`PhoneShakeRestart`, FR55): within 60 seconds of `SleepTimerService.endedByItselfAt`, which an expiry, a heading end, and a chapter end set, a new timer clears, and a cancel never sets.
+  - The timer goes on with the book it paused: the one behind the screen's when there is one, else the screen's (`PhoneReaderModel.heardReader`).
   - `MagicTapWindow.motionEnded` takes the shake wherever a book is open and the app is in front; UIKit tells no app in the background, and nothing polls the motion sensors.
   - Settings' "Shake to restart the timer" turns it off, and it is on by default.
 
@@ -136,9 +137,28 @@ A new error alert or a Speech Stopped report set aside for another sheet can sup
 - `leaveReader()`, Back, closes a book that has not played, moved, or been read, as one opened by mistake.
   Two such books stay open:
   - one about to play (`isAboutToPlay(_:)`): a press of Play waits for its load, or a request to play it waits, as after "Starting: Dune";
-  - one a running sleep timer goes with (`ReaderViewModel.carriesSleepTimerOnAMove`), since closing the reader that owns the phone's one timer stops it without a word.
+  - one a running sleep timer goes with (`ReaderViewModel.carriesSleepTimerOnAMove`), with no book open behind it, since closing the reader that owns the phone's one timer stops it without a word.
 - A feed's or folder's Open the next book in, and the global one, change nothing here: for a reader that cannot switch its window, `NextBookWindowRule.action` always answers `.openANewWindow`, which is the notification, and the session shows the book in place.
 - `PhoneListeningFlowTests` cover each of these on the Mac's test host, with a load a test can hold for the cases that turn on a book still loading.
+
+### The sleep timer and the other open book
+<!-- id: phone-session-sleep-timer; keys: B68, B148, WaitingPlay, playWhenLoaded, settleSleepTimer, claimPlayback, fade, interruption; src: TextMouth/Phone/PhoneSession.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/ReaderAutoplayRequests.swift, TextMouth/Phone/PhoneAudioEventPolicy.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouthProductionTests/PhoneSessionTests.swift -->
+
+The listener sets a timer for their listening, not for one book, so the phone's one timer goes with the book heard (B68).
+
+- A book's start takes the timer from the other reader before anything sounds (`ReaderViewModel.claimPlayback()`).
+  A timer that fades out ends there instead, and VoiceOver hears `SleepTimerHandOverWording.fadeEndedByTheMove`.
+- A reader that closes while the other stays leaves its timer to that one (`close(_:leavingTimerTo:)`), halted unless that book plays.
+- `PhoneSession.play()` is the timer's own play, for its sheet, Reset Timer, and a shake.
+  A book still to load (`ReaderViewModel.isYetToLoad`) plays once it has loaded (B148).
+  Until then `settleSleepTimer(of:)` leaves the timer with the book behind, or halts it with none behind.
+  It does the same for a finished book, whose Play may only say so, and for one the system lets start nothing, as during a call.
+- A play that waits for a load is a `WaitingPlay` (`playWhenLoaded`), the listener's own or the timer's (`goesWithTimer`).
+  - It lapses after 20 minutes (`ReaderAutoplayRequest.longestWaitForABook`), when a timer runs out or begins to fade after it, and, if it is the timer's, when the timer is cancelled.
+  - It is dropped as a download ends without the book (`ReaderCloudPhase.endsTheOpening`), as another book is opened or moved to, as a recording begins (`dropWaitingPlays()`), and on Back from the password panel.
+    Back from a book that loads keeps it (`isAboutToPlay(_:)`).
+- An interruption during a fade pauses the book, which ends the timer, and its end doesn't play the book on (`PhoneAudioEventPolicy.respond(to:bookCountsAsPlaying:isFadingToSleep:)`).
+- After a reset of the media services the timer goes on with the reopened book, halted until it plays (`reopenBookHeard(readingListRequests:)`).
 
 ## Search in Book
 <!-- id: search-book; keys: reader controls, control grid, VoiceOver order, openSearch, gridRows; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift -->

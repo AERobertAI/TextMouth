@@ -293,7 +293,7 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
 <!-- id: phone-crash-guard; keys: openingBookID, reopen, relaunch, crash on load, lock-screen Play, UserDefaults; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneLifeCycle+Reopening.swift, TextMouth/Phone/PhoneAppWording.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouthProductionTests/PhoneSessionTests.swift, TextMouthProductionTests/PhoneLifeCycleReopeningTests.swift -->
 
 - `PhoneSession.openingBookKey` (`phone.openingBookID`) is a preference.
-  It is written before a reader is made and removed once the reader's load ends.
+  It is written before a reader is made and removed once the reader's load ends, or its download fails or is cancelled.
   If it is still there at launch, the app ended while opening that book.
 - The session reads and clears it in its initializer, which runs at launch, before any reader exists.
   - It keeps what it read in `openingBookAtLastEnd`.

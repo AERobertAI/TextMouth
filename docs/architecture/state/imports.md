@@ -113,10 +113,11 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   ShortcutAction.speakImportProgress, under Information with no default key, and Library > Speak Import Progress post speakImportProgress, which the library model hears from any window (observeImportProgressRequests()) and answers through VoiceOver.
 
 ### Telling how an import ended
-<!-- id: telling-how-import-ended; keys: ListenerPlace, wordsWait, bringWhatWaitsOnceClosed, whenDone, packageIsOwnCopy, refused package; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Services/VoiceOverAnnouncer.swift -->
+<!-- id: telling-how-import-ended; keys: ListenerPlace, wordsWait, bringWhatWaitsOnceClosed, whenDone, packageIsOwnCopy, refused package; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
 - `ListenerPlace` (`away`, `library`, `elsewhere`) says where the words are heard.
   `wordsWait` holds them while it is `away`, and, in the `library`, while the alert is up or an import asks.
+  On the iPhone it holds them too while a book plays or a recording runs (`AnnouncementResults.audioIsBusy`), and `PhoneSession` and `PhoneImportCopier` bring them as those stop (FU52).
   `bringWhatWaitsOnceClosed()` brings the next alert and the words 0.6 seconds (`VoiceOverAnnouncer.afterSheetDelay`) after an alert, a question, or the last import has gone, and as the listener arrives (`observeTheListenersPlace(in:)`).
 - The iPhone submits import results to the [shared announcement queue](../platforms-phone-interface.md#the-announcement-priorities-on-ios).
   A question can hold the remaining sentences without repeating the ones already heard.

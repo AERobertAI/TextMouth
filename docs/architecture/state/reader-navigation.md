@@ -12,6 +12,7 @@ Autoplay requests: Continue to Next Book.
   The store keeps at most one request per book, keyed by the book, claimed at most once (consume(for:)).
   A request is thrown away once older than ReaderRequestStore.lifetime, 30 seconds, unless its book's reader holds its requests (hold(for:) and release(for:)).
   Each is told as it is made (requestsMade), and dropped by discard(for:).
+  A sleep timer set during a load asks for its own book ([its section](timers-and-statistics.md#a-timer-set-before-its-book-can-play)).
   ReaderAutoplayRequests and ReadingListOpenRequests are the store's two kinds, each with its shared store and its request(…) in a constrained extension.
 - Who may write it: a reader whose book ends with Continue to Next Book, or with a feed's or folder's choice to play the book below or above (EndOfBookRule, below), asks LibraryViewModel.succession(after:going:skippingFinished:) what follows.
   It goes the rule's way and acts on the answer (goOnPastThisBook, below).
