@@ -162,6 +162,7 @@ help:
 	@echo "  make tools-tests - Run the tests of the agents' tools (Scripts/agents/tests), five files at a time, in about two minutes"
 	@echo "  make issues-merge-driver - Define, once, the merge driver .gitattributes names for Issues/*.md (in the repository's config)"
 	@echo "  make l10n-merge-driver - Define, once, the merge driver .gitattributes names for *.xcstrings (in the repository's config)"
+	@echo "  make project-merge-driver - Define, once, the merge driver .gitattributes names for project.yml (in the repository's config)"
 	@echo "  make test-area AREAS=\"feeds bookmarks\" - Run only the hosted tests of some areas, in one build, with a short result"
 	@echo "  make lint-tests - Check source rules, test traps and interface-test loops, and list changes to existing tests"
 	@echo "  make lint-a11y  - Check the SwiftUI lines this branch adds for accessibility mistakes"
@@ -442,6 +443,14 @@ issues-merge-driver:
 l10n-merge-driver:
 	git config merge.xcstrings.name "a String Catalog, merged by key, language, and plural form"
 	git config merge.xcstrings.driver "python3 -I -B Scripts/l10n/l10n.py merge-driver %O %A %B %P"
+
+## Define, once, the merge driver that .gitattributes names for project.yml, in this
+## repository's config, which every worktree (the train's too) shares. Two branches that
+## add neighbouring test files to its lists keep both; every other conflict stays one.
+.PHONY: project-merge-driver
+project-merge-driver:
+	git config merge.projectlists.name "project.yml, keeping the files that both sides added to a list"
+	git config merge.projectlists.driver "python3 -I -B Scripts/agents/merge_project_lists.py %O %A %B %L %P"
 
 ## Run only the hosted tests of some areas (or test classes) in one build,
 ## printing a short summary: make test-area AREAS="feeds bookmarks". The areas
