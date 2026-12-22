@@ -205,6 +205,12 @@ final class FeedStore: ObservableObject {
     private var retriesWaiting: Set<UUID> = []
     /// Writes and removes record files in the order asked.
     private let writeQueue = DispatchQueue(label: "com.textmouth.feed-records", qos: .utility)
+    /// The writes that wait for a change to settle (`update(_:onceSettled:_:)`),
+    /// by feed ID.
+    private var settlingWrites: [UUID: Task<Void, Never>] = [:]
+    /// How long such a write waits after the last change: as long as a write
+    /// of the library's index does.
+    private static let settlingDelay: Duration = .milliseconds(500)
     /// The feeds with a write or a removal of their record on the write
     /// queue that has not reported back yet, each with how many and the
     /// feed's title: what a quit waits for (`quitWork()`).
@@ -412,15 +418,28 @@ final class FeedStore: ObservableObject {
     /// Changes the record of the feed `feedID` with `change`, and writes it
     /// when its durable form changed. Does nothing for a feed whose record
     /// is gone, such as one deleted while a refresh of it ran (FR14).
-    func update(_ feedID: UUID, _ change: (inout FeedRecord) -> Void) {
+    /// - Parameter onceSettled: Whether the write waits until no such change
+    ///   has come for a moment. A speed key or a slider makes many in a row,
+    ///   and a record, which holds every item's text, can be megabytes.
+    func update(_ feedID: UUID, onceSettled: Bool = false, _ change: (inout FeedRecord) -> Void) {
         guard var record = records[feedID] else { return }
         let before = record
         change(&record)
         guard record != before else { return }
         records[feedID] = record
-        if record.durable != before.durable {
-            write(feedID)
+        guard record.durable != before.durable else { return }
+        guard onceSettled else { return write(feedID) }
+        settlingWrites[feedID]?.cancel()
+        settlingWrites[feedID] = Task { [weak self] in
+            try? await Task.sleep(for: Self.settlingDelay)
+            if !Task.isCancelled { self?.write(feedID) }
         }
+    }
+
+    /// Begins every write that waits for a change to settle: for a flush, a
+    /// quit, and the iPhone app leaving the screen.
+    func writeWhatSettles() {
+        for feedID in settlingWrites.keys { write(feedID) }
     }
 
     /// Changes the item `itemID` of the feed `feedID` with `change`, as
@@ -467,8 +486,10 @@ final class FeedStore: ObservableObject {
 
     /// Writes the record of the feed `feedID` as it is now, on the write
     /// queue, as storage work. The record is encoded there, so a large one
-    /// never holds the main thread.
+    /// never holds the main thread. It stands for a write that still waits
+    /// for a change to settle.
     private func write(_ feedID: UUID) {
+        settlingWrites.removeValue(forKey: feedID)?.cancel()
         guard let change = change(for: feedID) else { return }
         guard !location.isUnavailable() else {
             unsavedFeedIDs.insert(feedID)
@@ -638,6 +659,7 @@ final class FeedStore: ObservableObject {
     /// Waits until every write and removal asked for so far has ended, and
     /// the store has heard how each write went.
     func flush() async {
+        writeWhatSettles()
         let queue = writeQueue
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             // A write reports on the main queue before it ends, so the main
@@ -673,9 +695,10 @@ final class FeedStore: ObservableObject {
         changesUnderWay[feedID] = change.count > 0 ? change : nil
     }
 
-    /// Whether a write or removal of a record is on the write queue.
+    /// Whether a write or removal of a record is on the write queue, or a
+    /// write waits for a change to settle.
     var hasChangesUnderWay: Bool {
-        !changesUnderWay.isEmpty
+        !changesUnderWay.isEmpty || !settlingWrites.isEmpty
     }
 
     /// The longest a quit waits for the record changes on the write queue:

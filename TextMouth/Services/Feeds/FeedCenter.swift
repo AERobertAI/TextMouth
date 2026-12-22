@@ -1293,8 +1293,8 @@ final class FeedCenter: ObservableObject {
 
     /// Gives the feed `feedID` its own voice, speed, and pitch (FR23), or
     /// none when `scope` is nil or off, which is never stored. Writes the
-    /// record only when it changed, as `setListeningOptions(_:of:)` does.
+    /// record only when it changed, and once for a speed key's many presses.
     func setPlaybackScope(_ scope: PlaybackScope?, of feedID: UUID) {
-        store.update(feedID) { $0.feed.playbackScope = scope?.stored }
+        store.update(feedID, onceSettled: true) { $0.feed.playbackScope = scope?.stored }
     }
 }
