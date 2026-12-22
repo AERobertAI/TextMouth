@@ -211,6 +211,13 @@ package enum PackageFileNames {
             .contains { (String($0) as NSString).pathExtension.lowercased() == "tmb" }
     }
 
+    /// Whether `name` is a hidden file named by a UUID, as TextMouth names a file that it is still writing in a package:
+    /// the audio of an edit or a conversion, and an EPUB with its new metadata. A stop leaves it there, as large as the
+    /// book.
+    package static func isHalfWritten(_ name: String) -> Bool {
+        name.hasPrefix(".") && UUID(uuidString: String(name.dropFirst().prefix(36))) != nil
+    }
+
     /// Whether `name`, one of the book's files `names`, is the EPUB that a TextMouth before 0.6.11 was writing there with
     /// new metadata when it was stopped (B182): a UUID and ".epub", beside an EPUB of another name. It is never the
     /// book's file. A listener's own file can have such a name too, so the name alone is no reason to delete one.

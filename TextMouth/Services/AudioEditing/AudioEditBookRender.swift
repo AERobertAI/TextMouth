@@ -233,7 +233,7 @@ enum AudioEditBookRender {
             var removed = 0
             for folder in folders {
                 let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-                for name in names where StoreBackup.isHalfWritten(name) && name.contains(stagedMark) {
+                for name in names where PackageFileNames.isHalfWritten(name) && name.contains(stagedMark) {
                     let file = folder.appendingPathComponent(name)
                     guard let written = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                           written < limit else { continue }

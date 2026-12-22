@@ -310,15 +310,33 @@ extension LibraryViewModel {
     }
 }
 
-// MARK: - Leftovers of a Password Removal
+// MARK: - Leftovers of Stopped Saves
 
 extension LibraryViewModel {
-    /// Deletes, in the background, the plain copies a crash left in a
-    /// package while a password was being removed (FR41).
-    func sweepPasswordRemovalLeftovers() {
-        let packages = library.books.filter { !$0.tmbDirectoryName.isEmpty }.map(\.tmbDirectory)
+    /// Deletes, in the background, the copies a stop left in the packages
+    /// while a book's file was being rewritten: one without the password
+    /// that was being removed (FR41), and one of an EPUB with new metadata
+    /// (B182). `completion` is given the number of these EPUBs, there.
+    ///
+    /// The library runs it at launch. In a library that another Mac can open
+    /// too, an EPUB that may be in use there stays for now
+    /// (`AudioOriginalSweep.leftoverAge`).
+    func sweepLeftoversOfStoppedSaves(completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
+        let books = library.books.filter { !$0.tmbDirectoryName.isEmpty }
+            .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.bookFileURL : nil) }
+        let itemStatus = CloudServices.itemStatus
         DispatchQueue.global(qos: .utility).async {
-            for package in packages { ProtectionRemoval.removeLeftovers(inPackageAt: package) }
+            let isShared = itemStatus.location(of: TextMouthPaths.root) != .local
+            let limit = isShared ? Date(timeIntervalSinceNow: -AudioOriginalSweep.leftoverAge) : .distantFuture
+            var epubs = 0
+            for book in books {
+                ProtectionRemoval.removeLeftovers(inPackageAt: book.package)
+                if let epub = book.epub { epubs += EPUBParser.removeLeftovers(ofSavesOf: epub, changedBefore: limit) }
+            }
+            if epubs > 0 {
+                DiagnosticLog.event(.storage, "EPUB_SAVE_LEFTOVERS: deleted \(epubs) half-written EPUB(s) of stopped metadata saves") // l10n: no (debug log text)
+            }
+            completion?(epubs)
         }
     }
 

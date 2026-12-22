@@ -1,4 +1,5 @@
 import Foundation
+import os
 import ZIPFoundation
 import SwiftSoup
 import TextMouthArchives
@@ -507,9 +508,16 @@ package enum EPUBParser {
             )
         }
 
-        // We need to create a new archive with the updated OPF
-        let tempURL = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".epub")
-        defer { try? FileManager.default.removeItem(at: tempURL) }
+        // We need to create a new archive with the updated OPF. Under a
+        // hidden name no one takes it for the book, on this device or, by the
+        // sync, on another, should TextMouth be stopped here (B182).
+        let copyName = ".\(UUID().uuidString)\(workingCopySuffix)"
+        let tempURL = url.deletingLastPathComponent().appendingPathComponent(copyName)
+        copiesInUse.withLock { _ = $0.insert(copyName) }
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+            copiesInUse.withLock { _ = $0.remove(copyName) }
+        }
 
         // Copy original
         try FileManager.default.copyItem(at: url, to: tempURL)
@@ -570,6 +578,63 @@ package enum EPUBParser {
         }
         try replace(url, tempURL)
         return newHash
+    }
+
+    /// What follows the UUID in the hidden name of the copy that
+    /// `writeMetadata` prepares beside a book's file.
+    private static let workingCopySuffix = ".saving.epub"
+
+    /// The names of the copies that saves are preparing now, so that none is
+    /// taken for a leftover.
+    private static let copiesInUse = OSAllocatedUnfairLock<Set<String>>(initialState: [])
+
+    /// Deletes the copies that saves of the EPUB at `book` were preparing
+    /// beside it when TextMouth was stopped, if they last changed before
+    /// `limit` (B182): in a library that another Mac can open too, it may be
+    /// saving there. Downloads nothing, and leaves every other file.
+    ///
+    /// Before 0.6.11 such a copy had a plain name, and the sync sent it to
+    /// other devices as a file of the book. Once it is gone here, the book's
+    /// next version takes it from them too. A listener's own file can have
+    /// such a name, so one goes only when the book holds all that is in it
+    /// (`holdsAll(of:_:)`).
+    /// - Returns: How many were deleted.
+    package static func removeLeftovers(ofSavesOf book: URL, changedBefore limit: Date) -> Int {
+        let folder = book.deletingLastPathComponent()
+        return DatalessFiles.withoutDownloading {
+            var removed = 0
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+                let isHidden = PackageFileNames.isHalfWritten(name) && name.hasSuffix(workingCopySuffix)
+                guard isHidden || PackageFileNames.isStrayEPUB(name, among: [book.lastPathComponent]),
+                      !copiesInUse.withLock({ $0.contains(name) }) else { continue }
+                let copy = folder.appendingPathComponent(name)
+                // A copy keeps the date the book's file was written, so only
+                // that of its attributes tells since when it is here.
+                guard let changed = try? copy.resourceValues(forKeys: [.attributeModificationDateKey]).attributeModificationDate, changed < limit,
+                      // Never the last good copy of a book whose own file is gone or damaged.
+                      let own = Archive.openedForReading(at: book),
+                      isHidden || holdsAll(of: copy, IndexedArchive(own)),
+                      (try? FileManager.default.removeItem(at: copy)) != nil else { continue }
+                removed += 1
+            }
+            return removed
+        }
+    }
+
+    /// Whether `book` holds every file in the EPUB at `copy`, the same by its
+    /// size and checksum. Only the package document, which a save of the
+    /// metadata writes anew, may differ. False for a copy that can't be read
+    /// whole.
+    private static func holdsAll(of copy: URL, _ book: IndexedArchive) -> Bool {
+        guard let copied = Archive.openedForReading(at: copy),
+              (try? ArchiveListing.refuseShortListing(of: copied, inFileAt: copy) { _, _ in EPUBParserError.invalidArchive }) != nil,
+              let container = try? extractString(archive: book, path: containerPath),
+              let packageDocument = try? parseContainerForOPFPath(container).lowercased() else { return false }
+        return copied.allSatisfy { entry in
+            if entry.path.lowercased() == packageDocument { return true }
+            guard let same = book[entry.path] else { return false }
+            return same.checksum == entry.checksum && same.uncompressedSize == entry.uncompressedSize
+        }
     }
 
     /// Whether the archive records more bytes for `entry` than its whole

@@ -26,7 +26,7 @@ enum ProtectionRemoval {
     /// whole, with a leftover. A failed write or rename removes its own
     /// copy, which holds the book without its password, and the launch
     /// sweeps up one a crash left, once the library's index is read
-    /// (`LibraryViewModel.sweepPasswordRemovalLeftovers()`,
+    /// (`LibraryViewModel.sweepLeftoversOfStoppedSaves()`,
     /// `removeLeftovers(inPackageAt:)`). The space needed is one copy, for
     /// as long as the write lasts.
     /// - Throws: `Failure`.
