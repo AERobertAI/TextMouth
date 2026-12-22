@@ -428,19 +428,14 @@ package enum TimeFormatting {
 
     /// Format seconds as spoken words for VoiceOver (e.g. "1 hour, 3 minutes, 45 seconds").
     /// Omits zero-valued fields so "0:54:35" becomes "54 minutes, 35 seconds".
-    ///
-    /// The system writes the words, and what stands between them, as the
-    /// interface's language does: "1 Stunde, 3 Minuten und 45 Sekunden",
-    /// "1小时3分钟45秒钟". A list of the three parts
-    /// (`ListFormatStyle`) would be English with an "and" in Canada and
-    /// India.
+    /// Each language joins the parts its own way (`Duration.interfaceWords(fractionDigits:)`),
+    /// and the audio editor says a length in the same words, with its tenths.
     package static func spoken(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
             // Translators: Spoken in place of a length of time that is not a usable number, such as an enormous or missing length.
             return InterfaceText.line("timeFormatting.spoken", "Unknown duration")
         }
-        return Duration.seconds(totalSeconds)
-            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(InterfaceLanguage.current.locale))
+        return Duration.seconds(totalSeconds).interfaceWords()
     }
 
     /// External metadata and estimates can contain invalid or enormous values.

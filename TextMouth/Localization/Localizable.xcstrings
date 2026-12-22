@@ -162614,7 +162614,7 @@
       }
     },
     "common.valueSeconds" : {
-      "comment" : "A length of time in seconds with one decimal digit, such as \"0.5 seconds\". %@ is the already formatted number.\nA number of seconds with decimals inside a spoken duration, such as \"4.2 seconds\" in \"12 minutes, 4.2 seconds\". %@ is the already formatted number.",
+      "comment" : "A length of time in seconds with one decimal digit, such as \"0.5 seconds\". %@ is the already formatted number.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -171758,7 +171758,7 @@
       }
     },
     "count.hours" : {
-      "comment" : "A count of hours inside a duration, such as \"2 hours, 3 minutes\". %lld is the number of hours.",
+      "comment" : "A number of hours in a setting that says how often something happens, such as \"Refresh feeds every 2 hours\" or \"Every 6 hours\". %lld is the number of hours.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -172262,7 +172262,7 @@
       }
     },
     "count.seconds" : {
-      "comment" : "A count of whole seconds inside a duration or a setting's length. %lld is the number of seconds.",
+      "comment" : "A count of whole seconds, such as a setting's length: \"10 seconds\". %lld is the number of seconds.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

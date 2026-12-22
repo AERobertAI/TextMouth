@@ -127,6 +127,22 @@ extension Int {
     }
 }
 
+extension Duration {
+    /// This length of time in words, as the interface's language says one: "1 hour, 2 minutes, 5 seconds", "1 hora, 2 minutos y
+    /// 5 segundos", "1小时2分钟5秒钟". An hour, a minute, or a second that isn't there is left out, and the seconds have as many
+    /// decimal places within `fractionDigits` as they need.
+    ///
+    /// Every length the app says in hours, minutes, and seconds together is written here, so no two screens say the same one in
+    /// two ways. The system's style knows what each language puts between two units: a word, a mark, or nothing. A list of counts
+    /// doesn't: it would say "1 hour and 2 minutes" in Chinese, and in English in Canada and India alone.
+    package func interfaceWords(fractionDigits: ClosedRange<Int> = 0...0) -> String {
+        formatted(
+            .units(allowed: [.hours, .minutes, .seconds], width: .wide, fractionalPart: .init(lengthLimits: fractionDigits))
+                .locale(InterfaceLanguage.current.locale)
+        )
+    }
+}
+
 extension Date {
     /// This date, and time of day when `time` asks for one, as the interface language writes them, in the system's time
     /// zone and calendar: what `formatted(date:time:)` gives, in the interface language's locale.
