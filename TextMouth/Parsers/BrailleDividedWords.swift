@@ -203,6 +203,7 @@ package struct BrailleDividedWords {
     private static func reading(
         of halves: Halves, whole: [Unicode.Scalar], division: Division, vocabulary: inout Vocabulary
     ) -> Reading? {
+        if halves.isHanging { return nil }
         // The halves side by side, as they are read alone. One letter is a
         // stammer or a spelled word more often than a syllable, and no word
         // is joined from it.
@@ -308,6 +309,11 @@ package struct BrailleDividedWords {
         let first: [Unicode.Scalar]
         let hyphen: Unicode.Scalar
         let second: [Unicode.Scalar]
+        /// Whether the hyphen hangs, for the end of a compound that comes, as
+        /// in "ten- or twelve-year-old": the second half is an "or" or an
+        /// "and", and the word after it is hyphenated. Without that word it
+        /// may be the rest of a word, "ten-/or" of "tenor".
+        let isHanging: Bool
 
         /// The halves on both sides of the hyphen at `hyphen` of `print`,
         /// whose scalars are `scalars`; one space follows the hyphen.
@@ -321,6 +327,9 @@ package struct BrailleDividedWords {
             first = Array(scalars[start..<hyphen])
             self.hyphen = scalars[hyphen]
             second = Array(scalars[rest..<end])
+            let next = scalars[end...].drop(while: isSpace).prefix { !isSpace($0) }
+            isHanging = ["or", "and"].contains(String(String.UnicodeScalarView(second)).lowercased())
+                && next.contains(where: BrailleDividedWords.isHyphen)
         }
 
         /// The change that puts `reading` in place of the halves. Each

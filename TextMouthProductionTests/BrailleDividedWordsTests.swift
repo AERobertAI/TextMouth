@@ -183,6 +183,22 @@ final class BrailleDividedWordsTests: XCTestCase {
         }
     }
 
+    /// "ten- or twelve-year-old" is no "tenor", though the book has one: the
+    /// hyphen stands for the end of the compound that comes. A word that is
+    /// divided before its "or" is joined, with no compound after it.
+    func testAHangingHyphenStaysThoughTheHalvesMakeAWord() throws {
+        try assertReads(
+            ["The part was sung by a boy, a ten-", "or twelve-year-old from the harbor."],
+            as: "The part was sung by a boy, a ten- or twelve-year-old from the harbor.",
+            elsewhere: ["No tenor could be found."]
+        )
+        try assertReads(
+            ["The part was sung by a ten-", "or from the harbor."],
+            as: "The part was sung by a tenor from the harbor.",
+            elsewhere: ["No other tenor could be found."]
+        )
+    }
+
     // MARK: - Halves That Read as Something Else
 
     /// A half can be a short form when it stands alone: "al-" reads "also-"
