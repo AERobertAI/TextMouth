@@ -51,8 +51,8 @@ final class InterfaceNumberTests: XCTestCase {
         Form("fa", "IR", "۴۷٫۵", "۱٫۲۵", "۴۷٫۰٪")
     ]
 
-    /// `text` with the no-break spaces around a percent sign made plain, since their width differs between systems, and
-    /// without the invisible controls that only set the direction of Arabic's numbers.
+    /// `text` with its no-break spaces, beside a percent sign or a unit, made plain, since their width differs between
+    /// systems, and without the invisible controls that only set the direction of Arabic's numbers.
     private func plain(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.filter { !$0.properties.isBidiControl }))
             .replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
@@ -200,6 +200,7 @@ final class InterfaceNumberTests: XCTestCase {
                 XCTAssertEqual(TimeFormatting.spoken(7_201), "2 hours, 1 second", region)
                 XCTAssertEqual(TimeFormatting.spoken(60), "1 minute", region)
                 XCTAssertEqual(TimeFormatting.spoken(0.9), "0 seconds", region)
+                XCTAssertEqual(AudioEditWording.duration(3_825), "1 hour, 3 minutes, 45 seconds", region)
             }
         }
         for (language, region, parts) in [
@@ -208,6 +209,36 @@ final class InterfaceNumberTests: XCTestCase {
             let spoken = InterfaceLanguage.withScope(language: language, region: region) { TimeFormatting.spoken(3_825) }
             for part in parts { XCTAssertTrue(spoken.contains(part), "\(spoken) lacks \(part)") }
             XCTAssertFalse(spoken.contains(","), spoken)
+        }
+    }
+
+    /// The reader and the audio editor say one length in the same words in every language, and join two units as the language
+    /// does, also when the seconds have a tenth. The editor listed the catalog's counts, so in 15 languages a length was
+    /// said in two ways: "1 heure et 2 minutes" in the reader and "1 heure, 2 minutes" in the editor.
+    func testTheReaderAndTheAudioEditorSayALengthAlike() {
+        for language in PluralRules.categories.keys {
+            for region in ["US", "CA", "DE", "EG", "IN"] {
+                InterfaceLanguage.withScope(language: language, region: region) {
+                    for seconds in [0, 1, 45, 60, 125, 3_600, 3_720, 3_825, 7_201] as [TimeInterval] {
+                        XCTAssertEqual(AudioEditWording.duration(seconds), TimeFormatting.spoken(seconds), "\(language)_\(region)")
+                    }
+                }
+            }
+        }
+        let cases: [(language: String, region: String, whole: String, tenth: String)] = [
+            ("en", "US", "1 hour, 2 minutes", "1 minute, 4.2 seconds"),
+            ("en", "CA", "1 hour, 2 minutes", "1 minute, 4.2 seconds"),
+            ("de", "DE", "1 Stunde und 2 Minuten", "1 Minute und 4,2 Sekunden"),
+            ("es", "ES", "1 hora y 2 minutos", "1 minuto y 4,2 segundos"),
+            ("fr", "FR", "1 heure et 2 minutes", "1 minute et 4,2 secondes"),
+            ("pt-BR", "BR", "1 hora e 2 minutos", "1 minuto e 4,2 segundos")
+        ]
+        for expected in cases {
+            let name = "\(expected.language)_\(expected.region)"
+            InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
+                XCTAssertEqual(plain(TimeFormatting.spoken(3_720)), expected.whole, name)
+                XCTAssertEqual(plain(AudioEditWording.duration(64.2)), expected.tenth, name)
+            }
         }
     }
 

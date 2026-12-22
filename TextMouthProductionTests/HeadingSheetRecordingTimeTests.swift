@@ -200,11 +200,12 @@ final class HeadingSheetRecordingTimeTests: XCTestCase {
     }
 
     /// The Time In display says each heading's start in the interface's
-    /// language (B94); its last word was English in every language.
+    /// language (B94), its two units joined as that language joins them;
+    /// its last word was English in every language.
     func testTheTimeInIsSaidInTheInterfaceLanguage() {
         XCTAssertEqual(HeadingNavigatorView.timeIn(3_720), "1 hour, 2 minutes in")
         InterfaceLanguage.withScope(language: "es", region: "ES") {
-            XCTAssertEqual(HeadingNavigatorView.timeIn(3_720), "1 hora, 2 minutos desde el inicio")
+            XCTAssertEqual(HeadingNavigatorView.timeIn(3_720), "1 hora y 2 minutos desde el inicio")
         }
     }
 

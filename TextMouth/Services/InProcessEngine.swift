@@ -409,7 +409,7 @@ final class InProcessEngine: Sendable {
         DiagnosticLog.event(
             .import,
             "IN_PROCESS_CALL_ABANDONED: \(name): a call ran past its limit of "
-                + "\(CountWording.seconds(Int(call.limit.rounded(.up)))) and was abandoned, "
+                + "\(CountWording.englishSeconds(Int(call.limit.rounded(.up)))) and was abandoned, "
                 + "\(refused.count) waiting refused, its thread at the lowest priority; "
                 + "no more calls until TextMouth is closed and opened again"
         )
