@@ -2359,7 +2359,8 @@ enum FileImportService {
     /// import (a file the user chose, New from Text, a feed's download, a
     /// recording) reads into a newly staged package holding no record and no
     /// content.md, for a row recording no edit, so its text is always read
-    /// from its file.
+    /// from its file. Such a package's text stays, too, when text recognition
+    /// can't read pages again that have words in it (`PagesNotReadAgain`).
     static func readableContent(
         of book: inout Book,
         run: inout ImportRun,
@@ -2404,8 +2405,8 @@ enum FileImportService {
                 throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookNoPackage", "The book has no package to hold its text."))
             }
             generated = written
-        } catch is EditedTextKept {
-            // The user's edit stands, and nothing was written: content.md is
+        } catch let kept where kept is EditedTextKept || kept is MarkdownCacheService.PagesNotReadAgain {
+            // The text there stands, and nothing was written: content.md is
             // indexed as it is, as the reader indexes it, checked against the
             // record the package holds.
             var index = try BookContentAnalysisService.load(book: book).index

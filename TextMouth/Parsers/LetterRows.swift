@@ -51,6 +51,20 @@ package struct LetterRow {
     /// The middle of the row's letters at `x`, halfway up a usual letter.
     package func middle(at x: CGFloat) -> CGFloat { baseline(at: x) - letterHeight / 2 }
 
+    /// Whether its letters could be the figures of one font: about three in
+    /// four, or two of three, are as high as each other, stand on the line,
+    /// and are hardly wider than most.
+    var couldBeFigures: Bool {
+        /// The middle one of the letters' measures by `size`.
+        func usual(_ size: (PagePieces.Piece) -> Int) -> CGFloat { CGFloat(letters.map(size).sortedStably()[letters.count / 2]) }
+        let height = usual(\.height), width = usual(\.width), slack = max(1.5, 0.12 * height)
+        let alike = letters.filter { letter in
+            abs(CGFloat(letter.height) - height) <= slack && abs(CGFloat(letter.bottom) - baseline(at: letter.center.x)) <= slack
+                && CGFloat(letter.width) <= width + max(1.5, 0.2 * width)
+        }
+        return 4 * alike.count >= 3 * letters.count - 1
+    }
+
     /// The first row of pixels its letters reach, and the one past the last.
     var top: Int { letters.map(\.top).min() ?? 0 }
     var bottom: Int { letters.map(\.bottom).max() ?? 0 }
