@@ -2666,7 +2666,7 @@ capitals_when_spelled(const widechar *print, int count, const translation *t, pr
 	int next = word.end < t->length ? t->input_pos[word.end] : count;
 	int letters = 0;
 	int capitals = 0;
-	if (t->input_pos[word.start] != word.i || next != word.next) return -1;
+	if (word.start == word.end || t->input_pos[word.start] != word.i || next != word.next) return -1;
 	for (int k = word.i; k < word.next; k++) {
 		if (is_apostrophe(print[k])) continue;
 		if (print[k] > 'z') return -1;
@@ -2719,7 +2719,7 @@ put_signed_word(int rules, const widechar *print, int count, const translation *
 	}
 	if (is_joined && capitals == 2 && is_ordinal_ending(print, word)) {
 		/* "5TH" is ⠼⠑⠠⠠⠹, where liblouis writes ⠼⠑⠰⠠⠹, "5Th". */
-		while (cells[word.start] == CELL_56 || cells[word.start] == CELL_6) word.start++;
+		while (word.start < stop && (cells[word.start] == CELL_56 || cells[word.start] == CELL_6)) word.start++;
 		put_cell(out, CELL_6);
 		put_cell(out, CELL_6);
 		put_cells(out, cells, word.start, word.end);
