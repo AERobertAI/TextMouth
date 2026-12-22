@@ -10,8 +10,8 @@ extension FileImportService {
     /// reads it as a book or plays it. The content decides, not the
     /// extension: a track is converted when its extension is one the import
     /// converts (`ImportAudioConverter.convertedExtensions`) or its bytes are
-    /// of a format it converts. The Mac asks afinfo about MPEG-4 and
-    /// unrecognized files, the iPhone asks FFmpeg about MPEG-4 (`ImportAudioConverter.needsConversion(among:using:)`),
+    /// of a format it converts, and what a file's first sound track holds
+    /// decides an MPEG-4 or unrecognized one (`ImportAudioConverter.needsConversion(among:using:)`),
     /// so an Ogg file named .m4a, or an MP2 file a feed served as .mp3, is
     /// converted all the same. Every import of audio ends in
     /// `publishReadableBook`, which calls this first, so a ZIP of tracks, a
@@ -72,7 +72,7 @@ extension FileImportService {
             let unnamed = try convertTracks(sources, inPackage: staging.directory, run: &run)
             // The sources' paths are read now, while they exist to be resolved.
             let sourceNames = unnamed.map { AudioBookParser.relativeName(of: $0.source, in: bookURL) }
-            try disposeOfSources(of: unnamed, from: bookURL, in: staging, keepingOriginals: keepingOriginals())
+            try disposeOfSources(of: unnamed, from: bookURL, inPackage: staging.directory, keepingOriginals: keepingOriginals())
             let conversions = try givingFinalNames(to: unnamed)
             try ImportAudioConverter.renameTracks(of: conversions, inManifestOf: bookURL, bookID: nil, sourceNames: sourceNames)
             return joinedNotices(notice, conversionNotice(of: conversions))
@@ -90,7 +90,7 @@ extension FileImportService {
             try disposeOfSources(
                 of: unnamed,
                 from: bookURL.deletingLastPathComponent(),
-                in: staging,
+                inPackage: staging.directory,
                 keepingOriginals: keepingOriginals()
             )
             let conversions = try givingFinalNames(to: unnamed)
@@ -100,17 +100,14 @@ extension FileImportService {
         }
     }
 
-    /// Check the staged file or folder before any player sees it.
+    /// The files the import converts of the staged file or folder at
+    /// `bookURL`, found before any player sees it. The wait's task does not
+    /// inherit the import's cancellation, so it is passed on.
     private static func conversionSources(at bookURL: URL, folder: Bool) throws -> [URL] {
-        // The detached wait inherits neither the import's cancellation nor
-        // its FFmpeg tool. Pass both through to the container checks.
-        let ffmpeg = FFmpegAudioConverter.tool
         do {
             return try AsyncBridge.waitForResult(cancelledBy: ImportCancellation.current) {
-                try await FFmpegAudioConverter.$tool.withValue(ffmpeg) {
-                    if folder { return try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
-                    return try await ImportAudioConverter.needsConversion(among: [bookURL])
-                }
+                if folder { return try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
+                return try await ImportAudioConverter.needsConversion(among: [bookURL])
             }
         } catch is CancellationError where ImportCancellation.current?.isCancelled == true {
             throw ImportCancelled()
@@ -217,18 +214,19 @@ extension FileImportService {
         MainActor.assumeIsolated { ConfigService.shared.config.keepsOriginalOfConvertedAudio }
     }
 
-    /// Takes the sources of `conversions`, files in `staging` whose
-    /// converted files have taken their places, out of the way: moved into
-    /// the package's kept originals folder when `keepingOriginals`, else
-    /// removed. `base` is the folder their paths are kept relative to.
-    private static func disposeOfSources(
+    /// Takes the sources of `conversions`, files in `package` (an import's
+    /// staged one, or a book's own) whose converted files have taken their
+    /// places, out of the way: moved into the package's kept originals folder
+    /// when `keepingOriginals`, else removed. `base` is the folder their
+    /// paths are kept relative to.
+    static func disposeOfSources(
         of conversions: [ImportAudioConverter.Conversion],
         from base: URL,
-        in staging: ImportStaging,
+        inPackage package: URL,
         keepingOriginals: Bool
     ) throws {
         if keepingOriginals {
-            try ImportAudioConverter.keepSources(of: conversions, from: base, inPackage: staging.directory)
+            try ImportAudioConverter.keepSources(of: conversions, from: base, inPackage: package)
         } else {
             try ImportAudioConverter.removeSources(of: conversions)
         }

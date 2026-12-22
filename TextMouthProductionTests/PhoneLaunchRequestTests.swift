@@ -34,6 +34,19 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertEqual(PhoneLaunchRequest.largeArchiveName(["TEXTMOUTH_UI_TEST": "1", key: "Talks.rar"]), "Talks.rar")
     }
 
+    /// A book is shown being converted only to a launch that asked for a sandbox and named it (B146), and only by the
+    /// iPhone's debug build.
+    func testOnlyASandboxedLaunchShowsABookBeingConverted() throws {
+        let key = "TEXTMOUTH_UI_CONVERSION"
+        XCTAssertEqual(PhoneLaunchRequest.bookBeingConverted(["TEXTMOUTH_UI_TEST": "1", key: "Harbor Dramas"]), "Harbor Dramas")
+        XCTAssertNil(PhoneLaunchRequest.bookBeingConverted([key: "Harbor Dramas"]), "no sandbox")
+        XCTAssertNil(PhoneLaunchRequest.bookBeingConverted(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+
+        let model = try Self.source("Phone/PhoneAppModel.swift")
+        let debug = try Self.text(from: "#if os(iOS) && DEBUG", upTo: "#endif", in: model)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment)"))
+    }
+
     /// A missing speech model is scripted only for a launch that asked for a sandbox and set the variable to exactly
     /// "missing" (DR27): no launch of a person's ever meets the stand-in.
     func testOnlyASandboxedLaunchScriptsAMissingSpeechModel() {

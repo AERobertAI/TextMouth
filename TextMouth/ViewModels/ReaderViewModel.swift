@@ -1927,7 +1927,7 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
-        errorMessage = error.localizedDescription
+        errorMessage = loadFailureMessage(for: error, readFrom: filePath)
         isLoading = false
         loadHeldByTextEdit = error is BookTextEditPending
         // A book that cannot load cannot play for a finished

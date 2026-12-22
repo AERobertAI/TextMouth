@@ -579,6 +579,30 @@ final class ReaderCloudDownloadTests: XCTestCase {
         reader.stop()
     }
 
+    /// A working copy made before the library's own file was converted (B06,
+    /// B88) holds the old file, or none under the new name: it is let go of
+    /// at Play, and the library's file, clear to play, is what plays.
+    func testAWorkingCopyFromBeforeAConversionIsLetGoOf() throws {
+        let cloud = try makeCloudReaders("Cloud Old Copy")
+        let opus = Data(MPEG4TestFile.header(MPEG4TestFile.opus()))
+        let copies: [(title: String, make: (URL) throws -> Void)] = [
+            ("Holds the Old File", { try opus.write(to: $0) }),
+            ("Lacks the New Name", { try FileManager.default.removeItem(at: $0) }),
+        ]
+        for (title, make) in copies {
+            let book = try makeSingleFileAudioBook(title, in: cloud)
+            let reader = cloud.open(book)
+            waitForReaderToLoad(reader)
+            let copy = try XCTUnwrap(reader.cloudSession.workingCopy, "No working copy was made")
+            try make(copy.root.appendingPathComponent("\(title).wav"))
+
+            XCTAssertTrue(reader.chapterAudioIsClearOfOgg(), title)
+            XCTAssertNil(reader.cloudSession.workingCopy, title)
+            XCTAssertEqual(reader.chapterAudioSource(forChapterAt: 0).files, [URL(fileURLWithPath: book.filePath)], title)
+            XCTAssertFalse(cloud.world.library.oggConversion.isConverting(book.id), title)
+        }
+    }
+
     /// A segmented audiobook plays each chapter's clips from the working
     /// copy's audio folder.
     func testSegmentedAudiobookPlaysItsClipsFromItsWorkingCopy() throws {

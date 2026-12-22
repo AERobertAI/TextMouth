@@ -314,9 +314,10 @@ final class AppleConvertedContainerTests: XCTestCase {
     // MARK: - The Chapters the Mac Keeps
 
     /// The chapters afconvert's recipe keeps are the Mac's: an Ogg file's
-    /// CHAPTER comments, a CAF file's markers, and an AIFF-C file's, each
-    /// read from the file's own bytes; no other container has any, and a
-    /// file without them has none.
+    /// CHAPTER comments, a CAF file's markers, an AIFF-C file's, and an
+    /// MPEG-4 file's Nero list, whose first chapter begins the file (B88),
+    /// each read from the file's own bytes; no other container has any, and
+    /// a file without them has none.
     func testTheChaptersAreThoseTheMacsConversionKeeps() throws {
         let ogg = try requireFile("format-samples/ogg/tones-chapters.ogg")
         let oggChapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: ogg, as: .ogg)
@@ -335,7 +336,16 @@ final class AppleConvertedContainerTests: XCTestCase {
         XCTAssertEqual(aifcChapters.map(\.title), AppleConvertedSamples.aifcMarkers.map(\.name))
         XCTAssertEqual(aifcChapters.map(\.start), AppleConvertedSamples.aifcMarkers.map { Double($0.frame) / 8_000 })
 
-        // A container afinfo lists no markers of keeps none, whatever the file holds.
+        let list = MPEG4TestFile.userData(chapters: [("Flood", 1.5), ("Ebb", 0.25)])
+        let movie = try makeSandboxDirectory("apple-converted-mpeg4").appendingPathComponent("Tides.m4b")
+        try Data(MPEG4TestFile.fileType() + MPEG4TestFile.movie([MPEG4TestFile.opus()], rest: list)).write(to: movie)
+        for container: FFmpegContainer in [.mpeg4, .threeGPP] {
+            let chapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: movie, as: container)
+            XCTAssertEqual(chapters.map(\.title), ["Flood", "Ebb"], "\(container)")
+            XCTAssertEqual(chapters.map(\.start), [1.5, 0], "\(container)")
+        }
+
+        // Read as any other container, a file keeps none, whatever it holds.
         for container: FFmpegContainer in [.ac3, .eac3, .mpegAudio, .amr, .threeGPP, .mpeg4, .au, .wave64, .wave, .flac, .adts, .asf] {
             XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: caf, as: container), [], "\(container)")
         }
