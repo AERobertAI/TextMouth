@@ -566077,6 +566077,162 @@
         }
       }
     },
+    "phoneFileEditor.cleanupRulesNotSaved.atLine" : {
+      "comment" : "Shown and spoken in the iPhone's editor when the rules that correct a transcript were not saved, because of one line of the text. The first %@ is the number of that line, an identifier written without digit grouping. The second is the reason, a short technical phrase in English, such as \"it is not valid JSON\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر حفظ ملف قواعدك بسبب السطر %1$@: %2$@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ নম্বর লাইনের কারণে আপনার নিয়ম ফাইল সংরক্ষণ করা যায়নি: %2$@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deine Regeldatei konnte wegen Zeile %1$@ nicht gesichert werden: %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save your rules file because of line %@: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo guardar tu archivo de reglas debido a la línea %1$@: %2$@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل قاعده‌های شما به‌خاطر خط %1$@ ذخیره نشد: %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible d’enregistrer votre fichier de règles à cause de la ligne %1$@ : %2$@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לשמור את קובץ הכללים שלך בגלל שורה %1$@: %2$@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पंक्ति %1$@ के कारण आपकी नियम फ़ाइल सहेजी नहीं जा सकी: %2$@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat menyimpan file aturan Anda karena baris %1$@: %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile salvare il tuo file di regole a causa della riga %1$@: %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@行目に問題があるため、ルールファイルを保存できませんでした：%2$@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@번째 줄에 문제가 있어 규칙 파일을 저장할 수 없습니다: %2$@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je regelbestand kon niet worden bewaard vanwege tekstregel %1$@: %2$@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się zapisać Twojego pliku reguł z powodu wiersza %1$@: %2$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível salvar seu arquivo de regras por causa da linha %1$@: %2$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось сохранить файл с вашими правилами из-за строки %1$@: %2$@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Din regelfil kunde inte sparas på grund av rad %1$@: %2$@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บันทึกไฟล์กฎของคุณไม่ได้เนื่องจากบรรทัดที่ %1$@: %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kurallar dosyanız %1$@. satır yüzünden kaydedilemedi: %2$@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося зберегти файл ваших правил через рядок %1$@: %2$@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی اصولوں کی فائل لائن %1$@ کی وجہ سے محفوظ نہیں ہو سکی: %2$@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể lưu tệp quy tắc của bạn vì dòng %1$@: %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "由于第 %1$@ 行有误，无法存储你的规则文件：%2$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "因第 %1$@ 行有誤，無法儲存你的規則檔案：%2$@。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.cleanupRulesTitle" : {
       "comment" : "Title of the iPhone's editor screen while it shows the rules that correct an audiobook's transcript (the command Clean Up Transcript).",
       "extractionState" : "manual",
@@ -822825,6 +822981,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "你的規則檔案無法使用：%@。TextMouth 會保留它和一份副本，並在你修正之前使用自己的規則。"
+          }
+        }
+      }
+    },
+    "transcriptCleanup.userCopyUnusable.atLine" : {
+      "comment" : "Line of the Clean Up Transcript sheet when one line of the user's own rules file is damaged. The first %@ is the number of that line in the file, an identifier written without digit grouping. The second is the reason, a short technical phrase in English, such as \"it is not valid JSON\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكن استخدام ملف قواعدك بسبب السطر %1$@: %2$@. يحتفظ TextMouth به وبنسخة منه، ويستخدم قواعده الخاصة إلى أن تصحّحه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ নম্বর লাইনের কারণে আপনার নিয়ম ফাইল ব্যবহার করা যাচ্ছে না: %2$@। TextMouth ফাইলটি ও একটি কপি রেখে দেয়, এবং আপনি ঠিক না করা পর্যন্ত নিজের নিয়ম ব্যবহার করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deine Regeldatei kann wegen Zeile %1$@ nicht verwendet werden: %2$@. TextMouth behält sie samt einer Kopie und verwendet seine eigenen Regeln, bis du sie korrigierst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your rules file can't be used because of line %@: %@. TextMouth keeps it and a copy, and uses its own rules until you correct it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se puede usar tu archivo de reglas debido a la línea %1$@: %2$@. TextMouth lo conserva junto con una copia, y usa sus propias reglas hasta que lo corrijas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل قاعده‌های شما به‌خاطر خط %1$@ قابل استفاده نیست: %2$@. TextMouth فایل و یک نسخه از آن را نگه می‌دارد و تا وقتی آن را اصلاح کنید از قاعده‌های خودش استفاده می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Votre fichier de règles ne peut pas être utilisé à cause de la ligne %1$@ : %2$@. TextMouth le garde ainsi qu’une copie, et utilise ses propres règles jusqu’à ce que vous le corrigiez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן להשתמש בקובץ הכללים שלך בגלל שורה %1$@: %2$@. TextMouth שומר אותו ועותק שלו, ומשתמש בכללים משלו עד שתתקן אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पंक्ति %1$@ के कारण आपकी नियम फ़ाइल इस्तेमाल नहीं की जा सकती: %2$@। TextMouth फ़ाइल और उसकी एक प्रति रखता है, और जब तक आप उसे ठीक नहीं करते, अपने नियम इस्तेमाल करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File aturan Anda tidak dapat dipakai karena baris %1$@: %2$@. TextMouth menyimpannya beserta salinannya, dan memakai aturan bawaannya sampai Anda memperbaikinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile usare il tuo file di regole a causa della riga %1$@: %2$@. TextMouth lo conserva insieme a una copia e usa le proprie regole finché non lo correggi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@行目に問題があるため、ルールファイルを使用できません：%2$@。TextMouth はそのファイルとコピーを保持し、修正されるまで標準のルールを使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@번째 줄에 문제가 있어 규칙 파일을 사용할 수 없습니다: %2$@. TextMouth는 이 파일과 사본을 보관하며, 수정할 때까지 자체 규칙을 사용합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je regelbestand kan niet worden gebruikt vanwege tekstregel %1$@: %2$@. TextMouth bewaart het en een kopie, en gebruikt zijn eigen regels totdat je het corrigeert."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Twojego pliku reguł nie można użyć z powodu wiersza %1$@: %2$@. TextMouth zachowuje plik wraz z kopią i używa własnych reguł, dopóki go nie poprawisz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não é possível usar seu arquivo de regras por causa da linha %1$@: %2$@. O TextMouth o mantém, com uma cópia, e usa as regras próprias até você corrigi-lo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл с вашими правилами использовать нельзя из-за строки %1$@: %2$@. TextMouth сохраняет его и копию и использует собственные правила, пока вы не исправите файл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Din regelfil kan inte användas på grund av rad %1$@: %2$@. TextMouth behåller den och en kopia, och använder sina egna regler tills du rättar den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้ไฟล์กฎของคุณไม่ได้เนื่องจากบรรทัดที่ %1$@: %2$@ TextMouth เก็บไฟล์และสำเนาไว้ และใช้กฎของตัวเองจนกว่าคุณจะแก้ไข"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kurallar dosyanız %1$@. satır yüzünden kullanılamıyor: %2$@. TextMouth dosyayı ve bir kopyasını saklar, siz düzeltene kadar kendi kurallarını kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл ваших правил не можна використати через рядок %1$@: %2$@. TextMouth зберігає файл та його копію й використовує власні правила, доки ви його не виправите."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی اصولوں کی فائل لائن %1$@ کی وجہ سے استعمال نہیں ہو سکتی: %2$@۔ TextMouth فائل اور اس کی ایک کاپی رکھتا ہے، اور آپ کے درست کرنے تک اپنے اصول استعمال کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể dùng tệp quy tắc của bạn vì dòng %1$@: %2$@. TextMouth giữ tệp đó cùng một bản sao, và dùng quy tắc riêng của mình cho đến khi bạn sửa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "由于第 %1$@ 行有误，无法使用你的规则文件：%2$@。TextMouth 会保留该文件及一份副本，并使用自带的规则，直到你改正为止。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你的規則檔案因第 %1$@ 行有誤而無法使用：%2$@。TextMouth 會保留它和一份副本，並在你修正之前使用自己的規則。"
           }
         }
       }

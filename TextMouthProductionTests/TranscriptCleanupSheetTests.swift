@@ -282,7 +282,8 @@ final class TranscriptCleanupSheetTests: XCTestCase {
     }
 
     /// The lines about the user's copy of the rules: waiting in the cloud,
-    /// which asks the sync service for it; unusable; older than TextMouth's
+    /// which asks the sync service for it; unusable, with the line at fault, its
+    /// number written without digit grouping (FR116); older than TextMouth's
     /// own; and why Edit Rules… could not open it.
     func testTheSheetSaysHowTheUsersCopyOfTheRulesStands() async throws {
         let world = try makeIntegrationWorld("Transcript Cleanup Rules Notices")
@@ -296,8 +297,9 @@ final class TranscriptCleanupSheetTests: XCTestCase {
             downloads: downloads
         ))
         let unusable = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices(
-            rules: TranscriptCleanupRuleFile.Lookup(rules: Self.rules, source: .builtIn, userCopy: .unusable("rules[0].pattern is empty"),
-                                                    builtInVersion: 4)
+            rules: TranscriptCleanupRuleFile.Lookup(
+                rules: Self.rules, source: .builtIn, userCopy: .unusable(.init(reason: "rules[0].pattern is empty", line: 1207)), builtInVersion: 4
+            )
         ))
         let older = TranscriptCleanupSheetModel(book: book, library: world.library, services: makeCleanupServices(
             rules: TranscriptCleanupRuleFile.Lookup(rules: own, source: .user, userCopy: .used, builtInVersion: 4),
@@ -312,8 +314,8 @@ final class TranscriptCleanupSheetTests: XCTestCase {
         XCTAssertEqual(inCloud.rulesNoticeLines, [TranscriptCleanupWording.userCopyInCloud])
         XCTAssertEqual(downloads.calls.count, 1)
         XCTAssertEqual(unusable.rulesNoticeLines, [
-            "Your rules file can't be used: rules[0].pattern is empty. TextMouth keeps it and a copy, and uses its "
-                + "own rules until you correct it.",
+            "Your rules file can't be used because of line 1207: rules[0].pattern is empty. TextMouth keeps it and a "
+                + "copy, and uses its own rules until you correct it.",
         ])
         XCTAssertEqual(older.rulesLine, "Rules: your copy, version 2 of \(TranscriptCleanupRuleSet.dayName("2026-10-05")), 1 rule.")
         XCTAssertEqual(older.rulesNoticeLines, [

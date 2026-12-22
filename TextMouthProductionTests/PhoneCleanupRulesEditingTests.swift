@@ -32,8 +32,11 @@ final class PhoneCleanupRulesEditingTests: XCTestCase {
         }
     }
 
-    /// A copy with one rule, as a person types it.
-    private static let oneRule = #"{"version": 2, "date": "2026-12-21", "rules": [{"pattern": "breakwater", "replacement": "pier"}]}"#
+    /// A copy with one rule, as a person types it, in two lines.
+    private static let oneRule = """
+    {"version": 2, "date": "2026-12-21",
+     "rules": [{"pattern": "breakwater", "replacement": "pier"}]}
+    """
 
     /// Without a copy the editor shows TextMouth's own file, and nothing is
     /// written until Save, which makes the copy every cleanup then uses.
@@ -60,18 +63,21 @@ final class PhoneCleanupRulesEditingTests: XCTestCase {
         XCTAssertEqual(again.text, Self.oneRule)
     }
 
-    /// A text that can't be used is refused with what is wrong with it, and the
-    /// copy stays as it was.
+    /// A text that can't be used is refused with what is wrong with it and the
+    /// line it is on (FR116), when one line is at fault, and the copy stays as
+    /// it was.
     func testATextThatIsNoRulesIsRefusedAndNotWritten() async throws {
         let url = try makeCopyPlace()
         try Data(Self.oneRule.utf8).write(to: url)
         let document = try await open(url)
 
-        let notJSON = await document.save(Self.oneRule + "}")
+        let notJSON = await document.save(Self.oneRule + "\n}")
         let emptyPattern = await document.save(Self.oneRule.replacingOccurrences(of: "breakwater", with: ""))
+        let noRules = await document.save(#"{"version": 2, "date": "2026-12-21"}"#)
 
-        XCTAssertEqual(notJSON, .refused("Couldn't save your rules file: it is not valid JSON."))
-        XCTAssertEqual(emptyPattern, .refused("Couldn't save your rules file: rules[0].pattern is empty."))
+        XCTAssertEqual(notJSON, .refused("Couldn't save your rules file because of line 3: it is not valid JSON."))
+        XCTAssertEqual(emptyPattern, .refused("Couldn't save your rules file because of line 2: rules[0].pattern is empty."))
+        XCTAssertEqual(noRules, .refused("Couldn't save your rules file: rules is missing."))
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), Self.oneRule)
     }
 
@@ -92,15 +98,20 @@ final class PhoneCleanupRulesEditingTests: XCTestCase {
     }
 
     /// A copy that can't be used opens as it is, to be mended, with the sheet's
-    /// words for what is wrong with it.
+    /// words for what is wrong with it, and where.
     func testACopyThatCantBeUsedOpensToBeMended() async throws {
         let url = try makeCopyPlace()
-        try Data("{".utf8).write(to: url)
+        let unclosed = "{\n  \"version\": 2,\n"
+        try Data(unclosed.utf8).write(to: url)
 
         let document = try await open(url)
 
-        XCTAssertEqual(document.text, "{")
-        XCTAssertEqual(document.notice, TranscriptCleanupWording.userCopyUnusable(reason: "it is not valid JSON"))
+        XCTAssertEqual(document.text, unclosed)
+        XCTAssertEqual(
+            document.notice,
+            "Your rules file can't be used because of line 2: it is not valid JSON. TextMouth keeps it and a copy, "
+                + "and uses its own rules until you correct it."
+        )
     }
 
     /// While the library's folder is unavailable a copy there looks like none,
@@ -132,7 +143,11 @@ final class PhoneCleanupRulesEditingTests: XCTestCase {
         XCTAssertEqual(inCloud, TranscriptCleanupWording.userCopyInCloud)
         try Data([0xFF, 0xFE, 0x41]).write(to: url)
         let notText = await refusal(at: url)
-        XCTAssertEqual(notText, TranscriptCleanupWording.userCopyUnusable(reason: "it is not UTF-8 text"))
+        XCTAssertEqual(
+            notText,
+            "Your rules file can't be used: it is not UTF-8 text. TextMouth keeps it and a copy, and uses its own rules "
+                + "until you correct it."
+        )
         try Data(repeating: UInt8(ascii: " "), count: PhoneFileEditorLimits.largestTextBytes + 1).write(to: url)
         let tooLarge = await refusal(at: url)
         XCTAssertEqual(tooLarge?.hasPrefix("It is "), true, tooLarge ?? "it opened")

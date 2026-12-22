@@ -76,12 +76,12 @@ enum PhoneCleanupRulesEditing {
         }
         switch PhoneFileEditorLimits.text(from: bytes) {
         case .success(let text):
-            return .success(Opening(text: text, notice: whyUnusable(bytes).map(TranscriptCleanupWording.userCopyUnusable(reason:))))
+            return .success(Opening(text: text, notice: whyUnusable(bytes).map(TranscriptCleanupWording.userCopyUnusable)))
         case .failure(.tooLarge(let sizes)):
             return .failure(PhoneFileEditorRefusal(sizes))
         case .failure(.notText):
             let reason = "it is not UTF-8 text" // l10n: no (a rule file's damage reason, English by question 3)
-            return .failure(PhoneFileEditorRefusal(TranscriptCleanupWording.userCopyUnusable(reason: reason)))
+            return .failure(PhoneFileEditorRefusal(TranscriptCleanupWording.userCopyUnusable(.init(reason: reason, line: nil))))
         }
     }
 
@@ -92,8 +92,8 @@ enum PhoneCleanupRulesEditing {
     private nonisolated static func save(_ text: String, at url: URL) -> PhoneFileEditorSaveOutcome {
         let bytes = Data(text.utf8)
         let isEmptied = text.allSatisfy(\.isWhitespace)
-        if !isEmptied, let reason = whyUnusable(bytes) {
-            return .refused(PhoneFileEditorWording.cleanupRulesNotSaved(reason: reason + "."))
+        if !isEmptied, let unusable = whyUnusable(bytes) {
+            return .refused(PhoneFileEditorWording.cleanupRulesNotSaved(unusable))
         }
         do {
             try StorageBoundary.shared.perform(.textExtraction) { _ in
@@ -113,14 +113,14 @@ enum PhoneCleanupRulesEditing {
         return .saved(announcement: nil)
     }
 
-    /// Why `bytes` can't be used as rules, a technical phrase in English; nil
-    /// when they can.
-    private nonisolated static func whyUnusable(_ bytes: Data) -> String? {
+    /// Why `bytes` can't be used as rules, and the line at fault; nil when they
+    /// can.
+    private nonisolated static func whyUnusable(_ bytes: Data) -> TranscriptCleanupRuleSet.Unusable? {
         do {
             _ = try TranscriptCleanupRuleSet.decoded(bytes)
             return nil
         } catch {
-            return error.reason
+            return error
         }
     }
 }
