@@ -293,7 +293,7 @@ package struct EPUBNarration {
 
 /// Why a book's narration isn't used, besides the damage an
 /// `EPUBParserError` tells of.
-package enum EPUBNarrationError: LocalizedError, LogDescribing, Equatable {
+package enum EPUBNarrationError: LocalizedError, LogDescribing, Equatable, SelfDescribingCase {
     /// The package document or an overlay, the book's file `file`, names
     /// `reference`, a file outside the book.
     case referenceOutsideBook(reference: String, file: String)
@@ -312,6 +312,17 @@ package enum EPUBNarrationError: LocalizedError, LogDescribing, Equatable {
         switch self {
         case let .referenceOutsideBook(reference, file):
             return "The file “\(file)” in this EPUB book refers to “\(reference)”, outside the book." // l10n: no (debug log)
+        }
+    }
+}
+
+/// The text Swift's reflection printed for each case, which the libraries'
+/// own build no longer holds the metadata for (`SelfDescribingCase`).
+extension EPUBNarrationError {
+    package var description: String {
+        switch self {
+        case let .referenceOutsideBook(reference, file):
+            return "referenceOutsideBook(reference: \(String(reflecting: reference)), file: \(String(reflecting: file)))"  // l10n: no (log text)
         }
     }
 }

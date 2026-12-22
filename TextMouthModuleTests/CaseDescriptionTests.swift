@@ -372,6 +372,14 @@ final class CaseDescriptionTests: XCTestCase {
         assertText(UnlockFailure.wrongPasswordOrDamaged, "wrongPasswordOrDamaged", "TextMouthParsers.UnlockFailure")
     }
 
+    /// The one case of `EPUBNarrationError`, with its two values.
+    func testCasesOfEPUBNarrationError() {
+        assertText(
+            EPUBNarrationError.referenceOutsideBook(reference: "../../a.mp3", file: "OEBPS/one.smil"),
+            "referenceOutsideBook(reference: \"../../a.mp3\", file: \"OEBPS/one.smil\")", "TextMouthParsers.EPUBNarrationError"
+        )
+    }
+
     /// Every case of `PronunciationLexicon.ReadError`, which prints its name.
     func testCasesOfPronunciationLexiconReadError() {
         let qualified = "TextMouthParsers.PronunciationLexicon.ReadError"
