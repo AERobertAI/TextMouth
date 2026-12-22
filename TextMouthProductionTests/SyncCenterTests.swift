@@ -42,7 +42,12 @@ import XCTest
         lastStart = start
         lastAdded = application.addedBookIDs
         if let pauseApply { await pauseApply() }
-        return defersEverything ? [] : application.appliedKeys
+        guard !defersEverything else { return [] }
+        // The text rules are the one part of a merge that this host carries out, so the next record finds them (FR117).
+        for merged in application.rules.changed where merged.list == .text {
+            syncRules.text = merged.textRules(keeping: syncRules.text ?? [])
+        }
+        return application.appliedKeys
     }
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) { lastKept = keptBookIDs }
 }
