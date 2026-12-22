@@ -263,8 +263,7 @@ struct FFmpegReport: Equatable, Sendable {
         book.album = tags["album"] ?? ""
         book.genre = tags["genre"] ?? ""
         book.date = tags["date"] ?? tags["year"] ?? ""
-        // Sorted, since a dictionary's order changes from launch to launch.
-        book.details = AudiobookTags.details(of: tags.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, author: book.artist)
+        book.details = AudiobookTags.details(of: tags, author: book.artist)
         return book
     }
 

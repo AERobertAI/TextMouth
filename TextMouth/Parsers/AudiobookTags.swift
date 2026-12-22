@@ -55,6 +55,13 @@ package enum AudiobookTags {
         return NamedDetails(series: series, number: number, narrators: narrators)
     }
 
+    /// What `tags` name, where a reader keeps one value for each name. They
+    /// are taken in the names' order, since a dictionary's own changes from
+    /// launch to launch.
+    package static func details(of tags: [String: String], author: String, fileExtension: String = "") -> NamedDetails {
+        details(of: tags.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, author: author, fileExtension: fileExtension)
+    }
+
     /// `name` as the lists above write it: in lowercase, without the blanks,
     /// hyphens, and underscores that programs put between its words.
     private static func plain(_ name: String) -> String {

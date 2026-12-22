@@ -65,7 +65,7 @@ package struct MPEG4Tags: Equatable, Sendable {
             album: texts["©alb"] ?? "",
             genre: texts["©gen"] ?? "",
             date: texts["©day"] ?? "",
-            details: AudiobookTags.details(of: texts.map { ($0.key, $0.value) }, author: artist, fileExtension: fileExtension)
+            details: AudiobookTags.details(of: texts, author: artist, fileExtension: fileExtension)
         )
         duration = boxes.first(["mvhd"], in: movie).flatMap { Self.duration(Self.start(of: $0.content, in: bytes)) }
     }
