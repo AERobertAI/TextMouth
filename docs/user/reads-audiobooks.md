@@ -120,7 +120,7 @@ Not yet checked:
 - The iPhone converts the same .m4a, .m4b, .mp4, .m4v, and .mov files as the Mac (see [What a file holds decides](#what-a-file-holds-decides)), with two differences:
   - MP2 sound in one, and any kind its converter doesn't read, stays as it is on the iPhone.
   - Vorbis in one, which few programs write, is converted on the iPhone alone: the Mac's converter can't take it out.
-- A book already in the library is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
+- A book already in the library whose file holds Ogg, Opus, or Vorbis is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 
 ## True Audio, WavPack, and Monkey's Audio
 <!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Phone/PhoneImportWording.swift; status: incomplete; issues: DR31 -->
