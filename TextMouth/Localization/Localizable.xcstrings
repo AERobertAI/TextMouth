@@ -139271,37 +139271,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "و%lld أخرى"
+                  "value" : "%lld أخرى"
                 }
               }
             }
@@ -139523,7 +139523,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld개 더"
+                  "value" : "그 외 %lld개"
                 }
               }
             }
@@ -139655,7 +139655,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "อีก %lld"
+                  "value" : "อีก %lld รายการ"
                 }
               }
             }
@@ -139745,7 +139745,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "另有 %lld 个"
+                  "value" : "另外 %lld 个"
                 }
               }
             }
@@ -139757,7 +139757,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "另有 %lld 個"
+                  "value" : "另外 %lld 個"
                 }
               }
             }
