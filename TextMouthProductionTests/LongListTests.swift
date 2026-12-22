@@ -7,8 +7,8 @@ import XCTest
 
 /// Headings and Bookmarks of a book that has hundreds or thousands of them (B221), and hundreds of search results (B222).
 /// SwiftUI's own rows took over a minute to answer VoiceOver's first question about 2,912 headings. A `LongList` is read,
-/// pressed and typed in here as VoiceOver and the keyboard do it, in windows that never come on the screen. Where VoiceOver
-/// would land, the tests say that it did.
+/// pressed, clicked and typed in here as VoiceOver, the pointer and the keyboard do it, in windows that nobody sees. Where
+/// VoiceOver would land, the tests say that it did.
 @MainActor
 final class LongListTests: XCTestCase {
     /// The most seconds a long list may take to answer about all its rows, on a busy Mac too. SwiftUI's rows took 66 seconds
@@ -463,8 +463,33 @@ final class LongListTests: XCTestCase {
 
     // MARK: - The Pointer
 
-    /// A right click on a row offers the row's commands. (An ordinary click can't be tried here: in a window that is never on
-    /// the screen, SwiftUI's own buttons take none either.)
+    /// A click on a row presses it, and a click on a picture beside it presses that button.
+    func testAClickPressesARowOrAButtonBesideIt() throws {
+        let reader = makeReader(openAt: 1_550, bookmarks: 1_000)
+        defer { reader.close() }
+        try withOpenWindow(HeadingNavigatorView(viewModel: reader)) { view in
+            try click(at: 100, inRow: 1_552, of: view)
+            let heading = try XCTUnwrap(reader.content?.chapters[15].headings[52])
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentCharacterOffset == heading.characterOffset }, "\(reader.currentCharacterOffset)")
+            XCTAssertEqual(reader.currentChapterIndex, 15)
+        }
+        try withOpenWindow(BookmarkPanelView(viewModel: reader)) { view in
+            // The nearest bookmark is the last of the thousand. Delete is the last button of a row.
+            let deleted = reader.bookmarks[997]
+            try click(at: -LongListElement.sideButtonWidth / 2, inRow: 997, of: view)
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.bookmarks.count == 999 }, "\(reader.bookmarks.count)")
+            XCTAssertFalse(reader.bookmarks.contains { $0.id == deleted.id })
+
+            settle(view.window?.contentView, seconds: 0.2)
+            let chosen = reader.bookmarks[996]
+            try click(at: 100, inRow: 996, of: view)
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentCharacterOffset == chosen.characterOffset }, "\(reader.currentCharacterOffset)")
+            XCTAssertEqual(reader.currentChapterIndex, chosen.chapterIndex)
+            XCTAssertEqual(reader.bookmarks.count, 999)
+        }
+    }
+
+    /// A right click on a row offers the row's commands.
     func testARightClickOffersTheRowsCommands() throws {
         let reader = makeReader(openAt: 1_550, bookmarks: 1_000)
         defer { reader.close() }
@@ -546,6 +571,47 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// Hosts `sheet` in an `UnseenWindow`, and passes the view of its long list to `body` once the list has its rows and has
+    /// scrolled to the one VoiceOver lands on.
+    private func withOpenWindow(_ sheet: some View, _ body: (LongListElementsView) throws -> Void) throws {
+        let size = NSSize(width: 550, height: 500)
+        let window = UnseenWindow(
+            contentRect: NSRect(origin: NSPoint(x: -9_000, y: -9_000), size: size), styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        // An untitled window is taken for a sheet, which the app may bring forward.
+        window.title = "Hosted long list test"
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        let hostingView = NSHostingView(rootView: sheet.frame(width: size.width, height: size.height))
+        window.contentView = hostingView
+        window.orderFrontRegardless()
+        defer { takeDown(window) }
+        _ = waitUntil(timeout: 10) {
+            hostingView.layoutSubtreeIfNeeded()
+            return self.listView(in: hostingView)?.elements.isEmpty == false
+        }
+        settle(hostingView, seconds: 0.3)
+        try body(XCTUnwrap(listView(in: hostingView), "The sheet shows no long list"))
+    }
+
+    /// Clicks on the row at `index` of the list of `view`, `x` points from its left end, or from its right end when `x` is
+    /// negative.
+    private func click(at x: CGFloat, inRow index: Int, of view: LongListElementsView) throws {
+        XCTAssertTrue(isInView(index, of: view), "Row \(index) is out of view")
+        let window = try XCTUnwrap(view.window)
+        let row = window.convertFromScreen(view.screenFrame(ofRow: index))
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: x < 0 ? row.maxX + x : row.minX + x, y: row.midY), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
+            )
+            window.sendEvent(try XCTUnwrap(event))
+            settle(window.contentView, seconds: 0.05)
+        }
+    }
+
     /// The view of the long list in `hostingView`, if it shows one.
     private func listView(in hostingView: NSView) -> LongListElementsView? {
         descendants(of: hostingView, as: LongListElementsView.self).first
@@ -594,6 +660,14 @@ final class LongListTests: XCTestCase {
         guard let window = view.window else { return false }
         return window.convertToScreen(view.convert(view.visibleRect, to: nil)).insetBy(dx: -1, dy: -1).contains(view.screenFrame(ofRow: index))
     }
+}
+
+/// A window that is open, since SwiftUI takes clicks in no other, but that nobody sees: its test makes it transparent and puts
+/// it outside every screen. Nothing can make it the key window, so the app never brings VoiceOver to it.
+private final class UnseenWindow: SilentTestWindow {
+    override var canBecomeKey: Bool { false }
+    override func makeKeyAndOrderFront(_ sender: Any?) {}
+    override func makeKey() {}
 }
 
 /// A window that says it is on the screen, and never is.
