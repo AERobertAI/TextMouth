@@ -1347,6 +1347,34 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(look(), .unchanged)
     }
 
+    /// Deleting all that is here of a book in Finder or the Files app does what Remove Download does: the book is one
+    /// not downloaded, a download brings every file back, and no device gets a deletion. So also when only a part of it
+    /// was here, as after a cancelled download or another device's new track, whichever part that was, and when its
+    /// transcript went with it.
+    func testDeletingAllThatIsHereOfABookDeletesNoneOfIt() async throws {
+        let tracks = ["audio/01.mp3", "audio/02.mp3", "audio/03.mp3"], transcript = TextMouthPaths.transcriptFileName
+        for away in [[], [tracks[2]], [tracks[0]], [tracks[0], tracks[1]]] {
+            let (package, backup, sent, _) = try makeBook(of: tracks + [transcript])
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+            for index in pointer.files.indices where away.contains(pointer.files[index].path) {
+                pointer.files[index].onThisDevice = false
+            }
+            try StoreFetch.write(pointer, in: package)
+            for name in ["audio", transcript] { try FileManager.default.removeItem(at: package.appendingPathComponent(name)) }
+
+            XCTAssertTrue(StoreFetch.isMissingFiles(package), "\(away)")
+            let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+            try await fetch.fetch(package: package)
+            for path in tracks + [transcript] {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(path).path), "\(away): \(path)")
+            }
+            XCTAssertEqual(
+                StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: sent.manifestName, held: sent.manifestName),
+                .unchanged, "\(away)"
+            )
+        }
+    }
+
     /// 0.6.10 uploads what is left of a book whose own files were deleted from its package, and 0.6.9 calls a Kindle
     /// book's page file the book's own. A version with none of the book's own files is no deletion of them: each stays,
     /// or stays to be downloaded, and the next backup puts them all back.
@@ -1429,9 +1457,10 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertEqual(look.looks, 1)
             XCTAssertEqual(look.listings, listings)
         }
+        // The transcript is looked for once no track is left.
         let deleted = read(whole, here: [])
-        XCTAssertEqual(deleted.pointer.files.filter { !$0.onThisDevice }.map(\.path), tracks)
-        XCTAssertEqual(deleted.looks, 1)
+        XCTAssertEqual(deleted.pointer.files.filter(\.onThisDevice), [])
+        XCTAssertEqual(deleted.looks, 2)
         XCTAssertEqual(deleted.listings, 1)
         // Now the tracks are away, as Remove Download leaves them: nothing is looked for.
         let away = read(deleted.pointer, here: [])

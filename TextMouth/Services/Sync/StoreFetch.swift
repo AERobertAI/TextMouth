@@ -87,22 +87,24 @@ extension StorePointer {
         return !FileManager.default.fileExists(atPath: package.appendingPathComponent(original).path)
     }
 
-    /// This pointer with the book's own files away, when it says that all of them are here and none is left: someone
-    /// deleted them outside TextMouth, and a download brings them back. While one is left, the ones gone are
-    /// deletions, which the book's next version uploads (B38). So is one gone from a book whose others are away
-    /// already: it was deleted before Remove Download took them.
+    /// This pointer with the book's files away, when none is left of the book's own that it says are here. Someone
+    /// deleted them outside TextMouth, which does what Remove Download does: a download brings them back (B149). So it
+    /// is for a book that was only partly here, as after a stopped download, and for whatever else went with them, such
+    /// as a transcript. While one of the book's own is left, a file that is gone is a deletion, which the book's next
+    /// version uploads (B38).
     ///
     /// Every read of a pointer asks, so a book whose first file is there costs that one look, however many it has.
     /// - Parameters:
-    ///   - isGone: Whether the package certainly lacks the file at a path. Asked of the first of the book's own.
+    ///   - isGone: Whether the package certainly lacks the file at a path. Asked of the first of the book's own that
+    ///     should be here, and of the other files only once none of the book's own is left.
     ///   - holdsBookFile: Whether the package holds any file of the book's own, also one this pointer doesn't name, as
     ///     after Replace Existing. Asked only when the first is gone.
     func markingDeletedBookAway(isGone: (String) -> Bool, holdsBookFile: () -> Bool) -> StorePointer {
-        guard let first = files.first(where: { $0.role == "content" }), first.onThisDevice, isGone(first.path) else { return self }
-        let own = files.indices.filter { files[$0].role == "content" }
-        guard own.allSatisfy({ files[$0].onThisDevice }), !holdsBookFile() else { return self }
+        guard let first = files.first(where: { $0.role == "content" && $0.onThisDevice }), isGone(first.path), !holdsBookFile() else { return self }
         var pointer = self
-        for index in own { pointer.files[index].onThisDevice = false }
+        for (index, file) in files.enumerated() where file.role == "content" || (file.travels && isGone(file.path)) {
+            pointer.files[index].onThisDevice = false
+        }
         return pointer
     }
 
