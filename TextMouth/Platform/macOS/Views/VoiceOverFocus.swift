@@ -238,6 +238,12 @@ final class VoiceOverLanding: NSObject {
         if !TextMouthRuntime.current.hostsTestBundle { NSAccessibility.post(element: window, notification: .focusedWindowChanged) }
     }
 
+    /// What tells VoiceOver that the keyboard has come to an element that is no view. As with `mover`, a process that hosts
+    /// tests tells nothing, and a test may put a recorder here.
+    static var keyboardTeller: @MainActor (NSObject) -> Void = { element in
+        if !TextMouthRuntime.current.hostsTestBundle { NSAccessibility.post(element: element, notification: .focusedUIElementChanged) }
+    }
+
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
 
@@ -503,6 +509,12 @@ final class VoiceOverLanding: NSObject {
         let position = Self.position(element, target: target, in: window)
         course.wait.landed(position)
         if courses[key] == nil, position != .target { keyboards[key] = nil }
+    }
+
+    /// The keyboard has come to `element`, which is no view, and VoiceOver's cursor follows. Where it landed there last it
+    /// isn't told, or it would break off and say the element again from its start.
+    func keyboardCame(to element: NSObject) {
+        if lastLanding?.element.element !== element { Self.keyboardTeller(element) }
     }
 
     /// `sheet` is one whose closing sees VoiceOver back to where it stood in the window beneath. Its marked control says
