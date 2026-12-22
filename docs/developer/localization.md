@@ -185,7 +185,7 @@ It writes the catalog only when something changed, and `build/l10n/locations.jso
 `scan.py lint` fails when a file has more interface literals that are no `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records for it, or a file the baseline does not list has any.
 Every file is at zero now, so the baseline lists none, and any such literal fails.
 A literal counts as a call's English when it is the call's literal, and as marked when its line ends `// l10n: no`.
-The scanner reads a log-only argument (`stop(reason:)`) as prose, so mark it.
+The scanner reads a log-only argument (`stop(reason:)`, `invalid(…)`) as prose, so mark it.
 It counts the words of a `String(format:)` literal, and refuses a mark that says "until", since the mark outlives what it waits for (B150).
 In every file of `TextMouth/` it also fails on a lookup into Apple's tables (`apple_lookups.py`), a `comment:` argument, a call with no note above it, a line that holds two calls, and an ID outside the pattern or retired.
 A branch never edits the baseline.
