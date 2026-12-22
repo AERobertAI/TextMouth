@@ -29,7 +29,7 @@ final class AudioEditorShortcutTests: XCTestCase {
         defer { editorWindow.close() }
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: editorWindow), .audioEditor)
         XCTAssertNil(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .audioEditor))
-        XCTAssertEqual(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .reader), .reader)
+        XCTAssertEqual(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .reader), .readerSheet)
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: nil), .other)
         XCTAssertEqual(ShortcutScope.audioEditor.windowKinds, [.audioEditor])
         XCTAssertFalse(ShortcutScope.app.reaches(.audioEditor))
@@ -43,20 +43,22 @@ final class AudioEditorShortcutTests: XCTestCase {
     }
 
     /// A sheet over a sheet counts as the window under them both, as a sheet
-    /// counts as its window: a reader's, a Library window's, the Record
-    /// window's, or another window's shortcuts work in it, and the menus
-    /// take it for that window too; over an audio editor none match.
+    /// counts as its window: a Library window's, the Record window's, or
+    /// another window's shortcuts work in it, and the menus take it for that
+    /// window too; over a reader both are a reader's sheet, whose book is
+    /// behind them (B229); over an audio editor none match.
     /// Before, it counted as a sheet over the sheet beneath it, a titled
     /// window taken for a Library window (REV11).
     func testASheetOverASheetCountsAsTheWindowUnderneath() {
         for kind in [ShortcutWindowKind.library, .reader, .recording, .other] {
             let window = makeShortcutWindow(kind)
+            let expected = kind == .reader ? ShortcutWindowKind.readerSheet : kind
             let sheet = makeShortcutSheet(on: window)
             let sheetOverSheet = makeShortcutSheet(on: sheet)
             XCTAssertTrue(WindowCommandRouting.rootWindow(for: sheetOverSheet) === window, "\(kind)")
-            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheet), kind, "a sheet over \(kind)")
-            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheetOverSheet), kind, "a sheet over a sheet over \(kind)")
-            XCTAssertEqual(FrontWindowKind.kind(of: sheetOverSheet), kind, "the menus, a sheet over a sheet over \(kind)")
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheet), expected, "a sheet over \(kind)")
+            XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: sheetOverSheet), expected, "a sheet over a sheet over \(kind)")
+            XCTAssertEqual(FrontWindowKind.kind(of: sheetOverSheet), expected, "the menus, a sheet over a sheet over \(kind)")
             XCTAssertTrue(KeyboardShortcutManager.isDialog(sheetOverSheet), "a sheet over a sheet over \(kind) is no dialog")
         }
         let editor = makeShortcutWindow(.audioEditor)

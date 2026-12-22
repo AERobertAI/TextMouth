@@ -746,13 +746,14 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// The Record window: its Record, Pause or Resume, Stop, and Add Marker.
     case recording
 
-    /// The kinds of window whose key presses the scope's shortcuts match, a
-    /// sheet's counting as its window's.
+    /// The kinds of window whose key presses the scope's shortcuts match. A
+    /// sheet's counts as its window's, but for the actions that wait while a
+    /// sheet covers the book (`windowKinds(of:)`).
     var windowKinds: Set<ShortcutWindowKind> {
         switch self {
-        case .app: return [.library, .reader, .recording, .other]
+        case .app: return [.library, .reader, .readerSheet, .recording, .other]
         case .library: return [.library]
-        case .reader: return [.reader]
+        case .reader: return [.reader, .readerSheet]
         case .audioEditor: return [.audioEditor]
         case .recording: return [.recording]
         }
@@ -772,7 +773,12 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// (`KeyClaims`), and noted in the press index, in each of these, so no
     /// editor action can hold a key a menu command answers in an editor
     /// window, where the editor took the key while the menu showed it.
+    ///
+    /// An action that needs the book in front of it
+    /// (`ShortcutAction.needsTheOpenBook`) acts in no sheet over a reader and
+    /// in no window without a book (B229).
     func windowKinds(of action: ShortcutAction) -> Set<ShortcutWindowKind> {
+        if action.needsTheOpenBook { return windowKinds.filter { !$0.hidesTheBook } }
         guard action.isKeyEquivalent else { return windowKinds }
         return Set(ShortcutWindowKind.allCases.filter { admitsMenuCommand(in: $0) })
     }
@@ -891,8 +897,12 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
 enum ShortcutWindowKind: CaseIterable, Hashable, Sendable {
     /// A Library window.
     case library
-    /// A reader window.
+    /// A reader window, its book in front of the listener.
     case reader
+    /// A sheet over a reader, such as Bookmarks or the Sleep Timer: the
+    /// reader's shortcuts work in it, but for those that need the open book
+    /// (B229).
+    case readerSheet
     /// An audio editor's window.
     case audioEditor
     /// The Record window.
@@ -914,6 +924,46 @@ enum ShortcutWindowKind: CaseIterable, Hashable, Sendable {
     /// `.library` navigates by letter.
     var navigatesByLetter: Bool {
         self == .library
+    }
+
+    /// Whether the listener has no open book in front of them here: a sheet
+    /// covers it, or the window shows none, as Settings and the Record window
+    /// do. The Library is left out: its list has always kept the reading keys
+    /// from doing anything there.
+    var hidesTheBook: Bool {
+        isReaderSheet || self == .other || self == .recording
+    }
+
+    /// Whether it is a sheet over a reader.
+    var isReaderSheet: Bool {
+        self == .readerSheet
+    }
+
+    /// The kind of window whose menus are shown: a sheet's is its window's.
+    var ofItsMenus: Self {
+        isReaderSheet ? .reader : self
+    }
+}
+
+extension ShortcutAction {
+    /// The actions that play the open book, move in it, or show another in its
+    /// place. Behind a sheet nobody would tell what they did, and the listener
+    /// takes such a key for the sheet's own: the user pressed Space on the
+    /// Sleep Timer's "10 minutes" several times, and the book played with no
+    /// timer set (B229). Whatever its key, such an action works only where the
+    /// book is in front; the others go on working in a sheet.
+    private static let actionsOnTheOpenBook: Set<ShortcutAction> = [
+        .togglePlayback, .releaseMediaControls, .skipForward, .skipBackward,
+        .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit,
+        .goBack, .goForward, .nextHeading, .previousHeading, .goToPage, .goToSpokenPassage,
+        .nextInReadingList, .previousInReadingList, .nextInFolder, .previousInFolder,
+        .nextBookmark, .previousBookmark, .switchBookContent, .moveBetweenContentAndControls,
+    ]
+
+    /// Whether the action's keys act only with the book in front of the
+    /// listener (`actionsOnTheOpenBook`).
+    var needsTheOpenBook: Bool {
+        Self.actionsOnTheOpenBook.contains(self)
     }
 }
 
@@ -1233,12 +1283,16 @@ extension KeyBinding {
     /// (`View.keepsWindowKeys(_:)`, B143).
     static let buttonKeys = defaultButtonKeys.union(cancelButtonKeys)
 
+    /// Space alone, which presses the button that VoiceOver or the keyboard is
+    /// on.
+    static let space = KeyBinding(key: "space")
+
     /// The keys no shortcut takes while a sheet is the key window (the review
-    /// of October 10, item B): its buttons' own, and Control-Tab and
-    /// Control-Shift-Tab, which are AppKit's in a dialog
+    /// of October 10, item B): its buttons' own, Space among them (B229), and
+    /// Control-Tab and Control-Shift-Tab, which are AppKit's in a dialog
     /// (`contentAndControlsKeys`). An alert keeps every key
     /// (`ShortcutWindowKind.panelOrAlert`).
-    static let dialogKeys = buttonKeys.union(contentAndControlsKeys)
+    static let dialogKeys = buttonKeys.union(contentAndControlsKeys).union([space])
 
     /// Control-Tab and Control-Shift-Tab: in a reader window they move
     /// between Book content and the playback controls

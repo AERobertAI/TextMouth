@@ -256,16 +256,17 @@ final class TextFieldEditingKeysTests: XCTestCase {
     /// keys act as before.
     func testCommandDeleteAndCommandAReachAFieldBeingEdited() throws {
         let manager = makeManager()
+        let library = makeShortcutWindow(.library)
         let pressed: [(binding: KeyBinding, action: ShortcutAction)] = [
             (KeyBinding(key: "delete", command: true), .removeFromLibrary),
             (KeyBinding(key: "a", command: true), .selectAll),
             (KeyBinding(key: "leftArrow", command: true), .skipBackward),
         ]
         for (binding, action) in pressed {
-            let inField = try press(binding, on: manager, firstResponder: fieldEditor())
+            let inField = try press(binding, on: manager, firstResponder: fieldEditor(), keyWindow: library)
             XCTAssertFalse(inField.consumed, "\(binding.configText) was kept from the field")
             XCTAssertEqual(inField.posted, [], binding.configText)
-            let inList = try press(binding, on: manager, firstResponder: NSTableView())
+            let inList = try press(binding, on: manager, firstResponder: NSTableView(), keyWindow: library)
             XCTAssertTrue(inList.consumed, "\(binding.configText) reached the list")
             XCTAssertEqual(inList.posted, [action.rawValue], binding.configText)
         }
@@ -315,8 +316,9 @@ final class TextFieldEditingKeysTests: XCTestCase {
     /// (FR12's branch D), posts nothing and goes on to its menu item or
     /// button, from a field and elsewhere. The keys are each action's in force, each pressed in a
     /// window where the action works (FR12's branch E): none for one working
-    /// in every window, and a reader's, a Library window, or the Record
-    /// window for one working in a kind of window. Restart Sleep Timer's
+    /// in every window, a reader's for one that needs the open book (B229),
+    /// and a reader's, a Library window, or the Record window for
+    /// one working in a kind of window. Restart Sleep Timer's
     /// key, which is no field's, is left out: its press writes the sleep
     /// timer's diagnostic log.
     func testNoActionFiresForAKeyAFieldTakes() throws {
@@ -325,7 +327,7 @@ final class TextFieldEditingKeysTests: XCTestCase {
             for action in ShortcutAction.allCases where action != .restartSleepTimer {
                 let keyWindow: NSWindow?
                 switch action.defaultScope {
-                case .app: keyWindow = nil
+                case .app: keyWindow = action.needsTheOpenBook ? makeShortcutWindow(.reader) : nil
                 case .audioEditor: keyWindow = editorWindow
                 case .library: keyWindow = makeShortcutWindow(.library)
                 case .reader: keyWindow = makeShortcutWindow(.reader)
@@ -375,10 +377,11 @@ final class TextFieldEditingKeysTests: XCTestCase {
         let field = NSTextField(string: "")
         try XCTUnwrap(field.cell).setAccessibilityIdentifier(voiceOverFocusID)
         sheet.contentView?.addSubview(field)
-        let letter = KeyBinding(key: "f")
-        XCTAssertEqual(manager.bindingsFor(.cycleForwardNavigationUnit), [letter], "The test needs F to be a reader's shortcut")
+        // F waits for the book by now (B229), and W still acts in a sheet.
+        let letter = KeyBinding(key: "w")
+        XCTAssertEqual(manager.bindingsFor(.whereAmI), [letter], "The test needs W to be a reader's shortcut")
         let before = try press(letter, on: manager, firstResponder: sheet.firstResponder, keyWindow: sheet)
-        XCTAssertEqual(before.posted, [ShortcutAction.cycleForwardNavigationUnit.rawValue], "Without a field that waits, F is the reader's")
+        XCTAssertEqual(before.posted, [ShortcutAction.whereAmI.rawValue], "Without a field that waits, W is the reader's")
 
         VoiceOverLanding.shared.markedElementAppeared(in: sheet)
         let typed = try press(letter, on: manager, firstResponder: sheet.firstResponder, keyWindow: sheet)

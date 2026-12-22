@@ -580,6 +580,18 @@ final class VoiceOverLanding: NSObject {
         return true
     }
 
+    /// Whether VoiceOver is on an element of `window`, as far as the app was told.
+    func isOnElement(in window: NSWindow) -> Bool {
+        voiceOverElement.map { Self.window(of: $0) === window } ?? false
+    }
+
+    /// Presses the element VoiceOver is on, as VO-Space does: for a key meant for the button in hand (B229). On one that
+    /// can't be pressed, such as a heading, nothing happens. The element's answer is of no use: a part of a segmented
+    /// control chooses itself and an AppKit button runs its action, and both answer false (macOS 27.2).
+    func pressElement() {
+        _ = voiceOverElement?.accessibilityPerformPress?()
+    }
+
     /// Ends the arrival in `window`, if one is under way.
     private func end(_ window: NSWindow) {
         let key = ObjectIdentifier(window)

@@ -678,12 +678,19 @@ final class KeyboardShortcutManager: ObservableObject {
         if let trial, !Self.isPanelOrAlert(keyWindow) {
             return trial.take(stroke, at: event.timestamp, isRepeat: event.isARepeat)
         }
+        // A Space in a sheet is for the button VoiceOver is on, which need
+        // not have the keyboard (B229). Held down, it presses once.
+        if stroke == .space, let keyWindow, Self.isDialog(keyWindow), !Self.isPanelOrAlert(keyWindow),
+           !Self.isTextInput(firstResponder), VoiceOverLanding.shared.isOnElement(in: keyWindow) {
+            if !event.isARepeat { VoiceOverLanding.shared.pressElement() }
+            return true
+        }
         // A Space while the Library list types a title that goes on with one
         // ("the h", the Leading articles setting), the list still having
         // the keyboard, is the list's, as letters are there; at any other
         // time it is Play or Pause.
         // Judged by the list's own clock, as the list judges it next.
-        if stroke == KeyBinding(key: "space"), firstResponder is NSTableView,
+        if stroke == .space, firstResponder is NSTableView,
            TitleTypingSpaceClaim.shared.takesSpace(in: keyWindow) {
             return false
         }
@@ -706,7 +713,7 @@ final class KeyboardShortcutManager: ObservableObject {
             // with (`shouldHandle`).
             textInputIsFocused: Self.isTextInput(firstResponder),
             isRepeat: event.isARepeat,
-            // A sheet's buttons keep Return and Escape.
+            // A sheet's buttons keep Return, Escape and Space.
             windowKeys: Self.keysKept(by: keyWindow)
         ))
     }
@@ -719,8 +726,8 @@ final class KeyboardShortcutManager: ObservableObject {
         isDialog(window) ? KeyBinding.dialogKeys : KeptWindowKeysView.keys(in: window)
     }
 
-    /// Whether `window` is a dialog whose own buttons answer Return and
-    /// Escape (the review of October 10, item B): a sheet, attached to its
+    /// Whether `window` is a dialog whose own buttons answer Return, Escape
+    /// and Space (the review of October 10, item B): a sheet, attached to its
     /// window or styled as one (AppKit makes every sheet, an alert's
     /// included, a document-modal window), or the window of a modal session,
     /// such as an alert run on its own. No shortcut takes those keys there
@@ -737,9 +744,9 @@ final class KeyboardShortcutManager: ObservableObject {
     /// or on its own, whose keys are all its own (B170): Shift-Command-N
     /// makes a folder in the panel, and is not New Folder's there. AppKit
     /// makes an `NSAlert` the delegate of the window it shows, SwiftUI's
-    /// alerts included. TextMouth's own sheets are neither, so the shortcuts
+    /// alerts included. TextMouth's own sheets are neither, so most shortcuts
     /// of the window under a sheet work in it, and one that opened it closes
-    /// it again.
+    /// it again (`ShortcutAction.needsTheOpenBook` has those that wait).
     static func isPanelOrAlert(_ window: NSWindow?) -> Bool {
         window is NSSavePanel || window?.delegate is NSAlert
     }
@@ -771,10 +778,11 @@ final class KeyboardShortcutManager: ObservableObject {
 
 #if os(macOS)
     /// The kind of window a key pressed while `keyWindow` is key is pressed
-    /// in, whose scopes' shortcuts match it (FR12's branch E): a sheet's
-    /// window's kind (`pressKind(window:sheetParent:)`), and `.other` with no
-    /// key window. A panel or an alert is one of its own, whatever window it
-    /// is over (`isPanelOrAlert(_:)`).
+    /// in, whose scopes' shortcuts match it (FR12's branch E): for a sheet,
+    /// one that goes by the window under it
+    /// (`pressKind(window:sheetParent:)`), and `.other` with no key window. A
+    /// panel or an alert is one of its own, whatever window it is over
+    /// (`isPanelOrAlert(_:)`).
     ///
     /// A sheet over a sheet counts as the window under them both, which
     /// commands are routed to too (`WindowCommandRouting.rootWindow(for:)`).
@@ -835,13 +843,18 @@ final class KeyboardShortcutManager: ObservableObject {
 
 #endif
     /// The kind whose shortcuts a key pressed in a window of `kind` matches,
-    /// a sheet over a window of `parentKind` when it is one: a sheet counts
-    /// as its window, so a reader's shortcuts work in a sheet over a reader,
-    /// as they always have; none match in a sheet over an audio editor,
-    /// whose fields and buttons take every key.
+    /// a sheet over a window of `parentKind` when it is one. A sheet over a
+    /// reader has a kind of its own, where the reader's shortcuts work but for
+    /// those that need the book it covers (B229). None match in a sheet over
+    /// an audio editor, whose fields and buttons take every key. Any other
+    /// sheet counts as its window.
     nonisolated static func pressKind(window kind: ShortcutWindowKind, sheetParent parentKind: ShortcutWindowKind?) -> ShortcutWindowKind? {
-        guard let parentKind else { return kind }
-        return parentKind == .audioEditor ? nil : parentKind
+        switch parentKind {
+        case nil: return kind
+        case .audioEditor: return nil
+        case .reader: return .readerSheet
+        case let parentKind?: return parentKind
+        }
     }
 
     /// Whether the manager acts on a key press matching `binding`, given
