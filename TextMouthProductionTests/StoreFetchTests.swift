@@ -1375,6 +1375,46 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// Only files someone deleted outside TextMouth keep a book in the cloud as Remove Download does (B149). A book that
+    /// is whole, that lost one track of two, or that is away for another reason is none of those: Remove Download freed
+    /// it, its download stopped part way, it was never fetched, or the folder that holds it is away or can't be read.
+    func testOnlyFilesDeletedOutsideTextMouthCountAsDeleted() async throws {
+        let first = "audio/01.mp3", second = "audio/02.mp3"
+        let (package, backup, sent, drive) = try makeBook(of: [first, second])
+        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+        let audio = package.appendingPathComponent("audio"), elsewhere = package.deletingLastPathComponent().appendingPathComponent("Elsewhere")
+        /// Checks that nothing passes for deleted, in the case `name`.
+        func assertNotDeleted(_ name: String, line: UInt = #line) { XCTAssertFalse(StoreFetch.wereFilesDeleted(in: package), name, line: line) }
+        assertNotDeleted("whole")
+        try FileManager.default.moveItem(at: package, to: elsewhere)
+        assertNotDeleted("the package is away")
+        try FileManager.default.moveItem(at: elsewhere, to: package)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: audio.path)
+        assertNotDeleted("the folder can't be read")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: audio.path)
+
+        try FileManager.default.removeItem(at: package.appendingPathComponent(first))
+        assertNotDeleted("one track is left")
+        try FileManager.default.removeItem(at: audio)
+        XCTAssertTrue(StoreFetch.wereFilesDeleted(in: package))
+
+        // From here on the book is away as any other is: the download has begun.
+        let blob = try XCTUnwrap(sent.manifest.files.first { $0.path == second }?.blob)
+        drive.setNotDownloaded(blob)
+        _ = try? await fetch.fetch(package: package)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(first).path))
+        assertNotDeleted("the download stopped after one track")
+        drive.setNotDownloaded(blob, false)
+        try await fetch.fetch(package: package)
+        _ = try await StoreRemoval(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+            .removeDownload(of: package, bookID: bookID, mayDownload: true)
+        assertNotDeleted("Remove Download freed it")
+        var bare = try XCTUnwrap(StoreFetch.pointer(in: package))
+        bare.files = []
+        try StoreFetch.write(bare, in: package)
+        assertNotDeleted("never fetched")
+    }
+
     /// 0.6.10 uploads what is left of a book whose own files were deleted from its package, and 0.6.9 calls a Kindle
     /// book's page file the book's own. A version with none of the book's own files is no deletion of them: each stays,
     /// or stays to be downloaded, and the next backup puts them all back.

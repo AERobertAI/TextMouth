@@ -625,30 +625,40 @@ final class SyncLibraryHostTests: XCTestCase {
 
     /// After each sync a book whose files are away is recorded as In Cloud, which the rows of both apps show. So is
     /// one whose tracks were all deleted outside TextMouth, though the folder its row names is still there, until its
-    /// tracks are put back. One with a track left isn't: it has nothing to download.
+    /// tracks are put back. It stays in the cloud, as after Remove Download, unlike one whose download stopped after a
+    /// track. One that lost a track of two isn't recorded: it has nothing to download.
     func testASyncRecordsABookWithNoTrackLeftAsInCloud() async throws {
-        /// A book whose pointer says that two tracks are here, and whose package holds only `left`.
-        func makeAudiobook(_ title: String, holding left: [String]) throws -> Book {
+        /// A book whose pointer says that two tracks are here, or only one while its download goes on, and whose
+        /// package holds only `left`.
+        func makeAudiobook(_ title: String, holding left: [String], isDownloading: Bool = false) throws -> Book {
             var book = try makePlaceholder(title)
             let folder = book.tmbDirectory.appendingPathComponent("audio", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             for name in left { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
             var pointer = try XCTUnwrap(StoreFetch.pointer(in: book.tmbDirectory))
             pointer.files = ["01.mp3", "02.mp3"].map {
-                StorePointer.File(path: "audio/" + $0, sha256: String(repeating: "0", count: 64), size: 6, modified: 1, onThisDevice: true)
+                StorePointer.File(
+                    path: "audio/" + $0, sha256: String(repeating: "0", count: 64), size: 6, modified: 1,
+                    onThisDevice: !isDownloading || left.contains($0)
+                )
             }
             try StoreFetch.write(pointer, in: book.tmbDirectory)
             book.filePath = folder.path
             return book
         }
         let model = LibraryViewModel(initializeServices: false)
+        let freed = BooksFreedOnPurpose(store: makeSandboxedPreferences("Books deleted outside"))
+        model.cloudCommands = LibraryCloudCommands(freedOnPurpose: { freed })
         let oneLeft = try makeAudiobook("One Track Left", holding: ["02.mp3"])
+        let stopped = try makeAudiobook("One Track To Come", holding: ["01.mp3"], isDownloading: true)
         let noneLeft = try makeAudiobook("No Track Left", holding: [])
-        // The states are recorded in the library's order, so the first book's is settled once the last one's is.
-        model.library = Library(books: [oneLeft, noneLeft])
+        // The states are recorded in the library's order, so the other books' are settled once the last one's is.
+        model.library = Library(books: [oneLeft, stopped, noneLeft])
         model.syncDidApply(keptBookIDs: [], mayDownload: false)
         await waitUntil(BookCloudStates.shared, records: .inCloud, for: noneLeft.id)
         XCTAssertNil(BookCloudStates.shared.state(of: oneLeft.id))
+        XCTAssertEqual(BookCloudStates.shared.state(of: stopped.id), .inCloud)
+        XCTAssertEqual([oneLeft, stopped, noneLeft].filter { freed.isHeld($0) }.map(\.title), ["No Track Left"])
 
         try Data("01.mp3".utf8).write(to: noneLeft.bookFileURL.appendingPathComponent("01.mp3"))
         model.syncDidApply(keptBookIDs: [], mayDownload: false)

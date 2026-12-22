@@ -570,6 +570,27 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertEqual(fixture.fake.downloadsStarted, [book.id])
     }
 
+    /// Deleting a book's files outside TextMouth does what Remove Download does (B149): under "All books" it stays in the
+    /// cloud until it is opened. Each sync finds the files gone until a download begins, and that never undoes the
+    /// opening. A book kept on all devices, which Remove Download refuses, comes back at once.
+    func testAllBooksLeavesABookDeletedOutsideUntilItIsOpened() async {
+        var deleted = cloudTestBook("Deleted")
+        deleted.lastOpened = nil
+        let kept = cloudTestBook("Kept")
+        let fixture = SpaceFixture(books: [deleted, kept], recorded: .inCloud)
+        fixture.kept.setSyncedBooks([kept.id])
+        fixture.commands.leaveInCloud([deleted.id, kept.id])
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id])
+
+        deleted.lastOpened = fixture.clock.now.addingTimeInterval(1)
+        fixture.model.library = Library(books: [deleted, kept])
+        fixture.clock.advance(by: 60)
+        fixture.commands.leaveInCloud([deleted.id])
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id, deleted.id])
+    }
+
     /// "All books" goes on only while the path does not cost and it is still the choice: a path that began to cost, or a
     /// choice changed, after the queue started stops the books still queued, and their rows say In Cloud.
     func testAllBooksChecksThePathAndTheChoiceBeforeEachBook() async {

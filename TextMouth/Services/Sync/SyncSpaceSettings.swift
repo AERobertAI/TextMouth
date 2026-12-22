@@ -92,10 +92,11 @@ final class SyncSpaceSettings: ObservableObject {
 
 // MARK: - Books a Person Freed (FR46)
 
-/// The books a person freed with Remove Download on this device. Under "All books" the next sync would download
-/// them again and undo what was asked, so each stays freed until it is opened again: its row says In Cloud, and
-/// opening it downloads it. This device's own, kept in its preferences (`SyncPreferences.freedOnPurpose`, among the
-/// machine-local keys), and forgotten once the book is opened after it was freed.
+/// The books a person freed on this device, with Remove Download or by deleting their files outside TextMouth (B149).
+/// Under "All books" the next sync would download them again and undo what was asked, so each stays freed until it is
+/// opened again: its row says In Cloud, and opening it downloads it. This device's own, kept in its preferences
+/// (`SyncPreferences.freedOnPurpose`, among the machine-local keys), and forgotten once the book is opened after it was
+/// freed.
 @MainActor
 final class BooksFreedOnPurpose {
     /// The device's own.
@@ -121,6 +122,15 @@ final class BooksFreedOnPurpose {
     /// Notes that the book `id` was freed at `date`.
     func note(_ id: UUID, at date: Date) {
         freed[id] = date
+        save()
+    }
+
+    /// Notes that the files of the books `ids` were found deleted at `date`. Each sync finds them so until a download
+    /// begins, so a book noted already keeps its date: one opened since is not freed again.
+    func noteDeleted(_ ids: [UUID], at date: Date) {
+        let new = ids.filter { freed[$0] == nil }
+        guard !new.isEmpty else { return }
+        for id in new { freed[id] = date }
         save()
     }
 

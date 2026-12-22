@@ -866,6 +866,13 @@ final class LibraryCloudCommands {
         return downloadWhatFits(of: missing, in: library, from: nil, origin: .allBooks)
     }
 
+    /// Leaves the books `ids` in the cloud, whose files a sync found deleted outside TextMouth, as Remove Download
+    /// leaves the books it frees: under "All books" each stays there until it is opened, or its download is asked for
+    /// (B149). A book kept on this device comes back, since Remove Download refuses to take one.
+    func leaveInCloud(_ ids: [UUID]) {
+        freedOnPurpose().noteDeleted(ids.filter { !kept.isKept($0) }, at: now())
+    }
+
     /// What one sweep of the removal of unopened downloads did.
     struct UnopenedRemovalReport: Equatable {
         /// The books whose downloads were removed.

@@ -204,7 +204,15 @@ struct StoreFetch: Sendable {
     /// The pointer in the package at `package`, or nil for a book that has none, corrected for what is there: a kept
     /// copy is no file of the book, and the book's own files are away when none of them is left
     /// (`StorePointer.markingDeletedBookAway`).
-    static func pointer(in package: URL) -> StorePointer? {
+    static func pointer(in package: URL) -> StorePointer? { correctedPointer(in: package)?.pointer }
+
+    /// Whether the files of the book at `package` are away because someone deleted them outside TextMouth, and no
+    /// download has begun to bring them back. Not so for a book Remove Download freed, one never fetched, a download
+    /// that stopped part way, or a package that can't be read.
+    static func wereFilesDeleted(in package: URL) -> Bool { correctedPointer(in: package)?.filesWereDeleted == true }
+
+    /// What `pointer(in:)` answers, and whether its last correction, for deleted files, changed it.
+    private static func correctedPointer(in package: URL) -> (pointer: StorePointer, filesWereDeleted: Bool)? {
         guard var pointer = storedPointer(in: package) else { return nil }
         // An older upload or interrupted fetch can list a kept text as
         // away. It must neither block the next backup nor require a download.
@@ -216,10 +224,11 @@ struct StoreFetch: Sendable {
             file.reservedContent != true && isNamedAsKeptHere(file.path)
                 && PackageFileNames.isKeptCopy(file.path, source: source)
         }
-        return pointer.markingDeletedBookAway(
+        let corrected = pointer.markingDeletedBookAway(
             isGone: { MaintenanceFileAccess.live.isGone(package.appendingPathComponent($0)) },
             holdsBookFile: { DatalessFiles.withoutDownloading { StoreBackup.holdsBookFile(package) } }
         )
+        return (corrected, corrected != pointer)
     }
 
     /// A fetch can finish before the library replaces its placeholder
