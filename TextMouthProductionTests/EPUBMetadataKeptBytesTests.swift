@@ -530,7 +530,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         var copy = file
         XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes, replacingWith: { _, prepared in
             copy = prepared
-            XCTAssertEqual(try removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), 0)
+            XCTAssertEqual(try self.removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), 0)
             XCTAssertEqual(try EPUBParser.readMetadata(url: prepared).title, metadata.title, "the save still has its copy")
             throw Stopped()
         })) { XCTAssertTrue($0 is Stopped, "\($0)") }
