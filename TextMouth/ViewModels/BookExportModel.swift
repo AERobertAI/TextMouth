@@ -1238,10 +1238,13 @@ final class BookExportModel: ObservableObject, Identifiable {
             || MaintenanceFileAccess.isItem(folder, inside: root)
     }
 
-    /// Whether `outcome` did everything asked: wrote something, and met no
-    /// failure, no book in the cloud, and no Cancel. The dialog then closes.
+    /// Whether `outcome` did everything asked: wrote something, left out no
+    /// picture, and met no failure, no book in the cloud, and no Cancel. The
+    /// dialog then closes; otherwise it stays, with the words that say what
+    /// was not done to read again.
     static func didEverything(_ outcome: BookExportOutcome) -> Bool {
-        !outcome.exported.isEmpty && outcome.failures.isEmpty && outcome.booksInCloud.isEmpty && !outcome.wasCancelled
+        !outcome.exported.isEmpty && outcome.failures.isEmpty && outcome.booksInCloud.isEmpty
+            && outcome.pictureLosses.isEmpty && !outcome.wasCancelled
     }
 
     // MARK: Choosing the Folder

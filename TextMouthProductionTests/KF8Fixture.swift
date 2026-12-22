@@ -61,6 +61,8 @@ struct KF8Fixture {
     var authors = ["Imre Falk"]
     var language: String? = "en"
     var extraEXTH: [Int: [UInt8]] = [:]
+    /// The records of the book's pictures, after all the others.
+    var resources: [[UInt8]] = []
     var fullName = "Fixture KF8 Book Full Name"
     var compression = 1
     var recordSize = 4096
@@ -217,7 +219,9 @@ struct KF8Fixture {
             textLength: declaresMarkupOnly ? markupEnd : text.count, textRecordCount: textRecords.count, flowTable: first,
             skeleton: skeletonRecord, fragment: fragmentRecord, ncx: ncxRecord, guide: guideRecord
         ))
-        return records + textRecords + tables
+        records += textRecords + tables
+        if !resources.isEmpty { MOBIFixture.put32(&records[0], 108, records.count) }
+        return records + resources
     }
 
     /// Record 0: the PalmDOC header, the MOBI header of a KF8 book, the EXTH

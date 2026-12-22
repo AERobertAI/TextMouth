@@ -35,6 +35,8 @@ final class EPUBExportRealBooksTests: XCTestCase {
     func testRTFWithHeadings() throws { try check("format-samples/rtf/headings.rtf") }
     func testODTWithHeadings() throws { try check("format-samples/odt/headings.odt") }
     func testMOBI() throws { try check("format-samples/mobi/pg1952-yellow-wallpaper.mobi") }
+    func testKF8() throws { try check("format-samples/azw3/se-the-time-machine.azw3", pictureCount: 2) }
+    func testHybridMOBI() throws { try check("format-samples/mobi/quay-almanac-hybrid.mobi", pictureCount: 1) }
     func testDAISY() throws { try check("daisy202_test.zip") }
 
     /// A book of right-to-left and non-Latin text written here, since no sample
@@ -55,18 +57,51 @@ final class EPUBExportRealBooksTests: XCTestCase {
         try check(importing: source, as: "Hebrew and Arabic text")
     }
 
+    /// An EPUB with pictures (DR22), written here, since no sample is known to hold one of each kind: named and nameless,
+    /// alone, in a sentence, in a list, and in a figure, one of them twice; one of a kind that is left out, and one that
+    /// the book names but does not hold.
+    func testEPUBWithPictures() throws {
+        let made = try PictureBookFixtures.makeEPUB(
+            documents: [
+                ("text/one.xhtml", """
+                <p><img src="../images/tide.png" alt="The low tide"/></p><p>A <img src="../images/spray.jpg" alt=""/> wave.</p>\
+                <ul><li>First <img src="../images/tide.png" alt="The tide again"/></li><li>Second</li></ul>
+                """),
+                ("text/two.xhtml", """
+                <figure><img src="../images/gull.gif" alt="A gull"/><figcaption>A gull at rest</figcaption></figure>\
+                <p><img src="../images/plan.tif" alt="The harbour plan"/></p><p><img src="gone.png" alt="The pilot"/></p>\
+                <p><img src="../images/spray.webp" alt="The spray"/></p>
+                """),
+            ],
+            files: [
+                ("images/tide.png", ExportPictureFixtures.png), ("images/spray.jpg", ExportPictureFixtures.jpeg),
+                ("images/gull.gif", ExportPictureFixtures.gif), ("images/spray.webp", ExportPictureFixtures.webP),
+                ("images/plan.tif", PictureBookFixtures.tiff),
+            ]
+        )
+        defer { try? FileManager.default.removeItem(at: made) }
+        let source = try makeSandboxDirectory("EPUB Real Pictures").appendingPathComponent("Soundings.epub")
+        try FileManager.default.copyItem(at: made, to: source)
+        try check(importing: source, as: "EPUB with pictures", pictureCount: 4)
+    }
+
     // MARK: - One Book
 
-    /// The book at `relativePath` under `TestData/`, checked.
-    private func check(_ relativePath: String, file: StaticString = #filePath, line: UInt = #line) throws {
+    /// The book at `relativePath` under `TestData/`, checked; `pictureCount` as below.
+    private func check(
+        _ relativePath: String, pictureCount: Int? = nil, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let sample = try requireFile(relativePath)
         let copy = try makeSandboxDirectory("EPUB Real Source").appendingPathComponent(sample.lastPathComponent)
         try FileManager.default.copyItem(at: sample, to: copy)
-        try check(importing: copy, as: relativePath, file: file, line: line)
+        try check(importing: copy, as: relativePath, pictureCount: pictureCount, file: file, line: line)
     }
 
-    /// Imports `source`, exports it as an EPUB, and checks the file.
-    private func check(importing source: URL, as name: String, file: StaticString = #filePath, line: UInt = #line) throws {
+    /// Imports `source`, exports it as an EPUB, and checks the file, which holds `pictureCount` pictures when that is
+    /// known.
+    private func check(
+        importing source: URL, as name: String, pictureCount: Int? = nil, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let world = try makeIntegrationWorld("EPUB Real Books")
         let book = try world.importBook(from: source)
         let markdownURL = MarkdownCacheService.cacheURL(for: book)
@@ -85,10 +120,15 @@ final class EPUBExportRealBooksTests: XCTestCase {
         let exported = try XCTUnwrap(outcome.exported.first, "\(name) was not exported", file: file, line: line)
         XCTAssertEqual(exported.pathExtension, "epub", file: file, line: line)
 
-        // Every XML file of the package parses.
+        // Every file of the package but its pictures (DR22) is XML, and parses.
         let archive = try Archive(url: exported, accessMode: .read)
+        let pictureFolder = "OEBPS/images/"
+        let pictures = archive.filter { $0.path.hasPrefix(pictureFolder) }.count
+        if let pictureCount {
+            XCTAssertEqual(pictures, pictureCount, "\(name): pictures", file: file, line: line)
+        }
         var files = 0
-        for entry in archive where entry.path != "mimetype" {
+        for entry in archive where entry.path != "mimetype" && !entry.path.hasPrefix(pictureFolder) {
             var data = Data()
             _ = try archive.extract(entry) { data.append($0) }
             let parser = XMLParser(data: data)
@@ -113,6 +153,7 @@ final class EPUBExportRealBooksTests: XCTestCase {
         let verdict = EPUBCheck.run(on: exported, in: try makeSandboxDirectory("EPUB Check Output"))
         XCTAssertTrue(verdict.isAcceptable, "\(name): epubcheck: \(verdict.summary)", file: file, line: line)
         // One line a table of results can be made from (read from the test log).
-        print("EPUBEXPORT-RESULT | \(name) | \(files) files | \(expected.words.count) words | \(actual.headings.count) headings | \(actual.pages.count) pages | epubcheck: \(verdict.summary)")
+        let leftOut = outcome.pictureLosses.map(\.missing.logDescription).joined(separator: "; ")
+        print("EPUBEXPORT-RESULT | \(name) | \(files) files | \(pictures) pictures (left out: \(leftOut)) | \(expected.words.count) words | \(actual.headings.count) headings | \(actual.pages.count) pages | epubcheck: \(verdict.summary)")
     }
 }

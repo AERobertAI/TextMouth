@@ -135,8 +135,9 @@ package protocol OwnAudioDecoder {
 /// The bytes of one file, read a piece at a time with every bound checked:
 /// a file on disk, read with `pread(2)` and never mapped (a mapped file
 /// that shrinks under the reader ends the process), or bytes in memory,
-/// which the tests and the fuzzers use.
-package final class OwnAudioBytes {
+/// which the tests and the fuzzers use. A Kindle book's pictures are read
+/// with it too (`KindlePictures`).
+package final class OwnAudioBytes: Sendable {
     /// The file's descriptor, or -1 for bytes in memory.
     private let descriptor: Int32
     /// The bytes in memory, empty for a file on disk.

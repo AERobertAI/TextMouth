@@ -170,7 +170,7 @@ package enum MOBIParser {
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for one past the limit, and the file
     ///   system's error for one that cannot be read.
-    private static func mappedContents(of url: URL) throws -> Data {
+    static func mappedContents(of url: URL) throws -> Data {
         // A link is sized by what it points to, not by its own few bytes.
         let target = url.resolvingSymlinksInPath()
         let size = Int64(try target.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)

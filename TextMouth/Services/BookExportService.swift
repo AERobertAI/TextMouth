@@ -214,6 +214,9 @@ struct BookExportOutcome: Equatable, Sendable {
     /// The books with chosen items only in the cloud (FR02), each once, in
     /// the order met: nothing of theirs that is in the cloud was exported.
     var booksInCloud: [BookExportBookName] = []
+    /// The files of `exported` that were written without a picture their book's
+    /// text names, or without any (DR22), in the order written.
+    var pictureLosses: [BookExportPictureLoss] = []
     /// Whether the export stopped early because it was cancelled.
     var wasCancelled = false
 
@@ -294,6 +297,13 @@ enum BookExportConversion: Sendable, Equatable {
     /// itself escapes every ASCII punctuation character for TextMouth's own
     /// reader.
     static let markdown = BookExportConversion.text(TextExportConversion(MarkdownExportWriter(), options: NoTextExportOptions()))
+
+    /// Whether the conversion keeps the book's pictures, for which it looks in
+    /// the book's own file (`BookExportPictures`): a text writer whose walk does.
+    var keepsPictures: Bool {
+        if case .text(let conversion) = self { return conversion.walkOptions.keepsPictures }
+        return false
+    }
 
     /// The extension, without its dot, of the files the conversion makes: a
     /// speech export's is its format's ("m4b").
@@ -1002,6 +1012,9 @@ enum BookExportService {
         let file: BookExportFile
         /// Where to write it.
         let target: URL
+        /// Where the book's pictures are, for a conversion that keeps them
+        /// (DR22); nil for a book whose own file holds none its text names.
+        var pictureSource: BookExportPictureSource? = nil
     }
 
     /// Where each file of the `kinds` chosen of `offers` goes in
@@ -1061,6 +1074,7 @@ enum BookExportService {
         let foldersPerBook = offers.count > 1
         for (book, items) in exporting {
             let stem = fileNameStem(for: book.title)
+            let pictureSource = BookExportPictureSource(book)
             let bookFolder = foldersPerBook ? names.claim(stem, in: destination) : destination
             for item in items {
                 var folder = bookFolder
@@ -1073,7 +1087,9 @@ enum BookExportService {
                     let target = file.path.contains("/")
                         ? folder.appendingPathComponent(file.path)
                         : names.claim(file.path, in: folder)
-                    planned.append(PlannedFile(book: BookExportBookName(book), file: file, target: target))
+                    planned.append(PlannedFile(
+                        book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource
+                    ))
                 }
             }
         }
@@ -1318,6 +1334,8 @@ enum BookExportService {
     /// (`BookExportDelivery`); `memoryGuard` is asked before a text
     /// conversion (`BookExportMemoryGuard`); `deepChapters` decides what a
     /// text conversion does with a chapter nested too deeply (nil refuses it).
+    /// A file written without some of its book's pictures is written all the
+    /// same, and `outcome.pictureLosses` names them.
     private static func write(
         _ planned: PlannedFile,
         access: MaintenanceFileAccess,
@@ -1337,6 +1355,7 @@ enum BookExportService {
         // is refused if a file is there by then (`writeThroughScratchFile`),
         // so a failure or Stop leaves nothing in the folder chosen and the
         // export never removes anything from it.
+        var missingPictures: BookExportPictureLoss.Missing?
         do {
             switch planned.file.source {
             case .copy(let url):
@@ -1359,9 +1378,13 @@ enum BookExportService {
                 // export goes on.
                 throw CocoaError(.featureUnsupported)
             case .converted(let url, let book, let conversion):
+                let pictures = conversion.keepsPictures
+                    ? planned.pictureSource.map { BookExportPictures(of: $0, access: access, cancellation: cancellation) }
+                    : nil
                 try writeConverted(
                     url,
                     book: book,
+                    pictures: pictures,
                     by: conversion,
                     to: planned.target,
                     access: access,
@@ -1372,8 +1395,14 @@ enum BookExportService {
                     textBytes: planned.file.byteCount,
                     deepChapters: deepChapters
                 )
+                missingPictures = pictures?.missing
             }
             outcome.exported.append(planned.target)
+            if let missingPictures {
+                outcome.pictureLosses.append(
+                    BookExportPictureLoss(fileName: planned.target.lastPathComponent, missing: missingPictures)
+                )
+            }
         } catch is CancellationError {
             // Stop: nothing of this file is left, and it is not a failure.
             outcome.wasCancelled = true
@@ -1409,8 +1438,10 @@ enum BookExportService {
     /// Stop is checked after the read, all through the walk and the writing
     /// or the speaking and the encoding, and once more before the move.
     /// A text conversion's walk takes `deepChapters` (FR24): what to do with a
-    /// chapter nested too deeply, which is to refuse it when nil. `delivery`
-    /// is how the scratch file is put in place (`BookExportDelivery`).
+    /// chapter nested too deeply, which is to refuse it when nil; and
+    /// `pictures` (DR22), which finds the book's pictures for a conversion that
+    /// keeps them. `delivery` is how the scratch file is put in place
+    /// (`BookExportDelivery`).
     /// `memoryGuard` is asked, with the conversion's writer and `textBytes`, the size of the text the
     /// source holds, before a text conversion reads the source at all.
     /// - Throws: `CancellationError` when stopped, or when `deepChapters` says
@@ -1423,6 +1454,7 @@ enum BookExportService {
     private static func writeConverted(
         _ source: URL,
         book: ExportBookDetails,
+        pictures: BookExportPictures?,
         by conversion: BookExportConversion,
         to target: URL,
         access: MaintenanceFileAccess,
@@ -1466,6 +1498,7 @@ enum BookExportService {
                 at: source,
                 book: book,
                 options: text.walkOptions,
+                pictures: pictures?.picture(at:),
                 deepChapters: deepChapters,
                 cancellation: cancellation
             )
@@ -1794,7 +1827,8 @@ enum BookExportService {
     }
 
     /// Records in the debug log how an export ended: one line saying how
-    /// many items were written, and one for each failure, naming the book.
+    /// many items were written, one for each failure, naming the book, and one
+    /// for each file written without some of its book's pictures.
     private static func logOutcome(_ outcome: BookExportOutcome, offers: [BookExportOffer]) {
         DiagnosticLog.event(
             .storage,
@@ -1804,6 +1838,9 @@ enum BookExportService {
         )
         for failure in outcome.failures {
             DiagnosticLog.event(.storage, "BOOK_EXPORT_FAILED: \(failure.name): \(failure.logReason)")
+        }
+        for loss in outcome.pictureLosses {
+            DiagnosticLog.event(.storage, "BOOK_EXPORT_PICTURES: \(loss.fileName): \(loss.missing.logDescription)")
         }
     }
 

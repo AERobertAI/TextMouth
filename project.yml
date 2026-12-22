@@ -1580,6 +1580,7 @@ targets:
       - TextMouthProductionTests/BookContentIndexTests.swift
       - TextMouthProductionTests/BookDataTravelTests.swift
       - TextMouthProductionTests/BookExportDeliveryTests.swift
+      - TextMouthProductionTests/BookExportPictureTests.swift
       - TextMouthProductionTests/BookInfoRereadModelTests.swift
       - TextMouthProductionTests/BookMetadataUpdateTests.swift
       - TextMouthProductionTests/BookSearchModelTests.swift
@@ -1633,6 +1634,7 @@ targets:
       - TextMouthProductionTests/EBraillePackageTests.swift
       - TextMouthProductionTests/EBrailleReaderTests.swift
       - TextMouthProductionTests/EBrailleTableChoiceTests.swift
+      - TextMouthProductionTests/EPUBExportPictureTests.swift
       - TextMouthProductionTests/EPUBExportRoundTripTests.swift
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
@@ -1647,6 +1649,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
+      - TextMouthProductionTests/ExportPictureTests.swift
       - TextMouthProductionTests/ExtractionReportTests.swift
       - TextMouthProductionTests/FeedBackgroundTransfersTests.swift
       - TextMouthProductionTests/FeedEngineTestSupport.swift
@@ -1699,6 +1702,7 @@ targets:
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/KFXWalkTests.swift
       - TextMouthProductionTests/KindlePageFileTests.swift
+      - TextMouthProductionTests/KindlePictureTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
       - TextMouthProductionTests/LaunchSeamsTests.swift
       - TextMouthProductionTests/LeadingArticlesSortTests.swift

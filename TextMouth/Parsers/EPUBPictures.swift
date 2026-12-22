@@ -109,6 +109,38 @@ package struct EPUBPictures {
         }
     }
 
+    // MARK: Finding a Text's Pictures
+
+    /// The first document of each folder that holds documents of the reading
+    /// order, in that order. A picture is named relative to its document, so
+    /// these are all the places a source in the book's text can be read from:
+    /// enough to find most pictures without reading a chapter, also in a text
+    /// that was edited and no longer has the book's chapters.
+    /// - Throws: `EPUBParserError` when the container or the package document
+    ///   cannot be read.
+    package func firstDocumentOfEachFolder() throws -> [String] {
+        let container = try EPUBParser.extractString(archive: archive, path: EPUBParser.containerPath)
+        let packagePath = try EPUBParser.parseContainerForOPFPath(container)
+        let package = try EPUBParser.parseOPF(
+            EPUBParser.extractString(archive: archive, path: packagePath), file: packagePath
+        )
+        var folders = Set<String>()
+        return package.spineItemRefs
+            .compactMap { package.manifest[$0]?.href }
+            .map { ParserUtilities.resolvedPackagePath($0, relativeTo: packagePath, preserveFragment: false) }
+            .filter { folders.insert(($0 as NSString).deletingLastPathComponent).inserted }
+    }
+
+    /// The path, as the archive spells it, of the file that the document at
+    /// `documentPath` names as `source`; nil when the source names nothing
+    /// inside the book (`path(ofPictureAt:inDocument:)`) or the archive holds
+    /// no such file.
+    package func file(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        guard let path = Self.path(ofPictureAt: source, inDocument: documentPath),
+              let entry = archive.file(at: path), entry.type == .file else { return nil }
+        return entry.path
+    }
+
     // MARK: Listing
 
     /// The places of the pictures of `chapters` that have no alternative

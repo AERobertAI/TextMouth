@@ -372,11 +372,12 @@ final class LogContentPolicyTests: XCTestCase {
         // data directory's Logs folder and this Mac's, and a log started over because it could not
         // be renamed to its older generation.
         "LOG_LOCATION", "LOG_ROTATION",
-        // Export and Edit Text (FR05): how an export ended and each file it could not write; an edit
+        // Export and Edit Text (FR05): how an export ended, each file it could not write, and each it
+        // wrote without some of its book's pictures, by the names of their files (DR22); an edit
         // made in the user's own editor taken as the book's text, refused, left because the book's own
         // file changed too, or not committed; a rebuild of the text refused over an edit not taken,
         // and the user's text kept aside before a rebuild replaced it.
-        "BOOK_EXPORT", "BOOK_EXPORT_FAILED",
+        "BOOK_EXPORT", "BOOK_EXPORT_FAILED", "BOOK_EXPORT_PICTURES",
         "TEXT_EDIT_ADOPTED", "TEXT_EDIT_FAILED", "TEXT_EDIT_REFUSED", "TEXT_EDIT_SOURCE_CHANGED",
         "TEXT_EDIT_HELD", "TEXT_EDIT_KEPT",
         // A book's text that could not be made from its file, at a launch, by Redo Text Extraction, or as it
