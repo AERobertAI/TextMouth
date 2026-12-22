@@ -693,6 +693,15 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
     }
 
+    /// A URL remembers the size it was asked for, and a file can be saved while the backup waits for another.
+    func testAFileIsAskedForItsSizeEachTime() throws {
+        let file = try makeSandboxDirectory("store-backup-size").appendingPathComponent("book.txt")
+        for size in [8_192, 5_000] {
+            try Data(count: size).write(to: file)
+            XCTAssertEqual(StoreBackup.size(of: file), Int64(size))
+        }
+    }
+
     /// The text that a device reads out of the book for itself is only left out where a power cut emptied it: the
     /// book is all here, and the device reads it again.
     func testAnEmptiedTextOfTheDeviceItselfIsLeftOut() throws {

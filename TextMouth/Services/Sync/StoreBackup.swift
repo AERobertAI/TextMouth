@@ -476,7 +476,10 @@ struct StoreBackup: Sendable {
 
     /// A file's size in bytes, 0 when it can't be told.
     static func size(of url: URL) -> Int64 {
-        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        // A URL remembers its last answer, as it does the date (`StoreFetch.modified`).
+        var url = url
+        url.removeAllCachedResourceValues()
+        return Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
     }
 
     /// Whether the file at `url` is, by its size and modification time, the one `entry` recorded on this device.

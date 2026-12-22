@@ -1351,6 +1351,21 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// A file saved while its copy came to be compared is a change, though it was cut short before: one with a later date,
+    /// and one with an older date that ends where no power cut ends a file.
+    func testAFileSavedWhileItsCopyCameIsAChange() async throws {
+        for (length, later) in [(4_096, 60.0), (5_000, -60)] {
+            let world = try makeWorld(content: PowerCut.whole), file = file(of: world), change = PowerCut.whole.prefix(length)
+            try await world.fetch.fetch(package: world.placeholder)
+            try PowerCut.cutShort.strike(file)
+            try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in true }, mayReplace: {
+                (try? change.write(to: file)) != nil
+                    && (try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: later)], ofItemAtPath: file.path)) != nil
+            })
+            XCTAssertEqual(try Data(contentsOf: file), change)
+        }
+    }
+
     /// A book that another sync folder knew isn't held back: this one has no good copy to compare with.
     func testABookOfAnotherStoreIsNotCompared() async throws {
         let world = try makeWorld(content: PowerCut.whole)

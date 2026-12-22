@@ -502,8 +502,12 @@ struct StoreFetch: Sendable {
         // A time of 0 marks a file put here on purpose, as by Replace Existing.
         for (index, known) in pointer.files.enumerated() where known.onThisDevice && known.travels && known.modified != 0 {
             let url = package.appendingPathComponent(known.path)
-            guard FileManager.default.fileExists(atPath: url.path), !StoreBackup.isAsRecorded(url, by: known),
-                  try StoreBackup.canBeRemnant(url, size: known.size, modified: known.modified),
+            /// Asked again once the copy is here: the file may have been saved or deleted meanwhile.
+            func isDoubtful() throws -> Bool {
+                try FileManager.default.fileExists(atPath: url.path)
+                    && StoreBackup.canBeRemnant(url, size: known.size, modified: known.modified)
+            }
+            guard !StoreBackup.isAsRecorded(url, by: known), try isDoubtful(),
                   !StoreBackup.isEmptied(url, size: known.size), try FileDigest.sha256(of: url) != known.sha256 else { continue }
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             guard mayFetch(known.size),
@@ -511,7 +515,7 @@ struct StoreFetch: Sendable {
             defer { try? FileManager.default.removeItem(at: staged) }
             guard await mayReplace() else { throw UpdateDeferred() }
             try Self.requirePackage(package, holding: pointer)
-            guard try StoreBackup.isRemnant(url, of: staged) else { continue }
+            guard try isDoubtful(), try StoreBackup.isRemnant(url, of: staged) else { continue }
             try Self.moveIn(staged, to: known.path, in: package)
             pointer.files[index].modified = Self.modified(url)
             try Self.write(pointer, in: package)
