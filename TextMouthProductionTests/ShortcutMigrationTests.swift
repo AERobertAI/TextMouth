@@ -30,12 +30,12 @@ final class ShortcutMigrationTests: XCTestCase {
     /// of October 30, 2026), Next in Folder and Previous in Folder (0.2.5),
     /// Add from URL… (FR67), and Reload from Web (FR69); and since then
     /// Switch Formatted and Plain Text, Move Between Book Content and
-    /// Playback Controls, and Go to Spoken Passage (FR78).
+    /// Playback Controls, and Go to Spoken Passage (FR78), and Current Heading (FR119).
     static let actionsAddedSinceOctober5: Set<ShortcutAction> = ShortcutAction.keyEquivalentActions.union([
         .speakInfo, .speakImportProgress, .speakDownloadProgress, .addToReadingList, .removeFromReadingList,
         .nextInReadingList, .previousInReadingList, .whereAmIFull, .speakFullInfo, .moveToLibrary,
         .folderOrFeedSettings, .goToPage, .nextInFolder, .previousInFolder, .addFromURL, .reloadFromWeb,
-        .switchBookContent, .moveBetweenContentAndControls, .goToSpokenPassage,
+        .switchBookContent, .moveBetweenContentAndControls, .goToSpokenPassage, .goToCurrentHeading,
     ]).union(ShortcutAction.goToViewActions)
 
     /// Every action the October 5 build had, in the order Settings lists

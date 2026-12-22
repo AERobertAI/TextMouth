@@ -1200,6 +1200,9 @@ extension Notification.Name {
     /// window removes its selected books' downloads from this Mac (FR46).
     static let removeDownload = Notification.Name("removeDownload")
     static let showHeadingList = Notification.Name("showHeadingList")
+    /// Posted by Headings' Current Heading shortcut (FR119): the sheet over the
+    /// reader that takes it brings its list to the heading being read.
+    static let goToCurrentHeading = Notification.Name("goToCurrentHeading")
     static let showBookmarkList = Notification.Name("showBookmarkList")
     static let showSleepTimer = Notification.Name("showSleepTimer")
     /// Posted by either the Restart Sleep Timer keyboard shortcut or

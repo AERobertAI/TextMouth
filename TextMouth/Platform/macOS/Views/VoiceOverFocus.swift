@@ -122,6 +122,8 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
     var returnsVoiceOverOnClose = false
     /// Whether VoiceOver is asked through SwiftUI's focus state, so that the window remembers the control.
     var windowRemembers = false
+    /// Counts the requests for the control: another number has VoiceOver brought to it again.
+    var request = 0
     /// Gives the control the keyboard. With VoiceOver on it waits for VoiceOver (`VoiceOverLanding.keyboards`).
     var takesKeyboard: (@MainActor () -> Void)?
 
@@ -139,7 +141,7 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
             // The mark `VoiceOverLanding` finds the element by, and the hidden view that tells it the element has come.
             content
                 .accessibilityIdentifier(voiceOverFocusID)
-                .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose, takesKeyboard: takesKeyboard))
+                .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose, takesKeyboard: takesKeyboard).id(request))
         } else {
             content
         }

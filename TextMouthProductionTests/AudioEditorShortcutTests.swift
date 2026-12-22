@@ -30,6 +30,7 @@ final class AudioEditorShortcutTests: XCTestCase {
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: editorWindow), .audioEditor)
         XCTAssertNil(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .audioEditor))
         XCTAssertEqual(KeyboardShortcutManager.pressKind(window: .other, sheetParent: .reader), .readerSheet)
+        XCTAssertEqual(KeyboardShortcutManager.pressKind(window: .headings, sheetParent: .reader), .headings)
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: nil), .other)
         XCTAssertEqual(ShortcutScope.audioEditor.windowKinds, [.audioEditor])
         XCTAssertFalse(ShortcutScope.app.reaches(.audioEditor))

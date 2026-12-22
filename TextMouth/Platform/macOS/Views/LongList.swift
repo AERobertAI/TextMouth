@@ -93,6 +93,9 @@ struct LongListLanding<ID: Hashable> {
     let row: ID?
     /// Counts the requests: VoiceOver is brought to the row as the list comes, and again whenever this changes.
     var request = 0
+    /// Whether each request brings the row to the middle of the list, as the first one does; else the list stays where it is
+    /// until VoiceOver or the keyboard comes to the row.
+    var scrollsEachTime = false
     /// Whether the keyboard comes to the row too.
     var takesKeyboard = false
     /// Whether VoiceOver returns to where it stood once the list's sheet has closed.
@@ -184,6 +187,7 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
             rowHeight: rowHeight,
             landingIndex: landing.row.flatMap { row in items.firstIndex { $0[keyPath: id] == row } },
             landingRequest: landing.request,
+            landingScrollsEachTime: landing.scrollsEachTime,
             rotorName: rotorName,
             rotorLabel: { rotorLabel(items[$0]) },
             describe: { describe(items[$0]) },
@@ -204,6 +208,8 @@ struct LongListContents {
     /// The index of the row VoiceOver lands on, if it is listed, and the number of the request for it.
     let landingIndex: Int?
     let landingRequest: Int
+    /// Whether each such request scrolls the list (`LongListLanding.scrollsEachTime`).
+    let landingScrollsEachTime: Bool
     /// The two together, to tell one landing from the next.
     var landing: Landing? { landingIndex.map { Landing(row: ids[$0], request: landingRequest) } }
     /// The rotor's name, and what it calls the row at an index.
@@ -374,15 +380,16 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     /// Once the rows of a list that comes have their places, brings the one VoiceOver lands on to the middle of the view.
     ///
-    /// For a later request the list stays where it is until VoiceOver or the keyboard comes to the row (`bringRow`). Such a
-    /// request follows a Delete: the next bookmark takes the place of the deleted one, under the pointer, as in a short list,
-    /// and a second click on Delete deletes that one, not one that was scrolled there.
+    /// So does a later request that `scrollsEachTime`, as Current Heading's does. For any other the list stays where it is until
+    /// VoiceOver or the keyboard comes to the row (`bringRow`). Such a request follows a Delete: the next bookmark takes the
+    /// place of the deleted one, under the pointer, as in a short list, and a second click on Delete deletes that one, not one
+    /// that was scrolled there.
     override func layout() {
         super.layout()
         guard let contents, shownRequest != contents.landingRequest, window != nil, bounds.height > 0 else { return }
         let hasJustCome = shownRequest == nil
         shownRequest = contents.landingRequest
-        if hasJustCome { scrollToRow(contents.landingIndex, centered: true) }
+        if hasJustCome || contents.landingScrollsEachTime { scrollToRow(contents.landingIndex, centered: true) }
         giveRows()
     }
 

@@ -5,7 +5,8 @@ import XCTest
 
 /// What the keys do while a sheet covers a reader's book. Those that play the book or move in it wait, and Space is for the
 /// button VoiceOver is on (B229): the user pressed Space on the Sleep Timer's "10 minutes" several times, and the book played
-/// with no timer set. The windows are never shown, and nothing here reaches a VoiceOver that runs.
+/// with no timer set. Headings has a key of its own (FR119). The windows are never shown, and nothing here reaches a VoiceOver
+/// that runs.
 @MainActor
 final class SheetKeysTests: XCTestCase {
     /// Whether VoiceOver runs, as the tests found it.
@@ -30,8 +31,8 @@ final class SheetKeysTests: XCTestCase {
         .nextBookmark, .previousBookmark, .switchBookContent, .moveBetweenContentAndControls,
     ]
 
-    /// Each key of theirs, one the user chose among them, acts in the reader, and does nothing in a sheet over it, in Settings,
-    /// or in the Record window.
+    /// Each key of theirs, one the user chose among them, acts in the reader, and does nothing in a sheet over it, in Headings,
+    /// in Settings, or in the Record window.
     func testTheKeysOfTheOpenBookWaitBehindASheet() throws {
         XCTAssertEqual(Set(ShortcutAction.allCases.filter(\.needsTheOpenBook)), Self.onTheOpenBook)
         let (manager, posted) = makeManager("waiting")
@@ -42,7 +43,7 @@ final class SheetKeysTests: XCTestCase {
             manager.updateBindings(for: action, to: [KeyBinding(key: String(try XCTUnwrap(spare.next())), option: true)])
         }
         let reader = makeShortcutWindow(.reader)
-        let without = [ShortcutWindowKind.readerSheet, .other, .recording].map { makeShortcutWindow($0) }
+        let without = [ShortcutWindowKind.readerSheet, .headings, .other, .recording].map { makeShortcutWindow($0) }
         var expected: [String] = []
 
         for action in Self.onTheOpenBook {
@@ -68,14 +69,14 @@ final class SheetKeysTests: XCTestCase {
             .increaseSpeed, .decreaseSpeed, .addBookmark, .whereAmI, .speakInfo, .goToLibrary,
             .showBookmarkList, .showHeadingList, .showSleepTimer,
         ]
-        for kind in [ShortcutWindowKind.readerSheet] {
+        for kind in [ShortcutWindowKind.readerSheet, .headings] {
             let window = makeShortcutWindow(kind)
             for action in actions {
                 let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(action).first, action.rawValue))
                 XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), "\(action.rawValue) in \(kind)")
             }
         }
-        XCTAssertEqual(posted.names, actions.map(\.rawValue))
+        XCTAssertEqual(posted.names, (actions + actions).map(\.rawValue))
     }
 
     // MARK: - Space
@@ -146,6 +147,48 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(posted.names, [])
     }
 
+    // MARK: - Headings' Own Key
+
+    /// C is Current Heading's in Headings alone (FR119): no other window of a reader or a Library takes it.
+    func testCWorksInHeadingsAlone() throws {
+        let (manager, posted) = makeManager("current-heading")
+        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
+        for kind in ShortcutWindowKind.allCases where kind != .audioEditor {
+            let isTaken = manager.handleKeyEvent(press, keyWindow: makeShortcutWindow(kind), firstResponder: nil)
+            XCTAssertEqual(isTaken, kind == .headings, "\(kind)")
+        }
+        XCTAssertEqual(posted.names, [ShortcutAction.goToCurrentHeading.rawValue])
+    }
+
+    /// The Headings sheet is told from a reader's other sheets, its button names the key, and the key brings VoiceOver to the
+    /// heading being read, where the book has got to since the sheet opened.
+    func testCFindsTheHeadingBeingRead() throws {
+        // The sheet listens where the app posts.
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("sheet-keys-posting"), installsEventMonitor: false)
+        let window = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: window)
+        let reader = makeLongBookReader(parts: 2, openAt: 3)
+        defer { reader.close() }
+        reader.hostWindow = window
+        let hosting = host(HeadingNavigatorView(viewModel: reader), in: sheet)
+        defer { sheet.contentView = nil }
+        XCTAssertTrue(waitUntil(timeout: 10) { KeyboardShortcutManager.windowKind(ofKeyWindow: sheet) == .headings })
+        XCTAssertTrue(waitUntil(timeout: 10) { clientControls(in: hosting).contains { $0.label == HeadingNavigatorView.currentHeadingTitle } })
+        let button = clientControls(in: hosting).first { $0.label == HeadingNavigatorView.currentHeadingTitle }
+        XCTAssertEqual(button?.accessibilityHelp(), "Finds the heading being read in this list. Shortcut: C.")
+
+        reader.navigateToHeading(reader.headings[150])
+        XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 1 })
+        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(.goToCurrentHeading).first))
+        XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: sheet, firstResponder: nil))
+        let isBroughtThere = waitUntil(timeout: 10) {
+            // A window that is never shown lays nothing out by itself.
+            hosting.layoutSubtreeIfNeeded()
+            return self.markedLabel(in: sheet)?.hasPrefix("Page 50 of part 2") == true
+        }
+        XCTAssertTrue(isBroughtThere, "VoiceOver goes to \(markedLabel(in: sheet) ?? "nothing")")
+    }
+
     // MARK: - Helpers
 
     /// A shortcut manager with the default keys, and what it posts.
@@ -161,6 +204,11 @@ final class SheetKeysTests: XCTestCase {
         sheet.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
         return hosting
+    }
+
+    /// The name of the element in `sheet` that VoiceOver is brought to.
+    private func markedLabel(in sheet: NSWindow) -> String? {
+        (VoiceOverLanding.markedElement(in: sheet) as AnyObject?)?.accessibilityLabel?()
     }
 }
 

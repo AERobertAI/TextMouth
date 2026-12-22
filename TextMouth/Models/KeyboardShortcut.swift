@@ -65,6 +65,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case previousBookmark = "Previous Bookmark" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showBookmarkList = "Show Bookmarks" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showHeadingList = "Show Headings" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
+    /// Headings' own Current Heading button (FR119), C by default: it brings
+    /// the list, VoiceOver and the keyboard back to the heading being read.
+    case goToCurrentHeading = "Current Heading" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case showSleepTimer = "Show Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case restartSleepTimer = "Restart Sleep Timer" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Switches a reader between Formatted Text and Plain Text (FR78),
@@ -325,6 +328,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .showBookmarkList: return InterfaceText.line("shortcutAction.title.showBookmarkList", "Show Bookmarks")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. Opens the list of the book's headings. Also the title of the menu command of the same name.
         case .showHeadingList: return InterfaceText.line("shortcutAction.title.showHeadingList", "Show Headings")
+        // The button's own name, so the two are the same words.
+        case .goToCurrentHeading: return HeadingNavigatorView.currentHeadingTitle
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. Opens the sleep timer, which stops playback after a time. Also the title of the menu command of the same name.
         case .showSleepTimer: return InterfaceText.line("shortcutAction.title.showSleepTimer", "Show Sleep Timer")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. Starts the sleep timer again with its last length.
@@ -557,10 +562,11 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// config.json (FR12's branch E): the app's actions and the File menu's
     /// commands work in every window, in Library windows, or in reader
     /// windows; every other action works only where it does by nature, the
-    /// audio editor's in its windows, the Record window's buttons in it, and
-    /// the Library and Playback menus' commands where those menus show.
+    /// audio editor's in its windows, the Record window's buttons in it,
+    /// Headings' button in Headings, and the Library and Playback menus'
+    /// commands where those menus show.
     var availableScopes: [ShortcutScope] {
-        let fixed = defaultScope == .audioEditor || defaultScope == .recording
+        let fixed = [.audioEditor, .recording, .headings].contains(defaultScope)
             || (isKeyEquivalent && category != Self.fileCategory)
         return fixed ? [defaultScope] : [.app, .library, .reader]
     }
@@ -588,6 +594,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         // and only a reader has a spoken passage to go to.
         .moveBetweenContentAndControls: .reader,
         .goToSpokenPassage: .reader,
+        // Headings alone has the button (FR119), so C stays free elsewhere.
+        .goToCurrentHeading: .headings,
     ].merging(goToViewActions.map { ($0, ShortcutScope.library) }) { own, _ in own }
 
     /// The notification to post when this action is triggered. A key
@@ -624,6 +632,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .nextBookmark: return .nextBookmark
         case .previousBookmark: return .previousBookmark
         case .showHeadingList: return .showHeadingList
+        case .goToCurrentHeading: return .goToCurrentHeading
         case .showBookmarkList: return .showBookmarkList
         case .showSleepTimer: return .showSleepTimer
         case .restartSleepTimer: return .restartSleepTimer
@@ -692,7 +701,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
             return "Navigation" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .addBookmark, .nextBookmark, .previousBookmark, .showBookmarkList:
             return "Bookmarks" // l10n: no (group id: `title(ofCategory:)` is shown)
-        case .showHeadingList, .showSleepTimer, .restartSleepTimer, .switchBookContent,
+        case .showHeadingList, .goToCurrentHeading, .showSleepTimer, .restartSleepTimer, .switchBookContent,
              .moveBetweenContentAndControls:
             return "Panels" // l10n: no (group id: `title(ofCategory:)` is shown)
         case .whereAmI, .whereAmIFull, .speakInfo, .speakFullInfo, .speakImportProgress, .speakDownloadProgress:
@@ -745,17 +754,20 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     case audioEditor
     /// The Record window: its Record, Pause or Resume, Stop, and Add Marker.
     case recording
+    /// A reader's Headings sheet: its Current Heading button (FR119).
+    case headings
 
     /// The kinds of window whose key presses the scope's shortcuts match. A
     /// sheet's counts as its window's, but for the actions that wait while a
     /// sheet covers the book (`windowKinds(of:)`).
     var windowKinds: Set<ShortcutWindowKind> {
         switch self {
-        case .app: return [.library, .reader, .readerSheet, .recording, .other]
+        case .app: return [.library, .reader, .readerSheet, .headings, .recording, .other]
         case .library: return [.library]
-        case .reader: return [.reader, .readerSheet]
+        case .reader: return [.reader, .readerSheet, .headings]
         case .audioEditor: return [.audioEditor]
         case .recording: return [.recording]
+        case .headings: return [.headings]
         }
     }
 
@@ -785,8 +797,9 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
 
     /// The scope as config.json writes it, always in English whatever the
     /// interface language, so a file reads the same on every Mac: "Every
-    /// window", "Library windows", "Reader windows", "The audio editor", or
-    /// "The recording window". The Works in pop-up shows `title` instead.
+    /// window", "Library windows", "Reader windows", "The audio editor", "The
+    /// recording window", or "The headings list". The Works in pop-up shows
+    /// `title` instead.
     var configName: String {
         switch self {
         case .app: return "Every window" // l10n: no (config.json's word)
@@ -794,12 +807,14 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
         case .reader: return "Reader windows" // l10n: no (config.json's word)
         case .audioEditor: return "The audio editor" // l10n: no (config.json's word)
         case .recording: return "The recording window" // l10n: no (config.json's word)
+        case .headings: return "The headings list" // l10n: no (config.json's word)
         }
     }
 
     /// The scope as the Shortcuts tab's Works in pop-up names it, in the
     /// interface language: "Every window", "Library windows", "Reader
-    /// windows", "The audio editor", or "The recording window".
+    /// windows", "The audio editor", "The recording window", or "The headings
+    /// list".
     var title: String {
         switch self {
         // Translators: Choice of the Works in pop-up of a keyboard shortcut: the shortcut works in every window.
@@ -812,13 +827,15 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
         case .audioEditor: return InterfaceText.line("shortcutScope.title.audioEditor", "The audio editor")
         // Translators: Choice of the Works in pop-up of a keyboard shortcut: the shortcut works only in the Record window.
         case .recording: return InterfaceText.line("shortcutScope.title.recording", "The recording window")
+        // Translators: Names where a keyboard shortcut works, in the same list as "Reader windows": only in the sheet that lists a book's headings.
+        case .headings: return InterfaceText.line("shortcutScope.title.headings", "The headings list")
         }
     }
 
     /// The scope named within a sentence, in the interface language: "every
-    /// window", "Library windows", "reader windows", "the audio editor", or
-    /// "the recording window". Each is a whole phrase, since a language
-    /// decides its own capitals.
+    /// window", "Library windows", "reader windows", "the audio editor", "the
+    /// recording window", or "the headings list". Each is a whole phrase,
+    /// since a language decides its own capitals.
     var inSentence: String {
         switch self {
         // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in every window.": all windows. Lower case in English, since it is in the middle of a sentence.
@@ -831,6 +848,8 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
         case .audioEditor: return InterfaceText.line("shortcutScope.inSentence.audioEditor", "the audio editor")
         // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in the recording window.": the Record window. Lower case in English, since it is in the middle of a sentence.
         case .recording: return InterfaceText.line("shortcutScope.inSentence.recording", "the recording window")
+        // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in the headings list.": only in the sheet that lists a book's headings. Lower case in English, since it is in the middle of a sentence.
+        case .headings: return InterfaceText.line("shortcutScope.inSentence.headings", "the headings list")
         }
     }
 
@@ -842,12 +861,13 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
 
     /// Whether the scope is said where it is an action's default, in the
     /// Shortcuts tab's rows and in config.json's "default" text: Library and
-    /// reader windows are, since a key may mean one thing in each; every
-    /// window, most actions' default, goes unsaid, and so do the audio
+    /// reader windows are, since a key may mean one thing in each, and so is
+    /// the headings list, whose button is listed among a reader's panels;
+    /// every window, most actions' default, goes unsaid, and so do the audio
     /// editor and the Record window, which their actions' names and groups
     /// say already.
     var isSaidAsADefault: Bool {
-        self == .library || self == .reader
+        [.library, .reader, .headings].contains(self)
     }
 
     /// The scope config.json's `name` names (FR12's branch E): the English
@@ -903,6 +923,8 @@ enum ShortcutWindowKind: CaseIterable, Hashable, Sendable {
     /// reader's shortcuts work in it, but for those that need the open book
     /// (B229).
     case readerSheet
+    /// Headings, a sheet over a reader with a shortcut of its own (FR119).
+    case headings
     /// An audio editor's window.
     case audioEditor
     /// The Record window.
@@ -936,7 +958,7 @@ enum ShortcutWindowKind: CaseIterable, Hashable, Sendable {
 
     /// Whether it is a sheet over a reader.
     var isReaderSheet: Bool {
-        self == .readerSheet
+        self == .readerSheet || self == .headings
     }
 
     /// The kind of window whose menus are shown: a sheet's is its window's.
@@ -2361,6 +2383,11 @@ extension ShortcutAction {
             ],
             .showHeadingList: [
                 KeyBinding(key: "h", command: true, shift: true)
+            ],
+            // The letter alone, as the user asked (FR119): Headings has no
+            // field to type in.
+            .goToCurrentHeading: [
+                KeyBinding(key: "c")
             ],
             .showBookmarkList: [
                 KeyBinding(key: "b", command: true, shift: true)

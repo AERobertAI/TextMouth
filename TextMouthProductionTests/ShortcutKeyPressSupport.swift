@@ -67,7 +67,7 @@ extension XCTestCase {
     /// A window, never shown, that the shortcut manager takes for a window
     /// of `kind` (`KeyboardShortcutManager.windowKind(of:)`, FR12's branch
     /// E): a reader's, an audio editor's, or the Record window by their
-    /// identifiers, a sheet over a reader, a
+    /// identifiers, a sheet over a reader, Headings by its identifier, a
     /// Library window as any other titled window is taken, an alert's own
     /// (`makeShortcutAlert(over:)`), and a panel for any other kind. It is
     /// closed when the test ends.
@@ -77,7 +77,9 @@ extension XCTestCase {
             return makeShortcutAlert()
         }
         if kind.isReaderSheet {
-            return makeShortcutSheet(on: makeShortcutWindow(.reader))
+            let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+            if kind == .headings { sheet.identifier = NSUserInterfaceItemIdentifier(HeadingNavigatorView.windowIdentifier) }
+            return sheet
         }
         let frame = NSRect(x: 0, y: 0, width: 320, height: 120)
         let window = kind == .other
@@ -92,7 +94,7 @@ extension XCTestCase {
         case .reader: window.identifier = NSUserInterfaceItemIdentifier("book-reader-AppWindow-1")
         case .audioEditor: window.identifier = NSUserInterfaceItemIdentifier(AudioEditorWindowController.windowIdentifier)
         case .recording: window.identifier = NSUserInterfaceItemIdentifier(RecordingWindowController.windowIdentifier)
-        case .library, .readerSheet, .panelOrAlert, .other: break
+        case .library, .readerSheet, .headings, .panelOrAlert, .other: break
         }
         addTeardownBlock { @MainActor in window.close() }
         return window

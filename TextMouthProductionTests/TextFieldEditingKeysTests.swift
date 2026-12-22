@@ -317,7 +317,7 @@ final class TextFieldEditingKeysTests: XCTestCase {
     /// button, from a field and elsewhere. The keys are each action's in force, each pressed in a
     /// window where the action works (FR12's branch E): none for one working
     /// in every window, a reader's for one that needs the open book (B229),
-    /// and a reader's, a Library window, or the Record window for
+    /// and a reader's, a Library window, Headings, or the Record window for
     /// one working in a kind of window. Restart Sleep Timer's
     /// key, which is no field's, is left out: its press writes the sleep
     /// timer's diagnostic log.
@@ -332,6 +332,7 @@ final class TextFieldEditingKeysTests: XCTestCase {
                 case .library: keyWindow = makeShortcutWindow(.library)
                 case .reader: keyWindow = makeShortcutWindow(.reader)
                 case .recording: keyWindow = makeShortcutWindow(.recording)
+                case .headings: keyWindow = makeShortcutWindow(.headings)
                 }
                 let bindings = manager.bindingsFor(action)
                 if action.isKeyEquivalent {

@@ -820,7 +820,7 @@ final class KeyboardShortcutManager: ObservableObject {
     }
 
     /// The kind of window `window` is, apart from any sheet it is: an audio
-    /// editor's or the Record window by their identifiers; a panel of its
+    /// editor's, the Record window, or Headings by their identifiers; a panel of its
     /// own, such as macOS's About panel, or the window of a modal session,
     /// `.other`; a reader or a Library window as the menu bar tells them
     /// apart (`MenuVisibilityManager.detectWindowType`); and any other,
@@ -829,6 +829,7 @@ final class KeyboardShortcutManager: ObservableObject {
         switch window.identifier?.rawValue {
         case AudioEditorWindowController.windowIdentifier: return .audioEditor
         case RecordingWindowController.windowIdentifier: return .recording
+        case HeadingNavigatorView.windowIdentifier: return .headings
         default: break
         }
         if window.sheetParent == nil, window is NSPanel || window === NSApp.modalWindow {
@@ -844,7 +845,7 @@ final class KeyboardShortcutManager: ObservableObject {
 #endif
     /// The kind whose shortcuts a key pressed in a window of `kind` matches,
     /// a sheet over a window of `parentKind` when it is one. A sheet over a
-    /// reader has a kind of its own, where the reader's shortcuts work but for
+    /// reader has kinds of its own, where the reader's shortcuts work but for
     /// those that need the book it covers (B229). None match in a sheet over
     /// an audio editor, whose fields and buttons take every key. Any other
     /// sheet counts as its window.
@@ -852,7 +853,7 @@ final class KeyboardShortcutManager: ObservableObject {
         switch parentKind {
         case nil: return kind
         case .audioEditor: return nil
-        case .reader: return .readerSheet
+        case .reader: return kind == .headings ? .headings : .readerSheet
         case let parentKind?: return parentKind
         }
     }

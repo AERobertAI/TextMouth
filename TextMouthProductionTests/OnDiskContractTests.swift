@@ -147,6 +147,8 @@ final class OnDiskContractTests: XCTestCase {
                 "Previous Bookmark",
                 "Show Bookmarks",
                 "Show Headings",
+                // FR119, December 22, 2026: a new action, which an older TextMouth leaves out of its list.
+                "Current Heading",
                 "Show Sleep Timer",
                 "Restart Sleep Timer",
                 // FR78, December 7, 2026: a new action, which an older TextMouth leaves out of its list.

@@ -110,7 +110,7 @@ final class ShortcutKeysTests: XCTestCase {
     func testAHiddenMenuHasNoKeys() {
         let manager = makeManager("hidden-menus")
         let menus: [(kind: ShortcutWindowKind, fronts: Set<ShortcutWindowKind>)] = [
-            (.library, [.library]), (.reader, [.reader, .readerSheet]),
+            (.library, [.library]), (.reader, [.reader, .readerSheet, .headings]),
         ]
         for (kind, fronts) in menus {
             for front in ShortcutWindowKind.allCases {
