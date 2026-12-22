@@ -172,21 +172,28 @@ final class EPUBPartialExtractionTests: XCTestCase {
         )
     }
 
-    /// A sound book has nothing to report, not even when it lists a contents
+    /// A sound book has nothing to report, however a program wrote its
+    /// archive and whichever contents list it has: both kinds, an NCX alone
+    /// as in EPUB 2, a nav alone, or none; not even when it lists a contents
     /// list and pictures that it never held.
-    func testASoundBookListingFilesItNeverHeldHasNothingToReport() throws {
+    func testASoundBookHasNothingToReportInAnyForm() throws {
         let unheld = Self.illustrated.map { file in
             var file = file
             file.isStored = Self.threeChapters.contains { $0.id == file.id }
             return file
         }
-        for files in [Self.illustrated, unheld] {
-            let epub = try makeEPUB(chapters: files, spine: Self.threeChapters.map(\.id))
+        let books = [[], ["nav"], ["ncx"], ["nav", "ncx"]].map { lists in Self.illustrated.filter { !lists.contains($0.id) } }
+        for files in books + [unheld] {
+            for form in [nil] + SoundZIPForm.allCases.map(Optional.some) {
+                let epub = try makeEPUB(chapters: files, spine: Self.threeChapters.map(\.id), compression: .deflate)
+                if let form { try rewriteArchive(at: epub, as: form) }
 
-            XCTAssertEqual(
-                try EPUBParser.prepareBook(url: epub).report,
-                ExtractionReport(container: "this EPUB book", chapterCount: 3)
-            )
+                XCTAssertEqual(
+                    try EPUBParser.prepareBook(url: epub).report,
+                    ExtractionReport(container: "this EPUB book", chapterCount: 3),
+                    "\(files.count) files, \(form?.rawValue ?? "as written")"
+                )
+            }
         }
     }
 
