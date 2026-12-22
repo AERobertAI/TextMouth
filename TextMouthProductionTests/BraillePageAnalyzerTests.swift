@@ -687,6 +687,47 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.blocks, [paragraph("ITEM- TWO")])
     }
 
+    // MARK: Words divided between two rows (DR07)
+
+    /// A row that ends in a word's hyphen and is followed by a row of its
+    /// own block is a division, noted by the block and by the cell the next
+    /// row begins at: in a paragraph, in a heading, and over a page break,
+    /// where it is the cell the page begins at. A block that ends in a
+    /// hyphen has none after it, nor does a row that ends in a dash.
+    func testARowThatEndsInAHyphenIsADivisionOfItsBlock() {
+        let structure = BraillePageAnalyzer.structure(of: [
+            [centered("A LONG HEAD-"), centered("ING"), "", row(2, "ONE AB-"), row(0, "CD"), row(0, "TWO EF-"), rightAligned("#A")],
+            [row(0, "GH THREE"), row(2, "FOUR IJ-"), row(2, "FIVE--"), row(0, "SIX,-"), row(0, "SEVEN"), rightAligned("#B")],
+        ], formatted: true)
+        XCTAssertEqual(structure.blocks, [
+            .heading(level: 1, text: cells("A LONG HEAD- ING")), paragraph("ONE AB- CD TWO EF- GH THREE"),
+            paragraph("FOUR IJ-"), paragraph("FIVE-- SIX,- SEVEN"),
+        ])
+        XCTAssertEqual(structure.divisions, [
+            BrailleDivision(blockIndex: 0, cellOffset: 13), BrailleDivision(blockIndex: 1, cellOffset: 8),
+            BrailleDivision(blockIndex: 1, cellOffset: 19),
+        ])
+        XCTAssertEqual(structure.pages.map(\.firstCellOffset), [0, 19])
+    }
+
+    /// In a book of several volumes a division's block is counted from the
+    /// book's first, not from its volume's.
+    func testTheDivisionsOfALaterVolumeAreInTheBooksBlocks() throws {
+        let volume = [[row(2, "ONE"), row(2, "TWO AB-"), row(0, "CD"), rightAligned("#A")]]
+        let structure = BraillePageAnalyzer.structure(of: try volumesBook([volume, volume]))
+        XCTAssertEqual(structure.blocks.count, 4)
+        XCTAssertEqual(structure.divisions, [
+            BrailleDivision(blockIndex: 1, cellOffset: 8), BrailleDivision(blockIndex: 3, cellOffset: 8),
+        ])
+    }
+
+    /// A BRL's rows are whole paragraphs, so none goes on into the next.
+    func testABRLHasNoDivisions() {
+        let structure = BraillePageAnalyzer.structure(of: [[row(0, "ONE AB-"), row(0, "CD")]], formatted: false)
+        XCTAssertEqual(structure.blocks, [paragraph("ONE AB-"), paragraph("CD")])
+        XCTAssertEqual(structure.divisions, [])
+    }
+
     /// Items in cell 1 that run over in cell 3 are one paragraph each: a row
     /// in cell 1 after an item's runover is the next item, not a runover.
     func testItemsInCellOneThatRunOverInCellThreeAreOneParagraphEach() {

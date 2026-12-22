@@ -241,11 +241,13 @@ package enum BrailleBookReader {
 
         // What to translate: every block whole, and with pages, the pieces
         // that find where each page begins in its block's print, for a file
-        // whose pages are pages (`marksItsPages(_:_:)`).
+        // whose pages are pages (`marksItsPages(_:_:)`), and the words
+        // divided at the ends of the lines (DR07).
         let translation = PagedTranslation(
             blocks: structure.blocks,
             starts: includesPages && marksItsPages(pages, structure) ? pageStarts(of: structure) : [],
-            volumeStarts: structure.volumeStarts
+            volumeStarts: structure.volumeStarts,
+            divisions: structure.divisions
         )
 
         // One translation reads every text, with the emphasis liblouis reads:

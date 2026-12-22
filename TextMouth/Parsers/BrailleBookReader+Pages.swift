@@ -88,9 +88,10 @@ extension BrailleBookReader {
     /// print becomes Markdown (PG12). The texts are every block whole, as a
     /// book without pages sends them, then the pieces of each paragraph a page
     /// begins inside, cut at each such page's first cell, which say where in
-    /// the whole paragraph's print the page begins. Without pages (no
-    /// starts), the texts are the blocks alone and the Markdown is what the
-    /// reader wrote before pages, byte for byte.
+    /// the whole paragraph's print the page begins, and last each word divided
+    /// between two lines, read whole (`BrailleDividedWords`, DR07). Without
+    /// pages (no starts) and divided words, the texts are the blocks alone
+    /// and the Markdown is what the reader wrote before pages, byte for byte.
     package struct PagedTranslation {
         /// The book's blocks, in braille.
         package let blocks: [BrailleBlock]
@@ -100,8 +101,13 @@ extension BrailleBookReader {
         /// heading `BardBraillePackage.volumeHeading(number:)` is written
         /// before the block it names. Empty for any other book.
         package let volumeStarts: [BrailleVolumeStart]
-        /// What the helper translates, in order: the blocks, then the pieces.
+        /// What the helper translates, in order: the blocks, then the pieces,
+        /// then the divided words.
         package let texts: [EmphasizedText]
+        /// The words divided between two lines, and how many of `texts` come
+        /// before theirs.
+        private let dividedWords: BrailleDividedWords
+        private let firstDividedWord: Int
         /// For each block cut into pieces, by its index: where it is cut.
         private let cuts: [Int: Cuts]
 
@@ -113,9 +119,13 @@ extension BrailleBookReader {
             let firstPiece: Int
         }
 
-        /// The translation of `blocks` with the pages `starts`, and a heading
-        /// before the block each of `volumeStarts` begins at.
-        package init(blocks: [BrailleBlock], starts: [PageStart], volumeStarts: [BrailleVolumeStart] = []) {
+        /// The translation of `blocks` with the pages `starts`, a heading
+        /// before the block each of `volumeStarts` begins at, and the words
+        /// divided at `divisions` read as one again.
+        package init(
+            blocks: [BrailleBlock], starts: [PageStart], volumeStarts: [BrailleVolumeStart] = [],
+            divisions: [BrailleDivision] = []
+        ) {
             self.blocks = blocks
             self.starts = starts
             self.volumeStarts = volumeStarts
@@ -137,6 +147,9 @@ extension BrailleBookReader {
                 cuts[blockIndex] = Cuts(offsets: offsets, firstPiece: texts.count)
                 texts += Self.pieces(of: cells, cutAt: offsets).map { EmphasizedText($0) }
             }
+            dividedWords = BrailleDividedWords(blocks: blocks, divisions: divisions)
+            firstDividedWord = texts.count
+            texts += dividedWords.texts
             self.texts = texts
             self.cuts = cuts
         }
@@ -186,6 +199,8 @@ extension BrailleBookReader {
             // first level, so the book's own headings are one level deeper,
             // to the sixth (FMT56).
             let levelShift = volumeStarts.isEmpty ? 0 : 1
+            let prints = blocks.indices.map { text(at: $0, of: printed).trimmingWhitespace() }
+            let changes = dividedWords.changes(in: prints, words: printed.dropFirst(firstDividedWord))
             for (blockIndex, block) in blocks.enumerated() {
                 // The pages that begin in this block (any before it, which
                 // the analyzer never gives, are written here rather than lost).
@@ -214,13 +229,18 @@ extension BrailleBookReader {
                     markdown += volumeHeading
                 }
 
-                let whole = text(at: blockIndex, of: printed).trimmingWhitespace()
+                var whole = prints[blockIndex]
                 guard !whole.text.isEmpty else {
                     pagesHere.forEach(writeBlockMarker)
                     writeVolumeHeading()
                     continue
                 }
-                let pagePlaces = places(of: pagesHere, in: blockIndex, print: whole, printed: printed)
+                // The pages are found in the print as it was translated, then
+                // moved with the words that are joined.
+                var pagePlaces = places(of: pagesHere, in: blockIndex, print: whole, printed: printed)
+                if let changes = changes[blockIndex] {
+                    (whole, pagePlaces) = BrailleDividedWords.making(changes, in: whole, places: pagePlaces)
+                }
                 // The pages that begin at the block's start, before its line.
                 for (start, place) in zip(pagesHere, pagePlaces) where place == 0 {
                     writeBlockMarker(start)
@@ -262,7 +282,7 @@ extension BrailleBookReader {
             var index = pages.startIndex
             while index < pages.endIndex {
                 let place = pages[index].place
-                markdown += BrailleBookReader.markdownLine(of: Self.slice(of: whole, scalars: scalars, lineStart..<place))
+                markdown += BrailleBookReader.markdownLine(of: whole.slice(lineStart..<place, scalars: scalars))
                 // Every page that begins at this place, in order, its markers
                 // side by side and written at once (the review of October
                 // 24): the writer reads the line it adds to, so writing them
@@ -278,7 +298,7 @@ extension BrailleBookReader {
                 markdown += "\n"
                 lineStart = place + 1
             }
-            markdown += BrailleBookReader.markdownLine(of: Self.slice(of: whole, scalars: scalars, lineStart..<scalars.count))
+            markdown += BrailleBookReader.markdownLine(of: whole.slice(lineStart..<scalars.count, scalars: scalars))
         }
 
         /// Where each of `pages`, which begin in block `blockIndex`, begins in
@@ -315,14 +335,6 @@ extension BrailleBookReader {
         /// (it never does: a short answer fails the translation).
         private func text(at index: Int, of printed: [EmphasizedText]) -> EmphasizedText {
             printed.indices.contains(index) ? printed[index] : EmphasizedText()
-        }
-
-        /// The scalars `range` of `text`, whose scalars are `scalars`, with
-        /// their emphasis.
-        private static func slice(of text: EmphasizedText, scalars: [Unicode.Scalar], _ range: Range<Int>) -> EmphasizedText {
-            let part = String(String.UnicodeScalarView(scalars[range]))
-            let emphasis = text.hasEmphasis ? Array(text.emphasis[range]) : []
-            return EmphasizedText(part, emphasis: emphasis) ?? EmphasizedText(part)
         }
     }
 
