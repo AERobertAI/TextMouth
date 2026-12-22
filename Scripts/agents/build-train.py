@@ -1176,14 +1176,18 @@ def classes_in_lost(asked, lost):
     return [name for name in asked if name in lost_set or shard.class_of(name) in lost_whole]
 
 
+def asks_all_ios_classes(request):
+    """Whether `request` asks for every iPhone test class, by flag (`full`, `ios_ui`) or area (`phone`, `all`)."""
+    return bool(request.get("full") or request.get("ios_ui") is True
+                or any(area in ios_ui_tests.AREAS_THAT_RUN_THEM for area in request.get("areas", [])))
+
+
 def selected_ios_classes(request, asked_mac, all_ios):
     """Every iPhone test class (unit and interface) `request` asked for (TL92): its explicit `ios_ui_classes`, every
     iPhone class from `ios_ui_tests.wanted` when its areas/flags run all iPhone tests (`phone`, `all`, `full`,
     `ios_ui`), and any class of `asked_mac` (from its areas or classes) that is also an iPhone test class."""
     explicit = list(request.get("ios_ui_classes", []))
-    asks_all = (request.get("full") or request.get("ios_ui") is True
-                or any(area in ios_ui_tests.AREAS_THAT_RUN_THEM for area in request.get("areas", [])))
-    wanted = ios_ui_tests.wanted(request, WORKTREE) if asks_all and Path(WORKTREE).exists() else []
+    wanted = ios_ui_tests.wanted(request, WORKTREE) if asks_all_ios_classes(request) and Path(WORKTREE).exists() else []
     shared = [name for name in asked_mac if shard.class_of(name) in all_ios] if all_ios else []
     return list(dict.fromkeys(explicit + wanted + shared))
 
@@ -1340,8 +1344,9 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
                                   f"{len(mine_ui_not_run)}", *[f"  - {name}" for name in mine_ui_not_run]]
             # The iPhone tests that passed only on a second try, told to every agent, as the Mac suite's are.
             lines += [f"- iPhone tests passed on a later try: {len(retried_ui)}", *[f"  - {r}" for r in retried_ui]]
-        elif explicit_ui:
-            lines += [f"- iPhone test classes you asked for ({', '.join(explicit_ui)}) did not run: only GitHub's "
+        elif explicit_ui or asks_all_ios_classes(request):
+            asked_text = ", ".join(explicit_ui) if explicit_ui else "all of them"
+            lines += [f"- iPhone test classes you asked for ({asked_text}) did not run: only GitHub's "
                       f"iPhone job runs them, and this train did not use it, or it reported nothing"]
         ios_note = ""
         if census:

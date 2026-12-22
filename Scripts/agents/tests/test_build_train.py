@@ -863,6 +863,21 @@ class ReportAccuracyTests(TrainTestCase):
         self.assertIn("which classes were in it could not be worked out", result)
         self.assertIn("some iPhone classes may not have run", self.posts[-1][1])
 
+    def test_area_only_iphone_request_is_told_when_whole_iphone_run_reported_nothing(self):
+        """When no iPhone summary exists, an agent that asked by area (`phone`/`all`) is told all of them did not run."""
+        self.patch(train, selected_classes=lambda areas, classes: list(classes))
+        output = "Executed 1 test, with 0 failures\nPASSED\n"
+        merged = [{"agent": "delta", "branch": "fix/phone", "head": "44444444", "areas": ["phone"], "classes": []}]
+        with redirect_stdout(io.StringIO()):
+            train.report("1221-2300", "main", merged, {}, output, self.train_dir)
+
+        result = (train.RESULTS / "delta.md").read_text()
+        self.assertIn(
+            "- iPhone test classes you asked for (all of them) did not run: only GitHub's "
+            "iPhone job runs them, and this train did not use it, or it reported nothing",
+            result,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
