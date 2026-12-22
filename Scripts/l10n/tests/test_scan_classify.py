@@ -192,6 +192,16 @@ class UncountedBucketTests(ScanCase):
         # Parsers/KFXSymbols.swift:62, a call in _DIAG_CALLS.
         self.assertClass('throw MOBIError.damaged("the symbol table is not a struct")', "diag", "diag-reason", path=PARSER)
 
+    def test_a_reason_handed_to_a_function_of_our_own_is_interface_text(self) -> None:
+        # B181, Models/AudioEditTimeline.swift:220 at 072f6e9b1: `invalid` stood among the parsers' calls, so the audio
+        # editor's 23 reasons were said in English in every language and never counted.
+        refusal = 'guard frames.count < length else { throw invalid("A cut can\'t remove all of the audio.") }'
+        self.assertClass(refusal, "prose", "sentence", "unlocalized")
+        self.assertClass(refusal, "prose", "sentence", "unlocalized", path=PARSER)
+        # The error built by name says the same, and a reason for the debug log is marked.
+        self.assertClass('throw AudioEditError.invalidEdit("The filter left no sound at all.")', "prose", "sentence", "unlocalized")
+        self.assertClass(refusal + " // l10n: no (for the debug log)", "prose", "sentence", "marked")
+
     def test_other_text_in_a_parser_is_classified_like_text_anywhere(self) -> None:
         # Parsers/TextEncodingCatalog.swift:83: a pop-up title shown in Book Information.
         found = scan_snippet('row("iso-8859-7", "ISO 8859-7 (Greek)")', path=PARSER)
