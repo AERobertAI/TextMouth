@@ -693,14 +693,6 @@ int tmff_open_regular_file(const char *path) {
     return -1;
 }
 
-int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *convert) {
-    (void)descriptor;
-    (void)check;
-    (void)context;
-    (void)convert;
-    return TMFF_EXIT_USAGE;
-}
-
 tmff_session *tmff_session_open(int descriptor, const char *demuxer, tmff_session_mode mode, int *status) {
     return tmff_session_open_checked(descriptor, demuxer, mode, NULL, NULL, status);
 }

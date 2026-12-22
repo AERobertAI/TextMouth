@@ -539282,163 +539282,163 @@
       }
     },
     "oggConversion.notEnoughSpace.converts" : {
-      "comment" : "Message of the alert about one book's Ogg audio that waits for disk space. %@ is what the book needs, such as \"“Harbor Dramas” needs 4.2 GB free\".",
+      "comment" : "Message of the alert about one book's audio that waits for disk space. %@ is what the book needs, such as \"“Harbor Dramas” needs 4.2 GB free\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ لتحويل صوت Ogg الخاص به إلى AAC. أخلِ بعض المساحة، وسيحوّله TextMouth في المرة التالية التي تفتح فيها التطبيق."
+            "value" : "%@ لتحويل صوته. أخلِ بعض المساحة، ثم شغّل الكتاب، وسيحوّله TextMouth."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ogg অডিও AAC-তে রূপান্তর করতে %@। কিছু জায়গা খালি করুন, তাহলে TextMouth পরের বার চালু হওয়ার সময় তা রূপান্তর করবে।"
+            "value" : "অডিও রূপান্তর করতে %@। কিছু জায়গা খালি করে বইটি চালান, তাহলে TextMouth তা রূপান্তর করবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@, um das Ogg-Audio in AAC umzuwandeln. Gib Speicherplatz frei, dann wandelt TextMouth es beim nächsten Start um."
+            "value" : "%@, um das Audio umzuwandeln. Gib Speicherplatz frei und starte die Wiedergabe des Buchs, dann wandelt TextMouth es um."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ to convert its Ogg audio to AAC. Free some space, and TextMouth converts it at the next launch."
+            "value" : "%@ to convert its audio. Free some space, then play the book, and TextMouth converts it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ para convertir su audio Ogg a AAC. Libera espacio y TextMouth lo convertirá la próxima vez que se abra."
+            "value" : "%@ para convertir su audio. Libera espacio, luego reproduce el libro y TextMouth lo convertirá."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ تا صدای Ogg آن به AAC تبدیل شود. کمی فضا آزاد کنید تا TextMouth در اجرای بعدی آن را تبدیل کند."
+            "value" : "%@ تا صدای آن تبدیل شود. کمی فضا آزاد کنید، سپس کتاب را پخش کنید تا TextMouth آن را تبدیل کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ pour convertir son audio Ogg en AAC. Libérez de l’espace, et TextMouth le convertira au prochain lancement."
+            "value" : "%@ pour convertir son audio. Libérez de l’espace, puis lisez le livre, et TextMouth le convertira."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ כדי להמיר את שמע ה-Ogg שלו ל-AAC. פנה מעט מקום, ו-TextMouth ימיר אותו בהפעלה הבאה."
+            "value" : "%@ כדי להמיר את השמע שלו. פנה מעט מקום, ואז נגן את הספר, ו-TextMouth ימיר אותו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ ताकि उसका Ogg ऑडियो AAC में बदला जा सके। जगह खाली करें, और TextMouth अगले लॉन्च पर उसे बदल देगा।"
+            "value" : "%@ ताकि उसका ऑडियो बदला जा सके। जगह खाली करें, फिर पुस्तक चलाएँ, और TextMouth उसे बदल देगा।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ untuk mengonversi audio Ogg-nya ke AAC. Kosongkan sedikit ruang, dan TextMouth akan mengonversinya saat peluncuran berikutnya."
+            "value" : "%@ untuk mengonversi audionya. Kosongkan sedikit ruang, lalu putar buku itu, dan TextMouth akan mengonversinya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ per convertire il suo audio Ogg in AAC. Libera dello spazio e TextMouth lo convertirà al prossimo avvio."
+            "value" : "%@ per convertire il suo audio. Libera dello spazio, poi riproduci il libro e TextMouth lo convertirà."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ogg オーディオを AAC に変換するには、%@。空き容量を確保すると、次回の起動時に TextMouth が変換します。"
+            "value" : "オーディオを変換するには、%@。空き容量を増やしてからブックを再生すると、TextMouth が変換します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ogg 오디오를 AAC로 변환할 디스크 공간이 부족합니다(%@). 공간을 확보하면 TextMouth가 다음 실행 때 변환합니다."
+            "value" : "오디오를 변환할 디스크 공간이 부족합니다(%@). 공간을 확보한 다음 책을 재생하면 TextMouth가 변환합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ om de Ogg-audio naar AAC te converteren. Maak ruimte vrij en TextMouth converteert de audio bij de volgende start."
+            "value" : "%@ om de audio te converteren. Maak ruimte vrij en speel daarna het boek af; TextMouth converteert de audio dan."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@, aby przekonwertować jej dźwięk Ogg na AAC. Zwolnij miejsce, a TextMouth przekonwertuje go przy następnym uruchomieniu."
+            "value" : "%@, aby przekonwertować jej dźwięk. Zwolnij miejsce i odtwórz książkę, a TextMouth go przekonwertuje."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ para converter o áudio Ogg dele em AAC. Libere espaço, e o TextMouth o converterá na próxima abertura."
+            "value" : "%@ para converter o áudio dele. Libere espaço e reproduza o livro, e o TextMouth o converterá."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ для преобразования звука Ogg в AAC. Освободите место, и TextMouth преобразует его при следующем запуске."
+            "value" : "%@ для преобразования звука. Освободите место, затем воспроизведите книгу, и TextMouth преобразует его."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ för att konvertera Ogg-ljudet till AAC. Frigör lite utrymme, så konverterar TextMouth det vid nästa start."
+            "value" : "%@ för att konvertera ljudet. Frigör lite utrymme och spela sedan upp boken, så konverterar TextMouth det."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ เพื่อแปลงเสียง Ogg เป็น AAC เพิ่มพื้นที่ว่าง แล้ว TextMouth จะแปลงให้เมื่อเปิดแอปครั้งถัดไป"
+            "value" : "%@ เพื่อแปลงเสียง เพิ่มพื้นที่ว่าง แล้วเล่นหนังสือ จากนั้น TextMouth จะแปลงให้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ (Ogg sesini AAC'ye dönüştürmek için). Biraz yer açın; TextMouth bir sonraki açılışta dönüştürür."
+            "value" : "%@ (sesini dönüştürmek için). Biraz yer açın, sonra kitabı oynatın; TextMouth dönüştürür."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@, щоб перетворити аудіо Ogg цієї книги на AAC. Звільніть місце, і TextMouth перетворить його під час наступного запуску."
+            "value" : "%@, щоб перетворити аудіо цієї книги. Звільніть місце, а потім відтворіть книгу, і TextMouth перетворить його."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ تاکہ اس کی Ogg آڈیو کو AAC میں تبدیل کیا جا سکے۔ کچھ جگہ خالی کریں، تو TextMouth اسے اگلی بار کھلنے پر تبدیل کر دے گا۔"
+            "value" : "%@ تاکہ اس کی آڈیو کو تبدیل کیا جا سکے۔ کچھ جگہ خالی کریں، پھر کتاب چلائیں، تو TextMouth اسے تبدیل کر دے گا۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ để chuyển âm thanh Ogg của sách này sang AAC. Hãy giải phóng bớt dung lượng, TextMouth sẽ chuyển đổi sách này vào lần mở kế tiếp."
+            "value" : "%@ để chuyển đổi âm thanh của sách này. Hãy giải phóng bớt dung lượng, rồi phát sách, TextMouth sẽ chuyển đổi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@，才能将其 Ogg 音频转换为 AAC。请释放一些空间，TextMouth 会在下次启动时进行转换。"
+            "value" : "%@，才能转换其音频。请释放一些空间，然后播放图书，TextMouth 就会进行转换。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@，才能將其 Ogg 音訊轉換為 AAC。請釋出一些空間，TextMouth 會在下次啟動時轉換。"
+            "value" : "%@，才能轉換其音訊。請釋出一些空間，然後播放這本書，TextMouth 就會轉換。"
           }
         }
       }
     },
     "oggConversion.notEnoughSpace.needs" : {
-      "comment" : "A book's need for free disk space, inside the alert about Ogg audio that waits for space. %1$@ is the book's title and %2$@ the free space it needs, with its unit, such as \"4.2 GB\".",
+      "comment" : "A book's need for free disk space, inside the alert about audio that waits for space to be converted. %1$@ is the book's title and %2$@ the free space it needs, with its unit, such as \"4.2 GB\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -539594,163 +539594,163 @@
       }
     },
     "oggConversion.notEnoughSpace.their" : {
-      "comment" : "Message of the alert about several books' Ogg audio that waits for disk space. %@ is what each book needs, listed as a sentence lists them, such as \"“A” needs 1 GB free and “B” needs 2 GB free\".",
+      "comment" : "Message of the alert about several books' audio that waits for disk space. %@ is what each book needs, listed as a sentence lists them, such as \"“A” needs 1 GB free and “B” needs 2 GB free\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ لتحويل صوت Ogg الخاص بها إلى AAC. أخلِ بعض المساحة، وسيحوّلها TextMouth في المرة التالية التي تفتح فيها التطبيق."
+            "value" : "%@ لتحويل صوتها. أخلِ بعض المساحة، ثم شغّل كل كتاب، وسيحوّله TextMouth."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ogg অডিও AAC-তে রূপান্তর করতে %@। কিছু জায়গা খালি করুন, তাহলে TextMouth পরের বার চালু হওয়ার সময় সেগুলো রূপান্তর করবে।"
+            "value" : "অডিও রূপান্তর করতে %@। কিছু জায়গা খালি করে প্রতিটি বই চালান, তাহলে TextMouth তা রূপান্তর করবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@, um das Ogg-Audio der Bücher in AAC umzuwandeln. Gib Speicherplatz frei, dann wandelt TextMouth es beim nächsten Start um."
+            "value" : "%@, um ihr Audio umzuwandeln. Gib Speicherplatz frei und starte die Wiedergabe jedes Buchs, dann wandelt TextMouth es um."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ to convert their Ogg audio to AAC. Free some space, and TextMouth converts them at the next launch."
+            "value" : "%@ to convert their audio. Free some space, then play each book, and TextMouth converts it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ para convertir su audio Ogg a AAC. Libera espacio y TextMouth lo convertirá la próxima vez que se abra."
+            "value" : "%@ para convertir su audio. Libera espacio, luego reproduce cada libro y TextMouth lo convertirá."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ تا صدای Ogg آن‌ها به AAC تبدیل شود. کمی فضا آزاد کنید تا TextMouth در اجرای بعدی آن‌ها را تبدیل کند."
+            "value" : "%@ تا صدای آن‌ها تبدیل شود. کمی فضا آزاد کنید، سپس هر کتاب را پخش کنید تا TextMouth آن را تبدیل کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ pour convertir leur audio Ogg en AAC. Libérez de l’espace, et TextMouth le convertira au prochain lancement."
+            "value" : "%@ pour convertir leur audio. Libérez de l’espace, puis lisez chaque livre, et TextMouth le convertira."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ כדי להמיר את שמע ה-Ogg שלהם ל-AAC. פנה מעט מקום, ו-TextMouth ימיר אותם בהפעלה הבאה."
+            "value" : "%@ כדי להמיר את השמע שלהם. פנה מעט מקום, ואז נגן כל ספר, ו-TextMouth ימיר אותו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ ताकि उनका Ogg ऑडियो AAC में बदला जा सके। जगह खाली करें, और TextMouth अगले लॉन्च पर उन्हें बदल देगा।"
+            "value" : "%@ ताकि उनका ऑडियो बदला जा सके। जगह खाली करें, फिर हर पुस्तक चलाएँ, और TextMouth उसे बदल देगा।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ untuk mengonversi audio Ogg-nya ke AAC. Kosongkan sedikit ruang, dan TextMouth akan mengonversinya saat peluncuran berikutnya."
+            "value" : "%@ untuk mengonversi audionya. Kosongkan sedikit ruang, lalu putar setiap buku, dan TextMouth akan mengonversinya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ per convertire il loro audio Ogg in AAC. Libera dello spazio e TextMouth lo convertirà al prossimo avvio."
+            "value" : "%@ per convertire il loro audio. Libera dello spazio, poi riproduci ogni libro e TextMouth lo convertirà."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ogg オーディオを AAC に変換するには、%@。空き容量を確保すると、次回の起動時に TextMouth が変換します。"
+            "value" : "オーディオを変換するには、%@。空き容量を増やしてから各ブックを再生すると、TextMouth が変換します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ogg 오디오를 AAC로 변환할 디스크 공간이 부족합니다(%@). 공간을 확보하면 TextMouth가 다음 실행 때 변환합니다."
+            "value" : "오디오를 변환할 디스크 공간이 부족합니다(%@). 공간을 확보한 다음 각 책을 재생하면 TextMouth가 변환합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ om hun Ogg-audio naar AAC te converteren. Maak ruimte vrij en TextMouth converteert de audio bij de volgende start."
+            "value" : "%@ om hun audio te converteren. Maak ruimte vrij en speel daarna elk boek af; TextMouth converteert de audio dan."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@, aby przekonwertować ich dźwięk Ogg na AAC. Zwolnij miejsce, a TextMouth przekonwertuje go przy następnym uruchomieniu."
+            "value" : "%@, aby przekonwertować ich dźwięk. Zwolnij miejsce i odtwórz każdą książkę, a TextMouth go przekonwertuje."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ para converter o áudio Ogg deles em AAC. Libere espaço, e o TextMouth os converterá na próxima abertura."
+            "value" : "%@ para converter o áudio deles. Libere espaço e reproduza cada livro, e o TextMouth o converterá."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ для преобразования звука Ogg в AAC. Освободите место, и TextMouth преобразует его при следующем запуске."
+            "value" : "%@ для преобразования звука. Освободите место, затем воспроизведите каждую книгу, и TextMouth преобразует его."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ för att konvertera Ogg-ljudet till AAC. Frigör lite utrymme, så konverterar TextMouth det vid nästa start."
+            "value" : "%@ för att konvertera ljudet. Frigör lite utrymme och spela sedan upp varje bok, så konverterar TextMouth det."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ เพื่อแปลงเสียง Ogg ของหนังสือเหล่านี้เป็น AAC เพิ่มพื้นที่ว่าง แล้ว TextMouth จะแปลงให้เมื่อเปิดแอปครั้งถัดไป"
+            "value" : "%@ เพื่อแปลงเสียงของหนังสือเหล่านี้ เพิ่มพื้นที่ว่าง แล้วเล่นหนังสือแต่ละเล่ม จากนั้น TextMouth จะแปลงให้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ (Ogg seslerini AAC'ye dönüştürmek için). Biraz yer açın; TextMouth bir sonraki açılışta dönüştürür."
+            "value" : "%@ (seslerini dönüştürmek için). Biraz yer açın, sonra her kitabı oynatın; TextMouth dönüştürür."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@, щоб перетворити аудіо Ogg цих книг на AAC. Звільніть місце, і TextMouth перетворить його під час наступного запуску."
+            "value" : "%@, щоб перетворити аудіо цих книг. Звільніть місце, а потім відтворіть кожну книгу, і TextMouth перетворить його."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ تاکہ ان کی Ogg آڈیو کو AAC میں تبدیل کیا جا سکے۔ کچھ جگہ خالی کریں، تو TextMouth انہیں اگلی بار کھلنے پر تبدیل کر دے گا۔"
+            "value" : "%@ تاکہ ان کی آڈیو کو تبدیل کیا جا سکے۔ کچھ جگہ خالی کریں، پھر ہر کتاب چلائیں، تو TextMouth اسے تبدیل کر دے گا۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ để chuyển âm thanh Ogg của các sách này sang AAC. Hãy giải phóng bớt dung lượng, TextMouth sẽ chuyển đổi chúng vào lần mở kế tiếp."
+            "value" : "%@ để chuyển đổi âm thanh của các sách này. Hãy giải phóng bớt dung lượng, rồi phát từng sách, TextMouth sẽ chuyển đổi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@，才能将它们的 Ogg 音频转换为 AAC。请释放一些空间，TextMouth 会在下次启动时进行转换。"
+            "value" : "%@，才能转换它们的音频。请释放一些空间，然后播放每本图书，TextMouth 就会进行转换。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@，才能將它們的 Ogg 音訊轉換為 AAC。請釋出一些空間，TextMouth 會在下次啟動時轉換。"
+            "value" : "%@，才能轉換它們的音訊。請釋出一些空間，然後播放每本書，TextMouth 就會轉換。"
           }
         }
       }
     },
     "oggConversion.notEnoughSpaceTitle" : {
-      "comment" : "Title of the alert that says a book's Ogg audio waits for disk space to be converted to AAC. Title case.",
+      "comment" : "Title of the alert that says a book's audio waits for disk space to be converted to a format TextMouth plays. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -539905,8 +539905,164 @@
         }
       }
     },
+    "oggConversion.ready" : {
+      "comment" : "What VoiceOver hears once a book's audio, which the person tried to play, has been converted to a format TextMouth plays. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” جاهز للتشغيل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” চালানোর জন্য প্রস্তুত।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ ist zur Wiedergabe bereit."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is ready to play."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” está listo para reproducirse."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» آماده‌ی پخش است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » est prêt à être lu."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” מוכן לניגון."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” चलाने के लिए तैयार है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” siap diputar."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” è pronto per la riproduzione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」を再生できるようになりました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”을(를) 재생할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” is klaar om af te spelen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książka „%@” jest gotowa do odtwarzania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” está pronto para reprodução."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» готова к воспроизведению."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” är redo att spelas upp."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” พร้อมเล่นแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” oynatılmaya hazır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» готова до відтворення."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” چلانے کے لیے تیار ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đã sẵn sàng để phát."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”可以播放了。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」可以播放了。"
+          }
+        }
+      }
+    },
     "oggConversionProgress.message" : {
-      "comment" : "Line of the overlay shown while a book's Ogg audio is converted to AAC. %1$@ is how many of how many tracks are done, such as \"12 of 176 tracks\", and %2$@ the book's title.",
+      "comment" : "Line of the overlay or card shown while a book's audio is converted to a format TextMouth plays. %1$@ is how many of how many tracks are done, such as \"12 of 176 tracks\", and %2$@ the book's title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -540062,7 +540218,7 @@
       }
     },
     "oggConversionProgress.title" : {
-      "comment" : "Title of the overlay shown while the library's Ogg audio is converted to AAC. Title case.",
+      "comment" : "Title of the overlay or card shown while the audio of a book in the library is converted to a format TextMouth plays. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -614594,469 +614750,469 @@
       }
     },
     "readerOgg.beingConverted" : {
-      "comment" : "What Play says while the book's Ogg audio is being converted to AAC.",
+      "comment" : "Why a book's audio can't be played, edited, or transcribed yet: TextMouth is converting it from a format it doesn't play.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يجري تحويل صوت هذا الكتاب من Ogg إلى AAC. سيُشغَّل عندما ينتهي ذلك."
+            "value" : "يجري تحويل صوت هذا الكتاب إلى تنسيق يشغّله TextMouth. حاول مرة أخرى عند انتهاء ذلك."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই বইয়ের অডিও Ogg থেকে AAC-তে রূপান্তর করা হচ্ছে। শেষ হলে এটি চলবে।"
+            "value" : "এই বইয়ের অডিও TextMouth চালাতে পারে এমন ফরম্যাটে রূপান্তর করা হচ্ছে। সেটি শেষ হলে আবার চেষ্টা করুন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das Audio dieses Buchs wird gerade von Ogg in AAC umgewandelt. Es wird wiedergegeben, wenn das fertig ist."
+            "value" : "Das Audio dieses Buchs wird gerade in ein Format umgewandelt, das TextMouth wiedergibt. Versuche es erneut, wenn das beendet ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book's audio is being converted from Ogg to AAC. It plays when that ends."
+            "value" : "This book's audio is being converted to a format TextMouth plays. Try again when that finishes."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El audio de este libro se está convirtiendo de Ogg a AAC. Se reproducirá cuando termine."
+            "value" : "El audio de este libro se está convirtiendo a un formato que TextMouth puede reproducir. Inténtalo de nuevo cuando termine."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "صدای این کتاب در حال تبدیل از Ogg به AAC است. پس از پایان آن پخش می‌شود."
+            "value" : "صدای این کتاب در حال تبدیل به قالبی است که TextMouth پخش می‌کند. پس از پایان آن دوباره تلاش کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’audio de ce livre est en cours de conversion d’Ogg en AAC. Il sera lu à la fin de la conversion."
+            "value" : "L’audio de ce livre est en cours de conversion dans un format que TextMouth peut lire. Réessayez quand ce sera terminé."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "השמע של הספר הזה מומר כעת מ-Ogg ל-AAC. הוא יתנגן כשזה יסתיים."
+            "value" : "השמע של הספר הזה מומר כעת לפורמט ש-TextMouth מנגן. נסה שוב כשזה יסתיים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इस पुस्तक का ऑडियो Ogg से AAC में बदला जा रहा है। वह पूरा होने पर चलेगा।"
+            "value" : "इस पुस्तक का ऑडियो ऐसे फ़ॉर्मैट में बदला जा रहा है जिसे TextMouth चलाता है। इसके पूरा होने पर फिर से प्रयास करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio buku ini sedang dikonversi dari Ogg ke AAC. Buku akan diputar setelah selesai."
+            "value" : "Audio buku ini sedang dikonversi ke format yang dapat diputar TextMouth. Coba lagi setelah selesai."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’audio di questo libro è in fase di conversione da Ogg ad AAC. Verrà riprodotto al termine."
+            "value" : "L’audio di questo libro è in fase di conversione in un formato che TextMouth riproduce. Riprova quando ha finito."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "このブックのオーディオを Ogg から AAC に変換しています。変換が終わると再生されます。"
+            "value" : "このブックのオーディオを、TextMouth が再生できるフォーマットに変換しています。完了してから、もう一度お試しください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 책의 오디오를 Ogg에서 AAC로 변환하는 중입니다. 변환이 끝나면 재생됩니다."
+            "value" : "이 책의 오디오를 TextMouth가 재생하는 포맷으로 변환하는 중입니다. 완료되면 다시 시도하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De audio van dit boek wordt van Ogg naar AAC geconverteerd. Het boek wordt afgespeeld zodra dat klaar is."
+            "value" : "De audio van dit boek wordt geconverteerd naar een formaat dat TextMouth afspeelt. Probeer het opnieuw als dat klaar is."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dźwięk tej książki jest konwertowany z Ogg na AAC. Odtworzy się po zakończeniu."
+            "value" : "Dźwięk tej książki jest konwertowany na format, który TextMouth odtwarza. Spróbuj ponownie po zakończeniu."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O áudio deste livro está sendo convertido de Ogg para AAC. Ele é reproduzido quando isso terminar."
+            "value" : "O áudio deste livro está sendo convertido para um formato que o TextMouth reproduz. Tente novamente quando terminar."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Звук этой книги преобразуется из Ogg в AAC. Книга воспроизведётся, когда это закончится."
+            "value" : "Звук этой книги преобразуется в формат, который TextMouth воспроизводит. Повторите попытку, когда это завершится."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ljudet i den här boken konverteras från Ogg till AAC. Det spelas upp när det är klart."
+            "value" : "Ljudet i den här boken konverteras till ett format som TextMouth spelar upp. Försök igen när det är klart."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "กำลังแปลงเสียงของหนังสือนี้จาก Ogg เป็น AAC จะเล่นเมื่อแปลงเสร็จ"
+            "value" : "กำลังแปลงเสียงของหนังสือนี้เป็นรูปแบบที่ TextMouth เล่นได้ ลองอีกครั้งเมื่อเสร็จ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kitabın sesi Ogg'dan AAC'ye dönüştürülüyor. Bu bitince oynatılır."
+            "value" : "Bu kitabın sesi TextMouth'un oynattığı bir biçime dönüştürülüyor. Bu bitince tekrar deneyin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Аудіо цієї книги перетворюється з Ogg на AAC. Воно відтворюватиметься після завершення."
+            "value" : "Аудіо цієї книги перетворюється на формат, який TextMouth відтворює. Повторіть спробу, коли це завершиться."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس کتاب کا آڈیو Ogg سے AAC میں تبدیل کیا جا رہا ہے۔ یہ اس کے ختم ہونے پر چلتا ہے۔"
+            "value" : "اس کتاب کا آڈیو ایسے فارمیٹ میں تبدیل کیا جا رہا ہے جسے TextMouth چلاتا ہے۔ اس کے ختم ہونے پر دوبارہ کوشش کریں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Âm thanh của sách này đang được chuyển đổi từ Ogg sang AAC. Sách sẽ phát khi việc đó kết thúc."
+            "value" : "Âm thanh của sách này đang được chuyển đổi sang định dạng mà TextMouth phát được. Hãy thử lại khi xong."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此图书的音频正在从 Ogg 转换为 AAC。转换结束后即可播放。"
+            "value" : "此图书的音频正在转换为 TextMouth 可播放的格式。请在其完成后重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此書的音訊正在從 Ogg 轉換為 AAC。轉換完成後即可播放。"
+            "value" : "此書的音訊正在轉換為 TextMouth 可播放的格式。請在完成後再試一次。"
           }
         }
       }
     },
     "readerOgg.conversionFailed" : {
-      "comment" : "What Play says for a book whose Ogg audio failed to convert at this launch.",
+      "comment" : "Why a book's audio can't be played, edited, or transcribed: converting it from a format TextMouth doesn't play has failed since TextMouth started.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّر تحويل صوت هذا الكتاب من Ogg إلى AAC. يحاول TextMouth مرة أخرى عند بدء تشغيله في المرة القادمة."
+            "value" : "تعذّر تحويل صوت هذا الكتاب إلى تنسيق يشغّله TextMouth. للمحاولة مرة أخرى، أنهِ TextMouth وأعد فتحه، ثم شغّل الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই বইয়ের অডিও Ogg থেকে AAC-তে রূপান্তর করা যায়নি। TextMouth পরের বার চালু হলে আবার চেষ্টা করবে।"
+            "value" : "এই বইয়ের অডিও TextMouth চালাতে পারে এমন ফরম্যাটে রূপান্তর করা যায়নি। আবার চেষ্টা করতে TextMouth থেকে প্রস্থান করে সেটি আবার খুলুন, তারপর বইটি চালান।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das Audio dieses Buchs konnte nicht von Ogg in AAC umgewandelt werden. TextMouth versucht es beim nächsten Start erneut."
+            "value" : "Das Audio dieses Buchs konnte nicht in ein Format umgewandelt werden, das TextMouth wiedergibt. Um es erneut zu versuchen, beende TextMouth, öffne es wieder und starte dann die Wiedergabe des Buchs."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book's audio could not be converted from Ogg to AAC. TextMouth tries again the next time it starts."
+            "value" : "This book's audio could not be converted to a format TextMouth plays. To try again, quit and reopen TextMouth, then play the book."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "No se pudo convertir el audio de este libro de Ogg a AAC. TextMouth volverá a intentarlo la próxima vez que se inicie."
+            "value" : "No se pudo convertir el audio de este libro a un formato que TextMouth pueda reproducir. Para volver a intentarlo, cierra TextMouth, ábrelo de nuevo y reproduce el libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "صدای این کتاب از Ogg به AAC تبدیل نشد. TextMouth دفعه بعد که شروع شود دوباره تلاش می‌کند."
+            "value" : "صدای این کتاب به قالبی که TextMouth پخش می‌کند تبدیل نشد. برای تلاش دوباره، از TextMouth خارج شوید و دوباره آن را باز کنید، سپس کتاب را پخش کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’audio de ce livre n’a pas pu être converti d’Ogg en AAC. TextMouth réessaiera au prochain démarrage."
+            "value" : "L’audio de ce livre n’a pas pu être converti dans un format que TextMouth peut lire. Pour réessayer, quittez puis rouvrez TextMouth, et lisez le livre."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא ניתן היה להמיר את השמע של הספר הזה מ-Ogg ל-AAC. TextMouth ינסה שוב בהפעלה הבאה."
+            "value" : "לא ניתן היה להמיר את השמע של הספר הזה לפורמט ש-TextMouth מנגן. כדי לנסות שוב, צא מ-TextMouth ופתח אותו מחדש, ואז נגן את הספר."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इस पुस्तक का ऑडियो Ogg से AAC में नहीं बदला जा सका। TextMouth अगली बार शुरू होने पर फिर से प्रयास करता है।"
+            "value" : "इस पुस्तक का ऑडियो ऐसे फ़ॉर्मैट में नहीं बदला जा सका जिसे TextMouth चलाता है। फिर से प्रयास करने के लिए TextMouth को छोड़कर दोबारा खोलें, फिर पुस्तक चलाएँ।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio buku ini tidak dapat dikonversi dari Ogg ke AAC. TextMouth akan mencoba lagi saat peluncuran berikutnya."
+            "value" : "Audio buku ini tidak dapat dikonversi ke format yang dapat diputar TextMouth. Untuk mencoba lagi, keluar lalu buka kembali TextMouth, kemudian putar buku ini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Non è stato possibile convertire l’audio di questo libro da Ogg ad AAC. TextMouth riprova al prossimo avvio."
+            "value" : "Non è stato possibile convertire l’audio di questo libro in un formato che TextMouth riproduce. Per riprovare, esci da TextMouth e riaprilo, poi riproduci il libro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "このブックのオーディオを Ogg から AAC に変換できませんでした。次回の起動時に、TextMouth がもう一度試します。"
+            "value" : "このブックのオーディオを、TextMouth が再生できるフォーマットに変換できませんでした。もう一度試すには、TextMouth を終了して開き直してから、ブックを再生してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 책의 오디오를 Ogg에서 AAC로 변환할 수 없었습니다. TextMouth가 다음에 시작할 때 다시 시도합니다."
+            "value" : "이 책의 오디오를 TextMouth가 재생하는 포맷으로 변환할 수 없었습니다. 다시 시도하려면 TextMouth를 종료한 뒤 다시 열고 책을 재생하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De Ogg-audio van dit boek kon niet naar AAC worden geconverteerd. TextMouth probeert het opnieuw bij de volgende start."
+            "value" : "De audio van dit boek kon niet worden geconverteerd naar een formaat dat TextMouth afspeelt. Om het opnieuw te proberen, sluit je TextMouth af, open je het opnieuw en speel je het boek af."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nie udało się przekonwertować dźwięku tej książki z Ogg na AAC. TextMouth spróbuje ponownie przy następnym uruchomieniu."
+            "value" : "Nie udało się przekonwertować dźwięku tej książki na format, który TextMouth odtwarza. Aby spróbować ponownie, zakończ TextMouth i otwórz go ponownie, a potem odtwórz książkę."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Não foi possível converter o áudio deste livro de Ogg para AAC. O TextMouth tentará novamente na próxima vez que iniciar."
+            "value" : "Não foi possível converter o áudio deste livro para um formato que o TextMouth reproduz. Para tentar novamente, encerre o TextMouth, abra-o de novo e reproduza o livro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не удалось преобразовать звук этой книги из Ogg в AAC. TextMouth повторит попытку при следующем запуске."
+            "value" : "Не удалось преобразовать звук этой книги в формат, который TextMouth воспроизводит. Чтобы повторить попытку, завершите TextMouth, откройте его заново и воспроизведите книгу."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ljudet i den här boken kunde inte konverteras från Ogg till AAC. TextMouth försöker igen nästa gång det startar."
+            "value" : "Ljudet i den här boken kunde inte konverteras till ett format som TextMouth spelar upp. Försök igen genom att avsluta TextMouth, öppna det på nytt och spela upp boken."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "แปลงเสียงของหนังสือนี้จาก Ogg เป็น AAC ไม่ได้ TextMouth จะลองอีกครั้งเมื่อเริ่มทำงานครั้งถัดไป"
+            "value" : "แปลงเสียงของหนังสือนี้เป็นรูปแบบที่ TextMouth เล่นได้ไม่สำเร็จ หากต้องการลองอีกครั้ง ให้ออกจาก TextMouth แล้วเปิดใหม่ จากนั้นเล่นหนังสือ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kitabın sesi Ogg'dan AAC'ye dönüştürülemedi. TextMouth bir sonraki başlatılışında tekrar dener."
+            "value" : "Bu kitabın sesi TextMouth'un oynattığı bir biçime dönüştürülemedi. Tekrar denemek için TextMouth'tan çıkıp yeniden açın, sonra kitabı oynatın."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Аудіо цієї книги не вдалося перетворити з Ogg на AAC. TextMouth спробує знову під час наступного запуску."
+            "value" : "Аудіо цієї книги не вдалося перетворити на формат, який TextMouth відтворює. Щоб спробувати знову, завершіть TextMouth, відкрийте його знову й відтворіть книгу."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس کتاب کا آڈیو Ogg سے AAC میں تبدیل نہیں ہو سکا۔ TextMouth اگلی بار شروع ہونے پر دوبارہ کوشش کرتا ہے۔"
+            "value" : "اس کتاب کا آڈیو ایسے فارمیٹ میں تبدیل نہیں ہو سکا جسے TextMouth چلاتا ہے۔ دوبارہ کوشش کے لیے TextMouth بند کر کے دوبارہ کھولیں، پھر کتاب چلائیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Không chuyển đổi được âm thanh của sách này từ Ogg sang AAC. TextMouth sẽ thử lại vào lần khởi động kế tiếp."
+            "value" : "Không chuyển đổi được âm thanh của sách này sang định dạng mà TextMouth phát được. Để thử lại, hãy thoát rồi mở lại TextMouth, sau đó phát sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "无法将此图书的音频从 Ogg 转换为 AAC。TextMouth 会在下次启动时重试。"
+            "value" : "无法将此图书的音频转换为 TextMouth 可播放的格式。要重试，请退出并重新打开 TextMouth，然后播放图书。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此書的音訊無法從 Ogg 轉換為 AAC。TextMouth 會在下次啟動時再試一次。"
+            "value" : "此書的音訊無法轉換為 TextMouth 可播放的格式。若要再試一次，請結束並重新打開 TextMouth，然後播放這本書。"
           }
         }
       }
     },
     "readerOgg.needsConverting" : {
-      "comment" : "What Play says for a book found still in Ogg, whose conversion TextMouth starts.",
+      "comment" : "Why a book's audio can't be played, edited, or transcribed yet: it is in a format TextMouth doesn't play, and TextMouth starts converting it now.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يحتاج صوت هذا الكتاب إلى التحويل من Ogg إلى AAC. يحوّله TextMouth الآن، وسيُشغَّل عندما ينتهي ذلك."
+            "value" : "يجب تحويل صوت هذا الكتاب إلى تنسيق يشغّله TextMouth. يحوّله TextMouth الآن. حاول مرة أخرى عند انتهاء ذلك."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই বইয়ের অডিও Ogg থেকে AAC-তে রূপান্তর করা দরকার। TextMouth এখন তা রূপান্তর করছে, এবং শেষ হলে এটি চলবে।"
+            "value" : "এই বইয়ের অডিও TextMouth চালাতে পারে এমন ফরম্যাটে রূপান্তর করতে হবে। TextMouth এখন তা রূপান্তর করছে। সেটি শেষ হলে আবার চেষ্টা করুন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das Audio dieses Buchs muss von Ogg in AAC umgewandelt werden. TextMouth wandelt es jetzt um, und es wird wiedergegeben, wenn das fertig ist."
+            "value" : "Das Audio dieses Buchs muss in ein Format umgewandelt werden, das TextMouth wiedergibt. TextMouth wandelt es jetzt um. Versuche es erneut, wenn das beendet ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book's audio needs converting from Ogg to AAC. TextMouth is converting it now, and it plays when that ends."
+            "value" : "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that finishes."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El audio de este libro necesita convertirse de Ogg a AAC. TextMouth lo está convirtiendo ahora y se reproducirá cuando termine."
+            "value" : "El audio de este libro debe convertirse a un formato que TextMouth pueda reproducir. TextMouth lo está convirtiendo ahora. Inténtalo de nuevo cuando termine."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "صدای این کتاب باید از Ogg به AAC تبدیل شود. TextMouth اکنون آن را تبدیل می‌کند و پس از پایان آن پخش می‌شود."
+            "value" : "صدای این کتاب باید به قالبی تبدیل شود که TextMouth پخش می‌کند. TextMouth اکنون آن را تبدیل می‌کند. پس از پایان آن دوباره تلاش کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’audio de ce livre doit être converti d’Ogg en AAC. TextMouth le convertit maintenant, et il sera lu à la fin de la conversion."
+            "value" : "L’audio de ce livre doit être converti dans un format que TextMouth peut lire. TextMouth le convertit maintenant. Réessayez quand ce sera terminé."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "השמע של הספר הזה צריך לעבור המרה מ-Ogg ל-AAC. TextMouth ממיר אותו כעת, והוא יתנגן כשזה יסתיים."
+            "value" : "יש להמיר את השמע של הספר הזה לפורמט ש-TextMouth מנגן. TextMouth ממיר אותו כעת. נסה שוב כשזה יסתיים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इस पुस्तक के ऑडियो को Ogg से AAC में बदलना ज़रूरी है। TextMouth उसे अभी बदल रहा है, और वह पूरा होने पर चलेगा।"
+            "value" : "इस पुस्तक के ऑडियो को ऐसे फ़ॉर्मैट में बदलना ज़रूरी है जिसे TextMouth चलाता है। TextMouth उसे अभी बदल रहा है। इसके पूरा होने पर फिर से प्रयास करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio buku ini perlu dikonversi dari Ogg ke AAC. TextMouth sedang mengonversinya, dan buku akan diputar setelah selesai."
+            "value" : "Audio buku ini harus dikonversi ke format yang dapat diputar TextMouth. TextMouth sedang mengonversinya. Coba lagi setelah selesai."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’audio di questo libro deve essere convertito da Ogg ad AAC. TextMouth lo sta convertendo ora e verrà riprodotto al termine."
+            "value" : "L’audio di questo libro deve essere convertito in un formato che TextMouth riproduce. TextMouth lo sta convertendo ora. Riprova quando ha finito."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "このブックのオーディオを Ogg から AAC に変換する必要があります。TextMouth が変換中で、変換が終わると再生されます。"
+            "value" : "このブックのオーディオは、TextMouth が再生できるフォーマットに変換する必要があります。現在、TextMouth が変換しています。完了してから、もう一度お試しください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 책의 오디오를 Ogg에서 AAC로 변환해야 합니다. TextMouth가 지금 변환하며, 끝나면 재생됩니다."
+            "value" : "이 책의 오디오를 TextMouth가 재생하는 포맷으로 변환해야 합니다. TextMouth가 지금 변환하고 있습니다. 완료되면 다시 시도하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De audio van dit boek moet van Ogg naar AAC worden geconverteerd. TextMouth converteert de audio nu en het boek wordt afgespeeld zodra dat klaar is."
+            "value" : "De audio van dit boek moet worden geconverteerd naar een formaat dat TextMouth afspeelt. TextMouth converteert de audio nu. Probeer het opnieuw als dat klaar is."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dźwięk tej książki wymaga konwersji z Ogg na AAC. TextMouth konwertuje go teraz, a po zakończeniu zostanie odtworzony."
+            "value" : "Dźwięk tej książki trzeba przekonwertować na format, który TextMouth odtwarza. TextMouth teraz go konwertuje. Spróbuj ponownie po zakończeniu."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O áudio deste livro precisa ser convertido de Ogg para AAC. O TextMouth o está convertendo agora, e ele é reproduzido quando isso terminar."
+            "value" : "O áudio deste livro precisa ser convertido para um formato que o TextMouth reproduz. O TextMouth o está convertendo agora. Tente novamente quando terminar."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Звук этой книги нужно преобразовать из Ogg в AAC. TextMouth преобразует его сейчас, и книга воспроизведётся, когда это закончится."
+            "value" : "Звук этой книги нужно преобразовать в формат, который TextMouth воспроизводит. TextMouth преобразует его сейчас. Повторите попытку, когда это завершится."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ljudet i den här boken behöver konverteras från Ogg till AAC. TextMouth konverterar det nu, och det spelas upp när det är klart."
+            "value" : "Ljudet i den här boken måste konverteras till ett format som TextMouth spelar upp. TextMouth konverterar det nu. Försök igen när det är klart."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เสียงของหนังสือนี้ต้องแปลงจาก Ogg เป็น AAC TextMouth กำลังแปลงอยู่ และจะเล่นเมื่อแปลงเสร็จ"
+            "value" : "เสียงของหนังสือนี้ต้องแปลงเป็นรูปแบบที่ TextMouth เล่นได้ TextMouth กำลังแปลงอยู่ ลองอีกครั้งเมื่อเสร็จ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kitabın sesinin Ogg'dan AAC'ye dönüştürülmesi gerekiyor. TextMouth şimdi dönüştürüyor ve bu bitince oynatılır."
+            "value" : "Bu kitabın sesinin TextMouth'un oynattığı bir biçime dönüştürülmesi gerekiyor. TextMouth şimdi dönüştürüyor. Bu bitince tekrar deneyin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Аудіо цієї книги потрібно перетворити з Ogg на AAC. TextMouth перетворює його зараз, і воно відтворюватиметься після завершення."
+            "value" : "Аудіо цієї книги потрібно перетворити на формат, який TextMouth відтворює. TextMouth перетворює його зараз. Повторіть спробу, коли це завершиться."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس کتاب کے آڈیو کو Ogg سے AAC میں تبدیل کرنا ضروری ہے۔ TextMouth اسے ابھی تبدیل کر رہا ہے، اور یہ اس کے ختم ہونے پر چلتا ہے۔"
+            "value" : "اس کتاب کے آڈیو کو ایسے فارمیٹ میں تبدیل کرنا ضروری ہے جسے TextMouth چلاتا ہے۔ TextMouth اسے ابھی تبدیل کر رہا ہے۔ اس کے ختم ہونے پر دوبارہ کوشش کریں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Âm thanh của sách này cần được chuyển đổi từ Ogg sang AAC. TextMouth đang chuyển đổi, và sách sẽ phát khi việc đó kết thúc."
+            "value" : "Âm thanh của sách này cần được chuyển đổi sang định dạng mà TextMouth phát được. TextMouth đang chuyển đổi. Hãy thử lại khi xong."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此图书的音频需要从 Ogg 转换为 AAC。TextMouth 正在转换，转换结束后即可播放。"
+            "value" : "此图书的音频需要转换为 TextMouth 可播放的格式。TextMouth 正在转换。请在其完成后重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此書的音訊需要從 Ogg 轉換為 AAC。TextMouth 現在正在轉換，完成後即可播放。"
+            "value" : "此書的音訊需要轉換為 TextMouth 可播放的格式。TextMouth 正在轉換。請在完成後再試一次。"
           }
         }
       }
