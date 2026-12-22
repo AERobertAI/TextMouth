@@ -98,6 +98,26 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertTrue(recorder.announcements.isEmpty)
     }
 
+    /// The listener has read on here since the book opened, and another
+    /// device adds a bookmark: the merged state holds this reader's own last
+    /// place, so the bookmark comes, nothing moves, and nothing is said.
+    func testABookmarkFromAnotherDeviceMovesNothingAndSaysNothing() throws {
+        let (reader, library, book) = makeReader()
+        reader.currentChapterIndex = 1
+        reader.currentCharacterOffset = 200
+        reader.savePosition()
+        var merged = try XCTUnwrap(library.bookByID(book.id)).readingState
+        merged.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 5)]
+        let recorder = recordingAnnouncements {
+            library.updateBook(id: book.id) { $0.readingState = merged }
+            library.syncedReadingStates.send(SyncedReadingState(bookID: book.id, state: merged, device: "iPhone"))
+        }
+        XCTAssertEqual(reader.bookmarks.map(\.characterOffset), [5])
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.currentCharacterOffset, 200)
+        XCTAssertTrue(recorder.announcements.isEmpty)
+    }
+
     /// A place past the end of the text is kept within it, as a move of the cursor keeps it.
     func testAPlacePastTheEndIsClampedToTheText() {
         let (reader, library, book) = makeReader()

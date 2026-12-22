@@ -153,17 +153,17 @@ extension ReaderViewModel {
     func takeSyncedReadingState(_ synced: SyncedReadingState) {
         // A reader that plays, or is paused in the middle of its speech, is never moved.
         guard !isCurrentlyPlaying, !isCurrentlyPaused else { return }
-        let before = book.readingPosition
         var theirs = book
         theirs.readingState = synced.state
         let saved = theirs.relocatablePlaces
-        guard saved.position?.isSavedLater(than: before) == true, let here = placesInShownText(saved) else { return }
+        guard saved.position?.isSavedLater(than: book.readingPosition) == true, let here = placesInShownText(saved) else { return }
+        // Where the cursor was, not where the book opened (`book` has that
+        // place until a sync brings a later one): the state can hold this
+        // reader's own last save, as when another device added a bookmark,
+        // and a newer date at the same place moves nothing and says nothing.
+        let before = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
         takeNewerRecordedState(synced.state)
         takeMovedPlaces(MovedPlaces(bookID: book.id, original: saved, moved: here, snapshot: nil))
-        // The place itself, the chapter and the offset in it, not its date or
-        // anchor: a newer date at the same place moves nothing and says nothing.
-        let moved = book.readingPosition?.chapterIndex != before?.chapterIndex
-            || book.readingPosition?.characterOffset != before?.characterOffset
         // The place is within the text this reader shows, as a move of the
         // cursor keeps it.
         if let chapters = content?.chapters, !chapters.isEmpty {
@@ -175,7 +175,7 @@ extension ReaderViewModel {
         // so it never outranks later reading on the other device (as opening
         // a book notes its place, `noteOpenedPlace()`).
         noteOpenedPlace()
-        if moved {
+        if before != TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset) {
             VoiceOverAnnouncer.announce(SyncWording.announceMovedToPlace(from: synced.device))
         }
     }
