@@ -187,14 +187,15 @@ enum PageReaderVersions {
             // has no Roman numeral at the end of a first line, reads byte
             // for byte as before. At "1.3.0" a word divided at the end of
             // a braille line is one word again where the book has it
-            // elsewhere (DR07), EBAE's numbers keep their digits and marks
-            // (B147), and a contracted British book is read with EBAE's
-            // table (`BritishBraille`, B155), which changes one word in
-            // five of it: of 33,383 places in three novels read both ways,
-            // four in five came to their own word, and none was more than
-            // 20 words from it. 1.2.0 shipped in 0.6.3, so every braille
-            // book is read again once more; one with none of these reads
-            // byte for byte as before.
+            // elsewhere (DR07), a list's items are items and not paragraphs
+            // (DR08), EBAE's numbers keep their digits and marks (B147), and
+            // a contracted British book is read with EBAE's table
+            // (`BritishBraille`, B155), which changes one word in five of
+            // it: of 33,383 places in three novels read both ways, four in
+            // five came to their own word, and none was more than 20 words
+            // from it. 1.2.0 shipped in 0.6.3, so every braille book is read
+            // again once more; one with none of these reads byte for byte
+            // as before.
             return "1.3.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
