@@ -11,7 +11,7 @@ struct PhoneShortcutSettings: View {
 
     /// Preserve the Mac's order within and between groups.
     static let actions = ShortcutAction.allCases.filter {
-        PhoneShortcuts.reader.contains($0) || PhoneShortcuts.library.contains($0)
+        PhoneShortcuts.reader.contains($0) || PhoneShortcuts.library.contains($0) || PhoneShortcuts.headings.contains($0)
             || PhoneShortcuts.recording.contains($0) || PhoneShortcuts.editor.contains($0)
     }
 

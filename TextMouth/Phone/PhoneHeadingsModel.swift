@@ -74,10 +74,10 @@ struct PhoneHeadingsRow: Identifiable, Equatable {
 /// focus lands on arrival. Every word is the Mac's, through
 /// `HeadingNavigatorView`'s statics and `PhoneHeadingsVocabulary`.
 ///
-/// The current heading is taken once, when the sheet opens, and not followed
-/// while the book plays: a row's label that changed under VoiceOver's cursor
-/// could be spoken over the book (the spec's principle 3). A skip the
-/// listener asks for does change its row, since it was asked for.
+/// The current heading is taken when the sheet opens, and not followed while
+/// the book plays: a row's label that changed under VoiceOver's cursor could be
+/// spoken over the book (the spec's principle 3). Current Heading (FR119) takes
+/// it again, and a skip changes its row, since the listener asked for each.
 ///
 /// Main-actor isolated because the Mac's statics it calls are a view's.
 @MainActor
@@ -86,9 +86,10 @@ struct PhoneHeadingsModel {
     let headings: [Heading]
     /// The IDs of the headings whose sections are skipped.
     var skippedHeadingIDs: Set<String>
-    /// The heading the place was in when the sheet opened, under each level
-    /// filter, as `HeadingNavigatorView.currentHeadingIDs` lists them.
-    let currentHeadingIDs: [String?]
+    /// The heading the place was in when the sheet opened, or when Current
+    /// Heading was last chosen, under each level filter, as
+    /// `HeadingNavigatorView.currentHeadingIDs` lists them.
+    var currentHeadingIDs: [String?]
     /// The deepest level the list shows: every level at first, as on the
     /// Mac.
     var maximumLevel = HeadingNavigatorView.deepestFilterLevel
@@ -151,8 +152,8 @@ struct PhoneHeadingsModel {
         HeadingNavigatorView.filteredHeadings(headings, maximumLevel: maximumLevel)
     }
 
-    /// The heading the place was in when the sheet opened, under the level
-    /// filter shown; nil before the first heading shown.
+    /// The current heading under the level filter shown; nil before the first
+    /// heading shown.
     var currentHeadingID: String? {
         HeadingNavigatorView.currentHeadingID(forMaximumLevel: maximumLevel, in: currentHeadingIDs)
     }
@@ -174,9 +175,9 @@ struct PhoneHeadingsModel {
         }
     }
 
-    /// The row VoiceOver's focus lands on when the sheet opens: the current
-    /// heading, as on the Mac, or the first row when the place is before the
-    /// first heading shown; nil for an empty list.
+    /// The row VoiceOver's focus lands on when the sheet opens, and with
+    /// Current Heading: the current heading, as on the Mac, or the first row
+    /// when the place is before the first heading shown; nil for an empty list.
     func initialFocusID(in rows: [PhoneHeadingsRow]) -> String? {
         if let current = currentHeadingID, rows.contains(where: { $0.id == current }) {
             return current

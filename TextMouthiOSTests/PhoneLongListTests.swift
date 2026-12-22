@@ -52,12 +52,41 @@ final class PhoneLongListTests: XCTestCase {
         for (name, path, sheet) in sheets {
             let window = try phoneWindow(showing: sheet)
             defer { window.isHidden = true }
-            /// Whether the whole row of the place shows between the title and the bottom of the screen.
-            @MainActor func showsThePlace() -> Bool {
-                guard let list = collection(in: window), let row = list.cellForItem(at: path) else { return false }
-                return list.bounds.inset(by: list.adjustedContentInset).contains(row.frame)
-            }
-            XCTAssertTrue(eventually(within: Self.patience) { showsThePlace() }, "\(name) opened away from its place")
+            XCTAssertTrue(eventually(within: Self.patience) { shows(path, in: window) }, "\(name) opened away from its place")
         }
+    }
+
+    /// C, the key of Current Heading, brings the list to the heading being read, where the book has got to since the sheet opened
+    /// (FR119). The reader's own keys do nothing under the sheet (B229).
+    func testCurrentHeadingReturnsToTheHeadingBeingRead() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let former = scene.keyWindow
+        let window = MagicTapWindow(windowScene: scene)
+        let reader = makeLongBookReader(openAt: 500)
+        window.rootViewController = UIHostingController(rootView: PhoneHeadingsSheet(reader: reader, farewell: PhoneSheetFarewell()) {})
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            former?.makeKey()
+            reader.close()
+        }
+        let opened = eventually(within: Self.patience) {
+            window.shortcutHosts.anyObject?.acceptsKeys == true && shows(IndexPath(item: 500, section: 1), in: window)
+        }
+        XCTAssertTrue(opened, "The sheet takes no keys, or opened away from its place")
+        reader.navigateToHeading(reader.headings[1_720])
+        XCTAssertTrue(eventually(within: Self.patience) { reader.currentChapterIndex == 17 })
+        let sheet = try XCTUnwrap(window.shortcutHosts.anyObject)
+        for (time, key) in ["space", "k", "l"].enumerated() {
+            XCTAssertFalse(sheet.press(KeyBinding(key: key), at: Double(time + 1)), "The sheet took \(key)")
+        }
+        XCTAssertTrue(sheet.press(KeyBinding(key: "c"), at: 10))
+        XCTAssertTrue(eventually(within: Self.patience) { shows(IndexPath(item: 1_720, section: 1), in: window) }, "The list didn't come along")
+    }
+
+    /// Whether the list in `window` shows the whole row at `path` between the title and the bottom of the screen.
+    private func shows(_ path: IndexPath, in window: UIWindow) -> Bool {
+        guard let list = collection(in: window), let row = list.cellForItem(at: path) else { return false }
+        return list.bounds.inset(by: list.adjustedContentInset).contains(row.frame)
     }
 }

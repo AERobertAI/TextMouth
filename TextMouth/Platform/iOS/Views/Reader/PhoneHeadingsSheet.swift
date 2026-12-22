@@ -2,8 +2,8 @@ import SwiftUI
 import TextMouthParsers
 
 /// The phone's Headings sheet (the iPhone interface spec, "The Headings
-/// sheet"): the title, Back to Book, Show levels, Display, then a row for
-/// each heading, with focus landing on the current one.
+/// sheet"): the title, Back to Book, Current Heading, Show levels, Display,
+/// then a row for each heading, with focus landing on the current one.
 ///
 /// Thin over `PhoneHeadingsModel`, which decides every word and choice. The
 /// reader isn't observed: the rows are built when the sheet opens and again
@@ -82,14 +82,25 @@ struct PhoneHeadingsSheet: View {
                 // is to land on it.
                 .onAppear { reveal(openingFocus, with: proxy) }
                 .voiceOverLands(on: openingFocus, $focus, row: openingRow) { reveal(openingFocus, with: proxy) }
+                .toolbar {
+                    PhoneSheetButton(title: PhoneHeadingsVocabulary.backToBook, hint: PhoneHeadingsVocabulary.backToBookHint) {
+                        dismiss()
+                    }
+                    // In the bar, where it is at hand however far down the list the listener has gone.
+                    if !rows.isEmpty {
+                        ToolbarItem(placement: PhoneSheetButtonPlacement.placement) {
+                            Button { goToCurrentHeading(with: proxy) } label: {
+                                Label(HeadingNavigatorView.currentHeadingTitle, systemImage: "scope")
+                            }
+                            .accessibilityHint(HeadingNavigatorView.currentHeadingHint, naming: .goToCurrentHeading)
+                        }
+                    }
+                }
+                // Around the bar's buttons, whose hints name the sheet's keys.
+                .phoneShortcuts(shortcuts(with: proxy))
             }
             .navigationTitle(PhoneHeadingsVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                PhoneSheetButton(title: PhoneHeadingsVocabulary.backToBook, hint: PhoneHeadingsVocabulary.backToBookHint) {
-                    dismiss()
-                }
-            }
             .sheet(item: $choosing, onDismiss: returnFocusFromChoices) { choosing in
                 choices(for: choosing)
             }
@@ -100,6 +111,25 @@ struct PhoneHeadingsSheet: View {
     /// Scrolls the list to `row`, if there is one, so that the list makes it.
     private func reveal(_ row: Focus?, with proxy: ScrollViewProxy) {
         if let row { proxy.scrollTo(row, anchor: .center) }
+    }
+
+    // MARK: Current Heading
+
+    /// Brings the list and VoiceOver to the heading being read (FR119). The book
+    /// may have played on since the sheet opened, so the rows are made anew.
+    private func goToCurrentHeading(with proxy: ScrollViewProxy) {
+        model.currentHeadingIDs = PhoneHeadingsModel(reader: reader).currentHeadingIDs
+        rows = model.rows(for: reader)
+        guard let row = model.initialFocusID(in: rows) else { return }
+        reveal(.heading(row), with: proxy)
+        PhoneListFocus.focus(.heading(row), state: $focus)
+    }
+
+    /// The sheet's one key; none reaches the reader under it.
+    private func shortcuts(with proxy: ScrollViewProxy) -> PhoneShortcuts {
+        PhoneShortcuts(kind: .headings, actions: PhoneShortcuts.headings, available: { !rows.isEmpty && choosing == nil }) { _ in
+            { goToCurrentHeading(with: proxy) }
+        }
     }
 
     // MARK: The filters
