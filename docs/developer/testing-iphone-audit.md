@@ -171,8 +171,8 @@ Part of [TextMouth's documentation](../../README.md).
     Then Play, three skips forward while playing, and Pause leave Book content past where it began.
     A second Play and Pause leave it at that place or later in the same passage (found inside the first, with white space made alike), never at the book's opening, so a Play that started the book over fails.
   - `testSkippingForwardWhilePlayingMovesTheBookAndKeepsItPlaying`: the sentences are learned first, silently: paused, each of six Skip forward presses puts the sentence at its new place in Play's value, and six presses back return Book content to the opening.
-    Then, playing, six presses forward leave Pause on screen, and after Pause Book content begins at the sixth sentence or later (the first 80 characters tell sentences apart), never at the opening or the first five.
-    The new place is not searched for in the opening passage: that is a short title page, and the place is in a later chapter.
+    Then, playing, six presses forward leave Pause on screen, and after Pause Book content begins at the sixth sentence or later, never at the opening or the first five.
+    A sentence of under 80 characters is compared whole, and a longer one by its first 80.
   - `testSkippingBackwardAtTheStartSaysSoAndLeavesTheBookPlaying`: paused at the opening, Skip backward puts words in Play's value ("previous", "start" or "beginning" in them; the spec's are "No previous sentence.") and leaves Book content alone.
     With the book playing, the same press leaves Pause on screen.
   - `testASleepTimerCountsDownWhileTheBookPlaysAndStopsWhenItPauses`: the 10-minute preset starts the book (Pause), the Sleep Timer reads "M:SS remaining" between 9:00 and 10:00, a later reading is smaller while it plays, and two readings four seconds apart are equal once it is paused.

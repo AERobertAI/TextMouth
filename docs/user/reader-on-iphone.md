@@ -60,6 +60,7 @@ An iPhone app shows one reader's screen and has no windows to choose between, so
 <!-- id: iphone-reader-book-content; keys: text area, highlight, follow, scroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift -->
 
 Book content is one element holding the passage at the reading place, so one swipe passes the whole text.
+The passage begins with the sentence just spoken, and with a heading only while the place is in it.
 VoiceOver's rotor moves through it by line, word, and character, and its Sentences rotor by the rules of [Skip by sentence](reader-windows.md#skip-by-sentence-by-paragraph-and-by-seconds).
 It is the main area of the screen, about twelve lines by default (see Settings for the reader, below) and never more than 55% of the height, so Play is on the first screen at any text size.
 For an audiobook it holds the transcript, once there is one, from the sentence being heard.
