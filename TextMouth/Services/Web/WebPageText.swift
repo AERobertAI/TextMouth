@@ -11,7 +11,8 @@ enum WebPageText {
     struct Reading: Equatable, Sendable {
         /// The page's own title, when it names one.
         var title: String?
-        /// How many words its text holds.
+        /// How many words its text holds, counted as a book's are, which a
+        /// reload compares it with (`isFarLess(_:than:)`).
         var wordCount: Int
         /// The SHA-256 digest of its text, in hexadecimal.
         var digest: String
@@ -29,7 +30,7 @@ enum WebPageText {
         let text = try HTMLToMarkdownConverter.convert(
             HTMLReaderMode.reading(of: html, as: request), stripDuplicateNavigation: true, includesPages: false
         )
-        return Reading(title: title(of: html), wordCount: FeedEpisodeImporter.wordCount(text), digest: WebFetcher.digest(ofText: text))
+        return Reading(title: title(of: html), wordCount: Chapter.wordCount(of: text), digest: WebFetcher.digest(ofText: text))
     }
 
     /// The page's own title, its white space run together, or nil when it

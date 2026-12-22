@@ -484,6 +484,10 @@ extension LibraryViewModel {
     /// A book whose files are in the cloud is left as it is (FR02), and the
     /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
     /// `commitStatistics(of:access:skips:)`).
+    ///
+    /// The pass also counts the words of a Chinese, Japanese, or Thai book
+    /// again when they were counted before B95 (`mayHoldOldWordCount(_:)`),
+    /// so the library's reading times are right before the book is opened.
     /// - Parameters:
     ///   - access: How the pass reaches the books' files: `live` in the app;
     ///     tests pass one that pretends files are in the cloud.
@@ -493,7 +497,9 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        let booksNeedingStats = library.books.filter(Self.needsContentAnalysis)
+        let booksNeedingStats = library.books.filter {
+            Self.needsContentAnalysis($0) || Self.mayHoldOldWordCount($0)
+        }
         guard !booksNeedingStats.isEmpty else {
             completion?()
             return
@@ -562,6 +568,7 @@ extension LibraryViewModel {
             try access.requireOnThisMac(book, reading: .all)
             guard access.presence(of: book.bookFileURL) == .present else { return nil }
             return try access.read(book.bookFileURL) {
+                guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
                 let analysis = try BookContentAnalysisService.load(
                     book: book,
                     hasher: access.hasher,
@@ -665,6 +672,34 @@ extension LibraryViewModel {
             || (book.format.isAudio && book.audioDuration == nil)
             || needsTextCacheFingerprint(book))
             && !book.isPasswordProtected && !book.isRefusedAsItIs
+    }
+
+    /// Whether `book`'s row holds so few words for its length that they may
+    /// have been counted before B95, when a paragraph of Chinese, Japanese,
+    /// or Thai was one word. Any other book has its words counted again as
+    /// it is opened, not at launch (`BookContentIndex.recountWords(in:)`).
+    /// Asked of every book on the main actor, so it looks at no file: the
+    /// pass's worker does (`recordHoldsOtherWordCount(than:)`).
+    nonisolated static func mayHoldOldWordCount(_ book: Book) -> Bool {
+        guard !book.format.isAudio, let words = book.totalWordCount, let characters = book.totalCharacterCount else { return false }
+        return characters / mostCharactersPerSpacedWord > words
+    }
+
+    /// The most UTF-16 units to a word, its space included, that a text with
+    /// spaces is expected to hold. The Universal Declaration of Human Rights
+    /// holds 6 in English and 9 in Finnish, but 13 in Burmese and 28 in Thai
+    /// as they were counted before B95. A book in Tamil (11) is only looked
+    /// at in vain (`recordHoldsOtherWordCount(than:)`).
+    nonisolated private static let mostCharactersPerSpacedWord = 10
+
+    /// Whether the index in `book`'s package holds words an older rule
+    /// counted, or a count the book's row has not taken. The statistics pass
+    /// loads a book of few words only then, so not at every launch, and never
+    /// one with a password (FR41) or one whose refusal still stands (B79).
+    nonisolated private static func recordHoldsOtherWordCount(than book: Book) throws -> Bool {
+        guard !book.isPasswordProtected, !book.isRefusedAsItIs else { return false }
+        guard let index = try BookInfo.load(from: book.tmbDirectory).contentIndex else { return true }
+        return index.holdsOldWordCounts || index.totalWordCount != book.totalWordCount
     }
 
     /// Whether `book` has a current text cache that was written before

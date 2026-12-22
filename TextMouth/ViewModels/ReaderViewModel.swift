@@ -802,6 +802,11 @@ final class ReaderViewModel: ObservableObject {
     /// Debounce skip calls — ignore rapid-fire duplicates.
     /// Accessed from Navigation extension.
     var lastSkipTime: Date = .distantPast
+    /// Where the last move back by sentence or paragraph landed, and when:
+    /// another soon after goes on back from there (`moveBack(by:saying:)`).
+    /// Nil once any other move is made.
+    /// Accessed from the Navigation extension.
+    var lastMoveBack: (place: TextPlace, time: Date)?
     /// The next speakable chapter, rendered ahead so it can start the moment
     /// the current chapter ends; nil when nothing is looked ahead to.
     /// Accessed from Navigation and Playback extensions.
@@ -861,6 +866,10 @@ final class ReaderViewModel: ObservableObject {
     /// to defend against media-key + keyboard double-fire that the
     /// older window left vulnerable to a brief macOS scheduling hiccup.
     nonisolated static let skipDebounceWindow: TimeInterval = 0.4
+    /// How soon after a move back by sentence or paragraph the next one goes
+    /// on from where it landed (`moveBack(by:saying:)`). A guess, not a
+    /// measurement: time enough to hear a few words and press again.
+    nonisolated static let repeatedMoveBackWindow: TimeInterval = 2
 
     /// Open a reader for `book` and start loading its content.
     ///

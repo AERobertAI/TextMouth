@@ -70,6 +70,10 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 15, maximumLength: 100), 9..<30)
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 9, maximumLength: 100), 9..<30)
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 100), 0..<30)
+        // Japanese puts no space between sentences. There it always began at
+        // the chapter's start, and the place in a long chapter was never
+        // shown (B96).
+        XCTAssertEqual(PhonePassagePolicy.passage(in: "一つ目。二つ目。三つ目。", at: 5, maximumLength: 100), 4..<12)
     }
 
     /// A place out of the text's bounds is held to them.
@@ -105,6 +109,16 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertNil(target(chapters, chapter: 2, shown: 0..<11, forward: true))
     }
 
+    /// A page ends before a blank line, and the next begins with the words
+    /// after it, so Read All speaks no sentence twice. Where only white space
+    /// is left, the chapter is over.
+    func testTheNextPageBeginsWithNewWords() {
+        let text = "He left. “No.”\n\nShe stayed. \n"
+        XCTAssertEqual(target([text], chapter: 0, shown: 0..<14, forward: true)?.offset, 16)
+        XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 16, maximumLength: 100), 16..<29)
+        XCTAssertNil(target([text], chapter: 0, shown: 16..<27, forward: true))
+    }
+
     /// Paging back goes a passage's length before the start, then to the
     /// last passage of the chapter with words before; nothing before the
     /// first.
@@ -116,6 +130,23 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(back?.chapter, 0)
         XCTAssertEqual(back?.offset, 6)
         XCTAssertNil(target(chapters, chapter: 0, shown: 0..<10, forward: false))
+    }
+
+    /// A chapter longer than a page with no sentence mark in it, as a Thai one
+    /// is, still turns its pages: where the sentence begins too far back for
+    /// the passage to reach the place, the passage begins at the place.
+    func testPagingGoesOnInALongTextWithoutSentences() {
+        let text = String(repeating: "word ", count: 50)
+        var shown = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 102)
+        var starts = [shown.lowerBound]
+        // Bounded, so a page that comes back can't loop forever.
+        for _ in 0..<5 {
+            guard let next = PhonePassagePolicy.pageTarget(chapters: [text], chapter: 0, shown: shown, forward: true, maximumLength: 102) else { break }
+            shown = PhonePassagePolicy.passage(in: text, at: next.offset, maximumLength: 102)
+            starts.append(shown.lowerBound)
+        }
+        XCTAssertEqual(starts, [0, 100, 200])
+        XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 95, maximumLength: 102).lowerBound, 0)
     }
 
     // MARK: - Listen from Here
@@ -155,6 +186,23 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertNil(PhonePassagePolicy.sentence(in: passage, from: 0, forward: false))
         // From inside a sentence, back goes to its own start.
         XCTAssertEqual(PhonePassagePolicy.sentence(in: passage, from: 12, forward: false), 9..<21)
+    }
+
+    /// The rotor goes back from each sentence to the one before it, also from
+    /// the first of a paragraph, where it stopped, to the last of the
+    /// paragraph before (B154).
+    func testTheRotorGoesBackOverAParagraphBreak() {
+        let passage = "One. Two.\n\nThree. Four."
+        let back = [20, 18, 11, 5, 0].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: false) }
+        XCTAssertEqual(back, [18..<23, 11..<18, 5..<11, 0..<5, nil])
+    }
+
+    /// The rotor steps both ways through sentences with no space between
+    /// them, each with the quotation marks that close it (B96).
+    func testTheRotorStepsThroughJapanese() {
+        let passage = "一つ。「二つ。」三つ。"
+        XCTAssertEqual([0, 3, 8].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: true) }, [3..<8, 8..<11, nil])
+        XCTAssertEqual([9, 8, 3, 0].map { PhonePassagePolicy.sentence(in: passage, from: $0, forward: false) }, [8..<11, 3..<8, 0..<3, nil])
     }
 
     // MARK: - The Place to Show

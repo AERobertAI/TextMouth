@@ -1852,6 +1852,7 @@ targets:
       - TextMouthProductionTests/RemovalWordingTests.swift
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/RunningClockTests.swift
+      - TextMouthModuleTests/SentenceMarkTests.swift
       - TextMouthProductionTests/SharedPackageMigrationTests.swift
       - TextMouthModuleTests/SheetBookWriterTests.swift
       - TextMouthModuleTests/SheetCellFormatterTests.swift
@@ -1929,6 +1930,7 @@ targets:
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordStartTests.swift
+      - TextMouthProductionTests/WordTallyTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift

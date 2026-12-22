@@ -1105,6 +1105,22 @@ final class TimedTextReaderTests: XCTestCase {
         XCTAssertGreaterThan(cut.count, limit - 10)
     }
 
+    /// Japanese puts no space after a sentence. A cue too long to keep is cut
+    /// after the last whole one all the same, with the quotation mark that
+    /// closes it, wherever in a sentence the limit falls (B96).
+    func testALongJapaneseCueIsCutWhereASentenceEnds() throws {
+        let limit = TimedTextLimits.maximumCueCharacters
+        let sentence = "「駅はどこですか？。」"
+        for shift in 0..<sentence.count {
+            let long = String(repeating: "え", count: shift) + String(repeating: sentence, count: limit / sentence.count + 2)
+            let cut = try webVTTCue(long)
+            XCTAssertTrue(cut.isCutShort)
+            XCTAssertTrue(cut.text.hasSuffix("。」"), "cut mid-sentence: ...\(cut.text.suffix(12))")
+            XCTAssertTrue(long.hasPrefix(cut.text))
+            XCTAssertGreaterThan(cut.text.count, limit - sentence.count, "the cut went back more than one sentence")
+        }
+    }
+
     /// A speaker's name is kept to its limit, as the cue's voice and as a
     /// name put in the text where another voice takes over, so a name of
     /// megabytes is not copied into every sentence where the speaker
