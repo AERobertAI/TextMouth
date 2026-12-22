@@ -251,6 +251,13 @@ package enum PictureMarkdown {
 
     // MARK: Writing
 
+    /// The picture at `source` as a book's converter writes it,
+    /// `![alternative text](<source>)`. The alternative text, one line of
+    /// plain text, is escaped; empty, it reads as nothing.
+    package static func image(_ alternativeText: String, source: String) -> String {
+        "![" + MarkdownLiteral.escaped(alternativeText) + "](" + MarkdownLiteral.destination(source) + ")"
+    }
+
     /// `markdown` with a description written at each picture that has no
     /// alternative text and for which `description` gives one: its line as
     /// the image's alternative text, then its marker. `description` is

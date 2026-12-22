@@ -357,7 +357,7 @@ package enum HTMLToMarkdownConverter {
                 inner.insideLink = true
                 let start = result.utf8.count
                 convertNode(element, into: &result, context: inner)
-                wrap(from: start, in: &result, opener: "[", closer: "](" + destination(href) + ")")
+                wrap(from: start, in: &result, opener: "[", closer: "](" + MarkdownLiteral.destination(href) + ")")
             }
 
         // Images — emit alt text for accessibility, read like any other text.
@@ -367,7 +367,7 @@ package enum HTMLToMarkdownConverter {
             let alt = HTMLReadingText.collapsingWhitespace((try? element.attr("alt")) ?? "")
             let src = (try? element.attr("src")) ?? ""
             appendSpaced(alt, to: &result, context: context) { core, _ in
-                "![" + MarkdownLiteral.escaped(core) + "](" + destination(src) + ")"
+                PictureMarkdown.image(core, source: src)
             }
 
         // Lists
@@ -932,23 +932,6 @@ package enum HTMLToMarkdownConverter {
         let scalars = code.unicodeScalars
         let padding = scalars.first == "`" || scalars.last == "`" || scalars.last == "\\" ? " " : ""
         return fence + padding + code + padding + fence
-    }
-
-    /// A link or image destination in angle brackets, which may hold spaces
-    /// and parentheses. Its whitespace is collapsed, because a destination
-    /// cannot span lines, and each `<`, `>`, and backslash is escaped, so
-    /// nothing in the URL can end it early. Nothing reads a destination
-    /// aloud; it is kept only so the link or image stays one.
-    private static func destination(_ url: String) -> String {
-        var escaped = String.UnicodeScalarView()
-        let collapsed = HTMLReadingText.collapsingWhitespace(url).trimmingCharacters(in: .whitespaces)
-        for scalar in collapsed.unicodeScalars {
-            if scalar == "<" || scalar == ">" || scalar == "\\" {
-                escaped.append("\\")
-            }
-            escaped.append(scalar)
-        }
-        return "<" + String(escaped) + ">"
     }
 
     // MARK: - Inline Wrappers

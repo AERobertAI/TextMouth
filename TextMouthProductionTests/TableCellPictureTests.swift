@@ -63,6 +63,28 @@ final class TableCellPictureTests: XCTestCase {
         }
     }
 
+    /// A DAISY 3 book's tables keep their pictures the same way.
+    func testADTBooksPictureIsAParagraphAfterItsRowToo() throws {
+        for (rows, paragraphs) in Self.tables {
+            // A DTBook has its own name for a list.
+            let body = rows.replacingOccurrences(of: "<ul>", with: "<list type=\"ul\">").replacingOccurrences(of: "</ul>", with: "</list>")
+            let markdown = try commaDTBookMarkdown("<table>\(body)</table>")
+
+            try assertReading(of: markdown, is: paragraphs, context: rows)
+        }
+    }
+
+    /// Below a cell's words, a DTBook's picture leaves its row whole in a
+    /// link too, and its address may hold a space.
+    func testADTBooksLinkedPictureBelowACellsWordsLeavesItsRowWhole() throws {
+        let markdown = try commaDTBookMarkdown(
+            "<table><tr><td><p>Ferry</p><p><a href=\"large plan.xml\"><img src=\"eye splice.png\"/></a></p></td><td>Daily</td></tr></table>"
+        )
+
+        XCTAssertEqual(markdown, "Ferry, Daily\n\n[![](<eye splice.png>)](<large plan.xml>)")
+        try assertReading(of: markdown, is: [.words("Ferry, Daily"), .picture("eye splice.png")], context: markdown)
+    }
+
     /// A picture that a link holds alone keeps its link, as one outside a
     /// table does.
     func testAPictureInALinkKeepsItsLink() throws {
@@ -199,6 +221,15 @@ final class TableCellPictureTests: XCTestCase {
     private func commaMarkdown(_ html: String) throws -> String {
         try TableExtraction.$current.withValue(TableExtraction()) {
             try HTMLToMarkdownConverter.convert(html)
+        }
+    }
+
+    /// The Markdown of a DAISY 3 book whose one section holds `body`, its
+    /// tables read with commas.
+    private func commaDTBookMarkdown(_ body: String) throws -> String {
+        let dtbook = "<dtbook xmlns=\"http://www.daisy.org/z3986/2005/dtbook/\"><book><bodymatter><level1>\(body)</level1></bodymatter></book></dtbook>"
+        return try TableExtraction.$current.withValue(TableExtraction()) {
+            try DTBookToMarkdownConverter(data: Data(dtbook.utf8), file: "book.xml").convert().markdown
         }
     }
 

@@ -243,7 +243,11 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         case "img":
             let alt = attributes["alt"] ?? ""
             let src = attributes["src"] ?? ""
-            markdown += "![" + alt + "](" + src + ")"
+            // In a cell of a table read with commas, the form by which its
+            // row knows a picture (`TableRowMarkdown`).
+            markdown += openCells.isEmpty
+                ? "![" + alt + "](" + src + ")"
+                : PictureMarkdown.image(HTMLReadingText.collapsingWhitespace(alt), source: src)
             // A picture's description is words of its cell; a picture with
             // none reads as nothing.
             if !openCells.isEmpty, alt.unicodeScalars.contains(where: { !$0.properties.isWhitespace }) {
@@ -430,9 +434,11 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             lastOutputWasBlock = true
 
         case "a":
-            // Close link with href if available
+            // Close link with href if available, in a cell read with commas
+            // in the form of its pictures, which a link may hold.
             if !currentLinkHref.isEmpty {
-                markdown += "](\(currentLinkHref))"
+                let address = openCells.isEmpty ? currentLinkHref : MarkdownLiteral.destination(currentLinkHref)
+                markdown += "](\(address))"
             } else {
                 markdown += "]"
             }
@@ -445,8 +451,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             ensureBlankLine()
 
         case "tr":
-            // A row read with commas writes the markers of its last cells
-            // that held nothing else at its end (`TableRowMarkdown`).
+            // A row read with commas writes at its end what its cells held
+            // that reads as no words (`TableRowMarkdown`).
             if var row = openRows.popLast() {
                 row.finish(&markdown)
             }
