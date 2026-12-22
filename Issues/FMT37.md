@@ -4,10 +4,10 @@ title: LRC and TTML timed text
 kind: format
 status: in-progress
 priority: P2
-platform: mac
+platform: both
 assignee: timedtext
 created: 2026-10-17
-updated: 2026-12-21
+updated: 2026-12-22
 found-by: the research of 2026-10-17
 branch: formats/lrc-ttml
 merged:
