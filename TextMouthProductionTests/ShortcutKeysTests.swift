@@ -104,15 +104,19 @@ final class ShortcutKeysTests: XCTestCase {
         XCTAssertEqual(manager.keys(in: .reader).words(for: .moveBookUp), "Shift + Command + Up Arrow")
     }
 
-    /// A menu shown with one kind of window in front has its keys only then:
-    /// the items of a hidden menu still answer their key equivalents.
+    /// A menu shown with one kind of window in front has its keys only then,
+    /// and in a sheet over that window those that act in the sheet (B229): the
+    /// items of a hidden menu still answer their key equivalents.
     func testAHiddenMenuHasNoKeys() {
         let manager = makeManager("hidden-menus")
-        for kind in [ShortcutWindowKind.library, .reader] {
-            XCTAssertEqual(manager.menuKeys(in: kind, front: kind), manager.keys(in: kind))
-            XCTAssertNotEqual(manager.keys(in: kind), ShortcutKeys())
-            for front in ShortcutWindowKind.allCases where front != kind {
-                XCTAssertEqual(manager.menuKeys(in: kind, front: front), ShortcutKeys(), "\(kind)'s menus with \(front) in front")
+        let menus: [(kind: ShortcutWindowKind, fronts: Set<ShortcutWindowKind>)] = [
+            (.library, [.library]), (.reader, [.reader, .readerSheet, .headings]),
+        ]
+        for (kind, fronts) in menus {
+            for front in ShortcutWindowKind.allCases {
+                let expected = fronts.contains(front) ? manager.keys(in: front) : ShortcutKeys()
+                XCTAssertEqual(manager.menuKeys(in: kind, front: front), expected, "\(kind)'s menus with \(front) in front")
+                XCTAssertEqual(expected == ShortcutKeys(), !fronts.contains(front), "\(front) has no keys at all")
             }
             XCTAssertEqual(manager.menuKeys(in: kind, front: nil), ShortcutKeys())
         }
@@ -120,19 +124,20 @@ final class ShortcutKeysTests: XCTestCase {
 
     /// Every key a Library's or a reader's menus show as a key equivalent is
     /// the shortcut manager's before a menu could act on it, wherever the
-    /// keyboard is: on nothing, in a text field, or in a list, and in a sheet
-    /// as in the window itself. So no press acts twice, and none acts through
-    /// a menu where the manager leaves it to a field or a sheet. Restart
-    /// Sleep Timer is left out: its press writes the sleep timer's log.
+    /// keyboard is: on nothing, in a text field, or in a list, and in a sheet,
+    /// where a reader's menus show fewer (B229), as in the window itself. So
+    /// no press acts twice, and none acts through a menu where the manager
+    /// leaves it to a field or a sheet. Restart Sleep Timer is left out: its
+    /// press writes the sleep timer's log.
     func testTheManagerTakesEveryKeyAMenuCouldActOn() throws {
         let manager = makeManager("taken-first")
         for kind in [ShortcutWindowKind.library, .reader] {
-            let keys = manager.keys(in: kind)
-            let shown = ShortcutAction.allCases.filter { $0 != .restartSleepTimer && keys.keyEquivalent(for: $0) != nil }
-            XCTAssertGreaterThan(shown.count, 10, "\(kind): too few keys to have checked anything")
             let window = makeShortcutWindow(kind)
             let responders: [NSResponder?] = [nil, NSTextView(), NSTableView()]
             for keyWindow in [window, makeShortcutSheet(on: window)] {
+                let keys = manager.menuKeys(in: kind, front: KeyboardShortcutManager.windowKind(ofKeyWindow: keyWindow))
+                let shown = ShortcutAction.allCases.filter { $0 != .restartSleepTimer && keys.keyEquivalent(for: $0) != nil }
+                XCTAssertGreaterThan(shown.count, 5, "\(kind): too few keys to have checked anything")
                 for action in shown {
                     let press = try ShortcutKeyPresses.keyPress(of: try XCTUnwrap(manager.bindingsFor(action).first))
                     for responder in responders {

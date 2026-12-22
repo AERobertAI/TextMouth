@@ -693,7 +693,7 @@ final class ShortcutLocalizationTests: XCTestCase {
     func testAScopeIsWrittenToConfigInEnglishAndReadBack() {
         let names: [ShortcutScope: String] = [
             .app: "Every window", .library: "Library windows", .reader: "Reader windows",
-            .audioEditor: "The audio editor", .recording: "The recording window",
+            .audioEditor: "The audio editor", .recording: "The recording window", .headings: "The headings list",
         ]
         for scope in ShortcutScope.allCases {
             XCTAssertEqual(scope.configName, names[scope], "\(scope)")

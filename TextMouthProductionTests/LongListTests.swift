@@ -27,7 +27,7 @@ final class LongListTests: XCTestCase {
 
     /// The lists of a book with few headings and bookmarks stay SwiftUI's own.
     func testAShortListIsNoLongList() {
-        let reader = makeReader(parts: 2, bookmarks: 83)
+        let reader = makeLongBookReader(parts: 2, bookmarks: 83)
         defer { reader.close() }
         for sheet in [AnyView(HeadingNavigatorView(viewModel: reader)), AnyView(BookmarkPanelView(viewModel: reader))] {
             withSheet(sheet) { hostingView in
@@ -75,7 +75,7 @@ final class LongListTests: XCTestCase {
     /// so that it is there at once and can say the heading whole.
     func testVoiceOverFindsTheHeadingsAroundTheCurrentOne() throws {
         let place = 1_550
-        let reader = makeReader(openAt: place)
+        let reader = makeLongBookReader(openAt: place)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             let asked = Date()
@@ -108,7 +108,7 @@ final class LongListTests: XCTestCase {
     /// is in view once it is there. The keyboard, which the list has, goes along.
     func testVoiceOverGoesFromHeadingToHeading() throws {
         let place = 1_550, steps = LongListRule.reach * 2
-        let reader = makeReader(openAt: place)
+        let reader = makeLongBookReader(openAt: place)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             settle(hostingView, seconds: 0.2)
@@ -126,7 +126,7 @@ final class LongListTests: XCTestCase {
 
     /// Jumps to the list's last heading and to its first arrive there, and VoiceOver goes on from both.
     func testVoiceOverGoesToBothEnds() throws {
-        let reader = makeReader(openAt: 1_550)
+        let reader = makeLongBookReader(openAt: 1_550)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             settle(hostingView, seconds: 0.2)
@@ -143,7 +143,7 @@ final class LongListTests: XCTestCase {
     /// The rows in view are there for a client that asks about them, such as Voice Control, wherever the pointer scrolled to,
     /// and VoiceOver keeps those around its place.
     func testScrollingBringsTheRowsInView() throws {
-        let reader = makeReader(openAt: 1_550)
+        let reader = makeLongBookReader(openAt: 1_550)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             settle(hostingView, seconds: 0.2)
@@ -161,7 +161,7 @@ final class LongListTests: XCTestCase {
         let hears = VoiceOverLanding.hearsLandings
         VoiceOverLanding.hearsLandings = false
         defer { VoiceOverLanding.hearsLandings = hears }
-        let reader = makeReader(openAt: 1_550)
+        let reader = makeLongBookReader(openAt: 1_550)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { _, view in
             XCTAssertEqual(view.givenRows, IndexSet(0..<3_000))
@@ -170,7 +170,7 @@ final class LongListTests: XCTestCase {
 
     /// Pressing a heading far down goes to it.
     func testPressingAHeadingGoesToIt() throws {
-        let reader = makeReader()
+        let reader = makeLongBookReader()
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
             XCTAssertTrue(try row(2_440, in: hostingView).perform(kAXPressAction))
@@ -183,7 +183,7 @@ final class LongListTests: XCTestCase {
 
     /// Skipping a section renames its row and its command, and VoiceOver's element stays the same.
     func testSkippingASectionKeepsItsRow() throws {
-        let reader = makeReader()
+        let reader = makeLongBookReader()
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, _ in
             let row = try row(7, in: hostingView)
@@ -197,7 +197,7 @@ final class LongListTests: XCTestCase {
 
     /// The level filter shows fewer rows in the same list, and VoiceOver, which is on the filter, isn't called to a row again.
     func testTheLevelFilterKeepsTheList() throws {
-        let reader = makeReader(openAt: 1_500)
+        let reader = makeLongBookReader(openAt: 1_500)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             for (level, count) in [(1, 30), (HeadingNavigatorView.deepestFilterLevel, 3_000)] {
@@ -214,10 +214,80 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// Current Heading brings the list, VoiceOver and the keyboard back to the heading being read, where the book has got to since
+    /// the sheet opened, each time it is chosen (FR119). Under a level filter that is the last heading shown before the place.
+    func testCurrentHeadingReturnsToTheHeadingBeingRead() throws {
+        let asked = askedElements()
+        defer { asked.end() }
+        let reader = makeLongBookReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            VoiceOverLanding.shared.voiceOverLanded(on: view.elements[1_550])
+            reader.navigateToHeading(reader.headings[1_720])
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 17 })
+            settle(hostingView, seconds: 0.3)
+            XCTAssertEqual(asked.elements, [], "The book moved VoiceOver")
+
+            /// Chooses Current Heading, VoiceOver having gone off to the list's row `far`, and checks that all come to row `index`.
+            @MainActor func choose(from far: Int, expecting index: Int, _ line: UInt = #line) throws {
+                VoiceOverLanding.shared.voiceOverLanded(on: view.elements[far])
+                let button = try currentHeadingButton(in: hostingView)
+                asked.elements = []
+                button.perform(kAXPressAction)
+                XCTAssertTrue(waitUntil(timeout: 10) { !asked.elements.isEmpty }, "VoiceOver was never asked", line: line)
+                XCTAssertEqual(asked.elements.map { ($0 as? LongListElement)?.index }, [index], line: line)
+                // Before VoiceOver comes, for whoever reads by sight.
+                XCTAssertTrue(waitUntil(timeout: 10) { isInView(index, of: view) }, "Row \(index) is out of view", line: line)
+                VoiceOverLanding.shared.voiceOverLanded(on: view.elements[index])
+                XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view && view.keyboardIndex == index }, line: line)
+            }
+            try choose(from: 2_999, expecting: 1_720)
+            try choose(from: 0, expecting: 1_720)
+            try expectTheNameAgain(from: currentHeadingButton(in: hostingView), asked)
+            let title = HeadingNavigatorView.filterChoiceTitle(maximumLevel: 1)
+            try XCTUnwrap(clientRadioButtons(in: hostingView).first { $0.label == title }, title).performClick(nil)
+            XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == 30 })
+            try choose(from: 29, expecting: 17)
+        }
+    }
+
+    /// The same in a short list, whose rows are SwiftUI's own.
+    func testCurrentHeadingReturnsInAShortListToo() throws {
+        let asked = askedElements()
+        defer { asked.end() }
+        let reader = makeLongBookReader(parts: 2, openAt: 3)
+        defer { reader.close() }
+        try withSheet(HeadingNavigatorView(viewModel: reader)) { hostingView in
+            let window = try XCTUnwrap(hostingView.window)
+            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hostingView).isEmpty && VoiceOverLanding.markedElement(in: window) != nil })
+            let openingRow = try XCTUnwrap(VoiceOverLanding.markedElement(in: window) as? NSObject)
+            VoiceOverLanding.shared.voiceOverLanded(on: openingRow)
+            reader.navigateToHeading(reader.headings[150])
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 1 })
+            // The sheet hears of the book's place a turn later.
+            settle(hostingView, seconds: 0.3)
+            for time in 1...2 {
+                let button = try currentHeadingButton(in: hostingView)
+                asked.elements = []
+                button.perform(kAXPressAction)
+                XCTAssertTrue(waitUntil(timeout: 10) { !asked.elements.isEmpty }, "VoiceOver was never asked, time \(time)")
+                let row = try XCTUnwrap(asked.elements.first as AnyObject?)
+                let label = row.accessibilityLabel?() ?? ""
+                XCTAssertTrue(label.hasPrefix("Page 50 of part 2"), label)
+                let list = try XCTUnwrap(clientElements(in: hostingView).first { $0.role == "AXScrollArea" })
+                let shown = clientElements(in: hostingView).first { $0.accessibilityLabel() == label }
+                XCTAssertTrue(waitUntil(timeout: 10) { list.frame.contains(shown?.frame ?? .null) }, "The row isn't in view, time \(time)")
+            }
+            XCTAssertTrue(VoiceOverLanding.window(of: openingRow) === window, "The row VoiceOver was on was made anew under it")
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(asked.elements.first))
+            try expectTheNameAgain(from: currentHeadingButton(in: hostingView), asked)
+        }
+    }
+
     /// A sheet that opens doesn't begin in the list, which lies above its other controls once it is scrolled far down: VoiceOver
     /// would begin there too, before it is brought to the current heading, and break off as it says it. Tab goes there later.
     func testASheetDoesntBeginInTheList() throws {
-        let reader = makeReader(openAt: 1_550)
+        let reader = makeLongBookReader(openAt: 1_550)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             XCTAssertTrue(view.acceptsFirstResponder)
@@ -238,7 +308,7 @@ final class LongListTests: XCTestCase {
         let teller = VoiceOverLanding.keyboardTeller
         VoiceOverLanding.keyboardTeller = { told.append($0) }
         defer { VoiceOverLanding.keyboardTeller = teller }
-        let reader = makeReader(openAt: 1_550)
+        let reader = makeLongBookReader(openAt: 1_550)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             let window = try XCTUnwrap(hostingView.window)
@@ -256,9 +326,38 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// VoiceOver sets the keyboard to each row on its way there, in a short list too. From then on the keys act on that row.
+    /// VoiceOver isn't told of it, or it would break off the row it is about to say; it is when a key moves the keyboard on.
+    func testTheKeyboardGoesAlongWithVoiceOver() throws {
+        var told: [NSObject] = []
+        let teller = VoiceOverLanding.keyboardTeller
+        VoiceOverLanding.keyboardTeller = { told.append($0) }
+        defer { VoiceOverLanding.keyboardTeller = teller }
+        let reader = makeLongBookReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            let window = try XCTUnwrap(hostingView.window)
+            XCTAssertFalse(window.firstResponder === view)
+            for index in [1_551, 1_552, 2_999] {
+                let row = try row(index, in: hostingView)
+                XCTAssertTrue(row.set(kAXFocusedAttribute, to: kCFBooleanTrue), "Row \(index) can't take the keyboard")
+                XCTAssertTrue(window.firstResponder === view)
+                XCTAssertEqual(view.keyboardIndex, index)
+                XCTAssertEqual(row.attribute(kAXFocusedAttribute) as? Bool, true)
+                XCTAssertTrue(isInView(index, of: view), "Row \(index) is out of view")
+            }
+            XCTAssertEqual(told.count, 0)
+            window.sendEvent(try XCTUnwrap(keyDown(.upArrow, in: window)))
+            XCTAssertEqual(view.keyboardIndex, 2_998)
+            XCTAssertEqual(told, [view.elements[2_998].mainButton])
+            window.sendEvent(try XCTUnwrap(keyDown(.return, in: window)))
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 29 })
+        }
+    }
+
     /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.
     func testTheKeysGoThroughEveryRow() throws {
-        let reader = makeReader(openAt: 1_550)
+        let reader = makeLongBookReader(openAt: 1_550)
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
             let window = try XCTUnwrap(hostingView.window)
@@ -287,7 +386,7 @@ final class LongListTests: XCTestCase {
 
     /// VoiceOver's rotor goes through every row in both directions, and finds a row by what is typed.
     func testTheRotorGoesThroughEveryRow() throws {
-        let reader = makeReader()
+        let reader = makeLongBookReader()
         defer { reader.close() }
         try withLongList(HeadingNavigatorView(viewModel: reader)) { _, view in
             let rotor = try XCTUnwrap(view.enclosingScrollView?.accessibilityCustomRotors().first)
@@ -315,7 +414,7 @@ final class LongListTests: XCTestCase {
     /// VoiceOver finds every bookmark as a group of its three buttons, with a short list's words and commands, and the keyboard
     /// comes to the one nearest the place.
     func testVoiceOverFindsEveryBookmarkAndItsButtons() throws {
-        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        let reader = makeLongBookReader(openAt: 500, bookmarks: 1_000)
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             let asked = Date()
@@ -340,10 +439,30 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// VoiceOver goes from one bookmark to the next on their groups, in a long list and a short one. A press there goes to the
+    /// bookmark, as one of its row's button does.
+    func testPressingABookmarksGroupGoesToTheBookmark() {
+        for count in [1_000, 5] {
+            let reader = makeLongBookReader(bookmarks: count)
+            defer { reader.close() }
+            let bookmark = reader.bookmarks[3]
+            let name = BookmarkPanelView(viewModel: reader).bookmarkRow(for: bookmark).bookmarkAccessibilityLabel
+            withSheet(BookmarkPanelView(viewModel: reader)) { hostingView in
+                /// The bookmark's group, once the list has it.
+                @MainActor func group() -> ClientControl? {
+                    clientElements(in: hostingView).first { $0.role == "AXGroup" && $0.accessibilityLabel() == name }
+                }
+                XCTAssertTrue(waitUntil(timeout: 10) { group() != nil }, "\(count) bookmarks")
+                XCTAssertEqual(group()?.perform(kAXPressAction), true, "\(count) bookmarks")
+                XCTAssertTrue(waitUntil(timeout: 10) { reader.currentCharacterOffset == bookmark.characterOffset }, "\(count) bookmarks")
+            }
+        }
+    }
+
     /// Deleting a bookmark brings VoiceOver and the keyboard to the next one, whose element is the one it had, and the element
     /// of the deleted one stands for nothing.
     func testDeletingABookmarkGoesToTheNext() throws {
-        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        let reader = makeLongBookReader(openAt: 500, bookmarks: 1_000)
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
@@ -366,7 +485,7 @@ final class LongListTests: XCTestCase {
 
     /// Once the bookmarks are few enough for a short list, the list stays the one VoiceOver knows until the window closes.
     func testDeletingBookmarksKeepsTheList() throws {
-        let reader = makeReader(parts: 1, bookmarks: 84)
+        let reader = makeLongBookReader(parts: 1, bookmarks: 84)
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             for count in [83, 82] {
@@ -380,7 +499,7 @@ final class LongListTests: XCTestCase {
 
     /// After a note has been edited the list comes back at its bookmark, with the keyboard on it.
     func testTheListReturnsToAnEditedBookmark() throws {
-        let reader = makeReader(bookmarks: 1_000)
+        let reader = makeLongBookReader(bookmarks: 1_000)
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, _ in
             let edit = try row(700, in: hostingView).accessibilityChildren()[1]
@@ -543,7 +662,7 @@ final class LongListTests: XCTestCase {
 
     /// A click on a row presses it, and a click on a picture beside it presses that button.
     func testAClickPressesARowOrAButtonBesideIt() throws {
-        let reader = makeReader(openAt: 1_550, bookmarks: 1_000)
+        let reader = makeLongBookReader(openAt: 1_550, bookmarks: 1_000)
         defer { reader.close() }
         try withOpenWindow(HeadingNavigatorView(viewModel: reader)) { view in
             try click(at: 100, inRow: 1_552, of: view)
@@ -570,7 +689,7 @@ final class LongListTests: XCTestCase {
     /// A click on Delete leaves the list where it is. The next bookmark comes under the pointer, as in a short list, so that a
     /// second click there deletes that one, and no other that was scrolled there.
     func testASecondClickOnDeleteDeletesTheNextBookmark() throws {
-        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        let reader = makeLongBookReader(openAt: 500, bookmarks: 1_000)
         defer { reader.close() }
         try withOpenWindow(BookmarkPanelView(viewModel: reader)) { view in
             let (place, deleted) = (view.screenFrame(ofRow: 501), reader.bookmarks.dropFirst(501).prefix(2).map(\.id))
@@ -587,7 +706,7 @@ final class LongListTests: XCTestCase {
     /// VoiceOver has a row's buttons where they are drawn, also in a language written from right to left, whose rows end at the
     /// left: a click in the middle of the place it has for Delete deletes the bookmark.
     func testVoiceOverHasTheButtonsWhereTheyAreDrawn() throws {
-        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        let reader = makeLongBookReader(openAt: 500, bookmarks: 1_000)
         defer { reader.close() }
         for (direction, count) in [(LayoutDirection.leftToRight, 999), (.rightToLeft, 998)] {
             try withOpenWindow(BookmarkPanelView(viewModel: reader).environment(\.layoutDirection, direction)) { view in
@@ -606,7 +725,7 @@ final class LongListTests: XCTestCase {
 
     /// A right click on a row offers the row's commands.
     func testARightClickOffersTheRowsCommands() throws {
-        let reader = makeReader(openAt: 1_550, bookmarks: 1_000)
+        let reader = makeLongBookReader(openAt: 1_550, bookmarks: 1_000)
         defer { reader.close() }
         for (sheet, commands) in [
             (AnyView(HeadingNavigatorView(viewModel: reader)), ["Go To", "Skip Section"]),
@@ -622,7 +741,7 @@ final class LongListTests: XCTestCase {
     /// The menu that VoiceOver opens on a row offers the row's commands and does the one chosen, and while it waits for the
     /// choice the app's other work goes on, such as speech.
     func testTheMenuVoiceOverOpensHoldsUpNothing() throws {
-        let reader = makeReader()
+        let reader = makeLongBookReader()
         defer { reader.close() }
         var workWentOn = false
         let menus = shownMenus(choosing: 1) {
@@ -644,7 +763,7 @@ final class LongListTests: XCTestCase {
     /// the keyboard alone deletes a bookmark by it.
     func testTheKeyForMenusOpensTheRowsOwn() throws {
         guard #available(macOS 15, *) else { throw XCTSkip("This macOS has no key for context menus") }
-        let reader = makeReader(bookmarks: 400)
+        let reader = makeLongBookReader(bookmarks: 400)
         defer { reader.close() }
         let delete = try XCTUnwrap(BookmarkCommand.allCases.firstIndex(of: .delete)), menus = shownMenus(choosing: delete)
         defer { menus.end() }
@@ -668,7 +787,7 @@ final class LongListTests: XCTestCase {
         let runs = VoiceOverLanding.voiceOverRuns
         defer { VoiceOverLanding.voiceOverRuns = runs }
         VoiceOverLanding.voiceOverRuns = { true }
-        let reader = makeReader(bookmarks: 400)
+        let reader = makeLongBookReader(bookmarks: 400)
         defer { reader.close() }
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
@@ -707,6 +826,27 @@ final class LongListTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// Notes which elements VoiceOver is asked to go to from now on, as if it ran and each window were in front, until its
+    /// `end()`.
+    private func askedElements() -> AskedElements { AskedElements() }
+
+    /// Presses `button`, Current Heading, while VoiceOver is on the heading being read, and checks that its name is said once
+    /// more: VoiceOver itself says nothing of a move to where it is.
+    private func expectTheNameAgain(from button: ClientControl, _ asked: AskedElements, _ line: UInt = #line) throws {
+        let name = try XCTUnwrap(VoiceOverLanding.shared.voiceOverElement?.accessibilityLabel?(), line: line)
+        let count = VoiceOverAnnouncer.recordedAnnouncements.count
+        asked.elements = []
+        button.perform(kAXPressAction)
+        XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverAnnouncer.recordedAnnouncements.count > count }, "Nothing was said", line: line)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(count).map(\.message), [name], line: line)
+        XCTAssertEqual(asked.elements, [], line: line)
+    }
+
+    /// The Current Heading button of the Headings sheet in `hostingView`.
+    private func currentHeadingButton(in hostingView: NSView) throws -> ClientControl {
+        try XCTUnwrap(clientControls(in: hostingView).first { $0.label == HeadingNavigatorView.currentHeadingTitle }, "There is no button")
+    }
+
     /// Catches the menus that rows open from now on, until its `end()`, so that none is seen: each is open while `meanwhile`
     /// runs, and then the item at `choice` is chosen.
     private func shownMenus(choosing choice: Int, meanwhile: @escaping @MainActor () -> Void = {}) -> ShownMenus {
@@ -717,53 +857,6 @@ final class LongListTests: XCTestCase {
             menu.performActionForItem(at: choice)
         }
         return menus
-    }
-
-    /// A reader of a made-up book of `parts` parts, each a chapter with a heading of level 1 and 99 pages with one of level 3,
-    /// open at the heading numbered `place` from 0, with bookmarks at its first `bookmarks` headings. The book has no file, so
-    /// nothing plays.
-    private func makeReader(parts: Int = 30, openAt place: Int = 0, bookmarks: Int = 0) -> ReaderViewModel {
-        let chapters = (1...parts).map { part in
-            var (text, headings) = ("", [Heading]())
-            for page in 0..<100 {
-                let name = page == 0 ? "Part \(part)" : "Page \(page) of part \(part)"
-                headings.append(Heading(level: page == 0 ? 1 : 3, text: name, characterOffset: text.utf16.count))
-                text += "\(name)\nA few words stand on this page.\n"
-            }
-            return Chapter(title: "Part \(part)", text: text, headings: headings)
-        }
-        /// Three characters into the heading numbered `index`.
-        func position(_ index: Int) -> (chapter: Int, offset: Int) {
-            (index / 100, chapters[index / 100].headings[index % 100].characterOffset + 3)
-        }
-        let start = position(place)
-        let book = Book(
-            title: "Many Pages",
-            format: .txt,
-            filePath: TextMouthPaths.root.appendingPathComponent("missing-\(UUID().uuidString).txt").path,
-            md5Hash: UUID().uuidString,
-            readingPosition: ReadingPosition(chapterIndex: start.chapter, characterOffset: start.offset),
-            bookmarks: (0..<bookmarks).map {
-                Bookmark(number: $0 + 1, chapterIndex: position($0).chapter, characterOffset: position($0).offset)
-            }
-        )
-        let library = LibraryViewModel(initializeServices: false)
-        library.library = Library(books: [book])
-        let settings = SettingsViewModel(
-            notificationCenter: NotificationCenter(),
-            initializeServices: false,
-            userDefaults: makeSandboxedPreferences("long-list")
-        )
-        settings.autoPlayOnNavigate = false
-        let reader = ReaderViewModel(
-            book: book, libraryViewModel: library, settingsViewModel: settings, notificationCenter: NotificationCenter()
-        )
-        // The load finds no file; the book's words are given after it.
-        _ = waitUntil(timeout: 10) { !reader.isLoading }
-        reader.content = DocumentContent(title: "Many Pages", author: "Tester", chapters: chapters)
-        // A load shows the reading place once the words are there, and the sheets open at the place shown.
-        reader.refreshPlaybackUI()
-        return reader
     }
 
     /// Hosts `sheet` off the screen in a window of its size, for `body`.
@@ -842,7 +935,7 @@ final class LongListTests: XCTestCase {
         _ names: [String], pressed: @escaping (String) -> Void = { _ in }, drawn: @escaping (String?) -> Void = { _ in }
     ) -> LongListContents {
         LongListContents(
-            ids: names, sideButtonCount: 0, rowHeight: 30, landingIndex: nil, landingRequest: 0, rotorName: "Rows",
+            ids: names, sideButtonCount: 0, rowHeight: 30, landingIndex: nil, landingRequest: 0, landingScrollsEachTime: false, rotorName: "Rows",
             rotorLabel: { names[$0] }, describe: { index in LongListRow(label: names[index], hint: "", ownPress: { pressed(names[index]) }) },
             actionName: { $0.name }, keyboardMoved: { drawn($0?.base as? String) }
         )
@@ -896,6 +989,24 @@ final class LongListTests: XCTestCase {
         guard let window = view.window else { return false }
         return window.convertToScreen(view.convert(view.visibleRect, to: nil)).insetBy(dx: -1, dy: -1).contains(view.screenFrame(ofRow: index))
     }
+}
+
+/// The elements VoiceOver was asked to go to, in a test's own windows.
+@MainActor
+private final class AskedElements {
+    /// The elements, in order.
+    var elements: [NSObject] = []
+    /// What answers outside this test.
+    private let saved = (VoiceOverLanding.mover, VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns)
+
+    init() {
+        VoiceOverLanding.mover = { [weak self] target, _ in if let element = target as? NSObject { self?.elements.append(element) } }
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.voiceOverRuns = { true }
+    }
+
+    /// Nothing is noted from now on.
+    func end() { (VoiceOverLanding.mover, VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns) = saved }
 }
 
 /// The menus a test caught in place of the screen.

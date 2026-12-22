@@ -35,7 +35,7 @@ Part of [TextMouth's documentation](../../README.md).
     - `searchField`: the clipped-text finding on "Search books", because the system's search field clips its placeholder at the largest text sizes, and VoiceOver and braille read it whole.
     - `barItem(label)`: the Dynamic Type finding on a button in a bar, because iOS draws the button and does not grow bar items with Dynamic Type.
       It shows them in the Large Content Viewer instead.
-      Only the top bar of a sheet counts (Cancel, Close, Done, Save, and Back to Book), and each sheet's test names its own buttons.
+      Only the top bar of a sheet counts (Cancel, Close, Done, Save, Back to Book, and Headings' Current Heading), and each sheet's test names its own buttons.
       The Library's bottom bar has none to accept: its four buttons are `Label`s with an icon each, drawn by UIKit, which the audit does not flag, where words were SwiftUI text that failed Dynamic Type and, on iOS 27, contrast (B41).
     - `navigationTitle(title)`: the clipped-text finding on a screen's title, because iOS truncates a long title at large sizes, and VoiceOver and braille read it whole.
       It is accepted for the reader (the book's title) and the sheets: Add to Library, Settings, Bookmarks, Headings, Go To, Sleep Timer, "Voice & Speed for This Book", Book Information, and "Navigation unit".

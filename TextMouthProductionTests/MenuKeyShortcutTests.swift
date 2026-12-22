@@ -277,7 +277,7 @@ final class MenuKeyShortcutTests: XCTestCase {
 
         manager.updateBindings(for: .skipForward, to: [commandP])
 
-        XCTAssertEqual(manager.bindingsFor(.recordingPauseOrResume), [], "the Record window's Pause or Resume lost Command-P")
+        XCTAssertEqual(manager.bindingsFor(.recordingPauseOrResume), [commandP], "nothing skips in the Record window, so it keeps its Command-P (B229)")
         XCTAssertFalse(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: shiftCommandP), keyWindow: reader, firstResponder: nil))
         XCTAssertEqual(posted.names, [])
         XCTAssertTrue(manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: commandP), keyWindow: reader, firstResponder: nil))
@@ -644,7 +644,8 @@ final class MenuKeyShortcutTests: XCTestCase {
     /// `ShortcutKeys` says, which `ShortcutKeysTests` checks. A dimmed item
     /// names none, as Go to Page… is with no reader's pages to go to. With any
     /// other window in front, or none, they name none, since the items of a
-    /// hidden menu still answer their key equivalents. The running app's menu
+    /// hidden menu still answer their key equivalents, and with a sheet over a
+    /// reader only the keys that act there (B229). The running app's menu
     /// bar is only read. Skipped when this run's has no Library menu.
     func testTheWindowMenusNameTheirKeysWhileTheirWindowIsInFront() throws {
         guard Self.menu(titled: "Library") != nil else {
@@ -685,6 +686,18 @@ final class MenuKeyShortcutTests: XCTestCase {
                     "\(example.menu) > \(example.title) with \(name) in front"
                 )
             }
+        }
+        putInFront(.readerSheet)
+        XCTAssertTrue(
+            waitUntil(timeout: 5) { Self.wronglyKeyedItems(under: manager, front: .readerSheet).isEmpty },
+            "with a reader's sheet in front: \(Self.wronglyKeyedItems(under: manager, front: .readerSheet))"
+        )
+        let inASheet: [(menu: String, action: ShortcutAction, keys: String)] = [
+            ("Playback", .togglePlayback, ""), ("Playback", .skipForward, ""), ("Navigate", .goBack, ""), ("Bookmarks", .previousBookmark, ""),
+            ("Playback", .decreaseSpeed, "[⌘-]"), ("Playback", .whereAmIFull, "(W twice)"),
+        ]
+        for item in inASheet {
+            XCTAssertEqual(Self.shownKeys(of: item.action.title, in: item.menu), item.keys, "\(item.action.title) with a reader's sheet in front")
         }
         let goToPage = try XCTUnwrap(Self.menu(titled: "Navigate").flatMap { Self.item(ShortcutAction.goToPage.title, in: $0) })
         XCTAssertFalse(goToPage.isEnabled, "Go to Page… is not dimmed, so it showed nothing about a dimmed item")

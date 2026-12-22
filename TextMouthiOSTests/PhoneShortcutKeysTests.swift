@@ -66,6 +66,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
         let library = screen(.library, PhoneShortcuts.library)
         let reader = screen(.reader, PhoneShortcuts.reader)
         let editor = screen(.audioEditor, PhoneShortcuts.editor)
+        let headings = screen(.headings, PhoneShortcuts.headings)
         XCTAssertEqual(words(for: .openSelectedBook, on: library), "Return")
         XCTAssertEqual(words(for: .moveBookUp, on: library), "Shift + Command + Up Arrow")
         XCTAssertEqual(words(for: .togglePlayback, on: library), "Space")
@@ -73,6 +74,8 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(words(for: .whereAmIFull, on: reader), "W twice")
         XCTAssertNil(words(for: .whereAmIFull, on: library))
         XCTAssertNil(words(for: .moveBookUp, on: reader))
+        XCTAssertEqual(words(for: .goToCurrentHeading, on: headings), "C")
+        XCTAssertNil(words(for: .goToCurrentHeading, on: reader))
         XCTAssertEqual(words(for: .editorPlayPause, on: editor), "Space or K")
         XCTAssertNil(words(for: .showBookInfo, on: editor))
 

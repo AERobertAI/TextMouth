@@ -17,7 +17,7 @@ Keyboard shortcuts (FR12): the record of the shortcuts the user edited, every ac
   It is written with sorted keys so one record is always the same bytes (storedData), and read entry by entry (ShortcutEdits.reading(_:)).
   So an entry naming no action this build knows, or whose keys can't be read, is left out with a STORED_VALUE_REPAIRED line while the rest load.
   An entry naming a scope this build doesn't know, or one its action can't be given, keeps its keys at its default scope with such a line.
-  Each action works in a scope (ShortcutScope: .app, every window but an audio editor's; .library; .reader; .audioEditor; .recording, the Record window).
+  Each action works in a scope (ShortcutScope: .app, every window but an audio editor's; .library; .reader; .audioEditor; .recording, the Record window; .headings, a reader's Headings sheet).
   Its defaultScope is its group's or one of its own (ShortcutAction.defaultScopesOfTheirOwn: New from Text… and the Library menu's Import Folder… and Add Feed… in Library windows, Show Sleep Timer and the Playback menu's Copy Reading Position and Search in Book in reader windows).
   The formatted Book content's three actions (FR78) all work in reader windows by default (ShortcutScope.reader).
   The user may change it among availableScopes, which offer .app, .library, and .reader to the app's actions and the File menu's commands and fix every other's.
@@ -76,7 +76,7 @@ The file's entries (SettingsPolicy.keyboardShortcuts, whose KeyedSettingRule rea
 The exact spelling wins over another, and a name ending in an ellipsis is read with three periods or none.
 A list is an edited action's keys.
 An object (.object(keys:worksIn:)) is an edited action's keys and the scope it works in, written with ShortcutScope.title and read by ShortcutScope.named(_:), its field names in any letter case (ShortcutJSONKey), and "keys" also as one shortcut written as text.
-Text beginning with "default" is an action following the defaults, whose other words are never read, naming a Library or reader default after it ("default in reader windows: …", ShortcutScope.isSaidAsADefault).
+Text beginning with "default" is an action following the defaults, whose other words are never read, naming a Library, reader or Headings default after it ("default in reader windows: …", ShortcutScope.isSaidAsADefault).
 Any other text is one shortcut.
 A former name, as the Record window's buttons' "Recording Window: …" or the bookmark command's "Add Bookmark" (its case is still addBookmark, its name Toggle Bookmark), is read as its action's.
 It is read so here and in the stored record (ShortcutAction.formerNames, through named(_:) and exactlyNamed(_:), which ShortcutEdits.reading(_:) uses).

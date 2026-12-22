@@ -458,11 +458,10 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         XCTAssertNil(index.actions(for: plainJ, in: .library), "a letter alone is the Library list's letter navigation")
         XCTAssertEqual(index.actions(for: plainJ, in: .audioEditor), .init(single: .editorSkipBack, double: nil, singleWaits: false))
         XCTAssertNil(index.actions(for: plainK, in: .library))
-        // J waits in every kind of window the app's actions reach, but a
-        // Library window, where a letter alone is the list's.
-        XCTAssertEqual(index.waitingKeys, [ShortcutWindowKind.reader, .recording, .other].map {
-            .init(kind: $0, stroke: plainJ, single: .skipBackward, double: .goToLibrary)
-        })
+        // J waits in a reader alone: a letter alone is the list's in a Library
+        // window, and it skips nothing where no book is in front (B229).
+        XCTAssertEqual(index.waitingKeys, [.init(kind: .reader, stroke: plainJ, single: .skipBackward, double: .goToLibrary)])
+        XCTAssertEqual(index.actions(for: plainJ, in: .readerSheet), .init(single: nil, double: .goToLibrary, singleWaits: false))
     }
 
     // MARK: - Through the Manager
@@ -537,9 +536,9 @@ final class ShortcutPressDispatcherTests: XCTestCase {
 
         XCTAssertEqual(index.waitingKeys, [])
         for action in ShortcutAction.allCases {
-            // In every kind of window the action's default scope reaches.
+            // In every kind of window where the action's default scope has it act.
             for binding in defaults[action] ?? [] {
-                for kind in ShortcutWindowKind.allCases where action.defaultScope.reaches(kind) {
+                for kind in ShortcutWindowKind.allCases where action.defaultScope.windowKinds(of: action).contains(kind) {
                     let label = "\(action.rawValue)'s \(binding.configText) in \(kind)"
                     // A letter alone in a Library window is the list's letter
                     // navigation: no index holds it there (October 17).
@@ -685,15 +684,19 @@ final class ShortcutPressDispatcherTests: XCTestCase {
             KeyBinding(key: "e", command: true, shift: true),
             KeyBinding(key: "a", command: true, shift: true),
         ]
+        // In the windows where the keys without Shift act.
+        let library = makeShortcutWindow(.library)
+        let reader = makeShortcutWindow(.reader)
         for (offset, key) in ignored.enumerated() {
             let event = try ShortcutKeyPresses.keyPress(of: key, at: Double(10 + offset))
-            XCTAssertFalse(manager.handleKeyEvent(event, keyWindow: nil, firstResponder: nil), key.configText)
+            for window in [library, reader] {
+                XCTAssertFalse(manager.handleKeyEvent(event, keyWindow: window, firstResponder: nil), key.configText)
+            }
         }
         XCTAssertEqual(posted.names, [])
 
         // Shift-Command-I is Speak Info's own key, not Book Info's with Shift
         // along: it acts in a Library window.
-        let library = makeShortcutWindow(.library)
         let speakInfoKey = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "i", command: true, shift: true), at: 20)
         XCTAssertTrue(manager.handleKeyEvent(speakInfoKey, keyWindow: library, firstResponder: nil))
         XCTAssertEqual(posted.names, [ShortcutAction.speakInfo.rawValue])
@@ -707,7 +710,7 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         ]
         for (offset, press) in acting.enumerated() {
             let event = try keyDown(press.characters, keyCode: press.keyCode, at: Double(30 + offset), modifiers: press.modifiers)
-            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: nil, firstResponder: nil), press.action.rawValue)
+            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: reader, firstResponder: nil), press.action.rawValue)
         }
         XCTAssertEqual(posted.names, [ShortcutAction.speakInfo.rawValue] + acting.map(\.action.rawValue), "Speak Info first, then the Shift ones")
     }
@@ -794,10 +797,11 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         XCTAssertTrue(manager.handleKeyEvent(bookInfo, keyWindow: dialog, firstResponder: nil))
         XCTAssertEqual(posted.names.last, ShortcutAction.showBookInfo.rawValue)
         // Control-Tab and Control-Shift-Tab are a dialog's too (FR78;
-        // `FormattedTextCommandsTests.testASheetKeepsControlTab`).
+        // `FormattedTextCommandsTests.testASheetKeepsControlTab`), and so is
+        // Space (B229; `SheetKeysTests`).
         XCTAssertEqual(
             KeyBinding.dialogKeys,
-            Set([KeyBinding(key: "return"), keypadEnter, KeyBinding(key: "escape"), KeyBinding(key: ".", command: true)]
+            Set([KeyBinding(key: "return"), keypadEnter, KeyBinding(key: "escape"), KeyBinding(key: ".", command: true), .space]
                 + KeyBinding.contentAndControlsKeys)
         )
     }
@@ -818,7 +822,7 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         manager.updateBindings(for: .goToLibrary, to: [KeyBinding(key: "escape")])
         manager.updateBindings(for: .addBookmark, to: [jTwice])
         let posted = PostedShortcutActions(on: center)
-        let window = makeShortcutWindow(.recording)
+        let window = makeShortcutWindow(.reader)
         let mark = KeptWindowKeysView(frame: .zero)
         mark.keys = [KeyBinding(key: "escape")]
         window.contentView?.addSubview(mark)
@@ -879,9 +883,10 @@ final class ShortcutPressDispatcherTests: XCTestCase {
             ("-", 27, [.command]),
         ]
 
+        let reader = makeShortcutWindow(.reader)
         for (offset, press) in presses.enumerated() {
             let event = try keyDown(press.characters, keyCode: press.keyCode, at: Double(10 + offset), modifiers: press.modifiers)
-            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: nil, firstResponder: nil), press.characters)
+            XCTAssertTrue(manager.handleKeyEvent(event, keyWindow: reader, firstResponder: nil), press.characters)
         }
 
         let actions: [ShortcutAction] = [.skipForward, .skipBackward, .increaseSpeed, .decreaseSpeed]

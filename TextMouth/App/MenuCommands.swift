@@ -1040,12 +1040,13 @@ extension KeyboardShortcutManager {
 
     /// The keys the items of a menu show that the menu bar has only while a
     /// window of `kind` is in front: those in force there while one is
-    /// (`front`, `FrontWindowKind.kind`), and none otherwise. The items of a
+    /// (`front`, `FrontWindowKind.kind`), those in force in a sheet over it
+    /// while one covers it, and none otherwise. The items of a
     /// hidden menu still answer their key equivalents, as a shown menu's do
     /// from an alert or a panel, so a key kept on one would act, or beep, in
     /// a window that uses the key for something else or for nothing.
     func menuKeys(in kind: ShortcutWindowKind, front: ShortcutWindowKind?) -> ShortcutKeys {
-        front == kind ? keys(in: kind) : ShortcutKeys()
+        front?.ofItsMenus == kind ? keys(in: front) : ShortcutKeys()
     }
 }
 
@@ -1199,6 +1200,9 @@ extension Notification.Name {
     /// window removes its selected books' downloads from this Mac (FR46).
     static let removeDownload = Notification.Name("removeDownload")
     static let showHeadingList = Notification.Name("showHeadingList")
+    /// Posted by Headings' Current Heading shortcut (FR119): the sheet over the
+    /// reader that takes it brings its list to the heading being read.
+    static let goToCurrentHeading = Notification.Name("goToCurrentHeading")
     static let showBookmarkList = Notification.Name("showBookmarkList")
     static let showSleepTimer = Notification.Name("showSleepTimer")
     /// Posted by either the Restart Sleep Timer keyboard shortcut or

@@ -93,6 +93,9 @@ struct LongListLanding<ID: Hashable> {
     let row: ID?
     /// Counts the requests: VoiceOver is brought to the row as the list comes, and again whenever this changes.
     var request = 0
+    /// Whether each request brings the row to the middle of the list, as the first one does; else the list stays where it is
+    /// until VoiceOver or the keyboard comes to the row.
+    var scrollsEachTime = false
     /// Whether the keyboard comes to the row too.
     var takesKeyboard = false
     /// Whether VoiceOver returns to where it stood once the list's sheet has closed.
@@ -184,6 +187,7 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
             rowHeight: rowHeight,
             landingIndex: landing.row.flatMap { row in items.firstIndex { $0[keyPath: id] == row } },
             landingRequest: landing.request,
+            landingScrollsEachTime: landing.scrollsEachTime,
             rotorName: rotorName,
             rotorLabel: { rotorLabel(items[$0]) },
             describe: { describe(items[$0]) },
@@ -204,6 +208,8 @@ struct LongListContents {
     /// The index of the row VoiceOver lands on, if it is listed, and the number of the request for it.
     let landingIndex: Int?
     let landingRequest: Int
+    /// Whether each such request scrolls the list (`LongListLanding.scrollsEachTime`).
+    let landingScrollsEachTime: Bool
     /// The two together, to tell one landing from the next.
     var landing: Landing? { landingIndex.map { Landing(row: ids[$0], request: landingRequest) } }
     /// The rotor's name, and what it calls the row at an index.
@@ -374,15 +380,16 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     /// Once the rows of a list that comes have their places, brings the one VoiceOver lands on to the middle of the view.
     ///
-    /// For a later request the list stays where it is until VoiceOver or the keyboard comes to the row (`bringRow`). Such a
-    /// request follows a Delete: the next bookmark takes the place of the deleted one, under the pointer, as in a short list,
-    /// and a second click on Delete deletes that one, not one that was scrolled there.
+    /// So does a later request that `scrollsEachTime`, as Current Heading's does. For any other the list stays where it is until
+    /// VoiceOver or the keyboard comes to the row (`bringRow`). Such a request follows a Delete: the next bookmark takes the
+    /// place of the deleted one, under the pointer, as in a short list, and a second click on Delete deletes that one, not one
+    /// that was scrolled there.
     override func layout() {
         super.layout()
         guard let contents, shownRequest != contents.landingRequest, window != nil, bounds.height > 0 else { return }
         let hasJustCome = shownRequest == nil
         shownRequest = contents.landingRequest
-        if hasJustCome { scrollToRow(contents.landingIndex, centered: true) }
+        if hasJustCome || contents.landingScrollsEachTime { scrollToRow(contents.landingIndex, centered: true) }
         giveRows()
     }
 
@@ -472,8 +479,21 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         if window?.firstResponder === self { moveKeyboard(to: place ?? 0) } else { window?.makeFirstResponder(self) }
     }
 
+    /// Takes the keyboard at the row at `index`, which an assistive tool has set it to. VoiceOver does so on its way to every row
+    /// it goes to, in a short list too, so the keys act on the row it is on. It isn't told, since it knows what it did itself.
+    fileprivate func takeKeyboard(atRow index: Int) {
+        bringRow(index)
+        isSetByTool = true
+        if window?.firstResponder !== self { window?.makeFirstResponder(self) }
+        isSetByTool = false
+        keyboardIsOn(index)
+    }
+
+    /// Whether an assistive tool is setting the keyboard to a row just now.
+    private var isSetByTool = false
+
     override func becomeFirstResponder() -> Bool {
-        moveKeyboard(to: keyboardStart)
+        if !isSetByTool { moveKeyboard(to: keyboardStart) }
         return true
     }
 
@@ -635,9 +655,10 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     /// What VoiceOver offers as actions on the element, and in its menu: the row's commands, but for a button beside its own.
     private var actions: [VoiceOverAction] { isGroup || isMainButton ? row?.actions ?? [] : [] }
 
-    /// What pressing the element does; nil for a group, and once the row has gone.
+    /// What pressing the element does: the row's own for a group too, where VoiceOver goes from row to row. Nil once the row
+    /// has gone.
     fileprivate var press: (() -> Void)? {
-        isMainButton ? row?.press : sideButton?.perform
+        if case .sideButton = part { sideButton?.perform } else { row?.press }
     }
 
     /// Where the element is on the screen.
@@ -678,6 +699,13 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     nonisolated override func isAccessibilitySelected() -> Bool { answer { $0.isMainButton && $0.row?.isSelected == true } }
     nonisolated override func isAccessibilityFocused() -> Bool { answer { $0.isMainButton && $0.list?.hasKeyboard(atRow: $0.index) == true } }
 
+    /// Takes the keyboard for the row (`LongListElementsView.takeKeyboard(atRow:)`).
+    nonisolated override func setAccessibilityFocused(_ isFocused: Bool) {
+        answer { element in
+            if isFocused, element.isMainButton, let index = element.index { element.list?.takeKeyboard(atRow: index) }
+        }
+    }
+
     /// The mark `VoiceOverLanding` finds its target by.
     nonisolated override func accessibilityIdentifier() -> String {
         answer { $0.isMainButton && $0.index != nil && $0.index == $0.list?.contents?.landingIndex ? voiceOverFocusID : "" }
@@ -692,11 +720,13 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
         }
     }
 
-    /// Only what does something is offered: a group has no press, and a button beside the row's own no menu.
+    /// Only what does something is offered: a group doesn't take the keyboard, nor a button beside the row's own, which has no
+    /// menu either.
     nonisolated override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         switch selector {
         case #selector(accessibilityPerformPress): answer { $0.press != nil }
         case #selector(accessibilityPerformShowMenu): answer { !$0.actions.isEmpty }
+        case #selector(setAccessibilityFocused(_:)): answer { $0.isMainButton && $0.index != nil }
         default: super.isAccessibilitySelectorAllowed(selector)
         }
     }

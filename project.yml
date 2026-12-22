@@ -1758,6 +1758,7 @@ targets:
       - TextMouthProductionTests/ListeningDayKeyMigrationTests.swift
       - TextMouthProductionTests/LogLocationTests.swift
       - TextMouthProductionTests/LogTestSupport.swift
+      - TextMouthProductionTests/LongBookSupport.swift
       - TextMouthProductionTests/LostPackageTests.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
@@ -1880,6 +1881,7 @@ targets:
       - TextMouthModuleTests/SheetCellFormatterTests.swift
       - TextMouthProductionTests/SheetHostileReaderTests.swift
       - TextMouthProductionTests/SheetTestPackages.swift
+      - TextMouthProductionTests/SilentSpeechTestSupport.swift
       - TextMouthProductionTests/SoftHyphenEffectTests.swift
       - TextMouthProductionTests/SourceScanSymlinkTests.swift
       - TextMouthProductionTests/SlideBookWriterTests.swift

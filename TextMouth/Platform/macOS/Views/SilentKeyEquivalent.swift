@@ -75,14 +75,15 @@ extension View {
     /// they reach the button or view that answers them (B143). A sheet or an
     /// alert keeps its buttons' keys without this
     /// (`KeyboardShortcutManager.isDialog(_:)`); a view that offers such
-    /// buttons in an ordinary window says so here.
+    /// buttons in an ordinary window says so here. With VoiceOver on one of
+    /// that view's buttons, Space presses it, as in a sheet (B229).
     func keepsWindowKeys(_ keys: Set<KeyBinding>) -> some View {
         background(KeptWindowKeys(keys: keys))
     }
 }
 
-/// `View.keepsWindowKeys(_:)`'s mark in the window: it takes no space, draws
-/// nothing, and is no element to VoiceOver.
+/// `View.keepsWindowKeys(_:)`'s mark in the window: behind the view and as
+/// large as it, it draws nothing and is no element to VoiceOver.
 private struct KeptWindowKeys: NSViewRepresentable {
     /// The keys the window keeps.
     let keys: Set<KeyBinding>
@@ -100,9 +101,10 @@ private struct KeptWindowKeys: NSViewRepresentable {
         view.keys = keys
     }
 
-    /// No space at all, wherever the view is placed.
+    /// As large as the view it is behind, which tells what is on that view
+    /// (`KeptWindowKeysView.surrounds(_:in:)`).
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: KeptWindowKeysView, context: Context) -> CGSize? {
-        .zero
+        proposal.replacingUnspecifiedDimensions(by: .zero)
     }
 }
 
@@ -120,6 +122,19 @@ final class KeptWindowKeysView: NSView {
         guard let window else { return [] }
         return placed.allObjects.filter { $0.window === window }.reduce(into: []) { $0.formUnion($1.keys) }
     }
+
+    /// Whether `element`, one of `window`'s that VoiceOver is on, is on a panel
+    /// that keeps keys for its buttons: its middle lies over one of these views.
+    static func surrounds(_ element: AnyObject, in window: NSWindow) -> Bool {
+        guard let frame = element.accessibilityFrame?() else { return false }
+        let middle = NSPoint(x: frame.midX, y: frame.midY)
+        return placed.allObjects.contains { view in
+            view.window === window && window.convertToScreen(view.convert(view.bounds, to: nil)).contains(middle)
+        }
+    }
+
+    /// The pointer goes past it to what is drawn there.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Counts from the moment the view is in a window until it leaves.
     override func viewDidMoveToWindow() {

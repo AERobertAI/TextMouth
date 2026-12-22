@@ -302,23 +302,6 @@ final class PhoneValueRowTests: XCTestCase {
         DynamicTypeSize.allCases.filter { !$0.isAccessibilitySize }
     }
 
-    /// A window as wide as the iPhone the tests run on and `height` points high (that iPhone's height unless given), which
-    /// shows `sheet` at the text size `size`. The caller hides it.
-    private func phoneWindow(showing sheet: some View, at size: DynamicTypeSize, height: CGFloat = 874) throws -> UIWindow {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 402, height: height)
-        window.traitOverrides.preferredContentSizeCategory = UIContentSizeCategory(size)
-        window.rootViewController = UIHostingController(rootView: sheet)
-        window.isHidden = false
-        return window
-    }
-
-    /// The view UIKit draws a list with, the first one in `view`'s tree.
-    private func collection(in view: UIView) -> UICollectionView? {
-        view as? UICollectionView ?? view.subviews.lazy.compactMap { self.collection(in: $0) }.first
-    }
-
     /// How tall `view` is at `size`, in a space `width` wide and as tall as it
     /// likes.
     private func height(of view: some View, at size: DynamicTypeSize) -> CGFloat {

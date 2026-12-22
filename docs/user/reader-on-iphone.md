@@ -9,6 +9,7 @@ The Mac's reader windows are in [Reader windows](reader-windows.md); this page s
 
 When you open a book, VoiceOver goes to Play once the controls are ready.
 When you open Headings, it goes to the current heading or, if that heading isn't listed, the first one.
+Current Heading, after Back to Book, brings the list and VoiceOver back to it, as C does on a hardware keyboard.
 If you used the Headings button, closing the sheet takes you back to it.
 
 If you start at Back and swipe past the title, VoiceOver passes these, one swipe each:

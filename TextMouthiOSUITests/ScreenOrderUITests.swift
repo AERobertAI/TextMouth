@@ -344,13 +344,14 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try audit(app, screen: "Bookmarks sheet", accepting: [.navigationTitle("Bookmarks"), .barItem("Done")])
     }
 
-    /// Headings: the title, Back to Book, the Display row (and "Show levels"
-    /// before it in a book of several levels), then the list (the spec, under
-    /// "The Headings sheet"). Choosing nothing, so the book doesn't move.
+    /// Headings: the title, Back to Book, Current Heading, the Display row
+    /// (and "Show levels" before it in a book of several levels), then the
+    /// list (the spec, under "The Headings sheet"). Choosing no heading, so
+    /// the book doesn't move. Current Heading leaves the sheet open.
     func testTheHeadingsSheetHasTheSpecsOrder() throws {
         let app = try launchIntoTheReader()
         let elements = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
-        assertOrder(["Headings", "Back to Book", "Heading info display mode"], in: elements)
+        assertOrder(["Headings", "Back to Book", "Current Heading", "Heading info display mode"], in: elements)
         // Show levels, when the book has several levels, comes before Display.
         if let levels = elements.firstIndex(where: { $0.label == "Show levels" }),
            let display = elements.firstIndex(where: { $0.label == "Heading info display mode" }) {
@@ -358,7 +359,10 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         }
         // Three attempts: in run 50968448763 the Dynamic Type check named all four rows of the list, which had passed in
         // every run before. A font that doesn't grow is named in every attempt, so it still fails.
-        try audit(app, screen: "Headings sheet", accepting: [.navigationTitle("Headings"), .barItem("Back to Book")], attempts: 3)
+        let bar: [Accepted] = [.navigationTitle("Headings"), .barItem("Back to Book"), .barItem("Current Heading")]
+        try audit(app, screen: "Headings sheet", accepting: bar, attempts: 3)
+        app.navigationBars["Headings"].buttons["Current Heading"].tap()
+        assertStaysOpen(app.navigationBars["Headings"], in: app)
     }
 
     /// Go To: the title, Cancel, then each field and its Jump, in the spec's

@@ -114,6 +114,8 @@ A device that still has one can also bring back an earlier place in a book.
 - On the Mac, [Headings and Bookmarks](reader-windows.md#the-readers-panels) open at once in a book with hundreds or thousands of them, and so does Search in Book with hundreds of results.
   With VoiceOver on, TextMouth could stand still for a minute or more.
   VoiceOver goes to the heading you are in, or to the nearest bookmark, and says it whole.
+- On the iPhone, Headings and Bookmarks open faster in a book with thousands of them.
+- On the Mac, Show levels in Headings is a pop-up menu in a book with more levels than fit side by side.
 - Skip Forward by sentence no longer stops inside 3.14, "U.S." or a web address, or before a closing quotation mark.
 - Moving by sentence works in Chinese, Japanese, Hindi, Arabic and other languages with full stops or question marks of their own.
   Chinese and Japanese podcast transcripts are divided into sentences.
@@ -122,6 +124,12 @@ A device that still has one can also bring back an earlier place in a book.
 
 ### Keyboard and VoiceOver
 
+- On the Mac, the keys that play a book or move in it [no longer do so behind a sheet](settings-shortcuts.md#keys-while-a-sheet-is-open), such as Headings, Show Bookmarks or the Sleep Timer.
+  With VoiceOver, Space presses the button you are on, so on "10 minutes" it sets the timer.
+  Those keys do nothing in Settings or the New Recording window either.
+- [Headings](reader-windows.md#show-headings) has a Current Heading button, which brings the list and VoiceOver back to the heading being read.
+  Its key is C, and you can change it in the Shortcuts settings.
+- In the Mac's Bookmarks, VO-Space goes to the bookmark also while VoiceOver is on its whole row, a group of three buttons.
 - Menus name their [keyboard shortcuts](settings-shortcuts.md#keys-that-menus-and-voiceover-name).
   On the Mac, items in the menu bar and in context menus show their command's key while you can choose them, and VoiceOver's actions say it after their names, as in "Move Up, Shift + Command + Up Arrow".
   On the iPhone, menus and the Actions rotor do so while a hardware keyboard is connected.
@@ -201,6 +209,7 @@ A device that still has one can also bring back an earlier place in a book.
 - Where Am I?, Copy Reading Position, Headings, the Mac's progress counts and the reasons why TextMouth stopped working on a file no longer mix in English.
 - [Go to Time and Go to Percent](reader-windows.md#go-to-percent-and-go-to-time) read the Arabic decimal mark, and full-width colons and points.
 - French lines no longer break before a colon or a question mark.
+- On the iPhone, Headings names the chosen Display in your language.
 
 ### Syncing
 

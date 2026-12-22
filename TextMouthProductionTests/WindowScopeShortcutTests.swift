@@ -35,6 +35,7 @@ final class WindowScopeShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutAction.searchLibrary.availableScopes, [.app], "Edit's command works in every window")
         XCTAssertEqual(ShortcutAction.recordingStop.availableScopes, [.recording])
         XCTAssertEqual(ShortcutAction.editorPlayPause.availableScopes, [.audioEditor])
+        XCTAssertEqual(ShortcutAction.goToCurrentHeading.availableScopes, [.headings], "Headings alone has the button")
         for action in ShortcutAction.allCases {
             XCTAssertTrue(action.availableScopes.contains(action.defaultScope), action.rawValue)
         }
@@ -129,6 +130,7 @@ final class WindowScopeShortcutTests: XCTestCase {
             "Reader windows": .reader, "reader": .reader, " reader  windows ": .reader,
             "The audio editor": .audioEditor, "audio editor": .audioEditor, "audioEditor": .audioEditor,
             "The recording window": .recording, "recording": .recording, "Recording Window": .recording,
+            "The headings list": .headings, "headings": .headings,
         ]
         for (name, scope) in named {
             XCTAssertEqual(ShortcutScope.named(name), scope, name)
@@ -140,7 +142,7 @@ final class WindowScopeShortcutTests: XCTestCase {
         for nothing in ["", "the", "windows", "kitchen", "everywhere", "libraries", "editor window"] {
             XCTAssertNil(ShortcutScope.named(nothing), nothing)
         }
-        XCTAssertEqual(ShortcutScope.allCases.filter(\.isSaidAsADefault), [.library, .reader])
+        XCTAssertEqual(ShortcutScope.allCases.filter(\.isSaidAsADefault), [.library, .reader, .headings])
     }
 
     // MARK: - The Record
@@ -302,11 +304,11 @@ final class WindowScopeShortcutTests: XCTestCase {
     func testTheTabSaysWhereAnActionWorks() {
         XCTAssertEqual(
             ShortcutScope.allCases.map(\.title),
-            ["Every window", "Library windows", "Reader windows", "The audio editor", "The recording window"]
+            ["Every window", "Library windows", "Reader windows", "The audio editor", "The recording window", "The headings list"]
         )
         XCTAssertEqual(
             ShortcutScope.allCases.map(\.inSentence),
-            ["every window", "Library windows", "reader windows", "the audio editor", "the recording window"]
+            ["every window", "Library windows", "reader windows", "the audio editor", "the recording window", "the headings list"]
         )
         XCTAssertEqual(ShortcutsSettingsWording.worksInLabel, "Works in")
         XCTAssertFalse(ShortcutsSettingsWording.worksInHint.isEmpty)

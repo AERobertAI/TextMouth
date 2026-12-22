@@ -66,8 +66,11 @@ import UIKit
 ///   another action's.
 /// - The keys a window keeps for its own buttons (`Press.windowKeys`) are
 ///   never taken there, whatever shortcut has them elsewhere: in a sheet the
-///   default button takes Return and the Cancel button Escape
-///   (`KeyBinding.dialogKeys`), and Escape closes the Record window (B143).
+///   default button takes Return, the Cancel button Escape, and the button in
+///   hand Space (`KeyBinding.dialogKeys`), and Escape closes the Record window
+///   (B143).
+/// - What plays the open book or moves in it is matched only with the book in
+///   front, not in a sheet over it (`ShortcutAction.needsTheOpenBook`, B229).
 /// - No key is taken in an Open or Save panel or an alert, over a window or
 ///   on its own (`ShortcutWindowKind.panelOrAlert`, B170).
 ///

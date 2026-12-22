@@ -77,7 +77,7 @@ struct PhoneShortcuts {
         switch action {
         case .togglePlayback, .skipBackward, .skipForward, .whereAmI, .whereAmIFull,
              .speakInfo, .speakFullInfo, .speakDownloadProgress, .speakImportProgress,
-             .openSelectedBook, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
+             .openSelectedBook, .nextHeading, .previousHeading, .goToCurrentHeading, .nextBookmark, .previousBookmark,
              .editorPlayPause, .editorStop, .editorSkipBack, .editorSkipForward,
              .editorSkipBackLong, .editorSkipForwardLong, .editorSkipBackShort, .editorSkipForwardShort,
              .editorGoToStart, .editorGoToEnd, .editorGoToTime, .editorPreviousChapter, .editorNextChapter,
@@ -404,6 +404,9 @@ extension PhoneShortcuts {
     static let bookCommands: [ShortcutAction: PhoneBookActionCommand] = [
         .moveToLibrary: .moveToLibrary, .goToSpokenPassage: .goToSpokenPassage, .reloadFromWeb: .reloadFromWeb
     ]
+
+    /// The Headings sheet's own command (FR119).
+    static let headings: Set<ShortcutAction> = [.goToCurrentHeading]
 
     /// Shared commands that work both over the Library and in a book.
     static let common: Set<ShortcutAction> = [
