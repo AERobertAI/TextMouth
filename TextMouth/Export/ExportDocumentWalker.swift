@@ -868,7 +868,7 @@ private struct Walk {
                 }
                 break // its alternative text, in the style it is in; never its source
             case .softBreak:
-                made.append(Self.styled(" ", like: style))
+                if child.isReadAsSpace { made.append(Self.styled(" ", like: style)) }
                 continue
             case .lineBreak:
                 made.append(Self.styled("\n", like: style))

@@ -1,0 +1,153 @@
+import XCTest
+@testable import TextMouthBase
+@testable import TextMouthExport
+@testable import TextMouthParsers
+
+/// What is read where a line ends inside a paragraph (B159): a space, but
+/// nothing where a wrapped line of Chinese or Japanese goes on, since neither
+/// puts a space between its words. Plain text, Markdown, the pages of a scan
+/// or a PDF, and an exported book all keep the one rule
+/// (`StringProtocol.lineTakesSpace(before:)`).
+final class LineEndTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    /// A paragraph as it stands wrapped in a file, and as it is read.
+    private struct Wrapped {
+        let lines: [String]
+        let read: String
+        init(_ lines: String..., read: String) {
+            self.lines = lines
+            self.read = read
+        }
+    }
+
+    /// Paragraphs whose lines go on without a space.
+    private static let unspaced = [
+        Wrapped("那天晚上我们沿着河边走了很久，", "谁也没有说话。后来他停下来，指着对岸",
+                "的灯光说：“你看。”", read: "那天晚上我们沿着河边走了很久，谁也没有说话。后来他停下来，指着对岸的灯光说：“你看。”"),
+        Wrapped("駅前の小さな喫茶店で、彼女はもう一", "時間も待っていた。コーヒーはすっかり冷", "めている。",
+                read: "駅前の小さな喫茶店で、彼女はもう一時間も待っていた。コーヒーはすっかり冷めている。"),
+        // Marks of any script beside the break say nothing of the text.
+        Wrapped("他慢慢地回过头来，低声说：“好……”", "“那就这样吧。”", read: "他慢慢地回过头来，低声说：“好……”“那就这样吧。”"),
+    ]
+
+    /// Paragraphs whose lines keep the space between them.
+    private static let spaced = [
+        Wrapped("The ferry was late again, and the", "harbour master had gone home.",
+                read: "The ferry was late again, and the harbour master had gone home."),
+        // Korean puts a space between words.
+        Wrapped("우리는 강가를 따라 오래 걸었다. 아무도", "말을 하지 않았다.", read: "우리는 강가를 따라 오래 걸었다. 아무도 말을 하지 않았다."),
+        // Thai puts one between phrases.
+        Wrapped("เราเดินไปตามริมแม่น้ำเป็นเวลานาน", "ไม่มีใครพูดอะไรเลย", read: "เราเดินไปตามริมแม่น้ำเป็นเวลานาน ไม่มีใครพูดอะไรเลย"),
+        // A name or a number in Latin letters on either side.
+        Wrapped("他们在旧金山的会议上第一次见到了 Ferreira", "博士和她的学生。", read: "他们在旧金山的会议上第一次见到了 Ferreira 博士和她的学生。"),
+        Wrapped("この図書館が今の場所に移ったのは", "1998年の春のことだった。", read: "この図書館が今の場所に移ったのは 1998年の春のことだった。"),
+        // Lines too short to be wrapped ones: a verse's, an address's.
+        Wrapped("海は遠く", "山は近く", "風は歌う", read: "海は遠く 山は近く 風は歌う"),
+    ]
+
+    /// The reading text of `markdown`.
+    private func reading(_ markdown: String) throws -> String {
+        try MarkdownDocParser.parseChapter(markdown: markdown).text
+    }
+
+    // MARK: - The Rule
+
+    /// Nine characters and fewer are a line its writer ended, ten and more
+    /// one that a page's width did.
+    func testAShortLineKeepsItsSpace() {
+        XCTAssertTrue("一二三四五六七八九".lineTakesSpace(before: "十"))
+        XCTAssertFalse("一二三四五六七八九十".lineTakesSpace(before: "十"))
+        XCTAssertFalse("九".takesSpace(before: "十"), "words joined, not lines")
+    }
+
+    /// The characters beside the break decide, whatever else the lines hold:
+    /// a letter with its marks is one character, a letter beyond the Basic
+    /// Multilingual Plane is one, and a text with none has nothing to say.
+    func testTheCharactersBesideTheBreakDecide() {
+        XCTAssertFalse("TextMouth は本を読む".takesSpace(before: "アプリ Mac"))
+        XCTAssertTrue("本を読む TextMouth".takesSpace(before: "は"))
+        XCTAssertFalse("か\u{3099}".takesSpace(before: "葛\u{E0100}城"), "a voicing mark and a variation selector")
+        XCTAssertFalse("𠮷".takesSpace(before: "𠮷"))
+        XCTAssertFalse("ﾊﾝｶｸ".takesSpace(before: "ﾓｼﾞ"), "half-width kana")
+        XCTAssertTrue("".takesSpace(before: "字"))
+        XCTAssertTrue("字".takesSpace(before: ""))
+        XCTAssertTrue("“……”".takesSpace(before: "字"), "marks of any script alone")
+        XCTAssertTrue("字".takesSpace(before: "한국"))
+        XCTAssertTrue("字".takesSpace(before: "ไทย"))
+    }
+
+    // MARK: - Every Reader Keeps It
+
+    /// A text file reads so, both straight from its lines and by way of its
+    /// content.md, and an exported book holds the same words.
+    func testPlainTextMarkdownAndAnExportReadAlike() throws {
+        for paragraph in Self.unspaced + Self.spaced {
+            let source = paragraph.lines.joined(separator: "\n")
+            let markdown = PlainTextParser.markdown(text: source)
+            XCTAssertEqual(PlainTextParser.parse(text: source).chapters.map(\.text), [paragraph.read])
+            XCTAssertEqual(try reading(markdown), paragraph.read)
+            let exported = try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: ""))
+            XCTAssertEqual(exported.blocks.map(\.plainText), [paragraph.read])
+        }
+    }
+
+    /// The lines recognized on a scanned page are its paragraph's lines.
+    func testAScannedPageReadsSo() throws {
+        for paragraph in Self.unspaced + Self.spaced {
+            let page = PageImagePageText(title: "", paragraphs: [paragraph.lines])
+            XCTAssertEqual(try reading(PageImageText.markdown(of: [page], includesPages: true)), paragraph.read)
+        }
+    }
+
+    /// The words beside the break are found through emphasis, links, code,
+    /// and the markers and tags between words, whose own text is not read.
+    func testStylesAndMarkersDoNotHideTheWords() throws {
+        let marker = MarkdownPageMarker(label: "12", ordinal: 12).markdown
+        for (first, second) in [
+            ("那天晚上我们沿着**河边走了很久**", "谁也没有说话"),
+            ("那天晚上我们沿着***河边*走了很久**", "~~谁也~~没有说话"),
+            ("那天晚上我们沿着[河边走了很久](a.html)", "[*谁*](b.html)也没有说话"),
+            ("那天晚上我们沿着河边走了`很久`", "`谁`也没有说话"),
+            ("那天晚上我们沿着河边走了很久\(marker)", "谁也没有说话"),
+            ("那天晚上我们沿着河边走了很久", "<a id=\"p12\"></a>谁也没有说话"),
+        ] {
+            XCTAssertEqual(try reading("\(first)\n\(second)"), "那天晚上我们沿着河边走了很久谁也没有说话", first)
+        }
+        // The break itself inside a style.
+        XCTAssertEqual(try reading("*那天晚上我们沿着河边走了很久\n谁也没有说话*"), "那天晚上我们沿着河边走了很久谁也没有说话")
+        // English through the same styles.
+        XCTAssertEqual(try reading("We walked by the **river**\n*for* a long time"), "We walked by the river for a long time")
+    }
+
+    /// Only a wrapped line's end is read as nothing: not a line break its
+    /// writer marked, nor a break beside a picture, whose description is no
+    /// part of the sentence, nor a paragraph's end.
+    func testABreakItsWriterMarkedStays() throws {
+        XCTAssertEqual(try reading("那天晚上我们沿着河边走了很久  \n谁也没有说话"), "那天晚上我们沿着河边走了很久\n谁也没有说话")
+        XCTAssertEqual(try reading("那天晚上我们沿着河边走了很久\\\n谁也没有说话"), "那天晚上我们沿着河边走了很久\n谁也没有说话")
+        XCTAssertEqual(try reading("那天晚上我们沿着河边走了很久\n\n谁也没有说话"), "那天晚上我们沿着河边走了很久\n\n谁也没有说话")
+        let pictured = try reading("那天晚上我们沿着河边走了很久\n![河](a.png)")
+        XCTAssertTrue(pictured.hasPrefix("那天晚上我们沿着河边走了很久 "), pictured)
+    }
+
+    /// A heading of two lines reads so too, its label in the list of
+    /// headings as well as its words in the text, and its place stays at its
+    /// first word.
+    func testAHeadingOfTwoLines() throws {
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "前文。\n\n那天晚上我们沿着河边走了很久\n谁也没有说话\n===\n\n正文。")
+        XCTAssertEqual(chapter.text, "前文。\n\n那天晚上我们沿着河边走了很久谁也没有说话\n\n正文。")
+        XCTAssertEqual(chapter.headings.map(\.text), ["那天晚上我们沿着河边走了很久谁也没有说话"])
+        XCTAssertEqual(chapter.headings.map(\.characterOffset), [5])
+    }
+
+    /// A long line of markers and tags without words is looked at once from
+    /// either end, so a text made of them takes no longer than its length.
+    func testABreakAmongManyMarkersIsQuick() throws {
+        let tags = String(repeating: "<b></b>", count: 5_000)
+        let line = "那天晚上我们沿着河边走了很久" + tags
+        let source = Array(repeating: line, count: 20).joined(separator: "\n")
+        XCTAssertEqual(try reading(source), String(repeating: "那天晚上我们沿着河边走了很久", count: 20))
+    }
+}

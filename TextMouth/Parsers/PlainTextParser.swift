@@ -23,8 +23,10 @@ import TextMouthBase
 ///   separators, tab, and zero-width space) at both ends. Whitespace inside a
 ///   line, tabs included, is kept exactly.
 /// - Consecutive non-empty lines form a paragraph, read with one space where
-///   each line ended. Empty lines separate paragraphs; a run of them is one
-///   separation. Chinese and Japanese often put none, so there a line that an ideographic space (U+3000) indents
+///   each line ended, but with none where a wrapped line of Chinese or
+///   Japanese goes on (`lineTakesSpace(before:)`). Empty lines separate
+///   paragraphs; a run of them is one separation. Chinese and Japanese often
+///   put none, so there a line that an ideographic space (U+3000) indents
 ///   begins a paragraph too, and so does a line of speech (`isSpeech(_:after:)`).
 /// - In a text with a paragraph on each line, not wrapped to a page's width,
 ///   every non-empty line is a paragraph (`areParagraphs(_:)`).
@@ -46,7 +48,7 @@ package enum PlainTextParser {
     package enum Block: Equatable {
         /// A line the heading heuristics recognized, read as its label.
         case heading(level: Int, text: String)
-        /// Consecutive trimmed body lines, read joined by single spaces.
+        /// Consecutive trimmed body lines, read joined into one text (`joined(_:)`).
         case paragraph(lines: [String])
     }
 
@@ -81,7 +83,8 @@ package enum PlainTextParser {
     /// is written as a Markdown literal, so text that merely looks like
     /// Markdown or HTML is read exactly as written. Headings become ATX
     /// headings of their heuristic level; each paragraph line stays its own
-    /// Markdown line, whose line break the reader speaks as a space.
+    /// Markdown line, whose line break the reader speaks as a space, or as
+    /// nothing inside Chinese or Japanese (`MarkdownNode.isReadAsSpace`).
     ///
     /// A text whose form feeds begin pages (PG13, `pagedBlocks(in:)`) has a
     /// page marker where each page's first line begins, page 1 at the
@@ -440,7 +443,7 @@ package enum PlainTextParser {
 
     /// Render blocks as the reading text and headings `MarkdownDocParser`
     /// produces for `markdown(text:)`: blocks joined by "\n\n", paragraph
-    /// lines joined by a space, and each heading placed at the UTF-16 offset
+    /// lines by `joined(_:)`, and each heading placed at the UTF-16 offset
     /// where its label begins.
     private static func readingContent(of blocks: [Block]) -> (text: String, headings: [Heading]) {
         var text = ""
@@ -463,10 +466,21 @@ package enum PlainTextParser {
                 headings.append(Heading(level: level, text: label, characterOffset: utf16Length))
                 append(label)
             case let .paragraph(lines):
-                append(lines.joined(separator: " "))
+                append(joined(lines))
             }
         }
         return (text, headings)
     }
 
+    /// A paragraph's lines as one text, with a space where a line takes one
+    /// before the next (`lineTakesSpace(before:)`), as the Markdown reader
+    /// reads their line breaks.
+    private static func joined(_ lines: [String]) -> String {
+        var text = lines.first ?? ""
+        for (line, next) in zip(lines, lines.dropFirst()) {
+            if line.lineTakesSpace(before: next) { text += " " }
+            text += next
+        }
+        return text
+    }
 }

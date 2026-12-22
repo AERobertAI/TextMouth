@@ -1745,6 +1745,7 @@ targets:
       - TextMouthProductionTests/LibraryViewEditorTests.swift
       - TextMouthProductionTests/LibraryViewFilterEvaluatorTests.swift
       - TextMouthProductionTests/LibraryViewsSettingsTests.swift
+      - TextMouthModuleTests/LineEndTests.swift
       - TextMouthProductionTests/ListNeighborsTests.swift
       - TextMouthProductionTests/ListeningDayKeyMigrationTests.swift
       - TextMouthProductionTests/LogLocationTests.swift

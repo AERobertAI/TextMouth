@@ -581,6 +581,35 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
     }
 
+    /// A Japanese plain text book that page reader 1.0.1 read with a heading
+    /// at nearly every line (B198) is read again at the next launch, as the
+    /// paragraphs it has, without a space at their lines' ends (B159). Its
+    /// position and bookmark stay on their words, and the skip of a line that
+    /// is no heading now waits.
+    func testAJapaneseTextOfFalseHeadingsIsReadAgainWithItsPlacesOnTheirWords() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade False Headings")
+        let file = try makeSandboxDirectory("Japanese Text").appendingPathComponent("ferry.txt")
+        try Data(FerryStory.text(joiningLinesBy: "\n").utf8).write(to: file)
+        let skipped = "見上げた。風が強ければ船は出ない。"
+        let fixture = try makeBookBeforePages(
+            file: file, places: FixturePlaces(position: "荷物の一つを", bookmark: "子どもたちは", skippedHeading: skipped),
+            withPages: true, changingText: Self.asAHeadingAtEachLine, stamp: "1.0.1", in: world
+        )
+        XCTAssertEqual(fixture.oldText.allHeadings.count, FerryStory.blocks.joined().count { $0.count >= 3 })
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(content.chapters.map(\.text), [FerryStory.text(joiningLinesBy: "")])
+        XCTAssertEqual(content.allHeadings, [])
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .txt))
+        assertPlaces(of: row, areAt: FixturePlaces(position: "荷物の一つを", bookmark: "子どもたちは", skippedHeading: nil), in: content)
+        XCTAssertEqual(row.skippedHeadings ?? [], [])
+        XCTAssertEqual(row.waitingSkippedHeadings?.map(\.label), [skipped])
+        XCTAssertEqual(keptCopies(of: row), [])
+    }
+
     /// A batch that stopped after writing a textutil document's content.md
     /// with pages leaves it differing from its record. When the next
     /// launch's run for the pages fails, nothing says whether that text is
@@ -1156,6 +1185,12 @@ final class PagesUpgradeTests: XCTestCase {
             ("4\\,500", "4;ejj"), ("\\,", "1"), ("4;ejj", "4\\,ejj"), ("lay", "£1y"), ("and a", "anda"), ("laughed", "£1ughed"),
             ("light", "£9ght"), ("warm", "w//more"), ("It is from", "X is from"),
         ].reduce(markdown) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
+    /// The text of `FerryStory` as TextMouth 0.6.10 wrote it from a plain
+    /// text file: each line of three characters or more a heading.
+    private static let asAHeadingAtEachLine: @Sendable (String) -> String = { _ in
+        FerryStory.blocks.joined().map { $0.count < 3 ? $0 : "## " + $0 }.joined(separator: "\n\n")
     }
 
     /// The places the form feed fixture saves: one at page 2's first words,

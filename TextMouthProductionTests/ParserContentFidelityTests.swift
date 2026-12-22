@@ -318,7 +318,7 @@ final class ParserContentFidelityTests: XCTestCase {
         let chapter = assertPlainTextReadingsAgree(
             "\u{3000}下人は戸口で振り返った。\n「どこへ行く」\n「駅まで」\n『急げ』\n\u{3000}窓の向こうで誰かがそう叫び、\n「早く」と続けた。"
         )
-        XCTAssertEqual(chapter.text, "下人は戸口で振り返った。\n\n「どこへ行く」\n\n「駅まで」\n\n『急げ』\n\n窓の向こうで誰かがそう叫び、 「早く」と続けた。")
+        XCTAssertEqual(chapter.text, "下人は戸口で振り返った。\n\n「どこへ行く」\n\n「駅まで」\n\n『急げ』\n\n窓の向こうで誰かがそう叫び、「早く」と続けた。")
     }
 
     /// Most programs write plain text with a whole paragraph on each line, and
