@@ -260,12 +260,17 @@ extension BookSearchWording {
     }
 }
 
+extension BookSearchResult {
+    /// What the results' rotor calls the result: its context and location, including the exact transcript time. The text
+    /// result's button adds the chosen position.
+    var rotorLabel: String { timedLabel ?? contextAndLocation }
+}
+
 extension ListRotor where ID == String {
-    /// A result's context and location, including the exact transcript
-    /// time. The text result's button adds the chosen position.
+    /// The results, by their contexts and locations.
     static func searchResults(_ results: [BookSearchResult], proxy: ScrollViewProxy? = nil) -> Self {
         Self(name: BookSearchWording.resultsRotor, prepare: { proxy?.scrollTo($0) }) {
-            results.map { ListRotorEntry(label: $0.timedLabel ?? $0.contextAndLocation, id: $0.id) }
+            results.map { ListRotorEntry(label: $0.rotorLabel, id: $0.id) }
         }
     }
 }
@@ -445,51 +450,11 @@ struct BookSearchView: View {
             if model.results.isEmpty {
                 Spacer()
             } else {
-                ScrollView {
-                    // Keep every result row alive while the sheet is open,
-                    // as the headings and bookmarks panels do: LazyVStack
-                    // recycles rows out of view, which can invalidate
-                    // VoiceOver's current element and send its cursor back
-                    // toward the top of a long list (TODO A10). The result
-                    // limit bounds what the rows cost.
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(model.results) { result in
-                            // A native button exposes the same activation to
-                            // keyboard, VoiceOver, braille, and pointer users.
-                            Button {
-                                choose(result)
-                            } label: {
-                                SearchResultRow(
-                                    result: result,
-                                    displayMode: model.displayMode,
-                                    totalCharacterCount: totalCharacterCount,
-                                    totalWordCount: totalWordCount,
-                                    currentWPM: currentWPM,
-                                    pages: pages
-                                )
-                                .padding(.horizontal)
-                                .padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            // A focused button presses on Space by itself.
-                            // Return, which would otherwise look for a
-                            // default button, chooses the result too, as it
-                            // does a bookmark; a held key does not repeat.
-                            .onKeyPress(keys: [.return], phases: .down) { _ in
-                                choose(result)
-                                return .handled
-                            }
-                            Divider()
-                        }
-                    }
-                }
-                // The status line above gives the count, which "N matches
-                // found" here would repeat, and misstate once the result
-                // limit is reached.
-                .accessibilityLabel(BookSearchWording.resultsLabel)
-                .modifier(ListRotor.searchResults(model.results))
+                resultList
+                    // The status line above gives the count, which "N matches
+                    // found" here would repeat, and misstate once the result
+                    // limit is reached.
+                    .accessibilityLabel(BookSearchWording.resultsLabel)
             }
         }
         .frame(width: 500, height: 450)
@@ -497,6 +462,87 @@ struct BookSearchView: View {
         // Closing the sheet stops its search, so nothing is announced after
         // it is gone.
         .onDisappear { model.cancelSearch() }
+    }
+
+    /// The results, as a list whose rows are all made at once, or, once there are too many for that, as one that draws only the
+    /// rows in view (B222).
+    @ViewBuilder private var resultList: some View {
+        #if os(macOS)
+        if LongListRule.applies(rows: model.results.count, controlsInEach: 1) { longList } else { wholeList }
+        #else
+        wholeList
+        #endif
+    }
+
+    /// The results in rows that all stay alive while the sheet is open, as the headings and bookmarks panels' do: LazyVStack
+    /// recycles rows out of view, which can invalidate VoiceOver's current element and send its cursor back toward the top of a
+    /// long list (TODO A10).
+    private var wholeList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(model.results) { result in
+                    // A native button exposes the same activation to
+                    // keyboard, VoiceOver, braille, and pointer users.
+                    Button {
+                        choose(result)
+                    } label: {
+                        row(for: result)
+                            .padding(.horizontal)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // A focused button presses on Space by itself.
+                    // Return, which would otherwise look for a
+                    // default button, chooses the result too, as it
+                    // does a bookmark; a held key does not repeat.
+                    .onKeyPress(keys: [.return], phases: .down) { _ in
+                        choose(result)
+                        return .handled
+                    }
+                    Divider()
+                }
+            }
+        }
+        .modifier(ListRotor.searchResults(model.results))
+    }
+
+    #if os(macOS)
+    /// The height of a result's row in a long list: two lines of context and the line that says where it is.
+    static let longListRowHeight: CGFloat = 64
+
+    /// Hundreds of results, with the same words. VoiceOver stays in the field, as in a short list.
+    private var longList: some View {
+        LongList(
+            items: model.results,
+            id: \.id,
+            rowHeight: Self.longListRowHeight,
+            landing: LongListLanding(row: nil),
+            rotorName: BookSearchWording.resultsRotor,
+            rotorLabel: \.rotorLabel,
+            describe: { result in
+                LongListRow(
+                    label: row(for: result).accessibilityDescription,
+                    hint: BookSearchWording.resultHint,
+                    ownPress: { choose(result) }
+                )
+            },
+            row: { row(for: $0).padding(.horizontal) }
+        )
+    }
+    #endif
+
+    /// The row of `result`.
+    private func row(for result: BookSearchResult) -> SearchResultRow {
+        SearchResultRow(
+            result: result,
+            displayMode: model.displayMode,
+            totalCharacterCount: totalCharacterCount,
+            totalWordCount: totalWordCount,
+            currentWPM: currentWPM,
+            pages: pages
+        )
     }
 }
 
