@@ -315,17 +315,115 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(manifests(world).count, 2)
     }
 
-    /// A file deleted just as the backup copies the book ends that one copy, not the book's uploads until the next
-    /// launch: the sync after it finds the book as it is then, and uploads it (B38).
-    func testABookWhoseFileIsDeletedAsItIsCopiedGoesUpAtTheNextSync() async throws {
-        let world = try await makeWorld()
-        // The Mac's TextMouth starts again, over a stand-in for the same folder that a test can act on.
+    /// The Mac's TextMouth of `world`, started again over a stand-in for the same folder that a test can act on.
+    private func restartMac(of world: World) throws -> (mac: Device, folder: SyncTestDrive) {
         let folder = SyncTestDrive(root: world.folder)
         let mac = try makeDevice(
             "Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
             preferences: world.mac.preferences, dataDirectory: world.mac.dataDirectory, library: world.mac.host.library,
             makeAccess: { _ in folder }
         )
+        return (mac, folder)
+    }
+
+    /// Imports a book holding `text` on `device`, and returns its ID.
+    private func importBook(_ text: String, on device: Device) throws -> UUID {
+        let id = UUID()
+        let package = device.host.libraryDirectory.appendingPathComponent("\(id.uuidString).tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try write(text, as: Name.book, in: package)
+        device.host.library.books.append(Book(
+            id: id, title: "Imported", author: "Test Fixture", format: .txt,
+            filePath: package.appendingPathComponent(Name.book).path, md5Hash: "sync-content-\(id.uuidString)",
+            folderPath: "", dateAdded: Date(timeIntervalSince1970: 1_600_000_100), tmbDirectoryName: package.lastPathComponent
+        ))
+        return id
+    }
+
+    /// The package of the book `id` on `device`, wherever its row says it is now.
+    private func package(of id: UUID, on device: Device) throws -> URL {
+        let row = try XCTUnwrap(device.host.bookByID(id))
+        return device.host.syncPackage(of: row).url
+    }
+
+    /// Replace Existing while the old files' copy is still on its way up. Recorded once it was there, that copy came
+    /// back as the book on both devices; and after a book's first copy no pointer tracked the new files, which never
+    /// went up at all.
+    func testACopyOfFilesReplacedMeanwhileIsNotRecorded() async throws {
+        let world = try await makeWorld()
+        let (mac, folder) = try restartMac(of: world)
+        let imported = try importBook("A book imported a moment ago.", on: mac)
+        try write("The book, with one chapter more.", as: Name.book, in: world.macPackage)
+        folder.setUpload(.uploading)
+        await sync(mac)
+        XCTAssertEqual(manifests(world).count, 2, "the book's next version is copied, and on its way up")
+
+        // As Replace Existing leaves a book: a new package under its ID, with the old one's pointer.
+        let edition = "Another Edition.txt"
+        for id in [world.bookID, imported] {
+            let old = try package(of: id, on: mac)
+            let new = mac.host.libraryDirectory.appendingPathComponent("Replaced \(id.uuidString).tmb", isDirectory: true)
+            try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+            try write("Another edition.", as: edition, in: new)
+            try StoreFetch.carryPointer(StoreFetch.pointer(in: old), to: new)
+            try FileManager.default.removeItem(at: old)
+            let index = try XCTUnwrap(mac.host.library.books.firstIndex { $0.id == id })
+            mac.host.library.books[index].tmbDirectoryName = new.lastPathComponent
+            mac.host.library.books[index].filePath = new.appendingPathComponent(edition).path
+        }
+        folder.setUpload(.uploaded)
+        // The first lets go of the two copies and copies the new files; the second sends what it recorded.
+        await sync(mac)
+        await sync(mac)
+        await sync(world.phone)
+        for id in [world.bookID, imported] {
+            let replaced = try package(of: id, on: mac)
+            XCTAssertNil(text(of: Name.book, in: replaced), "the old file came back")
+            let sent = StoreFetch.pointer(in: replaced)
+            XCTAssertEqual(sent?.files.filter { $0.role == "content" }.map(\.path), [edition])
+            let there = try package(of: id, on: world.phone)
+            XCTAssertEqual(StoreFetch.pointer(in: there)?.manifest, sent?.manifest, "the iPhone names the version that was replaced")
+        }
+        XCTAssertNil(text(of: Name.book, in: world.phonePackage))
+        XCTAssertEqual(text(of: edition, in: world.phonePackage), "Another edition.")
+        XCTAssertEqual(world.phone.host.updates.last?.contentPath, edition)
+    }
+
+    /// A book moved to another folder, or replaced, while others are copied before it: its turn finds nothing where the
+    /// scan saw it. That refused the book until the next launch; the sync after it copies the book from where it is.
+    func testABookMovedBeforeItsTurnGoesUpAtTheNextSync() async throws {
+        let world = try await makeWorld()
+        let (mac, folder) = try restartMac(of: world)
+        let first = try importBook("Short.", on: mac)
+        let second = try importBook("A longer book, copied after the short one.", on: mac)
+        let old = try package(of: second, on: mac)
+        let host = mac.host
+        folder.atNextListing(of: first.uuidString.lowercased()) {
+            // The backup copies off the main thread. Were it ever on it, waiting for the main thread would never end.
+            guard !Thread.isMainThread else { return }
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    guard let index = host.library.books.firstIndex(where: { $0.id == second }) else { return }
+                    let new = old.deletingLastPathComponent().appendingPathComponent("Moved.tmb", isDirectory: true)
+                    try? FileManager.default.moveItem(at: old, to: new)
+                    host.library.books[index].tmbDirectoryName = new.lastPathComponent
+                    host.library.books[index].filePath = new.appendingPathComponent(Name.book).path
+                }
+            }
+        }
+        await sync(mac)
+        let moved = try package(of: second, on: mac)
+        XCTAssertEqual(moved.lastPathComponent, "Moved.tmb", "it moved while the first book was copied")
+        XCTAssertNotNil(StoreFetch.pointer(in: moved), "the book went up from its new place")
+        let short = try package(of: first, on: mac)
+        XCTAssertNotNil(StoreFetch.pointer(in: short))
+    }
+
+    /// A file deleted just as the backup copies the book ends that one copy, not the book's uploads until the next
+    /// launch: the sync after it finds the book as it is then, and uploads it (B38).
+    func testABookWhoseFileIsDeletedAsItIsCopiedGoesUpAtTheNextSync() async throws {
+        let world = try await makeWorld()
+        let (mac, folder) = try restartMac(of: world)
         let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
         try write(described, as: Name.descriptions, in: world.macPackage)
         try write("{\"segments\":[]}", as: Name.transcript, in: world.macPackage)
