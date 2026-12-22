@@ -424,6 +424,10 @@ extension StoreFetch {
             return outcome
         }
 
+        // What a power cut left of a file is no change made here (B174).
+        try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
+        pointer = Self.pointer(in: package) ?? pointer
+
         /// Each file's date from before its bytes were read for the plan: a
         /// save made meanwhile leaves a later one for the next backup to find.
         var seen: [String: Int64] = [:]
@@ -441,8 +445,14 @@ extension StoreFetch {
                     return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
                 }
             ) { path in
-                seen[path] = Self.modified(package.appendingPathComponent(path))
-                return try Self.localFile(at: path, in: package)
+                let url = package.appendingPathComponent(path)
+                seen[path] = Self.modified(url)
+                let found = try Self.localFile(at: path, in: package)
+                // One that a power cut emptied stands for the file it was, and goes with it (B174). Not a source with a
+                // reserved name, which is kept by its real bytes (B141): the next backup finds that one.
+                guard let known = pointer.files.first(where: { $0.path == path }), !known.isCacheNamedSource,
+                      StoreBackup.isEmptied(url, size: known.size) else { return found }
+                return .holding(sha256: known.sha256)
             }
             plan.keepIncoming += incoming.conflicts
             return plan

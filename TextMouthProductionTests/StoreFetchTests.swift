@@ -23,11 +23,13 @@ final class StoreFetchTests: XCTestCase {
     /// Backs up a book of three files and makes the other device's placeholder.
     /// Without a recorded source the content.md.* entry has exactly the
     /// old fields, as it did before B141.
-    private func makeWorld(named source: String = "book.txt", recorded: Bool = true) throws -> World {
+    private func makeWorld(
+        named source: String = "book.txt", recorded: Bool = true, content: Data = Data("the book's text, long enough to matter".utf8)
+    ) throws -> World {
         let sandbox = try makeSandboxDirectory("store-fetch")
         let original = sandbox.appendingPathComponent("A.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
-        try Data("the book's text, long enough to matter".utf8).write(to: original.appendingPathComponent(source))
+        try content.write(to: original.appendingPathComponent(source))
         try Data("{\"title\":\"Theirs\"}".utf8).write(to: original.appendingPathComponent("bookInfo.json"))
         try Data("an index".utf8).write(to: original.appendingPathComponent("contentIndex.json"))
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
@@ -1148,6 +1150,129 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(chmod(staged.path, 0o444), 0)
         try StoreFetch.moveIn(staged, to: "book.txt", in: package)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new")
+    }
+
+    // MARK: - What a power cut leaves (B174)
+
+    /// Changes that a person can make to a file of `PowerCut.whole` and that look most like what a power cut leaves: the
+    /// end taken off, though not where a block ends; silence in a part of it, though not in whole blocks; and another
+    /// edition, shorter than the first.
+    private let changesMadeHere = [
+        PowerCut.whole.prefix(8_000),
+        PowerCut.whole.prefix(5_000) + Data(count: 7_000) + PowerCut.whole.dropFirst(12_000),
+        Data("The first edition, which was shorter.".utf8)
+    ]
+
+    /// The backup of the device that holds the placeholder of `world`.
+    private func backup(of world: World) -> StoreBackup {
+        StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+    }
+
+    /// The book's file in the package that `world` downloads into.
+    private func file(of world: World) -> URL { world.placeholder.appendingPathComponent("book.txt") }
+
+    /// The digest of the book's file in the version that this device would send now.
+    private func digestToSend(from world: World) throws -> String? {
+        try backup(of: world).back(up: world.placeholder, bookID: bookID).manifest.files.first { $0.path == "book.txt" }?.sha256
+    }
+
+    /// A power cut strikes a download whose file had just taken its place, which the pointer doesn't say yet. What is
+    /// left isn't a change made here, so the download that goes on replaces it. A person's change stays, and goes up.
+    func testADownloadGoesOnOverWhatAPowerCutLeft() async throws {
+        for cut in PowerCut.allCases {
+            let world = try makeWorld(content: PowerCut.whole)
+            try cut.left.write(to: file(of: world))
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTAssertEqual(try Data(contentsOf: file(of: world)), PowerCut.whole, "\(cut)")
+            XCTAssertEqual(try digestToSend(from: world), world.backup.manifest.files.first { $0.path == "book.txt" }?.sha256, "\(cut)")
+        }
+        for change in changesMadeHere {
+            let world = try makeWorld(content: PowerCut.whole)
+            try change.write(to: file(of: world))
+            try await world.fetch.fetch(package: world.placeholder)
+            XCTAssertEqual(try Data(contentsOf: file(of: world)), change)
+            XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
+        }
+    }
+
+    /// Before a backup, a file that a power cut cut short, or left zeros in, is replaced by the store's copy, so nothing
+    /// of it goes up. A change made here isn't, whatever its date and size, and goes up.
+    func testWhatAPowerCutLeftIsReplacedBeforeTheBackup() async throws {
+        for cut in PowerCut.toAPart {
+            let world = try makeWorld(content: PowerCut.whole)
+            try await world.fetch.fetch(package: world.placeholder)
+            try cut.strike(file(of: world))
+            XCTAssertTrue(StoreBackup.looksChanged(world.placeholder, since: try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))), "\(cut)")
+            try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in true }, mayReplace: { true })
+            XCTAssertEqual(try Data(contentsOf: file(of: world)), PowerCut.whole, "\(cut)")
+            XCTAssertFalse(StoreBackup.looksChanged(world.placeholder, since: try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))), "\(cut)")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [])
+        }
+        // An older date, as a file copied here with its own has.
+        for change in changesMadeHere {
+            let world = try makeWorld(content: PowerCut.whole)
+            try await world.fetch.fetch(package: world.placeholder)
+            try change.write(to: file(of: world))
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
+            try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in true }, mayReplace: { true })
+            XCTAssertEqual(try Data(contentsOf: file(of: world)), change)
+            XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
+        }
+    }
+
+    /// Only a doubtful file asks for the store's copy. One saved since the book came here is a change, even where it is
+    /// cut off just as a power cut would leave it, and so is one that grew, or that Replace Existing put here; one with
+    /// the same bytes and another date is no change at all.
+    func testOnlyADoubtfulFileIsCompared() async throws {
+        let world = try makeWorld(content: PowerCut.whole)
+        try await world.fetch.fetch(package: world.placeholder)
+        let compare = { try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in XCTFail("nothing is doubtful"); return false }, mayReplace: { true }) }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
+        try await compare()
+
+        try (PowerCut.whole + Data("A note.".utf8)).write(to: file(of: world))
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
+        try await compare()
+
+        try PowerCut.cutShort.left.write(to: file(of: world))
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: file(of: world).path)
+        try await compare()
+        XCTAssertEqual(try digestToSend(from: world), try FileDigest.sha256(of: file(of: world)))
+
+        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.placeholder), to: world.placeholder)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file(of: world).path)
+        try await compare()
+    }
+
+    /// A doubtful file that can't be compared now waits: offline, on a network that nothing downloads on, and while the
+    /// book is in use. It stays as it is, and so does the pointer, so the next sync looks again.
+    func testADoubtfulFileWaitsUntilItCanBeCompared() async throws {
+        let world = try makeWorld(content: PowerCut.whole)
+        try await world.fetch.fetch(package: world.placeholder)
+        try PowerCut.cutShort.strike(file(of: world))
+        let pointer = StoreFetch.pointer(in: world.placeholder)
+        let blob = try XCTUnwrap(world.backup.manifest.files.first { $0.path == "book.txt" }).blob
+        for (isOffline, mayFetch, isFree) in [(true, true, true), (false, false, true), (false, true, false)] {
+            world.drive.setOffline(isOffline)
+            world.drive.setNotDownloaded(blob, isOffline)
+            do {
+                try await world.fetch.restoreRemnants(in: world.placeholder, mayFetch: { _ in mayFetch }, mayReplace: { isFree })
+                XCTFail("a doubtful file was settled: offline \(isOffline), may fetch \(mayFetch), free \(isFree)")
+            } catch { XCTAssertTrue(error is StoreFetch.UpdateDeferred, "\(error)") }
+            XCTAssertEqual(try Data(contentsOf: file(of: world)), PowerCut.cutShort.left)
+            XCTAssertEqual(StoreFetch.pointer(in: world.placeholder), pointer)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [])
+        }
+    }
+
+    /// A book that another sync folder knew isn't held back: this one has no good copy to compare with.
+    func testABookOfAnotherStoreIsNotCompared() async throws {
+        let world = try makeWorld(content: PowerCut.whole)
+        try await world.fetch.fetch(package: world.placeholder)
+        try PowerCut.cutShort.strike(file(of: world))
+        let elsewhere = StoreFetch(folder: world.fetch.folder, storeID: UUID(), staging: world.fetch.staging)
+        try await elsewhere.restoreRemnants(in: world.placeholder, mayFetch: { _ in false }, mayReplace: { false })
+        XCTAssertEqual(try Data(contentsOf: file(of: world)), PowerCut.cutShort.left)
     }
 
     /// A blob not downloaded stops the fetch at once offline, or at the limit; the next fetch goes on from there.

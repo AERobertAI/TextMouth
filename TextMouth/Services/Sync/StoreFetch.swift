@@ -426,12 +426,14 @@ struct StoreFetch: Sendable {
             let destination = package.appendingPathComponent(file.path)
             let previous = existing.map { pointer.files[$0].sha256 }
             var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
-            if state.needsDownload {
+            // A file changed here downloads too: only then can it be told from what a power cut left of it (B174).
+            if state.needsDownload || state == .changedHere {
                 let staged = try await stage(file, from: bookFolder)
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
                 try Self.requirePackage(package, holding: pointer)
                 state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+                if state == .changedHere, try StoreBackup.isRemnant(destination, of: staged) { state = .install }
                 if case .keepBeforeInstalling(let digest) = state {
                     try keep(destination, digest: digest, in: package)
                 }
@@ -472,6 +474,43 @@ struct StoreFetch: Sendable {
     static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
         guard let current = Self.pointer(in: package) else { throw PackageGone() }
         guard current == pointer else { throw UpdateDeferred() }
+    }
+
+    /// Puts back each file of the book at `package` that a power cut cut short, or left zeros in, before it passes for a
+    /// change made here and goes up over the good copies (B174). One that holds nothing at all is told without this
+    /// (`StoreBackup.isEmptied`).
+    ///
+    /// Such a file isn't as the pointer has it, but no larger, and no newer than the pointer, which was written once the
+    /// file had landed. An older edition copied here with its date looks the same, so the store's own copy decides
+    /// (`StoreBackup.isRemnant`).
+    /// - Parameters:
+    ///   - mayFetch: asked with a file's bytes before its copy is fetched.
+    ///   - mayReplace: asked once the copy is here, since a person may have opened the book meanwhile.
+    /// - Throws: `UpdateDeferred` while a doubtful file can't be compared, or the book is in use: it must not go up yet.
+    func restoreRemnants(
+        in package: URL, mayFetch: @Sendable (_ bytes: Int64) -> Bool, mayReplace: @Sendable () async -> Bool
+    ) async throws {
+        // A book that another sync folder knew has no good copy in this one.
+        guard var pointer = Self.pointer(in: package), pointer.storeID == storeID else { return }
+        let arrived = Self.modified(package.appendingPathComponent(StorePointer.fileName))
+        // A time of 0 marks a file put here on purpose, as by Replace Existing.
+        for (index, known) in pointer.files.enumerated() where known.onThisDevice && known.travels && known.modified != 0 {
+            let url = package.appendingPathComponent(known.path)
+            guard FileManager.default.fileExists(atPath: url.path), !StoreBackup.isAsRecorded(url, by: known),
+                  StoreBackup.size(of: url) <= known.size, Self.modified(url) <= arrived,
+                  !StoreBackup.isEmptied(url, size: known.size), try FileDigest.sha256(of: url) != known.sha256 else { continue }
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            guard mayFetch(known.size),
+                  let staged = try? await stage(known.manifestEntry, from: folder.bookFolder(pointer.bookID)) else { throw UpdateDeferred() }
+            defer { try? FileManager.default.removeItem(at: staged) }
+            guard await mayReplace() else { throw UpdateDeferred() }
+            try Self.requirePackage(package, holding: pointer)
+            guard try StoreBackup.isRemnant(url, of: staged) else { continue }
+            try Self.moveIn(staged, to: known.path, in: package)
+            pointer.files[index].modified = Self.modified(url)
+            try Self.write(pointer, in: package)
+            DiagnosticLog.event(.storage, "SYNC_BACKUP: a file of a book was cut short, and is whole again") // l10n: no (debug log text)
+        }
     }
 
     /// Reads the manifest `name` of the book from the folder and checks it. The manifest's name is

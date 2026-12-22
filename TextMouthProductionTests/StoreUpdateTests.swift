@@ -490,6 +490,63 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
     }
 
+    /// Another device's version comes to a book in which a power cut left one file empty, cut short or with zeros in it
+    /// (B174). What is left of that file is no change made here: where the version changed the file, the new one comes;
+    /// where it dropped the file, that goes; and where it left the file alone, the good one comes back, at once or with
+    /// the next download. None of it goes up.
+    func testAnotherDevicesVersionTakesThePlaceOfWhatAPowerCutLeft() async throws {
+        for cut in PowerCut.allCases {
+            for (change, book, other) in [("changed", "A new edition.", nil), ("dropped", nil, "The book, under another name."), ("left alone", "", nil)] as [(String, String?, String?)] {
+                let world = try await makeWorld(), place = world.second.appendingPathComponent(Name.book), told = "\(change), \(cut)"
+                let whole = try nextVersion(world) { try PowerCut.whole.write(to: $0.appendingPathComponent(Name.book)) }
+                _ = try await world.fetch.update(package: world.second, to: whole.manifestName, takesDerivedText: false)
+                let next = try nextVersion(world) { package in
+                    if let other { try self.write(other, as: "edition.txt", in: package) }
+                    if book == nil { try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book)) }
+                    if let book, !book.isEmpty { try self.write(book, as: Name.book, in: package) }
+                    try self.write("{\"pictures\":2}", as: Name.descriptions, in: package)
+                }
+                try cut.strike(place)
+
+                let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+                XCTAssertFalse(outcome.keptLocalChanges, told)
+                XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":2}", told)
+                XCTAssertEqual(text(of: "edition.txt", in: world.second), other, told)
+                if change == "left alone" {
+                    if PowerCut.toNothing.contains(cut) {
+                        XCTAssertThrowsError(try world.secondBackup.back(up: world.second, bookID: bookID), told)
+                        try await world.fetch.fetch(package: world.second)
+                    }
+                    XCTAssertEqual(try Data(contentsOf: place), PowerCut.whole, told)
+                } else {
+                    XCTAssertEqual(text(of: Name.book, in: world.second), book, told)
+                }
+                XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), told)
+                XCTAssertEqual(try world.secondBackup.back(up: world.second, bookID: bookID).manifestName, next.manifestName, told)
+            }
+        }
+    }
+
+    /// While a doubtful file can't be compared, another device's version waits as well: taken now, it would leave the
+    /// file under the new version's name, as a change to send.
+    func testAnUpdateWaitsWhileADoubtfulFileCannotBeCompared() async throws {
+        let world = try await makeWorld(), place = world.second.appendingPathComponent(Name.book)
+        let whole = try nextVersion(world) { try PowerCut.whole.write(to: $0.appendingPathComponent(Name.book)) }
+        _ = try await world.fetch.update(package: world.second, to: whole.manifestName, takesDerivedText: false)
+        let next = try nextVersion(world) { try self.write("A new edition.", as: Name.book, in: $0) }
+        try PowerCut.cutShort.strike(place)
+        let blob = try XCTUnwrap(whole.manifest.files.first { $0.path == Name.book }).blob
+        world.drive.setNotDownloaded(blob)
+        do {
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTFail("the update went on")
+        } catch is StoreFetch.UpdateDeferred {}
+        XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, whole.manifestName)
+        world.drive.setNotDownloaded(blob, false)
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertEqual(text(of: Name.book, in: world.second), "A new edition.")
+    }
+
     /// An audiobook's index comes with its changed file.
     func testAnAudiobooksIndexComesWithItsFile() async throws {
         let world = try await makeWorld()
