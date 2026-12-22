@@ -59,6 +59,7 @@ The picker's own words, its choices, and the announcement are translated too, so
 VoiceOver then announces the new language's own name after the words "Interface language", in the new language.
 For Arabic, Hebrew, Persian, and Urdu the windows read from right to left.
 Every open window is worded again, and its title follows.
+Numbers, percents, times, dates, and file sizes are written as the language and your region write them, with colons in a time in every language.
 An alert or a file panel that was open before the switch keeps its words until it closes.
 Under the pop-up a line says that some of the words macOS itself supplies (the standard menu items, the open and save panels) change the next time TextMouth opens; the iPhone's says the same of iOS's own words.
 

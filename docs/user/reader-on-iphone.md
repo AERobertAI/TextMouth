@@ -319,7 +319,7 @@ This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight e
 Go To reads the place it would start from, as the sheet's fields do: the page and then the time, as in "Page 112 of 300, 1:02:03".
 A book of fewer than two pages leaves the page out, and a book still loading has no value.
 VoiceOver reads it when you reach Go To and doesn't announce it as the place moves.
-In the Go To sheet, Percent through the book and the time field take your region's decimal mark or a point.
+In the Go To sheet, Percent through the book and the time field take your region's decimal mark, the Arabic one, or a point, and the full-width colons and points of a Chinese or Japanese keyboard.
 Percent through the book also accepts a percent sign before or after the number.
 Pitch uses the same mark in Settings' Default pitch, the reader's Voice sheet and Export.
 

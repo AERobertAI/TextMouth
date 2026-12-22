@@ -261,14 +261,16 @@ In Show Bookmarks, a bookmark's row ends with the day it was added, as in "Bookm
 With no bookmarks, the panel names the key that adds one, in words, as in "Command + B adds a bookmark at the current position.", or, while that command has no key, says "Add Bookmark adds one at the current position."
 
 ### Go to Percent and Go to Time
-<!-- id: reader-go-percent-go-time; keys: jump to percent, jump to time, ReaderTimeWording, time left, clock, Time In, Duration; src: TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift -->
+<!-- id: reader-go-percent-go-time; keys: jump to percent, jump to time, ReaderTimeWording, time left, clock, Time In, Duration; src: TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Models/TimeEntry.swift, TextMouth/Base/InterfaceText/InterfaceFormatting.swift -->
 
 The status row's percent and time left are buttons, each opening a panel below it with one labelled field, Return to jump, and Escape to close it.
 The percent opens Go to Percent, whose field, "Percent through the book", starts at the place's percent.
 The time left opens Go to Time, whose field takes a time typed or pasted as 1:02:03, 62:03, 3723, or 12:04.3, and starts at the place's time, in whole seconds.
-Both fields take your region's decimal mark or a point, so in Germany you can type 47,5 or 47.5.
+Both fields take your region's decimal mark, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.
+The digits of any script work, and so do the full-width colons and points of a Chinese or Japanese keyboard.
 Go to Percent also accepts a percent sign at either end, as in 47,5 % or %47,5.
 Where your region writes a decimal point, as in the United States or Mexico, a comma is refused: type 3723, not 3,723.
+Where a point marks the thousands, as in Germany, 3.723 is refused too, and never read as less than four seconds.
 For an audiobook the field is "Time in the recording": every time that names a place counts the recording's own time, whatever the speed, so a time from a chapter list, show notes, the audio editor, the Headings sheet, or Copy Reading Position lands where it says.
 For a text book it is "Time at 500 words a minute", at the book's own speed.
 A time less than a second before a heading lands on the heading.
