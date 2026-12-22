@@ -254,11 +254,23 @@ extension ReaderViewModel {
 
     /// Navigate to the nearest bookmark after the current position in the
     /// book (`bookmarksInBookOrder`), saying its number.
+    ///
+    /// A bookmark counts as where a jump to it lands, which is before its
+    /// chapter's end (`clampedNavigationPosition`). One at that end, or past
+    /// it since the text grew shorter, would by its own numbers stay ahead of
+    /// the reader and be named at every press (B199).
     func goToNextBookmark() {
+        guard let content else { return }
         let cursor = (currentChapterIndex, currentCharacterOffset)
-        guard let next = bookmarksInBookOrder.first(where: { ($0.chapterIndex, $0.characterOffset) > cursor }) else {
-            return
+        let next = bookmarksInBookOrder.first {
+            let landing = Self.clampedNavigationPosition(
+                in: content,
+                chapterIndex: $0.chapterIndex,
+                characterOffset: $0.characterOffset
+            )
+            return (landing.chapterIndex, landing.characterOffset) > cursor
         }
+        guard let next else { return }
         navigatePreservingReturnPosition(chapterIndex: next.chapterIndex, characterOffset: next.characterOffset)
         announceToVoiceOver(next.name)
     }

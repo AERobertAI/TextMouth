@@ -750,6 +750,34 @@ final class PlaybackLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(backward.announcements.map(\.message), ["Bookmark 3", "Bookmark 1", "Bookmark 2"])
     }
 
+    /// Next Bookmark goes on past a bookmark at its chapter's end, and past
+    /// one beyond it, which a text that grew shorter leaves. A jump lands
+    /// just before the end, so such a bookmark stayed ahead of the cursor
+    /// and was named at every press (B199). The two at one end are one stop.
+    func testNextBookmarkGoesOnPastOneAtOrBeyondItsChaptersEnd() {
+        let chapter = Chapter(title: "Short", text: String(repeating: "y", count: 200))
+        let reader = makeNavigationReader(
+            bookmarks: [
+                Bookmark(number: 1, chapterIndex: 1, characterOffset: 200),
+                Bookmark(number: 2, chapterIndex: 1, characterOffset: 5_000),
+                Bookmark(number: 3, chapterIndex: 2, characterOffset: 50),
+                Bookmark(number: 4, chapterIndex: 2, characterOffset: 5_000),
+            ],
+            laterChapters: [chapter, chapter]
+        )
+        defer { reader.close() }
+
+        var places: [String] = []
+        let recorder = recordingAnnouncements {
+            for _ in 0..<4 {
+                reader.goToNextBookmark()
+                places.append("\(reader.currentChapterIndex):\(reader.currentCharacterOffset)")
+            }
+        }
+        XCTAssertEqual(places, ["1:199", "2:50", "2:199", "2:199"])
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Bookmark 1", "Bookmark 3", "Bookmark 4"])
+    }
+
     /// An unavailable destination is not a navigation event and must not
     /// overwrite a previously useful Return point.
     func testMissingHeadingDestinationPreservesExistingReturnPosition() {
