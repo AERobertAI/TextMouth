@@ -556,6 +556,11 @@ enum MarkdownCacheService {
     /// the new text. Nil, with nothing copied, unless all of these hold,
     /// checked cheapest first:
     /// - the book holds a place to move;
+    /// - the old content.md is not the one that came with a spreadsheet from
+    ///   another device (`Book.recordsNoReadingHere`), whose rows may read the
+    ///   other way (FR58): lining the two texts up would guess between cells
+    ///   that say the same. The places stay as that device saved them, and
+    ///   opening the book finds each in its cell (`sheetCells(of:in:)`);
     /// - the book is not held by an Edit Text session, whose places that
     ///   session moves;
     /// - the old content.md exists and is on this Mac: one only in the cloud
@@ -567,6 +572,7 @@ enum MarkdownCacheService {
     /// stay at their numbers, as before branch D.
     private static func keptPlaceSnapshot(of book: Book, replacing cacheURL: URL, with newBytes: Data) -> PlaceSnapshot? {
         guard book.holdsPlacesToMove,
+              !(book.format.isSpreadsheet && book.recordsNoReadingHere),
               !BookTextEditSessions.shared.isEditing(book.id),
               FileManager.default.fileExists(atPath: cacheURL.path),
               !DatalessFiles.isDataless(cacheURL)
