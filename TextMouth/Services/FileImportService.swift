@@ -2284,6 +2284,9 @@ enum FileImportService {
             keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: feedLink),
             run: &run
         )
+        // A second try finds nothing left to convert, so what the first one
+        // had to tell is kept.
+        run.audioNotice = joinedNotices(run.audioNotice, leftOutNotice)
         let content = try readableContent(
             of: &staged, run: &run, refusingBlankText: refusingBlankText, adoptingDocumentNames: adoptingDocumentNames,
             guessingEncoding: guessingEncoding, adoptingTableCommas: adoptingTableCommas
@@ -2303,9 +2306,8 @@ enum FileImportService {
         try publish(staging)
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
-        let notices = [leftOutNotice, transcriptNotice].compactMap { $0 }
         return ImportedBook(
-            book: book, report: content.report, notice: notices.isEmpty ? nil : notices.joined(separator: " "), lacksSound: run.lacksSound
+            book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound
         )
     }
 

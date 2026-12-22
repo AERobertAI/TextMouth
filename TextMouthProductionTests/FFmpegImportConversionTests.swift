@@ -291,6 +291,37 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
+    /// A folder whose cue sheet turns out, once its file is converted, to
+    /// have a track past the file's end is published at a second try, which
+    /// finds nothing left to convert: what the first try's conversion had to
+    /// tell is told all the same (B165).
+    func testASecondTryStillTellsOfRefusedSound() throws {
+        let folder = try makeSandboxDirectory("FFmpegMisfit")
+        try FileManager.default.copyItem(at: try source(), to: folder.appendingPathComponent("Book.wma"))
+        let sheet = """
+        FILE "Book.wma" WAVE
+          TRACK 01 AUDIO
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            INDEX 01 05:00:00
+        """
+        try Data(sheet.utf8).write(to: folder.appendingPathComponent("Book.cue"))
+
+        // The sheet of a file that states no length is checked only by the
+        // book's reading, after the conversion.
+        let helper = try standInOfTwoSeconds(refusedPackets: 3, statingLength: false)
+        let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
+            try FileImportService.importAudioFolderWithReport(from: folder)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+        XCTAssertTrue(imported.lacksSound)
+        XCTAssertEqual(
+            imported.notice,
+            "Part of “Book.wma” could not be decoded and is kept as silence. " + CueSheetWording.headingsDidNotFit(["Book.cue"])
+        )
+    }
+
     /// An encrypted Matroska or WebM file is refused as copy-protected too
     /// (B19), as a Windows Media file is: with the helper or without, before
     /// anything runs, and not told as damaged. A file of the same containers

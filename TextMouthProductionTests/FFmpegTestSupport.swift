@@ -241,12 +241,16 @@ extension XCTestCase {
     /// silence in a stream whose END counts `refusedPackets`: what the session
     /// writes when its decoder refused packets and the session kept their place
     /// as silence; and `refusedFrames`, frames that failed inside packets the
-    /// decoder took, which leave no silence.
-    func standInOfTwoSeconds(refusedPackets: UInt32, refusedFrames: UInt32 = 0) throws -> FFmpegTestHelper {
+    /// decoder took, which leave no silence. Without `statingLength` nothing
+    /// says how long the sample lasts before it is decoded.
+    func standInOfTwoSeconds(
+        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true
+    ) throws -> FFmpegTestHelper {
+        let length = statingLength ? "2.000000" : nil
         let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
             FFmpegTestStream.replacing("bits", with: "16", in:
-                FFmpegTestStream.replacing("duration", with: "2.000000", in:
-                    FFmpegTestStream.replacing("format_duration", with: "2.000000", in: FFmpegTestStream.wmaInfo))))
+                FFmpegTestStream.replacing("duration", with: length, in:
+                    FFmpegTestStream.replacing("format_duration", with: length, in: FFmpegTestStream.wmaInfo))))
         let decode = FFmpegTestStream.head() + FFmpegTestStream.info(info)
             + FFmpegTestStream.pcm16([Int16](repeating: 0, count: 44_100))
             + FFmpegTestStream.end(frames: 44_100, refusedPackets: refusedPackets, refusedFrames: refusedFrames)
