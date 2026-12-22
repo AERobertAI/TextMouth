@@ -54,7 +54,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
                 "Cancel",
                 "Unlock",
             ],
-            in: try elementsInOrder(of: app)
+            in: try elementsInOrder(of: app, holding: Self.readersHeading)
         )
         keepScreenshot(of: app, named: "A locked book's question")
     }
@@ -89,23 +89,16 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         try assertReachedAboveTheKeyboard(switches + [removal] + ["Cancel", "Unlock"].map { app.buttons[$0] }, in: app)
     }
 
-    /// Writes what the question does when VoiceOver moves to a control that the keyboard covers, as KEYBOARDSCROLL lines.
-    /// XCTest asks the app to scroll to such a control before it taps it, and VoiceOver's request goes the same way. Neither
-    /// control does anything else that matters here: Unlock waits for a password. It holds nothing yet, but the log says it.
-    func testWhatACoveredControlDoesWhenItIsAskedForAtTheLargestText() throws {
-        let app = try launchSendingAProtectedBook(textSize: Self.largestText)
-        let room = try roomAboveTheKeyboard(in: app)
-        continueAfterFailure = true
-        let remember = app.switches["Remember this password"]
-        for control in [remember, app.buttons["Unlock"], remember] {
-            let before = control.frame
-            XCTExpectFailure("The list doesn't scroll to a covered control", strict: false) { control.tap() }
-            try waitUntilStill(app)
-            let keyboard = app.keyboards.firstMatch.exists ? "up" : "gone"
-            print("KEYBOARDSCROLL \(control) from \(before) to \(control.frame), hittable \(control.isHittable), "
-                + "keyboard \(keyboard), room \(room)")
+    /// Reads the screen over and over as the keyboard comes up over the locked reader's question, which must be in every
+    /// reading or soon in the next: the TREE lines in the log tell how long it was missing.
+    func testTheLockedReadersQuestionIsReadAsTheKeyboardComes() throws {
+        let app = try launchSendingAProtectedBook()
+        importLocked(in: app)
+        let end = Date().addingTimeInterval(8)
+        while Date() < end {
+            let labels = try elementsInOrder(of: app, holding: Self.readersHeading).map(\.label)
+            XCTAssertTrue(labels.contains(Self.readersHeading), "The question never came back: \(labels)")
         }
-        keepScreenshot(of: app, named: "A covered control asked for at the largest text")
     }
 
     /// What was typed is still there, as dots, after another app was in front. A wrong password keeps the question, with the
