@@ -19,7 +19,7 @@ Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title and author, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
-- how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
+- how each book is read: its text encoding, its braille code and braille file characters, for an HTML book, Article only or Whole page, and for a spreadsheet, whether it says its column names;
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;

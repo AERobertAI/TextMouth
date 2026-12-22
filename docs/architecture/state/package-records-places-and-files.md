@@ -102,6 +102,7 @@ A skipped heading the new text no longer has waits: Book.waitingSkippedHeadings 
 It names a heading again only where that heading stands exactly as it was skipped, with saved words.
 Waiting skips are not a book's own settings (Book.hasOwnSettings).
 The debug log's lines are PLACES_NOT_KEPT, PLACES_NOT_MOVED, PLACES_RECOVERED, and PLACES_RELOCATED.
+The last counts how the places were found, and adds ", with their cells C" for a spreadsheet's places that went with their cells (FR58).
 The recovery's finishPlaceMove gives the row moved.taken(by: committed), so a place the row changed meanwhile is kept (REV16 C1).
 The next launch's recovery of a committed text cache (committedTextCache) reads the book's record once (BookContentAnalysisService.recoveredTextCache) and brings its moved places to the row through ContentAnalysisSummary(recovered:record:):
 

@@ -13,7 +13,7 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
-They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
+They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles choice (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
 A row that offers several choices opens them as a list, with the present one selected.
@@ -193,6 +193,18 @@ A new default changes the Mac's Library at once, and the iPhone's list when you 
 The Playback tab's Transcription group chooses the language audiobooks are transcribed in, and whether TextMouth offers to transcribe each audiobook it imports (see [Transcribing an audiobook](transcribing.md)).
 The iPhone's Transcription section chooses the language and downloads its speech model, which naming a talking book's chapters at import needs too (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
 Its last row is the same offer to transcribe each audiobook it imports.
+
+## Spreadsheets
+<!-- id: settings-spreadsheets; keys: Say column names before cells, namesSpreadsheetColumns, Excel, CSV, Numbers, column headers, FR58; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+ColumnNames.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+
+"Say column names before cells" reads each cell of a spreadsheet after its column's name, as in "Product: Rope, Amount: 40" in place of "Rope, 40".
+It is in the Playback tab's Spreadsheets group, after Transcription, and under Spreadsheets on the iPhone's Settings page, and it is off until you turn it on.
+Which row gives the names is in [Spreadsheets and delimited text](reads-slides-and-sheets.md#spreadsheets-and-delimited-text).
+
+Changing it reads the spreadsheets in your library again and keeps your position and bookmarks in their cells.
+Once all are done, VoiceOver says how many changed, as in "3 spreadsheets now say their column names."
+A spreadsheet whose text you edited, or that has a password, stays as it was.
+One that can't be read now, as when its file is only in the cloud or you are editing its text, is tried again the next time TextMouth opens.
 
 ## Repeated Symbols
 <!-- id: repeated-symbols; keys: repeatedSymbolStyle, repeatedSymbolThreshold, repeatedSymbolSet, asterisks, separator line, run of symbols; src: TextMouth/Views/Settings/RepeatedSymbolsSettingsView.swift, TextMouth/Services/RepeatedSymbolRule.swift -->
