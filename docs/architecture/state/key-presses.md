@@ -4,18 +4,21 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Key presses
-<!-- id: key-press-actions; keys: hotkey, keystroke, press twice, local monitor, edit field, Option key, Shift key; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Views/Library/LibraryTitleTyping.swift -->
+<!-- id: key-press-actions; keys: hotkey, keystroke, press twice, local monitor, edit field, Option key, Shift key; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift -->
 
 Key presses: which action a key press is, single or double, and the keys a text field keeps (B03).
 
 - Owner: KeyboardShortcutManager (Services/KeyboardShortcutManager.swift), which every window shares.
   Its local event monitor sees each key press before the menus do and hands it to its ShortcutPressDispatcher (Services/ShortcutPressDispatcher.swift, FR12's branch B), which matches it against the manager's bindings, every action's keys in force ([Keyboard shortcuts](preferences-shortcuts.md)).
   A press it takes never reaches the menus, but a key equivalent's key is never the manager's.
+  Before it leaves a press to the menus, `MenuVisibilityManager.bringItemsUpToDate(in:)` updates their items if one could have the key.
+  SwiftUI changes a menu's items only when AppKit asks, so a key just changed or removed could otherwise still run its old item (FR22).
   No other action holds it, once or twice, in a kind of window where its command works (KeyClaims), and elsewhere its menu item shows no key and is dimmed ([Menus](windows.md#menus)), so Shift-Command-T is New from Text…'s in a Library window and Show Sleep Timer's in a reader (FR12's branch E).
 - Who may write it: no one but the manager. handleKeyEvent(_:keyWindow:firstResponder:) takes each key-down with the key window and its first responder and, unless a recorder of the Shortcuts tab records or Try a Double Press runs, hands it to the dispatcher as a Press:
   - its stroke (KeyBinding.from(event:)), its timestamp, the key window,
   - the kind of window it was pressed in (windowKind(ofKeyWindow:), whose cases windowKind(of:) lists; a sheet, and a sheet over a sheet, count as the window under them all, found as menu commands are routed (WindowCommandRouting.rootWindow(for:))),
-  - whether the key window is a dialog (isDialog(_:): a sheet, a window styled as one, or a modal session's window), whether text input has the keyboard, and whether it is a held key's repeat.
+  - the keys its window keeps for its own buttons (`keysKept(by:)`, below),
+  - whether text input has the keyboard, and whether it is a held key's repeat.
 
   A press has no kind (nil, so no shortcut matches) over an audio editor (pressKind(window:sheetParent:)), and in the Search Library window or a sheet over it; with no key window the kind is .other.
 
@@ -39,7 +42,7 @@ Once a double press has acted, each further press of its key within the time of 
 And a waiting single press acts in its own window, held weakly, or nowhere once that window is gone.
 A press with Shift that matches no binding of its own matches its binding without Shift, and posts shiftHeld, only for an action that takes Shift along (ShortcutAction.actionsTakingShiftAlong, in ShortcutPressDispatcher.swift: Skip Forward, Skip Backward, and Increase Speed).
 And never while text input has the keyboard.
-No press matches a key equivalent's key in a kind of window where its action works, nor, while the key window is a dialog, one of KeyBinding.dialogKeys (Return, the keypad's Enter, Escape, and Command-Period, each with no other modifier), which press the dialog's own buttons.
+No press matches a key equivalent's key in a kind of window where its action works, nor one of the keys its window keeps (`Press.windowKeys`), which press that window's own buttons.
 The dispatcher asks shouldHandle(binding:whenTextInputIsFocused:) of each press's stroke.
 While a text field or text view has the keyboard (isTextInput(_:): any text view, editable or only selectable, the field editor of a text field or a search field included, or a text field; SwiftUI's selectable text, which refuses the keyboard, is none of these), the field keeps:
 - every key with neither Command nor Control,
@@ -54,6 +57,36 @@ Every other Command or Control binding acts from a field too, as Command-I's Boo
 One Space is the Library list's, not Play / Pause's ([Letter navigation in the Library list](windows.md#letter-navigation-in-the-library-list)).
 With an NSTableView as the first responder and TitleTypingSpaceClaim.shared.takesSpace(in:) true for the key window, handleKeyEvent returns false before the dispatcher sees the press.
 One Return is the formatted text's, not Open Selected Book's: with its Previous part, Next part, or a web link focused (FormattedTextView.takesReturn), handleKeyEvent returns false and WebKit presses it; a Space stays Play / Pause's.
+
+### The keys a window keeps for its buttons
+<!-- id: keys-a-window-keeps; keys: dialogKeys, buttonKeys, Escape, Return, keepsWindowKeys, B143; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift, TextMouth/Views/Library/DataDirectoryMoveSheet.swift -->
+
+`KeyboardShortcutManager.keysKept(by:)` gives them, and no shortcut takes one there, whichever action has it.
+- In a dialog (`isDialog(_:)`: a sheet, a window styled as one, or a modal session's window) they are `KeyBinding.dialogKeys`.
+  Those are `buttonKeys`, which are Return, the keypad's Enter, Escape, and Command-Period, each with no other modifier, and Control-Tab and Control-Shift-Tab.
+- In any other window they are the ones the views it shows name with `View.keepsWindowKeys(_:)` (B143).
+
+The rule for new code: a view that shows a default or a Cancel button in an ordinary window marks itself with the keys of those buttons: `defaultButtonKeys`, `cancelButtonKeys`, or `buttonKeys` for both.
+The New Recording window, the reader's cloud, password and Go To panels, Library Not Available, and Storage settings during a move are marked.
+Leave the audio editor unmarked: its Escape is a shortcut, which clears the selection or cancels a punch-in.
+The import overlay is unmarked too, so Escape never cancels an import.
+
+### The keys a menu names
+<!-- id: keys-a-menu-names; keys: FR22, badge, key equivalent, ShortcutMenuItem, context menu, VoiceOver action, dimmed item; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthProductionTests/ShortcutKeysTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift -->
+
+`KeyboardShortcutManager.keys(in:)` gives the keys in force in one kind of window, by action, as a `ShortcutKeys`.
+- A `ShortcutMenuItem` posts its action's notification when it is chosen, as its key does, and names the action's keys with `View.menuKey(_:in:)`.
+- `menuKey` shows a key equivalent only when `ShortcutKeys.keyEquivalent(for:)` gives one, and otherwise the Shortcuts tab's words, as a badge, which never acts.
+- A menu acts on every key equivalent that reaches it, even while it is closed or hidden.
+  So the key is one only if the manager always takes it before the menus see it: the action's only key, one press with Command or Control that no text field edits with.
+  Nor is it one of `dialogKeys`, or a key of an action that takes Shift along.
+- A dimmed item names no key.
+- The menus that belong to one kind of window take their keys from `menuKeys(in:front:)`.
+  It gives none unless that window is in front and has the keyboard (`FrontWindowKind.kindWithKeyboard`), so none while an alert or an Open panel has it.
+- Context menus and VoiceOver actions read their window's keys from the environment, as `shortcutKeys`, which `View.namesShortcutKeys(of:in:)` puts on the window's root.
+  `VoiceOverAction` says them after the action's name.
+
+On the iPhone the keys come from `PhoneShortcuts.namedKeys(of:on:)` ([A hardware keyboard on iPhone](preferences-shortcuts.md#a-hardware-keyboard-on-iphone)).
 
 ### How others observe a key press
 <!-- id: key-press-observers; keys: notification, shiftHeld, Shift units, WindowCommandRouting, test stand-in; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift -->

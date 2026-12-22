@@ -189,7 +189,7 @@ A closed window.
   A VoiceOver focus request holds its window weakly and searches only a window still showing content, so a window closed within the request's delay is neither kept alive nor searched.
 
 ## Menus
-<!-- id: window-menus; keys: menu bar, dimmed command, hidden menu, Playback menu, Record window menus, VoiceOver menu bar, command enabled; src: TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: window-menus; keys: menu bar, dimmed command, hidden menu, Playback menu, Record window menus, VoiceOver menu bar, command enabled; src: TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/ShortcutKeys.swift -->
 
 Menus.
 
@@ -214,9 +214,10 @@ Menus.
   - and Folder or Feed Settings, which posts showFolderOrFeedSettings ([The Folder Settings and Add to Library sheets](windows-sheets.md)).
 
   PlaybackCommands offers Where Am I?
-  Full Summary after Where Am I?, posting whereAmIFull ([Where Am I announcement](reader-playback.md)); no menu item shows a double press, so the two full summaries' menu items show no key.
+  Full Summary after Where Am I?, posting whereAmIFull ([Where Am I announcement](reader-playback.md)).
   FileCommands, PlaybackCommands, and LibraryCommands give each menu command whose key is a shortcut action (ShortcutAction.keyEquivalentActions) View.menuCommandKey(_:shortcuts:frontKind:).
   The item shows the key in force while its action's scope admits the kind of window in front (FrontWindowKind.shared, ShortcutScope.admitsMenuCommand(in:), which admits every scope while no window is in front), and otherwise shows no key and is dimmed, so the key reaches that window's own shortcut.
+  Every other item whose command is a shortcut action names its keys with `View.menuKey(_:in:)` ([The keys a menu names](key-presses.md#the-keys-a-menu-names)).
   The Record window's Record, Pause or Resume, Stop, and Add Marker buttons take their keys from StoredKeyEquivalents, and their hints name the keys in force ([Keyboard shortcuts](preferences-shortcuts.md)).
   The File and Library menus' New Recording… and the Library menu's Add Feed… are titled by their actions (ShortcutAction.newRecording.title, ShortcutAction.addFeed.title), one name for the menu, the Shortcuts tab, and config.json.
   The Edit menu stays AppKit's: in an audio editor window its Undo, Redo, Cut, Copy, Paste, and Select All are the editor's ([The editor window](audio-edits.md)).
