@@ -1185,8 +1185,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     func testANamingStoppedWhileTheListenerWasAwayIsToldOnceOnTheirReturn() throws {
         let center = NotificationCenter()
         model.observeTheListenersPlace(in: center)
-        var bookPlays = false
-        model.importResults = AnnouncementResults(reports: { false }, playing: { bookPlays })
+        let bookPlays = LockedValue(false)
+        model.importResults = AnnouncementResults(reports: { false }, playing: { bookPlays.value })
         let source = URL(fileURLWithPath: "/Users/reader/Lectures.zip")
         let stopped = ChapterNamingReport(named: 0, heard: 3, stopped: .leftTheScreen)
 
@@ -1203,14 +1203,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             waitForWordsAfterAnswers()
             XCTAssertTrue(heard.isEmpty, "\(context), said to nobody: \(heard.map(\.words))")
 
-            bookPlays = playsOnReturning
+            bookPlays.value = playsOnReturning
             model.listenerPlace = { .library }
             center.post(name: ListenerPlace.arrivalNotification, object: nil)
             if playsOnReturning {
                 waitForMainQueueTurn()
                 waitForWordsAfterAnswers()
                 XCTAssertTrue(heard.isEmpty, "said over the book: \(heard.map(\.words))")
-                bookPlays = false
+                bookPlays.value = false
                 // As the iPhone's session does when a book stops (`PhoneSession`).
                 model.bringWhatWaitsOnceClosed()
             }
@@ -1234,17 +1234,17 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         for leaves in [false, true] {
             let context = leaves ? "after leaving TextMouth" : "after a book played"
             var time = ContinuousClock.now
-            var bookPlays = false
+            let bookPlays = LockedValue(false)
             var ended: (@MainActor (Bool) -> Void)?
             let results = AnnouncementResults(
-                now: { time }, reports: { true }, playing: { bookPlays },
+                now: { time }, reports: { true }, playing: { bookPlays.value },
                 wait: { _, done in ended = done; return true }
             )
             model.importResults = results
             heard = []
             model.tellOfImport("One is in.")
             ended?(false)
-            if leaves { results.sceneResigned() } else { bookPlays = true }
+            if leaves { results.sceneResigned() } else { bookPlays.value = true }
             waitForWordsAfterAnswers()
             XCTAssertEqual(heard.map(\.words), ["One is in."], "\(context): said again at once")
 
@@ -1254,7 +1254,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
                 // VoiceOver has landed on the screen.
                 time = time.advanced(by: .seconds(4))
             } else {
-                bookPlays = false
+                bookPlays.value = false
                 model.bringWhatWaitsOnceClosed()
             }
             waitForWordsAfterAnswers()

@@ -88,7 +88,7 @@ final class PlaybackScopeSheetTests: XCTestCase {
     func testAnAudiobooksSheetNamesItsSpeedAndPitch() throws {
         let shelf = try Shelf(self, .audio, scope: PlaybackScope(audio: PlaybackChoices(speed: 1.5)))
         let reader = shelf.open()
-        try withSheet(of: reader) { hosting in
+        withSheet(of: reader) { hosting in
             XCTAssertTrue(says("Changes here are for the folder Fiction", in: hosting), clientDump(in: hosting))
             XCTAssertEqual(clientCheckboxes(in: hosting).map(\.label), ["This book has its own audio speed and pitch"])
             XCTAssertTrue(says("Audio Settings", in: hosting), "\(words(in: hosting))")
@@ -103,7 +103,7 @@ final class PlaybackScopeSheetTests: XCTestCase {
         let shelf = try Shelf(self, scope: PlaybackScope(audio: PlaybackChoices(speed: 1.5)))
         let reader = shelf.open()
         reader.stepSpeed(forward: true)
-        try withSheet(of: reader) { hosting in
+        withSheet(of: reader) { hosting in
             XCTAssertTrue(says("Voice & Speed for This Book", in: hosting), clientDump(in: hosting))
             XCTAssertEqual(clientCheckboxes(in: hosting).map(\.label), [])
             XCTAssertFalse(words(in: hosting).contains { $0.hasPrefix("Changes here") }, "\(words(in: hosting))")
