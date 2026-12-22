@@ -1720,6 +1720,9 @@ is_number_after_letters(const word_part *part, const widechar *cells, int i, int
 	int stop = first;
 	if (part->letter_sign || part->letters == part->consonants) return 1;
 	while (is_digit_at(cells, stop, end)) stop++;
+	/* Another number after it, as in the page "a6-12" ⠁⠼⠋⠼⠁⠃, which has no hyphen
+	   (BANA, Braille Formats, 2011, 1.12.1). */
+	if (stop > first && is_number_at(cells, stop, end)) return 1;
 	/* Letters after a number have a letter sign or a capital sign, and ⠰⠎
 	   after "bled" is "ness". */
 	if (stop + 1 < end && is_upper_sign(cells[stop + 1]) &&

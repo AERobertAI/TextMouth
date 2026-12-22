@@ -350,6 +350,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ["A4", "(A4-sized)", "B12", "p12-14", "page5", "MP3", "MP4", "AK47", "H2O", "R2D2", "5x4", "MI5's", "double-1,234", "a table of 1,234"],
             contracted, alone: false
         )
+        // A textbook's page "a6-12", which braille writes without the hyphen (BANA,
+        // Braille Formats, 2011, 1.12.1), and "a1-1".
+        try assertFixed([("A#F#AB", "a6:12"), ("A#F#AB-AD", "a6:12-14"), ("A#A#A", "a1:1"), ("P#A#B1", "p1:2,")])
         try assertComeBack(
             ["tabled", "\"Enabled,\"", "ABLED", "troubledness", "bumblebee", "BUMBLEBEES", "Bible-reading", "tableau"], contracted, alone: true
         )
