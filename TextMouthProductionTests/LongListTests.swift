@@ -498,6 +498,31 @@ final class LongListTests: XCTestCase {
         XCTAssertEqual(window.keysNoViewTook, 0)
     }
 
+    /// Where a filter takes the row the list was at, the list is at the heading that row was under, and it is still there once
+    /// every row is back: Tab comes in there. Where one row goes, as by a Delete, the next one has its place.
+    func testTheListStaysWhereItWasWhenRowsGo() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        let all = (1...3).flatMap { part in ["Part \(part)"] + (1...99).map { "Page \($0) of part \(part)" } }
+        /// Shows only the rows that `isShown` lets through, and says which one the list is at then.
+        func placeShowing(_ isShown: (String) -> Bool) -> String? {
+            let names = all.filter(isShown)
+            view.show(bareContents(names))
+            return view.place.map { names[$0] }
+        }
+        XCTAssertNil(placeShowing { _ in true })
+        try XCTUnwrap(view.elements.dropFirst(150).first).voiceOverLanded()
+        XCTAssertEqual(placeShowing { _ in true }, "Page 50 of part 2")
+        XCTAssertEqual(placeShowing { $0.hasPrefix("Part") }, "Part 2")
+        XCTAssertEqual(placeShowing { _ in true }, "Part 2")
+        XCTAssertEqual(placeShowing { $0 != "Part 2" }, "Page 1 of part 2")
+
+        // The last row has none after it.
+        XCTAssertEqual(placeShowing { _ in true }, "Page 1 of part 2")
+        try XCTUnwrap(view.elements.last).voiceOverLanded()
+        XCTAssertEqual(placeShowing { $0 != "Page 99 of part 3" }, "Page 98 of part 3")
+    }
+
     /// A list that is out of its scroll view, as one that is being closed, answers with no row that has gone.
     func testAListOutOfItsScrollViewHasNoRowThatHasGone() {
         let (window, view) = makeBareList()
@@ -634,6 +659,34 @@ final class LongListTests: XCTestCase {
             XCTAssertEqual(menus.titles, [BookmarkCommand.allCases.map(\.title)])
             XCTAssertEqual(reader.bookmarks.count, 399)
             XCTAssertFalse(reader.bookmarks.contains { $0.id == chosen.id })
+        }
+    }
+
+    /// With VoiceOver on a bookmark's Delete, Space deletes it, as pressing that button does. Once VoiceOver or the keyboard has
+    /// moved on, Return goes to the bookmark it is on.
+    func testSpaceAndReturnPressTheButtonVoiceOverIsOn() throws {
+        let reader = makeReader(bookmarks: 400)
+        defer { reader.close() }
+        try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
+            XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
+            /// Lets VoiceOver land on the button numbered `button` of the row at `index`, then presses `key`.
+            @MainActor func press(_ key: KeyEquivalent, withVoiceOverOn button: Int, ofRow index: Int) throws {
+                let row = try XCTUnwrap(view.elements.dropFirst(index).first)
+                try XCTUnwrap(row.accessibilityChildren()?.dropFirst(button).first as? LongListElement).voiceOverLanded()
+                hostingView.window?.sendEvent(try XCTUnwrap(keyDown(key, in: XCTUnwrap(hostingView.window))))
+            }
+            let bookmarks = reader.bookmarks
+            try press(.space, withVoiceOverOn: 2, ofRow: 5)
+            XCTAssertEqual(reader.bookmarks.map(\.id), bookmarks.map(\.id).filter { $0 != bookmarks[5].id })
+            XCTAssertTrue(waitUntil(timeout: 10) { view.elements.count == 399 }, "\(view.elements.count) rows")
+
+            // An arrow key takes the keyboard from the button to the next row, and Return goes to that one's bookmark.
+            let next = reader.bookmarks[251]
+            XCTAssertNotEqual(reader.currentChapterIndex, next.chapterIndex)
+            try press(.downArrow, withVoiceOverOn: 2, ofRow: 250)
+            hostingView.window?.sendEvent(try XCTUnwrap(keyDown(.return, in: XCTUnwrap(hostingView.window))))
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == next.chapterIndex }, "Return did nothing")
+            XCTAssertEqual(reader.bookmarks.count, 399, "Return deleted a bookmark")
         }
     }
 
