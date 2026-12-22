@@ -40,7 +40,7 @@ final class LostRowsTests: XCTestCase {
 
     /// `lines` with the first two read as one, `text`, in one box.
     private func merging(_ lines: [RecognizedTextLine], into text: String) -> [RecognizedTextLine] {
-        let box = lines[0].normalizedBounds.union(lines[1].normalizedBounds)
+        let box = lines.prefix(2).reduce(CGRect.null) { $0.union($1.normalizedBounds) }
         return [RecognizedTextLine(text: text, normalizedBounds: box)] + lines.dropFirst(2)
     }
 
@@ -104,8 +104,9 @@ final class LostRowsTests: XCTestCase {
             }
             XCTAssertEqual(RecognizedTextLine.inReadingOrder(lines).map(\.text), notice, "turned by \(degrees) degrees")
             let found = try XCTUnwrap(lines.first { $0.text == notice[2] }).normalizedBounds
-            XCTAssertEqual(found.midX, whole[2].normalizedBounds.midX, accuracy: 0.02)
-            XCTAssertEqual(found.midY, whole[2].normalizedBounds.midY, accuracy: 0.02)
+            let onPage = try XCTUnwrap(whole.first { $0.text == notice[2] }).normalizedBounds
+            XCTAssertEqual(found.midX, onPage.midX, accuracy: 0.02)
+            XCTAssertEqual(found.midY, onPage.midY, accuracy: 0.02)
         }
     }
 

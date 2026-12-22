@@ -104,7 +104,12 @@ final class PhoneBookmarksModelTests: XCTestCase {
         // A bookmark's number is an identifier: no digit grouping, whatever the region.
         XCTAssertEqual(PhoneBookmarksWording.removeQuestion(number: 1234), "Remove Bookmark 1234?")
         XCTAssertEqual(PhoneBookmarksWording.jumpAnnouncement(to: madeThird), "Bookmark 3")
-        XCTAssertEqual(PhoneBookmarksWording.emptyHelp, "Add Bookmark adds one at the current position.")
+        // The empty list's help names the sheet's key, or the button while there is none.
+        XCTAssertEqual(PhoneBookmarksWording.emptyHelp(naming: ShortcutKeys()), "Add Bookmark adds one at the current position.")
+        XCTAssertEqual(
+            PhoneBookmarksWording.emptyHelp(naming: ShortcutKeys([.addBookmark: [KeyBinding(key: "b", command: true)]])),
+            "Command + B adds a bookmark at the current position."
+        )
     }
 }
 

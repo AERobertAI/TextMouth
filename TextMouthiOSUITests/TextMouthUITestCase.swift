@@ -307,17 +307,29 @@ class TextMouthUITestCase: XCTestCase {
         try type(text, into: field, named: "field labeled \"\(label)\"", in: app)
     }
 
-    /// Types `text` in the place of everything `field` holds, `name` being what a failure calls it: a tap gives the field
-    /// the keyboard, Command-A selects its text, and the typing replaces what is selected. `type(_:into:named:in:)` is no
-    /// use after Command-A: it taps the field again when a hardware key has put the keyboard on the screen away, and a tap
-    /// lets the selection go. Skips the test where sound isn't allowed.
+    /// Types `text` in the place of everything the text view `field` holds, `name` being what a failure calls it: a tap gives
+    /// it the keyboard, Command-A and Delete empty it, and only then is the text typed. `type(_:into:named:in:)` is no use
+    /// after Command-A: it taps the field again when a hardware key has put the keyboard on the screen away, and a tap lets
+    /// the selection go. Skips the test where sound isn't allowed.
+    ///
+    /// iOS puts its own keyboard away at a hardware key, and can lose that key as it does: in run 50968448763 the keyboard
+    /// went, no frame of the recording shows a selection, and the typing landed in front of the old text, a minute after the
+    /// same keys had worked. The app has no part in it: its shortcuts take no key while a text is edited
+    /// (`PhoneShortcutHost.acceptsKeys`). So a Command-A that emptied nothing is pressed again, and the log tells of it.
     func replaceText(of field: XCUIElement, named name: String, with text: String, in app: XCUIApplication) throws {
         try requireSound("Typing")
         XCTAssertTrue(field.appears(within: Self.patience), "No \(name):\n\(app.debugDescription)")
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The tap raised no keyboard")
         dismissKeyboardIntroduction(in: app)
-        app.typeKey("a", modifierFlags: .command)
+        var presses = 0
+        let isEmpty = Self.repeatUntil((field.value as? String ?? "").isEmpty, atMost: 5) {
+            app.typeKey("a", modifierFlags: .command)
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+            presses += 1
+        }
+        print("Command-A and Delete in the \(name), pressed \(presses) time(s): \(isEmpty ? "empty" : "not empty")")
+        XCTAssertTrue(isEmpty, "Command-A and Delete, pressed \(presses) times, left text in the \(name):\n\(app.debugDescription)")
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text, "The \(name) does not hold what was typed, and that alone")
     }
@@ -569,30 +581,8 @@ class TextMouthUITestCase: XCTestCase {
     /// unless a container orders its own. Read from one snapshot, so the
     /// screen can't change halfway through. Walked with a stack of its own.
     func elementsInOrder(of app: XCUIApplication) throws -> [Element] {
-        Self.elements(in: try app.snapshot())
-    }
-
-    /// The same, read again until an element named `label` is among them, for at most `Self.patience`. A reading without it
-    /// goes to the log, the first one whole. One read as the keyboard came up over a locked book's question held neither the
-    /// question nor the reader behind it, though the question was drawn all along (B145).
-    func elementsInOrder(of app: XCUIApplication, holding label: String) throws -> [Element] {
-        let start = Date()
-        var isFirst = true
-        while true {
-            let tree = try app.snapshot()
-            let elements = Self.elements(in: tree)
-            let seconds = Date().timeIntervalSince(start)
-            if elements.contains(where: { $0.label == label }) || seconds > Self.patience { return elements }
-            print("TREE without \"\(label)\" after \(seconds) s")
-            if isFirst { print(tree.dictionaryRepresentation) }
-            isFirst = false
-        }
-    }
-
-    /// The elements with a label of the screen that `snapshot` holds, in order.
-    private static func elements(in snapshot: any XCUIElementSnapshot) -> [Element] {
         var found: [Element] = []
-        var stack = [snapshot]
+        var stack: [any XCUIElementSnapshot] = [try app.snapshot()]
         while let snapshot = stack.popLast() {
             if !snapshot.label.isEmpty {
                 let value = snapshot.value.map { "\($0)" }

@@ -441,6 +441,30 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// On the iPhone, which closes the readers of the books it deletes, the
+    /// question says last that a book checked stops playing (B192), and
+    /// nothing of the copy that stays.
+    func testTheFindersQuestionSaysThatACheckedBookStopsPlaying() throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.first)
+        let staying = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        let finder = DuplicateFinderModel(library: library)
+        recordingAnnouncements { finder.performScan() }
+        finder.selectedForRemoval = [checked.id]
+        /// The question while the book `playing` plays.
+        func question(playing: UUID?) throws -> String {
+            library.playingBookID = { playing }
+            finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+            return try XCTUnwrap(finder.pendingRemoval).question
+        }
+
+        let silent = try question(playing: nil)
+        XCTAssertEqual(try question(playing: staying.id), silent)
+        XCTAssertEqual(try question(playing: checked.id), "\(silent) “Edition” stops playing.")
+    }
+
     /// The Mac says what a removal did, or why it did nothing, a moment after
     /// the answer. Said at once, the closing question cuts it off (REV11 F6).
     func testTheOutcomeIsSaidOnceTheQuestionHasClosed() throws {

@@ -606,7 +606,7 @@ extension LibraryViewModel {
     /// (`FileImportService.liesInTMBPackage(_:)`).
     nonisolated static func isAudioZip(url: URL) -> Bool {
         guard let archive = Archive.openedForReading(at: url) else { return false }
-        return holdsOnlyTracks(archive.lazy.map(\.path))
+        return holdsOnlyTracks(archive.entries.lazy.map(\.path))
     }
 
     /// Whether an archive whose entries are at `paths` holds an audiobook's

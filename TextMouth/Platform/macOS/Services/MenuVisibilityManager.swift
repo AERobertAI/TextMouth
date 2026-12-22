@@ -52,7 +52,8 @@ import TextMouthBase
 // 2. In your new window's root view, set the focused value:
 //      .focusedValue(\.activeWindowType, .statistics)
 //
-// 3. Create your CommandMenu in MenuCommands.swift, guarding its items with:
+// 3. Create your menu in MenuCommands.swift as a WindowMenu, which dims it
+//    while a panel or an alert has the keyboard, guarding its items with:
 //      if windowType == .statistics { ... }
 //
 // 4. In this file, add the menu title(s) to a new static set:

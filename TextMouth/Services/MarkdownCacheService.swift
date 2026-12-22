@@ -419,7 +419,7 @@ enum MarkdownCacheService {
         content.sheetCells = sheetCells
         logIncompleteContent(extracted.report, of: book)
         // The places move from the copied old text to the text just written.
-        let movedPlaces = snapshot.flatMap { $0.movePlaces(to: content, at: Date()) }
+        let movedPlaces = snapshot.flatMap { $0.movePlaces(to: content) }
         // A run for the pages that failed records no pages as read (PG16).
         let pageReaderVersion = PageReaderVersions.stamp(
             for: book.format, pageRunFailed: extracted.pageRunFailed, previous: book.pageReaderVersion
@@ -485,7 +485,7 @@ enum MarkdownCacheService {
     /// The map to `content`, the text of the spreadsheet `book` here, from
     /// the text its file reads as the other way, with its columns' names or
     /// without them (FR58): for places saved in that text, by another device
-    /// (`PlaceRelocator.relocate(_:within:movedAt:cells:)`) or in the copy
+    /// (`PlaceRelocator.relocate(_:within:cells:)`) or in the copy
     /// this one replaces. Reads the book's file again. Nil for any other
     /// book, for a file that can't be read now, and for a text that no
     /// longer holds the file's rows, as one the listener edited may not.

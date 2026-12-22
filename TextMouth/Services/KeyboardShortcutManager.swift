@@ -673,8 +673,9 @@ final class KeyboardShortcutManager: ObservableObject {
         // that the key is typing in it, not a shortcut of the window beneath (B104).
         let firstResponder = VoiceOverLanding.shared.keyComes(in: keyWindow) ? keyWindow?.firstResponder : firstResponder
         let stroke = KeyBinding.from(event: event)
-        // While Try a Double Press runs, the presses it measures are its.
-        if let trial {
+        // While Try a Double Press runs, the presses it measures are its,
+        // unless a panel or an alert has come up meanwhile (B170).
+        if let trial, !Self.isPanelOrAlert(keyWindow) {
             return trial.take(stroke, at: event.timestamp, isRepeat: event.isARepeat)
         }
         // A Space while the Library list types a title that goes on with one
@@ -698,14 +699,14 @@ final class KeyboardShortcutManager: ObservableObject {
             time: event.timestamp,
             window: keyWindow,
             // Only the shortcuts whose scopes reach the key window's kind
-            // match; in a sheet over an audio editor none do, so its own
-            // controls take every key.
+            // match; in a panel, an alert, or a sheet over an audio editor
+            // none do, so its own controls take every key.
             kind: Self.windowKind(ofKeyWindow: keyWindow),
             // A field being edited keeps its typing and the keys it edits
             // with (`shouldHandle`).
             textInputIsFocused: Self.isTextInput(firstResponder),
             isRepeat: event.isARepeat,
-            // A sheet's or an alert's buttons keep Return and Escape.
+            // A sheet's buttons keep Return and Escape.
             windowKeys: Self.keysKept(by: keyWindow)
         ))
     }
@@ -730,6 +731,17 @@ final class KeyboardShortcutManager: ObservableObject {
         return window.sheetParent != nil
             || window.styleMask.contains(.docModalWindow)
             || window === NSApp.modalWindow
+    }
+
+    /// Whether `window` is an Open or Save panel or an alert, over a window
+    /// or on its own, whose keys are all its own (B170): Shift-Command-N
+    /// makes a folder in the panel, and is not New Folder's there. AppKit
+    /// makes an `NSAlert` the delegate of the window it shows, SwiftUI's
+    /// alerts included. TextMouth's own sheets are neither, so the shortcuts
+    /// of the window under a sheet work in it, and one that opened it closes
+    /// it again.
+    static func isPanelOrAlert(_ window: NSWindow?) -> Bool {
+        window is NSSavePanel || window?.delegate is NSAlert
     }
 
 #endif
@@ -761,7 +773,8 @@ final class KeyboardShortcutManager: ObservableObject {
     /// The kind of window a key pressed while `keyWindow` is key is pressed
     /// in, whose scopes' shortcuts match it (FR12's branch E): a sheet's
     /// window's kind (`pressKind(window:sheetParent:)`), and `.other` with no
-    /// key window.
+    /// key window. A panel or an alert is one of its own, whatever window it
+    /// is over (`isPanelOrAlert(_:)`).
     ///
     /// A sheet over a sheet counts as the window under them both, which
     /// commands are routed to too (`WindowCommandRouting.rootWindow(for:)`).
@@ -777,6 +790,9 @@ final class KeyboardShortcutManager: ObservableObject {
     /// Menu key equivalents still act there, as menus handle them.
     static func windowKind(ofKeyWindow keyWindow: NSWindow?) -> ShortcutWindowKind? {
         guard let keyWindow else { return .other }
+        if isPanelOrAlert(keyWindow) {
+            return .panelOrAlert
+        }
         let underneath = WindowCommandRouting.rootWindow(for: keyWindow)
         if isLibrarySearchWindow(underneath) {
             return nil
@@ -797,10 +813,10 @@ final class KeyboardShortcutManager: ObservableObject {
 
     /// The kind of window `window` is, apart from any sheet it is: an audio
     /// editor's or the Record window by their identifiers; a panel of its
-    /// own, such as an Open panel or an alert run on its own, or the window
-    /// of a modal session, `.other`; a reader or a Library window as the menu
-    /// bar tells them apart (`MenuVisibilityManager.detectWindowType`); and
-    /// any other, Settings among them, `.other`.
+    /// own, such as macOS's About panel, or the window of a modal session,
+    /// `.other`; a reader or a Library window as the menu bar tells them
+    /// apart (`MenuVisibilityManager.detectWindowType`); and any other,
+    /// Settings among them, `.other`.
     static func windowKind(of window: NSWindow) -> ShortcutWindowKind {
         switch window.identifier?.rawValue {
         case AudioEditorWindowController.windowIdentifier: return .audioEditor

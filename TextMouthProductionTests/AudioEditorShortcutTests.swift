@@ -63,6 +63,7 @@ final class AudioEditorShortcutTests: XCTestCase {
         let editorSheet = makeShortcutSheet(on: editor)
         XCTAssertNil(KeyboardShortcutManager.windowKind(ofKeyWindow: editorSheet))
         XCTAssertNil(KeyboardShortcutManager.windowKind(ofKeyWindow: makeShortcutSheet(on: editorSheet)))
+        XCTAssertEqual(FrontWindowKind.kind(of: editorSheet), .other, "to the menus, nil is no window, where every command acts")
     }
 
     // MARK: - The Defaults

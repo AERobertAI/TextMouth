@@ -277,6 +277,30 @@ final class ImportStagingTests: XCTestCase {
         XCTAssertEqual(try entries(), ["Taken.tmb"])
     }
 
+    /// A book joins the library only once its files are on the disk, those in
+    /// its folders too: a power cut must not leave it with empty ones (B174).
+    /// A file that can't be put there, as one nobody may read can't, stops the
+    /// import. One nobody may write to, a copy of a locked book, does not.
+    func testABookIsPublishedOnlyOnceItsFilesAreOnTheDisk() throws {
+        let destination = folder.appendingPathComponent("Harbour.tmb", isDirectory: true)
+        let staging = try ImportStaging.makeEmpty(publishingTo: destination)
+        defer { staging.discard() }
+        let audio = staging.directory.appendingPathComponent("audio", isDirectory: true)
+        try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+        let track = audio.appendingPathComponent("01.mp3")
+        try Data("track".utf8).write(to: track)
+        try Data("record".utf8).write(to: staging.directory.appendingPathComponent("bookInfo.json"))
+        XCTAssertEqual(chmod(track.path, 0o000), 0)
+
+        XCTAssertThrowsError(try staging.publish())
+        XCTAssertFalse(staging.isPublished)
+        XCTAssertFalse(exists(destination))
+
+        XCTAssertEqual(chmod(track.path, 0o444), 0)
+        try staging.publish()
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("audio/01.mp3"), encoding: .utf8), "track")
+    }
+
     /// A staged package's copy of another package holds every item of the
     /// source, hidden ones and folders included, and leaves the source as
     /// it was; a copy that fails leaves nothing behind once discarded.

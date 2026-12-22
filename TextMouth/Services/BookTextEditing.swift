@@ -1134,7 +1134,7 @@ final class BookTextEditSessions: Sendable {
 
     /// Moves `book`'s places from `oldText`, a copy of the text an edit
     /// replaces, to `content`, the edited text (T06's branch E), with
-    /// `PlaceRelocator.relocate(_:from:to:movedAt:)`: the same diff a rebuild
+    /// `PlaceRelocator.relocate(_:from:to:)`: the same diff a rebuild
     /// of the text uses. Nothing moves, and nil is the result, when
     /// - the book holds no place to move (`Book.holdsPlacesToMove`), or
     ///   there is no copy: nothing is logged, a reader's next load finds the
@@ -1168,7 +1168,7 @@ final class BookTextEditSessions: Sendable {
         }
         let outcome: PlaceRelocator.Outcome
         do {
-            outcome = try PlaceRelocator.relocate(original, from: { try oldText.oldText(from: oldBytes) }, to: content, movedAt: Date())
+            outcome = try PlaceRelocator.relocate(original, from: { try oldText.oldText(from: oldBytes) }, to: content)
         } catch {
             logLine("PLACES_NOT_MOVED", about: book, error.localizedDescription)
             return nil

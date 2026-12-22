@@ -145,4 +145,23 @@ extension ReadingPosition {
     private static func storedSecond(of date: Date) -> TimeInterval {
         date.timeIntervalSince1970.rounded(.down)
     }
+
+    /// The earliest date that counts as later than `date` (`isSavedLater(than:)`).
+    static func nextDate(after date: Date) -> Date {
+        date.addingTimeInterval(1)
+    }
+
+    /// The date this place takes when it moves because its book changed: its text was read again or edited, its tracks
+    /// were put in another order, or its audio was cut. A place's date says when the listener was there, and nobody has
+    /// read on, so the moved place must never win over later reading, on this device or another (B197). It was once
+    /// dated at the move, and an update that read a book again on one device undid the reading done since on another.
+    ///
+    /// - A place with its words keeps its date. A copy of it that didn't move, as a crash or another Mac leaves one,
+    ///   counts as saved at the same time, and its words find it again.
+    /// - A place without words (an audiobook's, or one saved before places had them) is only its numbers, which are
+    ///   wrong in the changed book. It takes the next date, so it wins over every copy that didn't move, and still
+    ///   loses to any reading after it.
+    var dateOnceMoved: Date {
+        anchor == nil ? Self.nextDate(after: lastUpdated) : lastUpdated
+    }
 }

@@ -124,6 +124,47 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(withoutKeys(), commands.filter { theMacsAlone.contains($0) || $0 == .editorCopy })
     }
 
+    /// New Recording's first button ends its hint with the key that presses it
+    /// as it stands: Record's, then, once a take is under way, that of Pause or
+    /// Resume. Stop and Add Marker have their own (B200).
+    func testNewRecordingsButtonsNameTheKeysThatPressThem() {
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: NotificationCenter())
+        let keys = screen(.recording, PhoneShortcuts.recording).namedKeys(of: makeManager("recording"), on: keyboard)
+        let states: [(state: RecordingService.State, title: String, key: String)] = [
+            (.idle, "Record", "Command + R"), (.recording, "Pause", "Command + P"), (.paused, "Resume", "Command + P"),
+        ]
+        for (state, title, key) in states {
+            let button = PhoneRecordSheet.primary(in: state, device: "AirPods Pro", canRecord: true)
+            XCTAssertEqual(button.title, title)
+            XCTAssertEqual(keys.hint(button.hint, naming: button.action), "\(button.hint) Shortcut: \(key).", title)
+        }
+        XCTAssertEqual(keys.words(for: .recordingStop), "Command + Period")
+        XCTAssertEqual(keys.words(for: .recordingAddMarker), "Command + K")
+    }
+
+    /// Add to Library takes the Library's keys for its choices while it is
+    /// open, so each choice names its key, and the key chooses it. Add from
+    /// URL names one once the listener has given it one (B200).
+    func testAddToLibrarysChoicesNameTheKeysThatChooseThem() {
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: NotificationCenter())
+        let manager = makeManager("add-to-library")
+        let choices = AddToLibraryChoice.allCases.map(\.action)
+        var chosen: [ShortcutAction] = []
+        let sheet = PhoneAddToLibrarySheet.shortcuts(available: { true }) { chosen.append($0) }
+        /// The key each choice names now, in the sheet's order.
+        func named() -> [String?] { choices.map { sheet.namedKeys(of: manager, on: keyboard).words(for: $0) } }
+
+        let keys: [String?] = [
+            "Command + O", "Shift + Command + O", "Shift + Command + T", "Option + Command + N", "Shift + Command + F",
+        ]
+        XCTAssertEqual(named(), keys + [nil])
+        XCTAssertNil(manager.updateBindings(for: .addFromURL, to: [controlCommandR]))
+        XCTAssertEqual(named(), keys + ["Control + Command + R"])
+
+        for choice in choices { sheet.handler(choice)?() }
+        XCTAssertEqual(chosen, choices)
+    }
+
     // MARK: - Which Key Runs a Command
 
     /// On every kind of row, each key the row takes is named by the command

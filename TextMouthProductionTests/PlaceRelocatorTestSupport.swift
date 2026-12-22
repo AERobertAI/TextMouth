@@ -60,6 +60,14 @@ enum MillBook {
         }
     }
 
+    /// The loaded book whose chapters' reading texts are `texts`, with `headings` (`headings(of:)`'s by default).
+    static func loaded(_ texts: [String], headings: [Heading]? = nil) -> DocumentContent {
+        let all = headings ?? self.headings(of: texts)
+        return DocumentContent(title: "The Mill", author: "The Mill Society", chapters: texts.enumerated().map { index, text in
+            Chapter(title: "", text: text, headings: all.filter { $0.chapterIndex == index })
+        })
+    }
+
     /// The heading `headings(of:)` gives chapter `chapter` of `texts`.
     static func heading(ofChapter chapter: Int, in texts: [String], file: StaticString = #filePath, line: UInt = #line) throws -> Heading {
         try XCTUnwrap(headings(of: texts).first { $0.chapterIndex == chapter }, "no heading in chapter \(chapter)", file: file, line: line)
@@ -85,11 +93,6 @@ extension MillBookReading {
 /// Saved places for the relocator tests, with their words captured as this
 /// build captures them.
 enum SavedPlace {
-    /// When the relocator tests move a book's places
-    /// (`PlaceRelocator.relocate(_:movedAt:)`): a fixed time, later than any
-    /// a test saves a place at.
-    static let moveDate = Date(timeIntervalSince1970: 1_800_000_000)
-
     /// The anchor of `place` in the book whose chapters are `texts`.
     static func anchor(at place: TextPlace, in texts: [String], file: StaticString = #filePath, line: UInt = #line) throws -> TextAnchor {
         try XCTUnwrap(TextAnchor(capturingAt: place, in: BookWords(texts: texts)), "no chapter \(place.chapter)", file: file, line: line)

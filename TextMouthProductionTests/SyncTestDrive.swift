@@ -144,3 +144,69 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
         locked { _ = notDownloaded.insert(file.lastPathComponent) }
     }
 }
+
+/// What a power cut can leave of a book's file whose bytes had not all reached the disk (B174).
+enum PowerCut: CaseIterable {
+    /// Nothing at all, or only zeros.
+    case emptied, zeros
+    /// The beginning, up to the end of a block; or the whole length, with zeros in the place of some blocks.
+    case cutShort, zeroTail, zeroBlock
+
+    /// The cuts that leave nothing, and those that leave something.
+    static let toNothing: [PowerCut] = [.emptied, .zeros], toAPart: [PowerCut] = [.cutShort, .zeroTail, .zeroBlock]
+
+    /// The file before the cut: three blocks and part of a fourth, none of them only zeros.
+    static let whole = Data((0..<14_000).map { UInt8(truncatingIfNeeded: $0 * 31 + $0 / 256) })
+
+    /// What is left of `whole`.
+    var left: Data {
+        let whole = Self.whole
+        switch self {
+        case .emptied: return Data()
+        case .zeros: return Data(count: whole.count)
+        case .cutShort: return whole.prefix(8_192)
+        case .zeroTail: return whole.prefix(8_192) + Data(count: whole.count - 8_192)
+        case .zeroBlock: return whole.prefix(4_096) + Data(count: 4_096) + whole.dropFirst(8_192)
+        }
+    }
+
+    /// Leaves that of the file at `url`, dated a little before the file was whole.
+    func strike(_ url: URL) throws {
+        let whole = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date)
+        try left.write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: whole.addingTimeInterval(-10)], ofItemAtPath: url.path)
+    }
+}
+
+/// The library's cloud commands over a stand-in drive that holds a copy of some books. Their Remove Download is the app's
+/// own to the end (`StoreRemoval`): it proves the copy, asks the library last (`FreeingCheck`), and only then deletes.
+@MainActor
+struct BackedUpBooks {
+    /// The commands, for a library to be given.
+    let commands: LibraryCloudCommands
+    /// What the commands know of each book's files, with sync on.
+    let states = BookCloudStates()
+    /// The books a person freed, kept in a sandbox.
+    let freed: BooksFreedOnPurpose
+
+    /// Backs up `packages`, each the package of the book with its ID, for `test`, whose sandboxes `label` names.
+    init(_ test: XCTestCase, label: String, packages: [UUID: URL]) throws {
+        let drive = SyncTestDrive(root: try test.makeSandboxDirectory("\(label) sync folder"))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let staging = try test.makeSandboxDirectory("\(label) sync staging")
+        let storeID = UUID()
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
+        for (bookID, package) in packages { _ = try backup.back(up: package, bookID: bookID) }
+        let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }, remover: { package, allowed in
+            let removal = StoreRemoval(folder: folder, storeID: storeID, staging: staging, finalCheck: FreeingCheck.current)
+            _ = try await removal.removeDownload(of: package.url, bookID: package.bookID, mayDownload: allowed)
+        })
+        let freed = BooksFreedOnPurpose(store: test.makeSandboxedPreferences("\(label) sync removals"))
+        self.freed = freed
+        states.setSyncIsOn(true)
+        commands = LibraryCloudCommands(
+            states: states, kept: KeptBooks(file: nil), storage: { storage }, refreshAfterRemoval: {},
+            booksChoice: { .openedOrKept }, pathIsCostly: { false }, freedOnPurpose: { freed }
+        )
+    }
+}

@@ -39,11 +39,16 @@ final class SyncReaderPlaceTests: XCTestCase {
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: SettingsViewModel(initializeServices: false)
         )
-        let chapters = texts.enumerated().map { Chapter(title: "Part \($0.offset + 1)", text: $0.element, headings: []) }
-        reader.content = DocumentContent(title: book.title, author: book.author, chapters: chapters)
+        reader.content = content(texts, of: book)
         reader.isLoading = false
         addTeardownBlock { @MainActor in reader.close() }
         return (reader, library, book)
+    }
+
+    /// The text of `book` with the chapters `texts`.
+    private func content(_ texts: [String], of book: Book) -> DocumentContent {
+        let chapters = texts.enumerated().map { Chapter(title: "Part \($0.offset + 1)", text: $0.element, headings: []) }
+        return DocumentContent(title: book.title, author: book.author, chapters: chapters)
     }
 
     /// The reading state of `book` with its place at `offset` of chapter 1,
@@ -173,6 +178,30 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertTrue(recorder.announcements.isEmpty)
     }
 
+    /// The book is paused here and read on on another device. The save that a
+    /// paused reader's stop makes, as its window closes, leaves the later
+    /// place, where the book opens next. Saved over, it was lost on every
+    /// device, since the sync took this reader's old place for a new one
+    /// (B197). Once the listener goes on here, this place is the latest.
+    func testAReaderAtRestNeverSavesItsPlaceOverALaterOne() throws {
+        let (reader, library, book) = makeReader()
+        // As the load notes the place it opened at.
+        reader.noteOpenedPlace()
+        reader.isCurrentlyPaused = true
+        let later = state(of: book, offset: 200, savedAfter: 60)
+        library.updateBook(id: book.id) { $0.readingState = later }
+        library.syncedReadingStates.send(SyncedReadingState(bookID: book.id, state: later, device: "iPhone"))
+
+        reader.savePosition()
+        XCTAssertEqual(library.bookByID(book.id)?.readingState, later)
+
+        reader.currentCharacterOffset = 40
+        reader.savePosition()
+        let saved = try XCTUnwrap(library.bookByID(book.id)?.readingPosition)
+        XCTAssertEqual(saved.characterOffset, 40)
+        XCTAssertTrue(saved.isSavedLater(than: later.readingPosition))
+    }
+
     /// A playing reader plays on: its place and its words stay as they were.
     func testAPlayingReaderPlaysOn() {
         let (reader, library, book) = makeReader()
@@ -268,6 +297,44 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(reader.currentCharacterOffset, 10)
         XCTAssertEqual(announcements, [])
         reader.savePositionIfMoved()
+        XCTAssertEqual(library.bookByID(book.id)?.readingState, state)
+    }
+
+    /// The book is read again while a reader at rest shows it: the cursor goes
+    /// with its words, and the place keeps its date, since nobody has read on
+    /// (B197).
+    func testATextReadAgainKeepsThePlacesDate() throws {
+        let (reader, library, book) = makeReader(showing: MillBook.chapters)
+        reader.currentCharacterOffset = try Phrase.offset(of: "spirit level", in: MillBook.millrace)
+        reader.savePosition()
+        let read = try XCTUnwrap(library.bookByID(book.id)?.readingPosition)
+
+        let rained = MillBook.millrace.replacingOccurrences(of: "By noon", with: "It had rained all February. By noon")
+        reader.showEditedText(content([rained] + MillBook.chapters.dropFirst(), of: book))
+
+        XCTAssertEqual(reader.currentCharacterOffset, try Phrase.offset(of: "spirit level", in: rained))
+        XCTAssertNotEqual(reader.currentCharacterOffset, read.characterOffset)
+        let saved = try XCTUnwrap(library.bookByID(book.id)?.readingPosition)
+        XCTAssertEqual(saved.characterOffset, reader.currentCharacterOffset)
+        XCTAssertEqual(saved.lastUpdated, read.lastUpdated)
+    }
+
+    /// The other device read on in a new version of the text, so this reader
+    /// couldn't find the place. When the new text comes here too, the cursor
+    /// goes with its own words, and the library keeps the later place, where
+    /// the book opens next (B197).
+    func testANewTextNeverBringsTheReadersOldPlaceBack() throws {
+        let (reader, library, book) = makeReader(showing: MillBook.chapters)
+        reader.currentCharacterOffset = try Phrase.offset(of: "spirit level", in: MillBook.millrace)
+        reader.noteOpenedPlace()
+        let (state, _) = try merge(
+            placeAt: "a retired surveyor", bookmarkAt: "squared paper", in: [MillBook.granary], into: book, of: library
+        )
+
+        let millrace = "A preface, new in this edition. " + MillBook.millrace
+        reader.showEditedText(content([millrace, MillBook.granary], of: book))
+
+        XCTAssertEqual(reader.currentCharacterOffset, try Phrase.offset(of: "spirit level", in: millrace))
         XCTAssertEqual(library.bookByID(book.id)?.readingState, state)
     }
 

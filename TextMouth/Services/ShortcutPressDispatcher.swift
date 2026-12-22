@@ -65,10 +65,11 @@ import UIKit
 ///   acts on it, as an unmatched key does, and Shift never turns it into
 ///   another action's.
 /// - The keys a window keeps for its own buttons (`Press.windowKeys`) are
-///   never taken there, whatever shortcut has them elsewhere: in a dialog, a
-///   sheet or an alert, the default button takes Return and the Cancel button
-///   Escape (`KeyBinding.dialogKeys`), and Escape closes the Record window
-///   (B143).
+///   never taken there, whatever shortcut has them elsewhere: in a sheet the
+///   default button takes Return and the Cancel button Escape
+///   (`KeyBinding.dialogKeys`), and Escape closes the Record window (B143).
+/// - No key is taken in an Open or Save panel or an alert, over a window or
+///   on its own (`ShortcutWindowKind.panelOrAlert`, B170).
 ///
 /// The clock and the timer a waiting single press waits on are passed in,
 /// so tests decide when time passes and never wait themselves.
@@ -101,8 +102,8 @@ final class ShortcutPressDispatcher {
         /// The window that was key, or nil when none was.
         var window: PlatformWindow?
         /// The kind of window the press was made in, whose scopes'
-        /// shortcuts it matches (FR12's branch E), or nil where none do, as
-        /// in a sheet over an audio editor.
+        /// shortcuts it matches (FR12's branch E): none for a panel or an
+        /// alert (B170), or for nil, as in a sheet over an audio editor.
         var kind: ShortcutWindowKind?
         /// Whether a text field or text view had the keyboard.
         var textInputIsFocused: Bool

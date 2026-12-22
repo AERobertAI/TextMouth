@@ -202,9 +202,7 @@ extension LibraryViewModel {
     func keptCopyBusy(_ book: Book) -> Bool {
         guard let current = bookByID(book.id), current.tmbDirectory == book.tmbDirectory,
               current.filePath == book.filePath, current.format == book.format else { return true }
-        return textEncodingChangeRefusal(of: current) != nil || audioEditActivity.isBeingEdited(book.id)
-            || booksBeingFreed.contains(book.id) || TranscribedBooks.shared.transcribingBookID == book.id
-            || BookCloudStates.shared.state(of: book.id)?.isDownloading == true
+        return textEncodingChangeRefusal(of: current) != nil || isPackageBeingWritten(book.id)
     }
 }
 

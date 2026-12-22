@@ -74,7 +74,7 @@ final class IWorkHostileFileTests: XCTestCase {
     private func unpackedObjectFiles(ofSample path: String) throws -> [(path: String, bytes: [UInt8])] {
         let archive = try Archive(url: formatSampleURL(path), accessMode: .read)
         var files: [(path: String, bytes: [UInt8])] = []
-        for entry in archive where entry.type == .file && entry.path.hasSuffix(".iwa") {
+        for entry in archive.entries where entry.type == .file && entry.path.hasSuffix(".iwa") {
             let file = [UInt8](try ArchiveEntryReader.read(entry, in: archive).data)
             var unpacked: [UInt8] = []
             var position = 0

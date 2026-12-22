@@ -248,7 +248,8 @@ extension LibraryViewModel {
 
     /// `message`, which the question before deleting `books` says, with one
     /// sentence more while one of them plays: that it stops, since its reader
-    /// closes as it goes (`playingBookID`).
+    /// closes as it goes (`playingBookID`). So does the hint of a button that
+    /// replaces a book or removes its download, which close it too (B192).
     func deletionMessage(_ message: String, deleting books: some Sequence<Book>) -> String {
         let playing = playingBookID()
         guard let book = books.first(where: { $0.id == playing }) else { return message }

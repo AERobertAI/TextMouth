@@ -72,7 +72,7 @@ final class EPUBPartialExtractionTests: XCTestCase {
     func testBundledEPUBPassesEveryChecksum() throws {
         let archive = try Archive(url: try requireFile("alice.epub"), accessMode: .read)
         var checked = 0
-        for entry in archive where entry.type == .file {
+        for entry in archive.entries where entry.type == .file {
             XCTAssertNoThrow(try EPUBParser.text(of: entry, in: archive), entry.path)
             checked += 1
         }

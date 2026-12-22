@@ -268,8 +268,7 @@ extension ReaderViewModel {
 
         // The cursor, when it was at the saved place and that place moved.
         if cursorWasAtSavedPlace, let position = moved.position, book.readingPosition == position {
-            currentChapterIndex = position.chapterIndex
-            currentCharacterOffset = position.characterOffset
+            moveCursorWithItsText(to: TextPlace(chapter: position.chapterIndex, offset: position.characterOffset))
         }
     }
 
@@ -321,8 +320,7 @@ extension ReaderViewModel {
         let saved = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
         let opening = Self.openingPlace(of: saved, savedGlobalOffset: savedGlobalOffset(of: saved), in: content)
         guard opening != saved else { return }
-        currentChapterIndex = opening.chapter
-        currentCharacterOffset = opening.offset
+        moveCursorWithItsText(to: opening)
     }
 
     /// The offset in the whole book of the place this reader opened its

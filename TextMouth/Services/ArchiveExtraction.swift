@@ -89,7 +89,7 @@ enum ArchiveExtractor {
 
         let report = ProgressReporter(entries: inspection.entryCount, bytes: inspection.declaredSize, progress: progress)
         report.start()
-        for entry in archive {
+        for entry in archive.entries {
             if isCancelled() { throw ImportCancelled() }
             do {
                 try extract(entry, of: archive, into: directory, budget: budget, isCancelled: isCancelled, wrote: report.wrote)
@@ -200,7 +200,7 @@ enum ArchiveExtractor {
     /// link is made as ZIPFoundation makes it, and a file is written.
     /// `wrote` is told the bytes of each chunk, or of a link, once written.
     private static func extract(
-        _ entry: Entry,
+        _ entry: ArchiveEntry,
         of archive: Archive,
         into directory: URL,
         budget: ArchiveBudget,
@@ -225,7 +225,7 @@ enum ArchiveExtractor {
 
     /// Makes the link `entry` describes at `destination` through ZIPFoundation,
     /// which refuses one pointing outside its own folder.
-    private static func extractLink(_ entry: Entry, of archive: Archive, to destination: URL, budget: ArchiveBudget) throws {
+    private static func extractLink(_ entry: ArchiveEntry, of archive: Archive, to destination: URL, budget: ArchiveBudget) throws {
         // No path macOS accepts is longer than PATH_MAX, so a longer "link"
         // is damage; it is refused before ZIPFoundation reads it whole.
         guard entry.uncompressedSize <= UInt64(PATH_MAX) else { throw FileImportError.unreadableArchive }
@@ -235,7 +235,7 @@ enum ArchiveExtractor {
         )
         // `symlinksValidWithin` is left at its default, the folder that holds the link, so a link that
         // resolves outside it is refused (ZIPFoundation 0.9.21 replaced `allowUncontainedSymlinks: false`).
-        let checksum = try archive.extract(entry, to: destination, skipCRC32: false)
+        let checksum = try archive.extract(entry.entry, to: destination, skipCRC32: false)
         guard checksum == entry.checksum else { throw FileImportError.unreadableArchive }
         try budget.charge(Int64(clamping: entry.uncompressedSize))
     }
@@ -245,7 +245,7 @@ enum ArchiveExtractor {
     /// when the cancellation check says so, and compared with its checksum.
     /// `wrote` is told the bytes of each chunk once it is written.
     private static func extractFile(
-        _ entry: Entry,
+        _ entry: ArchiveEntry,
         of archive: Archive,
         to destination: URL,
         budget: ArchiveBudget,

@@ -873,6 +873,18 @@ final class FeedItemRecordTests: XCTestCase {
         XCTAssertFalse(MaintenanceFileAccess.hasItem(at: FeedItemPackage.setAsideURL(of: kept)), "the kept package stayed aside")
     }
 
+    /// The kept package goes only once the new one's files are on the disk
+    /// (B174): with one that can't be put there, nothing is swapped.
+    func testTheKeptPackageStaysUntilTheNewOneIsOnTheDisk() throws {
+        let (kept, staging) = try keptPackageAndStaging("FeedSwapUnflushed")
+        defer { staging.discard() }
+        XCTAssertEqual(chmod(staging.directory.appendingPathComponent("new.txt").path, 0o000), 0)
+
+        XCTAssertThrowsError(try FeedItemPackage.putInPlace(staging, of: kept))
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: kept.path), ["old.txt"])
+    }
+
     /// What a crash left set aside is put right before a download reads the
     /// kept package: alone, it moves back to its own name; beside a package
     /// a download published before the crash, which holds what it kept, it

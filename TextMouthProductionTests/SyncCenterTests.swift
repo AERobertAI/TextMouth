@@ -36,6 +36,12 @@ import XCTest
         library.books += back
         return !back.isEmpty
     }
+    /// Each time the center had this host look for lost packages: among which books, whether a person must have deleted
+    /// them, and how many merges had been applied before.
+    var lostPackageLooks: [(books: Set<UUID>, deletedInFinder: Bool, merges: Int)] = []
+    func returnLostPackages(of contents: [UUID: SyncContent], storeID: UUID, staging: URL, deletedInFinder: Bool) async {
+        lostPackageLooks.append((Set(contents.keys), deletedInFinder, appliedCount))
+    }
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey> {
         appliedCount += 1
         lastStart = start
@@ -105,7 +111,7 @@ final class SyncCenterTests: XCTestCase {
     /// its time stands still unless `clock` runs.
     private func makeWorld(
         library: StorageLocation = .local, folder: StorageLocation = .cloud(.iCloudDrive),
-        clock: TimerClock = TimerClock(),
+        isPhone: Bool = false, clock: TimerClock = TimerClock(),
         renewedBookmark: @escaping @Sendable (Data) -> Data? = { _ in nil }
     ) throws -> World {
         let sandbox = try makeSandboxDirectory("sync-center")
@@ -117,7 +123,7 @@ final class SyncCenterTests: XCTestCase {
         let spoken = Spoken()
         let dataPath = dataDirectory.standardizedFileURL.path
         let environment = SyncCenterEnvironment(
-            preferences: preferences, deviceName: "Test Mac", platform: "macos", appVersion: "0.6.0", isPhone: false,
+            preferences: preferences, deviceName: "Test Mac", platform: "macos", appVersion: "0.6.0", isPhone: isPhone,
             makeAccess: { PlainSyncFolderAccess(bookmark: $0) },
             locate: { $0.standardizedFileURL.path.hasPrefix(dataPath) ? library : folder },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
@@ -749,6 +755,85 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertEqual(world.host.lastStart?.books.map(\.id), [removed.id])
         XCTAssertEqual(world.host.lastAdded, [new.id])
+    }
+
+    /// A sync that reads has the host look for lost packages (B173) before the merge, which may move a book: among the
+    /// books that no device removed. On the Mac a person must have deleted such a package; on the iPhone a restore lost it.
+    func testTheHostLooksForLostPackagesBeforeTheMerge() async throws {
+        for isPhone in [false, true] {
+            let world = try makeWorld(isPhone: isPhone)
+            world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+            try await world.center.setUp(in: world.parent)
+            await world.center.waitUntilIdle()
+            let there = SyncTestFixtures.book(title: "There"), removed = SyncTestFixtures.book(title: "Removed")
+            let (other, folder) = try anotherDevice(in: world)
+            try await other.record(library: library([there, removed]))
+            for book in [there, removed] { try await other.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+            _ = try await other.exchange(in: folder)
+            try await other.record(library: library([there]))
+            _ = try await other.exchange(in: folder)
+            let merges = world.host.appliedCount
+            world.host.lostPackageLooks = []
+
+            world.center.syncNow()
+            await world.center.waitUntilIdle()
+
+            let looks = world.host.lostPackageLooks
+            XCTAssertEqual(looks.map(\.books), [[there.id]])
+            XCTAssertEqual(looks.map(\.deletedInFinder), [!isPhone])
+            XCTAssertEqual(looks.map(\.merges), [merges], "the merge came first")
+            XCTAssertEqual(world.host.appliedCount, merges + 1)
+        }
+    }
+
+    /// Between two syncs the host looks when a person comes back to TextMouth on a Mac, and before Stop Syncing's question
+    /// counts the books only in iCloud Drive. That is no sync: it works with the sync folder gone, and applies nothing. A
+    /// sync that can't read the folder looks too. With sync off there is no look.
+    func testTheHostLooksForLostPackagesWithoutTheSyncFolder() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        await world.center.returnLostPackages()
+        _ = await world.center.countBooksOnlyInTheSyncFolder()
+        XCTAssertEqual(world.host.lostPackageLooks.count, 0, "sync is off")
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        try FileManager.default.removeItem(at: world.parent.appendingPathComponent("TextMouth Sync"))
+        let merges = world.host.appliedCount
+        world.host.lostPackageLooks = []
+
+        await world.center.returnLostPackages()
+        XCTAssertEqual(world.host.lostPackageLooks.map(\.deletedInFinder), [true])
+        _ = await world.center.countBooksOnlyInTheSyncFolder()
+
+        XCTAssertEqual(world.host.lostPackageLooks.map(\.deletedInFinder), [true, true])
+        XCTAssertNil(world.center.status.problem, "the look read the sync folder")
+
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+
+        XCTAssertNotNil(world.center.status.problem)
+        XCTAssertEqual(world.host.lostPackageLooks.count, 3)
+        XCTAssertEqual(world.host.appliedCount, merges)
+    }
+
+    /// Stop Syncing's question comes at once, though a sync has been asked for and is about to begin, which could take
+    /// minutes. Here that sync still waits to hear whether the folder's bookmark is stale.
+    func testStopSyncingsCountWaitsForNoSync() async throws {
+        let gate = makeGate()
+        let world = try makeWorld(renewedBookmark: { _ in
+            // Once open, the gate stays open.
+            if gate.wait(timeout: .now() + 10) == .success { gate.signal() }
+            return nil
+        })
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+
+        _ = await world.center.countBooksOnlyInTheSyncFolder()
+
+        XCTAssertEqual(world.host.appliedCount, 0, "the count waited for the sync")
+        XCTAssertEqual(world.host.lostPackageLooks.map(\.deletedInFinder), [true])
+        gate.signal()
+        await world.center.waitUntilIdle()
     }
 
     /// Another device's engine and the sync folder it writes to.

@@ -108,16 +108,16 @@ package struct LostRows {
             for number in numbers.dropFirst() { labels.join(labelOfRow[first], labelOfRow[number]) }
             if numbers.contains(where: { number in numbers.contains { Self.stands(rows[number], over: rows[$0]) } }) { isWhole[first] = false }
         }
-        var groups: [Int32: Group] = [:]
+        let groupOfRow = labels.numbered().map(Int.init)
+        var groups = [Group](repeating: Group(), count: (groupOfRow.max() ?? -1) + 1)
         for number in rows.indices {
-            let label = labels.root(of: labelOfRow[number])
-            groups[label, default: Group()].rows.append(number)
-            if !isWhole[number] { groups[label, default: Group()].isLost = true }
+            groups[groupOfRow[number]].rows.append(number)
+            if !isWhole[number] { groups[groupOfRow[number]].isLost = true }
         }
         for (line, numbers) in rowsRead.enumerated() {
-            if let first = numbers.first { groups[labels.root(of: labelOfRow[first]), default: Group()].lines.append(line) }
+            if let first = numbers.first { groups[groupOfRow[first]].lines.append(line) }
         }
-        self.groups = groups.values.filter(\.isLost).sortedStably { $0.rows[0] < $1.rows[0] }
+        self.groups = groups.filter(\.isLost)
         self.rows = rows
         self.size = size
         self.frames = frames

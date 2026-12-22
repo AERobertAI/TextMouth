@@ -45,24 +45,23 @@ enum SyncPlaceholder {
         }
         guard FileImportService.isManagedPackageName(book.tmbDirectoryName) else { throw Failure.invalidPackageName }
 
-        // The content file's name is the row's if it has one; the fetch puts
-        // the manifest's file there.
-        let contentName = book.filePath.isEmpty ? "" : URL(fileURLWithPath: book.filePath).lastPathComponent
         let package = packageDirectory(of: book, in: libraryDirectory)
-        book.filePath = package.appendingPathComponent(contentName.isEmpty ? defaultContentName : contentName).path
-        book.format = content.format
+        book.nameFile(in: package)
         book.dateAdded = content.dateAdded
-        book.md5Hash = content.md5Hash
-        book.totalWordCount = content.totalWordCount ?? book.totalWordCount
-        book.audioDuration = content.audioDuration ?? book.audioDuration
+        book.takeFiles(of: content, checksumIsFree: true)
+        try write(book, holding: content, storeID: storeID, at: package)
+        return book
+    }
 
+    /// Writes the placeholder of `book`, whose files are `content` in the store `storeID`, at `package`: the record of
+    /// the row, and the pointer, which says that none of the files is here.
+    static func write(_ book: Book, holding content: SyncContent, storeID: UUID, at package: URL) throws {
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         try book.saveBookInfoThrowing(inPackageAt: package)
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: book.id, manifest: content.manifest, uploaded: nil, files: []
         )
         try StoreFetch.write(pointer, in: package)
-        return book
     }
 
     // MARK: A Book Fetched From Its Web Address (FR69)
@@ -147,5 +146,30 @@ enum SyncPlaceholder {
     /// and its file is a fetched book, which keeps the pointer.
     static func isPlaceholder(package: URL, contentFile: URL) -> Bool {
         (StoreFetch.pointer(in: package) != nil || awaitsWebLoad(package)) && !FileManager.default.fileExists(atPath: contentFile.path)
+    }
+}
+
+// MARK: - The Row of a Placeholder
+
+extension Book {
+    /// Names the book's file in `package`, its package on this device: by the name the row has, wherever it said the file
+    /// was, or by `SyncPlaceholder.defaultContentName` for none. The fetch gives the row the file's name in the sync folder.
+    mutating func nameFile(in package: URL) {
+        let name = filePath.isEmpty ? "" : bookFileURL.lastPathComponent
+        filePath = package.appendingPathComponent(name.isEmpty ? SyncPlaceholder.defaultContentName : name).path
+    }
+
+    /// Takes what `content`, the book's files as a sync has them, says of them: the format, the checksum, and the counts
+    /// it gives.
+    /// - Parameter checksumIsFree: False when another book of the library has that checksum: this one then keeps its own,
+    ///   since the library lists one book for each.
+    mutating func takeFiles(of content: SyncContent, checksumIsFree: Bool) {
+        format = content.format
+        // Read from another file, the ISBN would make another edition a copy in Find Duplicate Books, which reads the new
+        // file's once the row has none.
+        if md5Hash != content.md5Hash { epubISBN = nil }
+        if checksumIsFree, !content.md5Hash.isEmpty { md5Hash = content.md5Hash }
+        totalWordCount = content.totalWordCount ?? totalWordCount
+        audioDuration = content.audioDuration ?? audioDuration
     }
 }

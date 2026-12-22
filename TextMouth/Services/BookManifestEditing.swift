@@ -997,7 +997,7 @@ final class BookManifestEditSessions: Sendable {
         }
         // The book's places follow their tracks, committed with the
         // analysis, or not at all.
-        let moved = movedPlaces(of: book, to: index, at: Date())
+        let moved = movedPlaces(of: book, to: index)
         let committed: Book?
         do {
             committed = try LibraryPersistenceService.saveContentAnalysis(
@@ -1038,10 +1038,10 @@ final class BookManifestEditSessions: Sendable {
     /// arrangement its record holds, which they were saved in, to `index`,
     /// the arrangement the edited manifest gives (`TrackPlaces`); nil when
     /// none moved, or the record holds no index to move them from.
-    private static func movedPlaces(of book: Book, to index: BookContentIndex, at date: Date) -> MovedPlaces? {
+    private static func movedPlaces(of book: Book, to index: BookContentIndex) -> MovedPlaces? {
         guard let old = book.storedBookInfo()?.contentIndex else { return nil }
         let original = book.relocatablePlaces
-        let moved = TrackPlaces.moved(original, from: old, to: index, at: date)
+        let moved = TrackPlaces.moved(original, from: old, to: index)
         guard moved != original else { return nil }
         return MovedPlaces(bookID: book.id, original: original, moved: moved, snapshot: nil)
     }

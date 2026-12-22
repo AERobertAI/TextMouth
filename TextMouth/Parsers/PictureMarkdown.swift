@@ -6,11 +6,12 @@ import Foundation
 /// `HTMLToMarkdownConverter` writes every picture of an EPUB or HTML book as
 /// a Markdown image, `![alternative text](<source>)`, the alternative text
 /// escaped and the source in angle brackets, and writes one with no
-/// alternative text as `![](<source>)`, which reads as nothing. So the
-/// Markdown already holds each picture's place and its source, and a
-/// description needs no other anchor: it is written as the alternative text
-/// of a picture that has none, followed by the marker that says where the
-/// words came from (`MarkdownPictureMarker`).
+/// alternative text as `![](<source>)`, which reads as nothing
+/// (`image(_:source:)`), as `DTBookToMarkdownConverter` does for a DAISY 3
+/// book. So the Markdown already holds each picture's place and its source,
+/// and a description needs no other anchor: it is written as the alternative
+/// text of a picture that has none, followed by the marker that says where
+/// the words came from (`MarkdownPictureMarker`).
 ///
 /// The author's own alternative text is never touched: only a picture
 /// whose alternative text is empty takes a description.
@@ -29,6 +30,12 @@ package enum PictureMarkdown {
         /// Whether the author gave the picture alternative text.
         package var hasAlternativeText: Bool {
             alternativeText.contains { !$0.isWhitespace }
+        }
+
+        /// The image from the bracket that closes its alternative text to
+        /// its end, "](<source>)", as UTF-8 offsets into the Markdown.
+        fileprivate var afterAlternativeText: Range<Int> {
+            range.lowerBound + 2 + alternativeText.utf8.count..<range.upperBound
         }
     }
 
@@ -88,27 +95,34 @@ package enum PictureMarkdown {
             if bytes[index] == Ascii.openBracket || bytes[index] == Ascii.lineFeed { return nil }
             index += bytes[index] == Ascii.backslash ? 2 : 1
         }
-        guard index + 2 < bytes.count, bytes[index] == Ascii.closeBracket,
-              bytes[index + 1] == Ascii.openParenthesis, bytes[index + 2] == Ascii.lessThan else { return nil }
-        let textEnd = index
-        // The source runs to the first `>` that is not escaped.
-        index += 3
-        let destinationStart = index
-        while index < bytes.count, bytes[index] != Ascii.greaterThan {
-            if bytes[index] == Ascii.lineFeed || bytes[index] == Ascii.lessThan { return nil }
-            index += bytes[index] == Ascii.backslash ? 2 : 1
-        }
-        guard index + 1 < bytes.count, bytes[index] == Ascii.greaterThan,
-              bytes[index + 1] == Ascii.closeParenthesis else { return nil }
+        guard let source = destination(closingAt: index, in: bytes) else { return nil }
         return Image(
-            range: start..<(index + 2),
-            alternativeText: String(decoding: bytes[textStart..<textEnd], as: UTF8.self),
-            destination: unescapedDestination(bytes[destinationStart..<index])
+            range: start..<source.end,
+            alternativeText: String(decoding: bytes[textStart..<index], as: UTF8.self),
+            destination: unescapedDestination(bytes[source.address])
         )
     }
 
+    /// Where the image or link whose closing bracket would be at `index`
+    /// leads, as the converter writes it: `](<`, an address with no line
+    /// break, and `>)`. The address, still escaped, and the offset after the
+    /// parenthesis; nil when anything else stands there.
+    private static func destination(closingAt index: Int, in bytes: [UInt8]) -> (address: Range<Int>, end: Int)? {
+        guard index + 2 < bytes.count, bytes[index] == Ascii.closeBracket,
+              bytes[index + 1] == Ascii.openParenthesis, bytes[index + 2] == Ascii.lessThan else { return nil }
+        // The address runs to the first `>` that is not escaped.
+        let start = index + 3
+        var end = start
+        while end < bytes.count, bytes[end] != Ascii.greaterThan {
+            if bytes[end] == Ascii.lineFeed || bytes[end] == Ascii.lessThan { return nil }
+            end += bytes[end] == Ascii.backslash ? 2 : 1
+        }
+        guard end + 1 < bytes.count, bytes[end + 1] == Ascii.closeParenthesis else { return nil }
+        return (start..<end, end + 2)
+    }
+
     /// A source as the book wrote it: the converter's backslash before each
-    /// `<`, `>`, and backslash removed (`HTMLToMarkdownConverter.destination`).
+    /// `<`, `>`, and backslash removed (`MarkdownLiteral.destination(_:)`).
     private static func unescapedDestination(_ escaped: ArraySlice<UInt8>) -> String {
         var plain: [UInt8] = []
         plain.reserveCapacity(escaped.count)
@@ -204,7 +218,46 @@ package enum PictureMarkdown {
         static let greaterThan = UInt8(ascii: ">")
     }
 
+    // MARK: Pictures With No Description
+
+    /// A picture with no description, taken out of the text it stood in.
+    package struct Undescribed: Equatable {
+        /// Where it stood, with the link that held it alone, as UTF-8
+        /// offsets into the Markdown.
+        package var range: Range<Int>
+        /// The picture, in that link, as Markdown that reads as nothing until
+        /// a description is written into it (`weaving`).
+        package var markdown: String
+    }
+
+    /// The pictures in `markdown` that have no description, in order. An
+    /// alternative text of white space alone is none, and is left out, so that
+    /// what is written of the picture reads as nothing wherever it goes.
+    package static func undescribed(in markdown: String) -> [Undescribed] {
+        let images = images(in: markdown).filter { !$0.hasAlternativeText }
+        guard !images.isEmpty else { return [] }
+        let bytes = Array(markdown.utf8)
+        return images.map { image in
+            let picture = "![" + String(decoding: bytes[image.afterAlternativeText], as: UTF8.self)
+            let (start, end) = (image.range.lowerBound, image.range.upperBound)
+            // The link's opening bracket touches the picture on one side, and its closing one on the other.
+            guard start > 0, bytes[start - 1] == Ascii.openBracket, let link = destination(closingAt: end, in: bytes) else {
+                return Undescribed(range: image.range, markdown: picture)
+            }
+            return Undescribed(
+                range: start - 1..<link.end, markdown: "[" + picture + String(decoding: bytes[end..<link.end], as: UTF8.self)
+            )
+        }
+    }
+
     // MARK: Writing
+
+    /// The picture at `source` as a book's converter writes it,
+    /// `![alternative text](<source>)`. The alternative text, one line of
+    /// plain text, is escaped; empty, it reads as nothing.
+    package static func image(_ alternativeText: String, source: String) -> String {
+        "![" + MarkdownLiteral.escaped(alternativeText) + "](" + MarkdownLiteral.destination(source) + ")"
+    }
 
     /// `markdown` with a description written at each picture that has no
     /// alternative text and for which `description` gives one: its line as
@@ -226,9 +279,8 @@ package enum PictureMarkdown {
         for image in images {
             // Everything from the bracket that closes the (empty)
             // alternative text is kept as the book's converter wrote it.
-            let closing = image.range.lowerBound + 2 + image.alternativeText.utf8.count
             guard let described = description(image.destination),
-                  let written = self.written(described, before: bytes[closing..<image.range.upperBound]) else { continue }
+                  let written = self.written(described, before: bytes[image.afterAlternativeText]) else { continue }
             woven += bytes[copiedUpTo..<image.range.lowerBound]
             woven += Array(written.utf8)
             copiedUpTo = image.range.upperBound

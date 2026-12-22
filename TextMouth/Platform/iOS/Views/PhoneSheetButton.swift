@@ -70,6 +70,8 @@ extension View {
     /// Give the sheet's own answer to both a scrub and a plain Escape.
     /// A field keeps its focus. Only the window can accept a physical
     /// press, after checking the front screen and VoiceOver modifiers.
+    /// A trait for the screen alone, as `.isModal`, goes before this: SwiftUI
+    /// gives one added after it to the empty witness too.
     func phoneSheetEscape(perform action: @escaping @MainActor () -> Void) -> some View {
         accessibilityAction(.escape) { action() }
             .background(PhoneSheetEscape(action: action).frame(width: 0, height: 0))
