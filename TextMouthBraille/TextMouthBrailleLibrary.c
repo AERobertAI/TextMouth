@@ -95,6 +95,7 @@
 #define CELL_36 CELL(D3 | D6)           /* ⠤ hyphen; two make EBAE's dash */
 #define CELL_23 CELL(D2 | D3)           /* ⠆ "be", as in ⠆⠋ "before" */
 #define CELL_25 CELL(D2 | D5)           /* ⠒ colon */
+#define CELL_26 CELL(D2 | D6)           /* ⠢ "en" in contracted EBAE */
 #define CELL_124 CELL(D1 | D2 | D4)     /* ⠋ the letter f */
 #define CELL_134 CELL(D1 | D3 | D4)     /* ⠍ the letter m; after ⠨, liblouis's "µ" */
 #define CELL_256 CELL(D2 | D5 | D6)     /* ⠲ EBAE's period, and "dd" inside a word */
@@ -1811,6 +1812,64 @@ closes_earlier_bracket(const widechar *cells, int i, int end) {
 }
 
 /*
+ * Whether a round bracket ⠶ is open at a word's edge, looking from `cells[i]`
+ * by `step` through the other words of `cells[0..n)`: back (-1), whether they
+ * open one more than they close, and forward (1), whether they close one more
+ * than they open. Only a ⠶ that begins or ends its word, other marks aside,
+ * counts: one between letters is "gg" or half of a pair, and one with only
+ * marks beside it is "were".
+ */
+static int
+is_bracket_open(const widechar *cells, int i, int step, int n) {
+	int depth = 0;
+	for (; i >= 0 && i < n && depth <= 0; i += step) {
+		int first = i;
+		int last = i;
+		int begins, ends;
+		if (cells[i] != CELL_2356) continue;
+		/* A square bracket is no round one: "[" ⠠⠶ and "]" ⠶⠄. */
+		if ((i > 0 && cells[i - 1] == CELL_6) || (i + 1 < n && cells[i + 1] == CELL_3)) continue;
+		while (first > 0 && is_leading_mark(cells[first - 1])) first--;
+		while (last + 1 < n && is_trailing_mark(cells[last + 1])) last++;
+		begins = first == 0 || cells[first - 1] == CELL_BLANK;
+		ends = last + 1 == n || cells[last + 1] == CELL_BLANK;
+		if (begins != ends) depth += begins == (step < 0) ? 1 : -1;
+	}
+	return depth > 0;
+}
+
+/*
+ * Whether the ⠶ at `cells[i]`, after letters of the word `cells[start..end)` of
+ * `cells[0..n)`, is a round bracket in contracted EBAE and not "gg" ("eggs"
+ * ⠑⠶⠎), as in "u(ni)form" ⠥⠶⠝⠊⠶⠿⠍ (Rule I.3.a) and "letter(s)" ⠇⠗⠶⠎⠶. `open`
+ * says that one is open in the word, 2 for one beside letters or a number. The
+ * word, or its part up to a hyphen, has to close it, or one that an earlier
+ * word opened, unless something after it does. So a ⠶ opens a bracket when one
+ * more follows it than have to be closed, and closes one when none is left over
+ * for it: "(two eggs)", "(eggs and ham)", and "wiggle-waggle" keep their "gg",
+ * and "(un)happy" has a bracket.
+ */
+static int
+is_bracket_among_letters(const widechar *cells, int start, int i, int end, int n, int open) {
+	int later = 0;
+	int after_hyphen = 0;
+	int is_closed_later = 0;
+	int closing;
+	for (int k = i + 1; k < end; k++) {
+		after_hyphen |= cells[k] == CELL_36;
+		if (cells[k] != CELL_2356 || cells[k - 1] == CELL_6 || (k + 1 < end && cells[k + 1] == CELL_3)) continue;
+		if (after_hyphen)
+			is_closed_later = 1;
+		else
+			later++;
+	}
+	if (later > 2 || (open == 1 && later > 0)) return 0;
+	closing = !is_closed_later && (open == 1 || is_bracket_open(cells, start - 1, -1, n)) && !is_bracket_open(cells, end, 1, n);
+	if (open == 1) return closing;
+	return later == (open == 2 ? closing : 1 + closing);
+}
+
+/*
  * Whether ⠲ between the letters `first` and `last`, before a full stop, is
  * "dd" and not a full stop too: "adds.", "odds.", and "eddy." are words, and
  * so are names such as "Edda", "Iddo", and "Addu", with a `capital`.
@@ -1853,9 +1912,10 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
 }
 
 /*
- * The mark at `cells[i]`, inside the word `cells[start..end)`, as a cell of
- * TextMouth's own, where liblouis would read the digit or the letters that the
- * mark's cell also is; 0 for any other cell. `part` holds the letters before it.
+ * The mark at `cells[i]`, inside the word `cells[start..end)` of `cells[0..n)`,
+ * as a cell of TextMouth's own, where liblouis would read the digit or the
+ * letters that the mark's cell also is; 0 for any other cell. `part` holds the
+ * letters before it.
  * - A mark after a number with more of the word after it, a lowered digit, as
  *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right.
  * - A mark between letters, the same, in uncontracted EBAE and after a letter
@@ -1863,14 +1923,16 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
  *   Elsewhere it is "ea", "bb", "cc", or "ff", but for one before a hyphen,
  *   ""yes"-man", and the full stop: "p.12" (17.5a), and `is_full_stop`.
  * - A round bracket ⠶, a 7 or "gg", beside a number, as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and
- *   "H(2)O" (the manual, 14.6 and 17.5a), and in uncontracted EBAE beside
- *   letters, "word(s)", but for the one that begins a word.
+ *   "H(2)O" (the manual, 14.6 and 17.5a), and beside letters, "word(s)", in
+ *   contracted EBAE beside a hyphen and where `is_bracket_among_letters` says
+ *   so; but for the one that begins a word.
  * - A hyphen ⠤ that begins a number, "com" before "ble", "-5"; one after a
  *   mark, since "com" only begins a word (7.6), "(a)-b"; and the dollar sign
  *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)".
  */
 static widechar
-mark_inside_word(const widechar *cells, int start, int i, int end, const word_part *part, int contracted, word_numbers *numbers) {
+mark_inside_word(const widechar *cells, int start, int i, int end, int n, const word_part *part, int contracted,
+		word_numbers *numbers) {
 	widechar mark = cells[i];
 	widechar before = i > start ? cells[i - 1] : CELL_BLANK;
 	widechar next = i + 1 < end ? cells[i + 1] : CELL_BLANK;
@@ -1885,32 +1947,47 @@ mark_inside_word(const widechar *cells, int start, int i, int end, const word_pa
 	int is_spelled = is_letter_cell(before) &&
 			(!contracted || (part->letter_sign && (mark != CELL_235 || next == CELL_56)));
 	if (mark == CELL_2356) {
-		int is_among_letters = letters && !contracted;
 		int open = numbers->bracket;
+		/* liblouis writes ⠈ before a mark that it takes for a word, "(½)," ⠶⠈⠂. */
+		int is_at_end = is_last || next == CELL_36 || (next == CELL_4 && i + 2 < end && is_trailing_mark(cells[i + 2]));
+		/* "en" ⠢ and "in" ⠔ are letters too, "cem(en)t" ⠉⠑⠍⠶⠢⠶⠞. liblouis reads
+		   the pair round a whole word right, "(word)". */
+		int follows_letters = letters || (contracted && (before == CELL_26 || before == CELL_35));
+		int is_among_letters = follows_letters && (!contracted || (!(open == 1 && is_at_end) &&
+				is_bracket_among_letters(cells, start, i, end, n, open)));
 		int closes, is_beside;
 		if (is_square_bracket(cells, i, end, before, numbers)) return 0;
 		/* "gg" never touches a hyphen (8.2a), so this one closes: "(word)-word". */
-		if (contracted && letters && is_before_hyphen(cells, i, end)) {
+		if (contracted && follows_letters && is_before_hyphen(cells, i, end)) {
 			numbers->bracket = 0;
 			return CELL_WITH | OWN_DOTS;
 		}
+		/* One after a hyphen closes a bracket too, one open in the word, "(pre-)war",
+		   or in an earlier one; it opens one where none is, "cat-(dog)". */
+		if (before == CELL_36 && (i - 1 == start || cells[i - 2] != CELL_36) && !is_at_end) {
+			closes = open || (!is_bracket_among_letters(cells, start, i, end, n, 0) &&
+					is_bracket_open(cells, start - 1, -1, n) && !is_bracket_open(cells, end, 1, n));
+			numbers->bracket = closes ? 0 : 2;
+			return (closes ? CELL_WITH : CELL_OF) | OWN_DOTS;
+		}
 		/* Before the word's first letter or number a second one opens too. */
-		if (open && !letters && numbers->marks_end < 0) return 0;
+		if (open && !follows_letters && numbers->marks_end < 0) return 0;
 		if (!open && (is_after || is_among_letters)) open = closes_earlier_bracket(cells, i, end);
-		closes = open && (is_last || next == CELL_36);
-		is_beside = is_before || is_after || is_among_letters || (open && next == mark) || (closes && open == 2) ||
-				(before == CELL_36 && numbers->number_end >= 0);
+		closes = open && is_at_end;
+		is_beside = is_before || is_after || is_among_letters || (open && next == mark) || (closes && open == 2);
 		/* Any other among letters is "gg". */
-		if (letters && !is_beside && !closes) return 0;
+		if (follows_letters && !is_beside && !closes) return 0;
 		/* liblouis reads the word's first bracket right, but for ⠶⠄, its "]". */
 		is_beside = is_beside && (i > start || next == CELL_3) && !is_last;
 		numbers->bracket = open ? 0 : is_beside ? 2 : 1;
 		return is_beside ? (open ? CELL_WITH : CELL_OF) | OWN_DOTS : 0;
 	}
 	if (mark == CELL_36) {
+		/* "com" never comes before "gg", so ⠤⠶ begins "-(e)s". */
+		int is_before_bracket = next == CELL_2356 && i + 2 < end;
 		int follows_mark = contracted && is_trailing_mark(before) && !opens_word(cells, start, i) &&
 				is_before_hyphen(cells, i, end);
-		return before != mark && (follows_mark || (is_before && !is_after && !letters)) ? mark | OWN_DOTS : 0;
+		return before != mark && (follows_mark || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;
 	}
 	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))
 		return CELL(D1 | D2 | D4 | D6) | OWN_DOTS;
@@ -1952,7 +2029,6 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 	word_part part = {0, 0, 0, 0};
 	word_numbers numbers = {-1, -1, 0, 0};
 	int i = start;
-	(void)n;
 	while (i < end) {
 		widechar symbol = 0;
 		int length = 1;
@@ -1974,7 +2050,7 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 			length = 2;
 		}
 		if (symbol == 0) {
-			symbol = mark_inside_word(cells, start, i, end, &part, contracted, &numbers);
+			symbol = mark_inside_word(cells, start, i, end, n, &part, contracted, &numbers);
 			if (symbol != 0) {
 				if (cells[i] != CELL_36) numbers.marks_end = i + 1;
 				memset(&part, 0, sizeof part);

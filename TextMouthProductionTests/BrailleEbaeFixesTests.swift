@@ -189,6 +189,34 @@ final class BrailleEbaeFixesTests: XCTestCase {
         XCTAssertEqual(try readings(others, uncontracted).map(\.text), try readings(others, uncontracted, liblouisAlone: true).map(\.text))
     }
 
+    /// ⠶ between letters is "gg" in contracted EBAE, and a bracket where the
+    /// word has one more to close than earlier words opened: "u(ni)form", as
+    /// EBAE itself writes it (Rule I.3.a), had read "uggniggform".
+    func testBracketsAmongLettersAreNotGG() throws {
+        try assertFixed([
+            ("U7NI7=M", "u(ni)form"), ("CEM757T", "cem(en)t"), ("DECI7SION7", "deci(sion)"), ("! LR7S7 9", "the letter(s) in"),
+            ("7! LR7S77", "(the letter(s))"), ("7! 5D7 ! LR7S71", "(the end) the letter(s),"), ("^W7S7-LI/", "word(s)-list"),
+            ("LU7AGE7S7", "luggage(s)"), ("797JURY", "(in)jury"), (",7! LR7S77'", "[the letter(s)]"), ("7! LR7S7 & X7", "(the letter(s) and it)"),
+            ("7! U7NI7=M7", "(the u(ni)form)"), ("7UN7HAPPY", "(un)happy"), ("7UN7HAPPY ,7SIC7'", "(un)happy [sic]"),
+            ("7X 7N X7 LR7S77", "(it (not it) letter(s))"),
+            ("WI7LE-WA7LE7S7", "wiggle-waggle(s)"), ("7! LR7S7-TYPE7", "(the letter(s)-type)"), ("SK7I4+L7;Y", "sk(iddingl)y"),
+            // "gg" never touches a hyphen.
+            ("7PRE-7W>", "(pre-)war"), ("A 7RE-7R1D+", "a (re-)reading"), ("7! PRE-7W>", "(the pre-)war"), ("CAT-7DOG7", "cat-(dog)"),
+            ("CAT-7DOG & X7", "cat-(dog and it)"), ("7! CAT-7DOG77", "(the cat-(dog))"), ("PRO-7ANTI-7SLAV]Y", "pro-(anti-)slavery"),
+            ("-7E7S", "-(e)s"),
+        ])
+        try assertUnchanged([
+            ("7TWO E7S7", "(two eggs)"), ("7E7S7", "(eggs)"), (",7TWO E7S7'", "[two eggs]"), ("7SEE ! E7S & ! BI7] E7S7", "(see the eggs and the bigger eggs)"),
+            ("WI7LE-WA7LE", "wiggle-waggle"), ("7? 7 E7S7", "(this were eggs)"), ("E7S1 7LU7AGE & S7", "eggs, (luggage and so)"),
+            ("7TWO E7S7 & 7HAM7", "(two eggs) and (ham)"), ("7E7S & HAM7", "(eggs and ham)"), ("7E7S 7N HAM7 & A7", "(eggs (not ham) and a)"),
+            ("7PRE-7 W>", "(pre-) war"), ("CAT--7DOG7", "cat -- (dog)"), ("7E7S-&-HAM7", "(eggs-and-ham)"), ("7WI7LE-WA7LE7", "(wiggle-waggle)"),
+            // liblouis writes ⠈ before a mark that it takes for a word.
+            ("7?1/2#7@1", "(½),"), ("7?1/2#7@1--! S", "(½), -- the so"),
+        ])
+        let afterHyphens = ["(pre-)war", "a (re-)reading", "(the pre-)war", "cat-(dog)", "pro-(anti-)slavery", "-(e)s"]
+        XCTAssertEqual(try readings(try written(afterHyphens, uncontracted), uncontracted).map(\.text), afterHyphens)
+    }
+
     /// "com" (⠤) only begins a word, so ⠤ after a mark inside one is a hyphen;
     /// after the mark that opens a word it is "com".
     func testAHyphenAfterAMarkIsNotCom() throws {
