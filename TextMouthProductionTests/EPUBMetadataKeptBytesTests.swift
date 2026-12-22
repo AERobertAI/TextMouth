@@ -600,6 +600,31 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         }
     }
 
+    /// A book locked in the Finder stays as it is, and the refused save leaves no copy, which would be locked too. One
+    /// that such a save left before 0.6.11 goes, lock and all.
+    func testARefusedSaveIntoALockedBookLeavesNoCopy() throws {
+        let file = try makeAliceCopy(), folder = file.deletingLastPathComponent()
+        let bytesBefore = try Data(contentsOf: file)
+        var metadata = try EPUBParser.readMetadata(url: file)
+        metadata.title = "Refused by the Lock"
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+        defer {
+            // Whatever is left has to go with the folder.
+            for name in namesOfFiles(in: folder) {
+                try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: folder.appendingPathComponent(name).path)
+            }
+        }
+        for writer in Self.writers {
+            XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: writer), "\(writer)")
+            XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"], "\(writer)")
+        }
+        XCTAssertEqual(try Data(contentsOf: file), bytesBefore)
+
+        try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(Self.olderName))
+        XCTAssertEqual(EPUBParser.removeLeftovers(ofSavesOf: file, changedBefore: .distantFuture), 1)
+        XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
+    }
+
     /// Of two books named so, neither can be told for the copy, and beside a damaged book its copy may be the only good
     /// one, under whichever name.
     func testNoCopyGoesWhileTheBookIsInDoubt() throws {

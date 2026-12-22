@@ -521,6 +521,7 @@ package enum EPUBParser {
 
         // Copy original
         try FileManager.default.copyItem(at: url, to: tempURL)
+        SavedFile.unlock(tempURL)
 
         // Replace the OPF entry in the copy
         let writeArchive: Archive
@@ -594,10 +595,11 @@ package enum EPUBParser {
     /// saving there. Downloads nothing, and leaves every other file.
     ///
     /// Before 0.6.11 such a copy had a plain name, and the sync sent it to
-    /// other devices as a file of the book. Once it is gone here, the book's
-    /// next version takes it from them too. A listener's own file can have
-    /// such a name, so one goes only when the book holds all that is in it
-    /// (`holdsAll(of:_:)`).
+    /// other devices as a file of the book. Each save into a book locked in
+    /// the Finder left one too, since it was locked as well. Once it is gone
+    /// here, the book's next version takes it from them. A listener's own
+    /// file can have such a name, so one goes only when the book holds all
+    /// that is in it (`holdsAll(of:_:)`).
     /// - Returns: How many were deleted.
     package static func removeLeftovers(ofSavesOf book: URL, changedBefore limit: Date) -> Int {
         let folder = book.deletingLastPathComponent()
@@ -613,9 +615,9 @@ package enum EPUBParser {
                 guard let changed = try? copy.resourceValues(forKeys: [.attributeModificationDateKey]).attributeModificationDate, changed < limit,
                       // Never the last good copy of a book whose own file is gone or damaged.
                       let own = Archive.openedForReading(at: book),
-                      isHidden || holdsAll(of: copy, IndexedArchive(own)),
-                      (try? FileManager.default.removeItem(at: copy)) != nil else { continue }
-                removed += 1
+                      isHidden || holdsAll(of: copy, IndexedArchive(own)) else { continue }
+                SavedFile.unlock(copy)
+                if (try? FileManager.default.removeItem(at: copy)) != nil { removed += 1 }
             }
             return removed
         }
