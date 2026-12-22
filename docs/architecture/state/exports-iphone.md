@@ -2,7 +2,7 @@
 <!-- id: exports-iphone; keys: FR31, iPhone export, delivery seam, BookExportDelivery, memory check, export folder; src: -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
-The model, the service, and the writers are shared with the Mac and are in [Exports](exports.md).
+The model and the service are shared with the Mac and are in [Exports](exports.md), and the writers in [Exports: the text's formats](exports-writers.md).
 The sheet and its entry points are in [The iPhone interface](../platforms-phone-interface.md#the-export-sheet).
 What a person hears is in [Exporting on the iPhone](../../user/exporting-on-iphone.md).
 
