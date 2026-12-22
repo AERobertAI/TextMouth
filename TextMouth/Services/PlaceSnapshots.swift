@@ -44,8 +44,8 @@ struct PlaceSnapshot: Equatable, Sendable {
         var title: String
         /// The book's author, which the old text is read with.
         var author: String
-        /// How the book recorded that its tables are read, which the old text
-        /// is read with too, in case it lost its marker (B92). Nil in a
+        /// How the book recorded that the old text's tables are read, which
+        /// it is read with again, in case it lost its marker (B92). Nil in a
         /// record an earlier version wrote.
         var tableReading: TableReading? = nil
         /// The book's places as they were when the old text was copied aside.
