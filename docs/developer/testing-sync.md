@@ -125,7 +125,8 @@ Sync writes only a few lines, as events in the `storage` category of textmouth_d
 - `SYNC_RUN: <n> stamps from other devices were more than a day ahead…`: a device's clock is far ahead, and this one's clock did not follow.
 - `SYNC_RUN: <n> files of this device in the sync folder have stayed unreadable for three runs`: a file of this device in the folder can't be read, so isn't known to be the outbox's own.
 - `SYNC_BACKUP: …`: a book couldn't be backed up and is passed by for this launch, or the backup stopped; the text names only the error's type.
-  A book whose files went as it was copied has a line of its own, and waits for the next sync.
+  A book whose files went as it was copied, or can't be compared yet, has a line of its own, and waits for the next sync.
+  So has one with files that hold nothing, which count as away, and one with a file that was cut short and is whole again (B174).
 - `SYNC_MERGE: …`: a placeholder couldn't be made for a book (named by the first 8 characters of its ID), a removal didn't happen, or the merge's moves were refused.
 
 A run that works writes nothing: read the status line, and the counts a test reads from `SyncExchangeResult`.
