@@ -127,7 +127,7 @@ enum PhoneAudioEditorControls {
             value: model.positionValue,
             hint: PhoneAudioEditorWording.timeHint,
             traits: [.button, .adjustable, .startsMediaSession],
-            actions: timeActions.map { .editor($0, title: model.title(for: $0)) },
+            actions: timeActions.map { .editor($0, title: model.title(for: $0), canAct: model.canPerform($0)) },
             visibleTitle: model.positionText
         )
     }
@@ -147,7 +147,7 @@ enum PhoneAudioEditorControls {
     /// editor's command it stands for. Any other action is not the editor's,
     /// and does nothing.
     static func perform(_ action: PhoneControlAction, on model: AudioEditorModel) {
-        guard case .editor(let command, _) = action else { return }
+        guard case .editor(let command, _, _) = action else { return }
         model.perform(command)
     }
 
