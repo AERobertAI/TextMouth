@@ -200,6 +200,10 @@ enum SyncActivity {
     /// then no feed key is recorded or applied, and nothing reads as a feed removed. The host's
     /// `applySync` carries out `SyncApplication.feeds`.
     var syncFeeds: [Feed]? { get }
+    /// The lists of rules (FR117), as they are at this moment: they are read with the library, with nothing
+    /// awaited in between, so no record takes what a merge has just written for a change made here. The host's
+    /// `applySync` carries out `SyncApplication.rules`.
+    var syncRules: SyncRuleFiles { get }
     /// Where `book`'s package is on this device; the library's own place for it by default.
     func syncPackage(of book: Book) -> BookPackage
     /// Whether the book `id` is in use now (open in a reader, being edited, exported, transcribed, or
@@ -232,6 +236,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps no feeds leaves them alone.
     var syncFeeds: [Feed]? { nil }
+
+    /// A host that keeps no rules has none to sync.
+    var syncRules: SyncRuleFiles { SyncRuleFiles() }
 
     /// A host that keeps no removed books has none to put back.
     func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool { false }

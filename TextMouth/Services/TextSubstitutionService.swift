@@ -382,6 +382,12 @@ final class TextSubstitutionService: ObservableObject {
     /// conflict copy. The file is looked for again as the app becomes active
     /// and before each save (`readFileThatArrived()`).
     private(set) var rulesStandInForMissingFile = false
+    /// Whether the rules in use began as the standard ones, in place of a
+    /// substitutions.json that wasn't there or couldn't be used. A rule they
+    /// lack may then be one that file held, and the sync takes none for
+    /// deleted, until a merge has put the other devices' rules among them
+    /// (FR117). A save doesn't end this: the file it writes lacks them too.
+    private(set) var rulesMayLackTheirOwn = false
     /// Reads substitutions.json: with dataless files left in the cloud,
     /// unless a test reads it otherwise.
     var readFile: SavedFile.Reader = SavedFile.readWithoutDownloading
@@ -496,12 +502,14 @@ final class TextSubstitutionService: ObservableObject {
         saveRules()
     }
 
+    /// Saves an edited rule in its place. One that isn't in the list any more,
+    /// since another device changed or deleted it while it was being edited
+    /// (FR117), is added at the end: the edit is never dropped.
     func updateRule(_ rule: SubstitutionRule) {
-        if let index = rules.firstIndex(where: { $0.id == rule.id }) {
-            rules[index] = rule
-            invalidateCache(for: rule.id)
-            saveRules()
-        }
+        guard let index = rules.firstIndex(where: { $0.id == rule.id }) else { return addRule(rule) }
+        rules[index] = rule
+        invalidateCache(for: rule.id)
+        saveRules()
     }
 
     func removeRule(id: UUID) {
@@ -656,15 +664,11 @@ final class TextSubstitutionService: ObservableObject {
             self?.saveRules()
         }
         do {
-            try TextMouthPaths.ensureDirectoryStructure()
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(rules)
-            try data.write(to: TextMouthPaths.substitutionsFile, options: .atomic)
-            rulesStandInForMissingFile = false
+            try write(rules)
             if !isProvisional {
                 PersistenceFailureCenter.shared.recordSuccess(.substitutions)
             }
+            SyncCenter.shared.libraryDidChange()
         } catch {
             print("Failed to save substitutions: \(error)")
             PersistenceFailureCenter.shared.recordFailure(
@@ -676,6 +680,43 @@ final class TextSubstitutionService: ObservableObject {
                 self?.saveRules()
             }
         }
+    }
+
+    /// Writes `rules` to the substitutions file, which then stands for itself.
+    private func write(_ rules: [SubstitutionRule]) throws {
+        try TextMouthPaths.ensureDirectoryStructure()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(rules).write(to: TextMouthPaths.substitutionsFile, options: .atomic)
+        rulesStandInForMissingFile = false
+    }
+
+    /// The rules for the sync (FR117); nil while other rules stand in for a
+    /// file that waits in the cloud or in a library that isn't available.
+    var rulesForSync: [SubstitutionRule]? {
+        rulesAwaitDataDirectory || rulesAwaitFileInCloud ? nil : rules
+    }
+
+    /// Takes the rules a merge made of `start` (FR117), or, for nil, notes
+    /// that it left them as they are. The file is written first, so the rules
+    /// in use are never ones a quit would lose.
+    /// - Returns: False, changing nothing, when the rules were changed since,
+    ///   or when the file can't be written: the merge is then made again.
+    func takeSynced(_ merged: [SubstitutionRule]?, from start: [SubstitutionRule]) -> Bool {
+        guard rulesForSync == start else { return false }
+        if let merged {
+            do {
+                try write(merged)
+            } catch {
+                DiagnosticLog.event(.storage, "SYNC_RULES: the text rules could not be written: \(error.localizedDescription)") // l10n: no (debug log text)
+                return false
+            }
+            rules = merged
+            clearCompiledRules()
+            PersistenceFailureCenter.shared.recordSuccess(.substitutions)
+        }
+        rulesMayLackTheirOwn = false
+        return true
     }
 
     /// A save asked for while substitutions.json waits in the cloud: the
@@ -742,10 +783,12 @@ final class TextSubstitutionService: ObservableObject {
         let wasStandingInForMissingFile = rulesStandInForMissingFile
         rulesAwaitFileInCloud = false
         rulesStandInForMissingFile = false
+        rulesMayLackTheirOwn = false
         switch read {
         case .missing:
             rules = Self.defaultRules
             rulesStandInForMissingFile = true
+            rulesMayLackTheirOwn = true
         case .contents(let data):
             do {
                 rules = try JSONDecoder().decode([SubstitutionRule].self, from: data)
@@ -818,6 +861,7 @@ final class TextSubstitutionService: ObservableObject {
             standIn: "the standard rules stand in" // l10n: no (written to the debug log)
         )
         rules = Self.defaultRules
+        rulesMayLackTheirOwn = true
     }
 
     /// Reads substitutions.json again while its rules wait in the cloud, as
