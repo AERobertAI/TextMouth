@@ -958,8 +958,11 @@ struct PhoneLibraryView: View {
         rowLeft = nil
         if let target = left.rowOnReturn(in: rows.rowIDs) {
             // The download of an episode heard to its end can go as its reader closes, which gives the episode another row
-            // (B206): the row is looked up again as VoiceOver lands, and followed if it changes only after that.
-            if case .book(let bookID) = target, library.feeds.downloadIsDue(ofBook: bookID) { rowOfDownloadGoing = left }
+            // (B206): the row is looked up again as VoiceOver lands, and followed if it changes only after that. The row
+            // to follow is the one listed now, which is not the one left when the episode was downloaded to be opened.
+            if case .book(let bookID) = target, library.feeds.downloadIsDue(ofBook: bookID) {
+                rowOfDownloadGoing = rowToReturnTo(fromBook: bookID)
+            }
             scroller?.scrollTo(PhoneLibraryFocus.row(target))
             PhoneListFocus.focus(choosing: { [rows] in left.rowOnReturn(in: rows.rowIDs).map(PhoneLibraryFocus.row) }, state: $focus)
         } else if rows.continueRow != nil {

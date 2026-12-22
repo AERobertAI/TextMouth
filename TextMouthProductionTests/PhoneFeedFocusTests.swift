@@ -148,6 +148,12 @@ final class PhoneFeedFocusTests: XCTestCase {
         XCTAssertNil(left.heir(in: rows))
         XCTAssertEqual(left.heir(in: [before, itemRow, after]), itemRow)
         XCTAssertNil(left.heir(in: [before, after]))
+
+        // An episode opened as "Not Downloaded" was left by the item's own row, which is listed again once the download has
+        // gone. So the Library follows the row it returns to, by a request made then, and lands by the older one.
+        let opened = try XCTUnwrap(returning([before, itemRow, after]))
+        XCTAssertNil(opened.heir(in: [before, itemRow, after]))
+        XCTAssertEqual(opened.rowOnReturn(in: [before, itemRow, after]), itemRow)
     }
 
     /// Back from an episode opened by the item's own row goes to that row while the list shows it, as for a book in the
