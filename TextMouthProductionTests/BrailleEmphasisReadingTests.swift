@@ -297,7 +297,17 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             let plusMinus = { (text: String) in
                 text.replacingOccurrences(of: "\u{B1}-", with: "ing -- ").replacingOccurrences(of: "\u{B1}", with: "ing-")
             }
-            let changed = zip(read, alone).filter { micro($0.text) != micro(plusMinus($1.text)) }
+            // liblouis alone reads the two cells of ");" and those of "(be" as
+            // its own "}", which no sentence holds, "}you)" for "(beyond)". The
+            // helper's own fix reads what they are (December 21, 2026), so such a
+            // word has to hold no brace, and every other word has to be the same.
+            let sameWords = { (read: String, alone: String) in
+                guard read != alone else { return true }
+                let (words, itsWords) = (read.split(separator: " "), alone.split(separator: " "))
+                return words.count == itsWords.count
+                    && zip(words, itsWords).allSatisfy { $0 == $1 || ($1.contains("}") && !$0.contains("}")) }
+            }
+            let changed = zip(read, alone).filter { !sameWords(micro($0.text), micro(plusMinus($1.text))) }
             XCTAssertEqual(read.count, sentences.count, label)
             XCTAssertEqual(alone.count, sentences.count, label)
             XCTAssertEqual(changed.count, 0, "\(label): \(changed.prefix(5).map { "\($0.1.text) → \($0.0.text)" })")
