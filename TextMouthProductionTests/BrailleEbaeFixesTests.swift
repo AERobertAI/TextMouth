@@ -240,6 +240,33 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
                            ("2fh&", "beforehand"), ("2f\"t", "beforetime"), ("2f\"ts", "beforetimes")])
     }
 
+    // MARK: - Marks that end a word
+
+    /// No word of one lower sign touches a dash (the NLS manual, 7.2a), so what stands
+    /// after one at a word's end is a mark: `"But I--"` ended in "was" (DR12).
+    func testAMarkAfterADashIsAMark() throws {
+        try assertFixed([
+            ("8,B ,I--0 ,HE", "\"But I -- \" He"), ("HE--8,B ,I--0 SD", "he -- \"But I -- \" said"), ("7,OR S--7 X", "(Or so -- ) it"),
+            (",\\ ,*--8", "Out Child -- ?"), (",!N--2", "Then -- ;"),
+            ("8,WAIT--60 HE", "\"Wait -- !\" he"), ("8,WAIT--407 HE", "\"Wait -- .\") he"),
+        ])
+        // liblouis writes the words of these cells beside a dash with blanks around it in print.
+        try assertUnchanged([
+            ("T--8 *ILD", "that -- his child"), ("8,X--0 X80", "\"It -- was it?\""), ("S--2 GD", "so -- be good"),
+            ("7! M5--7 !Y87", "(the men -- were they?)"), ("7OR S7--& !Y--7", "(or so) -- and they -- were"),
+        ])
+        try assertUnchanged([(",WAIT--6 HE", "Wait -- ! he"), (",WAIT--7' HE", "Wait -- ] he"), ("X IS--! CAT", "it is -- the cat"), ("I--0,Y", "I -- by You")])
+    }
+
+    /// "to" and "by" never come before a mark (8.1c), so ⠖ and ⠴ between two others are
+    /// marks: `mouse!")` read "mouse!by (".
+    func testAMarkBetweenTwoMarksIsAMark() throws {
+        try assertFixed([
+            ("7A 8M\\SE607 &", "(a \"mouse!\") and"), ("8P801 HE", "\"people?\", he"), ("8,G0'60", "\"Go'!\""), ("7A 8FR067 &", "(a \"friend\"!) and"),
+        ])
+        try assertUnchanged([("8M\\SE60 &", "\"mouse!\" and"), ("8M\\SE070 &", "\"mouse\")\" and")])
+    }
+
     // MARK: - Emphasized words that begin with m
 
     /// ⠨⠍ read "µ" before a word of letters; it is the emphasis sign, with

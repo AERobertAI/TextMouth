@@ -1853,28 +1853,30 @@ closes_earlier_bracket(const widechar *cells, int i, int end) {
 }
 
 /*
- * Whether a round bracket ⠶ is open at a word's edge, looking from `cells[i]`
- * by `step` through the other words of `cells[0..n)`: back (-1), whether they
- * open one more than they close, and forward (1), whether they close one more
- * than they open. Only a ⠶ that begins or ends its word, other marks aside,
- * counts: one between letters is "gg" or half of a pair, and one with only
- * marks beside it is "were".
+ * Whether a round bracket ⠶ (`closing`), or a quotation mark ⠦ that ⠴ closes, is
+ * open at a word's edge, looking from `cells[i]` by `step` through the other words
+ * of `cells[0..n)`: back (-1), whether they open one more than they close, and
+ * forward (1), whether they close one more than they open. Only a mark that begins
+ * or ends its word, other marks aside, counts, and a dash or a slash parts two words:
+ * a ⠶ between letters is "gg" or half of a pair, and one with only marks beside it is
+ * "were".
  */
 static int
-is_bracket_open(const widechar *cells, int i, int step, int n) {
+is_pair_open(const widechar *cells, int i, int step, int n, widechar closing) {
+	widechar opening = closing == CELL_356 ? CELL_236 : closing;
 	int depth = 0;
 	for (; i >= 0 && i < n && depth <= 0; i += step) {
 		int first = i;
 		int last = i;
 		int begins, ends;
-		if (cells[i] != CELL_2356) continue;
-		/* A square bracket is no round one: "[" ⠠⠶ and "]" ⠶⠄. */
+		if (cells[i] != opening && cells[i] != closing) continue;
+		/* "[" ⠠⠶ and "]" ⠶⠄ are no round brackets, nor ⠠⠦ and ⠴⠄ double quotation marks. */
 		if ((i > 0 && cells[i - 1] == CELL_6) || (i + 1 < n && cells[i + 1] == CELL_3)) continue;
-		while (first > 0 && is_leading_mark(cells[first - 1])) first--;
-		while (last + 1 < n && is_trailing_mark(cells[last + 1])) last++;
-		begins = first == 0 || cells[first - 1] == CELL_BLANK;
-		ends = last + 1 == n || cells[last + 1] == CELL_BLANK;
-		if (begins != ends) depth += begins == (step < 0) ? 1 : -1;
+		while (first > 0 && is_leading_mark(cells[first - 1]) && !(first > 1 && dash_or_slash(cells, first - 2, n))) first--;
+		while (last + 1 < n && is_trailing_mark(cells[last + 1]) && !dash_or_slash(cells, last + 1, n)) last++;
+		begins = first == 0 || cells[first - 1] == CELL_BLANK || (first > 1 && dash_or_slash(cells, first - 2, n));
+		ends = last + 1 == n || cells[last + 1] == CELL_BLANK || dash_or_slash(cells, last + 1, n);
+		if (begins != ends && cells[i] == (begins ? opening : closing)) depth += begins == (step < 0) ? 1 : -1;
 	}
 	return depth > 0;
 }
@@ -1905,7 +1907,8 @@ is_bracket_among_letters(const widechar *cells, int start, int i, int end, int n
 			later++;
 	}
 	if (later > 2 || (open == 1 && later > 0)) return 0;
-	closing = !is_closed_later && (open == 1 || is_bracket_open(cells, start - 1, -1, n)) && !is_bracket_open(cells, end, 1, n);
+	closing = !is_closed_later && (open == 1 || is_pair_open(cells, start - 1, -1, n, CELL_2356)) &&
+			!is_pair_open(cells, end, 1, n, CELL_2356);
 	if (open == 1) return closing;
 	return later == (open == 2 ? closing : 1 + closing);
 }
@@ -1969,12 +1972,50 @@ is_full_stop(const word_part *part, const widechar *cells, int start, int i, int
 }
 
 /*
+ * Whether the lower sign at `cells[i]`, alone after a dash, is a mark in contracted
+ * EBAE, where it also is "were", "was", "his", or "be". A book writes no such word
+ * beside a dash (the manual, 7.2a), but liblouis does where print has blanks around
+ * the dash, "it – was" ⠭⠤⠤⠴. So a closing mark needs an open one before it, "But
+ * I--"", and a question mark or a semicolon the end of the paragraph `cells[0..n)`.
+ */
+static int
+is_mark_after_dash(const widechar *cells, int i, int n) {
+	widechar mark = cells[i];
+	if (mark == CELL_2356 || mark == CELL_356)
+		return is_pair_open(cells, i - 1, -1, n, mark) && !is_pair_open(cells, i + 1, 1, n, mark);
+	return (mark != CELL_236 && mark != CELL_23) || i + 1 == n;
+}
+
+/*
+ * Whether liblouis misreads the mark at `cells[i]`, one of those that end the word
+ * `cells[start..end)` of `cells[0..n)`:
+ * - after a dash (`is_mark_after_dash`): ⠴ was "was" in "But I--"", and ⠶ "were", or
+ *   "(" in uncontracted EBAE;
+ * - ⠖ and ⠴ between two others, though "to" and "by" never come before a mark
+ *   (8.1c): "mouse!")" was "mouse!by (".
+ */
+static int
+is_misread_at_end(const widechar *cells, int start, int i, int end, int n, int contracted) {
+	widechar mark = cells[i];
+	widechar next = i + 1 < end ? cells[i + 1] : CELL_BLANK;
+	int first = i;
+	if (!is_trailing_mark(mark) || mark == CELL_3 || mark == CELL_36 || mark == ITALIC_ENDS) return 0;
+	/* liblouis reads ⠶⠄ as "]" and ⠴⠄ as a closing "'". */
+	if (next == CELL_3 && (mark == CELL_2356 || mark == CELL_356)) return 0;
+	while (first > start && is_trailing_mark(cells[first - 1]) && cells[first - 1] != CELL_36) first--;
+	if (first - start > 1 && cells[first - 1] == CELL_36 && cells[first - 2] == CELL_36)
+		return !contracted || first < i || i + 1 < end || is_mark_after_dash(cells, i, n);
+	return first < i && is_trailing_mark(next) && (mark == CELL_235 || mark == CELL_356);
+}
+
+/*
  * The mark at `cells[i]`, inside the word `cells[start..end)` of `cells[0..n)`,
  * as a cell of TextMouth's own, where liblouis would read the digit or the
  * letters that the mark's cell also is; 0 for any other cell. `part` holds the
  * letters before it.
  * - A mark after a number with more of the word after it, a lowered digit, as
- *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right.
+ *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right,
+ *   but for a few (`is_misread_at_end`).
  * - A mark between letters, the same, in uncontracted EBAE and after a letter
  *   sign, where nothing is contracted: "x,y" ⠰⠭⠂⠽, "5a.m." ⠼⠑⠰⠁⠲⠍⠲ (13.2).
  *   Elsewhere it is "ea", "bb", "cc", or "ff", but for those before a hyphen,
@@ -2006,6 +2047,8 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 	   after a letter sign all the same: "U+FFFD" ⠰⠠⠥⠈⠬⠠⠠⠋⠖⠙. */
 	int is_spelled = is_letter_cell(before) &&
 			(!contracted || (part->letter_sign && (mark != CELL_235 || next == CELL_56)));
+	if (is_last && is_misread_at_end(cells, start, i, end, n, contracted))
+		return (mark == CELL_2356 ? CELL_WITH : mark) | OWN_DOTS;
 	if (mark == CELL_2356) {
 		int open = numbers->bracket;
 		/* liblouis writes ⠈ before a mark that it takes for a word, "(½)," ⠶⠈⠂. */
@@ -2026,7 +2069,7 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 		   or in an earlier one; it opens one where none is, "cat-(dog)". */
 		if (before == CELL_36 && (i - 1 == start || cells[i - 2] != CELL_36) && !is_at_end) {
 			closes = open || (!is_bracket_among_letters(cells, start, i, end, n, 0) &&
-					is_bracket_open(cells, start - 1, -1, n) && !is_bracket_open(cells, end, 1, n));
+					is_pair_open(cells, start - 1, -1, n, CELL_2356) && !is_pair_open(cells, end, 1, n, CELL_2356));
 			numbers->bracket = closes ? 0 : 2;
 			return (closes ? CELL_WITH : CELL_OF) | OWN_DOTS;
 		}

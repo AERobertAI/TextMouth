@@ -607,6 +607,10 @@ private struct BANASentenceGenerator {
         static let punctuation = ["⠂", "⠲", "⠖", "⠦", "⠆"]
         /// Contracted EBAE's "to", "into", and "by", joined to the next word.
         static let joinedWords = ["⠖", "⠔⠖", "⠴"]
+        /// Contracted EBAE's words of one lower sign, "his", "were", and "enough",
+        /// spelled out, as they are wherever they touch a mark, a dash, or another
+        /// word (the NLS manual, 7.2a).
+        static let spelledOut = ["⠦": "⠓⠊⠎", "⠶": "⠺⠻⠑", "⠢": "⠢⠳⠣"]
     }
 
     /// One word of a sentence, with its cells in the order they stand.
@@ -661,11 +665,21 @@ private struct BANASentenceGenerator {
         if random.pick(4) == 0 { words[1 + random.pick(count - 1)].afterDash = true }
         if random.pick(3) == 0 { words[random.pick(count)].closing += random.element(of: Cells.punctuation) }
         if contracted && random.pick(3) == 0 { words[random.pick(count)].joined = random.element(of: Cells.joinedWords) }
+        for index in words.indices where touchesAnotherSign(words, index) {
+            words[index].cells = Cells.spelledOut[words[index].cells, default: words[index].cells]
+        }
         emphasize(&words)
         if random.pick(3) == 0 { emphasize(&words) }
         return words.enumerated().map { index, word in
             (index == 0 ? "" : word.afterDash ? Cells.dash : Cells.blank) + word.braille
         }.joined()
+    }
+
+    /// Whether a mark, a dash, or a joined word touches the word at `index`.
+    private func touchesAnotherSign(_ words: [Word], _ index: Int) -> Bool {
+        let word = words[index]
+        let isBeforeDash = index + 1 < words.count && words[index + 1].afterDash
+        return word.afterDash || isBeforeDash || !(word.opening + word.joined + word.closing).isEmpty
     }
 
     /// Marks `words` with one emphasis, italic or, one time in three, bold,
