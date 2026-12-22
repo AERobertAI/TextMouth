@@ -362,12 +362,14 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     /// Other rows are in view.
     @objc private func scrolled(_ notification: Notification) { giveRows() }
 
-    /// Once the rows have their places, brings the row VoiceOver lands on into view, once for each request.
+    /// Once the rows have their places, brings the row VoiceOver lands on into view, once for each request, and gives the rows
+    /// in view.
     override func layout() {
         super.layout()
         guard let contents, shownRequest != contents.landingRequest, window != nil, bounds.height > 0 else { return }
         shownRequest = contents.landingRequest
         scrollToRow(contents.landingIndex, centered: true)
+        giveRows()
     }
 
     // MARK: Accessibility
