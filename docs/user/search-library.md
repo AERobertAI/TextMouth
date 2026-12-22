@@ -8,7 +8,7 @@ Part of [TextMouth's documentation](../../README.md).
 - The command is also in the Shortcuts tab of Settings, last in the Library group, as "Search Library…", and works in every window.
   Option-Command-F is no other default shortcut, menu command, or system command.
   Command-F is still Search in Book's in a reader, and Shift-Command-F is still Add Feed's in the Library window.
-- Search in Book (see [Reader windows](reader-windows.md)) looks in one book.
+- Search in Book (see [Searching in a reader](reader-search.md)) looks in one book.
   Search Library looks in all of them, and shares its way of matching, so a word found in one is found in the other.
 
 ## The window

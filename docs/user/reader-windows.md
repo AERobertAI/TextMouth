@@ -3,6 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
+- [Searching in a reader](reader-search.md)
 - [Pages in a reader](reader-pages.md)
 - [Media keys and the sleep timer](reader-media-and-sleep-timer.md)
 - [When a book ends, and your saved places](reader-book-end.md)
@@ -198,7 +199,7 @@ The data directory itself can't move while any book is open.
 <!-- id: reader-playback-menu; keys: Play/Pause, skip, speed, navigation unit, copy position, menu bar; src: TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 The Playback menu holds Play / Pause, Skip Forward and Skip Backward, Cycle Forward Navigation Unit and Cycle Backward Navigation Unit, Increase Speed and Decrease Speed, Where Am I? and Where Am I?
-Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and Search in Book (Command-F; see below).
+Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and [Search in Book](reader-search.md#search-in-book) (Command-F).
 
 ## Speak Info
 <!-- id: reader-windows-speak-info; keys: summary, Shift-Command-I, SummaryPress, announcement, press twice; src: TextMouth/ViewModels/ReaderViewModel+SpeakInfo.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Models/LibraryInfoWording.swift -->
@@ -311,29 +312,6 @@ Reset removes the book's own speed and pitch together, and says where they went:
 - Once either default is another, its words are Reset to Global Settings, which VoiceOver calls Reset this book's audio speed and pitch to the global defaults.
 - Its hint names the speed and pitch it goes to, as in "Resets this book to 1.0 times speed, 1.0 times pitch".
 
-## Search in Book
-<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/ReaderView.swift -->
-
-Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with a search field, "Search text", a Match Case checkbox, unchecked unless you check it, and a regular-expression switch, and lists the matches as you type.
-It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
-For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the Display picker chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
-For an audiobook that has a transcript, Search in Book searches the transcript's text, and every result is timed exactly: the field's hint is "Type to search the book's transcript", the sheet has no Display picker, and a result's row shows when it is heard, as 1:03:45 or, under an hour, 3:45.
-VoiceOver reads the row, and the Search Results rotor lists it, as "a drowned harbour, The Battle, at 1 hour, 3 minutes, 45 seconds", the chapter named only when it has a title of its own that is not the book's title.
-
-## Search Library from a reader
-<!-- id: reader-search-library-from-reader; keys: Option-Command-F, Find submenu, LibrarySearchWording, match in a book; src: TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift -->
-
-Search Library, in the Edit menu's Find submenu (Option-Command-F), searches every book at once and opens a match in its reader, at those words, saying "Moved to the match, Chapter 3." once the window is in front.
-Go Back (below) returns to where the reader was before (see [Search Library](search-library.md)).
-On the iPhone, Search Library is in the Library screen rather than inside a reader.
-
-## Choosing a transcript result
-<!-- id: reader-choosing-transcript-result; keys: audio search result, sentence start, Moved to, Auto-play on navigate; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift -->
-
-Choosing a result of a transcript, by Return, Space, a click, or VoiceOver's activation, closes the sheet and moves the audio to the start of the sentence that holds the match, and with Auto-play on navigate on, a paused book plays on from there, as after any jump from a panel.
-Once the sheet has closed, VoiceOver says where the audio moved to, as in "Moved to 1 hour, 3 minutes, 45 seconds, The Battle." or, with no chapter to name, "Moved to 1 hour, 3 minutes, 45 seconds."
-Return chooses a focused result in a text book's list too.
-
 ## Go Back
 <!-- id: reader-go-back; keys: Command-[, Return button, last jump, previous position, undo jump, link within the book; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift -->
 
@@ -343,26 +321,6 @@ VoiceOver says "Returned to previous position."
 Only the last jump is remembered, and Go Back with no place to return to says "No previous position to return to."
 A link in a book's own pages moves only the text: after one, Go Back brings the text and VoiceOver back to the link, which VoiceOver reads, and moves no speech.
 A second Go Back then takes the speech back from its own last jump, if it made one.
-
-## Search in Book with no text to search
-<!-- id: reader-search-book-no-text-search; keys: no transcript, transcript only in iCloud, audio changed, Transcribe Audio, edited text; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
-
-Search in Book on an audiobook with no text to search says why, in place of opening, and the toolbar shows no Search button:
-
-- With no transcript: "Moby-Dick has no transcript to search.
-  Transcribe it first, with Transcribe Audio."
-  On the iPhone the second sentence is "Transcribe it first, with Transcribe Audio in Book Actions."
-  For a book that is not in a package of its own, which can't be transcribed, it is only "Moby-Dick has no transcript to search."
-- With a transcript whose text is not shown: "Moby-Dick has no transcript text to search now", then, by the reason:
-  - a full stop alone, when the reason isn't known;
-  - the transcript is only in iCloud: ".
-    The transcript is only in iCloud, so TextMouth leaves it.
-    Download the book, then try again.", or, when its text is: ".
-    The book's text is only in iCloud, so TextMouth leaves it.
-    Download the book, then try again.";
-  - the audio changed since the book was transcribed: ", because the audiobook's audio changed since it was transcribed, so its transcript no longer fits it.
-    Transcribe it again, then search the new transcript.";
-  - an edit of its text that TextMouth can't take: ", because its edited text can't be used: ", the reason, which ends "and the text shows", and where the edited text was kept (see [Editing a book's text](editing-book-text.md)).
 
 ## The Book menu
 <!-- id: reader-book-menu; keys: Edit Text With, Retranscribe Audio, Clean Up Transcript, Delete Transcript, Edit Audio, Move to Library, Export; src: TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/App/MenuCommands.swift -->
