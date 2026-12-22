@@ -174,13 +174,15 @@ DataDirectoryMoveProgress and DataDirectoryMoveWording (ViewModels/DataDirectory
 OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, such as reading or copying a folder that can wait on a drive or the network, on a background dispatch queue, and hands back its result without holding the main actor.
 
 ## Archive extraction, budget, and reader
-<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift -->
+<!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, entry name, code page 437, UTF-8 flag, B188; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Archives/ArchiveEntry.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouthModuleTests/ArchiveEntryNameTests.swift, TextMouth/Parsers/FileImportError.swift -->
 
 `ArchiveExtractor` and `ArchiveBudget` bound ZIP extraction and check for cancellation.
 `ArchiveEntryReader` reads one entry and `IndexedArchive` finds many.
 Its `stream` copies a track a megabyte at a time and holds it to the size the archive records, which the budget and the free-disk check have admitted (B190).
 So `ArchiveEntryLimits.audio` (256 MB) binds only a password-protected archive's track, held in memory while the archive is made plain.
-`ArchiveEntry.matches(_:)` holds the bytes read to the checksum the archive stores, and a stored 0 passes.
+In every reader that compares checksums, `ArchiveEntry.matches(_:)` holds the bytes read to the one the archive stores, and a stored 0 passes, which a writer that never filled it in leaves (B191).
+An extraction that can't read a file whole, or whose listing ends before one, names it (`FileImportError.damagedFile(file:reason:)`).
+A broken directory, a file past the archive's count, and damage in a protected collection name none (`FileImportError.unreadableArchive`).
 ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
 
 One rule reads an entry's name (`ZipCentralDirectory.name(from:isMarkedUTF8:extra:)`, B188), as the first of these that fits:
