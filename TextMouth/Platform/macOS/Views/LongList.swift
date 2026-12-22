@@ -615,7 +615,8 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
 
     /// Where the element is on the screen.
     private var place: NSRect {
-        var place = list?.screenFrame(ofRow: index) ?? .zero
+        let wholeRow = list?.screenFrame(ofRow: index) ?? .zero
+        var place = wholeRow
         let width = Self.sideButtonWidth
         switch part {
         case .row: break
@@ -624,6 +625,8 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
             place.origin.x = place.maxX - CGFloat(sideButtonCount - number) * width
             place.size.width = width
         }
+        // In a language written from right to left the row is drawn the other way round.
+        if list?.userInterfaceLayoutDirection == .rightToLeft { place.origin.x = wholeRow.minX + wholeRow.maxX - place.maxX }
         return place
     }
 

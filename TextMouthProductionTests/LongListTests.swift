@@ -506,6 +506,25 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// VoiceOver has a row's buttons where they are drawn, also in a language written from right to left, whose rows end at the
+    /// left: a click in the middle of the place it has for Delete deletes the bookmark.
+    func testVoiceOverHasTheButtonsWhereTheyAreDrawn() throws {
+        let reader = makeReader(openAt: 500, bookmarks: 1_000)
+        defer { reader.close() }
+        for (direction, count) in [(LayoutDirection.leftToRight, 999), (.rightToLeft, 998)] {
+            try withOpenWindow(BookmarkPanelView(viewModel: reader).environment(\.layoutDirection, direction)) { view in
+                let row = view.screenFrame(ofRow: 501)
+                let buttons = try XCTUnwrap(view.elements[501].accessibilityChildren() as? [LongListElement]).map { $0.accessibilityFrame() }
+                XCTAssertEqual(buttons.map(\.width).reduce(0, +), row.width)
+                let deletion = try XCTUnwrap(buttons.last)
+                let isOutermost = direction == .rightToLeft ? deletion.minX == row.minX : deletion.maxX == row.maxX
+                XCTAssertTrue(isOutermost, "\(direction): Delete is at \(deletion), its row at \(row)")
+                try click(at: deletion.midX - row.minX, inRow: 501, of: view)
+                XCTAssertTrue(waitUntil(timeout: 10) { reader.bookmarks.count == count }, "\(direction): \(reader.bookmarks.count) bookmarks")
+            }
+        }
+    }
+
     /// A right click on a row offers the row's commands.
     func testARightClickOffersTheRowsCommands() throws {
         let reader = makeReader(openAt: 1_550, bookmarks: 1_000)
