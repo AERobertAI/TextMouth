@@ -14,6 +14,16 @@ import TextMouthBase
 /// that was not, whole or in part, is read again standing apart from its
 /// neighbours (`RowSheet`), and what is read then takes the place of what was
 /// read of it before, when it is more.
+///
+/// Vision also loses whole lines by their length. It has one network for each
+/// width of a line, and some programs' copies of its models name the wrong
+/// one for two widths, so that lines of 50 to 100 letters, say, come back
+/// empty, with shorter ones that were read along with them (macOS 27.2;
+/// developers report such losses of every app on iPhones with iOS 27,
+/// developer.apple.com/forums/thread/845452). Set apart, such a row is as long
+/// as before. So the long rows have sheets of their own, and one of which
+/// nothing is found is read once more in parts (`LetterRow.partings(in:)`),
+/// which are one line again in the end. The log says how many needed it.
 package struct LostRows {
     /// The least of a row's letters a line holds for the row to be one it
     /// read, when that is less than half of them.
@@ -46,9 +56,10 @@ package struct LostRows {
     // MARK: - Reading a Page
 
     /// The lines `read` finds in the picture of a page, with the rows it lost
-    /// read again: a second reading of those alone, and none for a page of
-    /// which nothing was lost. What a reading leaves to be freed goes before
-    /// the next one begins, so a page takes little more memory than one.
+    /// read again: a second reading of those alone, a third, in parts, of the
+    /// long ones it lost as well, and none for a page of which nothing was
+    /// lost. What a reading leaves to be freed goes before the next one
+    /// begins, so a page takes little more memory than one.
     ///
     /// `checkCancellation` is asked before each sheet of lost rows. A second
     /// reading that fails takes nothing from the page: it keeps what the first
@@ -62,18 +73,38 @@ package struct LostRows {
         guard let print = PagePrint(on: image) else { return lines }
         let lost = LostRows(of: print, readAs: lines)
         var found: [Int: [RecognizedTextLine]] = [:]
-        for layout in RowSheet.layouts(ofRows: lost.numbers, of: print) {
-            try checkCancellation()
-            do {
-                try autoreleasepool {
-                    guard let sheet = RowSheet(layout, from: print) else { return }
-                    for (row, line) in sheet.placed(try read(sheet.image)) { found[row, default: []].append(line) }
+        /// Reads the rows `numbers` again, set apart on sheets, each parted
+        /// where `partings` says; false when a reading failed.
+        func readApart(_ numbers: [Int], partedAt partings: [Int: [CGFloat]] = [:]) throws -> Bool {
+            for layout in RowSheet.layouts(ofRows: numbers, partedAt: partings, of: print) {
+                try checkCancellation()
+                do {
+                    try autoreleasepool {
+                        guard let sheet = RowSheet(layout, from: print) else { return }
+                        for (row, line) in sheet.placed(try read(sheet.image)) { found[row, default: []].append(line) }
+                    }
+                } catch {
+                    DiagnosticLog.event(.import, "LOST_ROWS_NOT_READ: \(String(describing: error))")
+                    return false
                 }
-            } catch {
-                DiagnosticLog.event(.import, "LOST_ROWS_NOT_READ: \(String(describing: error))")
-                break
             }
+            return true
         }
+
+        // Where each long row is parted, if nothing is found of it whole.
+        var partings: [Int: [CGFloat]] = [:]
+        for number in lost.numbers {
+            let places = print.rows[number].partings(in: print.ink)
+            if !places.isEmpty { partings[number] = places }
+        }
+        let short = lost.numbers.filter { partings[$0] == nil }, long = lost.numbers.filter { partings[$0] != nil }
+        guard try readApart(short), try readApart(long) else { return lost.putRight(lines, with: found) }
+        let unread = long.filter { trusted(found[$0] ?? [], of: print.rows[$0]).isEmpty }
+        for number in unread { found[number] = nil }
+        _ = try readApart(unread, partedAt: partings)
+        for number in unread { found[number] = joined(trusted(found[number] ?? [], of: print.rows[number])) }
+        let count = unread.count(where: { found[$0]?.isEmpty == false })
+        if count > 0 { DiagnosticLog.event(.import, "LONG_LINES_LOST: \(count) lines of a page were read only in parts") }
         return lost.putRight(lines, with: found)
     }
 
@@ -192,6 +223,20 @@ package struct LostRows {
         guard 2 * letters.count >= row.letters.count, Set(letters).count > 1 else { return [] }
         let figures = letters.filter { $0.isNumber || $0 == "o" }
         return 5 * figures.count < 4 * letters.count || row.couldBeFigures ? sure : []
+    }
+
+    /// The one line that `parts`, read of a row, make, in their order from the
+    /// left; none for no parts.
+    private static func joined(_ parts: [RecognizedTextLine]) -> [RecognizedTextLine] {
+        let parts = parts.sortedStably { $0.normalizedBounds.minX < $1.normalizedBounds.minX }
+        guard var line = parts.first, let last = parts.last else { return [] }
+        line.text = parts.map(\.text).joined(separator: " ")
+        line.normalizedBounds = parts.map(\.normalizedBounds).reduce(.null) { $0.union($1) }
+        if let start = line.corners, let end = last.corners {
+            line.corners = LineCorners(topLeft: start.topLeft, topRight: end.topRight, bottomRight: end.bottomRight, bottomLeft: start.bottomLeft)
+        }
+        line.confidence = parts.map(\.confidence).min() ?? 0
+        return [line]
     }
 
     /// The letters and digits of `lines`.

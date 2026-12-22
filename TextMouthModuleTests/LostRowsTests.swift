@@ -110,6 +110,65 @@ final class LostRowsTests: XCTestCase {
         }
     }
 
+    /// A long row that Vision loses for its length, set apart too, is read in
+    /// two parts, each with the letters of its own words, and is one line
+    /// again, where it stands: no word is lost, doubled or cut, on a leaning
+    /// page too. A short row lost with it is on a sheet without it. When the
+    /// parts can't be read, the page keeps the rest.
+    func testALongRowThatIsLostTwiceIsReadInParts() throws {
+        let parts = ["the ferry leaves at half past", "nine and the gates shut, be quick"], rest = ["Bring the green ticket.", "Dogs travel free."]
+        for (degrees, fails) in [(0, false), (1, false), (0, true)] as [(CGFloat, Bool)] {
+            let page = try DrawnPage(width: 1_200, height: 400, turnedBy: degrees)
+            // The widest space, not the middle, is where the row is to be parted.
+            page.write([parts.joined(separator: "   ")] + rest, x: 60, baseline: 120, size: 28, pitch: 1.6)
+            var readings = 0
+            let lines = try LostRows.lines(in: page.picture()) { picture in
+                readings += 1
+                switch readings {
+                case 1: return [try reading(of: picture, as: ["", rest[0], ""])[1]]
+                case 2: return try reading(of: picture, as: [rest[1]])
+                case 3: return try reading(of: picture, as: [""]).filter { !$0.text.isEmpty }
+                default: if fails { throw PDFTextRecognitionError.failed("the model gave up") }
+                }
+                for (row, part) in zip(try XCTUnwrap(PagePrint(on: picture)).rows, parts) {
+                    XCTAssertEqual(Double(row.letters.count), Double(part.count(where: \.isLetter)), accuracy: 2, part)
+                }
+                // Vision need not give them from the top.
+                return try reading(of: picture, as: parts).reversed()
+            }
+
+            XCTAssertEqual(readings, 4)
+            let whole = parts.joined(separator: " ")
+            XCTAssertEqual(RecognizedTextLine.inReadingOrder(lines).map(\.text), (fails ? [] : [whole]) + rest, "turned by \(degrees) degrees")
+            guard let box = lines.first(where: { $0.text == whole })?.normalizedBounds else { continue }
+            XCTAssertEqual(box.minX, 0.05, accuracy: 0.03)
+            XCTAssertGreaterThan(box.width, 0.6)
+            XCTAssertEqual(box.midY, 0.7, accuracy: 0.05)
+        }
+    }
+
+    /// A long row is parted between its words alone, again and again until no
+    /// part is long. A short row is not, nor is one long word.
+    func testARowIsPartedBetweenItsWordsWhenItIsLong() throws {
+        let page = try DrawnPage(width: 1_600, height: 300)
+        page.write("Rindfleischetikettierungsueberwachungsgesetz", x: 60, baseline: 80, size: 32)
+        page.write(notice[0], x: 60, baseline: 140, size: 32)
+        page.write(crowdedLine, x: 60, baseline: 200, size: 16)
+        let print = try XCTUnwrap(PagePrint(on: page.picture()))
+        let partings = print.rows.map { $0.partings(in: print.ink) }
+        XCTAssertEqual(partings.map(\.isEmpty), [true, true, false])
+
+        let row = try XCTUnwrap(print.rows.last), ends = [row.left] + (partings.last ?? []) + [row.right]
+        XCTAssertGreaterThan(ends.count, 4)
+        for (start, end) in zip(ends, ends.dropFirst()) {
+            XCTAssertLessThan(end - start, (row.right - row.left) / 3)
+            XCTAssertGreaterThan(end - start, 0)
+        }
+        for parting in ends.dropFirst().dropLast() {
+            XCTAssertFalse(row.letters.contains { CGFloat($0.left) <= parting && parting <= CGFloat($0.right) }, "a letter is cut at \(parting)")
+        }
+    }
+
     /// When a second reading fails, the page keeps what the first read of
     /// it, and what was found on the sheets before; none after is tried.
     func testAFailedSecondReadingTakesNothingFromThePage() throws {
@@ -231,7 +290,7 @@ final class LostRowsTests: XCTestCase {
         let sheets = RowSheet.layouts(ofRows: Array(print.rows.indices), of: print).compactMap { RowSheet($0, from: print) }
 
         XCTAssertGreaterThan(sheets.count, 1)
-        XCTAssertTrue(sheets.allSatisfy { $0.image.width * $0.image.height <= 4_000_000 })
+        XCTAssertTrue(sheets.allSatisfy { $0.image.width * $0.image.height <= 4_000_000 && $0.image.height <= 3_600 })
         XCTAssertEqual(sheets.map { PagePrint(on: $0.image)?.rows.count ?? 0 }.reduce(0, +), 40)
     }
 }

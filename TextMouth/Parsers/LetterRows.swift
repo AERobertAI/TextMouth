@@ -65,6 +65,45 @@ package struct LetterRow {
         return 4 * alike.count >= 3 * letters.count - 1
     }
 
+    /// Whether ink stands in the column `x` between the row's baseline and
+    /// the top of an "x", where no neighbouring row reaches.
+    func hasInk(inColumn x: Int, of ink: PageInk) -> Bool {
+        let foot = baseline(at: CGFloat(x))
+        return ink.hasInk(inColumn: x, rows: Int((foot - letterHeight).rounded())..<Int(foot.rounded()))
+    }
+
+    /// How long a part of a row is at most, in the height of its tall
+    /// letters: about 40 letters. Vision has lost lines of about 50 letters
+    /// and more (`LostRows`).
+    private static let greatestLength: CGFloat = 26
+    /// The least width of a space between two words, in the letter height.
+    private static let leastWordSpace: CGFloat = 0.3
+
+    /// Where a long row is parted to be read, from the left: in the widest
+    /// space between two words near its middle, and each part again so, until
+    /// none is long. A part without such a space stays as long as it is.
+    /// Nowhere for a row that is not long.
+    func partings(in ink: PageInk) -> [CGFloat] {
+        guard right - left > Self.greatestLength * ascent else { return [] }
+        // The columns a letter of the row stands in, or any other ink of its own, such as a comma or a letter that touches the next row.
+        var isPrinted = (0..<ink.width).map { hasInk(inColumn: $0, of: ink) }
+        for letter in letters { isPrinted.replaceSubrange(letter.left..<letter.right, with: repeatElement(true, count: letter.width)) }
+        return partings(among: isPrinted[Int(left)..<Int(right)])
+    }
+
+    /// `partings(in:)` of a part, given whether each of its columns is printed.
+    private func partings(among isPrinted: ArraySlice<Bool>) -> [CGFloat] {
+        guard CGFloat(isPrinted.count) > Self.greatestLength * ascent else { return [] }
+        let third = isPrinted.count / 3
+        var gap = 0, widest = 0, parting = 0
+        for x in isPrinted.indices.dropFirst(third).dropLast(third) {
+            gap = isPrinted[x] ? 0 : gap + 1
+            if gap > widest { (widest, parting) = (gap, x + 1 - gap / 2) }
+        }
+        guard CGFloat(widest) >= Self.leastWordSpace * letterHeight else { return [] }
+        return partings(among: isPrinted[..<parting]) + [CGFloat(parting)] + partings(among: isPrinted[parting...])
+    }
+
     /// The first row of pixels its letters reach, and the one past the last.
     var top: Int { letters.map(\.top).min() ?? 0 }
     var bottom: Int { letters.map(\.bottom).max() ?? 0 }
@@ -294,8 +333,7 @@ enum LetterRowFinder {
     private static func middle(of values: [CGFloat]) -> CGFloat { values.sortedStably()[values.count / 2] }
 
     /// `row` with its ends moved out over the print that runs on past its
-    /// first and last letters: ink between its baseline and the top of an
-    /// "x", where no neighbouring row reaches.
+    /// first and last letters.
     private static func reachingItsEnds(_ row: LetterRow, in ink: PageInk) -> LetterRow {
         /// How far from `start` the print runs on, a column at a time in
         /// `direction`: the last column that holds ink.
@@ -303,8 +341,7 @@ enum LetterRowFinder {
             var last = start, x = start
             while x >= 0, x < ink.width, CGFloat(abs(x - last)) <= endGap * row.letterHeight,
                   CGFloat(abs(x - start)) <= greatestEnd * row.letterHeight {
-                let foot = row.baseline(at: CGFloat(x))
-                if ink.hasInk(inColumn: x, rows: Int((foot - row.letterHeight).rounded())..<Int(foot.rounded())) { last = x }
+                if row.hasInk(inColumn: x, of: ink) { last = x }
                 x += direction
             }
             return last
