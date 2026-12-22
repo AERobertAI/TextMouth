@@ -27,17 +27,36 @@ package enum SavedFile {
 
     // MARK: TextMouth's own copies of a book's file
 
+    // The copy of a symbolic link is a link to the listener's own file. So these look at and change only the item at the URL
+    // itself: `FileManager.setAttributes` would follow the link, and change that file (B205).
+
+    /// Whether the file at `url` is locked, as the Finder's Get Info locks one.
+    package static func isLocked(_ url: URL) -> Bool {
+        flags(of: url) & UInt32(UF_IMMUTABLE) != 0
+    }
+
     /// Unlocks the file at `url`, which TextMouth made. A copy of a file locked in the Finder is locked too, and can't be
     /// changed, renamed, or deleted. Where this fails, the file's next use says why.
     package static func unlock(_ url: URL) {
-        try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
+        if isLocked(url) { lchflags(url.path, flags(of: url) & ~UInt32(UF_IMMUTABLE)) }
+    }
+
+    /// Unlocks everything in `folder`, such as a package an import is copying the listener's files into.
+    package static func unlockAll(in folder: URL) {
+        FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.forEach { if let item = $0 as? URL { unlock(item) } }
     }
 
     /// Prepares the file at `url`, a copy just made of a book's file, for work on it: unlocked, and dated now. By the book's
     /// own date it would pass for one that a stop left long ago.
     package static func prepareCopy(at url: URL) {
         unlock(url)
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        utimensat(AT_FDCWD, url.path, nil, AT_SYMLINK_NOFOLLOW)
+    }
+
+    /// The flags of the file at `url`, and none where there is no file.
+    private static func flags(of url: URL) -> UInt32 {
+        var status = stat()
+        return lstat(url.path, &status) == 0 ? status.st_flags : 0
     }
 
     // MARK: On the disk before it takes its place

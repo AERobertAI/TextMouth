@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A DAISY book kept as loose files imports with every file it needs, laid
@@ -60,6 +61,20 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertFalse(imported.mayDeleteOriginal)
         XCTAssertEqual(try bookFiles(of: book), Fixtures.packageBookFiles)
         try assertReadsInFull(book, sentences: Fixtures.packageBookSentences, headings: Fixtures.packageBookHeadings)
+    }
+
+    /// A file of the book that is locked in the Finder is not locked in the
+    /// package (B205). The listener's own file stays so.
+    func testALockedFileOfTheBookIsNotLockedInItsPackage() throws {
+        let source = try Fixtures.writeFolder(Fixtures.packageBook, named: "Ferry Timetables", in: sources)
+            .appendingPathComponent("book.opf")
+        addTeardownBlock { SavedFile.unlock(source) }
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: source.path)
+
+        let book = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+
+        XCTAssertFalse(SavedFile.isLocked(URL(fileURLWithPath: book.filePath)))
+        XCTAssertTrue(SavedFile.isLocked(source))
     }
 
     /// A DAISY 2.02 book chosen by its folder imports with its navigation

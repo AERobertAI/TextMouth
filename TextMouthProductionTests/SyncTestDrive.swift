@@ -43,6 +43,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     private var failCopiesAfter: Int?
     private var limits: [Duration] = []
     private var listingHooks: [String: @Sendable () -> Void] = [:]
+    private var sweeps: [String: TimeInterval] = [:]
 
     /// A drive whose folder is `root`.
     init(root: URL) {
@@ -81,6 +82,9 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     var copiedPaths: [String] { locked { copiedFromRoot } }
     /// The names of the files copied in, in order, for "nothing went twice".
     var copiedNames: [String] { locked { copies } }
+
+    /// The folders swept of half-made files, by name, each with how old, in seconds, such a file had to be.
+    var sweptFolders: [String: TimeInterval] { locked { sweeps } }
 
     /// Runs `body` under the lock.
     private func locked<T>(_ body: () -> T) -> T {
@@ -154,6 +158,10 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
 
     func evictLocalCopy(of file: URL) throws {
         locked { _ = notDownloaded.insert(file.lastPathComponent) }
+    }
+
+    func sweepPartialFiles(in folder: URL, olderThan age: TimeInterval) {
+        locked { sweeps[folder.lastPathComponent] = age }
     }
 }
 

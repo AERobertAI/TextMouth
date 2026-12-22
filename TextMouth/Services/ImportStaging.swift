@@ -84,12 +84,14 @@ final class ImportStaging {
     /// staged package exists before anything is copied, so the import
     /// names it to the step that copies, as every other import's copy is
     /// named (REV13). A copy that fails partway leaves what it copied for
-    /// `discard()`; the source is never changed.
+    /// `discard()`; the source is never changed. What is locked in it is
+    /// not in the staged package (B205).
     func copyContents(of source: URL) throws {
         let items = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil, options: [])
         for item in items {
             try FileManager.default.copyItem(at: item, to: directory.appendingPathComponent(item.lastPathComponent))
         }
+        SavedFile.unlockAll(in: directory)
     }
 
     /// Creates a staged package with `create`, in the folder

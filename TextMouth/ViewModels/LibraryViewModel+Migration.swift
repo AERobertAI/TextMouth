@@ -53,6 +53,10 @@ extension LibraryViewModel {
     /// The work of `migrateOldBooksIfNeeded(access:)`, run with dataless
     /// files left in the cloud.
     private func repairLibrary(access: MaintenanceFileAccess) {
+        // Before any repair looks for a book: those of a folder that a
+        // stopped rename left hidden would be missing (FU87).
+        TextMouthPaths.undoStoppedRespellings(in: Set(library.folders.map(\.parentPath)).union([""]))
+
         // The checkpoint journal, read once, before the repair's save clears
         // it: the library's own books and the feed items both take their
         // newer positions from it (PERF15, FR11).

@@ -100,6 +100,25 @@ final class LibraryFolderAdoptionTests: XCTestCase {
         )
     }
 
+    /// A folder that a stopped respelling left hidden gets its own name back,
+    /// at the top of the library and inside another folder (FU87). Where a
+    /// folder of the name is there again, both stay, and the debug log says so.
+    func testAFolderHiddenByAStoppedRespellingGetsItsNameBack() throws {
+        let taken = "Shelf \(UUID().uuidString)"
+        try makeDirectories([
+            ".textmouth-rename-Fiction/Voyage.tmb", "Essays/.textmouth-rename-Old Letters/Note.tmb",
+            ".textmouth-rename-\(taken)/First.tmb", "\(taken)/Second.tmb"
+        ])
+
+        TextMouthPaths.undoStoppedRespellings(in: ["", "Essays", "Missing"], libraryDirectory: libraryDirectory)
+
+        XCTAssertEqual(
+            try FileManager.default.subpathsOfDirectory(atPath: libraryDirectory.path).filter { $0.hasSuffix(".tmb") }.sorted(),
+            [".textmouth-rename-\(taken)/First.tmb", "Essays/Old Letters/Note.tmb", "Fiction/Voyage.tmb", "\(taken)/Second.tmb"]
+        )
+        XCTAssertEqual(debugLogLines(containing: taken).filter { $0.contains("FOLDER_NAME_NOT_RESTORED") }.count, 1)
+    }
+
     /// Creates each relative directory path under the library directory.
     private func makeDirectories(_ relativePaths: [String]) throws {
         for path in relativePaths {

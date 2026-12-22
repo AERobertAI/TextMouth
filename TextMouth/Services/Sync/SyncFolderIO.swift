@@ -199,15 +199,16 @@ enum SyncFolderIO {
         }
     }
 
-    /// Removes the hidden half-made files a crash left in `folder` (one level), older than `age` seconds.
+    /// Removes the hidden half-made files a crash left in `folder` (one level), older than `age` seconds. It downloads nothing.
     static func sweepPartialFiles(in folder: URL, olderThan age: TimeInterval) {
         let fileManager = FileManager.default
-        guard let names = try? fileManager.contentsOfDirectory(atPath: folder.path) else { return }
+        guard let names = DatalessFiles.withoutDownloading({ try? fileManager.contentsOfDirectory(atPath: folder.path) }) else { return }
         for name in names where name.hasPrefix(".partial-") {
             let url = folder.appendingPathComponent(name)
-            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+            // Not the content's date: a copy has that of the file it copies, so one being made now could look years old (FU87).
+            let changed = (try? url.resourceValues(forKeys: [.attributeModificationDateKey]))?.attributeModificationDate ?? Date()
             // A file still being written is not a leftover.
-            if Date().timeIntervalSince(modified) >= age { try? fileManager.removeItem(at: url) }
+            if Date().timeIntervalSince(changed) >= age { try? fileManager.removeItem(at: url) }
         }
     }
 

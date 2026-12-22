@@ -354,6 +354,8 @@ struct StoreBackup: Sendable {
         // at this very moment. It would then name a version without a file, and no download could bring the book back (B173).
         if files.isEmpty { throw FilesAreAway() }
         let bookFolder = folder.bookFolder(bookID)
+        // Half-made blobs that a crash left beside the book's own are cleared (FU87).
+        folder.access.sweepPartialFiles(in: bookFolder)
         let present = Set(((try? folder.access.list(bookFolder)) ?? []).map(\.name))
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
@@ -384,7 +386,11 @@ struct StoreBackup: Sendable {
             // One that isn't to be sent goes at once: on a drive that can't clone, it is a whole copy of the file.
             var isToBeSent = false
             defer { if !isToBeSent { try? FileManager.default.removeItem(at: copy) } }
-            do { try FileManager.default.copyItem(at: file.url, to: copy) } catch {
+            do {
+                try FileManager.default.copyItem(at: file.url, to: copy)
+                // The copy of a locked file could be neither moved into the sync folder nor deleted here (B205).
+                SavedFile.unlock(copy)
+            } catch {
                 // Deleted since the package was listed: the next backup lists it as it is then (B38).
                 guard FileManager.default.fileExists(atPath: file.url.path) else { throw FilesAreAway() }
                 throw error
@@ -410,6 +416,9 @@ struct StoreBackup: Sendable {
             DiagnosticLog.event(.storage, "SYNC_BACKUP: files of a book hold nothing (\(emptied.count)), so they count as away") // l10n: no (debug log text)
             throw FilesAreAway()
         }
+
+        // Before the copying, which may need their room. The package or the sync folder holds each of these blobs whole.
+        removeLockedCopies(of: present.union(entries.map(\.blob)), in: bookFolder)
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
         if let pointer, present.contains(pointer.manifest),
@@ -449,6 +458,24 @@ struct StoreBackup: Sendable {
             manifestName: manifestName, manifest: manifest, bytesCopied: needed,
             uploadNames: Array(Set(entries.map(\.blob))).sorted() + [manifestName], modified: modified
         )
+    }
+
+    /// Removes the copies that an older TextMouth left of a file locked in the Finder, one in `Staging/` and one in
+    /// `bookFolder` at every launch, since it could neither move nor delete them (B205). Only a locked copy goes whose bytes
+    /// one of `blobs` has by its name. Any other stays, and so does a blob that is locked.
+    private func removeLockedCopies(of blobs: Set<String>, in bookFolder: URL) {
+        DatalessFiles.withoutDownloading {
+            for folder in [staging, bookFolder] {
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+                    let copy = folder.appendingPathComponent(name)
+                    // Such a copy's name ends with a UUID in both folders, and a blob's never does.
+                    guard UUID(uuidString: String(name.suffix(36))) != nil, SavedFile.isLocked(copy),
+                          let digest = try? FileDigest.sha256(of: copy), blobs.contains(where: { $0.hasPrefix(digest) }) else { continue }
+                    SavedFile.unlock(copy)
+                    try? FileManager.default.removeItem(at: copy)
+                }
+            }
+        }
     }
 
     /// The result for a book whose traveling files are the ones `pointer` names: the pointer's manifest and

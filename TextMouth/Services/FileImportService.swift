@@ -1837,6 +1837,9 @@ enum FileImportService {
     /// to, a real file or folder named as the link was: a link copied as a
     /// link would point out of the package, to a place that may change or
     /// vanish. An audio file keeps today's handling (team audiofmt owns it).
+    ///
+    /// Nothing copied stays locked, though the listener's file may be: a
+    /// locked copy could be neither changed nor removed (B205).
     private static func stageContent(
         of source: URL,
         format: BookFormat,
@@ -1847,7 +1850,6 @@ enum FileImportService {
             let stagedFile = directory.appendingPathComponent(stagedFileName(for: source, format: format))
             let isText = format != .audio
             try FileManager.default.copyItem(at: isText ? source.resolvingSymlinksInPath() : source, to: stagedFile)
-            if isText { try removeSymbolicLinks(in: stagedFile) }
             // An audio file's companion (a WavPack correction file beside
             // it) is staged beside it, for the conversion to find.
             if !isText, let companion = OwnAudioConverter.companion(of: source) {
@@ -1856,10 +1858,15 @@ enum FileImportService {
             }
             // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
             if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
+            SavedFile.unlockAll(in: directory)
+            // Only now, for nothing can be removed from a locked folder.
+            if isText { try removeSymbolicLinks(in: stagedFile) }
             return stagedFile
         }
         logShortfalls(of: package)
-        return try package.copyFiles(into: directory, namingEntry: stagedFileName(for: package.entryURL))
+        let entry = try package.copyFiles(into: directory, namingEntry: stagedFileName(for: package.entryURL))
+        SavedFile.unlockAll(in: directory)
+        return entry
     }
 
     /// Removes every symbolic link anywhere inside the folder `item` (an
@@ -2074,7 +2081,8 @@ enum FileImportService {
     /// the folder or playlist they come from. The disk is asked first
     /// (`requireRoom(forCopying:onVolumeOf:)`), so a folder or playlist too
     /// big for the disk is refused before a byte is written, as an archive
-    /// is (`ArchiveBudget.admit`), and not after minutes of copying.
+    /// is (`ArchiveBudget.admit`), and not after minutes of copying. No copy
+    /// is locked, though its track may be (B205).
     /// Internal so a test can show the disk is asked before the first copy.
     /// - Throws: `CocoaError.fileWriteOutOfSpace` when the disk lacks room,
     ///   which an import's failure words as a full disk
@@ -2095,6 +2103,7 @@ enum FileImportService {
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: track.source, to: destination)
         }
+        SavedFile.unlockAll(in: audioDirectory)
     }
 
     /// Throws `CocoaError.fileWriteOutOfSpace` unless the disk holding

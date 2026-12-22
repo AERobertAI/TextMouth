@@ -216,6 +216,31 @@ final class LibraryMoveTransactionTests: XCTestCase {
         ))
     }
 
+    /// A stop between the two steps leaves the folder hidden. The next launch
+    /// gives it its name back, so the index finds its books again (FU87).
+    func testALaunchBringsBackAFolderHiddenByAStoppedRespelling() throws {
+        let name = uniqueFolder("Hidden")
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true)
+        let hidden = TextMouthPaths.libraryDir.appendingPathComponent(".textmouth-rename-\(name)", isDirectory: true)
+        defer { cleanup([name, hidden.lastPathComponent]) }
+        let book = try makeManagedBook(folderPath: name)
+        let viewModel = LibraryViewModel(initializeServices: false)
+        viewModel.library = Library(books: [book], folders: [BookFolder(name: name)])
+        // The first step takes this very name: with an item there it fails.
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try TextMouthPaths.respellLibrarySubfolder(
+            from: name, to: name.uppercased(), tryingDirectRenameFirst: false
+        ))
+        try FileManager.default.removeItem(at: hidden)
+        try FileManager.default.moveItem(at: folder, to: hidden)
+
+        viewModel.migrateOldBooksIfNeeded()
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: hidden.path))
+        XCTAssertEqual(viewModel.library.books.first { $0.id == book.id }?.folderPath, name)
+    }
+
     /// The respelling helper leaves a missing directory alone rather than
     /// creating one, and refuses unsafe paths.
     func testRespellingHelperSkipsMissingDirectoriesAndRejectsUnsafePaths() throws {
