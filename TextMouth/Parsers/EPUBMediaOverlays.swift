@@ -180,7 +180,7 @@ package struct EPUBNarration {
     ) throws -> [Reading] {
         /// The file that `reference`, made in the file at `path`, names, or
         /// nil when it names none that the book holds.
-        func file(_ reference: String, in path: String) throws -> Entry? {
+        func file(_ reference: String, in path: String) throws -> ArchiveEntry? {
             try ParserUtilities.packagePath(of: reference, in: path, outside: EPUBNarrationError.referenceOutsideBook)
                 .flatMap(archive.file(at:))
         }

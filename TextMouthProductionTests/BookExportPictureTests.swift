@@ -368,7 +368,7 @@ final class BookExportPictureTests: XCTestCase {
     /// The file at `path` of the archive at `url`; nil when it holds none.
     private func member(_ path: String, of url: URL) throws -> Data? {
         let archive = try Archive(url: url, accessMode: .read)
-        guard let entry = archive[path] else { return nil }
+        guard let entry = archive.file(at: path) else { return nil }
         return try ArchiveEntryReader.read(entry, in: archive).data
     }
 

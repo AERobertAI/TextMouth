@@ -80,26 +80,31 @@ extension Archive {
 /// the entries once into this index instead; one that looks up only a
 /// member or two, such as reading an EPUB's metadata, is quicker without.
 ///
-/// Lookups answer exactly as the archive does for an archive opened without
-/// a path encoding, as every reader opens one: by each entry's own `path`,
-/// compared as Swift compares strings, the first entry at a path winning,
-/// as `first(where:)` finds it.
+/// Lookups go by each entry's name (`ArchiveEntry.path`), compared as Swift
+/// compares strings: a name whose accents are marks of their own, as the Mac's
+/// file names are written, matches one with accented letters. The first entry
+/// at a path wins.
 package struct IndexedArchive {
     /// The archive itself, which reads the entries' bytes.
     package let archive: Archive
     /// Every entry, in the order the archive's central directory lists them.
-    package let entries: [Entry]
+    package let entries: [ArchiveEntry]
     /// The first entry at each path.
-    private let entriesByPath: [String: Entry]
+    private let entriesByPath: [String: ArchiveEntry]
     /// The first file entry at each path, lowercased.
-    private let filesByLowercasedPath: [String: Entry]
+    private let filesByLowercasedPath: [String: ArchiveEntry]
+    /// The first entry at each path that TextMouth read wrong before B188.
+    private let entriesByFormerPath: [String: ArchiveEntry]
 
-    /// `archive` with its entries read into the index.
-    package init(_ archive: Archive) {
-        var entries: [Entry] = []
-        var entriesByPath: [String: Entry] = [:]
-        var filesByLowercasedPath: [String: Entry] = [:]
-        for entry in archive {
+    /// `archive` with its entries read into the index, each by its name, or
+    /// by the one TextMouth read before B188 when `byFormerPaths` says so.
+    package init(_ archive: Archive, byFormerPaths: Bool = false) {
+        var entries: [ArchiveEntry] = []
+        var entriesByPath: [String: ArchiveEntry] = [:]
+        var filesByLowercasedPath: [String: ArchiveEntry] = [:]
+        var entriesByFormerPath: [String: ArchiveEntry] = [:]
+        for listed in archive.entries {
+            let entry = byFormerPaths ? ArchiveEntry(listed.entry, path: listed.formerPath) : listed
             entries.append(entry)
             let path = entry.path
             if entriesByPath[path] == nil {
@@ -111,41 +116,48 @@ package struct IndexedArchive {
                     filesByLowercasedPath[lowercased] = entry
                 }
             }
+            let formerPath = entry.formerPath
+            if formerPath != path, entriesByFormerPath[formerPath] == nil {
+                entriesByFormerPath[formerPath] = entry
+            }
         }
         self.archive = archive
         self.entries = entries
         self.entriesByPath = entriesByPath
         self.filesByLowercasedPath = filesByLowercasedPath
+        self.entriesByFormerPath = entriesByFormerPath
     }
 
-    /// The first entry at exactly `path`, as `archive[path]` finds it.
-    package subscript(path: String) -> Entry? {
+    /// The first entry at exactly `path`.
+    package subscript(path: String) -> ArchiveEntry? {
         entriesByPath[path]
     }
 
     /// The first file entry whose path matches `path` without regard to
-    /// case, as `archive.first { $0.type == .file && $0.path.lowercased()
+    /// case, as `entries.first { $0.type == .file && $0.path.lowercased()
     /// == path.lowercased() }` finds it.
-    package func file(matchingCaseInsensitively path: String) -> Entry? {
+    package func file(matchingCaseInsensitively path: String) -> ArchiveEntry? {
         filesByLowercasedPath[path.lowercased()]
     }
 
     /// The entry at exactly `path`, or else the first file entry whose path
     /// matches it without regard to case (ST09): a badly made book may name a
     /// member in another case than its ZIP spells it, and a reader that
-    /// looked only for the exact spelling would lose that member.
-    package func file(at path: String) -> Entry? {
-        self[path] ?? file(matchingCaseInsensitively: path)
+    /// looked only for the exact spelling would lose that member. Last, the
+    /// entry that TextMouth read as `path` before B188: a book whose maker
+    /// misread its names the same way refers to them so, and opened.
+    package func file(at path: String) -> ArchiveEntry? {
+        self[path] ?? file(matchingCaseInsensitively: path) ?? entriesByFormerPath[path]
     }
 }
 
 extension Archive {
-    /// The entry at exactly `path`, or else the first file entry whose path
-    /// matches it without regard to case (ST09); the rule of
-    /// `IndexedArchive.file(at:)` for an archive that is not indexed. An exact
-    /// match always wins, and the case-insensitive scan runs only without one.
-    package func file(at path: String) -> Entry? {
-        self[path] ?? first { $0.type == .file && $0.path.lowercased() == path.lowercased() }
+    /// The entry that `IndexedArchive.file(at:)` finds at `path`, for a reader
+    /// that looks up only a member or two. ZIPFoundation's own lookup stops at
+    /// the entry it is asked for, and the whole archive is read only when it
+    /// finds none, as for a name it misreads (`ArchiveEntry`).
+    package func file(at path: String) -> ArchiveEntry? {
+        self[path].map { ArchiveEntry($0, path: $0.path) } ?? IndexedArchive(self).file(at: path)
     }
 }
 
@@ -240,7 +252,7 @@ package enum ArchiveListing {
 
 // MARK: - Sizes ZIPFoundation Cannot Read
 
-extension Entry {
+extension ArchiveEntry {
     /// Whether a size the archive records for the entry is past what an
     /// `Int64` holds, which only a crafted ZIP64 entry can be (B61).
     /// ZIPFoundation 0.9.20 turned the recorded size into an `Int64` to read
@@ -261,7 +273,7 @@ extension Entry {
 
 // MARK: - Checksums
 
-extension Entry {
+extension ArchiveEntry {
     /// Whether `checksum`, of the bytes read from the entry, is the one the
     /// archive stores for it.
     ///
@@ -296,7 +308,7 @@ package enum ArchiveEntryReader {
     /// tells the listener the file is damaged and to get a fresh copy; this
     /// keeps what went wrong, ZIPFoundation's own error, in the debug log as
     /// one import event that begins with `tag`.
-    package static func unreadableReason(of entry: Entry, error: Error, tag: String) -> String {
+    package static func unreadableReason(of entry: ArchiveEntry, error: Error, tag: String) -> String {
         // The entry's path is its place inside the archive, a package-relative
         // name and no absolute path, which the log policy allows.
         let member = entry.path
@@ -309,7 +321,7 @@ package enum ArchiveEntryReader {
 
     /// Reads `entry` of `archive` wholly into memory and returns its bytes
     /// with the checksum of the bytes read, which the caller may hold to
-    /// the one the archive stores (`Entry.matches(_:)`).
+    /// the one the archive stores (`ArchiveEntry.matches(_:)`).
     /// - Parameters:
     ///   - limit: The most bytes the entry may hold; by default the limit
     ///     `ArchiveEntryLimits.current` sets for its path. An entry that
@@ -320,7 +332,7 @@ package enum ArchiveEntryReader {
     /// - Throws: `ArchiveEntryOverflow` when the entry holds too much, or
     ///   ZIPFoundation's own error when its data cannot be read.
     package static func read(
-        _ entry: Entry,
+        _ entry: ArchiveEntry,
         in archive: Archive,
         limit: Int64? = nil,
         holdingToDeclaredSize: Bool = false
@@ -344,7 +356,7 @@ package enum ArchiveEntryReader {
     ///   error `consume` throws, or ZIPFoundation's own error when the
     ///   entry's data cannot be read.
     package static func stream(
-        _ entry: Entry,
+        _ entry: ArchiveEntry,
         in archive: Archive,
         limit: Int64?,
         holdingToDeclaredSize: Bool,
@@ -371,7 +383,7 @@ package enum ArchiveEntryReader {
     /// - Throws: `ArchiveEntryOverflow.pastDeclaredSize` at the first chunk
     ///   past the recorded size, any error `consume` throws, or
     ///   ZIPFoundation's own error when the entry's data cannot be read.
-    package static func stream(_ entry: Entry, in archive: Archive, consume: (Data) throws -> Void) throws -> CRC32 {
+    package static func stream(_ entry: ArchiveEntry, in archive: Archive, consume: (Data) throws -> Void) throws -> CRC32 {
         let declared = Int64(clamping: entry.uncompressedSize)
         return try stream(
             entry,
@@ -386,11 +398,11 @@ package enum ArchiveEntryReader {
     /// passing on the chunk that takes the entry past `maximumBytes`.
     /// - Throws: also `Archive.ArchiveError.invalidEntrySize`, before any
     ///   byte is read, for an entry that records a size past what an `Int64`
-    ///   holds (`Entry.recordsSizePastInt64`): the error ZIPFoundation 0.9.21's
+    ///   holds (`ArchiveEntry.recordsSizePastInt64`): the error ZIPFoundation 0.9.21's
     ///   own guard throws, which each caller meets as it meets any entry
     ///   ZIPFoundation cannot read.
     private static func stream(
-        _ entry: Entry,
+        _ entry: ArchiveEntry,
         in archive: Archive,
         maximumBytes: Int64,
         overflow: ArchiveEntryOverflow,
@@ -398,7 +410,7 @@ package enum ArchiveEntryReader {
     ) throws -> CRC32 {
         guard !entry.recordsSizePastInt64 else { throw Archive.ArchiveError.invalidEntrySize }
         var produced: Int64 = 0
-        return try archive.extract(entry, skipCRC32: false) { chunk in
+        return try archive.extract(entry.entry, skipCRC32: false) { chunk in
             produced += Int64(chunk.count)
             guard produced <= maximumBytes else { throw overflow }
             try consume(chunk)

@@ -213,7 +213,7 @@ package struct PublicationFolder: Equatable, Sendable {
               let archive = Archive.openedForReading(at: file) else { return nil }
         try PackageGuard.admit(archive)
         var files: [(path: String, digest: String)] = []
-        for entry in archive where entry.type == .file {
+        for entry in archive.entries where entry.type == .file {
             try ImportCancellation.throwIfCancelled()
             // Each entry is read through once, as the folder's file was.
             var digest = Insecure.MD5()

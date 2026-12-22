@@ -47,7 +47,7 @@ final class SevenZipImportTests: XCTestCase {
     private func sampleComicEntries() throws -> [(name: String, data: [UInt8])] {
         let sample = try formatSampleURL("cbz/harbour-notices.cbz")
         let archive = try XCTUnwrap(Archive.openedForReading(at: sample))
-        return try archive.filter { $0.type == .file }.map { entry in
+        return try archive.entries.filter { $0.type == .file }.map { entry in
             (entry.path, Array(try ArchiveEntryReader.read(entry, in: archive).data))
         }
     }
@@ -74,7 +74,7 @@ final class SevenZipImportTests: XCTestCase {
     /// The bytes of the entry at `path` of `archive`, checked against its
     /// recorded CRC32.
     private func contents(of path: String, in archive: Archive, file: StaticString = #filePath, line: UInt = #line) throws -> [UInt8] {
-        let entry = try XCTUnwrap(archive[path], "no entry \(path)", file: file, line: line)
+        let entry = try XCTUnwrap(archive.file(at: path), "no entry \(path)", file: file, line: line)
         let read = try ArchiveEntryReader.read(entry, in: archive)
         XCTAssertEqual(read.checksum, entry.checksum, "the checksum of \(path)", file: file, line: line)
         return Array(read.data)

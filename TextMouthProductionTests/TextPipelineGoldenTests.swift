@@ -413,15 +413,15 @@ final class TextPipelineGoldenTests: XCTestCase {
         for url in urls {
             let archive = try Archive(url: url, accessMode: .read)
             let index = IndexedArchive(archive)
-            XCTAssertEqual(index.entries, Array(archive), url.lastPathComponent)
+            XCTAssertEqual(index.entries.map(\.entry), Array(archive), url.lastPathComponent)
             let paths = index.entries.map(\.path)
             var probes = paths + ["", "missing", "/"]
             probes += paths.map { $0.uppercased() }
             probes += paths.map { $0.lowercased() }
             for path in probes {
-                XCTAssertEqual(index[path], archive[path], "\(url.lastPathComponent): \(path)")
+                XCTAssertEqual(index[path]?.entry, archive[path], "\(url.lastPathComponent): \(path)")
                 let firstFile = archive.first { $0.type == .file && $0.path.lowercased() == path.lowercased() }
-                XCTAssertEqual(index.file(matchingCaseInsensitively: path), firstFile, "\(url.lastPathComponent): \(path)")
+                XCTAssertEqual(index.file(matchingCaseInsensitively: path)?.entry, firstFile, "\(url.lastPathComponent): \(path)")
             }
         }
     }

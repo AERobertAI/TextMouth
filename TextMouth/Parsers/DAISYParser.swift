@@ -209,11 +209,15 @@ package class ArchiveFileProvider: DAISYFileProvider {
 
     /// A provider of the files of `archive`, which an import takes for the
     /// whole book, held to the archive's sizes as `init(archive:)` says.
+    /// - Parameter byFormerPaths: Whether each file goes by the name
+    ///   TextMouth read before B188 (`ArchiveEntry.formerPath`).
     /// - Throws: What `ArchiveListing` throws for an archive that could be
     ///   read only in part (B76): `DAISYParserError.malformedXML` names the
     ///   first file left out.
-    package convenience init(wholeArchive archive: Archive, holdingToDeclaredSizes: Bool = false) throws {
-        self.init(archive: archive, holdingToDeclaredSizes: holdingToDeclaredSizes)
+    package convenience init(
+        wholeArchive archive: Archive, holdingToDeclaredSizes: Bool = false, byFormerPaths: Bool = false
+    ) throws {
+        self.init(index: IndexedArchive(archive, byFormerPaths: byFormerPaths), holdingToDeclaredSizes: holdingToDeclaredSizes)
         try refuseShortListing(damage: DAISYParserError.malformedXML)
     }
 
@@ -303,7 +307,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// The entry of the file at `path`: the entry of exactly that path, or
     /// else the first file whose path matches it without regard to case.
     /// - Throws: `DAISYParserError.missingContent` when no entry matches.
-    private func entry(at path: String) throws -> Entry {
+    private func entry(at path: String) throws -> ArchiveEntry {
         guard let entry = index.file(at: path) else {
             throw DAISYParserError.missingContent("File not found in archive: \(path)")
         }
@@ -323,7 +327,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// damage sentence. ZIPFoundation's own error is logged as
     /// `DAISY_ZIP_ERROR`, not shown. A failed write (`WriteFailure`) is the
     /// error it was.
-    package func withinBounds<Value>(of entry: Entry, _ body: () throws -> Value) throws -> Value {
+    package func withinBounds<Value>(of entry: ArchiveEntry, _ body: () throws -> Value) throws -> Value {
         let reason: String
         do {
             return try body()

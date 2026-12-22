@@ -118,7 +118,12 @@ package struct BardBraillePackage {
     ///   file when it is damaged or refused, and `.missingContent` when the
     ///   package names no braille volume.
     package static func open(at url: URL) throws -> BardBraillePackage {
-        let provider = try DAISYParser.makeFileProvider(from: url)
+        try open(at: url, reading: DAISYParser.makeFileProvider(from: url))
+    }
+
+    /// Opens the BARD braille book at `url` from the files of `provider`, as
+    /// `open(at:)` says.
+    private static func open(at url: URL, reading provider: DAISYFileProvider) throws -> BardBraillePackage {
         let files = provider.listFiles()
         // The package file: the one chosen, when `url` is a package file
         // (listed first, `EntryFirstFileProvider`); otherwise the one
@@ -304,10 +309,12 @@ package struct BardBraillePackage {
 
     /// The checksum of the BARD braille book in the ZIP archive at `url`
     /// (`contentHash()`); nil for any other file, and for an archive whose
-    /// package cannot be read.
+    /// package cannot be read. It is made from the names TextMouth read before
+    /// B188, or a book in the library would no longer have its own checksum.
     package static func contentHash(ofZipAt url: URL) -> String? {
-        guard url.pathExtension.lowercased() == "zip", isPackageZip(url: url) else { return nil }
-        return try? open(at: url).contentHash()
+        guard url.pathExtension.lowercased() == "zip", isPackageZip(url: url),
+              let archive = Archive.openedForReading(at: url) else { return nil }
+        return try? open(at: url, reading: ArchiveFileProvider(wholeArchive: archive, byFormerPaths: true)).contentHash()
     }
 
     // MARK: - Reading the volumes
