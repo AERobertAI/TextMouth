@@ -131,19 +131,27 @@ extension FileImportService {
         // A Cancel pressed by now stops the import after this book.
         let cancellation = ImportCancellation.current.flatMap { $0.isCancelled ? nil : $0 }
         var imported = try ImportCancellation.$current.withValue(cancellation) {
+            // The publish would convert the audio itself, but it may run
+            // twice, and the converter tells of a damaged track only once.
+            let conversionNotice = try convertImportedAudio(
+                of: &staged, in: staging, keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: nil), run: &run
+            )
             let publish = { (run: inout ImportRun) in
                 try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
                     try NarrationTranscript.attach(narration, to: book, index: index)
                 })
             }
+            var imported: ImportedBook
             do {
-                return try publish(&run)
+                imported = try publish(&run)
             } catch let mismatch as AudioParseError {
                 guard case .sectionEndsPastEnd(_, let file, _, _) = mismatch,
                       try endClipsWithTheirFiles(of: narration, in: audioDirectory) else { throw mismatch }
                 DiagnosticLog.event(.import, "EPUB_NARRATION: \(metadata.title): a clip ends past the end of \(file)")
-                return try publish(&run)
+                imported = try publish(&run)
             }
+            imported.notice = joinedNotices(conversionNotice, imported.notice)
+            return imported
         }
         // The EPUB alone still holds the pictures, the layout, and whatever
         // the narration leaves out.

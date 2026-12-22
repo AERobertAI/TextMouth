@@ -158,6 +158,21 @@ final class MediaOverlayImportTests: XCTestCase {
         XCTAssertEqual(index.restoredAudioSegments()?.flatMap(\.clips).map(\.endTime), [4, 2])
     }
 
+    /// A sound file that could be decoded only in part is told of, though a
+    /// phrase ends past that file's end too.
+    func testADamagedSoundFileIsToldOfThoughAPhraseEndsPastIt() throws {
+        let voice = "audio/voice.wma"
+        var fixture = narratedBook(Document("one", "<p id=\"a\">To the end.</p>", pars: [Par("one.xhtml#a", 0, 30, audio: voice)]))
+        fixture.audio = [voice: try Data(contentsOf: formatSampleURL("wma/tones-wma1.wma"))]
+        let epub = try fixture.write(in: self)
+
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))
+        let imported = try FFmpegAudioConverter.$tool.withValue(tool) { try importBook(epub) }
+
+        XCTAssertEqual(imported.book.format, .audio)
+        XCTAssertEqual(imported.notice, "Part of “voice.wma” could not be decoded and is kept as silence.")
+    }
+
     /// A picture book whose narration reads no words is an audiobook without
     /// a transcript.
     func testANarrationOfPicturesHasNoTranscript() throws {
