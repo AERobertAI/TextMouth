@@ -247,6 +247,27 @@ final class TextCacheVerificationTests: XCTestCase {
         XCTAssertEqual(staleReports(for: book).count, 2)
     }
 
+    /// The saved text of a book whose files aren't all here is read as it is
+    /// (FR115), whichever format wrote it and though the book's own file
+    /// differs, as one fetched in part does. A rebuild, which the usual open
+    /// makes, would write that part over the whole text.
+    func testTheSavedTextIsReadAloneAndNeverRebuilt() throws {
+        let book = try makeCachedBook()
+        var older = book
+        older.cacheFormatVersion = nil
+        let saved = try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+        try "# Part\n\nOnly this much arrived.".write(to: book.bookFileURL, atomically: true, encoding: .utf8)
+
+        for book in [book, older] {
+            let result = try BookContentAnalysisService.loadSavedText(of: book)
+            XCTAssertEqual(result.index.allHeadings.map(\.text), ["First", "Second", "Later"])
+        }
+
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), saved)
+        XCTAssertEqual(staleReports(for: book), [])
+        XCTAssertEqual(try BookContentAnalysisService.load(book: book).index.allHeadings.map(\.text), ["Part"], "the usual open")
+    }
+
     // MARK: - Index Disagreeing With Its Text
 
     /// An index whose headings disagree with the text it is paired with is

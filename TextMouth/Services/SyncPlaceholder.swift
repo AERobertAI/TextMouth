@@ -107,6 +107,20 @@ enum SyncPlaceholder {
         StoreFetch.isMissingFiles(package) || awaitsWebLoad(package)
     }
 
+    /// The first of the book's own files at `package` that is still to be fetched here and isn't there, or nil when
+    /// every one is (FR115). `contentFile`, the file the book's row names, stands for them all while the pointer lists
+    /// none. It goes by what the package holds: a file put back by hand is here, though a download would still be due
+    /// (`filesAreAway`).
+    static func missingContent(at package: URL, contentFile: URL) -> URL? {
+        let listed = StoreFetch.pointer(in: package)?.files
+        guard listed != nil || awaitsWebLoad(package) else { return nil }
+        let away = (listed ?? []).filter { $0.role == "content" && !$0.onThisDevice }
+        return DatalessFiles.withoutDownloading {
+            ([contentFile] + away.map { package.appendingPathComponent($0.path) })
+                .first { !FileManager.default.fileExists(atPath: $0.path) }
+        }
+    }
+
     /// The name given to a content file when the row names none.
     static let defaultContentName = "book"
 

@@ -168,7 +168,7 @@ struct TextEncodingReading: Equatable, Sendable {
             return .known(reading)
         }
         let file = book.bookFileURL
-        guard !access.isInCloud(file) else { return .unknown(TextEncodingWording.inCloudValue) }
+        guard access.fileInCloud(of: book, reading: .content) == nil else { return .unknown(TextEncodingWording.inCloudValue) }
         do {
             let decoded = try access.read(file) {
                 try TextFileDecoder.decode(Data(contentsOf: file), fileName: file.lastPathComponent, format: book.format, policy: record.policy)

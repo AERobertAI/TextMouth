@@ -619,12 +619,16 @@ final class BookExportModel: ObservableObject, Identifiable {
     }
 
     /// Why some of the books' items cannot be exported now, being only in
-    /// the cloud (FR02), in the list's words; nil when none is.
+    /// the cloud (FR02), in the list's words; or, for one text book without
+    /// an Original file to check, that its file isn't on this device (FR115).
+    /// Nil when neither is so.
     var cloudNotice: String? {
         let titles = offers
             .filter { offer in offer.isPackageInCloud || offer.items.contains(where: \.isInCloud) }
             .map(\.book.title)
-        return titles.isEmpty ? nil : LibraryCloudWording.notDownloaded(titles: titles)
+        guard titles.isEmpty else { return LibraryCloudWording.notDownloaded(titles: titles) }
+        guard offers.count == 1, !offers[0].book.format.isAudio, offers[0].item(.originalFile) == nil else { return nil }
+        return SavedTextWording.fileIsNotHere()
     }
 
     /// The export's progress as the dialog shows and speaks it, while one

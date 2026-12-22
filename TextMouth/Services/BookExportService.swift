@@ -475,10 +475,15 @@ enum BookExportService {
     }
 
     /// The book's own content: an audiobook's audio, or a text book's own
-    /// file. Nil when the file is gone.
+    /// file. Nil when the file is gone, but for a text book's that Download
+    /// Now brings back, which is in the cloud: Remove Download leaves nothing
+    /// in its place (FR115).
     private static func ownFileItem(of book: Book, stem: String, access: MaintenanceFileAccess) -> BookExportItem? {
         let file = book.bookFileURL
-        guard access.presence(of: file) != .absent else { return nil }
+        guard access.presence(of: file) != .absent else {
+            guard !book.format.isAudio, SyncActivity.isOn, access.fileInCloud(of: book, reading: .content) != nil else { return nil }
+            return BookExportItem(kind: .originalFile, folderName: nil, files: [], fileInCloud: file)
+        }
         if book.format.isAudio {
             return audioItem(at: file, of: book, stem: stem, access: access)
         }

@@ -145,6 +145,20 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         XCTAssertEqual(logLineCount(Self.keptLine(title)), 1)
     }
 
+    /// Edit Text needs no more than the saved text: an edit made while the
+    /// book's own file is away is taken as any other, and stays once a
+    /// download has brought the file back (FR115).
+    func testAnEditMadeWhileTheFileIsAwayStaysOnceItIsBack() throws {
+        let fixture = try makeEditedBook(title: "Away \(UUID().uuidString)", withoutItsFile: true)
+        XCTAssertNotNil(fixture.book.editedText)
+        try Self.source.write(to: fixture.book.bookFileURL, atomically: true, encoding: .utf8)
+
+        let result = try BookContentAnalysisService.load(book: fixture.book, regenerateTextCache: true)
+
+        XCTAssertTrue(result.content.chapters.contains { $0.text.contains("every few hours") }, "the reader did not show the edit")
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: fixture.book)), fixture.edited)
+    }
+
     // MARK: - Redo Text Extraction Replaces It
 
     /// Redo Text Extraction reads the book's file over the edit: content.md
@@ -366,9 +380,13 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
     /// A packaged book of `Self.source`, cached and committed, whose
     /// content.md is then edited ("twice a day" becomes "every few hours")
     /// and the edit taken as the book's text, as an Edit Text session takes
-    /// one (`BookTextEditSessions.check`).
-    private func makeEditedBook(title: String) throws -> EditedBook {
+    /// one (`BookTextEditSessions.check`). With `withoutItsFile`, Remove
+    /// Download took the book's own file away before the edit.
+    private func makeEditedBook(title: String, withoutItsFile: Bool = false) throws -> EditedBook {
         let committed = try commitCache(of: makePackagedBook(title: title, text: Self.source))
+        if withoutItsFile {
+            try committed.freeDownload()
+        }
         let cache = MarkdownCacheService.cacheURL(for: committed)
         let extracted = try Data(contentsOf: cache)
         let edited = String(decoding: extracted, as: UTF8.self)

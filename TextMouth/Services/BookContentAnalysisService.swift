@@ -146,7 +146,31 @@ enum BookContentAnalysisService {
             cacheIsCurrent: !regenerateTextCache
                 && book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
             verifying: !regenerateTextCache,
+            rebuildsStaleCache: true,
             hasher: hasher,
+            isDataless: isDataless,
+            readingTexts: readingTexts
+        )
+    }
+
+    /// Reads the text saved in `book`'s content.md and nothing else, for a
+    /// book whose file isn't on this device (FR115). Nothing is rebuilt,
+    /// whatever version of the format wrote the text and whatever its
+    /// fingerprints say: a book of several files can have some of them here,
+    /// and a rebuild from those would write a text with parts missing over
+    /// the whole one. The index saved beside the text is used where it fits.
+    /// - Throws: The file system's error when content.md can't be read.
+    static func loadSavedText(
+        of book: Book,
+        isDataless: (URL) -> Bool = DatalessFiles.isDataless,
+        readingTexts: ReadingTextCache? = nil
+    ) throws -> Result {
+        try loadExistingCache(
+            of: book,
+            cacheIsCurrent: book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
+            verifying: true,
+            rebuildsStaleCache: false,
+            hasher: .md5,
             isDataless: isDataless,
             readingTexts: readingTexts
         )
@@ -186,6 +210,8 @@ enum BookContentAnalysisService {
     ///     `isDataless` calls dataless when it is stamped (FR02) is never
     ///     judged by the size and date it reports, and a dataless source is
     ///     never read for its digest (`TextCacheFingerprint.verify`).
+    ///   - rebuildsStaleCache: Whether a cache found stale is rebuilt from
+    ///     the source; false reads it as it is (`loadSavedText`).
     ///   - readingTexts: The reader's cache of reading texts, or nil to
     ///     parse content.md and keep nothing (see `cachedContent`).
     ///
@@ -223,6 +249,7 @@ enum BookContentAnalysisService {
         of book: Book,
         cacheIsCurrent: Bool,
         verifying: Bool,
+        rebuildsStaleCache: Bool,
         hasher: FingerprintHasher,
         isDataless: (URL) -> Bool,
         readingTexts: ReadingTextCache?
@@ -281,7 +308,7 @@ enum BookContentAnalysisService {
                 fingerprint = current
                 verified = true
             case .stale(let staleness):
-                if let rebuilt = rebuildStaleCache(of: book, because: staleness) {
+                if rebuildsStaleCache, let rebuilt = rebuildStaleCache(of: book, because: staleness) {
                     return rebuilt
                 }
             }
@@ -365,7 +392,7 @@ enum BookContentAnalysisService {
         // digest before indexing it again. One that changed is rebuilt; when
         // that fails, the recorded fingerprints stay, as for any stale cache.
         if savedIndexFailed, verified, let recorded, try cacheDigest() != recorded.cache.digest {
-            if let rebuilt = rebuildStaleCache(of: book, because: .cacheChanged) {
+            if rebuildsStaleCache, let rebuilt = rebuildStaleCache(of: book, because: .cacheChanged) {
                 return rebuilt
             }
             // content.md does not hold what its record describes after all.
