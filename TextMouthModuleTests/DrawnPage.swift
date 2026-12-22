@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+@testable import TextMouthParsers
 
 /// A page drawn for a test of what is found in a page's ink (B56, DR14): its
 /// words, and a comic's panels and balloons, where the test puts them. Every
@@ -62,15 +63,31 @@ struct DrawnPage {
     }
 
     /// Writes `text` from `x` on, its letters standing on `baseline`, in
-    /// Helvetica of `size` pixels and the gray `ink` (0 is black).
-    func write(_ text: String, x: CGFloat, baseline: CGFloat, size: CGFloat, ink: CGFloat = 0) {
-        let attributes: [NSAttributedString.Key: Any] = [
+    /// Helvetica of `size` pixels and the gray `ink` (0 is black), and gives
+    /// it as text recognition would find it.
+    @discardableResult
+    func write(_ text: String, x: CGFloat, baseline: CGFloat, size: CGFloat, ink: CGFloat = 0) -> RecognizedTextLine {
+        let line = Self.line(text, size: size, ink: ink)
+        context.textPosition = CGPoint(x: x, y: height - baseline)
+        CTLineDraw(line, context)
+        // Where the capitals stand on the page, turned with it.
+        let box = CGRect(x: x, y: height - baseline, width: Self.width(of: line), height: 0.75 * size).applying(context.ctm)
+        let across = CGFloat(context.width)
+        return RecognizedTextLine(text: text, normalizedBounds: CGRect(
+            x: box.minX / across, y: box.minY / height, width: box.width / across, height: box.height / height
+        ))
+    }
+
+    /// `text` set in Helvetica of `size` pixels.
+    private static func line(_ text: String, size: CGFloat, ink: CGFloat = 0) -> CTLine {
+        CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, size, nil),
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: ink, alpha: 1)
-        ]
-        context.textPosition = CGPoint(x: x, y: height - baseline)
-        CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes)), context)
+        ]))
     }
+
+    /// How wide `line` is set.
+    private static func width(of line: CTLine) -> CGFloat { CTLineGetTypographicBounds(line, nil, nil, nil) }
 
     /// Writes `lines` one under another, the first on `baseline`, each `pitch`
     /// times `size` below the one before.
@@ -78,5 +95,50 @@ struct DrawnPage {
         for (index, line) in lines.enumerated() {
             write(line, x: x, baseline: baseline + CGFloat(index) * pitch * size, size: size, ink: ink)
         }
+    }
+
+    // MARK: - Comics
+
+    /// Draws a panel: `box` in the gray `ground`, with a border.
+    func panel(_ box: CGRect, ground: CGFloat = 0.75) {
+        context.setFillColor(CGColor(gray: ground, alpha: 1))
+        context.setStrokeColor(CGColor(gray: 0, alpha: 1))
+        context.setLineWidth(3)
+        context.addRect(upright(box))
+        context.drawPath(using: .fillStroke)
+    }
+
+    /// Draws a gap in white across a panel, from `start` to `end`, `width`
+    /// pixels wide, with a border along each side.
+    func gap(from start: CGPoint, to end: CGPoint, width: CGFloat) {
+        for (ink, lineWidth) in [(0, width + 6), (1, width)] as [(CGFloat, CGFloat)] {
+            context.setStrokeColor(CGColor(gray: ink, alpha: 1))
+            context.setLineWidth(lineWidth)
+            context.strokeLineSegments(between: [CGPoint(x: start.x, y: height - start.y), CGPoint(x: end.x, y: height - end.y)])
+        }
+    }
+
+    /// Draws a balloon with `lines` set in it, its middle at (`x`, `y`), and
+    /// gives them as text recognition would find them.
+    func balloon(_ lines: [String], x: CGFloat, y: CGFloat, size: CGFloat = 12) -> [RecognizedTextLine] {
+        let pitch = 1.2 * size, widths = lines.map { Self.width(of: Self.line($0, size: size)) }
+        let whole = CGSize(width: (widths.max() ?? 0) + 2 * size, height: CGFloat(lines.count) * pitch + 1.2 * size)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.setStrokeColor(CGColor(gray: 0, alpha: 1))
+        context.setLineWidth(2)
+        context.addPath(CGPath(
+            roundedRect: upright(CGRect(x: x - whole.width / 2, y: y - whole.height / 2, width: whole.width, height: whole.height)),
+            cornerWidth: size, cornerHeight: size, transform: nil
+        ))
+        context.drawPath(using: .fillStroke)
+        let first = y - CGFloat(lines.count) * pitch / 2 + size
+        return zip(lines, widths).enumerated().map { index, line in
+            write(line.0, x: x - line.1 / 2, baseline: first + CGFloat(index) * pitch, size: size)
+        }
+    }
+
+    /// `box`, counted from the top, as Core Graphics counts, from the bottom.
+    private func upright(_ box: CGRect) -> CGRect {
+        CGRect(x: box.minX, y: height - box.maxY, width: box.width, height: box.height)
     }
 }

@@ -55,10 +55,7 @@ package enum PageImageText {
     /// and the line before it ends a sentence. A line on the same row as the
     /// one before it (`RecognizedTextLine.isOnRow(of:)`) always joins it.
     package static func paragraphs(of lines: [RecognizedTextLine]) -> [[String]] {
-        let kept = lines.compactMap { line -> RecognizedTextLine? in
-            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : RecognizedTextLine(text: text, normalizedBounds: line.normalizedBounds)
-        }
+        let kept = trimmed(lines)
         guard let first = kept.first else { return [] }
         let lineHeight = medianHeight(of: kept)
 
@@ -84,6 +81,15 @@ package enum PageImageText {
             previous = line
         }
         return paragraphs
+    }
+
+    /// `lines` with the white space around their text left out, and those
+    /// with no more than that.
+    static func trimmed(_ lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+        lines.compactMap { line in
+            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : RecognizedTextLine(text: text, normalizedBounds: line.normalizedBounds)
+        }
     }
 
     /// The middle of the lines' heights: the page's usual line height, which
