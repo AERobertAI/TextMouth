@@ -138,9 +138,9 @@ extension BrailleBookReader {
                 var end = first
                 while end < starts.endIndex, starts[end].blockIndex == blockIndex { end += 1 }
                 defer { first = end }
-                // A heading or a list item is one line, never split; a page past the end has no block.
+                // A heading is one line, never split; a page past the end has no block.
                 guard blocks.indices.contains(blockIndex) else { continue }
-                if blocks[blockIndex].isOneLine { continue }
+                if case .heading = blocks[blockIndex] { continue }
                 let cells = Array(blocks[blockIndex].text.unicodeScalars)
                 let offsets = Self.cutOffsets(starts[first..<end].map(\.cellOffset), in: cells)
                 guard !offsets.isEmpty else { continue }
@@ -188,9 +188,15 @@ extension BrailleBookReader {
         package func markdown(from printed: [EmphasizedText]) -> String? {
             var markdown = ""
             var wroteText = false
-            /// Writes a page's marker as a block of its own.
+            // The level of the list's item written last, 1 for one at the
+            // margin, or 0 when anything else came after it. The next item
+            // stands at most one level deeper (DR08): further in, with no
+            // item written above it, its line would be a code block.
+            var listLevel = 0
+            /// Writes a page's marker as a block of its own, which ends a list.
             func writeBlockMarker(_ start: PageStart) {
                 MarkdownMarkerWriter.write(start.marker.markdown, inline: false, into: &markdown)
+                listLevel = 0
             }
             // The next page to write, and the next volume to head.
             var next = starts.startIndex
@@ -227,6 +233,7 @@ extension BrailleBookReader {
                     guard let volumeHeading else { return }
                     MarkdownMarkerWriter.ensureBlankLine(&markdown)
                     markdown += volumeHeading
+                    listLevel = 0
                 }
 
                 var whole = prints[blockIndex]
@@ -241,24 +248,34 @@ extension BrailleBookReader {
                 if let changes = changes[blockIndex] {
                     (whole, pagePlaces) = BrailleDividedWords.making(changes, in: whole, places: pagePlaces)
                 }
-                // The pages that begin at the block's start, before its line.
-                for (start, place) in zip(pagesHere, pagePlaces) where place == 0 {
-                    writeBlockMarker(start)
+                if case .listItem = block { (whole, pagePlaces) = Self.withoutBullet(whole, places: pagePlaces) }
+                // The pages that begin at the block's start, before its line:
+                // but in the item, after its bullet, where a list goes on,
+                // which a line of theirs at the margin would end.
+                var atStart = zip(pagesHere, pagePlaces).filter { $0.1 == 0 }.map(\.0)
+                let inside = zip(pagesHere, pagePlaces).filter { $0.1 > 0 }.map { (start: $0.0, place: $0.1) }
+                if volumeHeading != nil || listLevel == 0 || !block.isListItem {
+                    atStart.forEach(writeBlockMarker)
+                    atStart = []
                 }
                 writeVolumeHeading()
                 MarkdownMarkerWriter.ensureBlankLine(&markdown)
-                if case let .heading(level, _) = block {
+                switch block {
+                case let .heading(level, _):
                     markdown += String(repeating: "#", count: min(level + levelShift, 6)) + " "
                         + BrailleBookReader.markdownLine(of: whole)
-                } else if case .listItem = block {
-                    // An item of an eBraille book's list (FMT40) is a bullet,
-                    // written flat: its depth stays in the block, and an indent
-                    // could turn a line into a code block where its parents are
-                    // not written. A BRF's analyzer makes no list items.
-                    markdown += "- " + BrailleBookReader.markdownLine(of: whole)
-                } else {
-                    let inside = zip(pagesHere, pagePlaces).filter { $0.1 > 0 }.map { (start: $0.0, place: $0.1) }
-                    writeParagraph(whole, pages: inside, into: &markdown)
+                    listLevel = 0
+                case let .listItem(depth, _):
+                    listLevel = max(1, min(depth, listLevel + 1, Self.deepestListLevel))
+                    let margin = String(repeating: "  ", count: listLevel)
+                    markdown += margin.dropLast(2) + "- "
+                    // Each marker on a line of its own, as a comment that
+                    // begins a line takes the whole line (`MarkdownMarker`).
+                    for start in atStart { markdown += start.marker.markdown + "\n" + margin }
+                    writeParagraph(whole, pages: inside, margin: margin, into: &markdown)
+                case .paragraph:
+                    writeParagraph(whole, pages: inside, margin: "", into: &markdown)
+                    listLevel = 0
                 }
                 wroteText = true
             }
@@ -267,14 +284,32 @@ extension BrailleBookReader {
             return wroteText ? markdown : nil
         }
 
+        /// The deepest level a list's item is written at; one deeper still in
+        /// the book is written at it. It bounds the lines' indents and the
+        /// containers a reader of the Markdown opens.
+        private static let deepestListLevel = 10
+
+        /// `whole`, the print of a list's item, without the bullet it may begin
+        /// with, since the Markdown gives the item its own, and `places` in it
+        /// moved with its words.
+        private static func withoutBullet(_ whole: EmphasizedText, places: [Int]) -> (EmphasizedText, [Int]) {
+            let bullet = "\u{2022} "
+            guard whole.text.hasPrefix(bullet) else { return (whole, places) }
+            let scalars = Array(whole.text.unicodeScalars)
+            let length = bullet.unicodeScalars.count
+            return (whole.slice(length..<scalars.count, scalars: scalars), places.map { max($0 - length, 0) })
+        }
+
         /// Writes the paragraph `whole` into `markdown`, as lines split where
         /// each of `pages` begins: each page with the offset in `whole` of the
         /// one space it begins after, in order. Each line is its own literal
         /// with its own emphasis, and the markers of the pages that begin at
-        /// its end follow its words, before the line break.
+        /// its end follow its words, before the line break. The lines after the
+        /// first begin with `margin`, which keeps them in a list's item.
         private func writeParagraph(
             _ whole: EmphasizedText,
             pages: [(start: PageStart, place: Int)],
+            margin: String,
             into markdown: inout String
         ) {
             let scalars = Array(whole.text.unicodeScalars)
@@ -295,7 +330,7 @@ extension BrailleBookReader {
                     index += 1
                 }
                 MarkdownMarkerWriter.write(markers, inline: true, into: &markdown)
-                markdown += "\n"
+                markdown += "\n" + margin
                 lineStart = place + 1
             }
             markdown += BrailleBookReader.markdownLine(of: whole.slice(lineStart..<scalars.count, scalars: scalars))

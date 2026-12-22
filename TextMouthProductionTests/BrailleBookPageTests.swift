@@ -140,6 +140,77 @@ final class BrailleBookPageTests: XCTestCase {
         try assertSameReading(markdown, "one *two three* four")
     }
 
+    // MARK: Lists (DR08)
+
+    /// A list's items are bullets, each level inside the item above it, and
+    /// read word for word as the paragraphs they were. A page that begins
+    /// inside an item splits its line as a paragraph's, and one that begins
+    /// at an item of a list already begun stands in the item, so that no page
+    /// ends the list; only before the first item, and after the last, is
+    /// one a block of its own.
+    func testAListsItemsAreNestedAndPagesInsideThemDontEndTheList() throws {
+        let kinds: [(Int, String)] = [(1, "A"), (1, "B C"), (2, "D"), (3, "E F"), (1, "G")]
+        let blocks = kinds.map { BrailleBlock.listItem(depth: $0.0, text: cells($0.1)) } + [.paragraph(text: cells("H"))]
+        let starts = [start("1", block: 0), start("2", block: 1, cell: 2), start("3", block: 2), start("4", block: 2),
+                      start("5", block: 3, cell: 2), start("6", block: 5)]
+        let translation = BrailleBookReader.PagedTranslation(blocks: blocks, starts: starts)
+        XCTAssertEqual(translation.texts.map(\.text), ["A", "B C", "D", "E F", "G", "H", "B", "C", "E", "F"].map(cells))
+        let print = printed(["one", "two three", "four", "1. five", "six", "after", "two", "three", "1.", "five"])
+        let markdown = try XCTUnwrap(translation.markdown(from: print))
+        XCTAssertEqual(markdown, """
+        <!-- page: 1 -->
+
+        - one
+
+        - two<!-- page: 2 -->
+          three
+
+          - <!-- page: 3 -->
+            <!-- page: 4 -->
+            four
+
+            - 1\\.<!-- page: 5 -->
+              five
+
+        - six
+
+        <!-- page: 6 -->
+
+        after
+        """)
+        try assertSameReading(markdown, ["one", "two three", "four", "1\\. five", "six", "after"].joined(separator: "\n\n"))
+        let text = try chapter(markdown).text
+        XCTAssertEqual(try chapter(markdown).pages.map(\.characterOffset),
+                       try ["one", "three", "four", "four", "five", "after"].map { try offset(of: $0, in: text) })
+        // The structure the reader window shows: a list of three items, a list of one in the second, and one in that.
+        var depth = 0, items: [Int] = []
+        func visit(_ node: MarkdownNode) {
+            if node.kind == .list { depth += 1 }
+            if node.kind == .listItem { items.append(depth) }
+            node.children.forEach(visit)
+            if node.kind == .list { depth -= 1 }
+        }
+        MarkdownTree.read(markdown, visit)
+        XCTAssertEqual(items, [1, 1, 2, 3, 1])
+    }
+
+    /// An item stands at most one level under the item written above it, so
+    /// that its line is never a code block: here the first item is two deep,
+    /// one has no print, and one follows a paragraph. An item's own bullet
+    /// is left out for the Markdown's, and a page inside the item still
+    /// begins at its word.
+    func testAnItemWithNoItemAboveItIsNotIndentedAndItsBulletIsNotReadTwice() throws {
+        let blocks: [BrailleBlock] = [
+            .listItem(depth: 2, text: cells("A")), .listItem(depth: 4, text: cells("B")), .paragraph(text: cells("C")),
+            .listItem(depth: 1, text: cells("D")), .listItem(depth: 2, text: cells("E")), .paragraph(text: cells("F")),
+            .listItem(depth: 3, text: cells("_4 G H")),
+        ]
+        let translation = BrailleBookReader.PagedTranslation(blocks: blocks, starts: [start("1", block: 6, cell: 5)])
+        let print = printed(["one", "two", "text", "", "three", "more", "\u{2022} four five", "\u{2022} four", "five"])
+        XCTAssertEqual(translation.markdown(from: print),
+                       "- one\n\n  - two\n\ntext\n\n- three\n\nmore\n\n- four<!-- page: 1 -->\n  five")
+    }
+
     /// A page that begins inside a heading stands before it, since a heading
     /// is one line; a block with no print keeps its pages' markers where its
     /// line would have stood.
