@@ -53,6 +53,23 @@ final class ArchiveImportBoundsTests: XCTestCase {
         XCTAssertEqual(leftoverExtractionDirectories(), [])
     }
 
+    /// Books keep the accents of their names, however the archive stores
+    /// them: the Mac's `zip` and `ditto` write them without saying how (B188).
+    func testBooksKeepTheAccentsOfTheirNames() throws {
+        for naming in ZIPNaming.allCases {
+            let archive = try makeArchive("Library Export", [
+                TestZIPEntry("Reli\u{E9}s/Pliage \u{E0} la fran\u{E7}aise.txt", Self.notes("folding, \(naming)")),
+                TestZIPEntry("Rope Splicing.txt", Self.notes("rope, \(naming)"))
+            ])
+            try naming.repack(archive)
+
+            let result = try importBatch(archive)
+
+            XCTAssertEqual(result.failures, [], naming.rawValue)
+            XCTAssertEqual(Set(result.books.map(\.title)), ["Pliage \u{E0} la fran\u{E7}aise", "Rope Splicing"], naming.rawValue)
+        }
+    }
+
     // MARK: - Refused Before Extraction
 
     /// An archive declaring more than the limit is refused whole, the reason
