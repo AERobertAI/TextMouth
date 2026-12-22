@@ -220,6 +220,36 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars["Settings"].appears(within: Self.patience), "Escape also left Settings")
     }
 
+    /// Two sheets that name keys of the screen under them take those keys
+    /// themselves, since no key reaches a covered screen (B200). The help of
+    /// an empty Bookmarks list names Command-B, which adds a bookmark there.
+    /// Add to Library names its keys in hints, which no test can read here,
+    /// and Shift-Command-T opens New Book from Text there.
+    func testASheetTakesTheKeysItNames() throws {
+        try requireSound("Sending two sheets' keyboard shortcuts")
+        let app = try launchIntoTheReader(environment: ShortcutKeyNamesUITests.keyboard)
+        let elements = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+        XCTAssertTrue(
+            elements.contains { $0.label.contains("Command + B adds a bookmark at the current position.") },
+            "The empty list names no key: \(Self.describe(elements))"
+        )
+        keepScreenshot(of: app, named: "Empty Bookmarks list with its key")
+        try waitUntilStill(app)
+        app.typeKey("b", modifierFlags: .command)
+        XCTAssertTrue(
+            button(beginning: "Bookmark 1", in: app).appears(within: Self.patience), "Command-B added no bookmark:\n\(app.debugDescription)"
+        )
+        let bookmarks = app.navigationBars["Bookmarks"]
+        bookmarks.buttons["Done"].tap()
+        XCTAssertTrue(bookmarks.waitForNonExistence(timeout: Self.patience), "Done left Bookmarks open:\n\(app.debugDescription)")
+
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
+        tap(app.buttons["Add to Library"], until: app.buttons["New from Text…"], in: app, what: "Add to Library")
+        try waitUntilStill(app)
+        app.typeKey("t", modifierFlags: [.command, .shift])
+        assertStaysOpen(app.navigationBars["New Book from Text"], in: app)
+    }
+
     /// Open the same timer without the shortcut's Shift and Command, to
     /// separate a keyboard problem from one in the sheet's own controls.
     func testEscapeClosesSleepTimerOpenedFromBookActions() throws {
