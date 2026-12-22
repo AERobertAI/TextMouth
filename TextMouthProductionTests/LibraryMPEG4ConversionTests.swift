@@ -237,6 +237,24 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         XCTAssertFalse(world.library.oggConversion.hasFailed(book.id))
     }
 
+    /// Every converted file is put on the disk before a file it was made from
+    /// goes, which may be the only copy: a power loss just after must leave
+    /// one of the two. When one can't be put there, as these files that nobody
+    /// may write to can't, the book stays as it was.
+    func testNothingIsReplacedBeforeTheNewFilesAreOnTheDisk() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Disk")
+        let ac3 = Data(repeating: 0x55, count: 65_536)
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ac3", holding: ac3, in: world)
+        afterEachCopy(in: world, run: #"chmod 444 "$2""#)
+
+        let result = await convert(book, in: world)
+
+        guard case .waiting(.failed) = result else { return XCTFail("The conversion gave \(result)") }
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ac3", "manifest.json"])
+        XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("02.m4a")), Self.opus)
+        XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("03.ac3")), ac3)
+    }
+
     /// A transcript of the book goes on being its transcript, its sentences
     /// as they were.
     func testTheTranscriptGoesOnDescribingTheBook() async throws {
@@ -319,14 +337,19 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
     /// Has each conversion in `world`, or the first alone, add a byte to the
     /// file it reads, once the stand-in has made its copy.
     private func changeSources(in world: IntegrationWorld, onlyOnce: Bool) throws {
-        let copy = world.library.oggConversion.tool.command
         // The first conversion makes this folder, which no other can then.
         let mark = try makeSandboxDirectory("MPEG-4 Changed Mark").appendingPathComponent("Changed").path
-        let isDue = onlyOnce ? #"mkdir "$4" 2>/dev/null"# : "true"
+        let isDue = onlyOnce ? "mkdir '\(mark)' 2>/dev/null" : "true"
+        afterEachCopy(in: world, run: #"if \#(isDue); then printf x >> "$3"; fi"#)
+    }
+
+    /// Has each conversion in `world` run the shell's `command` once the
+    /// stand-in has made its copy, "$2", of the file it reads, "$3".
+    private func afterEachCopy(in world: IntegrationWorld, run command: String) {
+        let copy = world.library.oggConversion.tool.command
         world.library.oggConversion.tool.command = { source, output, info, target in
             let arguments = copy(source, output, info, target).arguments
-            let script = #"cp "$1" "$2" && if \#(isDue); then printf x >> "$3"; fi"#
-            return (URL(fileURLWithPath: "/bin/sh"), ["-c", script, "sh"] + arguments + [source.path, mark])
+            return (URL(fileURLWithPath: "/bin/sh"), ["-c", #"cp "$1" "$2" && "# + command, "sh"] + arguments + [source.path])
         }
     }
 

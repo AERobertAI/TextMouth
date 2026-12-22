@@ -330,7 +330,7 @@ extension LibraryViewModel {
             return keepingNames.map { FileStamp(of: $0) }
         }
         var renamed: [ImportAudioConverter.Conversion] = []
-        let replaced: [ImportAudioConverter.Conversion]
+        var replaced: [ImportAudioConverter.Conversion] = []
         do {
             renamed = try await ImportAudioConverter.convertEach(takingNames, naming: false, using: tool) { done in
                 Task { @MainActor in progress.reach(done) }
@@ -340,10 +340,13 @@ extension LibraryViewModel {
             ) { done in
                 Task { @MainActor in progress.reach(takingNames.count + done) }
             }
+            // The files these were made from go next, and may be the only copies.
+            let made = renamed + replaced
+            try await OffMainWork.runThrowing { for conversion in made { try SavedFile.flushToDisk(conversion.converted) } }
         } catch {
             // A book that fails waits for the next launch: nothing tries it
             // again before (B09).
-            ImportAudioConverter.discard(renamed)
+            ImportAudioConverter.discard(renamed + replaced)
             oggConversion.markFailed(bookID)
             return wait(.failed(Self.loggable(error)), for: book)
         }
