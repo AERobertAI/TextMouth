@@ -50,6 +50,9 @@ package struct EPUBNarration {
         package var passages: [Passage] = []
     }
 
+    /// Whether the overlays name any recording. Those written for a
+    /// synthesized voice name none, and such a book has no narration.
+    package private(set) var namesRecordings = false
     /// The phrases, in the order the overlays play them.
     package private(set) var phrases: [Phrase] = []
     /// The book's sections, in the order they play, each named by the
@@ -106,7 +109,7 @@ package struct EPUBNarration {
     package init(ofBookAt url: URL, title: String) throws {
         let (archive, opfPath, opfData) = try EPUBParser.openPackage(at: url)
         let encryptedMembers = try EPUBParser.encryptedMembers(of: archive)
-        let readings = try Self.readings(
+        let readings = try readings(
             in: archive, opfPath: opfPath, opfData: opfData, encryptedMembers: encryptedMembers
         )
         let navigation = EPUBParser.readNavigation(
@@ -166,8 +169,9 @@ package struct EPUBNarration {
 
     /// The clips of every overlay, in the order they play: the overlays in
     /// the reading order of the documents that name them, each played once,
-    /// though several documents may share one.
-    private static func readings(
+    /// though several documents may share one. Notes whether they name any
+    /// (`namesRecordings`).
+    private mutating func readings(
         in archive: IndexedArchive, opfPath: String, opfData: EPUBParser.OPFData, encryptedMembers: Set<String>
     ) throws -> [Reading] {
         /// The file that `reference`, made in the file at `path`, names, or
@@ -187,6 +191,7 @@ package struct EPUBNarration {
                 malformedXMLError: EPUBParserError.damagedFile, refusedXMLError: EPUBParserError.unsafeFile
             )
             for clip in try parser.parse() {
+                namesRecordings = true
                 guard let audio = try file(clip.file, in: overlay.path), !encryptedMembers.contains(audio.path) else { continue }
                 let stretch = DAISYPlaybackSequence.Clip(
                     audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime

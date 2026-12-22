@@ -25,8 +25,9 @@ extension FileImportService {
         /// The book is in the library folder, an audiobook of its narration.
         case audiobook(ImportedBook)
         /// The narration makes no audiobook, so the book is imported as its
-        /// text, as every other EPUB is; `notice` tells the listener why.
-        case text(notice: String)
+        /// text, as every other EPUB is; `notice` tells the listener why, but
+        /// for a book that has no narration after all.
+        case text(notice: String?)
     }
 
     /// Imports `epub` as an audiobook of its publisher's narration (FMT46):
@@ -50,6 +51,7 @@ extension FileImportService {
             let narration = try ImportCancellation.$current.withValue(nil) {
                 try EPUBNarration(ofBookAt: epub.file, title: title)
             }
+            guard narration.namesRecordings else { return .text(notice: nil) }
             let counts = "\(narration.phrases.count) phrases, \(narration.sections.count) sections, " // l10n: no (debug log)
                 + "\(narration.narratedLetters) letters read, \(narration.unnarratedLetters) not" // l10n: no (debug log)
             guard narration.readsTheBook else {

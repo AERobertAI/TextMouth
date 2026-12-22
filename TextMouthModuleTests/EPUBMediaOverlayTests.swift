@@ -70,6 +70,19 @@ final class EPUBMediaOverlayTests: XCTestCase {
         }
     }
 
+    /// Overlays that name no recording, as those written for a synthesized
+    /// voice do, are told from those whose recording the book lacks.
+    func testOverlaysMayNameNoRecording() throws {
+        var fixture = NarratedEPUBFixture(documents: [Document("one", "<p id=\"a\">A</p>", pars: [Par("one.xhtml#a", 0, 1)])])
+        fixture.audio = [:]
+        for namesRecordings in [true, false] {
+            let narration = try narration(of: fixture)
+            XCTAssertEqual(narration.namesRecordings, namesRecordings)
+            XCTAssertEqual(narration.phrases, [])
+            fixture.files["OEBPS/one.smil"] = Data(NarratedEPUBFixture.smil("<par><text src=\"one.xhtml#a\"/></par>").utf8)
+        }
+    }
+
     // MARK: Words
 
     /// Words read one by one keep the marks and spaces between them, which

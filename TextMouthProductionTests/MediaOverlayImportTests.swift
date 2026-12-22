@@ -156,20 +156,26 @@ final class MediaOverlayImportTests: XCTestCase {
 
     // MARK: The Text
 
-    /// An EPUB without overlays imports as its text, as it always has: with
-    /// no notice, no line about a narration, and its original deletable.
-    func testAnEPUBWithoutOverlaysImportsAsItsText() throws {
-        let title = "Unread \(UUID().uuidString.prefix(8))"
-        let fixture = narratedBook(Document("one", "<p>Only to read.</p>"), title: title)
+    /// An EPUB without overlays, or with some that name no recording, imports
+    /// as its text, as it always has: with no notice, no line about a
+    /// narration, and its original deletable.
+    func testAnEPUBWithoutANarrationImportsAsItsText() throws {
+        for pars in [nil, "<par><text src=\"one.xhtml#a\"/></par>"] {
+            let title = "Unread \(UUID().uuidString.prefix(8))"
+            var fixture = narratedBook(
+                Document("one", "<p id=\"a\">Only to read.</p>", pars: pars.map { _ in [] }), title: title
+            )
+            fixture.files["OEBPS/one.smil"] = pars.map { Data(NarratedEPUBFixture.smil($0).utf8) }
 
-        let imported = try importBook(fixture.write(in: self))
+            let imported = try importBook(fixture.write(in: self))
 
-        XCTAssertEqual(imported.book.format, .epub)
-        XCTAssertTrue(allText(of: try openedContent(of: imported.book)).contains("Only to read."))
-        XCTAssertNil(imported.notice)
-        XCTAssertTrue(imported.mayDeleteOriginal)
-        XCTAssertFalse(TranscriptStore.hasTranscript(of: imported.book))
-        XCTAssertEqual(debugLogLines(containing: title).filter { $0.contains("EPUB_NARRATION") }, [])
+            XCTAssertEqual(imported.book.format, .epub)
+            XCTAssertTrue(allText(of: try openedContent(of: imported.book)).contains("Only to read."))
+            XCTAssertNil(imported.notice)
+            XCTAssertTrue(imported.mayDeleteOriginal)
+            XCTAssertFalse(TranscriptStore.hasTranscript(of: imported.book))
+            XCTAssertEqual(debugLogLines(containing: title).filter { $0.contains("EPUB_NARRATION") }, [])
+        }
     }
 
     /// A narration of a sample of the book leaves it its text, and so does
