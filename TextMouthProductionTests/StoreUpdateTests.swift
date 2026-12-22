@@ -160,7 +160,9 @@ final class StoreUpdateTests: XCTestCase {
         try FileManager.default.removeItem(at: world.first.appendingPathComponent(Name.transcript))
         XCTAssertFalse(hasChange(world.first, world))
         try FileManager.default.removeItem(at: world.first.appendingPathComponent(Name.descriptions))
-        XCTAssertTrue(hasChange(world.first, world), "the descriptions were removed")
+        XCTAssertFalse(hasChange(world.first, world), "the descriptions went missing, and are away")
+        StoreFetch.noteDeleted([Name.descriptions], in: world.first)
+        XCTAssertTrue(hasChange(world.first, world), "TextMouth deleted the descriptions")
         try write("{\"pictures\":1}", as: Name.descriptions, in: world.first)
         // The same bytes at another time: looked at, read once, and found to be the same book.
         let later = Date(timeIntervalSinceNow: 120)
@@ -227,9 +229,11 @@ final class StoreUpdateTests: XCTestCase {
     // MARK: - Taking another device's version
 
     /// The first device's next version of the book, after `change` to its package, copied and recorded: its
-    /// pointer then names it, as the backup leaves it once the record is made.
+    /// pointer then names it, as the backup leaves it once the record is made. What `change` deletes, TextMouth deleted.
     private func nextVersion(_ world: World, change: (URL) throws -> Void) throws -> StoreBackupResult {
+        let listed = StoreFetch.pointer(in: world.first)?.files.map(\.path) ?? []
         try change(world.first)
+        StoreFetch.noteDeleted(listed, in: world.first)
         let result = try world.backup.back(up: world.first, bookID: bookID)
         try world.backup.markUploaded(package: world.first, bookID: bookID, result: result)
         return result
@@ -454,7 +458,7 @@ final class StoreUpdateTests: XCTestCase {
 
         try write("The third edition.", as: "Third Edition.txt", in: world.second)
         XCTAssertEqual(look("Third Edition.txt"), .changed, "Replace Existing's new file, which no version lists yet")
-        try FileManager.default.removeItem(at: world.second.appendingPathComponent("Second Edition.txt"))
+        try deleteInTextMouth(["Second Edition.txt"], in: world.second)
         XCTAssertEqual(look("Second Edition.txt"), .changed, "the book's file, deleted here")
         XCTAssertEqual(look("Third Edition.txt"), .changed)
     }
@@ -682,6 +686,28 @@ final class StoreUpdateTests: XCTestCase {
             next.manifest.files.first { $0.path == Name.descriptions }?.sha256
         )
         XCTAssertTrue(merged.manifest.files.contains { $0.path == Name.transcript })
+    }
+
+    /// Another device's version comes to a book that lacks a file here. One that TextMouth deleted, and has yet to send,
+    /// stays deleted and goes up next (B38); one that went missing is away, and a download brings it back (B203).
+    func testAnotherDevicesVersionKeepsWhatIsKnownOfAGoneFile() async throws {
+        for isDeleted in [true, false] {
+            let world = try await makeWorld()
+            try FileManager.default.removeItem(at: world.second.appendingPathComponent(Name.descriptions))
+            if isDeleted { StoreFetch.noteDeleted([Name.descriptions], in: world.second) }
+            let next = try nextVersion(world) { try self.write("The book, with a new chapter.", as: Name.book, in: $0) }
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertEqual(text(of: Name.book, in: world.second), "The book, with a new chapter.")
+            XCTAssertEqual(StoreFetch.isMissingFiles(world.second), !isDeleted)
+            XCTAssertEqual(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), isDeleted)
+            if isDeleted {
+                let merged = try world.secondBackup.back(up: world.second, bookID: bookID)
+                XCTAssertFalse(merged.manifest.files.contains { $0.path == Name.descriptions })
+            } else {
+                try await world.fetch.fetch(package: world.second)
+                XCTAssertEqual(text(of: Name.descriptions, in: world.second), text(of: Name.descriptions, in: world.first))
+            }
+        }
     }
 
     /// A freed book stays freed: its file is named by the new version and not fetched, while the small
@@ -1119,7 +1145,7 @@ final class StoreUpdateTests: XCTestCase {
         try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
         try write("The reading of the reloaded page.", as: Name.text, in: replacement)
         XCTAssertFalse(hasChange(replacement, world), "without a pointer the copy would never travel")
-        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.first), to: replacement)
+        try handOn(StoreFetch.pointer(in: world.first), to: replacement)
         XCTAssertFalse(StoreFetch.isMissingFiles(replacement))
         XCTAssertTrue(hasChange(replacement, world))
         let next = try world.backup.back(up: replacement, bookID: bookID)
@@ -1140,7 +1166,7 @@ final class StoreUpdateTests: XCTestCase {
         let placeholder = sandbox.appendingPathComponent("Placeholder.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: placeholder, withIntermediateDirectories: true)
         try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: world.manifest, manifest: next.manifest), in: placeholder)
-        try StoreFetch.carryPointer(StoreFetch.pointer(in: placeholder), to: other)
+        try handOn(StoreFetch.pointer(in: placeholder), to: other)
         XCTAssertFalse(StoreFetch.isMissingFiles(other))
         XCTAssertTrue(hasChange(other, world))
         // A package with no pointer hands nothing on.
@@ -1182,7 +1208,7 @@ final class StoreUpdateTests: XCTestCase {
             try manager.copyItem(at: world.first.appendingPathComponent(name), to: replacement.appendingPathComponent(name))
         }
 
-        try StoreFetch.carryPointer(partial, to: replacement)
+        try handOn(partial, to: replacement)
         XCTAssertTrue(hasChange(replacement, world, recorded: prior.manifestName, held: prior.manifestName))
         let next = try world.backup.back(up: replacement, bookID: bookID)
         _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
@@ -1220,7 +1246,7 @@ final class StoreUpdateTests: XCTestCase {
         let page = "The page, loaded again from its address."
         try write(page, as: "page.html", in: replacement)
         try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
-        try StoreFetch.carryPointer(StoreFetch.pointer(in: world.first), to: replacement)
+        try handOn(StoreFetch.pointer(in: world.first), to: replacement)
 
         // The first device takes the second's version before its own backup.
         let first = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: sandbox.appendingPathComponent("Staging"))
@@ -1263,7 +1289,7 @@ final class StoreUpdateTests: XCTestCase {
         _ = try world.backup.back(up: world.first, bookID: bookID)
         let pointer = try XCTUnwrap(StoreFetch.pointer(in: world.first))
         XCTAssertTrue(StoreBackup.isAsRecorded(new, by: try XCTUnwrap(pointer.files.first { $0.path == Name.book })))
-        try StoreFetch.carryPointer(pointer, to: replacement)
+        try handOn(pointer, to: replacement)
 
         let first = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: world.backup.staging)
         _ = try await first.update(package: replacement, to: theirs.manifestName, takesDerivedText: false)

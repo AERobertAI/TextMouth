@@ -1567,7 +1567,25 @@ final class ReaderCloudDownloadTests: XCTestCase {
     /// downloads as its next chapter plays, and plays on. The reader once said that the file is missing and that the book
     /// must be imported again, at each Play until it was closed and opened.
     func testAChapterOfABookThatIsAPlaceholderAgainDownloadsBeforeItPlays() throws {
-        let cloud = try makeCloudReaders("Synced Package Gone", location: .local)
+        try checkThatAGoneChapterDownloads("Synced Package Gone") { book, _ in
+            try StoreFetch.write(StorePointer(
+                formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id, manifest: "m1", uploaded: nil, files: []
+            ), in: book.tmbDirectory)
+        }
+    }
+
+    /// The same for a chapter whose file alone went missing outside TextMouth, though the pointer says that it is here
+    /// (B203).
+    func testAChapterWhoseFileWentMissingDownloadsBeforeItPlays() throws {
+        try checkThatAGoneChapterDownloads("Synced Chapter Gone") { book, chapters in
+            try book.writeSyncPointer(away: [], here: chapters)
+        }
+    }
+
+    /// Plays the first chapter of a synced audiobook in the world `name`, whose second chapter's file is gone and for
+    /// which `writePointer` writes the pointer, given the paths of both files. Checks that the second downloads and plays.
+    private func checkThatAGoneChapterDownloads(_ name: String, writePointer: (Book, [String]) throws -> Void) throws {
+        let cloud = try makeCloudReaders(name, location: .local)
         cloud.states.setSyncIsOn(true)
         let book = try cloud.world.makeSilentAudioBook(title: "Ferry Timetable", trackDurations: [2, 2])
         let reader = cloud.open(book)
@@ -1577,9 +1595,8 @@ final class ReaderCloudDownloadTests: XCTestCase {
         let second = URL(fileURLWithPath: try chapterFile(number: 2, of: reader))
         let audio = try Data(contentsOf: second)
         try FileManager.default.removeItem(at: second)
-        try StoreFetch.write(StorePointer(
-            formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id, manifest: "m1", uploaded: nil, files: []
-        ), in: book.tmbDirectory)
+        let names = try [1, 2].map { URL(fileURLWithPath: try chapterFile(number: $0, of: reader)).lastPathComponent }
+        try writePointer(book, names.map { "\(second.deletingLastPathComponent().lastPathComponent)/\($0)" })
         cloud.storage.scriptDownload(of: book.id, steps: [], holdsOpen: true)
 
         reader.navigateTo(chapterIndex: 1, characterOffset: 0)
