@@ -256,6 +256,35 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// VoiceOver sets the keyboard to each row on its way there, in a short list too. From then on the keys act on that row.
+    /// VoiceOver isn't told of it, or it would break off the row it is about to say; it is when a key moves the keyboard on.
+    func testTheKeyboardGoesAlongWithVoiceOver() throws {
+        var told: [NSObject] = []
+        let teller = VoiceOverLanding.keyboardTeller
+        VoiceOverLanding.keyboardTeller = { told.append($0) }
+        defer { VoiceOverLanding.keyboardTeller = teller }
+        let reader = makeLongBookReader(openAt: 1_550)
+        defer { reader.close() }
+        try withLongList(HeadingNavigatorView(viewModel: reader)) { hostingView, view in
+            let window = try XCTUnwrap(hostingView.window)
+            XCTAssertFalse(window.firstResponder === view)
+            for index in [1_551, 1_552, 2_999] {
+                let row = try row(index, in: hostingView)
+                XCTAssertTrue(row.set(kAXFocusedAttribute, to: kCFBooleanTrue), "Row \(index) can't take the keyboard")
+                XCTAssertTrue(window.firstResponder === view)
+                XCTAssertEqual(view.keyboardIndex, index)
+                XCTAssertEqual(row.attribute(kAXFocusedAttribute) as? Bool, true)
+                XCTAssertTrue(isInView(index, of: view), "Row \(index) is out of view")
+            }
+            XCTAssertEqual(told.count, 0)
+            window.sendEvent(try XCTUnwrap(keyDown(.upArrow, in: window)))
+            XCTAssertEqual(view.keyboardIndex, 2_998)
+            XCTAssertEqual(told, [view.elements[2_998].mainButton])
+            window.sendEvent(try XCTUnwrap(keyDown(.return, in: window)))
+            XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 29 })
+        }
+    }
+
     /// The keyboard has the list as one stop. The keys go through every row, bring it into view, and press it.
     func testTheKeysGoThroughEveryRow() throws {
         let reader = makeLongBookReader(openAt: 1_550)

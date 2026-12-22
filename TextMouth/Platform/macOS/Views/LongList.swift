@@ -472,8 +472,21 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         if window?.firstResponder === self { moveKeyboard(to: place ?? 0) } else { window?.makeFirstResponder(self) }
     }
 
+    /// Takes the keyboard at the row at `index`, which an assistive tool has set it to. VoiceOver does so on its way to every row
+    /// it goes to, in a short list too, so the keys act on the row it is on. It isn't told, since it knows what it did itself.
+    fileprivate func takeKeyboard(atRow index: Int) {
+        bringRow(index)
+        isSetByTool = true
+        if window?.firstResponder !== self { window?.makeFirstResponder(self) }
+        isSetByTool = false
+        keyboardIsOn(index)
+    }
+
+    /// Whether an assistive tool is setting the keyboard to a row just now.
+    private var isSetByTool = false
+
     override func becomeFirstResponder() -> Bool {
-        moveKeyboard(to: keyboardStart)
+        if !isSetByTool { moveKeyboard(to: keyboardStart) }
         return true
     }
 
@@ -678,6 +691,13 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     nonisolated override func isAccessibilitySelected() -> Bool { answer { $0.isMainButton && $0.row?.isSelected == true } }
     nonisolated override func isAccessibilityFocused() -> Bool { answer { $0.isMainButton && $0.list?.hasKeyboard(atRow: $0.index) == true } }
 
+    /// Takes the keyboard for the row (`LongListElementsView.takeKeyboard(atRow:)`).
+    nonisolated override func setAccessibilityFocused(_ isFocused: Bool) {
+        answer { element in
+            if isFocused, element.isMainButton, let index = element.index { element.list?.takeKeyboard(atRow: index) }
+        }
+    }
+
     /// The mark `VoiceOverLanding` finds its target by.
     nonisolated override func accessibilityIdentifier() -> String {
         answer { $0.isMainButton && $0.index != nil && $0.index == $0.list?.contents?.landingIndex ? voiceOverFocusID : "" }
@@ -692,11 +712,12 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
         }
     }
 
-    /// Only what does something is offered: a group has no press, and a button beside the row's own no menu.
+    /// Only what does something is offered: a group has no press, and a button beside the row's own neither a menu nor the keyboard.
     nonisolated override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         switch selector {
         case #selector(accessibilityPerformPress): answer { $0.press != nil }
         case #selector(accessibilityPerformShowMenu): answer { !$0.actions.isEmpty }
+        case #selector(setAccessibilityFocused(_:)): answer { $0.isMainButton && $0.index != nil }
         default: super.isAccessibilitySelectorAllowed(selector)
         }
     }
