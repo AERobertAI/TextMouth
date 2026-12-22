@@ -73,31 +73,33 @@ extension ReaderViewModel {
     // MARK: What the Listener Changes
 
     /// The place that keeps what the listener changes while reading; nil when
-    /// the book does: it keeps a setting of its own already, lies in no place
-    /// that has any, or lies in one that can keep nothing now, as a feed whose
-    /// record isn't read yet when TextMouth has just opened.
+    /// the book does, which keeps a setting of its own already or lies in no
+    /// place that has any.
     var playbackOwner: PlaybackLayer? {
-        guard !book.keepsOwnPlayback, let nearest = playbackLayers.first,
-              libraryViewModel.playbackScope(of: nearest.place)?[PlaybackKind(of: book)] != nil else { return nil }
-        return nearest
+        book.keepsOwnPlayback ? nil : playbackLayers.first
     }
 
     /// Keeps `value`, a voice, speed, or pitch just chosen and applied, where
     /// it belongs (`playbackOwner`), and says `words`, naming the place when
-    /// one around the book has settings of its own.
+    /// one around the book has settings of its own. A place that can keep
+    /// nothing now leaves it to the book: a feed whose record isn't read yet,
+    /// when TextMouth has just opened.
     func keepPlaybackChoice<Value>(
         _ value: Value, as choice: WritableKeyPath<PlaybackChoices, Value?>, saying words: String
     ) {
-        let owner = playbackOwner
-        if let owner, var scope = libraryViewModel.playbackScope(of: owner.place) {
-            scope[PlaybackKind(of: book)]?[keyPath: choice] = value
+        let kind = PlaybackKind(of: book)
+        let keeper: PlaybackLayer?
+        if let owner = playbackOwner, var scope = libraryViewModel.playbackScope(of: owner.place), scope[kind] != nil {
+            scope[kind]?[keyPath: choice] = value
             // Every reader in that place follows it, this one among them.
             libraryViewModel.setPlaybackScope(scope, of: owner.place)
+            keeper = owner
         } else {
             book.localVoiceSettings[keyPath: choice] = value
             saveLocalVoiceSettings()
+            keeper = nil
         }
-        announceToVoiceOver(playbackLayers.isEmpty ? words : PlaybackScopeWording.said(words, for: owner))
+        announceToVoiceOver(playbackLayers.isEmpty ? words : PlaybackScopeWording.said(words, for: keeper))
     }
 
     /// Whether the book keeps settings of its own, as the switch in its sheet
