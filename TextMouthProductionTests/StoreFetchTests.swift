@@ -1384,6 +1384,25 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// A device that never downloaded the book knows its files only by the version its placeholder names. One that lists
+    /// none of them comes in from an older TextMouth, and the book can still be downloaded, and goes up whole again.
+    func testAPlaceholderStillDownloadsTheFilesALaterVersionLeftOut() async throws {
+        for (name, pages) in [("book.txt", [:]), ("Harbour.mobi", ["Harbour.apnx": "pages"]), ("content.md.notes.txt", [:])] {
+            let world = try makeWorld(named: name), package = world.placeholder
+            try makeBarePlaceholder(world, for: world.backup.manifestName)
+            let lost = try publishFromOlderVersion(1, named: name, in: world, role: nil, beside: pages)
+            _ = try await world.fetch.update(package: package, to: lost, takesDerivedText: false)
+            XCTAssertTrue(StoreFetch.isMissingFiles(package), name)
+            let fetched = try await world.fetch.fetch(package: package)
+            XCTAssertEqual(fetched, name)
+            XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(name)), try Data(contentsOf: world.original.appendingPathComponent(name)))
+            let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+            XCTAssertEqual(StoreBackup.look(at: package, bookID: bookID, storeID: world.fetch.storeID, recorded: lost, held: lost, source: name), .changed)
+            let next = try backup.back(up: package, bookID: bookID, source: name)
+            XCTAssertEqual(next.manifest.contentPath, name)
+        }
+    }
+
     /// Every read of a pointer looks whether the book's files are there. A book whose first file is costs that one look,
     /// however many tracks it has. Only one whose first file is gone has its package listed, once.
     func testABookWhoseFirstFileIsHereCostsOneLook() throws {
