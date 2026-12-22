@@ -436,7 +436,7 @@ package enum HTMLToMarkdownConverter {
     /// converted on its own, into Markdown with marker offsets of its own,
     /// and joined to the row as the direct reader joins its words
     /// (`TableRowMarkdown`, `HTMLReadingText.appendRow(_:)`): a cell of
-    /// words after the separator, a cell with none not at all, and a cell
+    /// words after the separator, a cell with none without one, and a cell
     /// holding a block needing lines of its own apart from the row's words
     /// before and after it. The counts that grow while a cell is converted
     /// say which of these it is (`Tally`).
