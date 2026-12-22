@@ -115,6 +115,7 @@ The iPhone has one timer, which goes with the book you play (see [Moving to anot
 
 Each window's Sleep Timer sheet shows, sets, restarts, and cancels that window's timer, and the sheets of two windows can be open at once.
 Show Sleep Timer and Restart Sleep Timer from the menu or the keyboard act in the window in front.
+On the Mac with VoiceOver, [Space presses the button you are on](settings-shortcuts.md#keys-while-a-sheet-is-open) in the sheet: on "10 minutes" it sets that timer and plays the book, as a click does.
 On the iPhone, Restart Sleep Timer's key acts on the book on the screen.
 Restart Sleep Timer from the AirPods or the media gesture acts on the book you are hearing: the window of the book that is playing or, while none plays, of the book whose window you used last.
 A restart in a window with no timer running starts a timer there, with the duration last started in any window, and VoiceOver says "Timer restarted: 10 minutes."; with a timer running it says "Timer reset.", and on the iPhone the time left too.

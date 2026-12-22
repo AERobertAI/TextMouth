@@ -26,7 +26,7 @@ The preferences store.
   - TextSubstitutionService: whether the substitution rules apply, and the repeated-symbol style, threshold, and symbol set (repeatedSymbolStyle, repeatedSymbolThreshold, and repeatedSymbolSet), which that switch does not affect.
     It also owns the rules, kept in substitutions.json.
   - KeyboardShortcutManager: the record of the shortcuts the user edited, under keyboardShortcutEdits, from which every action's keys in force follow.
-    No key is in force for two actions in one kind of window (ShortcutScope: every window but an audio editor's, Library windows, reader windows, the audio editor's windows, or the Record window; [Preferences: keyboard shortcuts](preferences-shortcuts.md)).
+    No key is in force for two actions in one kind of window (ShortcutScope: every window but an audio editor's, Library windows, reader windows, the audio editor's windows, the Record window, or the Headings sheet; [Preferences: keyboard shortcuts](preferences-shortcuts.md)).
     The manager also holds the double-press time, under shortcutDoublePressSeconds.
     The whole map of every action's keys that earlier releases saved, under customKeyboardBindings, is read once, at the first launch without a record, and never written again.
   - SleepTimerService: the last timer started, under sleepTimer.lastUsedDuration.

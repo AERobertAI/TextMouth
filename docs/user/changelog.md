@@ -122,6 +122,11 @@ A device that still has one can also bring back an earlier place in a book.
 
 ### Keyboard and VoiceOver
 
+- On the Mac, the keys that play a book or move in it [no longer do so behind a sheet](settings-shortcuts.md#keys-while-a-sheet-is-open), such as Headings, Show Bookmarks or the Sleep Timer.
+  With VoiceOver, Space presses the button you are on, so on "10 minutes" it sets the timer.
+  Those keys do nothing in Settings or the New Recording window either.
+- [Headings](reader-windows.md#show-headings) has a Current Heading button, which brings the list and VoiceOver back to the heading being read.
+  Its key is C, and you can change it in the Shortcuts settings.
 - Menus name their [keyboard shortcuts](settings-shortcuts.md#keys-that-menus-and-voiceover-name).
   On the Mac, items in the menu bar and in context menus show their command's key while you can choose them, and VoiceOver's actions say it after their names, as in "Move Up, Shift + Command + Up Arrow".
   On the iPhone, menus and the Actions rotor do so while a hardware keyboard is connected.

@@ -20,6 +20,7 @@ Key presses: which action a key press is, single or double, and the keys a text 
   - the keys its window keeps for its own buttons (`keysKept(by:)`, below),
   - whether text input has the keyboard, and whether it is a held key's repeat.
 
+  A sheet over a reader is a kind of its own, readerSheet, or headings for the Headings sheet ([below](#keys-in-a-sheet-over-a-reader)).
   A press has no kind (nil, so no shortcut matches) over an audio editor (pressKind(window:sheetParent:)), and in the Search Library window or a sheet over it; with no key window the kind is .other.
   An Open or Save panel and an alert are a kind of their own, `panelOrAlert` (`isPanelOrAlert(_:)`: an "NSSavePanel", or a window whose delegate is an "NSAlert", as SwiftUI's alerts have).
   No scope reaches it, so every key there is the panel's, and a recorder and Try a Double Press leave it its keys too (B170).
@@ -65,13 +66,27 @@ One Return is the formatted text's, not Open Selected Book's: with its Previous 
 
 `KeyboardShortcutManager.keysKept(by:)` gives them, and no shortcut takes one there, whichever action has it.
 - In a dialog (`isDialog(_:)`: a sheet, a window styled as one, or a modal session's window) they are `KeyBinding.dialogKeys`.
-  Those are `buttonKeys`, which are Return, the keypad's Enter, Escape, and Command-Period, each with no other modifier, and Control-Tab and Control-Shift-Tab.
+  Those are `buttonKeys`, which are Return, the keypad's Enter, Escape, and Command-Period, each with no other modifier, and Control-Tab, Control-Shift-Tab, and Space.
 - In any other window they are the ones the views it shows name with `View.keepsWindowKeys(_:)` (B143).
 
 The rule for new code: a view that shows a default or a Cancel button in an ordinary window marks itself with the keys of those buttons: `defaultButtonKeys`, `cancelButtonKeys`, or `buttonKeys` for both.
 The New Recording window, the reader's cloud, password and Go To panels, Library Not Available, and Storage settings during a move are marked.
 Leave the audio editor unmarked: its Escape is a shortcut, which clears the selection or cancels a punch-in.
 The import overlay is unmarked too, so Escape never cancels an import.
+
+### Keys in a sheet over a reader
+<!-- id: keys-in-a-reader-sheet; keys: B229, FR119, needsTheOpenBook, readerSheet, hidesTheBook, pressElement, Space with VoiceOver, Current Heading; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouthProductionTests/SheetKeysTests.swift -->
+
+The user pressed Space on the Sleep Timer's "10 minutes" several times, and the book played with no timer set (B229).
+
+- The actions of `ShortcutAction.needsTheOpenBook` play the open book, move in it, or show another in its place.
+  `ShortcutScope.windowKinds(of:)` gives them no kind of window that `hidesTheBook`: a sheet over a reader, Settings, or the Record window.
+  A new action of this sort goes into that set.
+- Space in a dialog is for VoiceOver's own element there, if it is on one: `VoiceOverLanding.pressElement()` presses it, once for a key held down, and the key is taken.
+  Its answer isn't used, since a segment of a segmented control and AppKit's own buttons act and answer false.
+  With VoiceOver off or elsewhere, a field with the keyboard, or an alert or panel in front, Space goes on to the window.
+- The Headings sheet is told from the others by its window's identifier (`HeadingNavigatorView.windowIdentifier`), for the key of its Current Heading button (FR119).
+  That action's scope, `ShortcutScope.headings`, is fixed, so its C is free everywhere else.
 
 ### The keys a menu names
 <!-- id: keys-a-menu-names; keys: FR22, badge, key equivalent, ShortcutMenuItem, context menu, VoiceOver action, dimmed item; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthProductionTests/ShortcutKeysTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift -->
@@ -84,7 +99,7 @@ The import overlay is unmarked too, so Escape never cancels an import.
   Nor is it one of `dialogKeys`, or a key of an action that takes Shift along.
 - A dimmed item names no key.
 - The menus that belong to one kind of window take their keys from `menuKeys(in:front:)`.
-  It gives none unless that window is in front (`FrontWindowKind.kind`: the key window's kind, or the main window's while none is key).
+  It gives none unless that window is in front (`FrontWindowKind.kind`: the key window's kind, or the main window's while none is key), and for a sheet over a reader those that act in it.
   So it gives none while an alert, an Open or Save panel or another window has the keyboard.
 - Context menus and VoiceOver actions read their window's keys from the environment, as `shortcutKeys`, which `View.namesShortcutKeys(of:in:)` puts on the window's root.
   `VoiceOverAction` says them after the action's name.

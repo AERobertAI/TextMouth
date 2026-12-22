@@ -96,4 +96,6 @@ It said each whole, in 16 of 16 openings, and after each of five Deletes it was 
 AppKit's own scrolling to an element (AXScrollToShowDescendant) goes the wrong way for an NSAccessibilityElement on macOS 27.2: it takes the element's place on the screen for one in the scroll view.
 AXScrollToVisible on a row answers that it worked and does nothing (FU101).
 VoiceOver never asked for either in the focus bench.
+Current Heading (FR119) is a landing asked for again: the button counts up `LongListLanding.request`, the list brings the row to its middle and VoiceOver to it, and the keyboard follows.
+A short list scrolls with a ScrollViewReader and gives the row's landing the new count.
 The iPhone's sheets are Lists, whose rows are made as they come into view.
