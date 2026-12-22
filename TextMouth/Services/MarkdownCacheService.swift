@@ -581,8 +581,11 @@ enum MarkdownCacheService {
             // Read without asking the cloud to download anything.
             let oldBytes = try DatalessFiles.withoutDownloading { try Data(contentsOf: cacheURL) }
             guard oldBytes != newBytes else { return nil }
+            // The old text's own table reading, which `book` may no longer
+            // hold: read with commas it doesn't have, that text would leave a
+            // place saved without its words one character early for each of them.
             let record = PlaceSnapshot.Record(
-                bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReading,
+                bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReadingOfPresentText(),
                 places: book.relocatablePlaces, takenAt: Date()
             )
             return try PlaceSnapshot.keep(textAt: cacheURL, record: record)
