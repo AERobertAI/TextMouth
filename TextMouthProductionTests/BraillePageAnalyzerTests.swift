@@ -709,6 +709,23 @@ final class BraillePageAnalyzerTests: XCTestCase {
         ])
     }
 
+    /// The first part of a section begins two cells right of the section's title,
+    /// where the title would run over. Its number tells it from that: "1.2" and
+    /// "1.2.1" had been one paragraph, and each other row of the part another.
+    func testASectionsFirstPartIsNoRunoverOfItsTitle() {
+        for (number, part) in [("#A4B", "#A4B4A"), ("#A4", "#A4A4"), ("#A", "#A4A")] {
+            let title = "\(number) " + filler(34)
+            let rows = [row(0, title), row(2, "\(part) " + filler(29)), row(6, "WWWWWWWW END"), rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(rows).blocks.map(\.text), [cells(title), cells("\(part) " + filler(29) + " WWWWWWWW END")], part)
+        }
+        // Any other number may begin a row that the paragraph runs over into.
+        for (number, word) in [("#A4", "#A4E"), ("#A4B", "#A4C4A"), ("#A4B", "#A4BJ"), ("AB", "#A4B")] {
+            let title = "\(number) " + filler(34)
+            let rows = [row(0, title), row(2, "\(word) MORE"), rightAligned("#A")]
+            XCTAssertEqual(formattedStructure(rows).blocks.map(\.text), [cells(title + " \(word) MORE")], word)
+        }
+    }
+
     /// One that could have fitted is the first row of another block.
     func testARowThatCouldHaveFittedOnTheRowAboveBeginsAnotherBlock() {
         let structure = formattedStructure([row(0, "ITEM ONE"), row(2, "ITEM TWO"), rightAligned("#A")])

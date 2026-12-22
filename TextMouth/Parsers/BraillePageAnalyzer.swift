@@ -171,8 +171,10 @@ package enum BraillePageAnalyzer {
     /// Braille's ⠐⠣ and ⠐⠜ (Rules of Unified English Braille 2024, §7), and
     /// ⠶ for both in English Braille American Edition and British braille.
     private static let openingParentheses: [[UInt8]] = [[0x10, 0x23], [0x36]]
-    /// What ends an item's number: a period, ⠲, or a closing parenthesis.
-    private static let numberEndings: [[UInt8]] = [[0x32], [0x10, 0x1C], [0x36]]
+    /// The period, ⠲, in every code.
+    private static let period: UInt8 = 0x32
+    /// What ends an item's number: a period, or a closing parenthesis.
+    private static let numberEndings: [[UInt8]] = [[period], [0x10, 0x1C], [0x36]]
     /// The last cells of a row that ends in punctuation, in every English
     /// code: ⠂ ⠄ ⠆ ⠒ ⠖ ⠤ ⠦ ⠲ ⠴ (comma, apostrophe, semicolon, colon,
     /// exclamation mark, hyphen or dash, question mark, period, and closing
@@ -1130,6 +1132,8 @@ package enum BraillePageAnalyzer {
         var runoverIndent: Int?
         /// The mark a paragraph begins with, if its first word is one (DR08).
         var mark: ItemMark?
+        /// The first word of a paragraph, which may number a section.
+        var firstWord: ArraySlice<UInt8> = []
         /// Whether a paragraph's first row is its page's first (DR08).
         var beginsPage = false
         /// Whether a paragraph may be the first after a list as well as the
@@ -1259,11 +1263,26 @@ package enum BraillePageAnalyzer {
         return cells[row.content.range].allSatisfy { $0 == first }
     }
 
+    /// The cells of the first word of `row`.
+    private static func firstWord(of row: Row, in cells: [UInt8]) -> ArraySlice<UInt8> {
+        cells[row.content.range].prefix { $0 != blank }
+    }
+
+    /// Whether the number `word` is one of the first level under the section
+    /// numbered `section`, as "1.2.1" is under "1.2", and "1.1." under "1.".
+    private static func numbersPart(_ word: ArraySlice<UInt8>, ofSection section: ArraySlice<UInt8>) -> Bool {
+        let endsInPeriod = section.last == period
+        let number = endsInPeriod ? section.dropLast() : section
+        let rest = word.dropFirst(number.count)
+        return number.first == numberSign && word.starts(with: number) && (word.last == period) == endsInPeriod
+            && rest.first == period && rest.dropFirst().first.map(digits.contains(_:)) == true
+    }
+
     /// The mark of a list's item that is the first word of `row`, if it is one
     /// (DR08): a bullet, or a number with a period or a closing parenthesis
     /// after it, as in "1.", "1)", and "(1)".
     private static func itemMark(of row: Row, in cells: [UInt8]) -> ItemMark? {
-        var word = cells[row.content.range].prefix { $0 != blank }
+        var word = firstWord(of: row, in: cells)
         if word.elementsEqual(bullet) { return .bullet }
         if let opening = openingParentheses.first(where: { word.starts(with: $0) }) {
             word = word.dropFirst(opening.count)
@@ -1442,6 +1461,9 @@ package enum BraillePageAnalyzer {
         /// - After a line that marks a new print page, a row in the cell the
         ///   paragraph ran over in goes on it, however short the row above that
         ///   line is, unless it has an item's number or bullet.
+        /// - A row that numbers the first part of the paragraph's own section,
+        ///   "1.2.1" under "1.2", begins that part: the section's title fills
+        ///   the row above it.
         /// - A row of any other indent begins another block.
         private func goesOn(_ row: Row, _ paragraph: OpenBlock, atPageTop: Bool) -> Bool {
             if row.indent == 0 {
@@ -1451,6 +1473,8 @@ package enum BraillePageAnalyzer {
                 return !stretch.hasRunover || paragraph.mayFollowList || couldNotHaveFitted(row)
             }
             if atPageTop && paragraph.runoverIndent == nil && row.indent != stretch.nestedRunover { return false }
+            let word = BraillePageAnalyzer.firstWord(of: row, in: book.cells)
+            if BraillePageAnalyzer.numbersPart(word, ofSection: paragraph.firstWord) { return false }
             let isCutByChangeLine = row.followsChangeLine && row.indent == paragraph.runoverIndent
                 && BraillePageAnalyzer.itemMark(of: row, in: book.cells) == nil
             guard isCutByChangeLine || couldNotHaveFitted(row) else { return false }
@@ -1580,6 +1604,7 @@ package enum BraillePageAnalyzer {
                 noteRow(onPage: page, atCell: 0)
                 open = OpenBlock(headingLevel: nil, indent: row.indent, text: newText())
                 open?.mark = BraillePageAnalyzer.itemMark(of: row, in: book.cells)
+                open?.firstWord = BraillePageAnalyzer.firstWord(of: row, in: book.cells)
                 open?.beginsPage = index == 0
                 open?.text.append(row: book.cells[row.content.range])
                 noteLastRow(row)
