@@ -41,7 +41,9 @@ final class PagesUpgradeTests: XCTestCase {
     /// with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
     /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.2 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81),
-    /// DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.2.0 (page numbers read where each layout puts them, B25; before it running heads, Roman change lines, Chapter rows that run into text, and stray long lines), and the rest at 1.0.0.
+    /// DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.2.0 (page numbers read where each layout puts them, B25; before it running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
+    /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
+    /// story's order, DR14), and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
         case .epub: return "1.0.3"
@@ -53,6 +55,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .mobi: return "1.1.2"
         case .braille: return "1.2.0"
         case .daisy: return "1.0.1"
+        case .picture, .comic: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -66,7 +69,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// changed since they gained pages, except rich text and Word 97-2003, which
     /// went to TextMouth's own readers at 1.1.0.
     func testOnlyTheFormatsWithPagesHaveAPageReader() {
-        // Pictures of pages and comic book archives (FMT34) have their pages from their first reading, at 1.0.0.
+        // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
             // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
