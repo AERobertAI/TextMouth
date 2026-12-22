@@ -174,7 +174,8 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - In EPUB, HTML, Word, rich text, OpenDocument, web archive, DAISY and Markdown books, TextMouth reads a table one row at a time, with a pause after each row.
 - In books you add from 0.6.9 on and new feed articles, a comma and a space separate the cells.
   A row with Name and Date reads "Name, Date".
-  An empty cell, one holding only a no-break space or a picture without a description adds nothing.
+  An empty cell, or one holding only a no-break space, adds nothing.
+  A picture alone in a cell is a paragraph of its own after its row, silent until it has a [description](describing-pictures.md).
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
 - Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
   To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in Storage settings, on the Mac or the iPhone.
@@ -190,7 +191,8 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - For a Kindle book the limit is on its text.
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
 - Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
-  Each of its audio files may hold up to 256 MB in a ZIP, and any amount in a folder.
+  An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
+  In a ZIP that a password protects, each file may hold up to 256 MB.
 - For an .rtfd the limit is on its text file, TXT.rtf, alone: the attachments are not read, and do not count toward it.
 
 ## How the Library window names a format
