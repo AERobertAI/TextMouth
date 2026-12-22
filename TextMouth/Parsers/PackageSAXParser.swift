@@ -216,6 +216,9 @@ package enum PackageDamage {
         }
     }
 
+    /// The reason for a file that the book's own files list and the book lacks.
+    package static let missingFile = "the book's package lists it, but it is not there" // l10n: no (a parser's damage reason)
+
     /// The sentence that tells a reader a file is damaged: it names the file,
     /// gives `reason`, which completes "is damaged or incomplete: …" and stays
     /// English (a parser's damage reason), and says what to do. `container`

@@ -413,15 +413,15 @@ final class TextPipelineGoldenTests: XCTestCase {
         for url in urls {
             let archive = try Archive(url: url, accessMode: .read)
             let index = IndexedArchive(archive)
-            XCTAssertEqual(index.entries, Array(archive), url.lastPathComponent)
+            XCTAssertEqual(index.entries.map(\.entry), Array(archive), url.lastPathComponent)
             let paths = index.entries.map(\.path)
             var probes = paths + ["", "missing", "/"]
             probes += paths.map { $0.uppercased() }
             probes += paths.map { $0.lowercased() }
             for path in probes {
-                XCTAssertEqual(index[path], archive[path], "\(url.lastPathComponent): \(path)")
+                XCTAssertEqual(index[path]?.entry, archive[path], "\(url.lastPathComponent): \(path)")
                 let firstFile = archive.first { $0.type == .file && $0.path.lowercased() == path.lowercased() }
-                XCTAssertEqual(index.file(matchingCaseInsensitively: path), firstFile, "\(url.lastPathComponent): \(path)")
+                XCTAssertEqual(index.file(matchingCaseInsensitively: path)?.entry, firstFile, "\(url.lastPathComponent): \(path)")
             }
         }
     }
@@ -705,18 +705,15 @@ final class TextPipelineGoldenTests: XCTestCase {
     }
 
     /// An audio file an import refuses, because it holds more than the
-    /// archive records for it, more than the most TextMouth reads from one
-    /// file, or other bytes than the archive was given, ends the conversion
-    /// with the damage it was refused for, and nothing of it is left behind
-    /// (B86).
+    /// archive records for it, or other bytes than the archive was given, ends
+    /// the conversion with the damage it was refused for, and nothing of it is
+    /// left behind (B86).
     func testRefusedDAISYAudioLeavesNothingBehind() throws {
-        let refusals: [(reason: String, limits: ArchiveEntryLimits, spoil: (URL) throws -> Void)] = [
-            (ArchiveEntryOverflow.pastDeclaredSize(path: "track.mp3", declared: 1_000).reason, .standard, {
+        let refusals: [(reason: String, spoil: (URL) throws -> Void)] = [
+            (ArchiveEntryOverflow.pastDeclaredSize(path: "track.mp3", declared: 1_000).reason, {
                 try setRecordedSize(of: "track.mp3", in: $0, to: 1_000)
             }),
-            (ArchiveEntryOverflow.pastLimit(path: "track.mp3", limit: 500).reason,
-             ArchiveEntryLimits(audio: 500, text: ArchiveEntryLimits.standard.text), { _ in }),
-            ("its contents do not match the checksum stored with them", .standard, {
+            ("its contents do not match the checksum stored with them", {
                 try setRecordedChecksum(of: "track.mp3", in: $0, to: 1)
             }),
         ]
@@ -728,10 +725,7 @@ final class TextPipelineGoldenTests: XCTestCase {
             )
             let audio = try TextPipelineFixtures.temporaryFolder(for: self)
             XCTAssertThrowsError(
-                try ArchiveEntryLimits.$current.withValue(refusal.limits) {
-                    try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio)
-                },
-                refusal.reason
+                try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audio), refusal.reason
             ) { error in
                 XCTAssertEqual(
                     error.localizedDescription,

@@ -169,9 +169,7 @@ package struct EBraillePackage {
         for item in package.spineItemRefs.compactMap({ package.manifest[$0] }) where isContentDocument(item) {
             let named = resolved(item.href, relativeTo: documentPath)
             guard let found = files.file(named) else {
-                throw EPUBParserError.damagedFile(
-                    file: named, reason: "the book's package lists it, but it is not there" // l10n: no (a parser's damage reason)
-                )
+                throw EPUBParserError.damagedFile(file: named, reason: PackageDamage.missingFile)
             }
             if found != navigation, kept.insert(found).inserted { paths.append(found) }
         }
