@@ -321,7 +321,8 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.library.books[row].bookFileURL.lastPathComponent, book)
         XCTAssertEqual(manifests(world).count, 2)
 
-        try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(copy))
+        // As the launch's sweep does.
+        try deleteInTextMouth([copy], in: world.macPackage)
         await sync(world.mac)
         await sync(world.phone)
         XCTAssertNil(text(of: copy, in: world.phonePackage))
@@ -345,8 +346,8 @@ final class SyncChangedContentTests: XCTestCase {
         }
         let world = try await makeWorld(source: old, content: epub(saying: "The first edition."))
         let own = world.macPackage.appendingPathComponent(edition), theirs = try epub(saying: "The first edition, mended on the iPhone.")
-        try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(old))
         try epub(saying: "The second edition.").write(to: own)
+        try deleteInTextMouth([old], replacedBy: edition, in: world.macPackage)
         world.mac.host.library.books[0].filePath = own.path
         try theirs.write(to: world.phonePackage.appendingPathComponent(old))
         for _ in 0..<2 {

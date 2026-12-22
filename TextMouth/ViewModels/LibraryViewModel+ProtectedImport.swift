@@ -335,7 +335,11 @@ extension LibraryViewModel {
                     guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
                     ProtectionRemoval.removeLeftovers(among: names, inPackageAt: book.package)
                     guard let epub = book.epub else { continue }
-                    epubs += EPUBParser.removeLeftovers(among: names, ofSavesOf: URL(fileURLWithPath: epub, isDirectory: false), changedBefore: limit).count
+                    let copies = EPUBParser.removeLeftovers(among: names, ofSavesOf: URL(fileURLWithPath: epub, isDirectory: false), changedBefore: limit)
+                    // Older versions sent such a copy to the listener's other devices as a file of the book. A deletion that
+                    // isn't noted counts as a file gone missing, and the copy would come back (B203).
+                    StoreFetch.noteDeleted(copies, in: book.package)
+                    epubs += copies.count
                 }
             }
             if epubs > 0 {
