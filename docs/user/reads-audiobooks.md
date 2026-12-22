@@ -197,6 +197,8 @@ Not yet checked:
 
 - A file whose sound is partly refused by the decoder imports, with the damaged stretch kept as silence, and the import says so: "Part of “Lecture.wma” could not be decoded and is kept as silence.".
   For several files it says "Part of 2 files, “a.wma” and “b.wma”, could not be decoded and is kept as silence."
+  Damage inside a piece that the decoder took leaves no silence, and it then says "Part of “Lecture.wma” could not be decoded."
+  Either way TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
 - A file with a piece of sound too large for TextMouth to decode, as no good file has, is refused with "TextMouth can't convert “NAME”: part of its sound is in one piece too large to decode."
 - A file that claims no length is limited by its size: its output may be at most 50 times the file's size, and no less than 64 MB.
   The import refuses it before running when the disk lacks room for that.

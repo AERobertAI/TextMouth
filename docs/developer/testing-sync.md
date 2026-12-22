@@ -7,7 +7,7 @@ The design is in [Library sync: the folder, the outbox, and the merge](../archit
 No test touches the user's drive or library: every file is made up, in the test's own sandbox.
 
 ## The sync area
-<!-- id: sync-test-area; keys: [sync], areas.conf, run-area, test classes, hosted tests; src: Scripts/test/areas.conf, Scripts/test/run-area.py, TextMouthProductionTests/SyncFeedTests.swift, TextMouthProductionTests/SyncFeedHostTests.swift -->
+<!-- id: sync-test-area; keys: [sync], areas.conf, run-area, test classes, hosted tests; src: Scripts/test/areas.conf, Scripts/test/run-area.py, TextMouthProductionTests/SyncFeedTests.swift, TextMouthProductionTests/SyncFeedHostTests.swift, TextMouthProductionTests/LostPackageTests.swift -->
 
 The `[sync]` area of `Scripts/test/areas.conf` holds every class of FR43.
 Run it with `python3 Scripts/test/run-area.py sync`, or `make test-area AREAS=sync`; see [Reusable test tools](testing-tools.md).
@@ -17,8 +17,9 @@ By part, in `TextMouthProductionTests`:
 - Stamps, registers, and the merge, which are pure: `SyncStampTests`, `SyncRegistersTests`, `SyncMergePropertyTests` (random orders of merging give one result, and merging twice changes nothing), `SyncProjectionTests`, `SyncApplyTests`, `SyncBaselineTests`, `SyncOrderKeyTests`, `SyncReviewFixTests`.
 - The stored formats and the words: `SyncFormatTests`, `OnDiskContractTests` (the names and key sets), `FileDigestTests`, `SyncWordingTests`, `SyncStatusLineTests`.
 - The engine and the folder: `SyncEngineTests`, `SyncOutboxTests`, `SyncFolderTests`, `SyncFolderIOTests`, `PlainSyncFolderAccessTests`, `SyncCenterTests`, `SyncSchedulerTests`.
-- Books: `StoreBackupTests`, `StoreFetchTests`, `StoreUpdateTests`, `SyncChangedContentTests`, `SyncPlaceholderTests`, `SyncOpenAndRemoveTests`, `SyncLibraryHostTests`, `SyncReaderPlaceTests`, `SyncOlderVersionsTests`.
+- Books: `StoreBackupTests`, `StoreFetchTests`, `StoreUpdateTests`, `SyncChangedContentTests`, `SyncPlaceholderTests`, `SyncOpenAndRemoveTests`, `SyncLibraryHostTests`, `SyncReaderPlaceTests`, `SyncOlderVersionsTests`, `LostPackageTests`.
   - `StoreUpdateTests` covers the update plan and `StoreFetch.update`, including a file changed on both devices.
+  - `LostPackageTests`, shared with the iPhone's unit bundle, takes whole packages away and looks at each reason to wait or to leave a book alone (B173).
   - `SyncChangedContentTests` runs two devices over one drive: changed descriptions, a transcript, a book file, text-cache changes that upload nothing, a book in use, both devices changing, an upgraded device, and a restored library.
 - Feeds: `SyncFeedTests` (keys, projection, merge, duplicates of one address, folds, the launch, an older TextMouth's reading), `SyncFeedTwoDeviceTests` (two real engines over one drive), and `SyncFeedHostTests` (`FeedCenter.applySync` against a real feed store).
 - The interface: `SyncSettingsSectionTests` (the Mac), and `PhoneSyncSettingsTests`, `PhoneSyncLifeCycleTests`, and `PhoneReaderCloudPhaseTests` (the phone's decisions, run on the Mac's host).
@@ -125,7 +126,8 @@ Sync writes only a few lines, as events in the `storage` category of textmouth_d
 - `SYNC_RUN: <n> stamps from other devices were more than a day ahead…`: a device's clock is far ahead, and this one's clock did not follow.
 - `SYNC_RUN: <n> files of this device in the sync folder have stayed unreadable for three runs`: a file of this device in the folder can't be read, so isn't known to be the outbox's own.
 - `SYNC_BACKUP: …`: a book couldn't be backed up and is passed by for this launch, or the backup stopped; the text names only the error's type.
-  A book whose files went as it was copied has a line of its own, and waits for the next sync.
+  A book whose files went as it was copied, or can't be compared yet, has a line of its own, and waits for the next sync.
+  So has one with files that hold nothing, which count as away, and one with a file that was cut short and is whole again (B174).
 - `SYNC_MERGE: …`: a placeholder couldn't be made for a book (named by the first 8 characters of its ID), a removal didn't happen, or the merge's moves were refused.
 
 A run that works writes nothing: read the status line, and the counts a test reads from `SyncExchangeResult`.

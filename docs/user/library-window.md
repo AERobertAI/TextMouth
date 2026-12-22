@@ -22,6 +22,7 @@ Part of [TextMouth's documentation](../../README.md).
 - To move by the books or the folders shown, turn VoiceOver's rotor to Books or Folders and swipe up or down.
 - To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
+- Removing a book that plays closes its reader, so the question before it ends with "“Moby-Dick” stops playing."
 - At the top right of a Library screen, after the title, are Search Library, Edit, and Go Forward.
   VoiceOver calls Edit "Enter edit mode", with the hint "Enters edit mode, for selecting several books to move or remove."
   After you go Back from a folder, Go Forward returns to it while the same folder is still in the same place under the same name.

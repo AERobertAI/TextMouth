@@ -171,7 +171,10 @@ A library in the cloud shared by two Macs can leave a Mac's library row behind i
 It runs at every write of the record (`Book.bookInfo(replacing:contentIndex:revisionFloor:…)`), so a row that lags never writes its older state over the record's, and when a reader opens the book (`ReaderViewModel.takeNewerRecordedState(_:)`, from `LoadedContent.recordedState`).
 Only the first load of a reader, the opening (`hasOpened`), weighs the record: a later load, as after an edit of the text, keeps this reader's own saves.
 A place saved without moving keeps the date it was saved with, so opening a book never makes an old place the later one, and `close()` saves only a place that moved (`savePositionIfMoved()`), as a quit does.
+`savePosition()` never puts the place of a reader at rest over a later one in the library's row, such as one the sync brought (B197).
 A moved place is dated by `positionClock`, but never earlier than a second after the place it moves on from, so a clock set back cannot date a move before the last save.
+A place that moves only because its book changed (its text read again or edited, its tracks reordered, its audio cut) says nothing of the listener, so it must never win over later reading (`ReadingPosition.dateOnceMoved`, B197).
+One with its words keeps its date; one without, such as an audiobook's, takes the next second, which wins over its own older copies and loses to any reading after it.
 A live place published while nothing plays and the cursor rests at the saved place is no move.
 
 `BookMetadata.movedToLibrary` is the time Move to Library… made a feed's download the library's own.

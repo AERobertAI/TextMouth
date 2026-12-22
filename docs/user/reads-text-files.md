@@ -263,7 +263,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 ## Caption files as books
 <!-- id: caption-files-as-books; keys: WebVTT, SubRip, LRC, TTML, lyrics, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
-- A WebVTT (.vtt), SubRip (.srt), LRC (.lrc), or TTML (.ttml, .dfxp, .itt) file added on its own is a book, on the Mac and the iPhone.
+- A WebVTT (.vtt), SubRip (.srt), LRC (.lrc), or TTML (.ttml, .dfxp, .itt, or .xml) file added on its own is a book, on the Mac and the iPhone.
   It is read as text: the words of its cues, without the times, in paragraphs.
   Each line of an LRC file is a paragraph, and one with several times, as a chorus has, stands at each of them.
   A file chosen with the audio it belongs to is that audio's transcript instead (see [A transcript chosen with its audio](adding-books.md#a-transcript-chosen-with-its-audio)).
@@ -278,7 +278,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   A TTML book has none, since the file names its own encoding.
 - A file without a single time is refused, as in "The LRC file holds no timed text TextMouth can use."
   A damaged TTML file is refused with "The file isn't a TTML transcript TextMouth can read."
-- Not read: ruby (small print that repeats a word) in a TTML file, one made of pictures, and one named .xml.
+- Not read: ruby (small print that repeats a word) in a TTML file, and one made of pictures.
 - It can be searched and edited like any text book.
 - Update TextMouth on every device first: an older version hides a caption book, and after going back to an older version, sync can drop it from the Reading List.
   See [Syncing your library](syncing-your-library.md).
@@ -293,7 +293,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 ## SSML files
 <!-- id: ssml-files; keys: .ssml, speak, sub alias, break, voice, lexicon, markup; src: TextMouth/Parsers/SSMLReader.swift -->
 
-- TextMouth reads SSML files (.ssml) as text: the markup is removed, and the paragraphs and sentences are kept.
+- TextMouth reads SSML files (.ssml, or .xml) as text: the markup is removed, and the paragraphs and sentences are kept.
 - A sub element's alias is read in place of its written text: `<sub alias="World Wide Web Consortium">W3C</sub>` reads "World Wide Web Consortium".
 - The text of desc, meta, metadata, and lexicon elements is left out.
 - An audio element's sound file is never read or fetched, and only the text inside the element is read.

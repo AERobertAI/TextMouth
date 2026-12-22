@@ -250,7 +250,7 @@ Retirement markers: books removed with Remove from Library Only.
   - the repair spares, unread, a book whose marker is only in the cloud, which a read would download.
 
 ## Duplicate books
-<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement, ISBN, skippedInCloud, library changed; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/DuplicateFinderModel.swift -->
+<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement, ISBN, skippedInCloud, library changed; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Parsers/EPUBMetadata.swift -->
 
 Duplicate books: what Find Duplicate Books, in Storage settings, groups and removes.
 
@@ -268,6 +268,7 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
 - ISBNs (`DuplicateISBNCache`): one that an EPUB's row lacks is read while the sheet is open, from the book's record when that is of the same file, or else from the file, off Swift's own threads (`OffMainWork`).
   A file in the cloud is not downloaded, and counts as skipped (`skippedInCloud`).
   A kept ISBN counts only while the row has the file it was read from, and `syncDidUpdateContent` clears the row's own when a sync replaces the file.
+  Two match by `ISBN.canonical(_:)`, the 13 digits of either form; a placeholder (`isPlaceholder(_:)`) matches nothing, and any other text only itself (B179).
 - How others observe it: DuplicateFinderWording makes each row's label and the scan-result phrase (scanResult(groupCount:), through CountWording).
   The results carry the phrase as their accessibility label, and VoiceOverAnnouncer announces it after a scan the user asks for (runScan()), not after the rescan that follows a removal (runScan(afterRemoval: true)), whose outcome is announced instead.
   On the Mac that rescan keeps the page now holding the group that headed the page shown (DuplicateGroupPages.page(keeping:of:orElse:)).

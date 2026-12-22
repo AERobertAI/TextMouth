@@ -216,14 +216,17 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertTrue(recorder.announcements.isEmpty)
     }
 
-    /// A place saved before the reader's own is not the later one: nothing
-    /// moves and nothing is said.
+    /// A place saved before the reader's own, or at the same time, as one
+    /// reading is in two versions of the text (B197), is not the later one:
+    /// nothing moves and nothing is said.
     func testAnEarlierPlaceChangesNothing() {
         let (reader, library, book) = makeReader()
         let recorder = recordingAnnouncements {
-            library.syncedReadingStates.send(
-                SyncedReadingState(bookID: book.id, state: state(of: book, offset: 200, savedAfter: -60), device: "iPhone")
-            )
+            for seconds in [-60.0, 0] {
+                library.syncedReadingStates.send(
+                    SyncedReadingState(bookID: book.id, state: state(of: book, offset: 200, savedAfter: seconds), device: "iPhone")
+                )
+            }
         }
         XCTAssertEqual(reader.currentChapterIndex, 0)
         XCTAssertEqual(reader.currentCharacterOffset, 10)

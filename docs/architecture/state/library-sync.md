@@ -99,6 +99,7 @@ A `SyncKey` is one register of the shared state, written as a line of text: `boo
   Of two new books of one address the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
+- Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   A refresh's reading (title, items, fetch state) is no key, so a refresh records nothing.

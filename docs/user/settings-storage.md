@@ -78,6 +78,8 @@ The Storage tab's Find Duplicate Books… groups the library's books, never a fe
 Checked criteria combine, so Same Title with Same Author groups by both, and no separate Same Title & Author is offered; a book without an author is left out while Same Author is checked, so check Same Title alone to find two copies of it.
 Scan for Duplicates says how many duplicate groups it found, or that it found none.
 When no book has what the checked criteria compare, it says "No books could be compared by the selected criteria".
+Same ISBN compares the numbers however they are written: with or without hyphens, spaces, or "ISBN" in front, and a 10-digit number matches the 13-digit one of the same book.
+A number whose check digit is wrong matches only the same text, and a placeholder such as all zeros matches nothing.
 Same ISBN also compares synced EPUBs you haven't opened on this device, once their files are here.
 It says how many books in the cloud were skipped: download those and scan again.
 While it reads the files, the criteria are dimmed.
@@ -119,6 +121,7 @@ The button before the groups is dimmed until you select a book.
 It names what will go, as in "Remove 2 books from the library".
 Each book's row also offers that action.
 The iPhone asks first and puts removed books in [Recently Deleted](#recently-deleted-on-the-iphone).
+Its question ends by saying that a book you selected stops playing, when one plays.
 
 ## Redo Text Extraction
 <!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->

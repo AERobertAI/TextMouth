@@ -4,11 +4,14 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## BRF and PEF
-<!-- id: export-brf-pef; keys: BANA Braille Formats 2016, six-dot, North American Braille ASCII, form feed, Unicode braille; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
+<!-- id: export-brf-pef; keys: BANA Braille Formats 2016, six-dot, North American Braille ASCII, form feed, Unicode braille; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 BRF and PEF translate the book's text to braille with liblouis, in the language, code, and contraction of the options below, and lay it out in pages as BANA's Braille Formats (2016) says.
 Both hold six-dot cells only.
 A BRF writes each cell as a character, North American Braille ASCII unless you choose other braille file characters below, with a form feed between its pages, for braille displays and embossers.
+In American (EBAE) and British braille, TextMouth mends what liblouis writes against their rules.
+Letters after a number have their letter sign, so that "5a" isn't read as "51".
+In American braille the pound sign, and the marks inside a word such as "a.m.", have their own cells.
 A PEF is XML that holds the same pages as Unicode braille, for embossers; its head names the book's title, its author when the library has one, its language (English when the book names none), a unique identifier, and the date it was made.
 
 ## The braille options

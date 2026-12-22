@@ -83,7 +83,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.
   A cancel there throws before the book's package is staged, so nothing is left to discard.
 ### How others observe an import
-<!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Services/FileImportService.swift -->
 
 - How others observe it: only ProgressObserver, a generic view in Views/ContentView.swift, observes it, as it observes the text cache's progress (PERF12, #1461).
   It draws the overlay in a TimelineView that ticks every 5 seconds from the book's start, so the time on a book keeps up between reports while the library model is never republished.
@@ -96,12 +96,14 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   A batch that found no new book and in which nothing failed (`ZipImportResult.foundNoNewBook`) has its words marked `isToldInLibrary`: `ImportWordsToTell.take(inLibrary:)` leaves them out where the listener hears the alert, and `announcement` joins the rest into one.
   `presentAlert(_:title:)` queues messages in `waitingAlerts` while `isAlertUp` covers display and dismissal.
   `presentWaiting()` groups consecutive waiting messages with the same title.
+  What imports had to tell (`ImportedBookNotice`) is grouped apart, under `booksImportedTitle`, one line for each thing said (`ImportedBookNotice.lines(for:)`): the first book's own words, then `ImportProgressWording.sameApplies(to:)` (B166).
   For a batch with no new books and no failures the title is `ImportProgressWording.nothingImportedTitle` ("Nothing Imported").
   It says nothingImported(from:result:): the duplicates sentence, noNewBooks(in:alreadyInLibrary:), or, for an archive with no book, noBooksFound(in:holding:).
   After the kinds named comes RefusedFormatAdvice's sentence for each kind that has one, once each (Pages, Keynote, and Numbers files that cannot be read, WordPerfect, Compiled HTML Help, DjVu, XPS, copy-protected audio).
   The one table also serves FileImportError.unsupportedFormat, so a single refused file reads the same.
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
-  For a failed, cancelled or incomplete batch, `completeZIPImport` passes the count of `acceptedBooks` to `ImportProgressWording.zipAlertTitle(for:addedBooks:)`.
+  For a batch that failed in part, was cancelled, is incomplete, or has something to tell (`ZipImportResult.hasSummary`), `completeZIPImport` passes the count of `acceptedBooks` to `ImportProgressWording.zipAlertTitle(for:addedBooks:)`.
+  Of `ZipImportResult.notices`, what the books' imports had to tell, only those of the `acceptedBooks` are told.
   The alert and speech count rejected insertions as skipped duplicates.
   - nothingImportedTitle when the batch found no book,
   - alreadyInLibraryTitle ("Already in Library") when it found books and the library took none,
@@ -109,6 +111,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   - otherwise bookImportedTitle or, for more than one book, booksImportedTitle ("Books Imported"), so that title never reads "Error" over books that came in.
 
   Every batch also ends with one ZIP_IMPORT_FINISHED event line in the debug log (ZipImportResult.logLine(archiveName:)).
+  An IMPORT_NOTICE line (`ImportedBookNotice.log()`) names each book that had something to tell: past ten lines (`ImportedBookNotice.linesAtMost`) the alert only counts the books left (`ImportProgressWording.messages(aboutMoreBooks:)`).
   See [import questions](imports-duplicates.md#import-questions) for Reading List additions after a folder question.
   ShortcutAction.speakImportProgress, under Information with no default key, and Library > Speak Import Progress post speakImportProgress, which the library model hears from any window (observeImportProgressRequests()) and answers through VoiceOver.
 

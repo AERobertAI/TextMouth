@@ -180,12 +180,14 @@ It keeps no copy of its old text, unless that text is from before version 0.2.2 
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
+The first launch of version 0.6.11 reads them all once more, for [a DAISY 3 book's pictures, links, and captions](reads-daisy-and-braille.md#daisy-books), and for a picture alone in a table cell.
 
 ### Pictures and comics read again
 <!-- id: pictures-comics-read-again; keys: comic, CBZ, picture of a page, text recognition, lost lines; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 The first launch of version 0.6.11 reads every picture of a page and every comic book archive again, once, in the way just described.
 A comic's words then come in the order of its story, and [lines that text recognition had lost](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are there.
+It also reads again each EPUB, HTML, and Kindle book whose tables are read with commas, since a picture alone in a table cell had been left out of its text.
 
 ### Kindle books read again
 <!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->

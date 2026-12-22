@@ -31,6 +31,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Its hint then ends "Not available in this window."
 - On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New from Text…, New Recording…, Add Feed…, and Add from URL…
   When you close it without choosing, VoiceOver returns to the button.
+  With a hardware keyboard connected, each row's hint ends with its key, and the key works in the sheet too.
 
 ## Open Book… and Finder
 <!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->
@@ -229,7 +230,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Library menu, Add Feed… (Shift-Command-F, in a Library window), or the Add Feed… button of the Add to Library sheet (above), subscribes to a podcast or article feed (see [Podcasts and article feeds](feeds.md)).
 
 ## Add from URL…
-<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73, B156 -->
+<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73 -->
 
 - Choose Add from URL… in the Mac's Library menu or in Add to Library on either device.
   You can assign a key in Shortcuts on the Mac.
@@ -260,7 +261,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
 - A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
 - Reader mode looks for the article in a page of up to about 2,000,000 characters of text, and in up to about 5,000,000 for a file of your own whose Reading is set to Article only; a longer page is read whole.
-- Known wrong (B156): an SSML, TTML, FictionBook, or .fodt file that a site sends as plain XML is refused, whatever its address ends in.
+- A file that a site sends as plain XML is known by the ending of its name or address, as .ttml, .ssml, .fb2, or .fodt.
+  Without one, TextMouth goes by the element it begins with, which tells a TTML, SSML, DTBook, Word 2003 XML, or PEF file; a FictionBook or .fodt file is then refused.
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
@@ -269,6 +271,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
   Any other book there makes it a batch of books.
+- A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
   For a ZIP stopped partway, the alert says how many books TextMouth got through.
@@ -290,6 +293,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - An EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is always kept, since it is the only copy of the book's pictures and layout.
   The alert says "The original file was kept: TextMouth imported the recorded narration of “Harbour Pilots” with its words, and the file is the only copy of its pictures and layout."
   A ZIP that holds such an EPUB is kept too, with nothing said.
+- The original also stays when the book lacks some of its sound: a stretch that could not be decoded, or a track left out.
+  The alert says which and, where the setting would have deleted the file or asked, "The original file was kept: TextMouth could not read all of it."
+  A ZIP's alert ends with "The original file was kept."
+  With [Keep originals of converted audio](settings-storage.md) on, a file decoded only in part may go, since the book's package holds it.
 - TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
   They are kept with nothing said, and the debug log notes it.
 

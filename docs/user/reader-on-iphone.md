@@ -89,6 +89,8 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   It starts at Percentage each time you open the sheet.
 - VoiceOver's rotor lists the headings in Headings, the results in Search in Book and the bookmarks in Bookmarks.
   Turn it to Heading Levels, Search Results or Bookmarks, then swipe up or down.
+- An empty Bookmarks list says how to add one: with Add Bookmark, or, with a hardware keyboard, "Command + B adds a bookmark at the current position."
+  The key works there too, and adds the bookmark at once, without a note.
   To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
 - [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.

@@ -172,6 +172,8 @@ A book you delete here while its files are arriving stays deleted; the arriving 
 If you delete all of a book's own files from inside its package in Finder, that does what Remove Download does: after the next sync the row says In Cloud, and opening the book or Download Now brings them back.
 If you delete only some of them, such as one track of an audiobook, the next sync deletes those from your other devices too.
 If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
+If a power cut or a forced restart damages a book's file on one device, the damaged file isn't sent to the others, and the good copy comes back from iCloud Drive.
+It comes back by itself when the file was cut short, and with the next download when it is empty: the book's row then says In Cloud.
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
 
 Your Mac copies its books into the TextMouth Sync folder in the background: text books first, smaller ones first.
@@ -263,12 +265,18 @@ A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 
 ## Reading while another device changes your place
-<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
 The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
 When those words aren't in the text shown here, it stays where it is and says nothing, and the next opening of the book looks for them.
-A book that is playing, or paused in the middle of its speech, is never moved: it plays on, and its next saved place wins.
+A book that is playing, or paused in the middle of its speech, is never moved.
+If you play it on, its next saved place wins.
+If you close it without playing on, the later place from the other device stays.
+
+Only reading, a jump, a skip, or Start Over gives your place a new time.
+When TextMouth reads a book's text again, or you edit its text or its audio, your place moves with its words and keeps its time, so later reading on another device still wins.
+TextMouth 0.6.10 and earlier gave such a place a new time, so a device that still has one of them can bring an earlier place back.
 
 ## A large removal is held
 <!-- id: sync-held-removals; keys: mass removal, held back, looked like a mistake, 20 books, Sync Now confirms; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncWording.swift -->
@@ -297,7 +305,7 @@ Nothing is deleted, on this Mac or in iCloud Drive."
 When some books are only in iCloud Drive, it adds "12 books: only in iCloud Drive.
 Keep the TextMouth Sync folder to open them."
 Those books won't open without that folder.
-Cancel is first and the default, so Return keeps sync on.
+Cancel is first, and Return and Escape both press it, so either keeps sync on.
 Stopping forgets the folder, cancels [book removals still held](#a-large-removal-is-held) and says "Sync is off."
 It leaves your books and the TextMouth Sync folder where they are.
 To use the folder again, choose Join Sync Folder….

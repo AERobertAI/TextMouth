@@ -93,6 +93,8 @@ Editing:
 Saving and exporting:
 
 - Command-S saves into the book's file, in the format it keeps, saying the length and the format first; a save that takes a while announces each quarter.
+- If TextMouth is stopped while it saves, the book's audio stays as it was.
+  The unfinished file is deleted when TextMouth starts an hour or more later.
 - A save moves the book's bookmarks and its saved reading position with the sound: one before every edit stays, one after an edit moves with the sound, and one inside a stretch cut or trimmed away goes to where that stretch was.
   In a book of several tracks, only those in the track saved move.
   A bookmark keeps its number and note.

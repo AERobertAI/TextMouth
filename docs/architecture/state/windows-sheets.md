@@ -41,6 +41,8 @@ For an AppKit alert, add the safe response last with `addEscapeButton(withTitle:
 If it comes earlier, pass its button to `reserveEscape(for:)` after adding every button.
 Both remove bare Escape from other buttons, even if the listener's Interface Text calls Discard "Cancel".
 If the safe button comes first, a silent key equivalent in the alert's accessory view lets it keep Return.
+A SwiftUI view asks through `View.alertWithSafeKeys(_:isPresented:cancel:answer:isDestructive:action:)`, an AppKit alert whose Cancel, first, takes both Return and Escape (B183).
+SwiftUI's own alert gives a button one key, so there Escape would press nothing.
 For a required choice such as Continue or Quit, pass `nil` to leave both buttons without Escape.
 
 The `sheet-escape` rule in `make lint-a11y` checks new Mac presentations and views named `…Sheet`, following a named view into its own file.

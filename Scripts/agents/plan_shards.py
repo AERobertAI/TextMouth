@@ -79,27 +79,27 @@ def asks_interface_tests(request, asked=None, *, counts=None):
 
 
 def ios_shard_total(request, room=False):
-    """How many jobs the iPhone work is split into: the request's "ios_shards" when it holds a whole number, clamped to 1
-    to ios_ui_tests.MAX_SHARDS (MAX_SHARDS_WITH_ROOM with room); else what ios_ui_tests.shard_count says the iPhone tests
-    it asks for need (1 when it asks for none, since the build alone is one job's work), one for each TARGET_SHARD_SECONDS,
-    or the finer TARGET_SHARD_SECONDS_WITH_ROOM with room. There is room when `room` says the Mac leaves slots idle
-    (has_room) or the request runs interface tests (asks_interface_tests), whose planned count may reach
-    MAX_SHARDS_INTERFACE."""
+    """How many jobs the iPhone work is split into: the request's "ios_shards" when it holds a whole number; else what
+    ios_ui_tests.shard_count says the iPhone tests it asks for need (1 when it asks for none, since the build alone is one
+    job's work), one for each TARGET_SHARD_SECONDS, or the finer TARGET_SHARD_SECONDS_WITH_ROOM with room. There is room
+    when `room` says the Mac leaves slots idle (has_room) or the request runs interface tests (asks_interface_tests).
+    Either count is at most ios_ui_tests.MAX_SHARDS, MAX_SHARDS_WITH_ROOM with room, or MAX_SHARDS_INTERFACE for
+    interface tests: 10 jobs asked for by hand are two rounds of the 5 slots, where the 11 planned ones are three."""
     # One reading of the two bundles serves the choice of classes, the check for interface tests, and the estimate (Q67).
     counts = ios_ui_tests.bundle_counts()
     asked = ios_ui_tests.wanted(request, counts=counts)
     interface = asks_interface_tests(request, asked, counts=counts)
     room = room or interface
     most = ios_ui_tests.MAX_SHARDS_WITH_ROOM if room else ios_ui_tests.MAX_SHARDS
+    # B70: the count for interface tests may pass the macOS slots (see MAX_SHARDS_INTERFACE): the jobs past the 5 a free
+    # account runs at once queue for a free slot and start late, which is accepted, since the step's limit cannot rise
+    # without a push of main and a job short of room is cut off at its limit.
+    if interface:
+        most = ios_ui_tests.MAX_SHARDS_INTERFACE
     wanted = request.get("ios_shards")
     if isinstance(wanted, int) and not isinstance(wanted, bool):
         return max(1, min(most, wanted))
     target = ios_ui_tests.TARGET_SHARD_SECONDS_WITH_ROOM if room else ios_ui_tests.TARGET_SHARD_SECONDS
-    # B70: the planned count for interface tests may pass the macOS slots (see MAX_SHARDS_INTERFACE): the jobs past the 5 a
-    # free account runs at once queue for a free slot and start late, which is accepted, since the step's limit cannot rise
-    # without a push of main and a job short of room is cut off at its limit.
-    if interface:
-        most = ios_ui_tests.MAX_SHARDS_INTERFACE
     return ios_ui_tests.shard_count(asked, most=most, target=target, counts=counts)
 
 

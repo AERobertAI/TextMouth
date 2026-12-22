@@ -108,6 +108,25 @@ final class LibraryComparisonTests: XCTestCase {
         )
     }
 
+    /// One reading and one bookmark with their words, in two versions of the
+    /// book's text, are no differences: each copy numbers them in its own
+    /// text, and nothing is lost with either (B197).
+    func testPlacesNumberedInTwoTextsDifferInNothing() {
+        let id = UUID()
+        let words = TextAnchor(before: "words before", after: "words after", fraction: 0.5)
+        var here = place(chapter: 0, offset: 500, at: 1_000), there = place(chapter: 1, offset: 20, at: 1_000)
+        here.anchor = words
+        there.anchor = words
+        var mark = bookmark(1, chapter: 0, note: "Kept")
+        mark.anchor = words
+        var markThere = mark
+        markThere.chapterIndex = 1
+        let this = copy(Library(books: [book("Emma", id: id, position: here, bookmarks: [mark])]))
+        let other = copy(Library(books: [book("Emma", id: id, position: there, bookmarks: [markThere])]))
+
+        XCTAssertEqual(LibraryComparison.compare(this: this, other: other).differences, [])
+    }
+
     /// A copy's place is the newer of its row's and its package record's,
     /// as the reader saves into both, so the record can hold the newer.
     func testARecordNewerThanItsRowIsTheCopysPosition() {
