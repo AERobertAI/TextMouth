@@ -21,7 +21,8 @@ import UniformTypeIdentifiers
 ///
 /// A Content-Type that says nothing certain (`uninformativeTypes`) is
 /// passed over at step 1; `text/plain` that nothing else explains is plain
-/// text after all.
+/// text after all, and `text/xml` or `application/xml` that nothing else
+/// explains stays `"xml"` (B156).
 enum WebContentType {
     /// The extension of each MIME type a book may come as, besides the
     /// audio and video types an episode may come as
@@ -49,11 +50,16 @@ enum WebContentType {
         "application/x-tar": "tar", "application/gzip": "gz", "application/x-gzip": "gz",
     ]
 
-    /// The types a server gives a file it knows nothing about, which name
-    /// no kind: the answer's name and bytes decide instead.
+    /// Generic XML MIME types that say only that the file is XML without
+    /// naming which document format it holds (B156).
+    static let xmlTypes: Set<String> = ["text/xml", "application/xml"]
+
+    /// The types a server gives a file it knows nothing about, or that only
+    /// say plain text or XML without naming a specific format: the answer's
+    /// name and bytes decide instead (B156).
     static let uninformativeTypes: Set<String> = [
         "application/octet-stream", "binary/octet-stream", "application/x-download", "application/force-download",
-        "application/download", "text/plain",
+        "application/download", "text/plain", "text/xml", "application/xml",
     ]
 
     /// Extensions of an address that name the program that made the page,
@@ -190,6 +196,9 @@ enum WebContentType {
         if bytes.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
             return "doc"
         }
+        if let xml = xmlExtension(of: bytes) {
+            return xml
+        }
         if looksLikeHTML(bytes) {
             return "html"
         }
@@ -214,6 +223,12 @@ enum WebContentType {
         }
         // Only an answer whose type says nothing certain is read by its bytes.
         guard !isKnownUnreadable(headers) else { return nil }
+        // A generic XML type names no specific format: let the XML root
+        // element decide, and fall back to "xml" so DAISY, PEF, WordML, OPML,
+        // and feeds sent as text/xml or application/xml behave as before (B156).
+        if let bare = bareType(headers.mimeType), xmlTypes.contains(bare) {
+            return xmlExtension(of: bytes) ?? "xml"
+        }
         if let sniffed = sniffedExtension(of: bytes) {
             return sniffed
         }
@@ -254,6 +269,19 @@ enum WebContentType {
             return fileExtension
         }
         return "zip"
+    }
+
+    /// The extension an XML document's root element names (`XMLDocumentSniffer`,
+    /// B156): `"ttml"` for TTML, `"ssml"` for SSML, `"xml"` for DTBook, WordML,
+    /// and PEF (which `BookFormat.detect(from:)` opens as `.xml`), and nil for
+    /// any other XML or non-XML bytes.
+    private static func xmlExtension(of bytes: [UInt8]) -> String? {
+        switch XMLDocumentSniffer.rootKind(of: Data(bytes)) {
+        case .ttml: return "ttml"
+        case .ssml: return "ssml"
+        case .dtbook, .wordML, .pef: return "xml"
+        case .other: return nil
+        }
     }
 
     /// Whether `bytes` begin, after a byte-order mark and white space, as a
