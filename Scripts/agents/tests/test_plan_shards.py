@@ -157,9 +157,9 @@ class PlanShardsTests(unittest.TestCase):
                         {"shards": 1, "ios_shards": 99}, {"shards": 2, "ios_shards": 99}):
             with self.subTest(request=request):
                 out = self.output(request)
-                # B70: a planned count for interface tests may pass the 5 (their jobs past it queue, see
+                # B70: the count for interface tests may pass the 5 (their jobs past it queue, see
                 # ios_ui_tests.MAX_SHARDS_INTERFACE); the Mac then takes the shards it asked for.
-                if plan_shards.asks_interface_tests(request) and "ios_shards" not in request and out["ios"] == "true":
+                if plan_shards.asks_interface_tests(request) and out["ios"] == "true":
                     self.assertLessEqual(int(out["ios_shards"]), ios_ui_tests.MAX_SHARDS_INTERFACE)
                 else:
                     self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
@@ -253,7 +253,12 @@ class PlanShardsTests(unittest.TestCase):
         self.assertEqual(self.planned_ios_jobs({"classes": [self.UNIT_CLASS], "shards": 2}, 4280), ios_ui_tests.MAX_SHARDS,
                          "two Mac shards leave 3 to a request without interface tests")
         out = self.output({**full, "ios_shards": 99})
-        self.assertEqual((out["shards"], out["ios_shards"]), ("1", "4"))
+        self.assertEqual((out["shards"], out["ios_shards"]), ("1", str(ios_ui_tests.MAX_SHARDS_INTERFACE)))
+
+    def test_every_iphone_test_can_be_asked_for_in_two_rounds_of_the_five_slots(self):
+        # Ten jobs, where the plan takes eleven: a run sent by hand, whose Mac tests run elsewhere.
+        out = self.output({"ios_ui": True, "ios_shards": 10, "shards": 1})
+        self.assertEqual((out["shards"], out["ios_shards"]), ("1", "10"))
 
     def test_with_room_the_tests_are_split_finer_than_without(self):
         # 856 seconds are 2 jobs at either target (ceil 1.07 and 1.43). The plain target is a request's that runs no interface
