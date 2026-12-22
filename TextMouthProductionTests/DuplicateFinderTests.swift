@@ -101,10 +101,10 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(DuplicateFinderWording.libraryRoot, "Library Root")
     }
 
-    /// Deleting is for good on the iPhone, so a duplicate's row there also
-    /// says which copy is the one being read: what the Library's rows say of
-    /// the reading list, the open book, its files, and its progress, after
-    /// the Mac's row. A copy never opened is "New".
+    /// A duplicate's row on the iPhone also says which copy is the one being
+    /// read: what the Library's rows say of the reading list, the open book,
+    /// its files, and its progress, after the Mac's row. A copy never opened
+    /// is "New".
     func testThePhonesRowSaysWhichCopyIsBeingRead() {
         let added = Date(timeIntervalSince1970: 1_790_000_000)
         func copy(opened: Bool, at offset: Int?) -> Book {
@@ -129,23 +129,21 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(phoneRow(copy(opened: true, at: 1_000)), macRow + ", Finished")
     }
 
-    /// What a scan found is said in the right number, and spoken when the
-    /// scan ends, as the removal's outcome is; until October 6, 2026 one
-    /// group was "1 duplicate groups found" and a scan said nothing.
-    @MainActor
-    func testAScansResultIsCountedAndSpoken() {
+    /// What a scan found is said in the right number; until October 6, 2026
+    /// one group was "1 duplicate groups found". A scan that skipped books,
+    /// or compared none, never says "No duplicates found" alone (FR91).
+    func testAScansResultIsCounted() {
         XCTAssertEqual(DuplicateFinderWording.scanResult(groupCount: 0), "No duplicates found with the selected criteria")
         XCTAssertEqual(DuplicateFinderWording.scanResult(groupCount: 1), "1 duplicate group found")
         XCTAssertEqual(DuplicateFinderWording.scanResult(groupCount: 3), "3 duplicate groups found")
         XCTAssertEqual(DuplicateFinderWording.noDuplicates, "No duplicates found.")
-
-        let heard = recordingAnnouncements {
-            DuplicateFinderWording.announceScanResult(groupCount: 0)
-            DuplicateFinderWording.announceScanResult(groupCount: 2)
-        }
         XCTAssertEqual(
-            heard.announcements.map(\.message),
-            ["No duplicates found with the selected criteria", "2 duplicate groups found"]
+            DuplicateFinderWording.scanResult(groupCount: 0, skipped: 12),
+            "No duplicates found with the selected criteria. 12 books in the cloud were skipped."
+        )
+        XCTAssertEqual(
+            DuplicateFinderWording.scanResult(groupCount: 0, compared: false),
+            "No books could be compared by the selected criteria"
         )
     }
 
@@ -348,6 +346,84 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(cache.booksToRead(in: [first, second]).map(\.id), [second.id])
         cache.update(keeping: [second], read: [second], isbns: [second.id: "978-1"])
         XCTAssertEqual(cache.isbns, [second.id: "978-1"])
+
+        // A sync that replaces the file takes its ISBN away until the new file is read; a new title alone doesn't.
+        second.title = "Second, renamed"
+        cache.update(keeping: [second])
+        XCTAssertEqual(cache.isbns, [second.id: "978-1"])
+        second.md5Hash = "another edition"
+        cache.update(keeping: [second])
+        XCTAssertEqual(cache.isbns, [:])
+        XCTAssertEqual(cache.booksToRead(in: [second]).map(\.id), [second.id])
+
+        // A row that has its ISBN, or says that the book has none, needs no read.
+        first.epubISBN = "978-0"
+        second.epubISBN = ""
+        XCTAssertEqual(cache.booksToRead(in: [first, second]), [])
+    }
+
+    /// An ISBN doesn't travel with a synced book, so on a device that never
+    /// opened it only its file names one. A scan reads the files that are
+    /// here, and says how many books it skipped since theirs are in the
+    /// cloud, or that it could compare none. Until December 21, 2026 it read
+    /// the packages' records alone, found none of these books, and said "No
+    /// duplicates found" (FR91).
+    @MainActor
+    func testAScanByISBNReadsTheFilesOfSyncedBooks() throws {
+        let isbn = "9780000000002"
+        let document = TextPipelineFixtures.packageDocument(
+            metadata: #"<dc:title>Atlas</dc:title><dc:identifier opf:scheme="ISBN">\#(isbn)</dc:identifier>"#
+        )
+        let file = try TextPipelineFixtures.writeEPUB(
+            TextPipelineFixtures.minimalEPUB(packageDocument: document), named: "atlas.epub", for: self
+        )
+        // One book was opened here, so its row has the ISBN. The files of two more have arrived, and one is away.
+        var opened = makeBook(title: "Atlas", author: "One")
+        opened.epubISBN = isbn
+        let arrived = try [makeSyncedEPUB("World Atlas"), makeSyncedEPUB("Atlas, Revised")]
+        for book in arrived { try FileManager.default.copyItem(at: file, to: book.bookFileURL) }
+        let away = try makeSyncedEPUB("Pocket Atlas")
+        // A damaged file has no ISBN to read, but it isn't in the cloud.
+        let damaged = try makeSyncedEPUB("Torn Atlas")
+        try FileManager.default.removeItem(at: damaged.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        try Data("Not an EPUB".utf8).write(to: damaged.bookFileURL)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [away, damaged])
+        // An outcome is said a moment late, when another test may be listening, so this finder keeps it to itself.
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+        finder.setFilter(.md5Hash, isOn: false)
+        finder.setFilter(.isbn, isOn: true)
+
+        /// Scans, and returns what was said and the titles of each group.
+        func scan() -> (said: [String], found: [Set<String>]) {
+            let heard = recordingAnnouncements {
+                finder.performScan()
+                XCTAssertTrue(waitUntil(timeout: 10) { !finder.isLoadingISBNs }, "the ISBNs were never read")
+            }
+            return (heard.announcements.map(\.message), finder.scanResults.map { Set($0.books.map(\.title)) })
+        }
+
+        XCTAssertEqual(scan().said, ["No books could be compared by the selected criteria. 1 book in the cloud was skipped."])
+
+        library.library = Library(books: [opened, away, damaged] + arrived)
+        let first = scan()
+        XCTAssertEqual(first.said, ["1 duplicate group found. 1 book in the cloud was skipped."])
+        XCTAssertEqual(first.found, [["Atlas", "World Atlas", "Atlas, Revised"]])
+
+        // Once its file is here, the next scan reads it.
+        try FileManager.default.copyItem(at: file, to: away.bookFileURL)
+        let second = scan()
+        XCTAssertEqual(second.said, ["1 duplicate group found"])
+        XCTAssertEqual(second.found, [["Atlas", "World Atlas", "Atlas, Revised", "Pocket Atlas"]])
+
+        // A sync brings another edition of one. Nothing goes from its group, and the list then leaves it out: the ISBN
+        // was the old file's, and by it the next removal could take the only copy of an edition.
+        let replaced = try XCTUnwrap(library.library.books.firstIndex { $0.title == "World Atlas" })
+        library.library.books[replaced].md5Hash = "another edition"
+        finder.selectedForRemoval = [away.id]
+        finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: false, movesToTrash: false))
+        XCTAssertEqual(library.library.books.count, 5)
+        XCTAssertEqual(finder.scanResults.map { Set($0.books.map(\.title)) }, [["Atlas", "Atlas, Revised", "Pocket Atlas"]])
     }
 
     // MARK: - The Question Before a Removal (FR91)
@@ -421,6 +497,41 @@ final class DuplicateFinderTests: XCTestCase {
             DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: true, isPhone: false),
             wording.confirmationMessage + " Sync is on, so what you remove here is also deleted on your other devices."
         )
+    }
+
+    /// The iPhone's question ends with the same sentence while sync is on,
+    /// since a second iPhone or an iPad loses its copies as the Mac does. It
+    /// speaks of the Mac's library alone only while nothing syncs.
+    func testThePhonesQuestionNamesTheOtherDevicesWhileSyncIsOn() {
+        let wording = RemovalWording(
+            DuplicateRemoval.phonePreferences.deletionMode,
+            books: [makeBook(title: "Atlas", author: "One"), makeBook(title: "Primer", author: "Two")]
+        )
+        let start = "2 books will be removed from the library. "
+            + "You can recover books from Recently Deleted for 30 days. Their files still take up space. "
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: true, isPhone: true),
+            start + "Sync is on, so what you remove here is also deleted on your other devices."
+        )
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: false, isPhone: true),
+            start + "Your Mac's library isn't touched."
+        )
+    }
+
+    /// An EPUB named `title` that came by sync and was never opened here, its
+    /// package a placeholder in the test's library with no file yet. The
+    /// package goes when the test ends.
+    private func makeSyncedEPUB(_ title: String) throws -> Book {
+        let row = makeBook(title: title, author: "One")
+        let content = SyncContent(
+            manifest: "m.manifest.json", format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
+            totalWordCount: nil, audioDuration: nil
+        )
+        let book = try SyncPlaceholder.makePackage(for: SyncNewBook(book: row, content: content), storeID: UUID())
+        let package = book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        return book
     }
 
     private func makeBook(

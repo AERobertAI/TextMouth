@@ -579,6 +579,30 @@ final class ReaderCloudDownloadTests: XCTestCase {
         reader.stop()
     }
 
+    /// A working copy made before the library's own file was converted (B06,
+    /// B88) holds the old file, or none under the new name: it is let go of
+    /// at Play, and the library's file, clear to play, is what plays.
+    func testAWorkingCopyFromBeforeAConversionIsLetGoOf() throws {
+        let cloud = try makeCloudReaders("Cloud Old Copy")
+        let opus = Data(MPEG4TestFile.header(MPEG4TestFile.opus()))
+        let copies: [(title: String, make: (URL) throws -> Void)] = [
+            ("Holds the Old File", { try opus.write(to: $0) }),
+            ("Lacks the New Name", { try FileManager.default.removeItem(at: $0) }),
+        ]
+        for (title, make) in copies {
+            let book = try makeSingleFileAudioBook(title, in: cloud)
+            let reader = cloud.open(book)
+            waitForReaderToLoad(reader)
+            let copy = try XCTUnwrap(reader.cloudSession.workingCopy, "No working copy was made")
+            try make(copy.root.appendingPathComponent("\(title).wav"))
+
+            XCTAssertTrue(reader.chapterAudioIsClearOfOgg(), title)
+            XCTAssertNil(reader.cloudSession.workingCopy, title)
+            XCTAssertEqual(reader.chapterAudioSource(forChapterAt: 0).files, [URL(fileURLWithPath: book.filePath)], title)
+            XCTAssertFalse(cloud.world.library.oggConversion.isConverting(book.id), title)
+        }
+    }
+
     /// A segmented audiobook plays each chapter's clips from the working
     /// copy's audio folder.
     func testSegmentedAudiobookPlaysItsClipsFromItsWorkingCopy() throws {
@@ -2066,8 +2090,10 @@ extension ReaderViewModel {
 final class ReaderCloudWordingTests: XCTestCase {
 
     /// Once the download stops, Escape closes the message. Only Return
-    /// should start another download.
-    func testEscapeClosesTheCloudMessageWithoutRetrying() {
+    /// should start another download. Both keys are the message's own,
+    /// whatever shortcut has them elsewhere (B143): Return is Open Selected
+    /// Book's by default.
+    func testEscapeClosesTheCloudMessageWithoutRetrying() throws {
         var closed = 0
         let view = ReaderCloudPhaseView(
             phase: .notDownloaded,
@@ -2080,9 +2106,18 @@ final class ReaderCloudWordingTests: XCTestCase {
                 close: { closed += 1 }
             )
         )
-        withHostedView(view, until: { $0.fittingSize.height > 0 }) { hosting in
+        try withHostedView(view, until: { !self.descendants(of: $0, as: KeptWindowKeysView.self).isEmpty }) { hosting in
+            try assertWindow(of: hosting, keeps: KeyBinding.buttonKeys)
             XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
             XCTAssertEqual(closed, 1)
+        }
+    }
+
+    /// While the book downloads, Escape is Cancel's, whatever shortcut has
+    /// it elsewhere (B143).
+    func testTheDownloadKeepsEscapeForCancel() throws {
+        try withHostedDownloadView(progress: nil) { _, hostingView in
+            try assertWindow(of: hostingView, keeps: KeyBinding.cancelButtonKeys)
         }
     }
 
@@ -2253,19 +2288,19 @@ final class ReaderCloudWordingTests: XCTestCase {
         progress: BookDownloadProgress?,
         file: StaticString = #filePath,
         line: UInt = #line,
-        _ body: (NSProgressIndicator, NSView) -> Void
-    ) {
+        _ body: (NSProgressIndicator, NSView) throws -> Void
+    ) rethrows {
         let view = ReaderCloudPhaseView(
             phase: .downloading(Self.download(progress: progress)),
             title: "Tide Tables",
             provider: .iCloudDrive,
             actions: ReaderCloudPhaseView.Actions(cancel: {}, download: {}, tryAgain: {}, close: {})
         )
-        withHostedView(view, until: { !self.descendants(of: $0, as: NSProgressIndicator.self).isEmpty }) { hostingView in
+        try withHostedView(view, until: { !self.descendants(of: $0, as: NSProgressIndicator.self).isEmpty }) { hostingView in
             guard let bar = descendants(of: hostingView, as: NSProgressIndicator.self).first else {
                 return XCTFail("No progress bar was drawn", file: file, line: line)
             }
-            body(bar, hostingView)
+            try body(bar, hostingView)
         }
     }
 }

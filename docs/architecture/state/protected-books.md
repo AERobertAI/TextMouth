@@ -34,6 +34,7 @@ A book whose own file has a password opens through the person's password, from m
 <!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
 
 - A reader of a locked book tries every remembered password (the book's own first, then the others, newest first) before it shows `UnlockBookPanel` in place of the book.
+  On the iPhone the panel scrolls in [PhoneFieldScrollView](../platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) (B145).
 - A wrong password is spoken and shown, and the field takes focus again, emptied.
   Every outcome has its own sentence, and the attempt is announced as it begins.
 - Unlocking is for now: the plain bytes (or the PDF's password) are held in memory by `UnlockedSources`, by file path, with one hold for each window; the last window to close lets go.
@@ -84,7 +85,10 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - No content.md, no reading text, no content index in the record, no words around a saved place, no skipped section (its label and ID hold the heading's words), no Edit Text copy, and no write of the book's metadata into its file.
 - Every pass that rebuilds text skips the book silently: the launch re-reads, cache rebuilds, Redo Text Extraction, the metadata refresh, the anchor backfill, and the statistics pass.
   The backstops are `generateReportedCacheContent`, `saveContentAnalysis`, `saveBookInfo(for:contentIndex:)`, and `updateContentIndex`.
-- The sync backup leaves out a protected book's content.md and content index.
+- The sync backup leaves out a protected book's `content.md`, content index and `.editedText.json`.
+  Of the files whose names start with `content.md.`, only [the book's own file](library-sync-store.md#a-book-whose-own-file-has-such-a-name) can go into the backup.
+  If an older backup left that file out, the upgraded device can still send its protected copy after another one removed the password.
+  A device with the plain file keeps it and saves the protected one as a [kept download](library-sync-store.md#a-local-edit-during-a-download).
 - A duplicate is judged by the checksum of the file as it is, so the same book without its password is not a duplicate of it.
 
 ## Removing a password

@@ -142,10 +142,17 @@ extension ReaderViewModel {
     /// is at rest: it moves to the place, as a later place in the record
     /// does (`takeNewerRecordedState(_:)`), and says so. A playing reader
     /// plays on, and its next checkpoint wins; a place that is not the later
-    /// one changes nothing and says nothing.
+    /// one changes nothing and says nothing. Nor does one saved in the other
+    /// reading of a spreadsheet's rows (FR58), whose numbers are another
+    /// row's here: the library keeps it, and the next opening, which can read
+    /// the book's file, takes it to its cell (`MarkdownCacheService.sheetCells`).
     func takeSyncedReadingState(_ synced: SyncedReadingState) {
         // A reader that plays, or is paused in the middle of its speech, is never moved.
         guard !isCurrentlyPlaying, !isCurrentlyPaused else { return }
+        if book.format.isSpreadsheet, let content, let place = synced.state.readingPosition,
+           place.anchor?.stands(at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset), in: content.chapters.map(\.text)) == false {
+            return
+        }
         let before = book.readingPosition
         takeNewerRecordedState(synced.state)
         guard book.readingPosition != before else { return }

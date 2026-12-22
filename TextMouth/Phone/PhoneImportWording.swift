@@ -240,13 +240,16 @@ enum PhoneProgressCommand: Hashable {
         return commands
     }
 
-    /// The Mac's Library menu names.
-    var title: String {
+    /// The Mac's Library menu command that says the same.
+    var shortcut: ShortcutAction {
         switch self {
-        case .speakImport: ShortcutAction.speakImportProgress.title
-        case .speakDownload: ShortcutAction.speakDownloadProgress.title
+        case .speakImport: .speakImportProgress
+        case .speakDownload: .speakDownloadProgress
         }
     }
+
+    /// The Mac's Library menu names.
+    var title: String { shortcut.title }
 
     /// Wait for the menu to close before reading progress. A completed job gets
     /// the Mac's idle sentence, even if its last progress is still in memory.

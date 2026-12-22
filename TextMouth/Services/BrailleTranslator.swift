@@ -162,9 +162,9 @@ enum BrailleTranslator {
     /// tool's time limits, but may hold memory up to `memoryCeiling`, and
     /// the watchdog reads the child's memory every `pollInterval` so that a
     /// run of a fraction of a second is measured too. The measure keeps the
-    /// most resident memory any reading saw, how long the last run took, and
-    /// why the watchdog stopped a run, if it did. The watchdog reads memory
-    /// on its own thread, so the readings are kept behind a lock.
+    /// most resident memory any reading saw and how long the last run took.
+    /// The watchdog reads memory on its own thread, so the readings are kept
+    /// behind a lock.
     final class RunMeasure: Sendable {
         /// The most resident memory a measured run may hold, in bytes.
         let memoryCeiling: Int64
@@ -175,7 +175,6 @@ enum BrailleTranslator {
         private struct Readings: Sendable {
             var peakResidentBytes: Int64 = 0
             var lastRunSeconds: TimeInterval = 0
-            var stop: WatchedProcess.KillReason?
         }
         private let readings = OSAllocatedUnfairLock(initialState: Readings())
 
@@ -190,8 +189,6 @@ enum BrailleTranslator {
         var peakResidentBytes: Int64 { readings.withLock { $0.peakResidentBytes } }
         /// How long the last measured run took, in seconds, start to end.
         var lastRunSeconds: TimeInterval { readings.withLock { $0.lastRunSeconds } }
-        /// Why the watchdog stopped a measured run, if it stopped one.
-        var stop: WatchedProcess.KillReason? { readings.withLock { $0.stop } }
 
         /// `limits` as a measured run gets them: memory up to the ceiling,
         /// and read every `pollInterval` (or more often, if they say so).
@@ -209,10 +206,6 @@ enum BrailleTranslator {
 
         fileprivate func note(seconds: TimeInterval) {
             readings.withLock { $0.lastRunSeconds = seconds }
-        }
-
-        fileprivate func note(stop reason: WatchedProcess.KillReason) {
-            readings.withLock { $0.stop = reason }
         }
     }
 
@@ -732,7 +725,13 @@ enum BrailleTranslator {
     /// program. A call past its time is abandoned, and every later
     /// translation is refused until TextMouth is closed and opened again, in
     /// the engine's sentences (`InProcessEngineWording`).
-    static let libraryEngine = InProcessEngine(name: "liblouis", work: "the braille translation") // l10n: no (a fragment inside InProcessEngineWording's English sentences until that area converts)
+    static let libraryEngine = InProcessEngine(name: "liblouis", work: libraryWork)
+
+    /// What the engine's two sentences name its work by.
+    static var libraryWork: String {
+        // Translators: The work of the iPhone's braille library, as the object of "TextMouth stopped": "TextMouth stopped the braille translation because it ran longer than 11 seconds, and won't try again until TextMouth is closed and opened again."
+        InterfaceText.line("brailleTranslator.libraryWork", "the braille translation")
+    }
 
     /// The engine translations run on: `libraryEngine`, unless a test binds
     /// one of its own with `$engine.withValue(_:operation:)`, so that a test
@@ -1122,7 +1121,6 @@ enum BrailleTranslator {
         case .couldNotStart:
             throw logged(.failed, mode, table, "could not start")
         case let .killed(reason):
-            measure?.note(stop: reason)
             throw stopped(reason, mode, table)
         }
     }
@@ -1205,7 +1203,7 @@ enum BrailleTranslator {
     /// event for it, which names the mode, the table, and the reason.
     private static func stopped(_ reason: WatchedProcess.KillReason, _ mode: String, _ table: String) -> Failure {
         DiagnosticLog.event(.import, "BRAILLE_HELPER_KILLED: \(mode) \(table): \(reason.words)")
-        return Failure.stopped(reason: reason.words)
+        return Failure.stopped(reason: reason)
     }
 }
 

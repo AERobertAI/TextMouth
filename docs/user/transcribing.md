@@ -8,11 +8,12 @@ Transcribing an audiobook needs macOS 26 or later, or an iPhone, which runs iOS 
 In a sentence quoted below, DATE stands for a day as the app writes it: the month's name, the day, and the year.
 
 ## On the iPhone
-<!-- id: transcribing-on-iphone; keys: iPhone, iOS, Book Actions, Live Activity, continued processing, Library card, parity; src: TextMouth/Phone/PhoneTranscriptionHub.swift, TextMouth/Phone/PhoneTranscriptionWording.swift, TextMouth/Platform/iOS/App/PhoneTranscriptionPresentations.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneTranscriptionProgressCard.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift; status: incomplete; issues: FR96 -->
+<!-- id: transcribing-on-iphone; keys: iPhone, iOS, Book Actions, Live Activity, continued processing, Library card, parity, cleanup rules; src: TextMouth/Phone/PhoneTranscriptionHub.swift, TextMouth/Phone/PhoneTranscriptionWording.swift, TextMouth/Platform/iOS/App/PhoneTranscriptionPresentations.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneTranscriptionProgressCard.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneCleanupRulesEditing.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscriptCleanupSheet.swift -->
 
 The iPhone transcribes with the recognizer the Mac uses and saves the same transcript, so a synced library carries it either way.
 - **Where the commands are.**
-  Transcribe Audio…, or Retranscribe Audio… once the book has a transcript, and Delete Transcript… are among the actions of an audiobook's row in the Library, in VoiceOver's Actions rotor and the row's menu, and in an open audiobook's Book Actions.
+  Transcribe Audio… is among the actions of an audiobook's row in the Library, in VoiceOver's Actions rotor and the row's menu, and in an open audiobook's Book Actions.
+  Once the book has a transcript, Retranscribe Audio…, Clean Up Transcript (Experimental)…, and Delete Transcript… are there in its place.
   Attach Transcript… is in Book Actions, and opens the Files app's picker for a .vtt or .srt file.
 - **The sheet.**
   It reads its title, Cancel and Transcribe, then the lines of the Mac's sheet, and "Choose the language in Settings, Transcription."
@@ -22,6 +23,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
   Close leaves the transcription running, and a card at the top of the Library then shows its progress and Cancel.
   VoiceOver hears the start and the end, and no quarters.
 - **VoiceOver's focus** moves only after your own step: to the progress when you press Transcribe or Download, and back to the book's row, or to Book Actions, when a sheet, a question, or the picker closes.
+  When a cleanup or its undo fails, VoiceOver goes to the reason, and so it does from the progress or Cancel when a transcription fails.
 - **With the iPhone locked.**
   A transcription asks iOS for a continued task, as a spoken audio export does, and iOS shows it as a Live Activity with its progress and Cancel.
   If iOS ends the task, or you cancel it there, the transcription stops and nothing is saved, since a transcript is kept only once it is whole.
@@ -30,9 +32,11 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
   Transcribing it again starts from the beginning."
   An end that comes while TextMouth is off the screen stays on the card until you press Close.
 - **Rows** say Transcribed, or Transcribing, after the title, as on the Mac.
-- **Not on the iPhone:** Clean Up Transcript (Experimental)….
-  TextMouth has no rules of its own, and the Mac's rules file does not sync.
-  A transcript cleaned up on the Mac reads the same on the iPhone.
+- **Cleaning up a transcript.**
+  Edit Rules… opens the rules in TextMouth's own editor.
+  Save makes your copy, and refuses rules that can't be used, saying why and, when one line is wrong, which.
+  To go back to TextMouth's own rules, delete all the text and save.
+  Your rules stay on this iPhone; a cleaned-up transcript and its Undo Cleanup sync with the book.
 - TextMouth declares the .vtt and .srt types for the Files picker; whether it offers every .srt file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
 
 ## Transcribe Audio…
@@ -112,6 +116,8 @@ Apply keeps the transcript as it was beside it, as transcript.json.before-cleanu
 - notes the cleanup in the transcript,
 - and writes the book's text again from it.
 
+Rules saved after the sheet showed their changes are shown and said first: nothing changes until you press Apply again.
+
 Open readers show the cleaned text as the book plays on, and VoiceOver hears "Cleaned up the transcript of Moby-Dick: 23 corrections."
 
 Positions and bookmarks stay as they were, since they count time.
@@ -172,7 +178,7 @@ Your copy can't be used when TextMouth can't read it in that format,
 
 In each case:
 
-- the sheet says why, naming the field, as in "rules[2].replacement is empty",
+- the sheet says why, naming the field and, when one line of the file is wrong, that line, as in "Your rules file can't be used because of line 7: rules[2].replacement is empty.",
 - a copy of it is kept beside it, its name followed by .unreadable- and the date and time,
 - and TextMouth's own rules stand in until you correct it.
 

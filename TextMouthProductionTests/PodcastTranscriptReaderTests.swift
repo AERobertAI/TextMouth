@@ -435,6 +435,61 @@ final class PodcastTranscriptReaderTests: XCTestCase {
         )
     }
 
+    // MARK: - Scripts Without Spaces Between Words (B96)
+
+    /// Chinese, Japanese, and Thai words are joined as those languages write
+    /// them, with no space, and a mark of theirs ends the sentence, with the
+    /// 」 that some feeds time by itself. Each word keeps its time and lies
+    /// over its own characters.
+    func testWordsWithoutSpacesAreGatheredIntoSentences() throws {
+        let chinese = try PodcastTranscriptReader.read(transcript(words("今天 天气 很 好 。 我们 去 公园 吧！ 好 吗 ？")))
+        XCTAssertEqual(lines(chinese), ["0...500 Ana: 今天天气很好。", "500...900 Ana: 我们去公园吧！", "900...1200 Ana: 好吗？"])
+        let first = try XCTUnwrap(chinese.cues.first)
+        XCTAssertEqual(
+            wordLines(first.words, in: first.text),
+            ["今天 0...100", "天气 100...200", "很 200...300", "好 300...400", "。 400...500"]
+        )
+        XCTAssertNil(validationFailure(of: chinese))
+
+        let japanese = try PodcastTranscriptReader.read(transcript(words("「 駅 は どこ です か。 」 『 あっち だ ！ 』 と 言った。")))
+        XCTAssertEqual(japanese.cues.map(\.text), ["「駅はどこですか。」", "『あっちだ！』", "と言った。"])
+        XCTAssertNil(validationFailure(of: japanese))
+
+        let thai = try PodcastTranscriptReader.read(transcript(words("สวัสดี ครับ วันนี้ อากาศ ดี")))
+        XCTAssertEqual(thai.cues.map(\.text), ["สวัสดีครับวันนี้อากาศดี"])
+    }
+
+    /// A number or a mark has no space beside such a script, and a name of
+    /// another script does, as in a caption book. A Chinese word in an English
+    /// sentence, or a Korean one, changes none of its spaces.
+    func testOnlyWordsWithoutSpacesAreJoinedWithoutOne() throws {
+        let mixed = try PodcastTranscriptReader.read(transcript(words("第 5 章 ， 我 用 iPhone 听 “ 书 ” 。")))
+        XCTAssertEqual(mixed.cues.map(\.text), ["第5章，我用 iPhone 听“书”。"])
+
+        for sentence in ["The word 好 means good, ( so 5 people ) said.", "저는 漢字 공부를 해요."] {
+            let document = try PodcastTranscriptReader.read(transcript(words(sentence)))
+            XCTAssertEqual(document.cues.map(\.text), [sentence])
+        }
+        // A straight quotation mark timed by itself after a sentence's end
+        // still begins the next one in English.
+        let quoted = try PodcastTranscriptReader.read(transcript(words("Yes. \" No. \"")))
+        XCTAssertEqual(quoted.cues.map(\.text), ["Yes.", "\" No.", "\""])
+    }
+
+    /// A phrase in such a script is no word, although it holds no space: in a
+    /// file that times phrases each is a cue of its own, even a short one, as
+    /// a segment of several words is in English.
+    func testPhrasesWithoutSpacesAreCuesOfTheirOwn() throws {
+        for phrases in [
+            "今日は天気がいいですね、 散歩に行きましょう。 はい。 駅の近くに 新しい喫茶店ができました。",
+            "今天天气很好 我们去公园散步吧 好的 然后一起吃饭",
+        ] {
+            let document = try PodcastTranscriptReader.read(transcript(words(phrases)))
+            XCTAssertEqual(document.cues.map(\.text), phrases.components(separatedBy: " "))
+            XCTAssertTrue(document.cues.allSatisfy(\.words.isEmpty), "a phrase was taken for a word")
+        }
+    }
+
     // MARK: - Hostile Files
 
     /// Asserts that `data` is refused with a `TimedTextError`, or read into

@@ -46,8 +46,8 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
     // MARK: - A Row's Commands
 
     /// An audiobook's row offers Transcribe Audio… after Edit Audio…, in the Mac's place after Export… and before the
-    /// removal; once the book has a transcript it offers Retranscribe Audio… and Delete Transcript… instead, each under
-    /// the Mac's name. Clean Up Transcript (Experimental)… is the Mac's alone.
+    /// removal; once the book has a transcript it offers Retranscribe Audio…, Clean Up Transcript (Experimental)… (FR96),
+    /// and Delete Transcript… instead, each under the Mac's name.
     func testAnAudiobooksRowOffersTheMacsTranscriptCommands() {
         let book = audiobook()
 
@@ -58,18 +58,18 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         let transcribed = rowCommands(for: book, isTranscribed: true)
         XCTAssertEqual(
             transcribed.map(\.action),
-            [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .retranscribe, .deleteTranscript, .remove]
+            [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .retranscribe, .cleanUpTranscript, .deleteTranscript, .remove]
         )
         XCTAssertEqual(transcribed.first { $0.action == .retranscribe }?.title, "Retranscribe Audio…")
+        XCTAssertEqual(transcribed.first { $0.action == .cleanUpTranscript }?.title, "Clean Up Transcript (Experimental)…")
         XCTAssertEqual(transcribed.first { $0.action == .deleteTranscript }?.title, "Delete Transcript…")
         // It deletes the listener's own work, which the context menu marks.
         XCTAssertEqual(transcribed.first { $0.action == .deleteTranscript }?.isDestructive, true)
         XCTAssertEqual(transcribed.first { $0.action == .retranscribe }?.isDestructive, false)
 
-        // The row's commands are the Mac's own, less Clean Up: same order, same names.
+        // The row's commands are the Mac's own: same order, same names.
         for isTranscribed in [false, true] {
             let mac = LibraryAudioCommand.commands(for: [book], isTranscribed: { _ in isTranscribed })
-                .filter { $0 != .cleanUpTranscript(book) }
             let phone = rowCommands(for: book, isTranscribed: isTranscribed)
                 .filter { PhoneLibraryOffer.audioCommand(for: $0.action, book: book) != nil }
             XCTAssertEqual(phone.map(\.title), mac.map(\.title))
@@ -84,7 +84,7 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         let loose = Book(title: "Loose Track", format: .audio, filePath: "/nonexistent/loose.mp3", md5Hash: "loose")
         var episode = audiobook("Ridges and Valleys")
         episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode-1")
-        let audioActions: Set<PhoneLibraryOffer.Action> = [.editAudio, .transcribe, .retranscribe, .deleteTranscript]
+        let audioActions: Set<PhoneLibraryOffer.Action> = [.editAudio, .transcribe, .retranscribe, .cleanUpTranscript, .deleteTranscript]
 
         for book in [textBook, loose] {
             for isTranscribed in [false, true] {
@@ -104,32 +104,35 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         let book = audiobook()
         XCTAssertEqual(PhoneLibraryOffer.audioCommand(for: .transcribe, book: book), .transcribe([book]))
         XCTAssertEqual(PhoneLibraryOffer.audioCommand(for: .retranscribe, book: book), .retranscribe(book))
+        XCTAssertEqual(PhoneLibraryOffer.audioCommand(for: .cleanUpTranscript, book: book), .cleanUpTranscript(book))
         XCTAssertEqual(PhoneLibraryOffer.audioCommand(for: .deleteTranscript, book: book), .deleteTranscript(book))
         XCTAssertEqual(PhoneLibraryOffer.audioCommand(for: .editAudio, book: book), .editAudio(book))
         XCTAssertNil(PhoneLibraryOffer.audioCommand(for: .export, book: book))
         XCTAssertNil(PhoneLibraryOffer.audioCommand(for: .remove, book: book))
-        XCTAssertNil(PhoneLibraryOffer.action(for: .cleanUpTranscript(book)), "Clean Up is not offered on the iPhone")
+        XCTAssertEqual(PhoneLibraryOffer.action(for: .cleanUpTranscript(book)), .cleanUpTranscript)
     }
 
     // MARK: - The Reader's Book Actions
 
     /// The reader's Book Actions offer the transcript commands in the Mac's Book menu's order, after Edit Audio…:
     /// Transcribe Audio… and Attach Transcript… for an audiobook with no transcript; Retranscribe Audio…, Attach
-    /// Transcript…, and Delete Transcript… for one with a transcript; none for a text book.
+    /// Transcript…, Clean Up Transcript (Experimental)…, and Delete Transcript… for one with a transcript; none for a
+    /// text book.
     func testTheReadersBookActionsOfferTheTranscriptCommands() {
         let book = audiobook()
         XCTAssertEqual(PhoneBookActionCommand.commands(for: book), [.editAudio, .transcribe, .attachTranscript])
         XCTAssertEqual(
             PhoneBookActionCommand.commands(for: book, isTranscribed: true),
-            [.editAudio, .retranscribe, .attachTranscript, .deleteTranscript]
+            [.editAudio, .retranscribe, .attachTranscript, .cleanUpTranscript, .deleteTranscript]
         )
         XCTAssertEqual(PhoneBookActionCommand.transcribe.title, "Transcribe Audio…")
         XCTAssertEqual(PhoneBookActionCommand.retranscribe.title, "Retranscribe Audio…")
         XCTAssertEqual(PhoneBookActionCommand.attachTranscript.title, "Attach Transcript…")
+        XCTAssertEqual(PhoneBookActionCommand.cleanUpTranscript.title, "Clean Up Transcript (Experimental)…")
         XCTAssertEqual(PhoneBookActionCommand.deleteTranscript.title, "Delete Transcript…")
 
         let textBook = Book(title: "Lock Keeper", format: .markdown, filePath: "/nonexistent/lock.md", md5Hash: "lock", tmbDirectoryName: "lock.tmb")
-        let transcriptCommands: Set<PhoneBookActionCommand> = [.transcribe, .retranscribe, .attachTranscript, .deleteTranscript]
+        let transcriptCommands: Set<PhoneBookActionCommand> = [.transcribe, .retranscribe, .attachTranscript, .cleanUpTranscript, .deleteTranscript]
         for isTranscribed in [false, true] {
             XCTAssertTrue(transcriptCommands.isDisjoint(with: PhoneBookActionCommand.commands(for: textBook, isTranscribed: isTranscribed)))
         }
@@ -140,30 +143,33 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
             let menu = PhoneBookActionCommand.commands(for: book, isTranscribed: isTranscribed)
             XCTAssertEqual(menu.contains(.transcribe), row.contains(.transcribe))
             XCTAssertEqual(menu.contains(.retranscribe), row.contains(.retranscribe))
+            XCTAssertEqual(menu.contains(.cleanUpTranscript), row.contains(.cleanUpTranscript))
             XCTAssertEqual(menu.contains(.deleteTranscript), row.contains(.deleteTranscript))
         }
         XCTAssertEqual(PhoneBookActionCommand.transcribe.audioCommand(for: book), .transcribe([book]))
         XCTAssertEqual(PhoneBookActionCommand.retranscribe.audioCommand(for: book), .retranscribe(book))
+        XCTAssertEqual(PhoneBookActionCommand.cleanUpTranscript.audioCommand(for: book), .cleanUpTranscript(book))
         XCTAssertEqual(PhoneBookActionCommand.deleteTranscript.audioCommand(for: book), .deleteTranscript(book))
         XCTAssertNil(PhoneBookActionCommand.attachTranscript.audioCommand(for: book), "Attach opens the file picker instead")
     }
 
-    /// Attach Transcript…'s picker asks for each kind of transcript the attach reads, WebVTT and SubRip, by the type the
-    /// system gives its extension, so a file of either kind can be chosen. On the iPhone both types are declared ones,
-    /// never one made up from the extension alone (a `dyn.` type), which the Files app's picker, in another process,
-    /// is not to be trusted with: the app declares SubRip's, which no system does
-    /// (`IOSInfoPlistTests.testTheTranscriptTypesAreDeclaredForIOSAlone`). On the Mac nothing changed.
-    func testAttachTranscriptsPickerOffersBothKindsOfTranscript() throws {
+    /// Attach Transcript…'s picker asks for each kind of transcript the attach reads, by the type the system gives each
+    /// of its extensions, so a file of any kind can be chosen. On the iPhone every type is a declared one, never one
+    /// made up from the extension alone (a `dyn.` type), which the Files app's picker, in another process, is not to be
+    /// trusted with: the app declares those no system does (`IOSInfoPlistTests.testBothAppsOfferCaptionDocuments`).
+    func testAttachTranscriptsPickerOffersEveryKindOfTranscript() throws {
         let offered = TranscriptAttachments.fileTypes
-        for format in TimedTextFormat.cueFileFormats {
-            let type = try XCTUnwrap(UTType(filenameExtension: format.fileExtension), format.fileExtension)
-            XCTAssertTrue(offered.contains { type.conforms(to: $0) }, "a .\(format.fileExtension) file can't be chosen")
+        for fileExtension in TimedTextFormat.cueFileFormats.flatMap(\.fileExtensions) {
+            let type = try XCTUnwrap(UTType(filenameExtension: fileExtension), fileExtension)
+            XCTAssertTrue(offered.contains { type.conforms(to: $0) }, "a .\(fileExtension) file can't be chosen")
             #if os(iOS)
-            XCTAssertFalse(type.isDynamic, "the iPhone makes up .\(format.fileExtension)'s type: \(type.identifier)")
+            XCTAssertFalse(type.isDynamic, "the iPhone makes up .\(fileExtension)'s type: \(type.identifier)")
             #endif
         }
         #if os(iOS)
-        XCTAssertEqual(UTType(filenameExtension: "srt")?.identifier, "com.textmouth.subrip", "the app's SubRip type is not the one in use")
+        for (fileExtension, identifier) in ["srt": "com.textmouth.subrip", "dfxp": "org.w3.ttml", "lrc": "com.textmouth.lrc"] {
+            XCTAssertEqual(UTType(filenameExtension: fileExtension)?.identifier, identifier, "the app's own type is not the one in use")
+        }
         #endif
     }
 

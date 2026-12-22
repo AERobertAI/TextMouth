@@ -570,6 +570,33 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertEqual(fixture.fake.downloadsStarted, [book.id])
     }
 
+    /// Deleting a book's files outside TextMouth does what Remove Download does (B149): under "All books" it stays in the
+    /// cloud until it is opened. Each sync finds the files gone until a download begins, and that never undoes the
+    /// opening. Files that came back as the book was opened, and were deleted again, free it again. A book kept on all
+    /// devices, which Remove Download refuses, comes back at once.
+    func testAllBooksLeavesABookDeletedOutsideUntilItIsOpened() async {
+        var deleted = cloudTestBook("Deleted"), deletedAgain = cloudTestBook("Deleted Again")
+        deleted.lastOpened = nil
+        deletedAgain.lastOpened = nil
+        let kept = cloudTestBook("Kept")
+        let fixture = SpaceFixture(books: [deleted, deletedAgain, kept], recorded: .inCloud)
+        fixture.kept.setSyncedBooks([kept.id])
+        fixture.commands.leaveInCloud([deleted, deletedAgain, kept].map { (id: $0.id, arrived: .distantPast) })
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id])
+
+        let opened = fixture.clock.now.addingTimeInterval(1)
+        deleted.lastOpened = opened
+        deletedAgain.lastOpened = opened
+        fixture.model.library = Library(books: [deleted, deletedAgain, kept])
+        // Asked in a sync that then has no room for it, say, so that its files are still gone at the next.
+        XCTAssertFalse(fixture.freed.isHeld(deleted))
+        fixture.clock.advance(by: 60)
+        fixture.commands.leaveInCloud([(id: deleted.id, arrived: .distantPast), (id: deletedAgain.id, arrived: opened.addingTimeInterval(1))])
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id, deleted.id])
+    }
+
     /// "All books" goes on only while the path does not cost and it is still the choice: a path that began to cost, or a
     /// choice changed, after the queue started stops the books still queued, and their rows say In Cloud.
     func testAllBooksChecksThePathAndTheChoiceBeforeEachBook() async {
@@ -610,17 +637,19 @@ final class SyncSpaceCommandsTests: XCTestCase {
 
     /// Stop Syncing's question counts the books only in iCloud Drive, from their packages, not from the rows' recorded
     /// states (which a launch has not filled yet, and which keep books removed since): a placeholder, a book freed or
-    /// fetched only in part, and a placeholder whose pointer lists no files yet count; a whole book and one never
-    /// backed up (no pointer) do not. It says they need the sync folder.
+    /// fetched only in part, one whose files were deleted in Finder (B149), and a placeholder whose pointer lists no
+    /// files yet count; a whole book and one never backed up (no pointer) do not. It says they need the sync folder.
     func testStopSyncingCountsTheBooksOnlyInTheSyncFolder() throws {
         let sandbox = try makeSandboxDirectory("space-stop-count")
         let storeID = UUID()
-        func package(_ name: String, here: [Bool]?) throws -> URL {
+        /// A package whose pointer says which files are `here`, and which holds those unless they were `deleted`.
+        func package(_ name: String, here: [Bool]?, deleted: Bool = false) throws -> URL {
             let url = sandbox.appendingPathComponent("\(name).tmb", isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             guard let here else { return url }
-            let files = here.enumerated().map { index, isHere in
-                StorePointer.File(path: "file\(index)", sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: isHere)
+            let files = try here.enumerated().map { index, isHere -> StorePointer.File in
+                if isHere, !deleted { try Data("1".utf8).write(to: url.appendingPathComponent("file\(index)")) }
+                return StorePointer.File(path: "file\(index)", sha256: String(repeating: "a", count: 64), size: 1, modified: 0, onThisDevice: isHere)
             }
             let pointer = StorePointer(
                 formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: UUID(),
@@ -637,6 +666,8 @@ final class SyncSpaceCommandsTests: XCTestCase {
             try package("Never backed up", here: nil),
         ]
         XCTAssertEqual(StoreFetch.countMissingFiles(in: packages), 3)
+        let deleted = try package("Deleted in Finder", here: [true, true], deleted: true)
+        XCTAssertEqual(StoreFetch.countMissingFiles(in: packages + [deleted]), 4, "its files are only in iCloud Drive now")
         XCTAssertEqual(StoreFetch.countMissingFiles(in: []), 0)
         let question = SyncWording.stopQuestion(isPhone: false, onlyInCloud: 3)
         XCTAssertEqual(

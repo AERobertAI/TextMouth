@@ -582,6 +582,14 @@ final class MenuKeyShortcutTests: XCTestCase {
         // Each item acts, with its key, only where its action works, as the
         // window in front of this run tells (FR12's branch E).
         let front = FrontWindowKind.shared.kind
+        // A test before this one may have put another window in front, which
+        // the menus take a moment to follow back.
+        _ = waitUntil(timeout: 5) {
+            shown.allSatisfy { menuTitle, action, _, _ in
+                Self.menu(titled: menuTitle).flatMap { Self.item(action.title, in: $0) }?.isEnabled
+                    == action.defaultScope.admitsMenuCommand(in: front)
+            }
+        }
         for (menuTitle, action, key, modifiers) in shown {
             let item = try XCTUnwrap(Self.menu(titled: menuTitle).flatMap { Self.item(action.title, in: $0) }, action.rawValue)
             let acts = action.defaultScope.admitsMenuCommand(in: front)
@@ -623,6 +631,231 @@ final class MenuKeyShortcutTests: XCTestCase {
             waitUntil(timeout: 5) { openBookKey()?.key == "o" && openBookKey()?.modifiers == .command },
             "Open Book… shows \(String(describing: openBookKey()))"
         )
+    }
+
+    // MARK: - The Window Menus Name the Shortcuts' Keys (FR22)
+
+    /// The Playback, Navigate, Bookmarks, and Book menus name their commands'
+    /// keys while a reader is in front, and the Library menu its own while a
+    /// Library window is: each key the shortcut manager takes, once, the way
+    /// `ShortcutKeys` says, which `ShortcutKeysTests` checks. A dimmed item
+    /// names none, as Go to Page… is with no reader's pages to go to. With any
+    /// other window in front, or none, they name none, since the items of a
+    /// hidden menu still answer their key equivalents. The running app's menu
+    /// bar is only read. Skipped when this run's has no Library menu.
+    func testTheWindowMenusNameTheirKeysWhileTheirWindowIsInFront() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        let manager = KeyboardShortcutManager(installsEventMonitor: false, notificationCenter: NotificationCenter())
+        let remove = LibraryRemoveCommandWording.menuBarTitle(preferences: RemovalPreferencesModel.shared.preferences)
+        let examples: [(front: ShortcutWindowKind, menu: String, title: String, keys: String)] = [
+            (.reader, "Playback", ShortcutAction.togglePlayback.title, "(Space or K)"),
+            (.reader, "Playback", ShortcutAction.skipForward.title, "(Command + Right Arrow or L)"),
+            (.reader, "Playback", ShortcutAction.increaseSpeed.title, "(Command + Plus)"),
+            (.reader, "Playback", ShortcutAction.decreaseSpeed.title, "[⌘-]"),
+            (.reader, "Playback", ShortcutAction.whereAmIFull.title, "(W twice)"),
+            (.reader, "Navigate", ShortcutAction.goBack.title, "[⌘[]"),
+            (.reader, "Navigate", ShortcutAction.nextHeading.title, "(Option + Command + Down Arrow)"),
+            (.reader, "Navigate", ShortcutAction.nextInFolder.title, ""),
+            (.reader, "Navigate", ShortcutAction.goToPage.title, ""),
+            (.reader, "Bookmarks", ShortcutAction.previousBookmark.title, "[⌥⌘B]"),
+            (.reader, "Book", ShortcutAction.reloadFromWeb.title, ""),
+            (.library, "Library", ShortcutAction.speakInfo.title, "[⇧⌘I]"),
+            (.library, "Library", ShortcutAction.moveBookUp.title, "(Shift + Command + Up Arrow)"),
+            (.library, "Library", MenuWording.moveToFolder, "[⇧⌘M]"),
+            (.library, "Library", remove, "(Command + Delete)"),
+            // File > New Recording… answers the key itself.
+            (.library, "Library", ShortcutAction.newRecording.title, "(Option + Command + N)"),
+        ]
+        for front in [.reader, .library, .audioEditor, .other, nil] as [ShortcutWindowKind?] {
+            putInFront(front)
+            let name = String(describing: front)
+            XCTAssertTrue(
+                waitUntil(timeout: 5) { Self.wronglyKeyedItems(under: manager, front: front).isEmpty },
+                "with \(name) in front: \(Self.wronglyKeyedItems(under: manager, front: front))"
+            )
+            for example in examples {
+                XCTAssertEqual(
+                    Self.shownKeys(of: example.title, in: example.menu),
+                    example.front == front ? example.keys : "",
+                    "\(example.menu) > \(example.title) with \(name) in front"
+                )
+            }
+        }
+        let goToPage = try XCTUnwrap(Self.menu(titled: "Navigate").flatMap { Self.item(ShortcutAction.goToPage.title, in: $0) })
+        XCTAssertFalse(goToPage.isEnabled, "Go to Page… is not dimmed, so it showed nothing about a dimmed item")
+        XCTAssertFalse(manager.bindingsFor(.goToPage).isEmpty, "Go to Page… has no key to leave out")
+    }
+
+    /// What VoiceOver is given for a window menu's item that says its keys in
+    /// words: its name, then the words, once. A key equivalent is no part of
+    /// it, since AppKit gives VoiceOver that apart. Skipped when this run's
+    /// menu bar has no Library menu.
+    func testAWindowMenusItemGivesVoiceOverItsNameThenItsKeys() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        putInFront(.library)
+        let expected: [(action: ShortcutAction, label: String)] = [
+            (.moveBookUp, "Move Book Up, Shift + Command + Up Arrow"),
+            (.speakFullInfo, "Speak Full Info, Shift + Command + I twice"),
+            (.speakInfo, "Speak Info"),
+        ]
+        for (action, label) in expected {
+            /// What the item gives VoiceOver now.
+            func given() -> String? {
+                Self.menu(titled: "Library").flatMap { Self.item(action.title, in: $0) }?.accessibilityLabel()
+            }
+            XCTAssertTrue(waitUntil(timeout: 5) { given() == label }, "\(String(describing: given())) in place of \(label)")
+        }
+    }
+
+    /// While a panel or an alert run on its own has the keyboard, the window
+    /// menus name no key, though the window under it is still the one in
+    /// front: the shortcut manager leaves that panel its keys, and a menu that
+    /// kept one would take it from there for a command no window takes then
+    /// (`WindowCommandRouting`). A sheet's keyboard is its window's, and so is
+    /// none, between one key window and the next.
+    func testNoWindowMenuHasKeysWhileAPanelHasTheKeyboard() {
+        let front = FrontWindowKind.shared
+        for kind in [ShortcutWindowKind.reader, .library] {
+            let window = makeShortcutWindow(kind)
+            let sheet = makeShortcutSheet(on: window)
+            let keyboards: [(name: String, window: NSWindow?, kind: ShortcutWindowKind?)] = [
+                ("it", window, kind),
+                ("a sheet over it", sheet, kind),
+                ("a sheet over that sheet", makeShortcutSheet(on: sheet), kind),
+                ("no window", nil, kind),
+                ("a panel", makeShortcutWindow(.other), nil),
+                ("another window", makeShortcutWindow(kind), nil),
+            ]
+            for keyboard in keyboards {
+                putInFront(window, keyboardIn: keyboard.window)
+                XCTAssertEqual(front.kind, kind, "\(kind) in front, the keyboard in \(keyboard.name)")
+                XCTAssertEqual(front.kindWithKeyboard, keyboard.kind, "\(kind) in front, the keyboard in \(keyboard.name)")
+            }
+        }
+    }
+
+    /// The running app's window menus lose their keys when a panel takes the
+    /// keyboard from the reader in front, and have them again once it gives
+    /// the keyboard back. Skipped when this run's menu bar has no Library
+    /// menu.
+    func testTheWindowMenusFollowTheKeyboard() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        let manager = KeyboardShortcutManager(installsEventMonitor: false, notificationCenter: NotificationCenter())
+        let reader = makeShortcutWindow(.reader)
+        let states: [(keyboard: NSWindow, keysOf: ShortcutWindowKind?)] = [
+            (reader, .reader), (makeShortcutWindow(.other), nil), (reader, .reader),
+        ]
+        for (keyboard, kind) in states {
+            putInFront(reader, keyboardIn: keyboard)
+            XCTAssertTrue(
+                waitUntil(timeout: 5) { Self.wronglyKeyedItems(under: manager, front: kind).isEmpty },
+                "the keyboard in \(keyboard === reader ? "the reader" : "a panel"): "
+                    + "\(Self.wronglyKeyedItems(under: manager, front: kind))"
+            )
+        }
+    }
+
+    /// A window menu's item follows a shortcut changed in the app's own store,
+    /// a test sandbox's, as the Shortcuts tab changes it: another key, a key
+    /// pressed twice, a second key, and none. Skipped when this run's menu bar
+    /// has no Library menu.
+    func testAWindowMenusItemFollowsAChange() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        preservePreferences([KeyboardShortcutManager.editsPreference.key], in: TextMouthRuntime.current.preferences)
+        putInFront(.library)
+        /// What Library > Edit Mode shows after its name now.
+        func shownKeys() -> String? {
+            Self.shownKeys(of: ShortcutAction.toggleEditMode.title, in: "Library")
+        }
+        let commandE = KeyBinding(key: "e", command: true)
+        let controlCommandR = KeyBinding(key: "r", command: true, control: true)
+        let changes: [(keys: [KeyBinding], shown: String)] = [
+            ([controlCommandR], "[⌃⌘R]"),
+            ([commandE.asDoublePress(true)], "(Command + E twice)"),
+            ([commandE, controlCommandR], "(Command + E or Control + Command + R)"),
+            ([], ""),
+            ([commandE], "[⌘E]"),
+        ]
+        for (keys, shown) in changes {
+            giveInTheAppsStore(keys, to: .toggleEditMode)
+            XCTAssertTrue(
+                waitUntil(timeout: 5) { shownKeys() == shown },
+                "Library > Edit Mode shows \(String(describing: shownKeys())) in place of \(shown)"
+            )
+        }
+    }
+
+    /// A key press no shortcut takes goes on to the menus, so every menu of
+    /// the bar is brought up to date first, once: it keeps its items as they
+    /// were when it last opened, and a key taken from a command since would
+    /// still run it. A press a shortcut takes goes no further, and typing is
+    /// no menu's, so neither asks the menus anything.
+    func testAPressLeftToTheMenusBringsThemUpToDate() throws {
+        let manager = makeManager("press-left-to-the-menus")
+        let counters = [MenuUpdateCounter(), MenuUpdateCounter()]
+        let menuBar = NSMenu(title: "Menu bar")
+        for counter in counters {
+            let menu = NSMenu(title: "Menu")
+            menu.delegate = counter
+            menuBar.addItem(withTitle: "Menu", action: nil, keyEquivalent: "").submenu = menu
+        }
+        let newFolder = try XCTUnwrap(manager.bindingsFor(.newFolder).first, "New Folder works in every window")
+        let presses: [(name: String, key: KeyBinding, isTaken: Bool, asks: Int)] = [
+            ("Open Book…'s, a menu command's", commandO, false, 1),
+            ("no command's", KeyBinding(key: "r", command: true, control: true), false, 1),
+            ("New Folder's, a shortcut's", newFolder, true, 0),
+            ("typing", KeyBinding(key: "z", shift: true), false, 0),
+        ]
+        for press in presses {
+            let before = counters.map(\.asked)
+            let isTaken = manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: press.key), before: menuBar)
+            XCTAssertEqual(isTaken, press.isTaken, press.name)
+            XCTAssertEqual(counters.map(\.asked), before.map { $0 + press.asks }, press.name)
+        }
+    }
+
+    /// The running app's Library menu gives up an item's key by the next key
+    /// press, though it has not opened since the item lost it: to a panel
+    /// that took the keyboard, or because the user removed the key. Read as
+    /// AppKit reads it for a press, with nothing asked of the menu. Skipped
+    /// when this run's menu bar has no Library menu.
+    func testTheNextPressFindsAnItemWithoutTheKeyItLost() throws {
+        guard Self.menu(titled: "Library") != nil else {
+            throw XCTSkip("This run's menu bar has no Library menu")
+        }
+        preservePreferences([KeyboardShortcutManager.editsPreference.key], in: TextMouthRuntime.current.preferences)
+        let manager = KeyboardShortcutManager(installsEventMonitor: false, notificationCenter: NotificationCenter())
+        // No command's key, so the press goes on to the menus whichever window
+        // of this run has the keyboard.
+        let press = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "r", command: true, control: true))
+        /// The key Library > Edit Mode would answer now.
+        func keyHeld() -> String? {
+            NSApp.mainMenu?.items.first { $0.title == "Library" }?.submenu?.items
+                .first { $0.title == ShortcutAction.toggleEditMode.title }?.keyEquivalent
+        }
+        let library = makeShortcutWindow(.library)
+        let losses: [(name: String, lose: () -> Void)] = [
+            ("a panel took the keyboard", { self.putInFront(library, keyboardIn: self.makeShortcutWindow(.other)) }),
+            ("the user removed it", { self.giveInTheAppsStore([], to: .toggleEditMode) }),
+        ]
+        for loss in losses {
+            putInFront(library, keyboardIn: library)
+            for (keyWanted, change) in [("e", {}), ("", loss.lose)] {
+                change()
+                XCTAssertTrue(
+                    waitUntil(timeout: 5) { !manager.handleKeyEvent(press, before: NSApp.mainMenu) && keyHeld() == keyWanted },
+                    "\(loss.name): Edit Mode holds \(String(describing: keyHeld())) in place of \"\(keyWanted)\""
+                )
+            }
+        }
     }
 
     // MARK: - A Menu Command Acts Where Its Action Works (FR12's Branch E)
@@ -891,6 +1124,80 @@ final class MenuKeyShortcutTests: XCTestCase {
         return (item.keyEquivalent.lowercased(), item.keyEquivalent.isEmpty ? [] : modifiers)
     }
 
+    /// The menus the menu bar has only with one kind of window in front
+    /// (`MenuVisibilityManager`), each with that kind.
+    private static var windowMenus: [(title: String, kind: ShortcutWindowKind)] {
+        [
+            (MenuWording.playback, .reader), (MenuWording.navigate, .reader),
+            (MenuWording.bookmarks, .reader), (MenuWording.book, .reader),
+            (MenuWording.library, .library),
+        ]
+    }
+
+    /// Makes the menus take a window of `kind`, never shown, for the one in
+    /// front, with the keyboard in it, or none for nil, until the test ends.
+    private func putInFront(_ kind: ShortcutWindowKind?) {
+        let window = kind.map { makeShortcutWindow($0) }
+        putInFront(window, keyboardIn: window)
+    }
+
+    /// Makes the menus take `window` for the one in front and `keyWindow` for
+    /// the one the keys pressed go to, nil for none, until the test ends.
+    private func putInFront(_ window: NSWindow?, keyboardIn keyWindow: NSWindow?) {
+        let front = FrontWindowKind.shared
+        let frontBefore = front.frontWindow
+        let keyBefore = front.keyWindow
+        addTeardownBlock { @MainActor in
+            front.frontWindow = frontBefore
+            front.keyWindow = keyBefore
+            front.refresh()
+        }
+        front.frontWindow = { window }
+        front.keyWindow = { keyWindow }
+        front.refresh()
+    }
+
+    /// Gives `action` the keys `keys`, none for an empty list, in the app's
+    /// own store, a test sandbox's, as the Shortcuts tab does.
+    private func giveInTheAppsStore(_ keys: [KeyBinding], to action: ShortcutAction) {
+        let store = TextMouthRuntime.current.preferences
+        var edits = KeyboardShortcutManager.editsPreference.read(from: store)
+        edits.setKeys(keys, for: action)
+        KeyboardShortcutManager.editsPreference.write(edits, to: store)
+    }
+
+    /// The keys the item titled `title` of the running app's menu titled
+    /// `menuTitle` shows after its name (`ShownMenuKeys`), or nil when the
+    /// menu has no such item.
+    private static func shownKeys(of title: String, in menuTitle: String) -> String? {
+        menu(titled: menuTitle).flatMap { item(title, in: $0) }.map(ShownMenuKeys.text(of:))
+    }
+
+    /// Every item of the window menus that shows other keys than `manager`
+    /// has in force for its command, with a window of kind `front` in front
+    /// that has the keyboard, or that shows any while it is dimmed: what it
+    /// shows, and what it should. A menu command's item is left out, since it
+    /// shows its own key (`View.menuCommandKey`), and so are the audio
+    /// editor's actions, which have no menu: its Play / Pause and Where Am I?
+    /// are named as the Playback menu's items are.
+    private static func wronglyKeyedItems(under manager: KeyboardShortcutManager, front: ShortcutWindowKind?) -> [String] {
+        var wrong: [String] = []
+        for (title, kind) in windowMenus {
+            for action in ShortcutAction.allCases where !action.isKeyEquivalent && action.category != ShortcutAction.audioEditorCategory {
+                guard let item = Self.menu(titled: title).flatMap({ Self.item(action.title, in: $0) }) else { continue }
+                let shown = ShownMenuKeys.text(of: item)
+                let keys = item.isEnabled ? manager.menuKeys(in: kind, front: front) : ShortcutKeys()
+                let words = keys.words(for: action).map { "(\($0))" } ?? ""
+                let isKeyEquivalent = keys.keyEquivalent(for: action) != nil
+                let expected = isKeyEquivalent ? "[\(manager.bindingsFor(action)[0].displayString)]" : words
+                if shown != expected {
+                    wrong.append("\(title) > \(action.title) shows \"\(shown)\", not \"\(expected)\"")
+                }
+            }
+        }
+        return wrong
+    }
+
     /// A shortcut manager with the default keys, from a preferences store
     /// of the test's own, watching no key presses and posting on `center`.
     private func makeManager(_ label: String, center: NotificationCenter = NotificationCenter()) -> KeyboardShortcutManager {
@@ -899,5 +1206,17 @@ final class MenuKeyShortcutTests: XCTestCase {
             installsEventMonitor: false,
             notificationCenter: center
         )
+    }
+}
+
+/// A menu's delegate that counts how often it is asked to bring its menu up to
+/// date.
+@MainActor
+private final class MenuUpdateCounter: NSObject, NSMenuDelegate {
+    /// How often it was asked.
+    private(set) var asked = 0
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        asked += 1
     }
 }

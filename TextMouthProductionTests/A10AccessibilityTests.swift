@@ -258,17 +258,15 @@ final class ResultHintTests: XCTestCase {
 /// one second, and the screen and VoiceOver say the same words.
 @MainActor
 final class CountedWordTests: XCTestCase {
-    /// The counts the fixes use: minutes, seconds, and a part of a whole
-    /// whose noun agrees with the whole.
-    func testCountWordingCountsMinutesSecondsAndParts() {
+    /// The counts the fixes use: minutes and seconds. A part of a whole,
+    /// whose noun agrees with the whole, is each display's own line, as the
+    /// edit bar's below.
+    func testCountWordingCountsMinutesAndSeconds() {
         XCTAssertEqual(CountWording.minutes(1), "1 minute")
         XCTAssertEqual(CountWording.minutes(0), "0 minutes")
         XCTAssertEqual(CountWording.minutes(30), "30 minutes")
         XCTAssertEqual(CountWording.seconds(1), "1 second")
         XCTAssertEqual(CountWording.seconds(5), "5 seconds")
-        XCTAssertEqual(CountWording.part(0, of: 1, singular: "book", plural: "books"), "0 of 1 book")
-        XCTAssertEqual(CountWording.part(1, of: 1, singular: "book", plural: "books"), "1 of 1 book")
-        XCTAssertEqual(CountWording.part(2, of: 5, singular: "book", plural: "books"), "2 of 5 books")
     }
 
     /// The Library's edit mode counts one book as one: the toolbar's Edit

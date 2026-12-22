@@ -36,7 +36,9 @@ enum SyncFeedValues {
     /// The fields read from the feed alone and written back to it: every field but
     /// `presence` and `folder`, which need the library's folders, and `subscribed`,
     /// which never changes once the record is made.
-    static let feedFields: [SyncFeedField] = [.address, .unsubscribed, .itemPolicy, .deleteAfterPlayed, .listening]
+    static let feedFields: [SyncFeedField] = [
+        .address, .unsubscribed, .itemPolicy, .deleteAfterPlayed, .listening, .speechPlayback, .audioPlayback,
+    ]
 
     /// The value of `field` in `feed`. `presence` is `true`, as every feed held is.
     static func value(of field: SyncFeedField, in feed: Feed, using encoder: JSONEncoder? = nil) -> JSONValue {
@@ -54,6 +56,8 @@ enum SyncFeedValues {
             // Standard options are never stored (`FeedCenter.setListeningOptions`), and read as none here too.
             guard let options = feed.listeningOptions, !options.isStandard else { return .null }
             return SyncValueCoding.json(options, using: encoder)
+        case .speechPlayback: return SyncPlaybackValues.value(of: .speech, in: feed.playbackScope, using: encoder)
+        case .audioPlayback: return SyncPlaybackValues.value(of: .audio, in: feed.playbackScope, using: encoder)
         }
     }
 
@@ -62,6 +66,7 @@ enum SyncFeedValues {
         switch field {
         case .itemPolicy: return feed.itemPolicyOverride?.unreadable.isEmpty != false
         case .listening: return feed.listeningOptions?.unreadable.isEmpty != false
+        case .speechPlayback, .audioPlayback: return SyncPlaybackValues.canSync(feed.playbackScope)
         default: return true
         }
     }
@@ -73,7 +78,9 @@ enum SyncFeedValues {
         var values: [SyncKey: JSONValue] = [:]
         for feed in feeds {
             for field in SyncFeedField.allCases where canSync(field, in: feed) {
-                values[.feed(feed.id, field)] = value(of: field, in: feed, using: encoder)
+                let key = SyncKey.feed(feed.id, field), value = Self.value(of: field, in: feed, using: encoder)
+                // The feed's own voice, speed, and pitch have a key only while they are on.
+                if value != .null || SyncPlaybackValues.kind(of: key) == nil { values[key] = value }
             }
         }
         return values
@@ -113,6 +120,8 @@ enum SyncFeedValues {
                 guard let options = listeningOptions(from: value) else { return false }
                 feed.listeningOptions = options.isStandard ? nil : options
             }
+        case .speechPlayback: return SyncPlaybackValues.set(.speech, to: value, in: &feed.playbackScope)
+        case .audioPlayback: return SyncPlaybackValues.set(.audio, to: value, in: &feed.playbackScope)
         case .presence, .subscribed, .folder:
             return false
         }
@@ -149,6 +158,8 @@ enum SyncFeedValues {
         case .listening:
             guard let options = listeningOptions(from: value) else { return value }
             return options.isStandard ? .null : SyncValueCoding.json(options)
+        case .speechPlayback: return SyncPlaybackValues.comparable(value, for: .speech)
+        case .audioPlayback: return SyncPlaybackValues.comparable(value, for: .audio)
         default:
             return value
         }

@@ -205,8 +205,14 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         )
         try withHostedView(sheet, size: hostSize, until: {
             self.clientPopUps(in: $0).count == 4
-                && feedCheckboxes(in: $0).count == 5
+                && feedCheckboxes(in: $0).count == 6
         }, body)
+    }
+
+    /// The checkbox of Feed Info that is Download the next episode before this
+    /// one ends, found by the name VoiceOver speaks for it.
+    private func downloadCheckbox(in hosting: NSView) -> ClientButton? {
+        feedCheckboxes(in: hosting).first { $0.label == ListeningOptionsWording.predownloadLabel(.episode) }
     }
 
     /// The pop-up button of Feed Info that is When an episode ends (or an
@@ -226,6 +232,8 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
     /// Feed Info draws the new pop-up with its four choices in order, the
     /// first naming the global setting, and two more checkboxes, both on
     /// and available while the global setting continues to the next episode.
+    /// After them stands the switch for the feed's own speed and pitch, off:
+    /// one, since a feed of episodes has nothing to read aloud (FR23).
     func testTheSheetDrawsTheThreeListeningControls() async throws {
         try skipUnlessMenusMayOpen()
         let subscribed = try await subscribe(label: "FeedListeningDrawn")
@@ -243,11 +251,12 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
             XCTAssertEqual(popUp?.isEnabled, true)
 
             // Two Use the global setting checkboxes and an off checkbox, then
-            // the two new ones, in reading order.
+            // the two new ones and the switch, in reading order.
             let checkboxes = feedCheckboxes(in: hosting)
-            XCTAssertEqual(checkboxes.count, 5)
-            XCTAssertEqual(checkboxes.dropFirst(3).map(\.state), [.on, .on], "Skip finished and Download the next are on by default")
-            XCTAssertEqual(checkboxes.dropFirst(3).map(\.isEnabled), [true, true])
+            XCTAssertEqual(checkboxes.count, 6)
+            XCTAssertEqual(checkboxes.dropFirst(3).map(\.state), [.on, .on, .off], "Skip finished and Download the next are on by default")
+            XCTAssertEqual(checkboxes.dropFirst(3).map(\.isEnabled), [true, true, true])
+            XCTAssertEqual(checkboxes.last?.label, "This feed has its own audio speed and pitch")
         }
     }
 
@@ -307,7 +316,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         model.predownloadsNextEpisode = false
 
         withFeedInfo(model, subscribed) { hosting in
-            @MainActor func downloadCheckbox() -> ClientButton? { feedCheckboxes(in: hosting).last }
+            @MainActor func downloadCheckbox() -> ClientButton? { self.downloadCheckbox(in: hosting) }
             @MainActor func isAvailable(_ expected: Bool) -> Bool {
                 waitUntil {
                     hosting.layoutSubtreeIfNeeded()
@@ -318,7 +327,8 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
             // Dimmed, it still draws the choice it keeps.
             XCTAssertEqual(downloadCheckbox()?.state, .off)
             // Skip finished is not tied to it.
-            XCTAssertEqual(feedCheckboxes(in: hosting).dropLast().last?.isEnabled, true)
+            let skip = ListeningOptionsWording.skipFinishedLabel(.episode)
+            XCTAssertEqual(feedCheckboxes(in: hosting).first { $0.label == skip }?.isEnabled, true)
 
             model.episodeEnd = .playBookBelow
             XCTAssertTrue(isAvailable(true), "dimmed while the feed plays the episode below")
@@ -336,7 +346,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         let subscribed = try await subscribe(label: "FeedListeningDimmedGlobal")
         let model = makeModel(subscribed, defaults: makeDefaults("DimmedGlobal", behavior: .continueNext))
         withFeedInfo(model, subscribed) { hosting in
-            XCTAssertEqual(feedCheckboxes(in: hosting).last?.isEnabled, true)
+            XCTAssertEqual(downloadCheckbox(in: hosting)?.isEnabled, true)
         }
     }
 
@@ -359,6 +369,8 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
             ])
             let labels = accessibleControls(in: hosting).map(\.label)
             XCTAssertTrue(labels.contains("When an article ends"), "\(labels)")
+            // Articles are read aloud, so theirs is the switch with a voice.
+            XCTAssertEqual(feedCheckboxes(in: hosting).last?.label, "This feed has its own voice, speed, and pitch")
         }
         // The words, pinned where the hosted window cannot show them.
         XCTAssertEqual(ListeningOptionsWording.continuationLabel(.article), "When an article ends")

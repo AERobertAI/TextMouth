@@ -163,6 +163,12 @@ struct StoreRemoval: Sendable {
         // The book's own files here. A package with none is already away.
         let ownFiles = try ownFilesHere(in: package)
         guard !ownFiles.isEmpty else { throw SyncRemovalRefusal.nothingToRemove }
+        // One deleted here goes up as a deletion with the book's next version (B38). With the rest away nothing would
+        // tell of it, so the download stays until then, as it does for any change the copy lacks. A book that isn't
+        // wholly here sends no version, so there the file comes back with the others.
+        if pointer.files.allSatisfy(\.onThisDevice), let deleted = pointer.files.first(where: { file in
+            file.role == "content" && MaintenanceFileAccess.live.isGone(package.appendingPathComponent(file.path))
+        }) { throw SyncRemovalRefusal.changedHere(deleted.path) }
 
         // Step 1: the manifest the pointer names, read and checked.
         let bookFolder = folder.bookFolder(bookID)
@@ -388,13 +394,20 @@ struct StoreRemoval: Sendable {
     // MARK: The pointer
 
     /// Writes the pointer so every file of the book's own is away and the rest are as they are here. Written
-    /// atomically, after the proof and before any file goes.
+    /// atomically, after the proof and before any file goes. Another file that travels, such as a transcript, may have
+    /// been deleted here and its deletion not sent yet. It stays listed as here (`StorePointer.File.onThisDevice`): the
+    /// next download leaves it deleted, and the backup after that uploads the deletion (B38).
     private func writePointer(for manifest: StoreManifest, manifestName: String, in package: URL, previous: StorePointer) throws {
         let files = manifest.files.map { file -> StorePointer.File in
-            let isOwn = file.isBookFile
-            let here = !isOwn && FileManager.default.fileExists(atPath: package.appendingPathComponent(file.path).path)
-            let modified = previous.files.first { $0.path == file.path }?.modified ?? 0
-            return file.pointerEntry(here: here, modified: modified)
+            let known = previous.files.first { $0.path == file.path }
+            // An older TextMouth lists a source without the mark. The proof
+            // found the same bytes here, so one checked here stays checked,
+            // or that version's next omission would drop its digest (B141).
+            var file = file
+            if known?.isCacheNamedSource == true { file.cacheNamedSource = true }
+            let exists = FileManager.default.fileExists(atPath: package.appendingPathComponent(file.path).path)
+            let deletedHere = !exists && file.travels && known?.onThisDevice == true
+            return file.pointerEntry(here: !file.isBookFile && (exists || deletedHere), modified: known?.modified ?? 0)
         }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,

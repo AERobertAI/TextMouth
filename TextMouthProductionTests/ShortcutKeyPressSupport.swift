@@ -107,6 +107,116 @@ extension XCTestCase {
         addTeardownBlock { @MainActor in sheet.close() }
         return sheet
     }
+
+    /// Checks that the window `hosting` is in, an ordinary one, keeps `keys`
+    /// and no other key from the shortcuts, for the buttons it shows (B143):
+    /// with each of them given to Go to Library, which works in every window
+    /// but an audio editor's, a press there posts nothing and is left to the
+    /// window, while a press in another window still posts it.
+    @MainActor
+    func assertWindow(
+        of hosting: NSView,
+        keeps keys: Set<KeyBinding>,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let center = NotificationCenter()
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("window-keys"),
+            installsEventMonitor: false,
+            notificationCenter: center
+        )
+        XCTAssertNil(manager.updateBindings(for: .goToLibrary, to: Array(keys)), file: file, line: line)
+        let posted = PostedShortcutActions(on: center)
+        let window = try XCTUnwrap(hosting.window, file: file, line: line)
+        let presses = try keys.map { try ShortcutKeyPresses.keyPress(of: $0) }
+
+        XCTAssertEqual(KeyboardShortcutManager.keysKept(by: window), keys, file: file, line: line)
+        for press in presses {
+            XCTAssertFalse(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil), file: file, line: line)
+        }
+        XCTAssertEqual(posted.names, [], "a shortcut took the window's own key", file: file, line: line)
+
+        let elsewhere = makeShortcutWindow(.library)
+        for press in presses {
+            XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: elsewhere, firstResponder: nil), file: file, line: line)
+        }
+        XCTAssertEqual(posted.names, presses.map { _ in ShortcutAction.goToLibrary.rawValue }, file: file, line: line)
+    }
+}
+
+/// The keys a menu's items show after their names, read from the menu AppKit
+/// has (FR22), in the menu bar and in a context menu alike.
+@MainActor
+enum ShownMenuKeys {
+    /// What `item` shows: "[⌘I]" for a key equivalent, in the signs the
+    /// Shortcuts tab shows a key in, "(W twice)" for words, both for an item
+    /// that would say its key twice, and "" for none.
+    static func text(of item: NSMenuItem) -> String {
+        let words = item.badge?.stringValue.map { "(\($0))" } ?? ""
+        guard !item.keyEquivalent.isEmpty else { return words }
+        let modifiers = item.keyEquivalentModifierMask
+        let key = KeyBinding(
+            key: item.keyEquivalent.lowercased(),
+            command: modifiers.contains(.command),
+            option: modifiers.contains(.option),
+            // AppKit reads a capital as its letter with Shift held.
+            shift: modifiers.contains(.shift) || item.keyEquivalent != item.keyEquivalent.lowercased(),
+            control: modifiers.contains(.control)
+        )
+        return "[\(key.displayString)]" + words
+    }
+
+    /// The context menu of the view `hosting` shows, brought up to date as it
+    /// is before it opens, or nil while there is none. Nothing opens, and no
+    /// event is sent: each view under a point is asked for its menu, as a
+    /// right-click there asks it. A row's menu belongs to what the row draws,
+    /// so the whole view is looked over, and not its middle alone, which may
+    /// be empty.
+    static func contextMenu(in hosting: NSView) -> NSMenu? {
+        let bounds = hosting.bounds
+        for y in stride(from: bounds.minY + 5, to: bounds.maxY, by: 10) {
+            for x in stride(from: bounds.minX + 5, to: bounds.maxX, by: 10) {
+                if let menu = contextMenu(at: NSPoint(x: x, y: y), in: hosting) {
+                    menu.delegate?.menuNeedsUpdate?(menu)
+                    return menu
+                }
+            }
+        }
+        return nil
+    }
+
+    /// The context menu a right-click at `point`, in `hosting`'s own
+    /// coordinates, asks for: the menu of the view there, or of the nearest
+    /// view around it that has one.
+    private static func contextMenu(at point: NSPoint, in hosting: NSView) -> NSMenu? {
+        guard let window = hosting.window, let click = NSEvent.mouseEvent(
+            with: .rightMouseDown,
+            location: hosting.convert(point, to: nil),
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ) else { return nil }
+        var view = hosting.hitTest(hosting.superview.map { hosting.convert(point, to: $0) } ?? point)
+        while let current = view {
+            if let menu = current.menu(for: click) { return menu }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// The items of the context menu `hosting` shows, without its dividers,
+    /// each as its name and the keys it shows: "Book Info [⌘I]", "Open
+    /// (Return)", or "Select"; none while there is no menu.
+    static func contextMenuItems(in hosting: NSView) -> [String] {
+        (contextMenu(in: hosting)?.items ?? []).filter { !$0.isSeparatorItem }.map { item in
+            [item.title, text(of: item)].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+    }
 }
 
 /// A window, never shown, that says it is a sheet presented on

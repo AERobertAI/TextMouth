@@ -1,0 +1,479 @@
+import XCTest
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// FictionBook (`.fb2`, FMT26) as TextMouth's own reader reads it: what the
+/// book says of itself, its chapters and headings, how each part of its text
+/// reads, the encodings, and what is refused. How one is imported is
+/// `FictionBookImportTests`'.
+final class FictionBookReaderTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    /// A FictionBook that holds `parts` after a description of `titleInfo`.
+    private func fictionBook(
+        titleInfo: String = "<book-title>Ropes</book-title>", _ parts: String...,
+        declaration: String = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+    ) -> String {
+        """
+        \(declaration)
+        <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+        <description><title-info>\(titleInfo)</title-info></description>
+        \(parts.joined(separator: "\n"))
+        </FictionBook>
+        """
+    }
+
+    /// A section titled `title`, when it has one, that holds `content`.
+    private func section(_ title: String? = nil, _ content: String) -> String {
+        "<section>\(title.map { "<title><p>\($0)</p></title>" } ?? "")\(content)</section>"
+    }
+
+    /// A file named `name` that holds `data`, in a folder of its own.
+    private func file(_ data: Data, named name: String = "Ropes.fb2") throws -> URL {
+        let url = try makeSandboxDirectory("FictionBook").appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+
+    /// The book the reader makes of `text`.
+    private func read(_ text: String) throws -> MOBIParser.PreparedBook {
+        try FictionBookParser.prepareBook(url: file(Data(text.utf8)))
+    }
+
+    /// The titles of the chapters of `book`.
+    private func titles(of book: MOBIParser.PreparedBook) -> [String] { book.chapters.map(\.chapter.title) }
+
+    /// The lines of each chapter of `book` that hold words, as they are read.
+    private func lines(of book: MOBIParser.PreparedBook) -> [[String]] {
+        book.chapters.map { prepared in
+            prepared.chapter.text.components(separatedBy: .newlines).filter { !$0.allSatisfy(\.isWhitespace) }
+        }
+    }
+
+    /// The headings of each chapter of `book`, each after its level: "2: Low Water".
+    private func headings(of book: MOBIParser.PreparedBook) -> [[String]] {
+        book.chapters.map { $0.chapter.headings.map { "\($0.level): \($0.text)" } }
+    }
+
+    /// The lines of the one chapter a section that holds `content` makes.
+    private func readingOf(_ content: String) throws -> [String] {
+        try XCTUnwrap(lines(of: read(fictionBook("<body>\(section(nil, content))</body>"))).first)
+    }
+
+    /// Asserts that the reader refuses `data` as damaged, naming the file and
+    /// a reason that holds `reason`, in seconds, whatever the data claims.
+    private func assertDamaged(
+        _ data: Data, _ label: String, reason: String = "", file path: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let url = try file(data)
+        // On another thread, so that a read that hangs fails the test.
+        let outcome = finishing(within: TestMachine.allowed(5), label, file: path, line: line) { try FictionBookParser.prepareBook(url: url) }
+        guard case .failure(EPUBParserError.damagedFile(let name, let given))? = outcome else {
+            return XCTFail("\(label) gave \(String(describing: outcome))", file: path, line: line)
+        }
+        XCTAssertEqual(name, "Ropes.fb2", label, file: path, line: line)
+        XCTAssertTrue(reason.isEmpty || given.contains(reason), "\(label): \(given)", file: path, line: line)
+    }
+
+    // MARK: - What the Book Says of Itself
+
+    /// The names are the book's own: not the original's of a translation,
+    /// nor those of whoever made the file or printed the edition.
+    func testTheDescriptionNamesTheBook() throws {
+        let url = try copyOfFormatSample("fb2/tariff-office.fb2")
+        let metadata = try FictionBookParser.readMetadata(url: url)
+        XCTAssertEqual(metadata.title, "The Tariff Office")
+        XCTAssertEqual(metadata.author, "Odile P. Banerjee, Quayside")
+        XCTAssertEqual(metadata.language, "en")
+        XCTAssertEqual(metadata.publisher, "Pierhead Press")
+        XCTAssertEqual(metadata.publicationDate, "2026")
+        XCTAssertEqual(metadata.isbn, "978-0-00-000000-2")
+        XCTAssertEqual(metadata.identifier, "textmouth-sample-tariff")
+
+        let book = try FictionBookParser.prepareBook(url: url)
+        XCTAssertEqual(book.title, metadata.title)
+        XCTAssertEqual(book.author, metadata.author)
+        XCTAssertEqual(book.language, "en")
+        let direct = try FictionBookParser.parse(url: url)
+        XCTAssertEqual(direct.title, metadata.title)
+        XCTAssertEqual(direct.author, metadata.author)
+        XCTAssertEqual(direct.chapters.map(\.text), book.chapters.map(\.chapter.text))
+    }
+
+    /// A book that names nothing is listed by its file's name, and one whose
+    /// author's names are blank by the nickname, or as unknown.
+    func testMissingNamesFallBack() throws {
+        let body = "<body>\(section(nil, "<p>Words</p>"))</body>"
+        let unnamed = try read(fictionBook(titleInfo: "<author><first-name> </first-name><last-name/></author><book-title/>", body))
+        XCTAssertEqual(unnamed.title, "Ropes")
+        XCTAssertEqual(unnamed.author, AuthorPlaceholder.unknownAuthor)
+        let nicknamed = try read(fictionBook(
+            titleInfo: "<author><first-name/><last-name/><nickname>Splice</nickname></author>", body))
+        XCTAssertEqual(nicknamed.author, "Splice")
+    }
+
+    /// The names are read without the text, so damage in the text does not
+    /// lose them; the text itself is then refused.
+    func testTheNamesAreReadWithoutTheText() throws {
+        let cut = try file(Data(fictionBook("<body>").replacingOccurrences(of: "</FictionBook>", with: "").utf8))
+        XCTAssertEqual(try FictionBookParser.readMetadata(url: cut).title, "Ropes")
+        XCTAssertThrowsError(try FictionBookParser.prepareBook(url: cut))
+    }
+
+    /// The opening chapter names the series below the book's title, with the
+    /// book's number in it, and a series inside another after it.
+    func testTheOpeningChapterNamesTheSeries() throws {
+        let series = "<sequence name=\"Deck\" number=\"3\"><sequence name=\"Night Watch\"/></sequence><sequence number=\"1\"/>"
+        let book = try read(fictionBook(
+            titleInfo: "<book-title>Ropes</book-title>\(series)",
+            "<body><title><p>Ropes</p></title><epigraph><p>Haul.</p></epigraph>\(section("Low Water", "<p>One</p>"))</body>"))
+        XCTAssertEqual(lines(of: book), [["Ropes", "Deck, 3", "Night Watch", "Haul."], ["Low Water", "One"]])
+    }
+
+    // MARK: - Chapters and Headings
+
+    /// The whole of the sample, as it is read: parts are chapters, the
+    /// chapters in them headings, and every kind of block has its words.
+    func testTheSampleReadsInItsChapters() throws {
+        let book = try FictionBookParser.prepareBook(url: copyOfFormatSample("fb2/tariff-office.fb2"))
+        XCTAssertEqual(headings(of: book), [
+            ["1: Odile P. Banerjee. The Tariff Office"],
+            ["1: Part One. Inward", "2: 1", "2: 2. Who Signs?", "3: The rates"],
+            ["1: Part Two. Outward", "2: 3", "3: The Clerk's Round"],
+            ["1: Notes", "2: The office staff"],
+        ])
+        XCTAssertEqual(lines(of: book), [
+            ["Odile P. Banerjee. The Tariff Office", "Harbour Tales, 2", "A crane over the quay",
+             "Weigh it twice, charge it once.", "Dockside saying"],
+            ["Part One. Inward", "1",
+             "The crate came in on the Marigold with no papers. Pilar read the stencil aloud: DO NOT WEIGH.",
+             "Goods without papers are weighed, whatever they say.", "Rule 9", "* * *",
+             "Rule 9 is on the office's page, and on the wall (see the rates).",
+             "2. Who Signs?", "Nobody signed, so Pilar drew up the table.", "The rates",
+             "Goods By weight By crate", "Rope 4 11", "Lamp oil, sealed 9", "The scales, empty", "The scales on Monday",
+             "Half of the lamp oil was H2O."],
+            ["Part Two. Outward", "3", "The Clerk's Round", "To be sung while stamping.",
+             "Stamp it once for the rope,", "stamp it twice for the oil,", "and once more for the crate", "that nobody will open.",
+             "Pilar, of the day shift", "1 March", "The crate went out on the evening boat, still unweighed."],
+            ["Notes", "The Marigold never had any.", "Signing was the night shift's work.", "The office staff", "Two clerks, one stamp."],
+        ])
+        XCTAssertEqual(titles(of: book), ["Odile P. Banerjee. The Tariff Office", "Part One. Inward", "Part Two. Outward", "Notes"])
+    }
+
+    /// A heading's level is how many titled sections it lies in: a section
+    /// without a title lowers nothing, and none is below the sixth level.
+    func testNestedSectionsGiveTheHeadingLevels() throws {
+        let deep = (1...8).reversed().reduce("<p>Deep</p>") { section("Level \($1)", $0) }
+        let book = try read(fictionBook(
+            "<body><title><p>Ropes</p></title>",
+            section(nil, section("Wrapped", section(nil, section("Below", "<p>Words</p>")))),
+            deep, "</body>"))
+        XCTAssertEqual(headings(of: book), [
+            ["1: Ropes"], ["1: Wrapped", "2: Below"],
+            ["1: Level 1", "2: Level 2", "3: Level 3", "4: Level 4", "5: Level 5", "6: Level 6", "6: Level 7", "6: Level 8"],
+        ])
+    }
+
+    /// A section without a title reads on in the chapter before it.
+    func testAnUntitledSectionContinuesTheChapter() throws {
+        let book = try read(fictionBook(
+            "<body>", section(nil, "<p>Before</p>"), section("Low Water", "<p>One</p>"), section(nil, "<p>Two</p>"),
+            section("High Water", "<title><p> </p></title><p>Three</p>"), section(nil, "<title><empty-line/></title><p>Four</p>"), "</body>"))
+        XCTAssertEqual(lines(of: book), [["Before"], ["Low Water", "One", "Two"], ["High Water", "Three", "Four"]])
+        XCTAssertEqual(titles(of: book), ["Ropes", "Low Water", "High Water"])
+    }
+
+    /// A book none of whose sections has a title has a chapter for each, so
+    /// it can still be moved through; a book of one section is one chapter.
+    func testABookWithoutTitlesHasAChapterForEachSection() throws {
+        let start = "<body><epigraph><p>Haul.</p></epigraph>"
+        let one = try read(fictionBook(start, section(nil, "<p>One</p>"), "</body>"))
+        XCTAssertEqual(lines(of: one), [["Haul.", "One"]])
+        XCTAssertEqual(titles(of: one), ["Ropes"])
+        let three = try read(fictionBook(
+            start, section(nil, "<p>One</p>"), section(nil, "<p>Two</p>"), section(nil, " "), section(nil, "<p>Three</p>"), "</body>"))
+        XCTAssertEqual(lines(of: three), [["Haul.", "One"], ["Two"], ["Three"]])
+        XCTAssertEqual(titles(of: three), ["Ropes", "Chapter 2", "Chapter 3"])
+    }
+
+    /// The lines of a title are one heading, with a full stop only where a
+    /// line ends without punctuation, and its styles and notes left out.
+    func testTheLinesOfATitleAreOneHeading() throws {
+        let title = "<title><p>Chapter <strong>1</strong></p><empty-line/><p>Who Goes?<a l:href=\"#n\" type=\"note\">[3]</a></p><p>Pilar</p></title>"
+        let book = try read(fictionBook("<body><section>\(title)<p>Words</p></section></body>"))
+        XCTAssertEqual(headings(of: book), [["1: Chapter 1. Who Goes? Pilar"]])
+    }
+
+    // MARK: - Notes
+
+    /// A note's mark is read neither in the text nor before the note, and
+    /// words that a link holds are always read.
+    func testNoteMarksAreNotRead() throws {
+        for (linked, reading) in [
+            ("rope<a l:href=\"#n\" type=\"note\">[1]</a>.", "rope."),
+            ("rope<a l:href=\"#n\" type=\"note\"><sup>12</sup></a>.", "rope."),
+            ("rope<a l:href=\"#n\" type=\"note\">*</a>.", "rope."),
+            ("rope<a l:href=\"#n\" type=\"note\">a</a>.", "rope."),
+            ("rope<a l:href=\"#n\" type=\"note\">[see note 2]</a>.", "rope."),
+            ("rope<a l:href=\"#n\">{2}</a>.", "rope."),
+            ("the <a l:href=\"#n\" type=\"note\">bowline</a>.", "the bowline."),
+            ("the winter of <a l:href=\"#n\" type=\"note\">1812</a>.", "the winter of 1812."),
+            ("page <a l:href=\"#p12\">12</a>.", "page 12."),
+            ("rope <a l:href=\"https://example.com/\">[a list]</a>.", "rope [a list]."),
+        ] {
+            XCTAssertEqual(try readingOf("<p>\(linked)</p>"), [reading], linked)
+        }
+    }
+
+    /// The notes are the last chapter, under the title of their body, or
+    /// listed by the name the file gives the body, which is not read.
+    func testNotesAreTheLastChapter() throws {
+        let text = "<body>\(section("Low Water", "<p>One</p>"))</body>"
+        let notes = section("1", "<p>First note</p>") + section("[2]", "<p>Second note</p>") + section("On knots", "<p>Third</p>")
+        let titled = try read(fictionBook(text, "<body name=\"notes\"><title><p>Notes</p></title>\(notes)</body>"))
+        XCTAssertEqual(lines(of: titled), [["Low Water", "One"], ["Notes", "First note", "Second note", "On knots", "Third"]])
+        XCTAssertEqual(headings(of: titled).last, ["1: Notes", "2: On knots"])
+        let untitled = try read(fictionBook(text, "<body name=\"notes\">\(notes)</body>"))
+        XCTAssertEqual(lines(of: untitled), [["Low Water", "One"], ["First note", "Second note", "On knots", "Third"]])
+        XCTAssertEqual(titles(of: untitled), ["Low Water", "notes"])
+        XCTAssertEqual(headings(of: untitled).last, ["1: notes", "2: On knots"])
+    }
+
+    /// A later body that is more of the book has chapters of its own, and its
+    /// titles do not join the untitled sections of the first into one.
+    func testALaterBodyWithoutANameHasChapters() throws {
+        let later = "<body>\(section("Three", "<p>Third</p>"))</body>"
+        let titled = try read(fictionBook("<body>\(section("One", "<p>First</p>"))</body>", later))
+        XCTAssertEqual(titles(of: titled), ["One", "Three"])
+        let untitled = try read(fictionBook("<body>\(section(nil, "<p>First</p>"))\(section(nil, "<p>Second</p>"))</body>", later))
+        XCTAssertEqual(lines(of: untitled), [["First"], ["Second"], ["Three", "Third"]])
+    }
+
+    // MARK: - Blocks and Words
+
+    /// No words run together and none are lost where a file breaks the
+    /// schema: text outside a paragraph, blocks in a cell, a block inside a
+    /// style or a link, an element the format does not have.
+    func testNoWordIsLostOrRunTogether() throws {
+        XCTAssertEqual(try readingOf("Loose<p>One</p>words<p>Two</p>"), ["Loose", "One", "words", "Two"])
+        XCTAssertEqual(try readingOf("<emphasis>Leaning<p>One</p><p>Two</p>over</emphasis>"), ["Leaning", "One", "Two", "over"])
+        XCTAssertEqual(try readingOf("<a l:href=\"#n\">Linked<p>One</p>over</a>"), ["Linked", "One", "over"])
+        XCTAssertEqual(try readingOf("<p>One</p><sidebar>Aside<note>Two</note></sidebar>"), ["One", "Aside", "Two"])
+        XCTAssertEqual(try readingOf("<table><tr><td><p>Two</p><p>lines</p></td><td>Next</td></tr></table>"), ["Two lines Next"])
+        XCTAssertEqual(try readingOf("<poem><v>A verse</v><stanza><title><p>I</p></title><v>Another</v></stanza></poem>"),
+                       ["A verse", "I", "Another"])
+        XCTAssertEqual(try readingOf("<p>Bits &amp; <![CDATA[<b>obs]]></p>"), ["Bits & <b>obs"])
+        // A body has one title in a sound file.
+        let titles = ["Ropes", "A Tale", "In Three Parts"].map { "<title><p>\($0)</p></title>" }
+        let titled = try read(fictionBook("<body>\(titles[0])\(titles[1])<cite>\(titles[2])</cite>\(section("One", "<p>Words</p>"))</body>"))
+        XCTAssertEqual(lines(of: titled), [["Ropes", "A Tale", "In Three Parts"], ["One", "Words"]])
+    }
+
+    /// A soft hyphen, which would hide its word from a search, is left out,
+    /// and a hard space is a space: in the text, the names, and a picture's
+    /// description.
+    func testSoftHyphensAndHardSpacesAreRead() throws {
+        let text = "<p>The of\u{AD}fice\u{A0}— shut&#173;ters and all</p><image l:href=\"#a.png\" alt=\"A\u{A0}cra\u{AD}ne\"/>"
+        let book = try read(fictionBook(
+            titleInfo: "<book-title>Ta\u{AD}riff\u{A0}Office</book-title>", "<body>\(section("Low\u{A0}Wa\u{AD}ter", text))</body>"))
+        XCTAssertEqual(book.title, "Tariff Office")
+        XCTAssertEqual(lines(of: book), [["Low Water", "The office — shutters and all", "A crane"]])
+    }
+
+    /// Emphasis, quotations, verses, links, and tables are kept as such in
+    /// the text the library stores.
+    func testTheStoredTextKeepsItsShape() throws {
+        let book = try read(fictionBook("<body>", section("Low Water", """
+            <epigraph><p>Mind the tide</p></epigraph>
+            <p>A <strong>taut</strong> <emphasis>rope</emphasis></p><cite><p>Haul away</p></cite>
+            <poem><stanza><v>One</v><v>Two</v></stanza></poem><p>See <a l:href="https://example.com/a?b=1&amp;c=2">this</a></p>
+            """), "</body>"))
+        let markdown = try XCTUnwrap(book.chapters.first).markdown
+        for piece in [
+            "# Low Water", "> Mind the tide", "**taut** *rope*", "> Haul away", "One  \nTwo", "[this](<https://example.com/a?b=1&c=2>)",
+        ] {
+            XCTAssertTrue(markdown.contains(piece), "no “\(piece)” in \(markdown)")
+        }
+    }
+
+    /// A picture is read as its description, or as its title when it has
+    /// none; one with neither is silent, but keeps its place in the text.
+    func testAPictureIsItsDescription() throws {
+        XCTAssertEqual(try readingOf("<image l:href=\"#a.png\" alt=\"A crane\"/><image l:href=\"#b.png\" title=\"The quay\"/>"),
+                       ["A crane", "The quay"])
+        XCTAssertEqual(try readingOf("<image l:href=\"#a.png\" alt=\"A crane\" title=\"Plate 1\"/>"), ["A crane", "Plate 1"])
+        XCTAssertEqual(try readingOf("<p>Pull the <image l:href=\"#a.png\" alt=\"left\"/> rope</p>"), ["Pull the left rope"])
+        let silent = try read(fictionBook("<body>", section("Low Water", "<image l:href=\"#a.png\"/><p>Words</p>"), "</body>"))
+        XCTAssertEqual(lines(of: silent), [["Low Water", "Words"]])
+        let markdown = try XCTUnwrap(silent.chapters.first).markdown
+        XCTAssertTrue(markdown.contains("![](<#a.png>)"), markdown)
+    }
+
+    // MARK: - Encodings
+
+    /// The file is read in the encoding its first line names, or that its
+    /// byte-order mark shows.
+    func testTheDeclaredEncodingIsRead() throws {
+        let sample = try FictionBookParser.prepareBook(url: copyOfFormatSample("fb2/harbour-windows-1251.fb2"))
+        XCTAssertEqual(sample.title, "Записки о порте")
+        XCTAssertEqual(sample.author, "А. Примеров")
+        XCTAssertEqual(sample.language, "ru")
+        XCTAssertEqual(titles(of: sample).suffix(3), ["Паром", "Послесловие", "notes"])
+
+        let words = "Канат — «ёлка»"
+        let body = "<body>\(section("Паром", "<p>\(words)</p>"))</body>"
+        func text(_ encoding: String) -> String {
+            fictionBook(body, declaration: "<?xml version=\"1.0\" encoding=\"\(encoding)\"?>")
+        }
+        for (label, name, encoding) in [
+            ("windows-1251", "windows-1251", String.Encoding.windowsCP1251), ("in capitals", "WINDOWS-1251", .windowsCP1251),
+            ("UTF-16, little-endian", "UTF-16", .utf16LittleEndian), ("UTF-16, big-endian", "UTF-16", .utf16BigEndian),
+        ] {
+            var data = try XCTUnwrap(text(name).data(using: encoding), label)
+            if encoding == .utf16LittleEndian { data = Data([0xFF, 0xFE]) + data }
+            if encoding == .utf16BigEndian { data = Data([0xFE, 0xFF]) + data }
+            XCTAssertEqual(lines(of: try FictionBookParser.prepareBook(url: file(data))), [["Паром", words]], label)
+        }
+        // KOI8-R has no guillemets or dash.
+        let koi = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.KOI8_R.rawValue)))
+        let plain = text("koi8-r").replacingOccurrences(of: words, with: "Канат")
+        XCTAssertEqual(
+            lines(of: try FictionBookParser.prepareBook(url: file(try XCTUnwrap(plain.data(using: koi))))), [["Паром", "Канат"]])
+        let marked = Data([0xEF, 0xBB, 0xBF]) + Data(text("UTF-8").utf8)
+        XCTAssertEqual(lines(of: try FictionBookParser.prepareBook(url: file(marked))), [["Паром", words]])
+    }
+
+    /// A book converted to UTF-8 is read as UTF-8, its names too, though its
+    /// first line still names another encoding, as a text file is.
+    func testUTF8IsReadWhateverTheDeclarationSays() throws {
+        let words = "Канат — «ёлка»"
+        for encoding in ["windows-1251", "utf-16"] {
+            let text = fictionBook(
+                titleInfo: "<book-title>\(words)</book-title>", "<body>\(section("Паром", "<p>\(words)</p>"))</body>",
+                declaration: "<?xml version=\"1.0\" encoding=\"\(encoding)\"?>")
+            for mark in [Data(), Data([0xEF, 0xBB, 0xBF])] {
+                let url = try file(mark + Data(text.utf8))
+                let label = "\(encoding), \(mark.count) bytes of a mark"
+                XCTAssertEqual(lines(of: try FictionBookParser.prepareBook(url: url)), [["Паром", words]], label)
+                XCTAssertEqual(try FictionBookParser.readMetadata(url: url).title, words, label)
+            }
+        }
+    }
+
+    // MARK: - What Is Refused
+
+    /// Another kind of file under the name is refused as damaged, saying what
+    /// it begins with, and a book without words as having no text.
+    func testAnotherKindOfFileIsRefused() throws {
+        try assertDamaged(
+            Data("<?xml version=\"1.0\"?><rss><channel/></rss>".utf8), "a feed", reason: "its first element is “rss”, not “FictionBook”")
+        try assertDamaged(Data("Just some words, no markup.".utf8), "plain text")
+        try assertDamaged(Data(contentsOf: formatSampleURL("fb2/harbour-utf8.fb2.zip")), "a ZIP archive")
+        try assertDamaged(Data(" \n ".utf8), "white space", reason: "the file is empty")
+        let pictures = "<body><section><image l:href=\"#a.png\"/></section></body>"
+        for text in ["", fictionBook(), fictionBook(pictures), fictionBook(titleInfo: "<sequence name=\"Deck\" number=\"3\"/>", pictures)] {
+            XCTAssertThrowsError(try read(text)) { error in
+                guard case .noTextToRead? = error as? FileImportError else { return XCTFail("\(error)") }
+            }
+        }
+    }
+
+    /// A file cut off anywhere, or with something after its end, is refused:
+    /// half a book is never read as if it were whole, even when only a
+    /// picture's data is missing.
+    func testAFileCutOffAnywhereIsRefused() throws {
+        let whole = try Data(contentsOf: formatSampleURL("fb2/tariff-office.fb2"))
+        let end = try XCTUnwrap(whole.range(of: Data("</FictionBook>".utf8), options: .backwards)).upperBound
+        for length in stride(from: 1, to: end, by: 97) {
+            try assertDamaged(whole.prefix(length), "cut at \(length)")
+        }
+        try assertDamaged(whole + Data("<more/>".utf8), "markup after the end")
+    }
+
+    /// The limits of a book's XML hold: entities of the file's own are
+    /// refused as unsafe, as is an encoding TextMouth cannot check, and an
+    /// undeclared entity, nesting past the cap, and a tag with too many
+    /// attributes as damage. A reference to an outside definition is not
+    /// followed.
+    func testEntitiesAndDeepNestingAreRefused() throws {
+        let body = "<body>\(section("Low Water", "<p>Words</p>"))</body>"
+        let laughs = "<?xml version=\"1.0\"?><!DOCTYPE FictionBook [<!ENTITY a \"ha\"><!ENTITY b \"&a;&a;&a;&a;\">]>"
+        for (text, problem) in [
+            (fictionBook(body, declaration: laughs), XMLInputGuard.Problem.ownDefinitions),
+            (fictionBook(body, declaration: "<?xml version=\"1.0\" encoding=\"UTF-7\"?>"), .encoding("UTF-7")),
+        ] {
+            XCTAssertThrowsError(try read(text)) { error in
+                guard case .unsafeFile(let name, let given)? = error as? EPUBParserError else { return XCTFail("\(error)") }
+                XCTAssertEqual(name, "Ropes.fb2")
+                XCTAssertEqual(given, problem)
+            }
+        }
+        try assertDamaged(Data(fictionBook("<body><section><p>&laugh;</p></section></body>").utf8), "an undeclared entity", reason: "named character entity")
+        for name in ["section", "emphasis", "cite", "stanza"] {
+            let deep = String(repeating: "<\(name)>", count: 50_000) + "words" + String(repeating: "</\(name)>", count: 50_000)
+            try assertDamaged(Data(fictionBook("<body>\(deep)</body>").utf8), "nested \(name)", reason: "nested too deeply")
+        }
+        let attributes = (0..<5_000).map { "a\($0)=\"\"" }.joined(separator: " ")
+        try assertDamaged(Data(fictionBook("<body><section \(attributes)/></body>").utf8), "attributes", reason: "too many attributes")
+
+        let outside = "<?xml version=\"1.0\"?><!DOCTYPE FictionBook SYSTEM \"https://example.com/fb2.dtd\">"
+        XCTAssertEqual(lines(of: try read(fictionBook(body, declaration: outside))), [["Low Water", "Words"]])
+    }
+
+    /// A file past the byte limit is refused by its size, before it is
+    /// parsed.
+    func testAFilePastTheLimitIsRefused() throws {
+        let url = try file(Data(fictionBook("<body>", section(nil, "<p>Words</p>"), "</body>").utf8))
+        try DocumentByteLimit.$current.withValue(100) {
+            XCTAssertThrowsError(try FictionBookParser.prepareBook(url: url)) {
+                XCTAssertEqual($0 as? DocumentTooLargeError, DocumentTooLargeError(limit: 100))
+            }
+        }
+    }
+
+    /// Markup made to cost time is read or refused in seconds: one paragraph
+    /// of links, of styles, or of note marks, and sections of nothing. Each
+    /// takes about two seconds at most on a busy Mac.
+    func testHostileMarkupTakesSeconds() throws {
+        let count = 20_000
+        for (label, unit) in [
+            ("links", "<a l:href=\"https://example.com/\">x</a>"), ("marks", "x<a l:href=\"#n\" type=\"note\">[1]</a>"),
+            ("styles", "<strong>x</strong>y"), ("authors", ""), ("sections", "</p></section><section><p>"),
+        ] {
+            let info = label == "authors" ? String(repeating: "<author><nickname>x</nickname></author>", count: count) : ""
+            let body = "<body><section><p>\(String(repeating: unit, count: count))end</p></section></body>"
+            let url = try file(Data(fictionBook(titleInfo: info, body).utf8))
+            _ = finishing(within: TestMachine.allowed(20), label) { try FictionBookParser.prepareBook(url: url) }
+        }
+    }
+
+    /// Cancel stops the read inside one long paragraph: its entities reach
+    /// the reader one by one, and each is a step it asks at.
+    func testCancelStopsTheRead() throws {
+        let text = fictionBook("<body>\(section(nil, "<p>\(String(repeating: "&amp;", count: 5_000))</p>"))</body>")
+        let reader = FictionBookContentReader(data: Data(text.utf8), file: "Ropes.fb2", stopsAtText: false)
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try reader.read() }) {
+            XCTAssertTrue($0 is ImportCancelled, "\($0)")
+        }
+    }
+
+    /// Bytes flipped in the sample give a book or a refusal the reader names,
+    /// every time, with a fixed seed.
+    func testFlippedBytesNeverTrap() throws {
+        let whole = try Data(contentsOf: formatSampleURL("fb2/tariff-office.fb2"))
+        var generator = SeededGenerator(state: 20_261_221)
+        for round in 0..<120 {
+            var damaged = whole
+            for _ in 0..<(1 + round % 8) {
+                damaged[Int.random(in: 0..<damaged.count, using: &generator)] = UInt8.random(in: 0...255, using: &generator)
+            }
+            let url = try file(damaged)
+            guard case .failure(let error)? = finishing(within: 5, "round \(round)", { try FictionBookParser.prepareBook(url: url) })
+            else { continue }
+            XCTAssertTrue(error is EPUBParserError || error is FileImportError || error is MarkupRefusal, "round \(round): \(error)")
+        }
+    }
+}

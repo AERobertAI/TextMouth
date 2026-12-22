@@ -29,6 +29,15 @@ PlaceClock.end is its last chapter at its full length, at the clock's length; sp
 <!-- id: timeentry; keys: parse time, hh:mm:ss, time field, text input, seconds; src: TextMouth/Models/TimeEntry.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift -->
 
 TimeEntry (Models/TimeEntry.swift): reads a time typed or pasted into one field as people write it, "1:02:03", "62:03", "3723", or "12:04.3", for the audio editor's Go to Time and Insert Silence and the reader's Go to Time (JumpInputValidator.time(_:length:count:)).
+Its colons may be full-width ones, and its numbers are read through InterfaceLanguage.decimalInput.
+
+## JSONLines
+<!-- id: jsonlines; keys: line number, hand-written JSON, JSONDecoder error, NSJSONSerializationErrorIndex, line to mend; src: TextMouth/Base/JSONLines.swift, TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Parsers/AudioManifestCheck.swift -->
+
+JSONLines (Base/JSONLines.swift): which line to mend of a JSON text a person wrote by hand, after JSONDecoder refused it (lineToMend(after:)), or the line a value begins on (line(ofValueAt:)).
+The decoder names a value but no line, and stops past a comma or quotation mark left out at a line's end, so JSONLines steps over the text to the mistake itself.
+It gives no line when no one line is at fault, as for a file without its rules.
+The transcript cleanup's rules use it, and the audiobook manifest's check reads Foundation's place through it.
 
 ## ProgressObserver
 <!-- id: progressobserver; keys: progress bar, ObservableObject, SwiftUI, observation; src: TextMouth/Views/ContentView.swift, TextMouth/Views/Feeds/FeedDownloadProgressSection.swift -->
@@ -49,12 +58,12 @@ Book.hasOwnSettings (Models/Book+OwnSettings.swift): whether a book keeps a sett
 It is the one rule by which a feed item's package is kept once its file goes (FeedItemPackage.holdsListenerState) and by which Delete Download and the library's Remove name its "own settings" (FeedWording.KeptParts).
 
 ## CountWording
-<!-- id: countwording; keys: pluralization, count text, grammatical number, plural forms, localized list, FR34, TL14; status: incomplete; issues: FR34, TL14; src: TextMouth/Base/CountWording.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/TextExtractionProgress.swift -->
+<!-- id: countwording; keys: pluralization, count text, grammatical number, plural forms, localized list; src: TextMouth/Base/CountWording.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/TextExtractionProgress.swift -->
 
 CountWording (Base/CountWording.swift): a count with the right singular or plural word, so the screen and VoiceOver say the same thing:
-- hours(_:), minutes(_:), and seconds(_:), as in "1 minute", which TimeFormatting.spoken's durations use too, and part(_:of:singular:plural:), as in "0 of 1 book", the noun agreeing with the whole;
+- hours(_:), minutes(_:), and seconds(_:), as in "1 minute" (TimeFormatting.spoken's durations are the system's own form for a language, B151);
 - a time kept in tenths of a second (secondsToTheTenth(_:), "0.5 seconds" or "2 seconds", for the gesture time window and the double-press time);
-- how far a batch has got, as in "3 of 10 books processed" and "0 of 1 book processed" (part(_:of:_:), with the CountWording.Noun a progress overlay counts by, ProgressOverlay.itemNoun: ImportProgressWording.itemNoun and TextExtractionProgress.itemNoun, REV13);
+- how far a batch has got, as in "3 of 10 books processed" and "0 of 1 book processed" (part(_:of:), given the total's own line, whose noun agrees with it: ImportProgressWording.count, TextExtractionProgress.count, and OggConversionProgress.count, the progress overlays' counts, REV13);
 - and the library's books with its feeds beside them, as in "743 books, 2 feeds" (booksAndFeeds(books:feeds:), FR11), which every count of the library's books uses.
 
 Where episodes and articles are listed beside books, as in Recently Opened and the Reading List, each kind is counted apart, "9 books, 1 article" (listItems(books:episodes:articles:feeds:) and listItems(of:feeds:), of which booksAndFeeds is the case without feed items).
@@ -67,9 +76,7 @@ A list of two reads "A and B", and a count of one reads "1 item", since every co
 list(_:), listItems, and booksAndFeeds join through the interface locale's list style (`.list(type: .and)`), so the English follows the region too.
 In en_US that is "A, B, and C", and in en_GB "A, B and C".
 booksHeader and the decimal of secondsToTheTenth are localized strings of their own.
-phrase(_:singular:plural:) and part(_:of:singular:plural:) are still English, which is the limitation.
-A caller that uses them has a sentence that is not whole, and the code marks them as not localized.
-part needs a plural that agrees with a second number, which `l10n.py plural` does not write yet (TL14).
+phrase(_:singular:plural:) is English, for the debug log only.
 How a count becomes a plural line is in [Localizing TextMouth's code](../developer/localization.md#plural-lines).
 
 ## ManualBookOrder and LibraryBookSorter
@@ -222,7 +229,7 @@ The manifest TextMouth writes for a book that had none (pauseBetweenTracksMs 0) 
 ReaderViewModel.headingAnnouncement(arrivingAt:in:): what a heading jump says, every heading at the place it reaches, the outermost first.
 
 ## PackageFileEditing
-<!-- id: packagefileediting; keys: external editor, file watcher, NSWorkspace, iOS stub; src: TextMouth/Platform/iOS/Services/PackageFileEditing+iOS.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift -->
+<!-- id: packagefileediting; keys: external editor, file watcher, NSWorkspace; src: TextMouth/Platform/macOS/Services/PackageFileEditing.swift -->
 
 PackageFileEditing (Platform/macOS/Services/PackageFileEditing.swift) holds what Edit Text and Edit Manifest share:
 - the first-use explanation, worded for each kind;

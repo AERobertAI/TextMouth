@@ -48,7 +48,7 @@ A punch-in's take, recorded in the audio editor, leaves once its edit holds it, 
 ### Editor Drafts
 <!-- id: this-mac-editor-drafts; keys: Editor Drafts, unsaved changes, iPhone editor, draft; src: TextMouth/Phone/PhoneFileEditorDrafts.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
-Editor Drafts (on the iPhone): the changes you made in the editor and have not saved, one file for each text, manifest, or interface text, with a small file beside it that says which text the changes were made to.
+Editor Drafts (on the iPhone): the changes you made in the editor and have not saved, one file for each text or manifest, one for the interface text, and one for the cleanup rules, each with a small file beside it that says which text the changes were made to.
 A save, or Discard, removes them, and they never sync, so nothing unsaved reaches another device (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
 
 ### Text Drafts

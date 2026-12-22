@@ -187,6 +187,20 @@ final class PhoneImportBranchTests: XCTestCase {
         ))
     }
 
+    /// What is chosen in Add to Library, a row or files, closes the sheet by the one function that keeps VoiceOver from
+    /// going back to the button while the choice opens (FR109). Read from the source, since without VoiceOver a request
+    /// made in vain shows nowhere.
+    func testAChoiceInAddToLibrarySendsVoiceOverNowhereOnThePhone() throws {
+        let sheet = try Self.source("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
+        for closing in [
+            "        default: return\n        }\n        closeForChoice()\n",
+            "            closeForChoice()\n            copier.addPicked(urls, for: request)\n",
+            "    private func closeForChoice() {\n        copier.choseInAddToLibrary()\n        dismiss()\n",
+        ] {
+            XCTAssertTrue(sheet.contains(closing), closing)
+        }
+    }
+
     // MARK: - Helpers
 
     /// The app source file at `path`, under the source folder.

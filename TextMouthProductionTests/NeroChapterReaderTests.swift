@@ -263,21 +263,22 @@ final class NeroChapterReaderTests: XCTestCase {
         XCTAssertEqual(try chapters(of: BoxWriter.ftyp + [0, 0, 0]), [])
     }
 
-    /// Only 10,000 boxes are looked at on a level: a `moov` after more is not found.
-    func testBoxCountOnALevelIsCapped() throws {
+    /// Only `MPEG4Boxes.mostBoxes` are looked at: a `chpl` that is the last
+    /// of them is read, and one after more is not found.
+    func testTheNumberOfBoxesLookedAtIsCapped() throws {
         let moov = BoxWriter.moov(chpl: BoxWriter.chplPayload(entries: twoEntries))
         let filler = BoxWriter.box("free")
-        let within = [UInt8](Array(repeating: filler, count: NeroChapterReader.maxBoxesPerLevel - 1).joined()) + moov
+        // The moov, the udta, and the chpl count too.
+        let within = [UInt8](Array(repeating: filler, count: MPEG4Boxes.mostBoxes - 3).joined()) + moov
         XCTAssertEqual(try chapters(of: within), expectedTwo)
-        let beyond = [UInt8](Array(repeating: filler, count: NeroChapterReader.maxBoxesPerLevel).joined()) + moov
-        XCTAssertEqual(try chapters(of: beyond), [])
+        XCTAssertEqual(try chapters(of: filler + within), [])
     }
 
     /// A `chpl` payload over 1 MiB is refused; one at the limit is read.
     func testOversizedPayloadIsRefused() throws {
         let entries = [BoxWriter.entry(start: 0, title: Array("One".utf8))]
         let base = BoxWriter.chplPayload(entries: entries)
-        let limit = Int(NeroChapterReader.maxPayloadLength)
+        let limit = NeroChapterReader.maxPayloadLength
         let over = base + [UInt8](repeating: 0, count: limit)
         XCTAssertEqual(try chapters(of: BoxWriter.file(chpl: over)), [])
         let exact = base + [UInt8](repeating: 0, count: limit - base.count)

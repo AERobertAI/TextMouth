@@ -272,6 +272,8 @@ struct PhoneSettingsView: View {
         case .pages:
             switchRow(.showPageInReader, isOn: noted($settings.showsPageInReader))
             switchRow(.sayPageInWhereAmI, isOn: noted($settings.saysPageInWhereAmI))
+        case .spreadsheets:
+            switchRow(.nameSpreadsheetColumns, isOn: noted($settings.namesSpreadsheetColumns))
         case .pictures:
             // Its own view, the Mac's: the pop-up, the instructions field, and its reset.
             PictureSettingsRows(settings: settings)
@@ -367,18 +369,9 @@ struct PhoneSettingsView: View {
         .id(row)
     }
 
-    /// A slider, with its value and caption above and below it for the eye.
-    /// VoiceOver hears each of those once, from the slider itself.
+    /// A slider, with its value above it and its caption below it for the eye (`PhoneSliderRow`).
     private func sliderRow(_ adjustment: PhoneSettingsAdjustment, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PhoneValueRow(name: adjustment.label, value: adjustment.words(value.wrappedValue))
-                .accessibilityHidden(true)
-            Slider(value: value, in: adjustment.range, step: adjustment.step) {
-                Text(adjustment.label)
-            }
-            .modifier(PhoneSteppedAdjustment(adjustment: adjustment, value: value, isEnabled: true))
-            caption(adjustment.hint)
-        }
+        PhoneSliderRow(adjustment: adjustment, value: value)
     }
 
     /// A stepper, showing its label and value, with its caption below for the
@@ -668,7 +661,6 @@ struct PhoneSettingsView: View {
                 choices: MediaGestureDetector.EventType.allCases.map { PhoneChoice(id: $0, label: $0.displayName) },
                 selected: step.wrappedValue
             ) { step.wrappedValue = $0 }
-            .environment(\.systemFocusOnArrival, true)
         case .rewindTo:
             PhoneChoiceSheet(
                 title: row.title,

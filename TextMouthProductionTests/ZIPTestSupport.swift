@@ -375,6 +375,10 @@ enum SoundZIPForm: String, CaseIterable {
     case noDirectorySize
     /// The directory's digital signature, between it and the end record.
     case directorySignature
+    /// Each entry as a writer that cannot go back in its output leaves it,
+    /// as Finder's Compress does: its checksum and sizes come after its data,
+    /// and its local header has none.
+    case streamed
 }
 
 /// Rewrites the ZIP archive at `url` in `form`.
@@ -388,20 +392,8 @@ func rewriteArchive(at url: URL, as form: SoundZIPForm) throws {
         bytes += [UInt8](repeating: 0x2E, count: 65_535)
     case .bytesInFront:
         let program = Array("#!/bin/sh\nunzip -q \"$0\"\nexit\n".utf8)
-        let directory = Int(number(at: end + 16, count: 4, in: bytes))
         // Each directory record keeps the offset of its entry 42 bytes in, and the end record the directory's.
-        var offsets = [end + 16]
-        var record = directory
-        while record < end {
-            guard end - record >= ZIPHeaderKind.central.nameStart,
-                  bytes[record..<record + 4].elementsEqual(ZIPHeaderKind.central.signature) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            offsets.append(record + 42)
-            record += 46 + [28, 30, 32].map { Int(number(at: record + $0, count: 2, in: bytes)) }.reduce(0, +)
-        }
-        guard record == end else { throw CocoaError(.fileReadCorruptFile) }
-        for offset in offsets {
+        for offset in try directoryRecords(in: bytes, before: end).map({ $0.lowerBound + 42 }) + [end + 16] {
             let moved = number(at: offset, count: 4, in: bytes) + UInt64(program.count)
             bytes.replaceSubrange(offset..<offset + 4, with: littleEndian(moved, count: 4))
         }
@@ -419,8 +411,54 @@ func rewriteArchive(at url: URL, as form: SoundZIPForm) throws {
         bytes.replaceSubrange(end + 12..<end + 16, with: [0, 0, 0, 0])
     case .directorySignature:
         bytes.insert(contentsOf: [0x50, 0x4B, 0x05, 0x05, 4, 0] + Array("sign".utf8), at: end)
+    case .streamed:
+        var entries: [UInt8] = []
+        var directory: [UInt8] = []
+        for record in try directoryRecords(in: bytes, before: end) {
+            var listed = Array(bytes[record])
+            let start = Int(number(at: 42, count: 4, in: listed))
+            // The data follows the local header's fixed fields, its name, and its extra field.
+            let data = start + 30 + [26, 28].map { Int(number(at: start + $0, count: 2, in: bytes)) }.reduce(0, +)
+            let dataEnd = data + Int(number(at: 20, count: 4, in: listed))
+            guard dataEnd <= end else { throw CocoaError(.fileReadCorruptFile) }
+            // Bit 3 of the flags says so in both headers; the checksum and both sizes lie together, 12 bytes.
+            var local = Array(bytes[start..<data])
+            local[6] |= 0x08
+            local.replaceSubrange(14..<26, with: repeatElement(0, count: 12))
+            listed[8] |= 0x08
+            listed.replaceSubrange(42..<46, with: littleEndian(UInt64(entries.count), count: 4))
+            entries += local
+            entries += bytes[data..<dataEnd]
+            entries += [0x50, 0x4B, 0x07, 0x08]
+            entries += listed[16..<28]
+            directory += listed
+        }
+        var endRecord = Array(bytes[end...])
+        endRecord.replaceSubrange(16..<20, with: littleEndian(UInt64(entries.count), count: 4))
+        bytes = entries + directory + endRecord
     }
     try Data(bytes).write(to: url)
+}
+
+/// Where each record of the central directory lies in the ZIP `bytes`, whose
+/// end record starts at `end`.
+/// - Throws: when the records do not lead to the end record.
+private func directoryRecords(in bytes: [UInt8], before end: Int) throws -> [Range<Int>] {
+    var records: [Range<Int>] = []
+    var start = Int(number(at: end + 16, count: 4, in: bytes))
+    while start < end {
+        guard end - start >= ZIPHeaderKind.central.nameStart,
+              bytes[start..<start + 4].elementsEqual(ZIPHeaderKind.central.signature) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        // Its name, extra field, and comment follow its fixed fields.
+        let next = start + 46 + [28, 30, 32].map { Int(number(at: start + $0, count: 2, in: bytes)) }.reduce(0, +)
+        guard next <= end else { throw CocoaError(.fileReadCorruptFile) }
+        records.append(start..<next)
+        start = next
+    }
+    guard start == end else { throw CocoaError(.fileReadCorruptFile) }
+    return records
 }
 
 /// Writes a ZIP archive of `count` empty files, as a writer without ZIP64

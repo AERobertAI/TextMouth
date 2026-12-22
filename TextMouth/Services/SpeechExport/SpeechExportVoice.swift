@@ -5,8 +5,9 @@ import Foundation
 
 /// The voice, speed, and pitch a text book is read with, which a speech
 /// export (FMT43) speaks it into a file with: the book's own where it has
-/// them, else the global ones, chosen as a reader chooses them when it opens
-/// the book (`ReaderViewModel.applyLocalSpeechOverrides()` over what
+/// them, else its feed's or its folder's (FR23), else the global ones, chosen
+/// as a reader chooses them when it opens the book
+/// (`ReaderViewModel.applyLocalSpeechOverrides()` over what
 /// `SpeechService.init(userDefaults:)` reads).
 struct SpeechExportVoiceSettings: Equatable, Sendable {
     /// The identifier of the voice that speaks, or nil when no voice at all
@@ -25,21 +26,25 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
 
     /// The voice, speed, and pitch `book` is read with, as a reader applies
     /// them:
-    /// - the voice: the book's own when it is installed; else the global
-    ///   voice when it is installed; else `fallback()`, the voice
+    /// - the voice: the first installed of the book's own, those of the
+    ///   places around it, and the global voice; else `fallback()`, the voice
     ///   `SpeechService` falls back to.
-    /// - the speed: the book's own when it is a number, held to the speeds
+    /// - the speed: the book's own or the nearest place's when it is a
+    ///   number, held to the speeds
     ///   Settings offers, as `SpeechService.setSpeedRealtime(_:)` holds it;
     ///   else the global speed, validated as Settings validates it. An
-    ///   audiobook's own speed is a playback rate, never words per minute,
+    ///   audiobook's speed is a playback rate, never words per minute,
     ///   so it is passed over, as a reader passes it over.
-    /// - the pitch: the book's own when it is a number, held to the pitches
+    /// - the pitch: the book's own or the nearest place's when it is a
+    ///   number, held to the pitches
     ///   both speech engines take (`SpeechService.clampedPitch(_:)`); else
-    ///   the global pitch, validated likewise. An audiobook's own pitch is
+    ///   the global pitch, validated likewise. An audiobook's pitch is
     ///   its audio's (FR81), never a voice's, so it is passed over too, as a
     ///   reader passes it over (`applyLocalSpeechOverrides()`).
     /// - Parameters:
     ///   - book: The book.
+    ///   - layers: The places around it with settings of their own, nearest
+    ///     first (`PlaybackPlaces.layers(around:fromReadingList:)`).
     ///   - defaults: The preferences holding the global voice, speed, and
     ///     pitch.
     ///   - isInstalled: Whether a voice with an identifier is installed;
@@ -49,24 +54,26 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
     ///     there is none; tests pass their own.
     static func of(
         _ book: Book,
+        around layers: [PlaybackLayer] = [],
         defaults: UserDefaults,
         isInstalled: (String) -> Bool = SpeechExportVoiceInfo.isInstalled,
         fallback: () -> String? = SpeechExportVoiceInfo.fallbackIdentifier
     ) -> SpeechExportVoiceSettings {
-        // The book's voice comes first and the global one second; the first
+        // The book's voice comes first and the global one last; the first
         // of them installed speaks.
-        let chosenVoices = [book.localVoiceID, defaults.string(forKey: globalVoiceKey)].compactMap { $0 }
+        let chosenVoices = ([book.localVoiceID] + layers.map(\.choices.voiceID) + [defaults.string(forKey: globalVoiceKey)])
+            .compactMap { $0 }
         let speeds = SettingsPolicy.wordsPerMinute.range
         return SpeechExportVoiceSettings(
             voiceIdentifier: chosenVoices.first(where: isInstalled) ?? fallback(),
             wordsPerMinute: setting(
-                book.format.isAudio ? nil : book.localWPM,
+                book.format.isAudio ? [] : [book.localWPM, layers.nearest(\.speed)?.value],
                 heldBy: { min(max($0, speeds.lowerBound), speeds.upperBound) },
                 otherwise: SettingsPolicy.wordsPerMinute,
                 in: defaults
             ),
             pitch: setting(
-                book.format.isAudio ? nil : book.localPitch,
+                book.format.isAudio ? [] : [book.localPitch, layers.nearest(\.pitch)?.value],
                 heldBy: SpeechService.clampedPitch,
                 otherwise: SettingsPolicy.pitchMultiplier,
                 in: defaults
@@ -74,17 +81,18 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
         )
     }
 
-    /// A book's own value, `own`, held by `hold`, when it has one that is a
-    /// finite number; otherwise the global preference `rule` reads from
-    /// `defaults` (its default when nothing usable is stored).
+    /// The first of `chosen`, a book's own value and the nearest place's,
+    /// that is a finite number, held by `hold`; otherwise the global
+    /// preference `rule` reads from `defaults` (its default when nothing
+    /// usable is stored).
     private static func setting(
-        _ own: Double?,
+        _ chosen: [Double?],
         heldBy hold: (Double) -> Double,
         otherwise rule: NumericSettingRule,
         in defaults: UserDefaults
     ) -> Double {
-        guard let own, own.isFinite else { return rule.storedValue(in: defaults) }
-        return hold(own)
+        guard let value = chosen.compactMap({ $0 }).first(where: \.isFinite) else { return rule.storedValue(in: defaults) }
+        return hold(value)
     }
 }
 

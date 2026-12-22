@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 import TextMouthBase
 
@@ -61,45 +60,9 @@ enum PhoneVoiceWording {
 
 // MARK: - A voice
 
-/// One installed voice as the sheet offers it: a plain value, so the choice
-/// list can be tested without the voices a machine happens to have.
-struct PhoneVoiceOption: Hashable, Sendable {
-    /// The voice's identifier, which sets it.
-    let identifier: String
-    /// The voice's name, as "Samantha".
-    let name: String
-    /// The Mac's word for its quality: "Standard", "Enhanced", or "Premium".
-    let qualityLabel: String
-    /// Its language, as "en-US".
-    let language: String
-    /// Whether it's a Personal Voice, which the phone doesn't list, since
-    /// the app can't render one.
-    let isPersonalVoice: Bool
-
-    /// The voice as its choice and the Voice row say it: "Samantha, Enhanced
-    /// quality".
-    var choiceLabel: String {
-        PhoneVoiceVocabulary.voiceChoice(name: name, quality: qualityLabel)
-    }
-
-    /// The two-letter code the language filter goes by, as "en".
-    var languageCode: String {
-        String(language.prefix(2))
-    }
-}
-
-extension PhoneVoiceOption {
-    /// The option for an installed `voice`.
-    init(_ voice: AVSpeechSynthesisVoice) {
-        self.init(
-            identifier: voice.identifier,
-            name: voice.name,
-            qualityLabel: voice.qualityLabel,
-            language: voice.language,
-            isPersonalVoice: voice.voiceTraits.contains(.isPersonalVoice)
-        )
-    }
-}
+/// The phone's lists offer the same voices as a feed's or a folder's settings
+/// do on both apps.
+typealias PhoneVoiceOption = VoiceOption
 
 // MARK: - The sheet
 
@@ -133,25 +96,18 @@ struct PhoneVoiceModel {
 
     /// The languages of the voices offered, as two-letter codes, sorted.
     var languageCodes: [String] {
-        Set(voices.map(\.languageCode)).sortedStably()
+        voices.languageCodes
     }
 
     /// The Language choices: "All", then each language by the name
     /// `name(code)` gives it, as the Mac names them from the locale.
-    func languageChoices(naming name: (String) -> String = PhoneVoiceModel.languageName) -> [PhoneChoice<String>] {
-        [PhoneChoice(id: "", label: PhoneVoiceVocabulary.allLanguages)]
-            + languageCodes.map { PhoneChoice(id: $0, label: name($0)) }
+    func languageChoices(naming name: (String) -> String = VoiceOption.languageName) -> [PhoneChoice<String>] {
+        voices.languageChoices(naming: name)
     }
 
     /// The Language row's value: the language chosen, by name, or "All".
-    func languageValue(naming name: (String) -> String = PhoneVoiceModel.languageName) -> String {
+    func languageValue(naming name: (String) -> String = VoiceOption.languageName) -> String {
         selectedLanguage.isEmpty ? PhoneVoiceVocabulary.allLanguages : name(selectedLanguage)
-    }
-
-    /// The Mac's name for the language `code`: the current locale's, else
-    /// the code itself.
-    nonisolated static func languageName(_ code: String) -> String {
-        InterfaceLanguage.current.locale.localizedString(forLanguageCode: code) ?? code
     }
 
     /// The voices of the language chosen, every voice when it's "All".
@@ -190,8 +146,8 @@ struct PhoneVoiceModel {
     static let speedStep = ReaderViewModel.speechSpeedStep
     /// The pitch slider's limits and step, the Mac's.
     static let pitchRange: ClosedRange<Double> = 0.5...2.0
-    /// The step the pitch slider moves by.
-    static let pitchStep = 0.1
+    /// The step the pitch slider moves by, the reader's own.
+    static let pitchStep = ReaderViewModel.speechPitchStep
 
     /// `wordsPerMinute` on the slider's steps, within its limits, as the
     /// slider sets it.

@@ -99,9 +99,10 @@ enum SyncPlaceholder {
         FileManager.default.fileExists(atPath: package.appendingPathComponent(webMarkerName).path)
     }
 
-    /// Whether the files of the book at `package` are away: in the sync's store (`StoreFetch.isMissingFiles`),
-    /// or still to be fetched from the book's web address. Either way the book reads as not downloaded, and
-    /// Download Now and the reader's download view bring it (`StoreBookStorage`).
+    /// Whether the files of the book at `package` are away: in the sync's store (`StoreFetch.isMissingFiles`), also
+    /// when someone deleted them here outside TextMouth, or still to be fetched from the book's web address. Either
+    /// way the book reads as not downloaded, and Download Now and the reader's download view bring it
+    /// (`StoreBookStorage`).
     static func filesAreAway(_ package: URL) -> Bool {
         StoreFetch.isMissingFiles(package) || awaitsWebLoad(package)
     }

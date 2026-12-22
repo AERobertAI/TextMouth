@@ -48,6 +48,10 @@ package struct MOBIHeaders {
     package let extraDataFlags: Int
     /// The record the NCX index starts at (INDX); nil for a book with none.
     package let indexRecord: Int?
+    /// The record the book's resources start at, its pictures and in a KF8
+    /// book its fonts; nil for a book that names none. In a hybrid file the
+    /// MOBI 6 half names the resources of both.
+    package let firstResourceRecord: Int?
 
     // MARK: KF8 fields (from byte 192, in a header of version 8)
 
@@ -108,6 +112,7 @@ package struct MOBIHeaders {
             huffmanRecordCount = 0
             extraDataFlags = 0
             indexRecord = nil
+            firstResourceRecord = nil
             flowTableRecord = nil
             skeletonIndexRecord = nil
             fragmentIndexRecord = nil
@@ -141,6 +146,8 @@ package struct MOBIHeaders {
         extraDataFlags = (try field(240, "The extra-data flags") ?? 0) & 0xFFFF
         let index = try field(244, "The index record")
         indexRecord = index.flatMap { $0 == 0xFFFF_FFFF ? nil : $0 }
+        // Record 0 is the header itself, so 0 names no resource.
+        firstResourceRecord = Self.record(try field(108, "The first resource's record")).flatMap { $0 > 0 ? $0 : nil }
         // The KF8 fields are read only from a header of version 8: in a
         // MOBI 6 header the same bytes are other fields (or padding).
         let isKF8 = version >= 8
