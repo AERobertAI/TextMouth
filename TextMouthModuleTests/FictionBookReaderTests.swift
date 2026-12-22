@@ -90,6 +90,7 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(metadata.publicationDate, "2026")
         XCTAssertEqual(metadata.isbn, "978-0-00-000000-2")
         XCTAssertEqual(metadata.identifier, "textmouth-sample-tariff")
+        XCTAssertEqual(metadata.details, NamedDetails(series: "Harbour Tales", number: "2"))
 
         let book = try FictionBookParser.prepareBook(url: url)
         XCTAssertEqual(book.title, metadata.title)
@@ -121,15 +122,15 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertThrowsError(try FictionBookParser.prepareBook(url: cut))
     }
 
-    /// The opening chapter names the series below the book's title, with the
-    /// book's number in it, and a series inside another after it.
-    func testTheOpeningChapterNamesTheSeries() throws {
-        let series = "<sequence name=\"Deck\" number=\"3\"><sequence name=\"Night Watch\"/></sequence><sequence number=\"1\"/>"
+    /// The library lists the first series that has a name, with the book's
+    /// number in it (FR110), and not one inside it. The text names none: a
+    /// listener would hear words that aren't the book's.
+    func testTheFirstNamedSeriesIsListedAndNotRead() throws {
+        let series = "<sequence number=\"1\"/><sequence name=\"Deck\" number=\"3\"><sequence name=\"Night Watch\"/></sequence>"
         let text = fictionBook(
             titleInfo: "<book-title>Ropes</book-title>\(series)",
             "<body><title><p>Ropes</p></title><epigraph><p>Haul.</p></epigraph>\(section("Low Water", "<p>One</p>"))</body>")
-        XCTAssertEqual(lines(of: try read(text)), [["Ropes", "Deck, 3", "Night Watch", "Haul."], ["Low Water", "One"]])
-        // The library lists it in the first (FR110).
+        XCTAssertEqual(lines(of: try read(text)), [["Ropes", "Haul."], ["Low Water", "One"]])
         XCTAssertEqual(try FictionBookParser.readMetadata(url: file(Data(text.utf8))).details, NamedDetails(series: "Deck", number: "3"))
     }
 
@@ -146,7 +147,7 @@ final class FictionBookReaderTests: XCTestCase {
             ["1: Notes", "2: The office staff"],
         ])
         XCTAssertEqual(lines(of: book), [
-            ["Odile P. Banerjee. The Tariff Office", "Harbour Tales, 2", "A crane over the quay",
+            ["Odile P. Banerjee. The Tariff Office", "A crane over the quay",
              "Weigh it twice, charge it once.", "Dockside saying"],
             ["Part One. Inward", "1",
              "The crate came in on the Marigold with no papers. Pilar read the stencil aloud: DO NOT WEIGH.",

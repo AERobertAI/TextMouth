@@ -35,6 +35,7 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertEqual(book.epubPublisher, "Pierhead Press")
         XCTAssertEqual(book.epubPublicationDate, "2026")
         XCTAssertEqual(book.epubISBN, "978-0-00-000000-2")
+        XCTAssertEqual(book.details, BookDetails(NamedDetails(series: "Harbour Tales", number: "2")))
 
         let cached = try openedContent(of: book)
         XCTAssertEqual(headingLines(of: cached), [
@@ -44,11 +45,11 @@ final class FictionBookImportTests: XCTestCase {
             "1: Notes", "2: The office staff",
         ])
         let text = allText(of: cached)
-        for words in ["Harbour Tales, 2", "with no papers. Pilar read", "Lamp oil, sealed, 9", "nobody will open.", "still unweighed."] {
+        for words in ["with no papers. Pilar read", "Lamp oil, sealed, 9", "nobody will open.", "still unweighed."] {
             XCTAssertTrue(text.contains(words), "no “\(words)” in \(text)")
         }
-        // A note's mark, a picture's data, the blurb, the translator, the original's series, and the style sheet.
-        for words in ["[1]", "iVBOR", "Two clerks and a crate", "Oyelaran", "Contes", "margin"] {
+        // A note's mark, a picture's data, the blurb, the series, the translator, the original's series, and the style sheet.
+        for words in ["[1]", "iVBOR", "Two clerks and a crate", "Harbour Tales", "Oyelaran", "Contes", "margin"] {
             XCTAssertFalse(text.contains(words), "“\(words)” is read")
         }
 
