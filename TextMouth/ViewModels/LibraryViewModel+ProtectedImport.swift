@@ -335,7 +335,7 @@ extension LibraryViewModel {
                     guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
                     ProtectionRemoval.removeLeftovers(among: names, inPackageAt: book.package)
                     guard let epub = book.epub else { continue }
-                    epubs += EPUBParser.removeLeftovers(among: names, ofSavesOf: URL(fileURLWithPath: epub, isDirectory: false), changedBefore: limit)
+                    epubs += EPUBParser.removeLeftovers(among: names, ofSavesOf: URL(fileURLWithPath: epub, isDirectory: false), changedBefore: limit).count
                 }
             }
             if epubs > 0 {

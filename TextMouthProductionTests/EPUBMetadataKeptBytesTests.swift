@@ -530,7 +530,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         var copy = file
         XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes, replacingWith: { _, prepared in
             copy = prepared
-            XCTAssertEqual(try self.removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), 0)
+            XCTAssertEqual(try self.removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), [])
             XCTAssertEqual(try EPUBParser.readMetadata(url: prepared).title, metadata.title, "the save still has its copy")
             throw Stopped()
         })) { XCTAssertTrue($0 is Stopped, "\($0)") }
@@ -540,14 +540,14 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
 
         // What a stop leaves at the save's first step: the book, with its old date.
         try FileManager.default.copyItem(at: file, to: copy)
-        XCTAssertEqual(try removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), 0)
-        XCTAssertEqual(try removeLeftovers(besideBookAt: file), 1)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file, changedBefore: Self.anHourAgo), [])
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), [copy.lastPathComponent])
         XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
     }
 
-    /// Removes what stopped saves left beside the book at `file`, as the library's pass at launch does, and returns how
-    /// many files that were.
-    private func removeLeftovers(besideBookAt file: URL, changedBefore limit: Date = .distantFuture) throws -> Int {
+    /// Removes what stopped saves left beside the book at `file`, as the library's pass at launch does, and returns the
+    /// names of these files.
+    private func removeLeftovers(besideBookAt file: URL, changedBefore limit: Date = .distantFuture) throws -> [String] {
         let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
         return EPUBParser.removeLeftovers(among: names, ofSavesOf: file, changedBefore: limit)
     }
@@ -563,7 +563,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         try change(copy)
         let removed = try removeLeftovers(besideBookAt: file, changedBefore: limit)
         let isGone = !FileManager.default.fileExists(atPath: copy.path)
-        XCTAssertEqual(removed, isGone ? 1 : 0)
+        XCTAssertEqual(removed, isGone ? [name] : [])
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         return isGone
     }
@@ -616,7 +616,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         }
         let folder = file.deletingLastPathComponent().appendingPathComponent(".\(identifier).saving.epub", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        XCTAssertEqual(try removeLeftovers(besideBookAt: file), 0)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), [])
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
     }
 
@@ -641,7 +641,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytesBefore)
 
         try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(Self.olderName))
-        XCTAssertEqual(try removeLeftovers(besideBookAt: file), 1)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: file), [Self.olderName])
         XCTAssertEqual(namesOfFiles(in: folder), ["alice.epub"])
     }
 
@@ -655,7 +655,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         // Imported by hand, to rescue what a stopped save left.
         let rescued = folder.appendingPathComponent(".7A3D9E51-0F42-4C7B-8D15-93B6E2A4F08C.saving.epub")
         try FileManager.default.moveItem(at: named, to: rescued)
-        XCTAssertEqual(try removeLeftovers(besideBookAt: rescued), 0)
+        XCTAssertEqual(try removeLeftovers(besideBookAt: rescued), [])
         XCTAssertTrue(FileManager.default.fileExists(atPath: rescued.path))
     }
 

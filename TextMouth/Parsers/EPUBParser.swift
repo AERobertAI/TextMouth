@@ -598,8 +598,8 @@ package enum EPUBParser {
     /// here, the book's next version takes it from them. A listener's own
     /// file can have such a name, so one goes only when the book holds all
     /// that is in it (`holdsAll(ofFileAt:_:)`).
-    /// - Returns: How many were deleted.
-    package static func removeLeftovers(among names: [String], ofSavesOf book: URL, changedBefore limit: Date) -> Int {
+    /// - Returns: The names of those deleted.
+    package static func removeLeftovers(among names: [String], ofSavesOf book: URL, changedBefore limit: Date) -> [String] {
         let bookName = book.lastPathComponent, folder = book.deletingLastPathComponent()
         /// Whether `name` is the very name that a save gives its copy.
         func isWorkingCopy(_ name: String) -> Bool {
@@ -618,17 +618,15 @@ package enum EPUBParser {
         let old = names.filter { name in
             name != bookName && (isWorkingCopy(name) || PackageFileNames.isStrayEPUB(name, among: [bookName])) && isOld(name)
         }
-        guard !old.isEmpty, let archive = try? openArchive(at: book, wholeArchive: true) else { return 0 }
+        guard !old.isEmpty, let archive = try? openArchive(at: book, wholeArchive: true) else { return [] }
         let own = IndexedArchive(archive)
         let leftovers = old.filter { isWorkingCopy($0) || holdsAll(ofFileAt: folder.appendingPathComponent($0), own) }
-        guard !leftovers.isEmpty, isWhole(own, at: book) else { return 0 }
-        var removed = 0
-        for name in leftovers {
+        guard !leftovers.isEmpty, isWhole(own, at: book) else { return [] }
+        return leftovers.filter { name in
             let copy = folder.appendingPathComponent(name)
             SavedFile.unlock(copy)
-            if (try? FileManager.default.removeItem(at: copy)) != nil { removed += 1 }
+            return (try? FileManager.default.removeItem(at: copy)) != nil
         }
-        return removed
     }
 
     /// Whether every file that `archive`, the EPUB at `url`, records can be
