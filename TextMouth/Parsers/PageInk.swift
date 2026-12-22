@@ -239,19 +239,16 @@ package struct PagePieces {
             }
         }
 
-        // Each label's piece, numbered as the pieces are first met.
-        var numbers = [Int32](repeating: -1, count: labels.count)
+        let numbers = labels.numbered()
         var pieces: [Piece] = []
         for y in 0..<ink.height {
             for index in rowStarts[y]..<rowStarts[y + 1] {
                 let start = Int(runs[index].start), end = Int(runs[index].end)
-                let root = Int(labels.root(of: runs[index].piece))
-                if numbers[root] < 0 {
-                    numbers[root] = Int32(pieces.count)
-                    pieces.append(Piece(number: pieces.count, left: start, top: y, right: end, bottom: y + 1))
+                runs[index].piece = numbers[Int(runs[index].piece)]
+                let number = Int(runs[index].piece)
+                if number == pieces.count {
+                    pieces.append(Piece(number: number, left: start, top: y, right: end, bottom: y + 1))
                 }
-                let number = Int(numbers[root])
-                runs[index].piece = numbers[root]
                 pieces[number].left = min(pieces[number].left, start)
                 pieces[number].right = max(pieces[number].right, end)
                 pieces[number].bottom = y + 1
@@ -304,9 +301,6 @@ struct JoinedLabels {
     /// those joined with it.
     private var parents: [Int32] = []
 
-    /// How many labels were given out.
-    var count: Int { parents.count }
-
     /// A new label, joined with none.
     mutating func add() -> Int32 {
         parents.append(Int32(parents.count))
@@ -330,5 +324,19 @@ struct JoinedLabels {
         let one = root(of: first), other = root(of: second)
         parents[Int(max(one, other))] = min(one, other)
         return min(one, other)
+    }
+
+    /// For each label, the number of the thing it means: 0 for the first that
+    /// was given a label, 1 for the second, and so on.
+    mutating func numbered() -> [Int32] {
+        var numbers: [Int32] = [], things: Int32 = 0
+        numbers.reserveCapacity(parents.count)
+        for label in parents.indices {
+            // The first label of a thing stands for its others, and so has its number before them.
+            let root = Int(root(of: Int32(label)))
+            numbers.append(root == label ? things : numbers[root])
+            if root == label { things += 1 }
+        }
+        return numbers
     }
 }
