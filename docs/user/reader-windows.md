@@ -88,7 +88,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
   A link to a web or mail address is a link (see [Web links in formatted text](#web-links-in-formatted-text)); any other link is shown as its words, and only its words.
-- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
+- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then, as while it is only in the cloud, show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
 - VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
