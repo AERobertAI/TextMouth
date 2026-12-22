@@ -16,7 +16,7 @@ On the iPhone, Settings is one list of sections, each under a heading that Voice
 They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles choice (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
-A row that offers several choices opens them as a list, with the present one selected.
+A row that offers several choices opens them as a list, with the present one selected, and VoiceOver starts on it.
 When you choose one or leave with Cancel, VoiceOver returns to the row.
 Sounds is a row under Reading, which says On or Off and opens what the Mac has in its Sounds tab (see [Sound effects](reader-speech-problems.md#sound-effects)).
 

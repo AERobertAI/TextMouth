@@ -30,6 +30,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, and New Recording…, under Works in in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
 - On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New from Text…, New Recording…, Add Feed…, and Add from URL…
+  When you close it without choosing, VoiceOver returns to the button.
 
 ## Open Book… and Finder
 <!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->

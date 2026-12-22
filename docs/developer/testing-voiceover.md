@@ -132,7 +132,8 @@ The class's other two tests read the items' labels without VoiceOver.
 - `PhoneTimerAndMoveVoiceOverUITests` checks adding and removing steps, then in a separate test follows Move to Library back to Book Actions and the feed row.
   Its comparison takes the first 64 characters because the service truncates announcements.
   After Move it listens for 24 seconds: each of the two sentences waits for the end of what VoiceOver says before it.
-- `PhoneChoicesVoiceOverUITests` checks that VoiceOver returns to a setting, with its new value, from its list of choices.
+- `PhoneChoicesVoiceOverUITests` checks that a list of choices starts VoiceOver on the current one, also far down a long list, and returns it to the setting with its new value.
+  It checks that Cancel in Add to Library returns to that button too (FR109).
   Its four tests named `testMeasure…` record where VoiceOver lands once a command is chosen from a menu, without requiring a place, and require that what the command did is heard.
   They choose one that does no harm, since nothing else closes an open menu here: with VoiceOver on, Escape leaves it open.
 - `TextDraftUITests` listens for the unsaved text question.

@@ -77,7 +77,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     On the Mac each is the AppKit expression the code used before (`NSApp.keyWindow`).
     On iOS there is no key or main window to name yet, so those two answer nil, and "active" means in the foreground;
   - `PlatformControlStyles` gives `checkboxToggleStyle()` (a checkbox on the Mac, a switch on iOS) and `radioGroupPickerStyle()` (a radio group on the Mac, an inline list on iOS).
-    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices.
+    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices and starts VoiceOver on the current one (FR109).
     iOS's own pop-up menu doesn't give VoiceOver's focus back when it closes; the row takes it back.
     A tap stores the choice at once, so a sheet that closes in the same moment can't lose it.
     Only a choice that asks something first (`asksForConfirmation`) waits until the list is gone.
