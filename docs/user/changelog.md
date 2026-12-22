@@ -119,6 +119,7 @@ A device that still has one can also bring back an earlier place in a book.
 - On the iPhone, a [hardware keyboard's Escape](settings-shortcuts.md#on-the-iphone) now closes the sheet in front, including the list of shortcuts.
   Escape and VoiceOver's two-finger scrub ask before discarding a recording, edits or nonblank text in New Book from Text.
   They stop a running export.
+- On the iPhone, TextMouth no longer freezes now and then as the keyboard opens for a locked book's password.
 - On the iPhone, the lists of choices in Settings, the view editor, Book Information, Search in Book and the audio editor open with VoiceOver on the current choice.
 - On the iPhone, closing Add to Library without choosing anything returns VoiceOver to the Add to Library button.
 - On the iPhone, Command-Delete and the other keys for a row no longer act on the book you left last while VoiceOver is on Back, the title or a heading.

@@ -150,18 +150,20 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - Settings and the reader's Voice sheet both use it.
 
 ## PhoneFieldScrollView: a scrolling panel with a text field
-<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; status: incomplete; issues: B145, FU86; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
+<!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; status: incomplete; issues: FU86; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
 
 A text field in a SwiftUI `ScrollView` can freeze the app for good as its keyboard opens, from iOS 26.2 on (B145, Apple's FB22832280).
 As the keyboard opens, UIKit holds Core Animation's lock and asks each view around the field for its next responder; a `ScrollView` waits there for SwiftUI's lock, which the thread drawing SwiftUI's animations may hold while it waits for Core Animation's.
 
 - On the iPhone the password panel and the audio editor's one-field questions (Go to Time, Insert Silence, Insert Chapter Marker) scroll in `PhoneFieldScrollView`, a plain list of one row, since a `List` or a `Form` answers at once.
-  Whether that ends the freeze is not shown yet: it waits for a run of the probe on GitHub.
+  That ends the freeze, measured on GitHub's iOS 27.2 simulator (run 51002118131) with SwiftUI's lock taken at each new size of the keyboard's suggestion bar.
+  A `ScrollView` froze at its first one in each of three tests, and the password panel met 114 without freezing.
   A control that the keyboard covers isn't scrolled into sight as VoiceOver moves to it, but it is met in its order and can be pressed.
 - `make lint-tests` refuses a text field in a `ScrollView` in the iPhone's code, and `KeyboardChainTests` checks that the containers it lets pass never wait.
   It also fails when a `ScrollView` is no longer seen to wait, up to iOS 27.2, the newest one known to freeze.
-- `KeyboardFreezeProbeTests` opens the password panel, the audio editor's question, a `List`, and a `Form` over and over, and, in three tests that should freeze, a `ScrollView`.
+- `KeyboardFreezeProbeTests` opens the password panel, a `List`, and a `Form` over and over, and, in three tests that should freeze, a `ScrollView`.
   At each new size of the keyboard's suggestion bar it takes SwiftUI's lock, and it counts how often UIKit then climbs from the field to the app.
+  The audio editor's questions are `KeyboardChainTests`' alone: their keyboard never gave the bar a new size.
   It runs only for a request sent by hand with `"keyboard_probe"`, the seconds for each test (10 to 230).
   A freeze ends the test host, so it reads as a crashed test; the probe's lines begin with `KEYBOARDPROBE`.
 
