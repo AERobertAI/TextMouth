@@ -267,6 +267,9 @@ struct SyncProjection: Equatable, Sendable {
     /// it holds no `feed/` key, and `SyncMerge.changes` then reports no feed
     /// key at all, rather than every feed as removed. Never true in a baseline.
     private(set) var leavesFeedsAlone = false
+    /// The lists of rules the projection was made from (FR117). It says nothing of any other list, and
+    /// `SyncMerge.changes` then reports none of that one's keys. Always empty in a baseline.
+    private(set) var ruleLists: Set<SyncRuleList> = []
     /// Never infer a removal or an edit from an incomplete list (B119).
     private(set) var leavesListAlone = false
     /// A saved book with unreadable fields is still present.
@@ -318,6 +321,11 @@ struct SyncProjection: Equatable, Sendable {
             if case .readingList = key { return false }
             return true
         }
+    }
+
+    /// Forgets what the list of rules `list` held, for a list that says nothing of it (`SyncEngine.record`).
+    mutating func forgetRules(of list: SyncRuleList) {
+        values = values.filter { key, _ in key.ruleList != list }
     }
 
     /// A book backup can save its manifest independently of a library
@@ -428,9 +436,12 @@ extension SyncProjection {
     ///     without it has no `content` key yet.
     ///   - feeds: the subscriptions (FR56), or nil when the host has none to give yet (its feed
     ///     store not loaded): the projection then holds no feed key and leaves the feeds alone.
+    ///   - rules: the lists of rules that can be read now (FR117); it leaves any other list alone.
     /// - Note: A book's place on the reading list is its order, a whole number.
     ///   Feed items are left out, and so is `keep`, which no row holds.
-    static func of(_ library: Library, contents: [UUID: SyncContent], feeds: [Feed]? = nil) -> SyncProjection {
+    static func of(
+        _ library: Library, contents: [UUID: SyncContent], feeds: [Feed]? = nil, rules: [SyncRules] = []
+    ) -> SyncProjection {
         var values: [SyncKey: JSONValue] = [:]
         var byHand = Set<SyncKey>()
         let index = SyncFolderIndex(library.folders)
@@ -498,7 +509,9 @@ extension SyncProjection {
                 for item in items { values[.feedSeen(address: address, item: item)] = .bool(true) }
             }
         }
+        for list in rules { values.merge(list.values, uniquingKeysWith: { _, rule in rule }) }
         var result = SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: feeds == nil)
+        result.ruleLists = Set(rules.map(\.list))
         result.leavesListAlone = !library.readingList.unreadable.isEmpty
         result.unreadableBooks = library.unreadableBookIDs
         result.unreadableMarks = unreadableMarks
@@ -747,12 +760,12 @@ extension SyncMerge {
     /// - Returns: what the baseline is to take. Where the library's reading list is the store's, that is the store's
     ///   order key of each of its books, so a book added since is placed among those.
     static func changesOfAMerge(
-        among changes: [SyncKey: JSONValue], in library: Library, feeds: [Feed]?, held: [UUID: SyncContent],
+        among changes: [SyncKey: JSONValue], in library: Library, feeds: [Feed]?, rules: SyncRuleFiles, held: [UUID: SyncContent],
         winners: SyncRegisters, isByHand: (SyncKey) -> Bool, isNewRow: (SyncKey) -> Bool
     ) -> [SyncEntry] {
         guard !changes.isEmpty, !winners.entries.isEmpty else { return [] }
         // Every voice counts as there: one that isn't is found by the row that lacks it.
-        let again = apply(winners, to: library, feeds: feeds, voices: nil, held: held)
+        let again = apply(winners, to: library, feeds: feeds, rules: rules, voices: nil, held: held)
         var made: [SyncEntry] = changes.compactMap { key, value in
             guard var entry = winners.entries[key], entry.byHand || !isByHand(key) else { return nil }
             if case .readingList = key { return nil }
@@ -831,6 +844,10 @@ extension SyncMerge {
             case .readingList:
                 // Membership and order are compared together below.
                 break
+            case .rule(let list, _), .ruleOrder(let list), .ruleEdition(let list):
+                // The list holds here what it holds before anyone changes it (FR117).
+                let untouched = SyncRules.untouched(key)
+                if now.ruleLists.contains(list), !SyncValueCoding.isSame(stored, untouched, for: key) { changes[key] = untouched }
             default:
                 break
             }
@@ -839,6 +856,7 @@ extension SyncMerge {
         if !now.leavesListAlone {
             changes.merge(readingListChanges(from: baseline, to: now), uniquingKeysWith: { _, new in new })
         }
+        for list in now.ruleLists { SyncRules.nameReplaced(in: &changes, of: list, from: baseline.values, to: now.values) }
         return changes
     }
 

@@ -431,6 +431,8 @@ struct SyncApplication: Sendable {
     var appliedKeys: Set<SyncKey>
     /// What the merge does to the feeds (FR56); nothing for a merge made without them.
     var feeds = SyncFeedApplication()
+    /// What the merge does to the lists of rules (FR117); nothing for a merge made without them.
+    var rules = SyncRuleApplication()
     /// The books this device holds whose winning content names another version than the one it holds
     /// (B37), in the library's order. None of their `content` keys is in `appliedKeys`.
     var contentUpdates: [SyncContentUpdate] = []

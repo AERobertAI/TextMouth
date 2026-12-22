@@ -276,15 +276,17 @@ actor SyncEngine {
     /// - Parameters:
     ///   - feeds: the subscriptions (FR56), or nil while the host has none to give: no feed
     ///     key is then recorded, and no feed is reported added or removed.
+    ///   - rules: the lists of rules (FR117): one that can't be read now is not recorded.
     ///   - readAgain: whether the library was read from the disk again since the last record, as by an
     ///     index recovery: what it lacks is then held as at launch, until the next `settleLaunch`.
     @discardableResult
     func record(
-        library: Library, feeds: [Feed]? = nil, readAgain: Bool = false, removalIDs: Set<UUID>? = nil
+        library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), readAgain: Bool = false,
+        removalIDs: Set<UUID>? = nil
     ) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
-        let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds)
+        let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
         if readAgain { launchHold = SyncLaunchHold() }
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
@@ -298,6 +300,12 @@ actor SyncEngine {
         // matter: its list is as it was saved, and is compared as ever.
         if listWasUnreadable, !projection.leavesListAlone, !readAgain { baseline.forgetReadingList() }
         listWasUnreadable = projection.leavesListAlone
+        // A list of rules recorded for the first time joins the store's with what it holds, and so does one that only
+        // stands in for a file that is gone (FR117): what it lacks was not deleted, and the store's rules return to it.
+        let recordedRules = Set((outbox.device.recordedRuleLists ?? []).compactMap(SyncRuleList.init(rawValue:)))
+        var joiningRules = projection.ruleLists.subtracting(recordedRules)
+        if rules.textStandsIn, projection.ruleLists.contains(.text) { joiningRules.insert(.text) }
+        for list in joiningRules { baseline.forgetRules(of: list) }
         let joiningFeeds = feeds != nil && !launchHold.hasObservedFeeds
             && !baseline.values.keys.contains { $0.feedID != nil }
         let opening = !launchHold.hasObserved
@@ -309,7 +317,7 @@ actor SyncEngine {
         if opening || isMergeUnsaved {
             var measured = baseline
             measured.absorb(SyncMerge.changesOfAMerge(
-                among: changes, in: library, feeds: feeds, held: heldContents(), winners: registers,
+                among: changes, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
                 isByHand: { projection.byHand.contains($0) }, isNewRow: isNewRow
             ))
             changes = SyncMerge.changes(from: measured, to: projection, hold: launchHold)
@@ -400,7 +408,8 @@ actor SyncEngine {
             // another device did to the book while it waited is no later word than that.
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key),
+                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
+                    || key.ruleList.map(joiningRules.contains) ?? false,
                 staysHere: staying.contains(key), reserved: confirmedKeys.contains(key) ? nil : requested[key]
             )
         }, updatingBaseline: true)
@@ -410,6 +419,11 @@ actor SyncEngine {
         // Every book's shared values were looked at: from now on one that changes is a person's choice.
         if outbox.device.hasRecordedSharedValues != true {
             try outbox.updateDevice { $0.hasRecordedSharedValues = true }
+        }
+        if !projection.ruleLists.isSubset(of: recordedRules) {
+            // The names of a later TextMouth's lists stay among them.
+            let names = Set(outbox.device.recordedRuleLists ?? []).union(projection.ruleLists.map(\.rawValue))
+            try outbox.updateDevice { $0.recordedRuleLists = names.sorted() }
         }
         // Leave a held request on disk. An interrupted append also keeps
         // its receipt until the outbox and baseline have landed together.
@@ -734,9 +748,11 @@ actor SyncEngine {
     // MARK: Applying
 
     /// What the merged registers do to `library`.
-    func application(for library: Library, feeds: [Feed]? = nil, voices: Set<String>?) -> SyncApplication {
+    func application(
+        for library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), voices: Set<String>?
+    ) -> SyncApplication {
         SyncMerge.apply(
-            registers, to: library, feeds: feeds, voices: voices, held: heldContents(),
+            registers, to: library, feeds: feeds, rules: rules, voices: voices, held: heldContents(),
             awaitingConfirmation: heldBookIDs
         )
     }

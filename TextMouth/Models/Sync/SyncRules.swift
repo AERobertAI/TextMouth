@@ -393,6 +393,37 @@ struct SyncRules: Equatable, Sendable {
     }
 }
 
+/// The two lists as this device holds them, for one sync: as their files do,
+/// so that the main thread, which gives them, reads nothing out of them.
+struct SyncRuleFiles: Equatable, Sendable {
+    /// The text rules; nil while the ones in use aren't the user's, as their
+    /// file waits in the cloud or the library isn't available.
+    var text: [SubstitutionRule]?
+    /// Whether standard rules stand in for a text rules file that isn't there
+    /// or can't be used. What it held isn't known here, so no rule missing
+    /// from the list counts as deleted.
+    var textStandsIn = false
+    /// The user's copy of the cleanup rules, no bytes for no copy; nil while
+    /// it can't be read, or is open in TextMouth's own editor.
+    var cleanup: Data?
+
+    /// The lists that can be read now. A copy of the cleanup rules that can't
+    /// be used, as in the middle of an edit, is left out: nothing is sent for
+    /// it, and nothing written over it.
+    var lists: [SyncRules] {
+        [text.map(SyncRules.init(text:)), cleanup.flatMap(SyncRules.init(cleanup:))].compactMap { $0 }
+    }
+}
+
+/// What applying a merge does to the lists of rules, for the host to carry out.
+struct SyncRuleApplication: Equatable, Sendable {
+    /// The lists the merge was made from: one that was changed since keeps its
+    /// change, and its keys are offered again.
+    var start = SyncRuleFiles()
+    /// The lists that the merge changes, as it leaves them.
+    var changed: [SyncRules] = []
+}
+
 extension SyncKey {
     /// The list of rules a key is about (FR117), or nil.
     var ruleList: SyncRuleList? {
