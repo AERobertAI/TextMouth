@@ -985,7 +985,7 @@ struct ShortcutRecorderButton: View {
 /// Invisible view that, while active, takes the key presses made in
 /// TextMouth with a local event monitor and records the key they press
 /// (`ShortcutRecording`); the shortcut manager acts on none of them
-/// meanwhile.
+/// meanwhile. An Open or Save panel and an alert keep theirs (B170).
 struct ShortcutRecorderEventHandler: NSViewRepresentable {
     let isActive: Bool
     /// How long the recorder waits for a second press of the key.
@@ -1070,8 +1070,8 @@ struct ShortcutRecorderEventHandler: NSViewRepresentable {
             }
         }
 
-        /// Takes every key press from now on and hands it to a new
-        /// recording, telling the shortcut manager to act on none.
+        /// Hands the key presses from now on to a new recording, telling
+        /// the shortcut manager to act on none.
         private func startRecording() {
             let recording = ShortcutRecording(doublePressTime: doublePressTime, takesDoublePresses: takesDoublePresses) { [weak self] outcome in
                 self?.finish(outcome)
@@ -1079,15 +1079,22 @@ struct ShortcutRecorderEventHandler: NSViewRepresentable {
             self.recording = recording
             shortcutManager?.recordingStarted(by: self)
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let recording = self?.recording else { return event }
-                let taken = recording.take(
-                    KeyBinding.from(event: event),
-                    at: event.timestamp,
-                    isRepeat: event.isARepeat,
-                    isEscape: event.keyCode == 53
-                )
-                return taken ? nil : event
+                self?.take(event, keyWindow: NSApp.keyWindow) == true ? nil : event
             }
+        }
+
+        /// Hands the key press `event`, which goes to `keyWindow`, to the
+        /// recording, and returns whether it is the recording's. One in an
+        /// Open or Save panel or an alert never is: Return answers an alert
+        /// that comes up meanwhile, and the recording goes on.
+        func take(_ event: NSEvent, keyWindow: NSWindow?) -> Bool {
+            guard let recording, !KeyboardShortcutManager.isPanelOrAlert(keyWindow) else { return false }
+            return recording.take(
+                KeyBinding.from(event: event),
+                at: event.timestamp,
+                isRepeat: event.isARepeat,
+                isEscape: event.keyCode == 53
+            )
         }
 
         /// Ends recording with `outcome`: the key recorded, or cancelled.
