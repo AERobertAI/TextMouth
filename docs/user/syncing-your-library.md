@@ -193,7 +193,8 @@ The book stays in the library with its place, bookmarks, and details, and its ro
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
 
 With sync on, even Remove from Library Only keeps the files on this Mac alone.
-The Mac's question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+On the Mac and the iPhone, the question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+When downloads of episodes or articles go with the books, it says "books you remove here" instead, since the other devices keep those downloads.
 The same warning ends the second question after Delete Folder… when you choose Move Everything to Trash or Delete Everything Permanently.
 
 A download is removed only when the TextMouth Sync folder holds every file of the book.

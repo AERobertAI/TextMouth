@@ -250,7 +250,7 @@ Retirement markers: books removed with Remove from Library Only.
   - the repair spares, unread, a book whose marker is only in the cloud, which a read would download.
 
 ## Duplicate books
-<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift -->
+<!-- id: duplicate-books; keys: duplicate finder, Scan for Duplicates, pagination, VoiceOver announcement, ISBN, skippedInCloud, library changed; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/DuplicateFinderModel.swift -->
 
 Duplicate books: what Find Duplicate Books, in Storage settings, groups and removes.
 
@@ -261,9 +261,13 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
   So the former titleAndAuthor case is gone, and a book without an author is left out while author is checked.
   DuplicateGroup.matchDescription names the criteria with ListFormatter, and its matchKey gives the values shared, a title and author matched together as "Title by Author"; the two make one heading.
 - Who may write it: the sheet's checkboxes and its Scan for Duplicates, which runs the engine over the library's own books, never a feed's items (LibraryViewModel.booksForDuplicateScan, FR11).
-  `confirm` compares the groups losing every copy with those named when the question opened.
-  A difference cancels removal and starts another scan.
   The iPhone always asks and uses Recently Deleted.
+- What a removal checks first, asked or not: the last scan still lists every book selected, the groups that would keep none are those the question or the list showed, and no book of their groups has another file, or another value of a criterion, since the scan.
+  `confirm` also refuses when sync went on or off while the question was open.
+  A refusal removes nothing, says `RemovalText.libraryChanged`, and scans again.
+- ISBNs (`DuplicateISBNCache`): one that an EPUB's row lacks is read while the sheet is open, from the book's record when that is of the same file, or else from the file, off Swift's own threads (`OffMainWork`).
+  A file in the cloud is not downloaded, and counts as skipped (`skippedInCloud`).
+  A kept ISBN counts only while the row has the file it was read from, and `syncDidUpdateContent` clears the row's own when a sync replaces the file.
 - How others observe it: DuplicateFinderWording makes each row's label and the scan-result phrase (scanResult(groupCount:), through CountWording).
   The results carry the phrase as their accessibility label, and VoiceOverAnnouncer announces it after a scan the user asks for (runScan()), not after the rescan that follows a removal (runScan(afterRemoval: true)), whose outcome is announced instead.
   On the Mac that rescan keeps the page now holding the group that headed the page shown (DuplicateGroupPages.page(keeping:of:orElse:)).
