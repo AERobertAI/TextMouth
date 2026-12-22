@@ -220,6 +220,7 @@ A device that still has one can also bring back an earlier place in a book.
 - An audio file or transcript that TextMouth deletes or replaces while the book uploads stays deleted on all your devices, and the book's later changes keep syncing.
 - A book's folder that can't be read, or a version that an older TextMouth sent without the book's files, no longer deletes them from your devices.
 - Replace Existing reaches your other devices even when the new file has the old one's name, size and date, or a name that starts with `content.md.`.
+  A book that you replace while its old file is still uploading stays replaced, and so does one that you reload from the web.
 - Loading a book again just as its download ends no longer downloads it twice or fails offline.
 - A book whose file is locked in Finder now syncs.
   Before, TextMouth passed it by and left two more copies of it behind at every launch, one of them in the sync folder.

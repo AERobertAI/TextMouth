@@ -160,6 +160,9 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - a copy is recorded only while the book is still in the package it was made from, so one overtaken by Replace Existing or a move is dropped;
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
   It leaves the old files' times behind, so the first backup reads the new copy's files even when name, size and time agree (B142).
+  A copy of the old files can be recorded just as the new package takes their place.
+  The new one then gets that version's pointer: from the step that swaps the row (`StoreFetch.handOnNewerPointer`), or from the end of the upload, which looks again where the book is (`StoreBackup.handOn`).
+  Without it, the next sync took that version for another device's and brought the old file back (B173).
   It drops the entry for a former `content.md.` file missing from that package.
   The row or record identifies the replacement even when its name and format both change.
   If a different revision arrives under the old name before the replacement is sent, or without the mark after that, it becomes a kept download and the row keeps naming the replacement.
