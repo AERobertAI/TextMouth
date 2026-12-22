@@ -15,6 +15,7 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
   Its saver is held by the life cycle (`heldSaver`), so a save goes on in the background.
 - The recorder's [opening control](state/voiceover-landing.md#where-voiceover-lands) is Microphone, or the first recovered take when the app opens the recorder for recovery.
   Closing either choice list returns to Microphone or Save in, whichever opened it.
+- `PhoneRecordSheet.primary(in:device:canRecord:)` gives the first button's title and hint in each state, and the action whose keys do the same then, which end the hint (B200).
 - `PhoneRecordSheet` draws the model and redraws once a second at most; only the drawn level meter follows the recorder's ten readings a second.
   `RecordingWindowModel` counts captured seconds across pauses for optional level readings.
   `PhoneLevelAnnouncer` checks every output before posting and limits outstanding speech.
@@ -48,7 +49,7 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
   The chapters are named "Marker 1", "Marker 2" by `AudioEditorWording.markerName`; a failure is a log line (`RECORDING_CHAPTERS_NOT_WRITTEN`) that leaves the encoding as it was.
 - Both apps' windows have the Add Marker button (FR60), after Stop.
   `RecordingWindowModel.addMarker()` calls the service's and says `RecordingWording.markerAdded`, the editor's sentence; `canAddMarker` is true while a take is under way.
-  Both apps use `ShortcutAction.recordingAddMarker` ("New Recording: Add Marker", Command-K, scope `.recording`), and the hint names the key in force through `RecordingWording.addMarkerHint(key:)`.
+  Both apps use `ShortcutAction.recordingAddMarker` ("New Recording: Add Marker", Command-K, scope `.recording`), and the hint names the key in force: the Mac's through `RecordingWording.addMarkerHint(key:)`, the iPhone's through `View.accessibilityHint(_:naming:)`.
   Both apps save through `RecordingWindowModel.librarySaver`, which calls `addChapters` (the iPhone wraps it in `heldSaver`), so the Mac's markers become the same chapters.
 
 ## The editor's way in

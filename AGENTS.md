@@ -92,7 +92,7 @@ The agent:
 
 ## Where things stand
 
-- Main is 0.6.9, not yet pushed: it waits for the iPhone's Folder Settings.
+- 0.6.10 is the last published version; what main holds since comes with 0.6.11.
 - Interface text (FR39, `docs/developer/localization.md`): both apps look up their own words with their own engine, from `Strings.pack`, and ship no table of Apple's.
 - Braille: BrailleTables.pack holds every shipped liblouis table on the iPhone and four English ones on the Mac (FR40); a BARD book imports as one (FMT56).
 - Size settings (`Scripts/size_settings.py`): full for `make install` and GitHub, light for dev builds.
