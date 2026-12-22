@@ -229,6 +229,24 @@ final class DuplicateFinderModel: ObservableObject {
         DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: Set(library.library.books.map(\.id)))
     }
 
+    /// Whether a book in a group that the removal of `bookIDs` touches has
+    /// had another file since the scan, or lacks what was compared. A sync
+    /// can put another edition under the same row (B127): the group may hold
+    /// no copies any more, and the book selected may be the only one of its
+    /// edition.
+    private func haveGroupsChanged(removing bookIDs: Set<UUID>) -> Bool {
+        let isbns = isbnCache.isbns
+        /// The file of `book`, and what a scan compares it by.
+        func facts(_ book: Book) -> [String]? {
+            DuplicateFinderEngine.key(of: book, filters: activeFilters, isbnCache: isbns).map { $0 + [book.md5Hash] }
+        }
+        return scanResults.contains { group in
+            group.books.contains { bookIDs.contains($0.id) } && group.books.contains { found in
+                library.bookByID(found.id).map { facts($0) != facts(found) } ?? false
+            }
+        }
+    }
+
     /// Removes the books the question asked about, once the answer is yes.
     /// When a sync took the copy that was to stay while the question was
     /// open, the question didn't say that the last copy goes: nothing is
@@ -241,9 +259,13 @@ final class DuplicateFinderModel: ObservableObject {
         finishRemoval(of: removal.bookIDs)
     }
 
-    /// Removes the books, and shows and says what happened.
+    /// Removes the books, and shows and says what happened. When a group of
+    /// theirs has changed since the scan, nothing goes, and the new scan
+    /// shows what is left.
     func finishRemoval(of bookIDs: Set<UUID>) {
-        finish(with: DuplicateRemoval.remove(bookIDs, from: library))
+        finish(with: haveGroupsChanged(removing: bookIDs)
+            ? .failure(RemovalText.libraryChanged)
+            : DuplicateRemoval.remove(bookIDs, from: library))
     }
 
     /// Keeps `outcome` to be shown and has VoiceOver announce it, and scans
