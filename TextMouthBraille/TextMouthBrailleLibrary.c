@@ -952,13 +952,13 @@ only_trailing_marks(const widechar *cells, int i, int end) {
 
 /* Whether the cell `cells[i]`, in the word that begins at `cells[start]`, opens
    a word: only marks that open one stand before it, the ⠠ of "[" ⠠⠶, the ⠈ that
-   liblouis writes before a mark, and a joined "to" ⠖, "into" ⠔⠖, or "by" ⠴
-   (`joined_word`), "to come" ⠖⠤⠑, back to the word's first cell or to a hyphen
-   or dash. */
+   liblouis writes before a mark, and "to" ⠖, "into" ⠔⠖, and "by" ⠴ joined to it and
+   to each other, "to come" ⠖⠤⠑ and "by to come" ⠴⠖⠤⠑ (the manual, 8.1d), back to
+   the word's first cell or to a hyphen or dash. */
 static int
 opens_word(const widechar *cells, int start, int i) {
-	if (i > start && (cells[i - 1] == CELL_235 || cells[i - 1] == CELL_356)) i--;
-	if (i > start && cells[i] == CELL_235 && cells[i - 1] == CELL_35) i--;
+	while (i > start && (cells[i - 1] == CELL_235 || cells[i - 1] == CELL_356 || (cells[i - 1] == CELL_35 && cells[i] == CELL_235)))
+		i--;
 	while (i > start && cells[i - 1] != CELL_36 &&
 			(is_leading_mark(cells[i - 1]) || cells[i - 1] == CELL_6 || cells[i - 1] == CELL_4))
 		i--;
