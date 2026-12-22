@@ -248,7 +248,7 @@ Not yet checked:
   - It belongs to the audio file with its name, or to the only audio file beside it.
   - A label with no text is called "Label" and its number.
   - A .txt file chosen on its own still imports as a text book, and a ZIP holding one still imports as a batch of books.
-- How a sheet or label file arrives is in [Adding books](adding-books.md).
+- How a sheet or label file arrives is in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#cue-sheets-and-label-files).
 - A file that TextMouth's own converter reads keeps its own chapters (see [Formats only ffmpeg reads](#formats-only-ffmpeg-reads)).
 - In a folder or ZIP, if a sheet's times run past the audio, the tracks import without its headings and a notice says why.
   The same applies to a label file in a folder.

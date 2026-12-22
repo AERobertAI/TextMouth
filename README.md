@@ -25,6 +25,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 ### Adding books and the Library window
 
 - [Adding books](docs/user/adding-books.md): Open Book, Finder, ZIP archives, Import Folder…, New from Text.
+  - [Playlists, CUE sheets, and audio to convert](docs/user/adding-audio.md): headings, and every refusal.
   - [Import progress and errors](docs/user/import-progress-and-errors.md): the import overlay, and every refusal's sentence.
     - [Import errors: braille files](docs/user/import-errors-braille.md): every sentence for a braille file.
     - [Import errors by format](docs/user/import-errors-formats.md): XML, markup, Kindle, web archives, SSML, and playlists.

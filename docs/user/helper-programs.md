@@ -23,7 +23,7 @@ TextMouth converts Ogg audio, and the other audio its import converts (see [What
 - or writes more than four times what the track should come to and 16 MB more.
 
 The Mac itself ends it when it has used more than four times that many seconds of processor time or tries to write past that amount.
-An import that can't convert a track stops (see [Adding books](adding-books.md)).
+An import that can't convert a track stops (see [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#importing-audio-that-textmouth-converts)).
 A library book whose Ogg conversion fails is left exactly as it was and tried again at the next launch; Play says so.
 The debug log records AUDIO_CONVERSION_KILLED for each conversion stopped, as OGG_CONVERSION_KILLED did before version 0.2.0.
 
