@@ -49,7 +49,7 @@ final class SyncSharedValueTests: XCTestCase {
         for shared in BookSharedValues.all {
             XCTAssertTrue(BookSharedValues.isName(shared.name), shared.name)
             for key in shared.rowKeys {
-                XCTAssertEqual(BookDataTravel.rowKeys[key], .travels(.sharedValue(shared.name)), key)
+                XCTAssertEqual(BookDataTravel.rowKeys[key], .travels(shared.detail == nil ? .sharedValue(shared.name) : .details), key)
             }
         }
         // And every row key the table gives to a shared value is one of a value that exists.

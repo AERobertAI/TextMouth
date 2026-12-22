@@ -465,10 +465,13 @@ extension SyncProjection {
                     byHand.insert(.book(book.id, field))
                 }
             }
-            // The shared values (FU25): a key only for a choice the book holds.
+            // The shared values (FU25): a key only for a choice or a detail the book holds.
             for shared in BookSharedValues.all {
-                guard !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
-                if let value = shared.value(book) { values[.bookValue(book.id, name: shared.name)] = value }
+                guard !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }),
+                      let value = shared.value(book) else { continue }
+                let key = SyncKey.bookValue(book.id, name: shared.name)
+                values[key] = value
+                if let detail = shared.detail, book.details.editedByHand.contains(detail) { byHand.insert(key) }
             }
             for bookmark in book.bookmarks {
                 let key = SyncKey.bookmark(book: book.id, id: bookmark.id)

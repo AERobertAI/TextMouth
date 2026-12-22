@@ -139,9 +139,16 @@ extension NamedDetails {
     }
 }
 
-// MARK: - The Hand Edits of Every Field
+// MARK: - What a Row Says of Them
 
 extension Book {
+    /// Whether the row holds details that this TextMouth cannot read, as a
+    /// later one's may be. They stay as they are until the person changes
+    /// one: neither a file read again nor a sync writes over them.
+    var hasUnreadableDetails: Bool {
+        unreadableFields["details"] != nil
+    }
+
     /// Every metadata field of this book the person typed: those its record
     /// of hand edits names (`handEdits`), and those its details note.
     var fieldsEditedByHand: Set<MetadataField> {

@@ -187,13 +187,13 @@ private struct SyncApplier {
         contentUpdates.append(SyncContentUpdate(bookID: id, content: content))
     }
 
-    /// Notes the shared values of `book`, a row this device holds, against the winners (FU25). A value
+    /// Notes the choices of how `book`, a row this device holds, is read against the winners (FU25). A value
     /// that is the book's own already is applied. One that differs, and that this device can use, is
     /// listed for the host (`SyncApplication.sharedValueUpdates`), which reads the book again where it
     /// must; its key stays unapplied until then. A value this device can't use, a removal mark, and a
     /// name this TextMouth does not know are left alone, and the book keeps its own.
     private mutating func noteSharedValueUpdates(of book: Book) {
-        for shared in BookSharedValues.all {
+        for shared in BookSharedValues.choices {
             let key = SyncKey.bookValue(book.id, name: shared.name)
             guard let entry = entries[key], entry.value != .null,
                   !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
@@ -205,10 +205,10 @@ private struct SyncApplier {
         }
     }
 
-    /// Gives `book`, the row of a book new to this device, the shared values the winners hold
-    /// (FU25): nothing of the book has been read here, so its first reading uses them.
+    /// Gives `book`, the row of a book new to this device, the choices the winners hold of how it is
+    /// read (FU25): nothing of the book has been read here, so its first reading uses them.
     private mutating func setSharedValues(on book: inout Book) {
-        for shared in BookSharedValues.all {
+        for shared in BookSharedValues.choices {
             let key = SyncKey.bookValue(book.id, name: shared.name)
             guard let entry = entries[key], entry.value != .null, shared.isUsableHere(entry.value),
                   shared.set(entry.value, &book) else { continue }
@@ -232,6 +232,7 @@ private struct SyncApplier {
             }
             appliedKeys.insert(entry.key)
         }
+        applyDetails(to: &book)
         applyFolder(to: &book, folderID: folderID)
         applyBookmarks(to: &book)
         if let mark = entries[.book(id, .presence)], mark.key.marksRemoval(mark.value) {
@@ -241,6 +242,20 @@ private struct SyncApplier {
             appliedKeys.insert(.book(id, .presence))
         }
         return book
+    }
+
+    /// Gives `book` the series, its number there, and the narrator the winners hold (FR110, FR114), each
+    /// with the note that a person typed it. Details of the row that this TextMouth can't read stay as
+    /// they are, and so does the book's own where the winner is no text.
+    private mutating func applyDetails(to book: inout Book) {
+        guard !book.hasUnreadableDetails else { return }
+        for shared in BookSharedValues.details {
+            let key = SyncKey.bookValue(book.id, name: shared.name)
+            guard let detail = shared.detail, let entry = entries[key],
+                  shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
+            if entry.byHand, !book.details.editedByHand.contains(detail) { book.markEditedByHand([detail]) }
+            appliedKeys.insert(key)
+        }
     }
 
     /// Moves `book` to the folder the winners and the folder plan say.

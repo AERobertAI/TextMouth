@@ -76,7 +76,7 @@ extension Book {
     /// The note of a refusal of this book's file, whose stamp was `stamp` before it was read (nil for a file that was gone).
     func refusedReadingNote(stampedBefore stamp: FileStamp?) -> String {
         let file = stamp.map { "\($0.byteCount) \($0.modificationTimeNanoseconds)" } ?? "gone" // l10n: no (a stored stamp)
-        let choices = try? SyncValueCoding.makeEncoder().encode(BookSharedValues.all.map { $0.value(self) ?? .null })
+        let choices = try? SyncValueCoding.makeEncoder().encode(BookSharedValues.choices.map { $0.value(self) ?? .null })
         let facts = Data("\(MarkdownCacheService.currentCacheVersion) \(file) ".utf8) + (choices ?? Data())
         return (PageReaderVersions.current(for: format) ?? "") + Self.refusedReadingMark + FingerprintHasher.md5.digestOfData(facts)
     }
