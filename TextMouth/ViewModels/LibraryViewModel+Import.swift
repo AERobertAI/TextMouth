@@ -1128,9 +1128,9 @@ extension LibraryViewModel {
         // VoiceOver counts only the books that joined. Keep the original
         // result for the file reports and the decision to retain the ZIP.
         let progressResult = ZipImportResult(
-            books: acceptedBooks, failures: result.failures, incompleteBooks: result.incompleteBooks,
-            notices: result.notices.filter { acceptedIDs.contains($0.bookID) },
-            lacksSound: result.lacksSound, cancellation: result.cancellation,
+            books: acceptedBooks, failures: result.failures,
+            notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
+            incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )

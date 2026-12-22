@@ -148,11 +148,11 @@ final class ZIPImportTests: XCTestCase {
         let result = ZipImportResult(
             books: hasBook ? [book] : [],
             failures: hasFailure ? [ZipImportFailure(fileName: "failed.epub", message: "unreadable")] : [],
-            incompleteBooks: hasIncompleteBook ? [ZipImportFailure(fileName: "accepted.epub", message: "missing")] : [],
             notices: lacksSound
                 ? [ImportedBookNotice(bookID: book.id, name: "accepted.wma", title: book.title, text: "Part of “accepted.wma” is missing.")]
                 : [],
-            lacksSound: lacksSound
+            lacksSound: lacksSound,
+            incompleteBooks: hasIncompleteBook ? [ZipImportFailure(fileName: "accepted.epub", message: "missing")] : []
         )
 
         // Deleting goes to the Trash when that preference is on: keep this

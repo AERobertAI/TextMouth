@@ -644,14 +644,15 @@ struct ImportedBookNotice: Equatable {
 struct ZipImportResult {
     let books: [Book]
     let failures: [ZipImportFailure]
-    /// Books that were imported without all they hold (`Missing`), by file,
-    /// each with its extraction report's sentences. They keep the ZIP.
-    var incompleteBooks: [ZipImportFailure] = []
-    /// What the imports of the books had to tell besides (B166).
+    /// What the imports of the books had to tell, besides what an incomplete
+    /// book is missing (B166).
     var notices: [ImportedBookNotice] = []
     /// Whether a book lacks sound that only the ZIP still holds
     /// (`ImportedBook.lacksSound`, B165), which keeps the ZIP.
     var lacksSound = false
+    /// Books that were imported without all they hold (`Missing`), by file,
+    /// each with its extraction report's sentences. They keep the ZIP.
+    var incompleteBooks: [ZipImportFailure] = []
     /// Where the batch stopped when the reader cancelled it (TODO I05); nil
     /// when it ran to its end. A cancelled batch keeps the ZIP.
     var cancellation: ZipImportCancellation?
@@ -2687,9 +2688,9 @@ enum FileImportService {
             result = ZipImportResult(
                 books: imported.books,
                 failures: candidates.failures + imported.failures,
-                incompleteBooks: imported.incompleteBooks,
                 notices: imported.notices,
                 lacksSound: imported.lacksSound,
+                incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
                 nonBookFiles: candidates.nonBookFiles
@@ -2910,9 +2911,9 @@ enum FileImportService {
                 return ZipImportResult(
                     books: books,
                     failures: failures,
-                    incompleteBooks: incompleteBooks,
                     notices: notices,
                     lacksSound: lacksSound,
+                    incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
                 )
@@ -2990,9 +2991,9 @@ enum FileImportService {
                 return ZipImportResult(
                     books: books,
                     failures: failures,
-                    incompleteBooks: incompleteBooks,
                     notices: notices,
                     lacksSound: lacksSound,
+                    incompleteBooks: incompleteBooks,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
                 )
@@ -3012,9 +3013,9 @@ enum FileImportService {
         return ZipImportResult(
             books: books,
             failures: failures,
-            incompleteBooks: incompleteBooks,
             notices: notices,
             lacksSound: lacksSound,
+            incompleteBooks: incompleteBooks,
             skippedDuplicates: skippedDuplicates
         )
     }
