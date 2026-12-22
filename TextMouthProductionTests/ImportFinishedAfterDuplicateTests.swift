@@ -1148,6 +1148,42 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - Package Warnings
 
+    /// What the import of a package has to tell (the edited text it
+    /// replaced) is told in the alert too, as a file's is, and no reader
+    /// opens over it (B166). It used to be told to nobody.
+    func testAPackagesNoticeIsToldInsteadOfOpeningIt() {
+        let opened = OpenedBooks(recordingFor: model)
+        let told = "The text of Rosters was read again from its own file."
+        model.completePackageImport(ImportedBook(book: Self.bareBook("Rosters"), notice: told), openAfterImport: true)
+
+        XCTAssertTrue(model.showError, "nobody was told")
+        XCTAssertEqual(model.errorMessage, told)
+        XCTAssertEqual(model.errorTitle, "Book Imported")
+        XCTAssertTrue(opened.ids.isEmpty, "the reader opened over the alert")
+    }
+
+    /// An archive whose books came in whole tells in the alert what their
+    /// imports had to say, of the books the library took alone, so its end
+    /// is not said over the alert (B166).
+    func testAnArchivesAlertTellsOfTheBooksTheLibraryTook() {
+        let library = modelWhoseImportsTakeNoTime()
+        let (listed, new) = (Self.bareBook("Listed"), Self.bareBook("New"))
+        library.library = Library(books: [listed])
+        let notices = [listed, new].map {
+            ImportedBookNotice(bookID: $0.id, name: "\($0.title).wma", title: $0.title, text: "“\($0.title).vtt” wasn't attached.")
+        }
+        library.importProgress.showArchive("Reels.zip")
+        library.completeZIPImport(
+            ZipImportResult(books: [listed, new], failures: [], notices: notices),
+            originalURL: URL(fileURLWithPath: "/Users/reader/Reels.zip"), folderPath: ""
+        )
+        XCTAssertEqual(library.errorMessage, "Imported 1 book.\n“New.vtt” wasn't attached.")
+        XCTAssertEqual(library.errorTitle, "Book Imported")
+        library.showError = false
+        waitForWordsAfterAnswers()
+        XCTAssertTrue(heard.isEmpty, "told again beside the alert: \(heard.map(\.words))")
+    }
+
     /// The folder task finishes later. Its warning must leave the next
     /// import's name in place until that book joins the library.
     func testAPackageWarningLeavesTheNextFilesProgressAlone() async throws {
@@ -1443,6 +1479,38 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, "Fifth")
         model.showError = false
         XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a message was shown twice")
+    }
+
+    /// What several files chosen together have to tell is told together as
+    /// an archive's is (B166): the first book's words come up at once, as
+    /// for a book imported alone, and those of the books that came in while
+    /// that alert showed are said once in the next, which names their files.
+    /// An archive's own alert stays apart, with its own title.
+    func testBooksImportedTogetherAreToldOfTogether() {
+        let silence = { "Part of “\($0)” could not be decoded and is kept as silence." }
+        for number in 1...10 {
+            let file = URL(fileURLWithPath: "/Users/reader/Reel \(number).wma")
+            let imported = ImportedBook(book: Self.bareBook("Reel \(number)"), notice: silence(file.lastPathComponent))
+            model.completeSingleImportedBook(imported, originalURL: file)
+        }
+        model.presentAlert("Imported 1 book.", title: ImportProgressWording.bookImportedTitle)
+
+        let alerts = [
+            ("Book Imported", silence("Reel 1.wma")),
+            (
+                "Books Imported",
+                silence("Reel 2.wma")
+                    + " The same applies to “Reel 3.wma”, “Reel 4.wma”, “Reel 5.wma”, “Reel 6.wma”, “Reel 7.wma”, and 3 more."
+            ),
+            ("Book Imported", "Imported 1 book."),
+        ]
+        for (title, message) in alerts {
+            XCTAssertTrue(eventually(within: 10) { self.model.showError }, "\(message) was never shown")
+            XCTAssertEqual(model.errorTitle, title)
+            XCTAssertEqual(model.errorMessage, message)
+            model.showError = false
+        }
+        XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a book was told of twice")
     }
 
     /// On the iPhone a sheet or an editor can cover the screen that the alert
