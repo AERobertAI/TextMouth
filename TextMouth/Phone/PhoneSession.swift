@@ -849,7 +849,7 @@ final class PhoneSession: ObservableObject {
             togglePlayPause()
             return true
         }
-        let next = nextInReadingList.flatMap { library.bookByID($0) }
+        let next = nextInReadingList.flatMap { library.readingList.contains($0) ? library.bookByID($0) : nil }
         guard let book = next ?? bookInReach else { return false }
         // A Play that wakes a killed app opens the book in the background; the
         // app is held until it has loaded, as a hand-over's is (`goOn`).
