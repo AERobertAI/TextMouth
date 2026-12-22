@@ -217,6 +217,26 @@ final class BrailleEbaeFixesTests: XCTestCase {
         XCTAssertEqual(try readings(try written(afterHyphens, uncontracted), uncontracted).map(\.text), afterHyphens)
     }
 
+    /// liblouis has a brace of its own in the two cells of ");" and of "(be",
+    /// "the country} and" and "}can it". It stays where one was opened.
+    func testABracketWithASemicolonOrBeAfterItIsNoBrace() throws {
+        try assertFixed([
+            ("! C.TRY72 &", "the country); and"), ("7#A72", "(1);"), ("7A72", "(a);"), ("8,YES 7N[720", "\"Yes (now);\""), ("7YES72--&", "(yes); -- and"),
+            ("72C X", "(because it"), ("72F7", "(before)"), ("72H1", "(behind,"), ("72L4", "(below."), ("72N X", "(beneath it"), ("72S X", "(beside it"),
+            ("72SS", "(besides"), ("872T !M70", "\"(between them)\""), ("72Y7", "(beyond)"), ("72G9N+7", "(beginning)"), ("72LOV$", "(beloved"),
+            ("72FUDDL$", "(befuddled"), ("72FH&", "(beforehand"), ("72F-MADE", "(before-made"), ("YES--72C X", "yes -- (because it"),
+            (";7X72 & 7YES72", "{it} and (yes);"),
+        ])
+        for (braille, print) in [("THE COUNTRY72 AND", "the country); and"), ("7YES72 7NO72", "(yes); (no);")] {
+            XCTAssertEqual(try read(braille, uncontracted).text, print)
+            XCTAssertNotEqual(try read(braille, uncontracted, liblouisAlone: true).text, print, "liblouis alone: \(braille)")
+        }
+        try assertUnchanged([
+            (";7A72", "{a}"), ("7,2F7", "(Before)"), ("2F1", "before,"), ("7BE X", "(be it"), (",72F X7'", "[before it]"), (",7YES7'2", "[yes];"),
+            ("@72", "}"), ("@8@72@4", "\"}."),
+        ])
+    }
+
     /// "com" (⠤) only begins a word, so ⠤ after a mark inside one is a hyphen;
     /// after the mark that opens a word it is "com".
     func testAHyphenAfterAMarkIsNotCom() throws {
