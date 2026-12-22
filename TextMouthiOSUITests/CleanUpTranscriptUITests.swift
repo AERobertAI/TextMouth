@@ -2,11 +2,13 @@ import XCTest
 
 /// Clean Up Transcript (Experimental)… on the iPhone (FR96): Book Actions opens the Clean Up sheet over the reader, its
 /// elements in order and past Apple's audit; Edit Rules… opens the rules in the app's own editor over the sheet, and
-/// each closes to what was under it. Rules typed there change the text the reader shows, and Undo Cleanup puts it back.
+/// each closes to what was under it. Rules typed there change the text the reader shows, and Undo Cleanup puts it back. A
+/// cleanup that fails says why in the place of the sheet's lines, and VoiceOver goes there.
 ///
 /// The book is a silent recording with a transcript beside it, sent as a folder, in the app's own sandbox
 /// (TEXTMOUTH_UI_TEST). The tests that type or press a key make sound (the keyboard's clicks), and skip where sound
-/// isn't allowed. What the sheet says in every state, and what a cleanup saves, are the shared tests'
+/// isn't allowed. The one that turns VoiceOver on skips unless a run sent by hand asks for that
+/// (`VoiceOverUITestSupport.swift`). What the sheet says in every state, and what a cleanup saves, are the shared tests'
 /// (`TranscriptCleanupSheetTests`, `PhoneCleanupRulesEditingTests`).
 @MainActor
 final class CleanUpTranscriptUITests: TextMouthUITestCase {
@@ -18,6 +20,9 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
     private static let editRules = "Edit Rules…"
     /// The editor's title over the rules.
     private static let editorTitle = "Cleanup Rules"
+    /// What the sheet says of a cleanup whose transcript changed after the sheet showed it.
+    private static let failure = "Couldn't clean up the transcript of Harbour Survey: "
+        + "The transcript changed since this was shown. Reopen Clean Up Transcript to see the changes."
 
     /// Opens the reader on a silent audiobook of six seconds, whose transcript is two sentences.
     private func launchIntoATranscribedBook() throws -> XCUIApplication {
@@ -69,6 +74,50 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         app.typeKey("a", modifierFlags: .command)
         area.typeText(text)
         XCTAssertEqual(area.value as? String, text, "The editor does not hold what was typed, and that alone")
+    }
+
+    /// Opens the Clean Up sheet, types a rule over TextMouth's own file, and saves it. Returns the sheet's title bar once
+    /// the sheet says what the rule changes.
+    private func openTheSheetWithARule(in app: XCUIApplication) throws -> XCUIElement {
+        let sheet = openTheSheet(in: app)
+        let editor = openTheRules(in: app)
+        try replaceTheRules(
+            with: #"{"version":2,"date":"2026-12-21","rules":[{"pattern":"breakwater","replacement":"pier"}]}"#, in: app
+        )
+        editor.buttons["Save"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(
+            app.staticTexts["1 correction in 1 sentence."].appears(within: Self.patience),
+            "The sheet does not say what the rule changes:\n\(app.debugDescription)"
+        )
+        return sheet
+    }
+
+    /// Changes a word of the transcript in the app's library behind the open sheet, as a newer transcript that a sync
+    /// brings would, so that the cleanup the sheet offers fails. In the simulator the app's container stands beside the
+    /// test runner's, and each can reach the other's files: the app reads the book a test sends it that way. A launch
+    /// keeps its library in the app's temporary folder, and this launch's transcript is the newest there.
+    private func changeTheTranscriptBehindTheSheet() throws {
+        let files = FileManager.default
+        let containers = files.temporaryDirectory.deletingLastPathComponent().deletingLastPathComponent()
+        var kept: (file: URL, date: Date)?
+        for container in try files.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil) {
+            let everything = files.enumerator(
+                at: container.appendingPathComponent("tmp"), includingPropertiesForKeys: [.contentModificationDateKey]
+            )
+            while let file = everything?.nextObject() as? URL {
+                guard file.lastPathComponent == "transcript.json",
+                      let date = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                      date > kept?.date ?? .distantPast else { continue }
+                kept = (file, date)
+            }
+        }
+        let file = try XCTUnwrap(kept?.file, "No app beside the test runner keeps a transcript in \(containers.path)")
+        let transcript = try String(contentsOf: file, encoding: .utf8)
+        // The new word is as long as the old one, so the places of the words after it still hold.
+        let changed = transcript.replacingOccurrences(of: "painting", with: "cleaning")
+        XCTAssertNotEqual(changed, transcript, "The transcript at \(file.path) is not this test's")
+        try changed.write(to: file, atomically: true, encoding: .utf8)
     }
 
     /// Waits for the reader's text to hold `words`, which follows a cleanup a moment later.
@@ -146,19 +195,9 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         try requireSound("Typing")
         let app = try launchIntoATranscribedBook()
         try waitForTheText(toHold: "The breakwater needs painting.", in: app)
-        let sheet = openTheSheet(in: app)
-        let editor = openTheRules(in: app)
-        try replaceTheRules(
-            with: #"{"version":2,"date":"2026-12-21","rules":[{"pattern":"breakwater","replacement":"pier"}]}"#, in: app
-        )
 
-        editor.buttons["Save"].tap()
+        let sheet = try openTheSheetWithARule(in: app)
 
-        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
-        XCTAssertTrue(
-            app.staticTexts["1 correction in 1 sentence."].appears(within: Self.patience),
-            "The sheet does not say what the rule changes:\n\(app.debugDescription)"
-        )
         assertOrder(
             ["Rules: your copy…", Self.editRules, "1 correction in 1 sentence.", "Changes by rule", "“breakwater” becomes “pier”: 1 correction.…"],
             in: try elementsOfSheet(titled: Self.sheetTitle, in: app)
@@ -171,5 +210,54 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         app.buttons["Undo Cleanup"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Undo Cleanup left the sheet open:\n\(app.debugDescription)")
         try waitForTheText(toHold: "The breakwater needs painting.", in: app)
+    }
+
+    /// A cleanup that fails puts why in the place of the sheet's lines and buttons, with Close, and leaves the text the
+    /// reader shows as it was.
+    func testACleanupThatFailsSaysWhyAndLeavesTheText() throws {
+        try requireSound("Typing")
+        let app = try launchIntoATranscribedBook()
+        let sheet = try openTheSheetWithARule(in: app)
+        try changeTheTranscriptBehindTheSheet()
+
+        sheet.buttons["Apply"].tap()
+
+        let close = sheet.buttons["Close"]
+        XCTAssertTrue(close.appears(within: Self.patience), "The cleanup did not fail, or Close is not offered:\n\(app.debugDescription)")
+        assertOrder([Self.sheetTitle, "Close", Self.failure], in: try elementsOfSheet(titled: Self.sheetTitle, in: app))
+        XCTAssertFalse(sheet.buttons["Apply"].exists, "Apply is still offered after the failure")
+        XCTAssertFalse(app.buttons[Self.editRules].exists, "Edit Rules… is still offered after the failure")
+        keepScreenshot(of: app, named: "Clean Up sheet after a failure")
+
+        close.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Close left the sheet open:\n\(app.debugDescription)")
+        try waitForTheText(toHold: "The breakwater needs painting.", in: app)
+    }
+
+    /// VoiceOver goes to why a cleanup failed, reads it there, and stays (the user's answer of December 21). The service
+    /// can't tell words said twice in a row from words said once: that is `PhoneTranscriptCleanupSheetTests`' to hold.
+    func testVoiceOverGoesToWhyACleanupFailed() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "cleanup-failure")
+        try requireSound("Typing")
+        // All but the press comes before VoiceOver is on: with it on, a tap only moves VoiceOver.
+        let app = try launchIntoATranscribedBook()
+        let sheet = try openTheSheetWithARule(in: app)
+        try changeTheTranscriptBehindTheSheet()
+        try turnOn(service, record: record)
+        // One wrong place hides no other: a run on GitHub is the price of each answer.
+        continueAfterFailure = true
+        let close = sheet.buttons["Close"]
+        try pressUnderVoiceOver(sheet.buttons["Apply"], called: "Apply", until: { close.exists }, service: service, record: record)
+
+        let heard = listen(service, record: record, after: "Apply", for: 6)
+
+        record.speech("moveBackward to read VoiceOver's place") { try service.moveBackward() }
+        let place = record.speech("moveForward to read VoiceOver's place") { try service.moveForward() }
+        // The service cuts VoiceOver's words after 64 characters.
+        let beginning = "Couldn't clean up the transcript of Harbour Survey"
+        let lines = record.lines.joined(separator: "\n")
+        XCTAssertEqual(heard.last?.contains(beginning), true, "The reason is not the last thing VoiceOver said by itself:\n\(lines)")
+        XCTAssertEqual(place?.contains(beginning), true, "VoiceOver is not on the reason:\n\(lines)")
     }
 }
