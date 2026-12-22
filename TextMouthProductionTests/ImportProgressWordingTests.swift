@@ -337,4 +337,81 @@ final class ImportProgressWordingTests: XCTestCase {
         )
         XCTAssertEqual(ImportProgressWording.nothingImportedTitle, "Nothing Imported")
     }
+
+    // MARK: - What Books Imported Together Have to Tell (B166)
+
+    /// The words about `file`, whose sound the decoder refused in part.
+    private func silence(_ file: String) -> String {
+        "Part of “\(file)” could not be decoded and is kept as silence."
+    }
+
+    /// What the import of the file `name` had to tell.
+    private func notice(_ name: String, title: String = "Harbour Talk", _ text: String) -> ImportedBookNotice {
+        ImportedBookNotice(bookID: UUID(), name: name, title: title, text: text)
+    }
+
+    /// Books of which the same is true share one line, which stays short
+    /// however many they are: the first is told of as if it had been
+    /// imported alone, then a few others are named and the rest counted.
+    func testTheSameIsSaidOnceForAllBooksItIsTrueOf() {
+        let ten = (1...10).map { notice("\($0).wma", silence("\($0).wma")) }
+        let expected = [
+            1: silence("1.wma"),
+            2: silence("1.wma") + " The same applies to “2.wma”.",
+            4: silence("1.wma") + " The same applies to “2.wma”, “3.wma”, and “4.wma”.",
+            10: silence("1.wma") + " The same applies to “2.wma”, “3.wma”, “4.wma”, “5.wma”, “6.wma”, and 4 more.",
+        ]
+        for (count, line) in expected {
+            XCTAssertEqual(ImportedBookNotice.lines(for: Array(ten.prefix(count))), [line])
+        }
+        XCTAssertEqual(ImportedBookNotice.lines(for: []), [])
+    }
+
+    /// Each thing said has a line of its own, in the order of its first
+    /// book, whether it calls that book by its file, by the transcript named
+    /// as its file is, or by its title. Words that name no book are labelled
+    /// with the file.
+    func testEachThingSaidHasALineThatNamesItsBook() {
+        let unattached = { TranscriptionWording.transcriptNotAttached(fileName: $0, reason: "It is empty.") }
+        let folderKept = "The original file was kept: it is a folder, and an import never deletes a folder."
+        let lines = ImportedBookNotice.lines(for: [
+            notice("Pilots.mp3", unattached("Pilots.vtt")),
+            notice("Notes.rtfd", folderKept),
+            notice("Reel.wma", silence("Reel.wma")),
+            notice("Ropes.tmb", title: "Rope Splicing", "The text of Rope Splicing was read again."),
+            notice("01 Tides.mp3", title: "Tides", unattached("01 Tides.vtt")),
+            notice("Plans.rtfd", folderKept),
+        ])
+        XCTAssertEqual(lines, [
+            "“Pilots.vtt” beside the audio wasn't attached: It is empty. The same applies to “01 Tides.mp3”.",
+            "Notes.rtfd: \(folderKept) The same applies to “Plans.rtfd”.",
+            silence("Reel.wma"),
+            "The text of Rope Splicing was read again.",
+        ])
+    }
+
+    /// The alert about an archive tells of its books after how many came in
+    /// and what failed, and says that the archive was kept when it holds the
+    /// only copy of some sound (B165). A notice alone doesn't keep it.
+    func testAnArchivesAlertTellsWhatItsBooksImportsHadToSay() {
+        let books = (1...3).map { Book(title: "\($0)", format: .audio, filePath: "/nonexistent/\($0)", md5Hash: "\($0)") }
+        let notices = [notice("1.wma", silence("1.wma")), notice("3.wma", silence("3.wma"))]
+        let told = "\n" + silence("1.wma") + " The same applies to “3.wma”."
+        var result = ZipImportResult(books: books, failures: [], notices: notices)
+        XCTAssertEqual(result.failureSummary, "Imported 3 books." + told)
+        XCTAssertEqual(ImportProgressWording.zipAlertTitle(for: result, addedBooks: 3), "Books Imported")
+        XCTAssertFalse(result.keepsOriginal)
+        XCTAssertFalse(result.foundNoNewBook)
+
+        result.lacksSound = true
+        XCTAssertEqual(result.failureSummary, "Imported 3 books." + told + "\nThe original file was kept.")
+        XCTAssertTrue(result.keepsOriginal)
+
+        let failures = [ZipImportFailure(fileName: "Plans.epub", message: "unreadable")]
+        XCTAssertEqual(
+            ZipImportResult(books: books, failures: failures, notices: notices).failureSummary,
+            "Imported 3 books, but 1 file failed:\nPlans.epub: unreadable" + told
+        )
+        XCTAssertNil(ZipImportResult(books: books, failures: []).failureSummary)
+    }
 }

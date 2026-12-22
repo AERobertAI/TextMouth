@@ -584,12 +584,74 @@ struct FolderWithoutBookError: LocalizedError, Equatable {
     }
 }
 
+/// What the import of one book has to tell the listener, kept until the
+/// books imported with it, an archive's or files chosen together, can be
+/// told of at once (B166).
+struct ImportedBookNotice: Equatable {
+    /// The book, which a batch tells of only once the library has it.
+    let bookID: UUID
+    /// What the listener knows it by: the name of the file it came from, or
+    /// the title of a book package.
+    let name: String
+    /// The title it was imported under.
+    let title: String
+    /// The words, as for a book imported alone (`ImportedBook.announcement`).
+    let text: String
+
+    /// What `notices` say, one line for each thing said, so that ten books
+    /// whose sound was refused in part are heard as one sentence and a few
+    /// names, not as ten sentences: the words for the first book, then the
+    /// other books they are true of. Words that name no book are labelled
+    /// with its name.
+    static func lines(for notices: [ImportedBookNotice]) -> [String] {
+        var alike: [[ImportedBookNotice]] = []
+        // Where in `alike` the notices that say each thing are.
+        var places: [String: Int] = [:]
+        for notice in notices {
+            let saying = notice.saying
+            if let place = places[saying] {
+                alike[place].append(notice)
+            } else {
+                places[saying] = alike.count
+                alike.append([notice])
+            }
+        }
+        return alike.map { group in
+            let first = group[0]
+            let words = first.nameInText == nil ? SentenceWording.labelled(first.name, first.text) : first.text
+            guard group.count > 1 else { return words }
+            return SentenceWording.joined([words, ImportProgressWording.sameApplies(to: group.dropFirst().map(\.name))])
+        }
+    }
+
+    /// The name `text` calls the book by, nil when it gives none: its file's
+    /// name, its title, or the file's name without the extension, which a
+    /// transcript beside it shares. The longest one found is meant, since
+    /// each may be part of another.
+    private var nameInText: String? {
+        [name, title, (name as NSString).deletingPathExtension]
+            .filter { !$0.isEmpty && text.contains($0) }
+            .max { $0.count < $1.count }
+    }
+
+    /// What `text` says whichever book it names: the same for two books
+    /// when only their names differ.
+    private var saying: String {
+        nameInText.map { text.replacingOccurrences(of: $0, with: "\u{FFFC}") } ?? text
+    }
+}
+
 struct ZipImportResult {
     let books: [Book]
     let failures: [ZipImportFailure]
     /// Books that were imported without all they hold (`Missing`), by file,
     /// each with its extraction report's sentences. They keep the ZIP.
     var incompleteBooks: [ZipImportFailure] = []
+    /// What the imports of the books had to tell besides (B166).
+    var notices: [ImportedBookNotice] = []
+    /// Whether a book lacks sound that only the ZIP still holds
+    /// (`ImportedBook.lacksSound`, B165), which keeps the ZIP.
+    var lacksSound = false
     /// Where the batch stopped when the reader cancelled it (TODO I05); nil
     /// when it ran to its end. A cancelled batch keeps the ZIP.
     var cancellation: ZipImportCancellation?
@@ -612,18 +674,26 @@ struct ZipImportResult {
 
     /// Whether the original ZIP must be kept whatever the "After Importing
     /// a Book" preference says: a file in it failed, a book from it is
-    /// incomplete, or the batch was cancelled before every book was
-    /// imported, so the ZIP is still the only complete copy of something.
+    /// incomplete or lacks sound, or the batch was cancelled before every
+    /// book was imported, so the ZIP is still the only complete copy of
+    /// something.
     var keepsOriginal: Bool {
-        !failures.isEmpty || !incompleteBooks.isEmpty || cancellation != nil
+        !failures.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil
+    }
+
+    /// Whether the library's alert has something to say about the batch
+    /// (`failureSummary`), which a listener is then not told otherwise.
+    var hasSummary: Bool {
+        !failures.isEmpty || !incompleteBooks.isEmpty || !notices.isEmpty || cancellation != nil
     }
 
     /// What the library's alert says about the batch: where it stopped, when
     /// it was cancelled; the files that failed; the books missing chapters;
-    /// the books missing other parts; then the PDFs with pages that could
-    /// not be read. A cancelled batch, or one with incomplete books, also
-    /// says the original ZIP was kept. Nil when every file imported in full
-    /// and the batch ran to its end.
+    /// the books missing other parts; the PDFs with pages that could not be
+    /// read; then what else the books' imports had to tell (`notices`). A
+    /// cancelled batch, or one with books that are incomplete or lack sound,
+    /// also says the original ZIP was kept. Nil when every file imported in
+    /// full with nothing to tell and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
         /// Adds a section of `entries`, unless there are none: a heading
@@ -647,7 +717,7 @@ struct ZipImportResult {
             // Translators: Heading in the alert about a ZIP batch: how many books have pages that text recognition could not read. One line for each book follows. %lld is the number of books.
             InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: count) books have pages that could not be read:")
         }
-        guard !sections.isEmpty || cancellation != nil else { return nil }
+        guard hasSummary else { return nil }
 
         var sentences: [String] = []
         if let cancellation {
@@ -657,12 +727,14 @@ struct ZipImportResult {
             // Translators: Sentence of the alert about a ZIP batch that left something out. %1$lld is the number of books imported and %2$@ the sections that say what failed or is missing, each a heading and a line for each entry.
             sentences.append(InterfaceText.line("zipImportResult.failureSummary.importedCount", "Imported \(number: books.count) books, but \(sections.joined(separator: "\n"))"))
         } else if cancellation != .whileExtracting {
-            // A cancellation alone: say what came of the books before it.
+            // Nothing left out: say what came in, before a cancel or before
+            // what the books' imports have to tell.
             sentences.append(ImportProgressWording.imported(books.count))
         }
-        let text = SentenceWording.joined(sentences)
+        var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
         // The original's notice is a paragraph of its own.
-        return incompleteBooks.isEmpty && cancellation == nil ? text : text + "\n" + Self.originalKeptSentence
+        if !incompleteBooks.isEmpty || lacksSound || cancellation != nil { lines.append(Self.originalKeptSentence) }
+        return lines.joined(separator: "\n")
     }
 
     /// The sentence that says an import kept the original file.
@@ -2616,6 +2688,8 @@ enum FileImportService {
                 books: imported.books,
                 failures: candidates.failures + imported.failures,
                 incompleteBooks: imported.incompleteBooks,
+                notices: imported.notices,
+                lacksSound: imported.lacksSound,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
                 nonBookFiles: candidates.nonBookFiles
@@ -2810,6 +2884,8 @@ enum FileImportService {
         var books: [Book] = []
         var failures: [ZipImportFailure] = []
         var incompleteBooks: [ZipImportFailure] = []
+        var notices: [ImportedBookNotice] = []
+        var lacksSound = false
         // The books skipped as duplicates, which the batch's end says when
         // it brings no new book (FR10).
         var skippedDuplicates = 0
@@ -2835,6 +2911,8 @@ enum FileImportService {
                     books: books,
                     failures: failures,
                     incompleteBooks: incompleteBooks,
+                    notices: notices,
+                    lacksSound: lacksSound,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
                 )
@@ -2897,6 +2975,14 @@ enum FileImportService {
                         )
                     )
                 }
+                if let text = imported.notice {
+                    notices.append(
+                        ImportedBookNotice(
+                            bookID: imported.book.id, name: fileURL.lastPathComponent, title: imported.book.title, text: text
+                        )
+                    )
+                }
+                lacksSound = lacksSound || imported.lacksSound
             } catch is ImportCancelled {
                 // The reader cancelled while this book converted (a textutil
                 // child was killed): the batch stops here as it does between
@@ -2905,6 +2991,8 @@ enum FileImportService {
                     books: books,
                     failures: failures,
                     incompleteBooks: incompleteBooks,
+                    notices: notices,
+                    lacksSound: lacksSound,
                     cancellation: .afterBooks(completed: index, total: total),
                     skippedDuplicates: skippedDuplicates
                 )
@@ -2925,6 +3013,8 @@ enum FileImportService {
             books: books,
             failures: failures,
             incompleteBooks: incompleteBooks,
+            notices: notices,
+            lacksSound: lacksSound,
             skippedDuplicates: skippedDuplicates
         )
     }

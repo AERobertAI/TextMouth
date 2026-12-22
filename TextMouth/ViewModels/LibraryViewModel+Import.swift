@@ -1123,11 +1123,13 @@ extension LibraryViewModel {
             acceptedBooks.append(book)
         }
         save()
+        let acceptedIDs = Set(acceptedBooks.map(\.id))
         // VoiceOver counts only the books that joined. Keep the original
         // result for the file reports and the decision to retain the ZIP.
         let progressResult = ZipImportResult(
             books: acceptedBooks, failures: result.failures, incompleteBooks: result.incompleteBooks,
-            cancellation: result.cancellation,
+            notices: result.notices.filter { acceptedIDs.contains($0.bookID) },
+            lacksSound: result.lacksSound, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
@@ -1161,10 +1163,10 @@ extension LibraryViewModel {
             let question = ImportDecision(kind: .zipFolder(batch), request: request)
             ask(question)
             // An alert still reports a partial import even after withdrawal.
-            if !progressResult.keepsOriginal { end?.folderQuestion = question.id }
+            if !progressResult.hasSummary { end?.folderQuestion = question.id }
         }
         // Cancel may also have arrived between finishing and asking.
-        if acceptedBooks.count > 1, !progressResult.keepsOriginal, request.isCancelled {
+        if acceptedBooks.count > 1, !progressResult.hasSummary, request.isCancelled {
             end?.isToldInLibrary = false
         }
         // Each audiobook the archive held is offered for transcription, one

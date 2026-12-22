@@ -244,6 +244,31 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
+    /// An archive of several files that were decoded in part tells of each
+    /// (B166), as the import of one file does, and is kept, since it holds
+    /// the only copy of what was refused (B165).
+    func testAnArchiveTellsOfEachFileDecodedInPart() throws {
+        let wma = try Data(contentsOf: try source())
+        // A few bytes more each, so that none is a copy of another.
+        let files = (1...3).map { ("\($0).wma", wma + Data(repeating: 0, count: $0)) }
+        let archive = try makeTemporaryZip(prefix: "FFmpegBatch", entries: Dictionary(uniqueKeysWithValues: files))
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+
+        let result = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))) {
+            try FileImportService.importZip(from: archive)
+        }
+        addTeardownBlock { result.books.forEach { try? FileManager.default.removeItem(at: $0.tmbDirectory) } }
+
+        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.books.count, 3)
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertEqual(
+            result.failureSummary,
+            "Imported 3 books.\nPart of “1.wma” could not be decoded and is kept as silence. "
+                + "The same applies to “2.wma” and “3.wma”.\nThe original file was kept."
+        )
+    }
+
     /// A ZIP archive of tracks is the only copy of a track its book leaves
     /// out, since the archive is all there is of it, so it may not be deleted
     /// (B165); without the track left out it may.

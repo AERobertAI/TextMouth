@@ -554,7 +554,7 @@ final class ImportProgress: ObservableObject {
                 failed: result.failures.count
             )
             // Avoid formatting the entire failure report a second time.
-            let hasAlert = result.keepsOriginal || result.foundNoNewBook
+            let hasAlert = result.hasSummary || result.foundNoNewBook
             let isOneBook = result.books.count == 1 && !hasAlert
             return ImportEndWords(
                 sentence: result.cancellation?.sentence ?? finished,
