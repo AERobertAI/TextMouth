@@ -423,7 +423,7 @@ enum BookExportService {
         if let own = ownFileItem(of: book, stem: stem, access: access) {
             items.append(own)
             if book.format.isAudio {
-                items += chapterListItems(of: book, stem: stem, access: access)
+                items += chapterListItems(of: book, stem: stem, audioInCloud: own.fileInCloud, access: access)
             }
         }
         let take = package.appendingPathComponent(BookOrigin.originalTakeFileName)
@@ -475,16 +475,21 @@ enum BookExportService {
     }
 
     /// The book's own content: an audiobook's audio, or a text book's own
-    /// file. Nil when the file is gone, but for a text book's that Download
-    /// Now brings back, which is in the cloud: Remove Download leaves nothing
-    /// in its place (FR115).
+    /// file. Nil when the file is gone, but for one that Download Now brings
+    /// back, which is in the cloud: Remove Download leaves nothing in its
+    /// place (FR115). An audiobook of several files is in the cloud while the
+    /// sync has any of them still to bring, since the others alone would be a
+    /// book with holes (B187).
     private static func ownFileItem(of book: Book, stem: String, access: MaintenanceFileAccess) -> BookExportItem? {
         let file = book.bookFileURL
-        guard access.presence(of: file) != .absent else {
-            guard !book.format.isAudio, SyncActivity.isOn, access.fileInCloud(of: book, reading: .content) != nil else { return nil }
-            return BookExportItem(kind: .originalFile, folderName: nil, files: [], fileInCloud: file)
+        let isAudio = book.format.isAudio
+        let isHere = access.presence(of: file) != .absent
+        if isAudio || !isHere, SyncActivity.isOn,
+           let away = SyncPlaceholder.missingContent(at: book.tmbDirectory, contentFile: file) {
+            return BookExportItem(kind: isAudio ? .audio : .originalFile, folderName: nil, files: [], fileInCloud: away)
         }
-        if book.format.isAudio {
+        guard isHere else { return nil }
+        if isAudio {
             return audioItem(at: file, of: book, stem: stem, access: access)
         }
         if isLooseDAISYEntry(file, of: book) {
@@ -662,16 +667,19 @@ enum BookExportService {
     /// size not known until it is written: its headings (FMT24) for a book of
     /// more than one chapter, since a list of one chapter at the start says
     /// nothing, and its bookmarks (FMT06) for a book with any. Each is named
-    /// for its default format, the picker's first.
-    private static func chapterListItems(of book: Book, stem: String, access: MaintenanceFileAccess) -> [BookExportItem] {
+    /// for its default format, the picker's first, and each is in the cloud
+    /// when the audio is, at `audioInCloud` (B187).
+    private static func chapterListItems(
+        of book: Book, stem: String, audioInCloud: URL?, access: MaintenanceFileAccess
+    ) -> [BookExportItem] {
         let package = book.tmbDirectory
         guard let record = try? access.read(package, { try BookInfo.load(from: package) }) else { return [] }
         var items: [BookExportItem] = []
         if (record.contentIndex?.chapters.count ?? 0) > 1 {
-            items.append(chapterListItem(.headings, of: book, stem: stem, access: access))
+            items.append(chapterListItem(.headings, of: book, stem: stem, audioInCloud: audioInCloud))
         }
         if !record.bookmarks.isEmpty {
-            items.append(chapterListItem(.bookmarks, of: book, stem: stem, access: access))
+            items.append(chapterListItem(.bookmarks, of: book, stem: stem, audioInCloud: audioInCloud))
         }
         return items
     }
@@ -680,10 +688,7 @@ enum BookExportService {
     /// one file, "<title>.cue" for the headings, "<title> - Bookmarks.txt"
     /// for the bookmarks, by its source's first format.
     private static func chapterListItem(
-        _ kind: BookExportKind,
-        of book: Book,
-        stem: String,
-        access: MaintenanceFileAccess
+        _ kind: BookExportKind, of book: Book, stem: String, audioInCloud: URL?
     ) -> BookExportItem {
         let source = kind.chapterListSource ?? .headings
         let format = ChapterListFormat.formats(for: source).first ?? .standard
@@ -693,7 +698,7 @@ enum BookExportService {
             path: "\(name).\(format.fileExtension)",
             byteCount: 0
         )
-        return standaloneItem(kind, files: [file], access: access)
+        return BookExportItem(kind: kind, folderName: nil, files: [file], fileInCloud: audioInCloud)
     }
 
     /// The entries of a chapter list of `source` for the audiobook whose

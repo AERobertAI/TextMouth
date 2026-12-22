@@ -17,18 +17,12 @@ struct PhoneLibraryEdit {
         readingList = ReadingListCommand.editBarCommands(for: selected, inList: inList, atReadingList: atReadingList)
     }
 
-    /// Count all checks, including downloaded feed items. The sheet decides
-    /// which kinds each book offers, just as it does for a folder.
-    @MainActor
-    func exportTitle(states: BookCloudStates = .shared) -> String? {
-        guard Self.canExport(selected, states: states) else { return nil }
-        return BookExportWording.commandTitle(count: selected.count)
-    }
-
-    /// A mixed selection can still export its local files.
-    @MainActor
-    static func canExport(_ books: [Book], states: BookCloudStates) -> Bool {
-        books.contains { states.listedState(of: $0.id)?.isInTheCloud != true }
+    /// What Export is called for the checked books, or nil while none is
+    /// checked. Count all checks, including downloaded feed items and books
+    /// in the cloud. The sheet decides which kinds each book offers, and says
+    /// what isn't downloaded, just as it does for one book or a folder (B187).
+    var exportTitle: String? {
+        selected.isEmpty ? nil : BookExportWording.commandTitle(count: selected.count)
     }
 
     /// A replacement import can reuse an ID and a title. A change in
@@ -246,23 +240,14 @@ extension PhoneLibraryRows {
         return current
     }
 
-    /// Every file command needs the same books in the same order. Read-only
-    /// exports and sync commands have their own rules for partial downloads.
+    /// Every file command needs the same books in the same order: Export on
+    /// opening its sheet, and again when Export or Share is pressed. The
+    /// sheet and the sync commands have their own rules for books in the cloud.
     func checkedFiles(_ expected: [Book]) -> Result<[Book], LibraryEditFailure> {
         guard let books = currentSelection(matching: expected) else {
             return .failure(LibraryEditFailure(message: PhoneLibraryEditWording.changed))
         }
         return .success(books)
-    }
-
-    /// Check on opening Export and again when Export or Share is pressed.
-    func checkedExport(_ expected: [Book]) -> Result<[Book], LibraryEditFailure> {
-        checkedFiles(expected).flatMap { books in
-            guard PhoneLibraryEdit.canExport(books, states: .shared) else {
-                return .failure(LibraryEditFailure(message: LibraryCloudWording.notDownloaded(titles: books.map(\.title))))
-            }
-            return .success(books)
-        }
     }
 
     /// The checks can stay the same while a download finishes or a keep
