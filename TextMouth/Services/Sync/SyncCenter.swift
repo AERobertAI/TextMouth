@@ -946,18 +946,22 @@ struct SyncCenterEnvironment {
         if let host { await host.syncReconcileEditedTexts() }
         let scannedAt = await engine.beginBackup()
         let scan = await scanBooksForBackup(engine: engine)
+        let mayDownload = mayDownload(asked: false)
         // A package holding another version than the one recorded (an older TextMouth merged a record without its
         // files) takes the recorded version first, and nothing of it is uploaded (B37).
         if !scan.otherVersions.isEmpty, let host {
-            _ = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload(asked: false))
+            _ = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload)
         }
         let scanned = scan.candidates
         backupQueued = Set(scanned.map(\.bookID))
+        // Whether a book turned out to have files away.
+        var filesWereAway = false
         do {
-            try await access.withFolder { root in
-                var queue = scanned
+            filesWereAway = try await access.withFolder { root in
+                var queue = scanned, filesWereAway = false
                 let folder = SyncFolder(root: root, access: access)
                 let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
+                let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
                 // Books whose copies have uploaded since the last look are done first.
                 for (bookID, waiting) in await self.awaitingUpload {
                     await self.finishUpload(of: bookID, waiting, backup: backup, engine: engine)
@@ -980,6 +984,12 @@ struct SyncCenterEnvironment {
                             await self.noteBackupDone(next.bookID)
                             continue
                         }
+                        // What a power cut left of a file is put right first, or waits: it is no change made here (B174).
+                        try await fetch.restoreRemnants(
+                            in: next.package,
+                            mayFetch: { bytes in mayDownload && bytes <= free - StoreBackupBudget.reserve },
+                            mayReplace: { [weak self] in await self?.isFree(next.bookID) ?? false }
+                        )
                         let result = try backup.back(up: next.package, bookID: next.bookID, source: next.source, budget: held == 0 ? .max : budget - held)
                         // None of the book's traveling files differs after all (a file was only touched): the
                         // registers name this version already, and nothing is recorded.
@@ -997,10 +1007,12 @@ struct SyncCenterEnvironment {
                     } catch let problem as SyncProblem where problem == .outOfSpace {
                         // The drive refused for room: the status says so (the local budget is checked above, not thrown).
                         throw problem
-                    } catch is StoreBackup.FilesAreAway {
-                        // A file of the book was deleted since the scan: the next run looks at the book as it is then (B38).
-                        DiagnosticLog.event(.storage, "SYNC_BACKUP: a book whose files went as it was copied waits for the next sync") // l10n: no (debug log text)
+                    } catch where error is StoreBackup.FilesAreAway || error is StoreFetch.UpdateDeferred || error is StoreFetch.PackageGone {
+                        // A file of the book was deleted since the scan, or holds nothing, or can't be compared now: the
+                        // next run looks at the book as it is then (B38, B174).
+                        DiagnosticLog.event(.storage, "SYNC_BACKUP: a book whose files are not all here waits for the next sync") // l10n: no (debug log text)
                         await self.noteBackupDone(next.bookID)
+                        filesWereAway = filesWereAway || error is StoreBackup.FilesAreAway
                     } catch {
                         // Any other error refuses the book for this launch, so a run never stops at it again; it is logged.
                         DiagnosticLog.event(.storage, "SYNC_BACKUP: a book could not be backed up and is passed by for this launch (\(type(of: error)))") // l10n: no (debug log text)
@@ -1008,6 +1020,7 @@ struct SyncCenterEnvironment {
                         await self.noteBackupDone(next.bookID)
                     }
                 }
+                return filesWereAway
             }
         } catch let problem as SyncProblem {
             status.problem = status.problem ?? problem
@@ -1016,6 +1029,8 @@ struct SyncCenterEnvironment {
         }
         // Whatever stopped it, no book is queued now: the next run scans again.
         backupQueued = []
+        // A book found with files away says so at once, and downloads again where this device keeps it (B174).
+        if filesWereAway, status.isOn { host?.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload) }
     }
 
     /// The backup is done with the book `id` for this run: its copy is recorded or awaited (`awaitingUpload`), or it
@@ -1311,14 +1326,19 @@ struct SyncCenterEnvironment {
         return lastPath.allowsDownloads(asked: asked, anyConnection: anyConnection)
     }
 
-    /// Whether the files of the book `id` may change now to another device's version (B37): sync is on, the
-    /// library may sync, the book is not in use (open, edited, exported, transcribed, downloading), and its own
+    /// Whether the files of the book `id` may change now to another device's version (B37): it is free, and its own
     /// copy is neither queued for the backup nor on its way up. Asked before an update's fetch and again before
     /// its files move in, since a person may open the book while they arrive; a book in use keeps its files, as
     /// Replace Existing leaves a book in use alone, until a later sync.
     private func mayReplaceFiles(of id: UUID) -> Bool {
+        isFree(id) && awaitingUpload[id] == nil && !backupQueued.contains(id)
+    }
+
+    /// Whether sync is on, the library may sync, and the book `id` is not in use (open, edited, exported,
+    /// transcribed, downloading).
+    private func isFree(_ id: UUID) -> Bool {
         guard status.isOn, let host, host.maySyncNow else { return false }
-        return !host.isBookBusyForSync(id) && awaitingUpload[id] == nil && !backupQueued.contains(id)
+        return !host.isBookBusyForSync(id)
     }
 
     // MARK: Fetching a book
