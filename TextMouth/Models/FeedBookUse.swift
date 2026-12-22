@@ -11,7 +11,11 @@ import TextMouthParsers
 /// Remove, Delete Episode…, and Delete Feed…) refuse it, saying why, since
 /// the work under way reads the file and would lose what it makes with it:
 /// a transcript is saved into the package only once all its audio has been
-/// heard, which can take many minutes.
+/// heard, which can take many minutes. A download that is only open has no
+/// such work: the Mac refuses it until the listener closes its window, and
+/// the iPhone, which has no command that closes a book, closes its reader,
+/// the place saved, and goes on (B184,
+/// `LibraryViewModel.readyFeedBooksForDeletion`).
 ///
 /// The listener's deletions refuse rather than wait, as the rules do: each
 /// is asked for now, by someone who hears what it did, and a deletion that

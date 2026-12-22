@@ -271,8 +271,9 @@ extension LibraryViewModel: FeedLibraryHost {
 
     /// The books in use now, which the feed engine's rules leave for their
     /// next pass (REV11 F1): the books `feedBookUses` lists, which the
-    /// listener's own deletions refuse (`feedBookUse(of:)`), and the books
-    /// being edited with Edit Text (`textEditSessions`), which they do not:
+    /// listener's own deletions refuse, or on the iPhone close when they
+    /// are only open (`readyFeedBooksForDeletion`), and the books being
+    /// edited with Edit Text (`textEditSessions`), which they delete:
     /// an editing session ends only when TextMouth quits, so a deletion
     /// refused for it would stay refused until then. A rule that waits
     /// leaves the text the listener is editing in its download until the
