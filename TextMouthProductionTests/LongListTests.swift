@@ -499,6 +499,22 @@ final class LongListTests: XCTestCase {
         XCTAssertEqual(window.keysNoViewTook, 0)
     }
 
+    /// A list that is out of its scroll view, as one that is being closed, answers with no row that has gone.
+    func testAListOutOfItsScrollViewHasNoRowThatHasGone() {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        view.show(bareContents((0..<300).map { "Row \($0)" }))
+        XCTAssertEqual(view.givenRows.last, 299)
+        view.removeFromSuperview()
+        view.show(bareContents(["Row 0", "Row 1"]))
+        // Asked only then: without its rows in order, an answer would end the app.
+        if view.givenRows.allSatisfy(view.elements.indices.contains) {
+            XCTAssertEqual(view.accessibilityChildren()?.count, 0)
+        } else {
+            XCTFail("The list still gives \(view.givenRows.count) rows of its \(view.elements.count)")
+        }
+    }
+
     // MARK: - The Pointer
 
     /// A click on a row presses it, and a click on a picture beside it presses that button.

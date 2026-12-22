@@ -300,6 +300,8 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         }
         // The elements left over stand for no row any more.
         for element in kept.values { element.index = nil }
+        // `giveRows` gives the rows anew, but none without a scroll view, and those it gave before may have gone.
+        givenRows = []
         let isAnotherList = kept.count == previous.count
         /// Where the row that was at `index` is now, or what took its place.
         func moved(_ index: Int) -> Int? {
