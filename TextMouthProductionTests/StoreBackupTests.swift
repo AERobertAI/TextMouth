@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A book's backup into the store (FR43, section 8): blobs named by their
@@ -388,6 +389,23 @@ final class StoreBackupTests: XCTestCase {
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
         let folder = SyncFolder(root: drive.root, access: drive)
         return (StoreBackup(folder: folder, storeID: UUID(), staging: sandbox.appendingPathComponent("Staging", isDirectory: true)), drive)
+    }
+
+    /// A store in `sandbox` that is reached as the Mac reaches the listener's sync folder. A backup never opens the bookmark.
+    private func makeRealBackup(_ sandbox: URL) -> StoreBackup {
+        let folder = SyncFolder(root: sandbox.appendingPathComponent("cloud", isDirectory: true), access: PlainSyncFolderAccess(bookmark: Data()))
+        return StoreBackup(folder: folder, storeID: UUID(), staging: sandbox.appendingPathComponent("Staging", isDirectory: true))
+    }
+
+    /// Locks `file` as the Finder does, until the test ends: nothing locked in `sandbox` could be deleted.
+    private func lock(_ file: URL, in sandbox: URL) throws {
+        addTeardownBlock { SavedFile.unlockAll(in: sandbox) }
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+    }
+
+    /// The names of everything in the folder at `url`, hidden names too, in order.
+    private func everyName(in url: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: url.path).sorted()
     }
 
     /// The names of the files of a drive's folder.
@@ -897,6 +915,24 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(stored.count, 4)
         XCTAssertEqual(Set(drive.copiedNames).count, drive.copiedNames.count, "no blob went twice")
         XCTAssertTrue(stored.contains(result.manifestName))
+    }
+
+    /// A book locked in the Finder is backed up as any other, through the Mac's real access to the folder (B205). Its copies
+    /// were locked too: none could get its name in the sync folder, and each launch left one more there and in `Staging/`.
+    func testALockedBookIsBackedUpAndLeavesNoCopy() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-locked-file")
+        let package = try makePackage(in: sandbox)
+        let backup = makeRealBackup(sandbox)
+        let file = package.appendingPathComponent("book.epub"), bookFolder = backup.folder.bookFolder(bookID)
+        try lock(file, in: sandbox)
+
+        let result = try backup.back(up: package, bookID: bookID)
+
+        XCTAssertEqual(result.manifest.files.map(\.path), ["book.epub", "bookInfo.json", "content.md"])
+        XCTAssertEqual(try everyName(in: backup.staging), [])
+        XCTAssertEqual(try everyName(in: bookFolder), result.uploadNames.sorted())
+        XCTAssertFalse(result.uploadNames.contains { SavedFile.isLocked(bookFolder.appendingPathComponent($0)) })
+        XCTAssertTrue(SavedFile.isLocked(file), "the listener's own file stays locked")
     }
 
     /// Uploaded once the drive says so, uploading while any file is, failed with its reason; evicted after.

@@ -377,7 +377,11 @@ struct StoreBackup: Sendable {
             // One that isn't to be sent goes at once: on a drive that can't clone, it is a whole copy of the file.
             var isToBeSent = false
             defer { if !isToBeSent { try? FileManager.default.removeItem(at: copy) } }
-            do { try FileManager.default.copyItem(at: file.url, to: copy) } catch {
+            do {
+                try FileManager.default.copyItem(at: file.url, to: copy)
+                // The copy of a locked file could be neither moved into the sync folder nor deleted here (B205).
+                SavedFile.unlock(copy)
+            } catch {
                 // Deleted since the package was listed: the next backup lists it as it is then (B38).
                 guard FileManager.default.fileExists(atPath: file.url.path) else { throw FilesAreAway() }
                 throw error
