@@ -1621,6 +1621,7 @@ targets:
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/ConfigServiceTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
+      - TextMouthProductionTests/DTBookPictureTests.swift
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
       - TextMouthProductionTests/DAISYPackageFixtures.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
@@ -1917,6 +1918,8 @@ targets:
       - TextMouthProductionTests/SyncWordingTests.swift
       - TextMouthProductionTests/TMBNameTests.swift
       - TextMouthModuleTests/TTMLReaderTests.swift
+      - TextMouthProductionTests/TableCellPictureRereadTests.swift
+      - TextMouthProductionTests/TableCellPictureTests.swift
       - TextMouthProductionTests/TestClockSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift
       - TextMouthProductionTests/TimedWorkSupport.swift
