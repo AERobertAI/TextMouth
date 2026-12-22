@@ -400,6 +400,28 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
     }
 
+    /// An editor still open after someone deleted the book's package in
+    /// Finder doesn't make the package again: with no book in it, it would
+    /// neither open nor count as lost (B173). Nothing an edit keeps is
+    /// written, and the sweep of originals passes the book by.
+    func testAnEditOfADeletedPackageDoesNotMakeItAgain() throws {
+        let package = try makePackage()
+        try FileManager.default.removeItem(at: package)
+
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { _ in
+            XCTFail("the edit went on without its package")
+        }) { error in
+            XCTAssertEqual(error as? AudioEditError, .missingAudio("Ferry.m4b"))
+        }
+        let swept = AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4b")],
+            global: .delete,
+            now: Self.start
+        )
+        XCTAssertEqual(swept, AudioOriginalSweep.Result())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
+    }
+
     // MARK: - A Recording's Take
 
     /// A recording never edited has its take, as its origin record holds

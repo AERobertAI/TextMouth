@@ -375,9 +375,6 @@ final class AudioEditSession: ObservableObject {
         markersWrite = Task {
             do {
                 try await Self.changeHistory(place: place) { history in
-                    // A book removed meanwhile keeps nothing: its package
-                    // isn't made again only to hold markers.
-                    guard FileManager.default.fileExists(atPath: place.package.path) else { return }
                     var list = history.listOrNew(for: file)
                     list.setMarkers(markers)
                     history.setList(list)

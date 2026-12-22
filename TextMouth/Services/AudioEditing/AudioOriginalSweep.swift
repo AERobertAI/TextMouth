@@ -89,9 +89,10 @@ enum AudioOriginalSweep {
                 result.add(swept)
             } catch AudioEditError.historyInCloud {
                 result.leftInCloud += 1
-            } catch AudioEditError.historyFromNewerVersion, AudioEditError.historyUnusable {
+            } catch AudioEditError.historyFromNewerVersion, AudioEditError.historyUnusable, AudioEditError.missingAudio {
                 // Left alone: the history says nothing this version can trust
-                // about which originals the book still needs.
+                // about which originals the book still needs, or the package
+                // is gone, and its originals with it.
                 continue
             } catch {
                 result.failed += 1

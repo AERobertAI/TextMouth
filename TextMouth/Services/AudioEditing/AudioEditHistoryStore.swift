@@ -239,8 +239,9 @@ enum AudioEditHistoryStore {
     ///
     /// With `startingOver`, a history that cannot be used, already preserved
     /// beside itself, is replaced by an empty one; otherwise it throws.
-    /// - Throws: `AudioEditError.historyInCloud`, `.historyFromNewerVersion`,
-    ///   or `.historyUnusable` when the history cannot be read; whatever
+    /// - Throws: `AudioEditError.missingAudio` when the package is gone;
+    ///   `.historyInCloud`, `.historyFromNewerVersion`, or
+    ///   `.historyUnusable` when the history cannot be read; whatever
     ///   `change` throws, writing nothing; or the write's error.
     static func update<Result>(
         package: URL,
@@ -252,6 +253,10 @@ enum AudioEditHistoryStore {
     ) throws -> Result {
         lock.lock()
         defer { lock.unlock() }
+        // An editor stays open while someone deletes the package in Finder.
+        // What it keeps next would make the package again, and with no book
+        // in it, that neither opens nor counts as lost (B173).
+        guard FileManager.default.fileExists(atPath: package.path) else { throw AudioEditError.missingAudio(bookFile) }
         let lookup = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin)
         var (history, source) = try readable(lookup, startingOver: startingOver)
         let before = history
