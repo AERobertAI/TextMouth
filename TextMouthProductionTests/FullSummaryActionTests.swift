@@ -112,7 +112,6 @@ final class FullSummaryActionTests: XCTestCase {
     /// as a key equivalent, which one press would act on.
     func testTheMenusOfferEachFullSummaryAfterItsBriefOne() throws {
         let mainMenu = try XCTUnwrap(NSApp.mainMenu)
-        let front = FrontWindowKind.shared.kindWithKeyboard
         let pairs: [(menu: String, kind: ShortcutWindowKind, brief: String, full: String, keys: String)] = [
             ("Playback", .reader, "Where Am I?", ShortcutAction.whereAmIFull.title, "W twice"),
             ("Library", .library, ShortcutAction.speakInfo.title, ShortcutAction.speakFullInfo.title, "Shift + Command + I twice"),
@@ -128,8 +127,17 @@ final class FullSummaryActionTests: XCTestCase {
             let brief = menu.items[briefIndex]
             let full = menu.items[fullIndex]
             XCTAssertEqual(full.title, fullTitle, titles)
+            // The menus take a moment to follow the window in front, and change
+            // their items only when asked.
+            XCTAssertTrue(
+                waitUntil(timeout: 5) {
+                    MenuVisibilityManager.bringItemsUpToDate(in: mainMenu)
+                    return full.badge?.stringValue == (FrontWindowKind.shared.kindWithKeyboard == kind ? keys : nil)
+                },
+                "\(fullTitle) says \(String(describing: full.badge?.stringValue)) with "
+                    + "\(String(describing: FrontWindowKind.shared.kindWithKeyboard)) in front"
+            )
             XCTAssertEqual(full.keyEquivalent, "", "\(fullTitle) shows a key equivalent")
-            XCTAssertEqual(full.badge?.stringValue, front == kind ? keys : nil, "\(fullTitle) with \(String(describing: front)) in front")
             XCTAssertEqual(full.isEnabled, brief.isEnabled, "\(fullTitle) is not enabled as \(briefTitle) is")
             XCTAssertEqual(full.isHidden, brief.isHidden)
         }
